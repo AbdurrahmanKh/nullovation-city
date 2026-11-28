@@ -83,8 +83,10 @@ with sync_playwright() as p:
     ok(f'a click on the face opens every page it has, News last ({s and s["n"]})', s and s['n'] == '1 / 3')
     pg.click('#ldSayNext'); pg.click('#ldSayNext'); pg.wait_for_timeout(200)
     s = bub()
-    ok(f'News: grey, no buttons but Go to it ({s and (s["type"], s["text"])})', s and s['type'] == 'news' and s['text'] == 'Last week we finished 3 tasks. This one is next.'
-       and js("() => [...document.querySelectorAll('#ldSay .ld-acts .btn')].map(x => x.textContent)") == ['Go to it'])
+    ok(f'News: grey, no buttons, Check T3 a link in place of Go to it (0.2.0) ({s and (s["type"], s["text"])})', s and s['type'] == 'news' and s['text'] == 'Last week we finished 3 tasks. This one is next.'
+       and js("() => [...document.querySelectorAll('#ldSay .ld-acts .btn')].map(x => x.textContent)") == []
+       and js("() => [...document.querySelectorAll('#ldSay .ld-t3-link')].map(x => x.textContent)") == ['Check T3'])
+    pg.screenshot(path=str(SH / '615-card-news-t3.png'), clip=pg.query_selector('#ldSay').bounding_box())
     pg.click('#ldSayClose'); pg.wait_for_timeout(300)
     ok(f'its x takes it away: out of News, the bubble on the page before ({items()})', items() == ['behind_more', 'due_many'] and (bub() or {}).get('n') == '2 / 2')
     pg.click('#ldSayClose'); pg.wait_for_timeout(200); pg.click('#ldSayClose'); pg.wait_for_timeout(300)

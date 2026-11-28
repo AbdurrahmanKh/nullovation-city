@@ -1663,7 +1663,6 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-say-more .b-claude-said, .ld-say-more .ld-part { margin-left: 2px; }
 .ld-say-acts { flex-wrap: wrap; align-items: center; }
 .ld-say-count { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
-.ld-say-acts .ld-go { padding: 4px 10px 3px; }
 
 /* Alive (0.1.62, Leader UX E1). A breath: the picture sits a pixel low in its frame, its foot hidden under the frame's
    edge, and rises to its place for a moment every few seconds, in whole pixels; each leader's rhythm comes with the

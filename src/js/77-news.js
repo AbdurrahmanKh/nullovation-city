@@ -775,12 +775,17 @@ const News = (() => {
   }
   /* A task named in a line: a link in its own color, a click opening it. A link and not a button since 0.1.95: Chrome
      lays a button out as a box of its own, so a title that wrapped broke the line around it, and the line's end fell
-     out of sight ("Wants Get Claude to understand the game and its art" with no "ticked off"). */
-  function taskA(p, t, text, title, where, it) {
+     out of sight ("Wants Get Claude to understand the game and its art" with no "ticked off"). On a round's answers it
+     does what Open did until 0.2.0 (Leader Card Commands, Round 1, O1: "we can click on it"): the answers are read
+     and their page goes. x is the page, or the item a line names. */
+  function taskA(p, t, text, title, where, x) {
     return h('a', { class: 'ld-task', href: '#', dir: 'auto', title, 'data-task': t.id, onclick: e => {
       e.preventDefault(); e.stopPropagation();
+      const ans = x && x.moment === 'answers' ? (x.keys ? itemOf(x) || x.it : x) : null;   // a card read its item as it showed it
+      if (ans) { readIds([ans.id]); dropHeld(p.id, ans.id); }
       if (where === 'say') hide();                          // the leader card shows it there, and reads it
       FullView.openTask(p.id, t.id);
+      if (ans && where !== 'say') { Bubble.refresh(); Leaders.redrawCard(); }
     } }, text);
   }
 
@@ -983,8 +988,6 @@ const News = (() => {
   /* A page is known by keys: its item's, and for Claude's conversation its session's, so its x, its dot and reading
      hold wherever it shows. What asks (what needs your OK, your answer, T3 closed) keeps waiting on the leader card. */
   const ASK_MOMENTS = new Set(['asks', 'waiting', 't3closed']);
-  /* Claude's pages, which carry Check T3 (0.1.97): its conversation, what it asks, adds and attaches, and a round's answers */
-  const CLAUDE_PAGES = new Set(['working', 'waiting', 'failed', 'finished', 'asks', 'added', 'round', 'answers']);
   const isHidden = key => !!key && st.hidden[key] != null;
   const hiddenPg = pg => pg.keys.some(isHidden);
   const itemOf = pg => st.items.find(x => pg.keys.includes(x.key)) || null;
@@ -1193,13 +1196,23 @@ const News = (() => {
     if (adds.length) out.push(addedPage(p, adds, own, 'added:' + key));
     return out;
   }
-  /* Any other piece of news: its line, and its buttons. */
+  /* Any other piece of news: its line, and its buttons. Behind its pace, due today, one task from done and the week
+     carry Check T3 in Go to it's place (0.2.0, Leader Card Commands, Round 1, O1: "just check T3 opens T3"): a button
+     on Heads up, a link on News, which has no buttons. It goes to the task's T3 thread, else T3 Code itself. */
   function itemPage(p, it) {
     const t = taskFor(p, it);
     const pg = mkPage(p, { keys: [it.key], it, moment: it.moment, type: newsType(it.moment, it.v), t, sp: speakerFor(it) });
-    pg.view = where => ({ nodes: sayNodes(p, it.moment, it.v, t, where, it), more: [], acts: actsOf(p, it, pg, where) });
+    pg.view = where => {
+      const go = T3_IN_PLACE.has(it.moment) ? t3GoTask(p, t) : null, news = pg.type === 'news';
+      return { nodes: sayNodes(p, it.moment, it.v, t, where, it), more: news && go ? [t3Link(go)] : [],
+        acts: [...actsOf(p, it, pg, where), news ? null : t3Btn(p, pg, where, go)].filter(Boolean) };
+    };
     return pg;
   }
+  const T3_IN_PLACE = new Set(['behind', 'behind_more', 'behind_day', 'due', 'due_many', 'one_left', 'week', 'week_quiet']);
+  /* A page about a task, not about a session of Claude's: the thread its latest session had, else any T3 thread the
+     task keeps, else T3 Code itself; a session in a terminal does not keep it out of T3, as it does on Claude's pages. */
+  const t3GoTask = (p, t) => t3GoFor(p, t) || t3Go(p, t, null, null);
   /* A piece of news, or a conversation, as its page. */
   function pageOfItem(p, it) {
     if (it.ref && it.ref.session && ['working', 'waiting', 'failed', 'finished'].includes(it.moment)) {
@@ -1218,10 +1231,11 @@ const News = (() => {
       out.push(act(p, pg, where, 'Open T3', 'ld-t3', 'Opens T3 Code, so the send can go', () => T3.openApp(it.ref.held), true));
       out.push(act(p, pg, where, 'Send it', 'ld-open', 'Sends it to T3 again, now T3 is open', () => { readIds([it.id]); T3.retry(it.ref.held); }));
     }
+    /* a round's answers: Read and Check T3; Open is gone since 0.2.0, as the task's title in the line opens it
+       (Leader Card Commands, Round 1, O1: "no need to open the task button since we can click on it") */
     if (it.moment === 'answers') {
       const t = p.todos.find(x => x.id === it.ref.tid);
       if (t && t.round) out.push(roundRead(p, t));
-      if (t) out.push(act(p, pg, where, 'Open', 'ld-open', 'Open ' + t.text + ' and its round', () => { if (where === 'say') { readIds([it.id]); hide(); } FullView.openTask(p.id, t.id); }));
       if (t) out.push(t3Btn(p, pg, where, t3GoFor(p, t)));             // telling Claude the answers are in (M1)
     }
     return out.filter(Boolean);
@@ -1337,9 +1351,9 @@ const News = (() => {
       h('div', { class: 'lc-wn' }, h('div', { class: 'lc-nmrow' }, h('b', { id: say ? 'ldSayName' : null, class: 'lc-nm ld-name', dir: 'auto' }, sp.name), ' ',
         sp.role ? h('span', { id: say ? 'ldSayRole' : null, class: 'lc-role', dir: 'auto' }, sp.role) : null),
         bits.length ? h('div', { id: say ? 'ldSayWhere' : null, class: 'lc-tline' }, ...bits) : null));
-    /* Go to it, in the bubble, on what is not Claude's: Check T3 takes its place on Claude's pages (Check T3, Round 1,
-       M1), and T3 closed keeps it; the building's name in the task's line goes to it on the map all the same */
-    const acts = [...v.acts, say && !CLAUDE_PAGES.has(pg.moment) ? h('button', { class: 'btn btn-small btn-quiet ld-go', type: 'button', title: 'Show ' + p.name + ' on the map', onclick: () => { hold(); goTo(p.id); } }, 'Go to it') : null].filter(Boolean);
+    /* No Go to it since 0.2.0 (Leader Card Commands, Round 1, O1): Check T3 has its place, on Claude's pages since
+       0.1.97 and on the rest now; the building's name in the bubble's line still goes to it on the map. */
+    const acts = v.acts;
     const msg = h('div', { class: 'ld-line lc-msg', 'data-moment': pg.moment, 'data-type': pg.type || '' },
       h('p', { id: say ? 'ldSayText' : null, class: 'ld-says', dir: 'auto' }, ...v.nodes),
       v.more.length ? h('div', { id: say ? 'ldSayMore' : null, class: 'ld-say-more lc-more' }, ...v.more) : null,

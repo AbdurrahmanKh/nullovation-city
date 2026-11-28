@@ -1,6 +1,7 @@
 """Check T3 (0.1.97, Check T3, Round 1): every page of Claude's takes you to its T3 conversation.
 
-Check T3 takes the place of Go to it on Claude's pages (M1), a link on News and a button where a page has buttons; it
+Check T3 takes the place of Go to it on Claude's pages (M1), and since 0.2.0 on the rest (Leader Card Commands,
+Round 1, O1), a link on News and a button where a page has buttons; it
 opens the task's thread, else the thread the watcher sees, else T3 Code itself (F1), and none for a session in a
 terminal or with Open in Claude set to Claude only. A session with no task is named by its T3 thread's title once the
 watcher sees it (F3); a click on a leader at work in News opens its T3 conversation too (M2's note). First the hooks:
@@ -169,11 +170,23 @@ with sync_playwright() as p:
     mini()
     js("() => { window.__cf.delete('e1.json'); }"); poll(400)
 
-    # ---------- a non-Claude page keeps Go to it ----------
+    # ---------- a page that is not Claude's: Check T3 in place of Go to it (0.2.0, Leader Card Commands, Round 1, O1) ----------
     js(f"() => {{ const p = getProject('{gp}'), t = nextTask(p); News.add(p, 'due', {{ task: t.text }}, {{ ref: {{ day: ymd(), tid: t.id }}, key: 'due:t62' }}); }}")
     pg.wait_for_timeout(900)
     s = say()
-    ok(f'what is not Claude\'s keeps Go to it, and has no Check T3 ({s and (s["type"], s["acts"])})', s and s['type'] == 'headsup' and s['acts'] == ['Go to it'] and s['links'] == [], s)
+    ok(f'what is not Claude\'s has Check T3 in place of Go to it (0.2.0) ({s and (s["type"], s["acts"])})', s and s['type'] == 'headsup' and s['acts'] == ['Check T3'] and not s['go'] and s['links'] == [], s)
+    want = js(f"() => {{ const th = T3.latest(nextTask(getProject('{gp}'))); return th && th.env ? 'thread' : 'new'; }}")
+    opened()
+    pg.click('#ldSayActs .ld-t3'); pg.wait_for_timeout(300)
+    o = opened()
+    ok(f'Check T3 there opens the task\'s T3 thread, else T3 Code itself ({want}, {o})', len(o) == 1 and (o[0].startswith('t3code://threads/') if want == 'thread' else o[0] == 't3code://new'), o)
+    mini()
+    js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(600)
+    js(f"() => {{ const p = getProject('{gp}'), t = nextTask(p); News.add(p, 'behind', {{ task: t.text }}, {{ ref: {{ level: 1, tid: t.id }}, key: 'behind:t62' }}); News._test.flat(true); Bubble.refresh(); }}")
+    pg.wait_for_timeout(600)
+    sc = js("""() => { const c = document.querySelector('#bubble .lc[data-type="headsup"]'); return c && { acts: [...c.querySelectorAll('.ld-acts button')].map(b => b.textContent), go: !!c.querySelector('.ld-go') }; }""")
+    ok(f'on the status card the same: Check T3 on Heads up, no Go to it ({sc})', sc and sc['acts'] == ['Check T3'] and not sc['go'], sc)
+    js("() => { News._test.flat(false); MapView.deselect(); }"); pg.wait_for_timeout(300)
     mini()
 
     # ---------- the conversation's title, from the watcher (F3), and a leader at work (M2's note) ----------

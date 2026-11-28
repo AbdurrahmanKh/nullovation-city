@@ -29,7 +29,7 @@ with sync_playwright() as p:
     D = 86400000
     tiles = lambda: ev("() => [...document.querySelectorAll('#newsList .news-tile')].map(t => [t.dataset.k, t.querySelector('.news-badge').textContent, t.querySelector('.news-name').textContent, !!t.querySelector('.news-dismiss')])")
     # the bubble is the leader's card since 0.1.96: its type in its head with the pager, Minimize and the page's x; the
-    # building and the task in the task's line (#ldSayWhere); its buttons, then Go to it
+    # building and the task in the task's line (#ldSayWhere); its buttons, Check T3 among them since 0.2.0 (no Go to it)
     say = lambda: ev("""() => { const b = document.querySelector('#ldSay'); if (b.hidden) return null; const nx = $('#ldSayNext'), pv = $('#ldSayPrev'), tk = b.querySelector('#ldSayWhere .ld-task');
         return { k: b.dataset.k, moment: b.dataset.moment, type: b.dataset.type, name: $('#ldSayName').textContent, role: ($('#ldSayRole') || {}).textContent, where: ($('#ldSayWhere') || {}).textContent,
           task: tk ? tk.textContent : '', text: $('#ldSayText').textContent,
@@ -67,9 +67,9 @@ with sync_playwright() as p:
     s = say()
     ok(f'slipping behind its pace opens its leader\'s bubble by itself, a Heads up page, the words saying "this task" (0.1.96) ({s and s["text"]})',
        s and s['moment'] == 'behind' and s['type'] == 'headsup' and s['text'] == 'We slipped behind our pace. This task puts us back on track.')
-    ok(f'the bubble: the face at 100 px, the name and role, the building then the task in its line, Minimize and the x, and Go to it ({s})',
+    ok(f'the bubble: the face at 100 px, the name and role, the building then the task in its line, Minimize and the x, and Check T3 in place of Go to it (0.2.0) ({s})',
        s and s['face'] == 100 and s['name'] == 'Talal' and s['role'] == 'Head of Nullovations' and s['where'] == 'Garden planner·Draw the beds on a grid' and s['task'] == 'Draw the beds on a grid'
-       and s['min'] and s['x'] and s['acts'] == ['Go to it'] and s['count'] == '')
+       and s['min'] and s['x'] and s['acts'] == ['Check T3'] and s['count'] == '')
     ok(f'at the map\'s top left, where Gus and Proxima speak, in the leader\'s color ({s and (s["left"], s["top"], s["color"])})', s and s['left'] == 22 and s['top'] == 18 and s['color'].upper() == '#8FD0F7')
     ok('its building wears the hover ring while it shows', ev("() => MapView._lit()") == gp)
     t = tiles()
@@ -231,11 +231,12 @@ with sync_playwright() as p:
     pg.click('#newsList .news-face'); settle(300)
     s = say()
     ok(f'a click on the face opens its bubble, the oldest first, 1 / 2, the arrows in its head ({s and (s["text"], s["task"], s["acts"], s["count"])})',
-       s and s['text'] == 'Quiet week: nothing finished. This task is a good start.' and s['task'] == 'Publish the app' and s['acts'] == ['Go to it'] and s['count'] == '1 / 2' and s['next'] and not s['prev'])
+       s and s['text'] == 'Quiet week: nothing finished. This task is a good start.' and s['task'] == 'Publish the app' and s['acts'] == [] and s['count'] == '1 / 2' and s['next'] and not s['prev'])
+    ok('the week is News: no buttons, Check T3 a link in place of Go to it (0.2.0)', ev("() => [...document.querySelectorAll('#ldSay .ld-t3-link')].map(a => a.tagName + ':' + a.textContent)") == ['A:Check T3'] and not ev("() => !!document.querySelector('#ldSay .ld-go')"))
     ok('the focus moves into the bubble', ev("() => document.querySelector('#ldSay').contains(document.activeElement)"))
     ok('opened by a click, it stays', say() is not None)
-    pg.click('#ldSay .ld-go'); settle(900)
-    ok('Go to it glides the map to the building and the bubble stays', say() is not None and ev(f"() => {{ const a = MapView.anchors('{gp}'), w = document.querySelector('#mapWrap'); return Math.abs(a.baseX - w.clientWidth / 2) < 60; }}"))
+    pg.click('#ldSay .ld-say-bld'); settle(900)
+    ok("the building's name glides the map to the building and the bubble stays", say() is not None and ev(f"() => {{ const a = MapView.anchors('{gp}'), w = document.querySelector('#mapWrap'); return Math.abs(a.baseX - w.clientWidth / 2) < 60; }}"))
     pg.keyboard.press('Escape'); settle(300)
     ok(f'Esc minimizes it (0.1.96): nothing read, both still wait ({unread()})', say() is None and unread() == ['week_quiet:Garden planner', 'week:Garden planner'] and tiles() == [['ld:' + lid, '2', 'Talal', True]])
     ok('the focus goes back to the face', ev("() => document.activeElement && document.activeElement.classList.contains('news-face')"))

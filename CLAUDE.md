@@ -28,7 +28,7 @@ The file imported above is the knowledge file: features, code, data, art, skills
 
 ## Every change to the tool
 
-- Bump the patch in `src/VERSION`: 0.1.19, 0.1.20, and so on, and add the version to `CHANGELOG.md`. Never go to 1.0.0 before production. The version shows as very small text under the side bar logo.
+- Bump the patch in `src/VERSION`: 0.2.1, 0.2.2, and so on, and add the version to `CHANGELOG.md`. The minor goes up only when Abdurrahman says so (0.2.0 on 28 November 2026, after 0.1.99). Never go to 1.0.0 before production. The version shows as very small text under the side bar logo.
 - Back every change with tests: run all passes, add checks for new behavior, and fix or explain every failure before calling the work done.
 - Look before presenting: open the screenshots of what changed, and for art, show side-by-side comparisons.
 - Keep `docs/nullovation-city-knowledge.md` true: the version line, features, code, decisions and open items.

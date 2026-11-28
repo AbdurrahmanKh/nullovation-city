@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.0 (2026-11-28)
+
+The minor version goes up at Abdurrahman's word ("I think it is time to be 0.2.0"), in place of 0.1.100, which was never committed. Patches go on from 0.2.1.
+
+The leader card's commands, from Leader Card Commands, Round 1, on Abdurrahman's task "edit unnessary commands": "Go to it is not needed", and "no need to open the task button since we can click on it, just check T3 opens T3".
+- Go to it is gone from the leader's bubble. Check T3 takes its place on falling behind its pace, due today, one task from done and the week: a button on Heads up, a link on News, the same in the bubble, the status card and the leader card. It opens the task's T3 thread, else T3 Code itself, and is left out with Open in Claude set to Claude only.
+- T3 is closed keeps Open T3 and Send it, with no Check T3, since Open T3 already opens T3.
+- Your answers are in loses Open and keeps Read and Check T3. The task's title in the card's line opens the task, and there it reads the answers and takes their page away, as Open did.
+- The building's name in the bubble's line still shows it on the map. Proxima's and Gus's own cards keep their Read and Go to it.
+- Kept as they are: Delete on a note Claude brought up to date, and the page arrows.
+- Tests: test62 checks Check T3 on Heads up in the bubble and on the status card, and where it lands; test40 and test61 the week's Check T3 link and the building's name going to the map; test37 the task's title on the answers page; test44 and test56 the buttons as they are now.
+
 ## 0.1.99 (2026-11-28)
 
 Warm buildings keep their colors at night, from Abdurrahman's task "Evaluate and fix every building and how it looks at night": the Noria Library and the Slot Machine first, then the rest.
