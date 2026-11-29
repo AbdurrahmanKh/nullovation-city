@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.3 (2026-11-29)
+
+Esc keeps the description, from Abdurrahman's task "Esc no longer delete the description" in Nullovation City Hall, UX improvements.
+- **The task panel:** Esc still closes it and undoes what changed since it opened (the title, the Done check, the due date, Repeat and Shift), but the description stays as written, a description being written included. Until now Esc threw away a description typed in the panel along with the rest.
+- **A project's About:** Esc undoes the deadline and the progress, and keeps the description, the same way.
+- A description kept is an edit: the task panel writes "Edited task: <task>" in Activity and moves Updated, as its x does; the About writes "Edited About".
+- The toast says what happened: "Task changes undone, all but the description." (or "Changes to About undone, ..."), "Description kept." when the description was all that changed, and "Task changes undone." as before when it was left alone.
+- The notes under the task panel and the About say "Esc keeps the description and undoes the rest since it opened".
+- Tests: test52 checks Esc while the description is written, with other edits and alone, a description emptied, and nothing changed; test07 the About's three cases; test08 and test37 Esc keeping the description where they had it undone; test47 the panel's note.
+
 ## 0.2.2 (2026-11-29)
 
 Done on a round's pages, from Abdurrahman's task "With a new wizard round recieve: I should be able to send Answered to T3 directly": "a button that says: done, and it will simply send "done" to t3 so it will continue the work".

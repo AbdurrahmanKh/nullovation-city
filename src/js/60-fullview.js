@@ -221,15 +221,20 @@ const FullView = (() => {
     finishEdit(); render();
     const b = $(`[data-sec="${key}"] .pv-pencil`, root); if (b) b.focus();
   }
-  /* Esc: put everything back as it was when the section opened. */
+  /* Esc: put everything back as it was when the section opened, but the description, which stays as written (0.2.3,
+     Abdurrahman's task "Esc no longer delete the description"). */
   function cancelEdit() {
     const p = P(); if (!p || !editing) return;
     const { key, snap } = editing;
     editing = null;
+    const desc = key === 'about' ? p.description : null;
+    const rest = key !== 'about' || p.deadline !== snap.deadline || p.progressOverride !== snap.progressOverride;
     Object.assign(p, clone(snap));
+    const kept = desc != null && desc !== snap.description;
+    if (kept) { p.description = desc; logActivity(p, 'Edited About'); }
     changed(p, { touch: false });
     render();
-    toast('Changes to ' + SECTION_NAMES[key] + ' undone.');
+    toast(!kept ? 'Changes to ' + SECTION_NAMES[key] + ' undone.' : rest ? 'Changes to About undone, all but the description.' : 'Description kept.');
     const b = $(`[data-sec="${key}"] .pv-pencil`, root); if (b) b.focus();
   }
   const pencil = (key, label) => h('button', { class: 'icon-btn pv-pencil', type: 'button', 'aria-label': 'Edit ' + label, title: 'Edit ' + label, html: iconSvg('pencil', 14), onclick: () => startEdit(key) });
@@ -311,7 +316,7 @@ const FullView = (() => {
         h('div', null, h('span', { class: 'lbl' }, 'Description'), desc),
         h('div', null, h('span', { class: 'lbl' }, 'Deadline'), h('div', { class: 'inline' }, due, clear)),
         progressControls(p),
-        h('p', { class: 'note' }, 'Changes save as you type. Done closes the section', kbOnly('; Esc undoes everything since it opened'), '.')));
+        h('p', { class: 'note' }, 'Changes save as you type. Done closes the section', kbOnly('; Esc keeps the description and undoes the rest since it opened'), '.')));
       return box;
     }
     box.append(p.description.trim() ? h('div', { class: 'fv-desc' }, paragraphs(p.description)) : h('p', { class: 'fv-empty' }, 'No description yet. The pencil adds one.'));
@@ -711,25 +716,35 @@ const FullView = (() => {
     }
     sideTask = null; taskSnap = null; sideTicked = false;
   }
+  /* Esc in the task panel: everything since it opened goes back, but the description, which stays as written (0.2.3,
+     Abdurrahman's task "Esc no longer delete the description"), and what lives beside the task's own edits: its round, its
+     notes and its T3 threads, as pins stay. A description kept is an edit, as the x would have written it. */
+  const LEFT_BY_ESC = ['description', 'round', 'notes', 'threads'];
   function cancelTask() {
     const p = P(); if (!p || !sideTask) return;
     const i = p.todos.findIndex(x => x.id === sideTask);
+    let kept = false, rest = false;
     if (i >= 0 && taskSnap) {
-      const live = p.todos[i].round, liveNotes = p.todos[i].notes, liveThreads = p.todos[i].threads;   // a round, a note or a T3 thread came, went or changed while open: Esc leaves it, as it leaves pins
-      const wasTicked = T3.isTicked(p.todos[i]);
+      const now = p.todos[i];
+      const live = now.round, liveNotes = now.notes, liveThreads = now.threads;   // a round, a note or a T3 thread came, went or changed while open: Esc leaves it, as it leaves pins
+      const wasTicked = T3.isTicked(now);
+      kept = (now.description || '') !== (taskSnap.description || '');
+      rest = [...new Set([...Object.keys(now), ...Object.keys(taskSnap)])].some(k => !LEFT_BY_ESC.includes(k) && JSON.stringify(now[k]) !== JSON.stringify(taskSnap[k]));
+      taskSnap.description = now.description || '';
       p.todos[i] = taskSnap;
       if (live) taskSnap.round = live; else delete taskSnap.round;
       if (liveThreads) taskSnap.threads = liveThreads; else delete taskSnap.threads;
       if (liveNotes) taskSnap.notes = liveNotes; else delete taskSnap.notes;
       /* a tick undone with Esc undoes its T3 threads' settle too, and a reopen undone settles them again (0.1.98) */
       if (wasTicked !== T3.isTicked(taskSnap)) { if (wasTicked) T3.unticked(p, taskSnap); else T3.ticked(p, taskSnap); }
+      if (kept) logActivity(p, 'Edited task: ' + taskSnap.text);
     }
-    changed(p, { touch: false });
+    changed(p, { touch: kept });
     sideTask = null; taskSnap = null; sideTicked = false;
     side.remove(); side = null; sideMode = null;
     if (root.style.width) root.style.width = '';
     render(); Bubble.refresh();
-    toast('Task changes undone.');
+    toast(!kept ? 'Task changes undone.' : rest ? 'Task changes undone, all but the description.' : 'Description kept.');
   }
   /* The task panel (General UX, Round 1, and his edits on its mocks). The milestone; the title row: the Done check, the
      title read as text until clicked (T3, his note: "the field should look clickable but not as in input ... Only when
@@ -896,7 +911,7 @@ const FullView = (() => {
         h('button', { id: 'pvTaskToNote', class: 'btn btn-small btn-plain', type: 'button', title: 'Keep it as an idea in Notes: its title and description stay; its date, repeat and shift go',
           onclick: () => turnIntoNote(p, t.id) }, iconEl('doc', 14), 'Turn into a note'),
         deleteTaskBtn(p, t)),
-      h('p', { class: 'note' }, 'Saves as you type. The × closes it', kbOnly('; Esc undoes everything since it opened'), '.'));
+      h('p', { class: 'note' }, 'Saves as you type. The × closes it', kbOnly('; Esc keeps the description and undoes the rest since it opened'), '.'));
   }
   /* Delete task, plain and red under Turn into a note (his edit on the mocks). An archived task deleted from its panel
      goes back to the archive; the last task of a milestone in the archive takes the milestone with it, since nothing

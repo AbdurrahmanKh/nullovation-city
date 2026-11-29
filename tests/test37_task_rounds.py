@@ -307,12 +307,15 @@ with sync_playwright() as p:
     ok(f'Remove takes the round off the task, its file left ({said()})', said() == 'Took ' + TITLE + ' off this task. Its file stays in the folder.' and not get(T1).get('round') and pg.locator('#pvSide .pv-round').count() == 0)
     ok('Undo puts it back, answers and all', undo() and get(T1)['round']['a']['meta']['answered'] == 3)
     quiet()
-    # Esc in the panel undoes what was typed, and leaves the round, as it leaves pins
-    write_desc(pg, 'Typed, then undone'); pg.wait_for_timeout(100)
+    # Esc in the panel undoes what was typed but the description (0.2.3), and leaves the round, as it leaves pins
+    write_desc(pg, 'Typed, and kept'); pg.wait_for_timeout(100)
+    pg.click('#pvTaskName'); pg.keyboard.press('End'); pg.keyboard.type(' typed, then undone'); pg.wait_for_timeout(100)
     drop('Draw the beds, Round 1-answers.json', answers(4)); quiet()
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
-    ok('Esc in the panel undoes the typing and keeps the round with the answers that came while it was open',
-       get(T1)['description'] == '' and get(T1)['round']['a']['meta']['answered'] == 4)
+    ok('Esc in the panel undoes the title typed, keeps the description, and keeps the round with the answers that came while it was open',
+       (get(T1) or {}).get('description') == 'Typed, and kept' and get(T1)['round']['a']['meta']['answered'] == 4, get(T1) and get(T1)['description'])
+    ok('the title went back, so the task is still found by it', get(T1) is not None)
+    ev(f"() => {{ {task(T1)}.description = ''; }}")
     quiet()
 
     # ---------- the hats (W5, X1, A2, H1) ----------

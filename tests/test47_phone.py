@@ -121,7 +121,7 @@ with sync_playwright() as p:
     ok('its title keeps its own bigger size', float(ev("() => getComputedStyle(document.querySelector('#pvTaskName')).fontSize")[:-2]) > 16)
     note = ev("() => { const n = [...document.querySelectorAll('#pvSide p.note')].pop(); return { seen: n.innerText.trim(), all: n.textContent.trim() }; }")
     ok(f'its foot says what a phone can do: "{note["seen"]}"', note['seen'] == 'Saves as you type. The \u00d7 closes it.')
-    ok('while its words for Esc stay in the page for a keyboard', note['all'] == 'Saves as you type. The \u00d7 closes it; Esc undoes everything since it opened.')
+    ok('while its words for Esc stay in the page for a keyboard', note['all'] == 'Saves as you type. The \u00d7 closes it; Esc keeps the description and undoes the rest since it opened.')
     ev("() => FullView.close()"); pg.wait_for_timeout(300)
 
     # the one-line add has no line about keys
@@ -417,7 +417,7 @@ with sync_playwright() as p:
     gp = pg.evaluate(f"() => DB.projects.find(p => p.name === {json.dumps(SAMPLE)}).id")
     pg.evaluate(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(400)
     ok('beside the project view there is room for a bubble, as before', pg.evaluate("() => sayRoom()"))
-    ok('the task panel\'s foot names Esc', 'Esc undoes' in pg.evaluate("() => { const t = getProject('" + gp + "').todos[0]; FullView.openTask('" + gp + "', t.id); return [...document.querySelectorAll('#pvSide p.note')].pop().innerText; }"))
+    ok('the task panel\'s foot names Esc', 'Esc keeps the description' in pg.evaluate("() => { const t = getProject('" + gp + "').todos[0]; FullView.openTask('" + gp + "', t.id); return [...document.querySelectorAll('#pvSide p.note')].pop().innerText; }"))
     b.close()
 
 print('\n'.join(errors) if errors else 'no console errors')

@@ -67,7 +67,7 @@ with sync_playwright() as p:
     c = clip()
     ok('6.7 Copy task copies the task with its description, and no longer the project\'s About', c.startswith('# Task: Draw the beds') and 'Draw each bed to scale' in c and '## About the project' not in c)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
-    ok('6.3 Esc in the task undoes its session', proj()['todos'][1]['description'] == '' if proj()['todos'][1]['text'].startswith('Draw the beds') else any(t['text'].startswith('Draw the beds') and t['description'] == '' for t in proj()['todos']))
+    ok('6.3 Esc in the task undoes its session but keeps the description (0.2.3)', any(t['text'].startswith('Draw the beds') and t['description'] == 'Draw each bed to scale and label it.' for t in proj()['todos']))
     # milestone panel: rename, then delete with its tasks after a confirm
     pg.click('.ms >> nth=0 >> .ms-name-btn'); pg.wait_for_timeout(250)
     pg.fill('#pvMsName', 'Rename done'); pg.keyboard.press('Enter'); pg.wait_for_timeout(250)
