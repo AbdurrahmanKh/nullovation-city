@@ -826,11 +826,12 @@ const News = (() => {
   const T3_SAID = { waiting: 'waiting on you', working: 'working', failed: 'stopped', done: 'handed back to you' };
   function t3Go(p, t, s, w) {
     if (typeof T3 === 'undefined' || (s && s.entry && s.entry !== 't3-code')) return null;
+    /* th: the thread itself, as the watcher sees it when it does, for Done on a round's pages (0.2.2) */
     const th = t ? T3.latest(t) : null;
-    if (th && th.env) return { run: () => T3.openThread(th), title: T3.openTitle(p, t, th) };
+    if (th && th.env) return { run: () => T3.openThread(th), title: T3.openTitle(p, t, th), th: T3.watchedThread(th.id) || { id: th.id, env: th.env, title: th.title || t.text } };
     if (w && w.env) {
       const st = T3.T3_STATE[w.status] || '';
-      return { run: () => T3.openWatched(w), title: 'Opens its T3 thread' + (w.title ? ', ' + w.title : '') + (st ? ': ' + (w.approval ? 'waiting for your OK' : T3_SAID[st]) : '') + '.' };
+      return { run: () => T3.openWatched(w), title: 'Opens its T3 thread' + (w.title ? ', ' + w.title : '') + (st ? ': ' + (w.approval ? 'waiting for your OK' : T3_SAID[st]) : '') + '.', th: w };
     }
     if (T3.tiles() === 'claude') return null;
     return { run: () => T3.openNew(), title: 'Opens T3 Code: the city cannot tell which thread this is', bare: true };
@@ -849,6 +850,23 @@ const News = (() => {
   }
   const t3GoFor = (p, t, reps = []) => { const s = sessOfPage(p, t, reps); return t3Go(p, t, s, watchedOf(p, s)); };
   const watchedOf = (p, s) => (s && typeof T3 !== 'undefined' ? T3.sessionThread(p, s) : null);
+  /* Done, on a round's pages (0.2.2, his task "With a new wizard round recieve: I should be able to send Answered to T3
+     directly": "a button that says: done, and it will simply send "done" to t3 so it will continue the work"). It sends
+     "done" into the thread Check T3 opens, as a reply does, and Claude reads the round's answers and goes on. Only with
+     a thread to name, never T3 Code itself, and only while the sends can go through the Claude folder; not on a task
+     ticked off or archived, whose work is over. The round's other pages go with it: one Done is enough. */
+  function doneBtn(p, pg, where, t, go) {
+    if (!go || !go.th || !t || t.archived || T3.isTicked(t) || T3.why()) return null;
+    const th = go.th;
+    return act(p, pg, where, 'Done', 'b-claude-tick ld-done', 'Sends “done” to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', so it goes on with your answers', () => {
+      T3.done(getProject(p.id), th);
+      const also = st.items.filter(x => x.pid === p.id && QUILL_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id && !pg.keys.includes(x.key)).map(x => x.id);
+      if (!also.length) return;
+      if (bub) { const cur = bub.list[bub.i]; bub.list = bub.list.filter(x => x === cur || !also.includes(x.id)); bub.i = Math.max(0, bub.list.indexOf(cur)); }
+      readIds(also);
+      for (const id of also) dropHeld(p.id, id);
+    });
+  }
 
   /* ---------- talking back (0.1.94, City as My Terminal, Round 1, R1 to R3, L4, and Brainstorm 1, i6) ---------- */
   /* A conversation with Claude in a T3 thread the watcher sees ends with what it asks and a reply box, in the bubble
@@ -1175,16 +1193,19 @@ const News = (() => {
     redo();
     toast('Deleted ' + name + '.', '', { label: 'Undo', run: () => { back(); redo(); } });
   }
-  /* Decision Wizard: a round Claude attached, said by Quill (C1), with Read and Undo. */
+  /* Decision Wizard: a round Claude attached, said by Quill (C1), with Read and Undo, and since 0.2.2 Done. */
   function roundPage(p, rep, t, it = null) {
     const uk = rep ? rep.id + ':' + t.id : it ? it.id : '';
     const pg = mkPage(p, { keys: [rep ? 'round:' + rep.id + ':' + t.id : '', it ? it.key : ''], it, moment: 'round', type: 'wizard', t, sp: voiceOf(quillLeader()) });
     pg.left = () => undos.has(uk);
-    pg.view = where => ({
-      nodes: [...sayNodes(p, 'round', { task: t.text, round: t.round ? t.round.title : it ? it.v.round : '' }, t, where, it), ...(rep ? [' ', whenEl(rep.at, 'Sent ')] : [])],
-      more: [rep && rep.alone && !rep.entry ? wordsEl(rep.summary, where === 'view') : null].filter(Boolean),
-      acts: [t.round ? roundRead(p, t) : null, undos.has(uk) ? act(p, pg, where, 'Undo', 'ld-undo', 'Take back the wizard round', () => { ClaudeInbox.undo(p, undos.get(uk)); undos.delete(uk); }) : null,
-        t3Btn(p, pg, where, t3GoFor(p, t, rep ? [rep] : []))].filter(Boolean) });
+    pg.view = where => {
+      const go = t3GoFor(p, t, rep ? [rep] : []);
+      return {
+        nodes: [...sayNodes(p, 'round', { task: t.text, round: t.round ? t.round.title : it ? it.v.round : '' }, t, where, it), ...(rep ? [' ', whenEl(rep.at, 'Sent ')] : [])],
+        more: [rep && rep.alone && !rep.entry ? wordsEl(rep.summary, where === 'view') : null].filter(Boolean),
+        acts: [t.round ? roundRead(p, t) : null, undos.has(uk) ? act(p, pg, where, 'Undo', 'ld-undo', 'Take back the wizard round', () => { ClaudeInbox.undo(p, undos.get(uk)); undos.delete(uk); }) : null,
+          t.round ? doneBtn(p, pg, where, t, go) : null, t3Btn(p, pg, where, go)].filter(Boolean) };
+    };
     return pg;
   }
   /* The pages of a turn's updates (or one update on its own), one per type (M2): what asks, each round, what it added.
@@ -1235,12 +1256,12 @@ const News = (() => {
       out.push(act(p, pg, where, 'Open T3', 'ld-t3', 'Opens T3 Code, so the send can go', () => T3.openApp(it.ref.held), true));
       out.push(act(p, pg, where, 'Send it', 'ld-open', 'Sends it to T3 again, now T3 is open', () => { readIds([it.id]); T3.retry(it.ref.held); }));
     }
-    /* a round's answers: Read and Check T3; Open is gone since 0.2.0, as the task's title in the line opens it
-       (Leader Card Commands, Round 1, O1: "no need to open the task button since we can click on it") */
+    /* a round's answers: Read, Done (0.2.2) and Check T3; Open is gone since 0.2.0, as the task's title in the line
+       opens it (Leader Card Commands, Round 1, O1: "no need to open the task button since we can click on it") */
     if (it.moment === 'answers') {
-      const t = p.todos.find(x => x.id === it.ref.tid);
-      if (t && t.round) out.push(roundRead(p, t));
-      if (t) out.push(t3Btn(p, pg, where, t3GoFor(p, t)));             // telling Claude the answers are in (M1)
+      const t = p.todos.find(x => x.id === it.ref.tid), go = t ? t3GoFor(p, t) : null;
+      if (t && t.round) out.push(roundRead(p, t), doneBtn(p, pg, where, t, go));
+      if (t) out.push(t3Btn(p, pg, where, go));                        // telling Claude the answers are in (M1)
     }
     return out.filter(Boolean);
   }

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.2 (2026-11-29)
+
+Done on a round's pages, from Abdurrahman's task "With a new wizard round recieve: I should be able to send Answered to T3 directly": "a button that says: done, and it will simply send "done" to t3 so it will continue the work".
+- Quill's two pages about a round, Claude attached a wizard round and Your answers are in, have Done after Read and Undo, before Check T3, in the bubble, the status card and the leader card, in Tick it's green.
+- Done sends the word "done" into the thread Check T3 opens: the task's own T3 thread, else the one the watcher sees for the page's session. An idle thread starts on it, and a busy one takes it as its next turn, interrupting nothing, through `t3 thread send`, so it needs no key and, for a thread the task keeps, no watcher. The d-wizard skill reads "done" as the answers being ready.
+- The city says "Telling Claude you are done.", then the building's leader "Told Claude you are done on <thread>." with Check T3. T3 closed or refusing it is said as for a reply.
+- The page goes once Done is clicked, and the round's other page with it, so "done" goes once. Sending it is not work and marks nothing answered.
+- No Done where there is no thread to name (Check T3 opening T3 Code itself, a session in a terminal or the Claude app), on a task ticked off or archived, or while the sends cannot go through the Claude folder, as on a phone.
+- Tests: test65_round_done checks Done on both pages and where it goes, the send it writes, what the city says, the pages going, where it is left out, and the send through the real helper.
+
 ## 0.2.1 (2026-11-29)
 
 Check T3 on every message that names a T3 conversation, from Abdurrahman's task "when I recieve anything, if it has T3 I should be able to click it": "Just make sure all messages have T3 if they are related to a task with an open session. If a message doesn't have a way to click T3 add it". Every message was checked; six had no way to T3 and now have Check T3.

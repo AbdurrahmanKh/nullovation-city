@@ -319,7 +319,7 @@ const T3 = (() => {
   /* A reply or an answer goes as a send does: written into the Claude folder, its link followed on the click, the
      helper doing it in T3. A reply names its mode: steer (a running turn, R2), auto (an idle thread starts on it) or
      queue (the next turn, R2); an answer names the request and each question's answer (R3, i6). */
-  async function talk(p, w, doc, say) {
+  async function talk(p, w, doc, say, extra = {}) {
     const no = why();
     if (no) { toast(no + '.', 'error'); return false; }
     if (!w || !w.id) return false;
@@ -330,7 +330,7 @@ const T3 = (() => {
       return false;
     }
     follow('nullovation-t3:send/' + id);
-    pending.set(id, { p, title: name, name, at: Date.now(), test: false, taken: false, talk: true, action: doc.action, mode: doc.mode || '', request: doc.request || '', env: w.env, thread: w.id });
+    pending.set(id, { p, title: name, name, at: Date.now(), test: false, taken: false, talk: true, action: doc.action, mode: doc.mode || '', request: doc.request || '', env: w.env, thread: w.id, ...extra });
     toast(say);
     watch(0);
     return true;
@@ -338,6 +338,10 @@ const T3 = (() => {
   const reply = (p, w, text, mode) => talk(p, w, { action: 'reply', mode, message: text },
     mode === 'steer' ? 'Steering Claude on ' + (w.title || 'its thread') + '.' : mode === 'queue' ? 'Queuing it for Claude’s next turn.' : 'Sending it to Claude.');
   const answer = (p, w, request, answers) => talk(p, w, { action: 'answer', request, answers }, 'Answering Claude on ' + (w.title || 'its thread') + '.');
+  /* Done on a round's pages (0.2.2): the word "done", as a reply, so Claude reads the round's answers and goes on. An
+     idle thread starts on it; a busy one takes it as its next turn, interrupting nothing. A thread the task keeps
+     needs no watcher: t3 thread send names it alone. */
+  const done = (p, w) => talk(p, w, { action: 'reply', mode: 'auto', message: 'done' }, 'Telling Claude you are done.', { done: true });
   function saidTalk(s, a) {
     const lead = s.p && typeof Leaders !== 'undefined' ? Leaders.toastLead(s.p) : null;
     const open = s.env && s.thread ? [{ label: 'Check T3', run: () => follow(threadHref(s.env, s.thread)) }] : [];        // Check T3, Round 1, M2: the name everywhere
@@ -346,7 +350,7 @@ const T3 = (() => {
       toast(String(a.error || 'T3 did not take it.'), 'error', a.down ? [{ label: 'Open T3', run: () => follow(s.env && s.thread ? threadHref(s.env, s.thread) : 't3code://new') }] : open);
       return;
     }
-    const words = s.action === 'answer' ? 'Answered Claude on ' + s.name + '.'
+    const words = s.done ? 'Told Claude you are done on ' + s.name + '.' : s.action === 'answer' ? 'Answered Claude on ' + s.name + '.'
       : a.queued && s.mode === 'steer' ? 'T3 took it as Claude’s next turn on ' + s.name + ': the turn could not be steered.'
       : s.mode === 'steer' ? 'Steered Claude on ' + s.name + '.' : s.mode === 'queue' ? 'Queued for Claude’s next turn on ' + s.name + '.' : 'Sent to Claude on ' + s.name + '.';
     toast(words, '', open, { lead });
@@ -451,7 +455,7 @@ const T3 = (() => {
   }
 
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, why, send, test, threadHref, pending: () => pending.size,
-    threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer,
+    threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done,
     watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     openNew: () => follow('t3code://new'),             // Check T3 with no thread to name: T3 Code itself (0.1.97, F1)
