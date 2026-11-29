@@ -833,8 +833,12 @@ const News = (() => {
       return { run: () => T3.openWatched(w), title: 'Opens its T3 thread' + (w.title ? ', ' + w.title : '') + (st ? ': ' + (w.approval ? 'waiting for your OK' : T3_SAID[st]) : '') + '.' };
     }
     if (T3.tiles() === 'claude') return null;
-    return { run: () => T3.openNew(), title: 'Opens T3 Code: the city cannot tell which thread this is' };
+    return { run: () => T3.openNew(), title: 'Opens T3 Code: the city cannot tell which thread this is', bare: true };
   }
+  /* A task's own T3 conversation, only when it has one: a thread it keeps, or a session of Claude's on it in T3. For a
+     message that is not about T3 at all (the greeting, Gus's word), so T3 Code itself is never offered there (0.2.1,
+     his task "when I recieve anything, if it has T3 I should be able to click it"). */
+  const t3GoOpen = (p, t) => { const go = t ? t3GoTask(p, t) : null; return go && !go.bare ? go : null; };
   /* Check T3 as a button, on a page with buttons (M2: one name everywhere); News has none, so there it is a link. */
   const t3Btn = (p, pg, where, go) => (go ? act(p, pg, where, 'Check T3', 'ld-t3', go.title, go.run, true) : null);
   /* The session a page of Claude's came from: an update's, else the latest on its task. */
@@ -1315,13 +1319,14 @@ const News = (() => {
     readPg(pages[i]);
     return el;
   }
-  /* The greeting (S1: on the status card too): where the building stands, and its next task in the task's line. */
+  /* The greeting (S1: on the status card too): where the building stands, and its next task in the task's line. Since
+     0.2.1, Check T3 under it while that task has a T3 conversation, a link, as the greeting has no buttons. */
   function greetEl(p, where) {
     const l = leaderOf(p);
     if (!l) return null;
     const t = nextTask(p);
     const pg = mkPage(p, { keys: [], moment: 'greet', type: null, t });
-    pg.view = () => ({ nodes: [leaderGreeting(p, Date.now(), true)], more: [], acts: [] });
+    pg.view = () => ({ nodes: [leaderGreeting(p, Date.now(), true)], more: [t3Link(t3GoOpen(p, t))].filter(Boolean), acts: [] });
     return pageEl(p, pg, where);
   }
 
@@ -1398,7 +1403,9 @@ const News = (() => {
     pump();
     setInterval(check, 60000);                               // a new day, a new week, and pace slipping while the city stays open
   }
-  return { init, check, claude, ticked, add, report, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer,
+  /* Check T3 for a task named outside the leaders' cards (Gus's word): a link, or null while it has no T3 conversation. */
+  const t3LinkFor = (p, t) => (p && t ? t3Link(t3GoOpen(p, t)) : null);
+  return { init, check, claude, ticked, add, report, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor,
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, showing: id => !!bub && bub.list.some(x => x.id === id), typeOf: typeOfItem,
     _test: { flat: v => { flat = !!v; }, sayMs: ms => { sayMs = ms; }, typeMs: ms => { typeMs = ms; }, talk: () => T.state(), state: () => JSON.parse(JSON.stringify(st)), bubble: () => bub && { ids: bub.list.map(x => x.id), i: bub.i, auto: bub.auto },
       forget: () => { st = fresh(); save(); held.clear(); undos.clear(); flipAt.clear(); }, held: pid => (held.get(pid) || []).map(x => x.id), reports: () => JSON.parse(JSON.stringify(st.reports)),

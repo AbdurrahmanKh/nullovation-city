@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.1 (2026-11-29)
+
+Check T3 on every message that names a T3 conversation, from Abdurrahman's task "when I recieve anything, if it has T3 I should be able to click it": "Just make sure all messages have T3 if they are related to a task with an open session. If a message doesn't have a way to click T3 add it". Every message was checked; six had no way to T3 and now have Check T3.
+- The leader's greeting, on the status card and the leader card: Check T3 under it, a link, while its next task has a T3 thread or a session of Claude's in T3. None otherwise, not even T3 Code itself, since the greeting is not about T3.
+- Gus's word on the garbage: Check T3 under "Start with <task>" while that task has a T3 conversation, the same way.
+- "T3 did not settle the T3 thread of <task>" (or make it active again): Check T3 opens that thread, to settle it by hand.
+- "The city could not reach T3 through the Claude folder, so its T3 thread stays as it is.": Check T3 opens the thread the tick asked to settle.
+- "No word from T3 on <task> yet. Look in T3 Code.": Check T3 opens the thread the send went into, else T3 Code itself, since a new thread is not known yet. With Open in Claude set to Claude only, none.
+- A send into a task's thread that T3 refused: T3's words, with Check T3 on that thread.
+- Already there and kept: every page of the leader's card (Check T3 since 0.1.97 and 0.2.0), the T3 toasts ("Sent to T3", "Sent to its T3 thread", a reply or an answer), the leaders at work in News, and T3 is closed's Open T3. Left out, as decided: a session in a terminal or the Claude app, which has no conversation in T3; and the confirmations of your own clicks (Ticked off, Gave its new description), since a tick settles the thread.
+- Tests: test62 checks the greeting and Gus's word with and without a thread, on the status card and the leader card, and the refused send and the settle that could not be written; test63 the settle failure's Check T3; test53 the no-word toast's.
+
 ## 0.2.0 (2026-11-28)
 
 The minor version goes up at Abdurrahman's word ("I think it is time to be 0.2.0"), in place of 0.1.100, which was never committed. Patches go on from 0.2.1.

@@ -207,5 +207,73 @@ with sync_playwright() as p:
     ok(f'a click opens its bubble on that conversation, and its T3 conversation too ({s and s["text"]})', s and s['text'].startswith('Claude is working on “Fix the reminders”') and opened() == ['t3code://threads/env-1234/cli%3Aw-1'], s)
     mini()
 
+    # ---------- 0.2.1: every message that names a T3 conversation can open it ("when I recieve anything, if it has T3
+    # I should be able to click it") ----------
+    # the greeting, while its next task has a T3 thread; none while it has none, not even T3 Code itself
+    op = js("() => DB.projects.find(p => p.name !== 'Garden planner').id")
+    js(f"""() => {{ const p = getProject('{op}'); p.urgency = {{ system: 'none', days: 1, lastWorked: null, pickedAt: null }}; for (const t of p.todos) delete t.due;
+      const l = blankLeader({{ name: 'Rana', role: 'Archivist', color: '#B58CFF' }}); DB.leaders.push(l); p.leader = l.id; persistNow(); News._test.forget(); }}""")
+    greet = lambda: js(f"""() => {{ const c = document.querySelector('#bubble .lc'); return c && {{ plain: c.classList.contains('plain'), says: (c.querySelector('.ld-says') || {{}}).textContent,
+      links: [...c.querySelectorAll('.ld-t3-link')].map(a => [a.textContent, a.title]), acts: [...c.querySelectorAll('.ld-acts button')].map(b => b.textContent) }}; }}""")
+    js(f"() => MapView.select('{op}')"); pg.wait_for_timeout(600)
+    g = greet()
+    ok(f'the greeting, its next task with no T3 conversation: no Check T3 ({g})', g and g['plain'] and 'This one is next.' in g['says'] and g['links'] == [], g)
+    js(f"""() => {{ const p = getProject('{op}'), t = nextTask(p); t.threads = [{{ id: 'cli:g-1', env: 'env-1234', agent: 'Sonnet 5.5', kind: 'build', title: t.text, at: Date.now() - 900000, last: Date.now() - 300000 }}];
+      window.changed(p); Bubble.refresh(); }}""")
+    pg.wait_for_timeout(400)
+    g = greet()
+    ok(f'once it has a thread, Check T3 under the greeting, a link, saying where it lands ({g})', g and g['plain'] and g['acts'] == [] and len(g['links']) == 1 and g['links'][0][0] == 'Check T3'
+       and g['links'][0][1].startswith('Opens its T3 thread') and 'Sonnet 5.5' in g['links'][0][1], g)
+    pg.screenshot(path=str(SH / '622-check-t3-greeting.png'), clip=pg.query_selector('#bubble').bounding_box())
+    opened()
+    pg.click('#bubble .lc .ld-t3-link'); pg.wait_for_timeout(200)
+    ok('a click opens that thread in T3', opened() == ['t3code://threads/env-1234/cli%3Ag-1'])
+    js(f"() => {{ FullView.open('{op}'); }}"); pg.wait_for_timeout(700)
+    lv = js("() => { const c = document.querySelector('#pvLeader .lc'); return c ? [...c.querySelectorAll('.ld-t3-link')].map(a => a.textContent) : null; }")
+    ok(f'on the leader card the same ({lv})', lv == ['Check T3'], lv)
+    js("() => FullView.close()"); pg.wait_for_timeout(300)
+    js("() => MapView.deselect()"); pg.wait_for_timeout(300)
+
+    # Gus's word: the task to start with, while it has a T3 conversation
+    js(f"""() => {{ const p = getProject('{op}'), t = nextTask(p); t.due = ymd(addDays(new Date(), -9)); window.changed(p); }}""")
+    fx = js("() => { const r = Gus.report(); return r.fix && r.fix.t ? { task: r.fix.t.text, thread: !!T3.latest(r.fix.t) } : null; }")
+    js("() => { Garbage.setOn(true); Gus.open(); }"); pg.wait_for_timeout(700)
+    gus = lambda: js("() => ({ fix: document.querySelector('#gusFix').textContent, links: [...document.querySelectorAll('#gusT3 .ld-t3-link')].map(a => [a.textContent, a.title]), hidden: document.querySelector('#gusT3').hidden })")
+    gs = gus()
+    ok(f'Gus says the task to start with; with its T3 thread, Check T3 under it ({fx}, {gs})', fx and fx['thread'] and gs['fix'].startswith('Start with ') and not gs['hidden']
+       and [l[0] for l in gs['links']] == ['Check T3'] and gs['links'][0][1].startswith('Opens its T3 thread'), gs)
+    pg.screenshot(path=str(SH / '623-check-t3-gus.png'), clip=pg.query_selector('#gusSay').bounding_box())
+    opened()
+    pg.click('#gusT3 .ld-t3-link'); pg.wait_for_timeout(200)
+    ok('a click opens it in T3', opened() == ['t3code://threads/env-1234/cli%3Ag-1'])
+    js(f"() => {{ const p = getProject('{op}'); delete nextTask(p).threads; window.changed(p); Gus.render(); }}"); pg.wait_for_timeout(200)
+    gs = gus()
+    ok(f'a task with no T3 conversation: none, not T3 Code itself ({gs})', gs['hidden'] and gs['links'] == [], gs)
+    js("() => { Gus.heard(); Garbage.setOn(false); }"); pg.wait_for_timeout(300)
+
+    # the toasts: a send into a task's thread that T3 refused, and the city unable to ask T3 to settle a thread
+    toast = lambda: js("() => { const t = document.querySelector('#toast'); return t.classList.contains('show') ? { text: t.textContent, acts: [...t.querySelectorAll('.toast-act')].map(b => b.textContent) } : null; }")
+    js(f"""() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(beds)});
+      T3.send({{ project: p, folder: {json.dumps(GARDEN)}, text: 'Go on.', title: t.text, task: t, thread: T3.latest(t) }}); }}""")
+    pg.wait_for_timeout(400)
+    sid = js("() => { const k = [...window.__sub.keys()].find(k => /^t3\\/send-/.test(k)); return k ? k.slice(8, -5) : null; }")
+    js("(id) => { window.__sub.delete('t3/send-' + id + '.json'); window.__sub.set('t3/' + id + '.done.json', { text: JSON.stringify({ app: 'nullovation-city', kind: 't3-sent', version: 1, id, ok: false, error: 'T3 has no thread cli:t-9.' }), t: Date.now() }); }", sid)
+    pg.wait_for_timeout(1600)
+    tt = toast()
+    ok(f'a send into its thread that T3 refused: its words, with Check T3 ({tt})', tt and tt['text'] == 'T3 has no thread cli:t-9. Check T3' and tt['acts'] == ['Check T3'], tt)
+    opened()
+    pg.click('#toast .toast-act'); pg.wait_for_timeout(200)
+    ok('which opens the thread it was sent into', opened() == ['t3code://threads/env-1234/cli%3At-9'])
+    js(f"""() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(beds)}); window.__cw = ClaudeWork.write;
+      ClaudeWork.write = async () => {{ const e = new Error('no'); e.name = 'NotAllowedError'; throw e; }}; tickTask(p, t); window.changed(p); }}""")
+    pg.wait_for_timeout(300)
+    js("() => { ClaudeWork.write = window.__cw; }")
+    pg.wait_for_timeout(200)
+    tt = toast()
+    ok(f'the city unable to ask T3 to settle the ticked task\'s thread: said, with Check T3 ({tt})', tt and tt['text'].startswith('The city could not reach T3 through the Claude folder') and tt['acts'] == ['Check T3'], tt)
+    opened()
+    pg.click('#toast .toast-act'); pg.wait_for_timeout(200)
+    ok('which opens that thread, to settle it by hand', opened() == ['t3code://threads/env-1234/cli%3At-9'])
+
     ok('no console errors', not errors, errors[:3])
     b.close()

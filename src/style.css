@@ -1238,7 +1238,8 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 .gus-name span { font-size: 12px; color: var(--muted); }
 .gus-report { margin: 4px 0 0; font-size: 13.5px; line-height: 1.4; font-weight: 600; color: var(--ink); }
 .gus-fix { margin: 4px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-soft); }
-.gus-say-text[hidden], .gus-report[hidden], .gus-fix[hidden] { display: none; }
+.gus-say-text[hidden], .gus-report[hidden], .gus-fix[hidden], .gus-t3[hidden] { display: none; }
+.gus-t3 .lc-link { margin: 4px 0 0; }
 .gus-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 1px; }
 .gus-rows:empty { display: none; }
 .gus-row { padding: 2px 0; background: none; border: 0; color: var(--muted); font: inherit; font-size: 12.5px; line-height: 1.35; text-align: left; cursor: pointer; }

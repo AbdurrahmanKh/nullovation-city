@@ -342,7 +342,9 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         open_task_panel(); pg.click('.oc-panel .oc-tile[data-kind="t3"]'); pg.wait_for_timeout(200)
         ev("() => { for (const k of [...window.__sub.keys()]) if (k.startsWith('t3/send-')) window.__sub.delete(k); }")
         pg.wait_for_timeout(5200)
-        ok('a send taken with no answer after a while says to look in T3', said() == 'No word from T3 on ' + task + ' yet. Look in T3 Code.', said())
+        ok('a send taken with no answer after a while says to look in T3, with Check T3 (0.2.1)', said() == 'No word from T3 on ' + task + ' yet. Look in T3 Code. Check T3', said())
+        ev("() => { window.__opened.length = 0; document.querySelector('#toast .toast-act').click(); }")
+        ok('a new thread is not known yet: Check T3 opens T3 Code itself (0.2.1)', ev("() => window.__opened.slice()") == ['t3code://new'], ev("() => window.__opened.slice()"))
         ev("() => T3._test.times(15000, 180000)"); quiet()
         # the default agent sends none
         open_task_panel(); pg.click('#ocAgentPick'); pg.click('.oc-agents [data-agent="default"]'); pg.wait_for_timeout(100)

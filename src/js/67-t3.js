@@ -145,7 +145,8 @@ const T3 = (() => {
     try {
       await ClaudeWork.write(SUB + '/organize-' + id + '.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-organize', version: 1, id, at: Date.now(), settle, unsettle }));
     } catch (e) {
-      toast('The city could not reach T3 through the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + ', so its T3 thread stays as it is.', 'error');
+      const th = [...settle, ...unsettle].map(keptThread).find(x => x && x.env) || null;
+      toast('The city could not reach T3 through the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + ', so its T3 thread stays as it is.', 'error', checkAct(th));
       return;
     }
     /* said once a visit, and only when T3 will not take it soon: the tick's own toast, with its Undo, comes first */
@@ -168,7 +169,7 @@ const T3 = (() => {
       for (const p of typeof DB !== 'undefined' ? DB.projects : []) for (const t of p.todos) for (const th of Array.isArray(t.threads) ? t.threads : []) {
         if (th.id !== r.thread) continue;
         if (r.do === 'settle' && th.settled && th.settled <= r.at) { delete th.settled; changed(p, { touch: false }); }
-        if (r.at >= orgFrom) toast('T3 did not ' + (r.do === 'unsettle' ? 'make the T3 thread of ' + t.text + ' active again' : 'settle the T3 thread of ' + t.text) + (r.error ? ': ' + r.error : '.'), 'error');
+        if (r.at >= orgFrom) toast('T3 did not ' + (r.do === 'unsettle' ? 'make the T3 thread of ' + t.text + ' active again' : 'settle the T3 thread of ' + t.text) + (r.error ? ': ' + r.error : '.'), 'error', checkAct(th));
       }
     }
   }
@@ -232,6 +233,16 @@ const T3 = (() => {
     return (th.agent ? (th.agent === 'default' ? "T3's default agent" : th.agent) + ', ' : '') + words;
   }
   function openThread(th) { if (th && th.id && th.env) follow(threadHref(th.env, th.id)); }
+  /* Check T3 on a toast that names a T3 conversation (0.2.1, his task "when I recieve anything, if it has T3 I should be
+     able to click it"): its thread; with none known and bare, T3 Code itself, as on the leaders' pages (Check T3, F1),
+     unless Open in Claude is set to Claude only. */
+  const checkAct = (th, bare = false) => (th && th.id && th.env ? [{ label: 'Check T3', run: () => openThread(th) }]
+    : bare && tiles() !== 'claude' ? [{ label: 'Check T3', run: () => follow('t3code://new') }] : []);
+  /* A thread a task keeps, found by its id anywhere in the city. */
+  function keptThread(id) {
+    for (const p of typeof DB !== 'undefined' ? DB.projects : []) for (const t of p.todos) for (const th of Array.isArray(t.threads) ? t.threads : []) if (th && th.id === id) return th;
+    return null;
+  }
   const openTitle = (p, t, th = latest(t)) => 'Opens its T3 thread' + (th.title ? ', ' + th.title : '') + ': ' + whereOf(p, t, th) + '.';
   /* The T3 mark on a task's row, as the hat is for a round: a click opens its latest thread, its tooltip saying where. */
   function rowButton(p, t, cls = '') {
@@ -378,7 +389,11 @@ const T3 = (() => {
         s.taken = true;                               // the helper took it and T3 is starting the thread
       }
       if (s.test && now - s.at > TAKE_MS) { pending.delete(id); toast('No answer from the T3 helper: the T3 setup has not run on this PC, or the browser did not open the link.', 'error'); continue; }
-      if (now - s.at > RUN_MS) { pending.delete(id); toast('No word from T3 on ' + s.title + ' yet. Look in T3 Code.', 'error'); }
+      if (now - s.at > RUN_MS) {
+        pending.delete(id);
+        const th = s.talk ? { id: s.thread, env: s.env } : s.args && s.args.thread;       // the thread it went into, else T3 Code itself
+        toast('No word from T3 on ' + s.title + ' yet. Look in T3 Code.', 'error', checkAct(th, true));
+      }
     }
     busy = false;
     watch();
@@ -421,7 +436,7 @@ const T3 = (() => {
       return;
     }
     if (!a.ok && s.p && (a.down || /^T3 Code is not running/.test(String(a.error || '')))) { holdSend(s); return; }
-    if (!a.ok) { toast(String(a.error || 'T3 could not start the thread.'), 'error'); return; }
+    if (!a.ok) { toast(String(a.error || 'T3 could not start the thread.'), 'error', checkAct(s.args && s.args.thread)); return; }   // sent into a thread: Check T3 on it
     if (s.ref) keepThread(s.ref, a, s);
     /* a send that went makes any held for the same task, or the same title, needless: they go, and their news with them */
     for (const [k, v] of heldSends) if (v.task && s.args.task ? v.task.id === s.args.task.id : v.name === s.name) heldSends.delete(k);
