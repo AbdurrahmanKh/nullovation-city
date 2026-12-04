@@ -255,6 +255,22 @@ const Sound = (() => {
     const p = PRESETS[hash('voice:' + (l ? l.id : '')) % PRESETS.length];
     return { ...p.v, from: p.id, pitch: 0 };
   }
+  /* The pick a voice is closest to (0.2.5, his "not picked yet should be impossible. because it already is using what
+     we have"): every voice is a pick, tuned, its sound kept. Closest by its note in semitones, within the pitch slider's
+     12 either way, and by how far each setting is from the pick's; so a leader's own voice is Steady at its pitch, or
+     the pick its thin or round pulse is nearer, Gus is Deep a step down, Proxima and Quill Bright, as Leader Voice UX,
+     Round 2 found them. */
+  const FAR = { tone: 10, range: 1, speed: 10, every: 3, len: 100, wobble: 10, robot: 5, radio: 5 };
+  function nearestPick(voice) {
+    const v = V(voice);
+    let best = null;
+    for (const p of PRESETS) {
+      const st = 12 * Math.log2(v.base / p.v.base);
+      const d = Math.abs(st) + (Math.abs(st) > 12.5 ? 1000 : 0) + Object.keys(FAR).reduce((s, k) => s + FAR[k] * Math.abs(Number(v[k]) - Number(p.v[k])), 0);
+      if (!best || d < best.d) best = { p, d, st };
+    }
+    return { from: best.p.id, pitch: Math.max(-12, Math.min(12, Math.round(best.st))) };
+  }
   /* who: gus, proxima, quill or ld: and a leader's id; or a voice itself, as the leader editor plays it. */
   function voiceOf(who) {
     if (who && typeof who === 'object') return who;
@@ -803,7 +819,7 @@ const Sound = (() => {
   return { init, OPTIONS, GROUPS, mode: () => set.mode, setMode, vol: g => set.vol[g], setVol, VOL_DEF, onChange: fn => listeners.push(fn),
     ticked, task, claude, bubble, gusAlarm, say, party, stopParty, truck,
     /* the voices (31 October): the presets, a leader's own, a speaker's, its speed, and a picked voice's gain */
-    voices: { presets: PRESETS, make: V, own: ownVoice, start: startVoice, of: voiceOf, speed: who => voiceOf(who).speed || 1, loudness },
+    voices: { presets: PRESETS, make: V, own: ownVoice, start: startVoice, nearest: nearestPick, of: voiceOf, speed: who => voiceOf(who).speed || 1, loudness },
     /* whether a voice can be heard now, and why not: off, or Character voices at 0% */
     voicesQuiet: () => (set.mode === 'off' ? 'off' : !(set.vol.voices > 0) ? 'zero' : null),
     /* whether Claude Code's alerts can play while the city is out of view, so the Claude folder is read then too (C4) */

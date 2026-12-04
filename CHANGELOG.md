@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.5 (2026-12-04)
+
+Every voice is a pick, from Abdurrahman's word on 0.2.4's Not picked yet: "not picked yet should be impossible. because it already is using what we have".
+- **A leader that never picked** shows as the voice its sound is closest to, tuned: "Steady, male, tuned" in the header, Steady, male in the dropdown, and Pitch "131 Hz, -2 from Steady". Its sound stays exactly as it was; Save keeps it on that pick.
+- **Closest** by its note in semitones, within the pitch slider's 12 either way, and by how far each setting is from the voice's: a leader's own voice is mostly Steady at its pitch, a thin one nearer Bright and a round one nearer Warm or Low; Gus's sound is Deep a step down, Proxima's Bright, Quill's Bright 8 up.
+- **Start from a leader's voice** with a leader that never picked brings its sound the same way (Quill's: Bright, female, +8).
+- A voice off the semitones keeps its exact note until Pitch moves, and moving Pitch away and back changes nothing.
+- "Not picked yet" and "Pick a voice" are gone.
+- Tests: test50 checks the closest pick of Gus, Proxima, Quill, the leaders' sound and all 21 own voices, and the editor showing them.
+
 ## 0.2.4 (2026-12-04)
 
 A leader's voice, redone, from Abdurrahman's task "Improve leaders voice UX" in Nullovation City Hall, UX improvements ("How to edit the voice is all over the place"), designed in Leader Voice UX, Rounds 1 to 4.

@@ -3,7 +3,8 @@
 His rules: "a preset just change the settings below it", and "I don't want special voices". Every voice is one
 instrument, a blip per letter; a voice is only its settings, and a pick only sets them. The picks are five male and five
 female; Gus's, Proxima's and Quill's are their own (C1), and Its own is gone. A leader that never picked keeps its sound
-exactly, as plain settings (O2); a new leader starts on a pick from its id (O1). The section folds under one header, its
+exactly, shown since 0.2.5 as the pick it is closest to, tuned ("not picked yet should be impossible. because it
+already is using what we have"); a new leader starts on a pick from its id (O1). The section folds under one header, its
 voice's name and Hear it on it, closed at first and then as left (F3); open, the line, one dropdown with Male and Female
 (P1), Start from a leader's voice (a grid of leaders, naming nobody once picked), and every setting in two groups, How it
 sounds and How it talks. Nothing saves until Save; closing the section (F1) or leaving the editor with a change not saved
@@ -64,6 +65,12 @@ with sync_playwright() as p:
     # ---------- a voice from before: plain settings, its sound kept (O2) ----------
     old = js("() => sanitizeLeaders([{ id: 'o1', name: 'A', voice: { from: 'own', pitch: 2, base: 196.4, tone: 0.25 } }, { id: 'o2', name: 'B', voice: { from: 'gus', pitch: 0, base: 98, every: 3 } }, { id: 'o3', name: 'C', voice: { from: 'm-deep', pitch: -1, base: 98.16 } }]).map(l => [l.voice.from, l.voice.pitch, l.voice.base])")
     ok(f"a voice from Its own, Gus, Proxima or Quill reads as plain settings with no pick, its note kept; a pick stays ({old})", old == [[None, 2, 196.4], [None, 0, 98], ['m-deep', -1, 98.16]])
+    nr = js("""() => { const V = Sound.voices, out = {}; for (const k of ['gus', 'proxima', 'quill']) out[k] = [V.nearest(V.of(k)).from, V.nearest(V.of(k)).pitch];
+      out.own = []; for (const b of [131, 147, 165, 175, 196, 220, 247]) for (const t of [0.25, 0.55, 0.85]) { const n = V.nearest(V.make({ base: b, tone: t })); out.own.push([b, t, n.from, n.pitch, Math.abs(12 * Math.log2(b / V.presets.find(p => p.id === n.from).v.base) - n.pitch) < 0.5]); }
+      out.steady = [V.nearest(V.make({ base: 147 })), V.nearest(V.make({ base: 247 }))].map(n => [n.from, n.pitch]); return out; }""")
+    ok(f"every voice is a pick, tuned (0.2.5): Gus the Deep a step down, Proxima Bright, Quill Bright 8 up, the leaders' sound Steady ({nr['gus']}, {nr['proxima']}, {nr['quill']}, {nr['steady']})",
+       nr['gus'] == ['m-deep', -1] and nr['proxima'] == ['f-bright', 0] and nr['quill'] == ['f-bright', 8] and nr['steady'] == [['m-steady', 0], ['f-steady', 0]])
+    ok("every leader's own voice, 7 notes by 3 pulses, is close to a pick within the pitch slider, its pitch the nearest semitone", all(x[2] in PICKS and abs(x[3]) <= 12 and x[4] for x in nr['own']), [x for x in nr['own'] if not x[4]])
 
     # ---------- the section, closed ----------
     lid = js(f"""() => {{ const l = blankLeader({{ name: 'Talal', role: 'Head of Gardens', color: '#B9A3E3' }}); DB.leaders.push(l); getProject('{gp}').leader = l.id;
@@ -72,6 +79,10 @@ with sync_playwright() as p:
       persistNow(); Leaders.refreshAll(); return l.id; }}""")
     luid, qid = js("() => [DB.leaders.find(l => l.name === 'Lulu').id, DB.leaders.find(l => l.name === 'Quill').id]")
     own_hz = BASES[fnv('ld:' + lid) % 7]
+    exp = js(f"""() => {{ const v = Sound.voices.own(getLeader('{lid}')), n = Sound.voices.nearest(v), p = Sound.voices.presets.find(x => x.id === n.from);
+      const tuned = n.pitch !== 0 || VOICE_KEYS.some(k => v[k] !== p.v[k]);
+      return {{ from: n.from, pitch: n.pitch, name: p.name + ', ' + p.group + (tuned ? ', tuned' : ''), pick: p.name + ', ' + p.group + Math.round(p.v.base) + ' Hz', pname: p.name }}; }}""")
+    exp_pitch = f"{own_hz} Hz" + (f", {'+' if exp['pitch'] > 0 else ''}{exp['pitch']} from {exp['pname']}" if exp['pitch'] else '')
     before = js(f"() => {{ const p = getProject('{gp}'); return [p.updatedAt, p.activity.length]; }}")
     pg.click('#btnOpenLeaders'); pg.wait_for_timeout(200)
     pg.click(f'.ld-row[data-id="{lid}"]'); pg.wait_for_timeout(300)
@@ -83,7 +94,7 @@ with sync_playwright() as p:
         old: /its own|fine-tune|kid/i.test(v.textContent) || !!v.querySelector('.ld-vchip'), saves: document.querySelector('.ld-saves').textContent }; }""")
     ok(f"the Voice section sits under Leads, across the editor ({lay['order']})", lay['order'].index('ld-voice') == lay['order'].index('ld-leads') + 1 and lay['full'])
     ok(f"closed, it is one header: Voice, its voice's name and Hear it (Round 3) ({lay['head']}, {lay['name']}, {lay['h']} px)", lay['head'] == ['ldVoiceToggle', 'ldHear'] and lay['label'] == 'Voice' and lay['exp'] == 'false' and lay['body'] and lay['line'] and lay['h'] < 60)
-    ok("a leader that never picked says Not picked yet, and nothing of Its own, Fine-tune or a Kid is left", lay['name'] == 'Not picked yet' and not lay['old'])
+    ok(f"a leader that never picked shows the pick its voice is closest to, never Not picked yet (0.2.5) ({lay['name']}), and nothing of Its own, Fine-tune or a Kid is left", lay['name'] == exp['name'] and not lay['old'])
     ok(f"the editor's note says the voice saves with its Save ({lay['saves']})", lay['saves'] == 'Changes save as you make them, the voice with its Save.')
     pg.screenshot(path=str(SH / '500-voice-closed.png'))
 
@@ -105,9 +116,9 @@ with sync_playwright() as p:
         pitch: [document.querySelector('#ldV-pitch').min, document.querySelector('#ldV-pitch').max, document.querySelector('#ldV-pitch').value, document.querySelector('.ld-vpitch output').textContent],
         outs: [...v.querySelectorAll('.ld-vslider output')].map(o => o.textContent).slice(1),
         save: [document.querySelector('#ldVoiceSave').disabled, document.querySelector('#ldVoiceCancel').disabled, document.querySelector('.ld-vfoot .note').textContent] }; }""")
-    ok(f"open: the line under the header, then the dropdown and Start from a leader's voice ({op['pick']}, {op['from']})", op['exp'] == 'true' and ' Next up: ' in (op['line'] or '') and op['pick'] == 'Pick a voice' and op['from'] == "Start from a leader's voice")
+    ok(f"open: the line under the header, then the dropdown on that pick and Start from a leader's voice ({op['pick']}, {op['from']})", op['exp'] == 'true' and ' Next up: ' in (op['line'] or '') and op['pick'] == exp['pick'] and op['from'] == "Start from a leader's voice")
     ok(f"the two groups side by side: How it sounds, How it talks (T1) ({op['groups']})", op['side'] and op['groups'] == [['How it sounds', 'its note and its color', ['Pitch', 'Tone', 'Range', 'Wobble'], ['Robot', 'Radio']], ['How it talks', 'how its line types out', ['Speed', 'Chatter', 'Length'], []]])
-    ok(f"the pitch slider, 12 semitones down to 12 up, in the middle at its own note ({op['pitch']})", op['pitch'] == ['-12', '12', '0', f'{own_hz} Hz'])
+    ok(f"the pitch slider, 12 semitones down to 12 up, its own note as far from the pick as it is ({op['pitch']})", op['pitch'] == ['-12', '12', str(exp['pitch']), exp_pitch])
     ok(f"each setting says where it is in words, as now (T2) ({op['outs']})", op['outs'] == ['Thin', 'Lively', 'None', '1.00x', 'Every 2nd letter', '55 ms'] or (len(op['outs']) == 6 and op['outs'][4] == 'Every 2nd letter'))
     ok(f"Save and Cancel greyed out until something changes ({op['save']})", op['save'] == [True, True, 'Nothing in Voice saves until Save.'])
     al = js("() => { const c = [...document.querySelectorAll('.ld-vgroup')][0], tr = [...c.querySelectorAll('.ld-vtrack')].map(t => [Math.round(t.getBoundingClientRect().left), Math.round(t.getBoundingClientRect().width)]); return tr; }")
@@ -119,8 +130,8 @@ with sync_playwright() as p:
     dd = js("""() => ({ exp: document.querySelector('#ldVoicePick').getAttribute('aria-expanded'), focus: document.activeElement.dataset.voice || document.activeElement.className,
       rows: [...document.querySelectorAll('#ldVoiceList > li')].map(li => li.classList.contains('ld-vsep') ? '|' + li.textContent : li.querySelector('.ld-vopt-name').textContent + ' ' + li.querySelector('.ld-vopt-hz').textContent),
       notes: [...document.querySelectorAll('#ldVoiceList .qa-note')].every(n => n.textContent.length > 8), sel: document.querySelectorAll('#ldVoiceList [aria-selected="true"]').length })""")
-    ok(f"one dropdown, Male and Female as separators, each pick low to high with its pitch and its sound ({dd['rows']})", dd['exp'] == 'true' and dd['rows'] == ['|Male', 'Gruff 92 Hz', 'Deep 104 Hz', 'Warm 123 Hz', 'Steady 147 Hz', 'Bright 175 Hz', '|Female', 'Low 185 Hz', 'Warm 220 Hz', 'Steady 247 Hz', 'Soft 262 Hz', 'Bright 330 Hz'] and dd['notes'] and dd['sel'] == 0)
-    ok('the down arrow opens it on the first pick', dd['focus'] == 'm-gruff')
+    ok(f"one dropdown, Male and Female as separators, each pick low to high with its pitch and its sound ({dd['rows']})", dd['exp'] == 'true' and dd['rows'] == ['|Male', 'Gruff 92 Hz', 'Deep 104 Hz', 'Warm 123 Hz', 'Steady 147 Hz', 'Bright 175 Hz', '|Female', 'Low 185 Hz', 'Warm 220 Hz', 'Steady 247 Hz', 'Soft 262 Hz', 'Bright 330 Hz'] and dd['notes'] and dd['sel'] == 1)
+    ok('the down arrow opens it on its pick', dd['focus'] == exp['from'])
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
     ok('Esc closes the list alone, back on the dropdown, the editor still open', js("() => [!!document.querySelector('#ldVoiceList'), document.activeElement.id, Leaders.editorOpen()]") == [False, 'ldVoicePick', True])
     clear()
@@ -139,7 +150,7 @@ with sync_playwright() as p:
     ok('a slider let go says the line again', said().count('voice:preview') >= 2)
     clear()
     pg.click('#ldVoiceCancel'); pg.wait_for_timeout(300)
-    ok(f"Cancel goes back to what was saved, and says it ({said()})", js("() => [document.querySelector('#ldVoiceName').textContent, document.querySelector('#ldVoicePick').textContent, document.querySelector('#ldV-pitch').value, document.querySelector('#ldVoiceSave').disabled]") == ['Not picked yet', 'Pick a voice', '0', True] and said() == ['voice:preview'])
+    ok(f"Cancel goes back to what was saved, and says it ({said()})", js("() => [document.querySelector('#ldVoiceName').textContent, document.querySelector('#ldVoicePick').textContent, document.querySelector('#ldV-pitch').value, document.querySelector('#ldVoiceSave').disabled]") == [exp['name'], exp['pick'], str(exp['pitch']), True] and said() == ['voice:preview'])
 
     pg.click('#ldVoicePick'); pg.wait_for_timeout(150)
     pg.click('#ldVoiceList [data-voice="f-soft"]'); pg.wait_for_timeout(300)
@@ -185,10 +196,10 @@ with sync_playwright() as p:
     ok(f"a click brings its voice in: its pick in the dropdown, the sliders moved, and Lulu named nowhere ({lu}, {said()})", not lu['panel'] and lu['focus'] == 'ldVoiceFrom' and lu['pick'] == 'Deep, male104 Hz' and lu['name'] == 'Deep, male, tuned' and lu['pitch'] == '98 Hz, -1 from Deep' and lu['wob'] == '15' and not lu['said'] and lu['save'] is False and said() == ['voice:preview'])
     pg.click('#ldVoiceFrom'); pg.wait_for_timeout(200)
     pg.click(f'#ldFromGrid [data-id="{qid}"]'); pg.wait_for_timeout(300)
-    ok("a leader that never picked brings its sound with no pick: Quill's, 523 Hz", js("() => [document.querySelector('#ldVoicePick').textContent, document.querySelector('#ldVoiceName').textContent, document.querySelector('.ld-vpitch output').textContent]") == ['Pick a voice', 'Not picked yet', '523 Hz'])
+    ok("a leader that never picked brings its sound as the pick it is closest to: Quill's, Bright 8 up, 523 Hz", js("() => [document.querySelector('#ldVoicePick').textContent, document.querySelector('#ldVoiceName').textContent, document.querySelector('.ld-vpitch output').textContent]") == ['Bright, female330 Hz', 'Bright, female, tuned', '523 Hz, +8 from Bright'])
     pg.click('#ldVoiceFrom'); pg.wait_for_timeout(200)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
-    ok('Esc closes the panel with nothing changed, the editor still open', js("() => [Panel.isOpen(), Leaders.editorOpen(), document.querySelector('.ld-vpitch output').textContent]") == [False, True, '523 Hz'])
+    ok('Esc closes the panel with nothing changed, the editor still open', js("() => [Panel.isOpen(), Leaders.editorOpen(), document.querySelector('.ld-vpitch output').textContent]") == [False, True, '523 Hz, +8 from Bright'])
 
     # ---------- leaving with a change not saved asks first (Round 3, part 7) ----------
     pg.click('#ldDone'); pg.wait_for_timeout(250)
@@ -199,7 +210,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
     ok('Esc in the editor asks too', js("() => [!document.querySelector('#ldVoiceAsk').hidden, Leaders.editorOpen()]") == [True, True])
     pg.click('#ldVoiceAskSave'); pg.wait_for_timeout(700)
-    ok('Save it keeps the voice and closes the editor', js(f"() => [getLeader('{lid}').voice.base, getLeader('{lid}').voice.from, Leaders.editorOpen()]") == [523, None, False])
+    ok('Save it keeps the voice and closes the editor', js(f"() => [getLeader('{lid}').voice.base, getLeader('{lid}').voice.from, Leaders.editorOpen()]") == [523, 'f-bright', False])
     pg.click(f'.ld-row[data-id="{lid}"]'); pg.wait_for_timeout(300)
     pg.click('#ldVoicePick'); pg.click('#ldVoiceList [data-voice="m-warm"]'); pg.wait_for_timeout(200)
     pg.click(f'.ld-row[data-id="{luid}"]'); pg.wait_for_timeout(200)

@@ -324,23 +324,29 @@ const Leaders = (() => {
        and female picks (Round 2, P1), Start from a leader's voice (Round 3), and every setting in two groups, How it
        sounds and How it talks. Nothing saves until Save (Round 1, T3); closing the section, or leaving the editor, with a
        change not saved asks first (Round 3, part 7, and F1). A voice with no pick keeps its sound exactly, as plain
-       settings (Round 2, O2), and a new leader starts on a pick from its id (O1). A pick, a slider let go, a switch, a
+       settings (Round 2, O2), shown since 0.2.5 as the pick it is closest to, tuned ("not picked yet should be
+       impossible"), and a new leader starts on a pick from its id (O1). A pick, a slider let go, a switch, a
        leader's voice or Cancel says the greeting in the voice, the face talking (Round 1, H2). ---------- */
     const VS = Sound.voices;
     const pickOf = id => VS.presets.find(p => p.id === id) || null;
-    /* a voice as the editor holds it: its pick or none, and ref, the note its pitch moves from (the pick's, else its own
-       at no pitch), which is not kept */
+    /* a voice as the editor holds it: its pick, else the pick it is closest to with its pitch from it, its sound kept
+       (0.2.5); and ref, the pick's note its pitch moves from, which is not kept */
     const held = v => {
-      const p = pickOf(v.from), pitch = Math.round(v.pitch || 0);
-      return { ...VS.make({}), ...v, from: p ? p.id : null, pitch, ref: p ? p.v.base : v.base / Math.pow(2, pitch / 12) };
+      const w = { ...VS.make({}), ...v };
+      let p = pickOf(w.from), pitch = Math.round(w.pitch || 0);
+      if (!p) { const n = VS.nearest(w); p = pickOf(n.from); pitch = n.pitch; }
+      return { ...w, from: p.id, pitch, ref: p.v.base };
     };
     const bare = c => { const v = { ...c }; delete v.ref; return v; };
     let saved = held(l.voice || (isNew ? VS.start(l) : VS.own(l)));
     let cur = { ...saved };
     const SAME = ['from', 'pitch', 'base', ...VOICE_KEYS];
-    const dirty = () => SAME.some(k => cur[k] !== saved[k]);
-    const tuned = c => { const p = pickOf(c.from); return !!p && (c.pitch !== 0 || VOICE_KEYS.some(k => c[k] !== p.v[k])); };
-    const voiceName = c => { const p = pickOf(c.from); return p ? p.name + ', ' + p.group + (tuned(c) ? ', tuned' : '') : 'Not picked yet'; };
+    /* the note counts as the same within a fifth of a percent, so a voice off the semitones (a leader's own, Gus's) is
+       not changed by moving its pitch away and back */
+    const same = (k, a, b) => (k === 'base' ? Math.abs(a - b) <= b * 0.002 : a === b);
+    const dirty = () => SAME.some(k => !same(k, cur[k], saved[k]));
+    const tuned = c => { const p = pickOf(c.from); return c.pitch !== 0 || VOICE_KEYS.some(k => c[k] !== p.v[k]); };
+    const voiceName = c => { const p = pickOf(c.from); return p.name + ', ' + p.group + (tuned(c) ? ', tuned' : ''); };
     let asked = 0;                                            // the latest save asked for, so a late loudness is let go
     /* Save: measured as loud as a leader's, as since 0.1.82, then kept; a new leader's waits for Add. */
     async function saveVoice() {
@@ -461,13 +467,12 @@ const Leaders = (() => {
     function pick(id) { const p = pickOf(id); cur = held({ ...p.v, from: p.id, pitch: 0 }); closeDd(true); drawVoice(); hear(); }
     function drawPick() {
       const p = pickOf(cur.from);
-      ddBtn.classList.toggle('empty', !p);
-      ddBtn.replaceChildren(h('span', { class: 'ld-vpick-name' }, p ? p.name + ', ' + p.group : 'Pick a voice'), p ? h('span', { class: 'ld-vpick-hz' }, Math.round(p.v.base) + ' Hz') : '');
-      ddBtn.setAttribute('aria-label', 'Voice: ' + (p ? p.name + ', ' + p.group : 'not picked yet') + '. Pick one');
+      ddBtn.replaceChildren(h('span', { class: 'ld-vpick-name' }, p.name + ', ' + p.group), h('span', { class: 'ld-vpick-hz' }, Math.round(p.v.base) + ' Hz'));
+      ddBtn.setAttribute('aria-label', 'Voice: ' + p.name + ', ' + p.group + '. Pick another');
     }
 
     /* Start from a leader's voice (Round 3): every other leader, its face and name; a click brings its voice in, its
-       pick and its sliders, naming nobody */
+       pick (or the one it is closest to) and its sliders, naming nobody */
     const others = () => DB.leaders.filter(x => x.id !== l.id);
     const fromBtn = h('button', { id: 'ldVoiceFrom', class: 'btn btn-small ld-vfrom', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openFrom() },
       iconEl('leader', 14), 'Start from a leader\'s voice');
@@ -566,10 +571,10 @@ const Leaders = (() => {
       for (const s of SL) {
         if (s.key !== 'pitch') { outs[s.key].textContent = s.show(cur[s.key]); continue; }
         outs.pitch.replaceChildren(Math.round(cur.base) + ' Hz' + (cur.pitch ? ', ' + (cur.pitch > 0 ? '+' : '') + cur.pitch : ''),
-          p && cur.pitch ? h('span', { class: 'ld-vfrom-pick' }, ' from ' + p.name) : '');
+          cur.pitch ? h('span', { class: 'ld-vfrom-pick' }, ' from ' + p.name) : '');
       }
       drawPick();
-      nameEl.textContent = voiceName(cur); nameEl.classList.toggle('none', !p);
+      nameEl.textContent = voiceName(cur);
       const d = dirty();
       saveBtn.disabled = cancelBtn.disabled = !d;
       if (!d) hideAsk();

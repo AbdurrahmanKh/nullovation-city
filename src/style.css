@@ -1563,7 +1563,6 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-vcaret { display: inline-flex; flex: none; }
 .ld-voice .ld-vtoggle .lbl { margin: 0; font-size: 15px; color: var(--ink); }
 .ld-vname { min-width: 0; font-size: 14.5px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ld-vname.none { color: var(--muted); }
 .ld-voice-line { margin: 8px 10px 4px 14px; padding-left: 8px; font-size: 13.5px; line-height: 1.4; color: var(--ink); box-shadow: inset 2px 0 0 var(--ld, var(--edge)); overflow-wrap: anywhere; }
 .ld-voice-line.typing .ty { opacity: 0; }
 .ld-voice-line.typing .ty.on { opacity: 1; }
@@ -1574,7 +1573,6 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-vpick { display: flex; align-items: center; gap: 10px; width: auto; min-width: 270px; padding-right: 34px; text-align: start; cursor: pointer;
   background: var(--field) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 3' shape-rendering='crispEdges'><path fill='%23ECE8F6' d='M0 0h5v1H0zM1 1h3v1H1zM2 2h1v1H2z'/></svg>") no-repeat right 10px center / 10px 6px; }
 .ld-vpick:hover { background-color: var(--hover); }
-.ld-vpick.empty { color: #7D7598; }
 .ld-vpick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ld-vpick-hz { margin-left: auto; flex: none; font: 500 13.5px/1 var(--f-pixel); color: var(--muted); }
 .ld-vpick[aria-expanded="true"] { outline: 2px solid var(--accent); outline-offset: 0; }
