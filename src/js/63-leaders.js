@@ -118,7 +118,11 @@ const Leaders = (() => {
      map like the project view, with room for all a leader will hold; its row stays marked in the list. It opens over
      the project view or All tasks, and they are back as they were once it closes. ---------- */
   let editing = null;                                        // the leader the editor shows, while it shows
-  let fineOpen = false, hushVoice = null;                    // its voice's Fine-tune, open or not this visit; its Hear it, to stop
+  let voiceOpen = false, hushVoice = null;                   // its voice section, open or not this visit (F3); its Hear it, to stop
+  let voiceHooks = null;                                     // the open editor's voice: ask before a change not saved goes
+  /* Leaving the editor with a voice not saved asks first (Leader Voice UX, Round 3, part 7): Done, Esc, its close
+     button, the side bar's back arrow, another leader and New leader. */
+  const leave = then => { if (editing && voiceHooks && voiceHooks.guard && voiceHooks.guard(then)) return; then(); };
   const isOpen = () => !!$('#leadersPanel') && !$('#leadersPanel').hidden;
   function init() {
     keepQuill();
@@ -126,10 +130,10 @@ const Leaders = (() => {
     $('#sbLeaderIcon').innerHTML = iconSvg('leader', 16); $('#sbLeaderIcon').style.display = 'inline-flex';
     $('#ldBack').innerHTML = iconSvg('back', 18);
     $('#ldClose').innerHTML = iconSvg('close', 18);
-    $('#btnNewLeader').addEventListener('click', () => create());
+    $('#btnNewLeader').addEventListener('click', () => leave(() => create()));
     $('#btnOpenLeaders').addEventListener('click', () => { open(); showList(); });
-    $('#ldBack').addEventListener('click', () => close());
-    $('#ldClose').addEventListener('click', () => { if (editing) showList(editing.id); });
+    $('#ldBack').addEventListener('click', () => leave(() => close()));
+    $('#ldClose').addEventListener('click', () => { if (editing) leave(() => showList(editing.id)); });
     const esc = e => { if (e.key === 'Escape' && escape()) { e.preventDefault(); e.stopPropagation(); } };
     $('#leadersPanel').addEventListener('keydown', esc);
     $('#ldView').addEventListener('keydown', esc);
@@ -152,19 +156,26 @@ const Leaders = (() => {
     if (refocus) $('#btnOpenLeaders').focus({ preventScroll: true });
     return true;
   }
-  /* Esc: the editor goes back to the list, the list closes. */
+  /* Esc: the editor goes back to the list, asking first about a voice not saved; the list closes. Esc while it asks
+     keeps the editor as it was. */
   function escape() {
-    if (editing) { showList(editing.id); return true; }
+    if (editing) {
+      if (voiceHooks && voiceHooks.dismiss()) return true;
+      leave(() => { if (editing) showList(editing.id); });
+      return true;
+    }
     if (!isOpen()) return false;
     return close();
   }
   /* The editor closes, back to whatever it covered on the map. */
   function closeEditor() {
     if (!editing) return false;
+    const hooks = voiceHooks; voiceHooks = null;
     editing = null;
     if (hushVoice) { hushVoice(); hushVoice = null; }       // its voice stops with it
     $('#ldView').hidden = true; $('#ldEdit').replaceChildren();
     renderSection();
+    if (hooks && hooks.lost) hooks.lost();                   // closed from outside with a voice not saved
     return true;
   }
   /* The list, with the editor closed and the focus on the leader just edited when there is one, else on the panel. */
@@ -184,7 +195,7 @@ const Leaders = (() => {
       const ps = leaderProjects(l);
       const b = h('button', { class: 'ld-row', type: 'button', 'data-id': l.id, 'aria-current': editing && editing.id === l.id ? 'true' : null,
         title: 'Edit ' + leaderName(l) + '. ' + (ps.length ? 'Leads ' + plural(ps.length, 'building', 'buildings') : 'Leads no building yet') + '.',
-        onclick: () => edit(l.id) },
+        onclick: () => leave(() => edit(l.id)) },
         face(l, 48),
         h('span', { class: 'ld-row-text' }, h('b', { class: 'ld-name', dir: 'auto' }, leaderName(l)),
           l.role ? h('span', { class: 'ld-row-role', dir: 'auto' }, l.role) : null,
@@ -208,6 +219,8 @@ const Leaders = (() => {
   function edit(id) { const l = getLeader(id); if (l) form(l, { isNew: false }); }
   function form(l, { isNew, assign = null, onAdded = null }) {
     if (hushVoice) { hushVoice(); hushVoice = null; }       // another leader's Hear it stops
+    if (voiceHooks && voiceHooks.lost) voiceHooks.lost();   // another leader's voice not saved, offered in a toast
+    voiceHooks = null;
     let draftUrl = null;                                      // a new leader's portrait, kept until Add
     const picked = new Set(assign ? [assign.id] : []);        // a new leader's buildings, until Add
     const live = !isNew;
@@ -274,9 +287,11 @@ const Leaders = (() => {
     function add() {
       const nm = name.value.replace(/\s+/g, ' ').trim();
       if (!nm) { err.textContent = 'Give the leader a name.'; err.hidden = false; name.focus(); return; }
+      if (dirty()) { ask('leave', add, 'adding'); return; }  // its voice, tried and not saved, asks first
       l.name = nm; l.role = role.value.replace(/\s+/g, ' ').trim(); l.createdAt = Date.now();
       DB.leaders.push(l);
       (async () => {
+        if (!l.voice) { const v = bare(saved); v.gain = await VS.loudness(v); l.voice = sanitizeVoice(v); }   // its first voice, a pick from its id (O1)
         let kept = true;
         if (draftUrl) kept = await putPortrait(l, draftUrl);
         const ps = DB.projects.filter(p => picked.has(p.id));
@@ -297,56 +312,80 @@ const Leaders = (() => {
       DB.leaders = DB.leaders.filter(x => x.id !== l.id);
       for (const p of DB.projects) if (p.leader === l.id) p.leader = '';
       await Store.deleteArt(portraitKey(l.id)); urls.delete(l.id);
+      voiceHooks = null;                                     // its voice goes with it, nothing to offer
       persistNow(); showList(); refreshAll(); MapView.invalidate();
       toast('Deleted ' + leaderName(l) + '.');
     }
 
-    /* ---------- its voice (0.1.82, Character voices): his rule, "a preset just change the settings below it". A preset
-       sets every setting, the pitch slider moves its note, and the rest wait under Fine-tune. A pick, or a slider let
-       go, says the leader's greeting in the voice, its face talking. Its own voice, from its id, is the first pick:
-       picked back, the leader keeps nothing. ---------- */
+    /* ---------- its voice (0.1.82, Character voices; redone at 0.2.4, Leader Voice UX, Rounds 1 to 4). His rules: "a
+       preset just change the settings below it", and "I don't want special voices": a voice is only its settings, and a
+       pick only sets them. The section folds under one header, its voice's name and Hear it on it (Round 3), closed at
+       first and then as left, for every leader, until the city is reloaded (F3). Open: the line, one dropdown of the male
+       and female picks (Round 2, P1), Start from a leader's voice (Round 3), and every setting in two groups, How it
+       sounds and How it talks. Nothing saves until Save (Round 1, T3); closing the section, or leaving the editor, with a
+       change not saved asks first (Round 3, part 7, and F1). A voice with no pick keeps its sound exactly, as plain
+       settings (Round 2, O2), and a new leader starts on a pick from its id (O1). A pick, a slider let go, a switch, a
+       leader's voice or Cancel says the greeting in the voice, the face talking (Round 1, H2). ---------- */
     const VS = Sound.voices;
-    const presetV = id => (id === 'own' ? VS.own(l) : (VS.presets.find(p => p.id === id) || {}).v) || VS.own(l);
-    const presetName = id => (id === 'own' ? 'its own' : (VS.presets.find(p => p.id === id) || { name: 'its own' }).name);
-    let cur = l.voice ? { ...l.voice } : { ...VS.own(l), from: 'own', pitch: 0 };
-    const changedFrom = () => { const pv = presetV(cur.from); return cur.pitch !== 0 || VOICE_KEYS.some(k => cur[k] !== pv[k]); };
-    let asked = 0;                                            // the latest loudness asked for, so a late answer is let go
-    async function commitVoice() {
-      const ask = ++asked;
-      if (cur.from === 'own' && !changedFrom()) { cur.gain = 1; delete l.voice; }
-      else {
-        const g = await VS.loudness({ ...cur });
-        if (ask !== asked) return;
-        cur.gain = g; l.voice = sanitizeVoice(cur);
-      }
-      if (live) persistSoon();
+    const pickOf = id => VS.presets.find(p => p.id === id) || null;
+    /* a voice as the editor holds it: its pick or none, and ref, the note its pitch moves from (the pick's, else its own
+       at no pitch), which is not kept */
+    const held = v => {
+      const p = pickOf(v.from), pitch = Math.round(v.pitch || 0);
+      return { ...VS.make({}), ...v, from: p ? p.id : null, pitch, ref: p ? p.v.base : v.base / Math.pow(2, pitch / 12) };
+    };
+    const bare = c => { const v = { ...c }; delete v.ref; return v; };
+    let saved = held(l.voice || (isNew ? VS.start(l) : VS.own(l)));
+    let cur = { ...saved };
+    const SAME = ['from', 'pitch', 'base', ...VOICE_KEYS];
+    const dirty = () => SAME.some(k => cur[k] !== saved[k]);
+    const tuned = c => { const p = pickOf(c.from); return !!p && (c.pitch !== 0 || VOICE_KEYS.some(k => c[k] !== p.v[k])); };
+    const voiceName = c => { const p = pickOf(c.from); return p ? p.name + ', ' + p.group + (tuned(c) ? ', tuned' : '') : 'Not picked yet'; };
+    let asked = 0;                                            // the latest save asked for, so a late loudness is let go
+    /* Save: measured as loud as a leader's, as since 0.1.82, then kept; a new leader's waits for Add. */
+    async function saveVoice() {
+      const v = bare(cur), ask = ++asked, had = document.activeElement === saveBtn;
+      v.gain = await VS.loudness(v);
+      if (ask !== asked) return;
+      l.voice = sanitizeVoice(v);
+      saved = held(l.voice);
+      if (SAME.every(k => cur[k] === v[k])) cur = { ...saved };
+      save();
+      drawReadouts();
+      if (had) toggle.focus({ preventScroll: true });
     }
-    const commitSoon = debounce(commitVoice, 150);
+
     const sampleLine = () => {
       const ps = isNew ? DB.projects.filter(p => picked.has(p.id)) : leaderProjects(l);
       const p = [...ps].sort((a, b) => a.name.localeCompare(b.name))[0];
       return p ? leaderGreeting(p) : leaderSay('greet_empty');
     };
-    const lineEl = h('p', { id: 'ldVoiceLine', class: 'ld-voice-line', dir: 'auto' }, sampleLine());
+    const lineEl = h('p', { id: 'ldVoiceLine', class: 'ld-voice-line', dir: 'auto', hidden: !voiceOpen }, sampleLine());
     const quiet = h('p', { class: 'note ld-voice-quiet', hidden: true });
-    const drawQuiet = () => {
+    const drawQuiet = show => {
       const q = Sound.voicesQuiet();
-      quiet.hidden = !q;
+      quiet.hidden = !q || !show;
       quiet.textContent = q === 'off' ? 'Sound is off, so the city says nothing. Turn it on with the speaker on the map\'s bar.' : 'Character voices are at 0% in Settings, Sound, so the city says nothing.';
     };
     let hearing = null;
     function stopHear() {
-      if (hearing) { cancelAnimationFrame(hearing.raf); if (hearing.voice) hearing.voice.stop(); hearing = null; }
+      if (hearing) { cancelAnimationFrame(hearing.raf); clearTimeout(hearing.timer); if (hearing.voice) hearing.voice.stop(); hearing = null; }
       lineEl.classList.remove('typing'); faceBox.classList.remove('talking');
       lineEl.textContent = sampleLine();
+      lineEl.hidden = !voiceOpen;                             // closed, the line folds away once said (F2)
     }
-    hushVoice = stopHear;
-    /* The greeting typed out in the voice, a letter at the city's pace and the voice's speed, as a bubble types it. */
+    hushVoice = () => { stopHear(); closeDd(false); };
+    /* The greeting typed out in the voice, a letter at the city's pace and the voice's speed, as a bubble types it; with
+       the section closed, under the header while it plays (F2). */
     function hear() {
-      stopHear(); drawQuiet();
+      stopHear(); drawQuiet(true);
       const text = sampleLine(), chars = [...text], step = Math.min(26, 1800 / chars.length) / (cur.speed || 1);
-      const me = hearing = { raf: 0, voice: Sound.say({ ...cur }, chars, step / 1000) };
-      if (Motion.still()) return;
+      const me = hearing = { raf: 0, timer: 0, voice: Sound.say(bare(cur), chars, step / 1000) };
+      lineEl.hidden = false;
+      if (Motion.still()) {
+        if (!voiceOpen) me.timer = setTimeout(() => { if (hearing === me) { me.voice = null; stopHear(); } }, chars.length * step + 400);
+        return;
+      }
       const spans = chars.map(ch => h('span', { class: 'ty' }, ch));
       lineEl.replaceChildren(...spans); lineEl.classList.add('typing'); faceBox.classList.add('talking');
       const t0 = performance.now();
@@ -359,23 +398,98 @@ const Leaders = (() => {
       me.raf = requestAnimationFrame(frame);
     }
 
-    const chips = h('div', { class: 'ld-vpresets' });
-    const chip = (id, name, note) => h('button', { class: 'btn btn-small set-choice ld-vchip', type: 'button', 'data-voice': id, 'aria-pressed': String(cur.from === id), title: note,
-      onclick: async () => { cur = { ...presetV(id), from: id, pitch: 0 }; drawVoice(); await commitVoice(); hear(); } }, name);
-    const drawChips = () => chips.replaceChildren(
-      h('div', { class: 'ld-vgroup' }, h('span'), h('div', { class: 'ld-vrow' }, chip('own', 'Its own', 'The voice it has had: its pitch and tone picked from it'))),
-      ...[['male', 'Male'], ['female', 'Female'], ['city', 'The city\'s']].map(([g, label]) => h('div', { class: 'ld-vgroup', role: 'group', 'aria-label': label },
-        h('span', { class: 'lbl' }, label), h('div', { class: 'ld-vrow' }, ...VS.presets.filter(p => p.group === g).map(p => chip(p.id, p.name, p.note))))));
+    /* the header: Voice, its voice's name, and Hear it, which plays it without opening (Round 3) */
+    const caret = h('span', { class: 'ld-vcaret', 'aria-hidden': 'true' });
+    const nameEl = h('span', { id: 'ldVoiceName', class: 'ld-vname', dir: 'auto' });
+    const toggle = h('button', { id: 'ldVoiceToggle', class: 'ld-vtoggle', type: 'button', 'aria-controls': 'ldVoiceBody', onclick: () => setOpen(!voiceOpen) },
+      caret, h('span', { class: 'lbl', id: 'ldVoiceH' }, 'Voice'), nameEl);
+    const head = h('div', { class: 'ld-vhead' }, toggle,
+      h('button', { id: 'ldHear', class: 'btn btn-small', type: 'button', onclick: hear }, iconEl('sound', 14), 'Hear it'));
+    function setOpen(on) {
+      if (!on && dirty()) { ask('fold', () => setOpen(false)); return; }
+      voiceOpen = on; drawOpen();
+    }
+    function drawOpen() {
+      caret.replaceChildren(iconEl(voiceOpen ? 'caretD' : 'caretR', 12));
+      toggle.setAttribute('aria-expanded', String(voiceOpen));
+      body.hidden = !voiceOpen; voiceBox.classList.toggle('open', voiceOpen);
+      if (!hearing) { lineEl.hidden = !voiceOpen; drawQuiet(voiceOpen && !quiet.hidden); }
+      if (!voiceOpen) closeDd(false);
+    }
 
+    /* the voice dropdown: Male and Female as separators, each pick low to high, with its pitch and its sound (P1) */
+    let ddOpen = false;
+    const ddBtn = h('button', { id: 'ldVoicePick', class: 'field ld-vpick', type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': 'false',
+      onclick: () => (ddOpen ? closeDd(true) : openDd()),
+      onkeydown: e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openDd(); } } });
+    const ddWrap = h('div', { class: 'ld-vdd' }, ddBtn);
+    const ddOutside = e => { if (!ddWrap.contains(e.target)) closeDd(false); };
+    function openDd() {
+      if (!ddOpen) {
+        ddOpen = true;
+        const list = h('ul', { id: 'ldVoiceList', class: 'qa-list ld-vlist', role: 'listbox', 'aria-label': 'Voices' });
+        for (const [g, label] of [['male', 'Male'], ['female', 'Female']]) {
+          list.append(h('li', { class: 'ld-vsep', role: 'presentation' }, label));
+          for (const p of VS.presets.filter(x => x.group === g).sort((a, b) => a.v.base - b.v.base))
+            list.append(h('li', { class: 'qa-opt ld-vopt', role: 'option', tabindex: '-1', 'data-voice': p.id, 'aria-selected': String(cur.from === p.id), title: p.note,
+              onclick: () => pick(p.id) },
+              h('span', { class: 'ld-vopt-name' }, p.name), h('span', { class: 'ld-vopt-hz' }, Math.round(p.v.base) + ' Hz'), h('span', { class: 'qa-note' }, p.note)));
+        }
+        list.addEventListener('keydown', e => {
+          const items = $$('[role="option"]', list), i = items.indexOf(document.activeElement);
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); items[(i + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus(); }
+          else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1].focus(); }
+          else if ((e.key === 'Enter' || e.key === ' ') && i >= 0) { e.preventDefault(); items[i].click(); }
+          else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeDd(true); }
+          else if (e.key === 'Tab') closeDd(false);
+        });
+        ddWrap.append(list);
+        document.addEventListener('pointerdown', ddOutside, true);
+      }
+      ddBtn.setAttribute('aria-expanded', 'true');
+      const opts = $$('#ldVoiceList [role="option"]', ddWrap);
+      (opts.find(o => o.getAttribute('aria-selected') === 'true') || opts[0]).focus();
+    }
+    function closeDd(refocus) {
+      if (!ddOpen) return;
+      ddOpen = false;
+      document.removeEventListener('pointerdown', ddOutside, true);
+      const list = $('#ldVoiceList', ddWrap); if (list) list.remove();
+      ddBtn.setAttribute('aria-expanded', 'false');
+      if (refocus) ddBtn.focus();
+    }
+    function pick(id) { const p = pickOf(id); cur = held({ ...p.v, from: p.id, pitch: 0 }); closeDd(true); drawVoice(); hear(); }
+    function drawPick() {
+      const p = pickOf(cur.from);
+      ddBtn.classList.toggle('empty', !p);
+      ddBtn.replaceChildren(h('span', { class: 'ld-vpick-name' }, p ? p.name + ', ' + p.group : 'Pick a voice'), p ? h('span', { class: 'ld-vpick-hz' }, Math.round(p.v.base) + ' Hz') : '');
+      ddBtn.setAttribute('aria-label', 'Voice: ' + (p ? p.name + ', ' + p.group : 'not picked yet') + '. Pick one');
+    }
+
+    /* Start from a leader's voice (Round 3): every other leader, its face and name; a click brings its voice in, its
+       pick and its sliders, naming nobody */
+    const others = () => DB.leaders.filter(x => x.id !== l.id);
+    const fromBtn = h('button', { id: 'ldVoiceFrom', class: 'btn btn-small ld-vfrom', type: 'button', 'aria-haspopup': 'dialog', onclick: () => openFrom() },
+      iconEl('leader', 14), 'Start from a leader\'s voice');
+    function openFrom() {
+      const grid = h('div', { id: 'ldFromGrid', class: 'ld-from-grid' }, ...others().map(x => h('button', { class: 'ld-from-opt', type: 'button', 'data-id': x.id,
+        title: 'Start from ' + leaderName(x) + '\'s voice',
+        onclick: () => { cur = held(VS.of('ld:' + x.id)); Panel.close(); drawVoice(); hear(); } },
+        face(x, 64), h('span', { class: 'ld-from-name', dir: 'auto' }, leaderName(x)))));
+      Panel.open('Start from a leader\'s voice', [grid], 'cr ld-from');
+      const first = $('.ld-from-opt', grid); if (first) first.focus();
+    }
+
+    /* the two groups: How it sounds, its note and its color; How it talks, how its line types out (Round 1, T1) */
     const ord = n => ['', 'letter', '2nd letter', '3rd letter', '4th letter'][n];
     const SL = [
-      { key: 'pitch', name: 'Pitch', min: -12, max: 12, step: 1, show: () => Math.round(cur.base) + ' Hz' + (cur.pitch ? ', ' + (cur.pitch > 0 ? '+' : '') + cur.pitch : '') },
-      { key: 'tone', name: 'Tone', fine: true, min: 0, max: 100, step: 5, scale: 100, show: x => (x < 0.15 ? 'Soft' : x < 0.4 ? 'Round' : x < 0.7 ? 'Reedy' : 'Thin') },
-      { key: 'range', name: 'Range', fine: true, min: 0, max: 8, step: 1, show: x => (x === 0 ? 'Flat' : x <= 2 ? 'Calm' : x <= 5 ? 'Lively' : 'Sing-song') },
-      { key: 'speed', name: 'Speed', fine: true, min: 60, max: 160, step: 2, scale: 100, show: x => x.toFixed(2) + 'x' },
-      { key: 'every', name: 'Chatter', fine: true, min: 1, max: 4, step: 1, show: x => 'Every ' + ord(x) },
-      { key: 'len', name: 'Length', fine: true, min: 30, max: 100, step: 1, scale: 1000, show: x => Math.round(x * 1000) + ' ms' },
-      { key: 'wobble', name: 'Wobble', fine: true, min: 0, max: 100, step: 5, scale: 100, show: x => (x === 0 ? 'None' : x < 0.35 ? 'Slight' : x < 0.7 ? 'Shaky' : 'Trembling') },
+      { key: 'pitch', g: 'sound', name: 'Pitch', min: -12, max: 12, step: 1 },
+      { key: 'tone', g: 'sound', name: 'Tone', min: 0, max: 100, step: 5, scale: 100, show: x => (x < 0.15 ? 'Soft' : x < 0.4 ? 'Round' : x < 0.7 ? 'Reedy' : 'Thin') },
+      { key: 'range', g: 'sound', name: 'Range', min: 0, max: 8, step: 1, show: x => (x === 0 ? 'Flat' : x <= 2 ? 'Calm' : x <= 5 ? 'Lively' : 'Sing-song') },
+      { key: 'wobble', g: 'sound', name: 'Wobble', min: 0, max: 100, step: 5, scale: 100, show: x => (x === 0 ? 'None' : x < 0.35 ? 'Slight' : x < 0.7 ? 'Shaky' : 'Trembling') },
+      { key: 'speed', g: 'talk', name: 'Speed', min: 60, max: 160, step: 2, scale: 100, show: x => x.toFixed(2) + 'x' },
+      { key: 'every', g: 'talk', name: 'Chatter', min: 1, max: 4, step: 1, show: x => 'Every ' + ord(x) },
+      { key: 'len', g: 'talk', name: 'Length', min: 30, max: 100, step: 1, scale: 1000, show: x => Math.round(x * 1000) + ' ms' },
     ];
     const outs = {}, ins = {};
     const sliderRow = s => {
@@ -383,50 +497,101 @@ const Leaders = (() => {
       const r = h('input', { id, type: 'range', min: String(s.min), max: String(s.max), step: String(s.step),
         oninput: e => {
           const x = +e.target.value / (s.scale || 1);
-          if (s.key === 'pitch') { cur.pitch = x; cur.base = Math.round(presetV(cur.from).base * Math.pow(2, x / 12) * 100) / 100; } else cur[s.key] = x;
-          drawReadouts(); commitSoon();
+          if (s.key === 'pitch') { cur.pitch = x; cur.base = Math.round(cur.ref * Math.pow(2, x / 12) * 100) / 100; } else cur[s.key] = x;
+          drawReadouts();
         },
-        onchange: async () => { await commitVoice(); hear(); } });
+        onchange: () => hear() });
       const o = h('output', { for: id });
       ins[s.key] = r; outs[s.key] = o;
-      return h('div', { class: 'set-slider ld-vslider' }, h('label', { class: 'lbl', for: id }, s.name), r, o);
+      return h('div', { class: 'ld-vslider' + (s.key === 'pitch' ? ' ld-vpitch' : '') }, h('label', { class: 'lbl', for: id }, s.name), h('span', { class: 'ld-vtrack' }, r), o);
     };
-    const sw = (key, name, note) => h('label', { class: 'check ld-vswitch' }, h('input', { type: 'checkbox', class: 'cb', id: 'ldV-' + key,
-      onchange: async e => { cur[key] = e.target.checked; drawReadouts(); await commitVoice(); hear(); } }), h('span', null, h('b', null, name), ' ', h('span', { class: 'note' }, note)));
-    const fineBox = h('div', { class: 'ld-vfine', id: 'ldVFine', hidden: !fineOpen },
-      ...SL.filter(s => s.fine).map(sliderRow),
-      sw('robot', 'Robot', 'made of metal: two steady notes and a ring'), sw('radio', 'Radio', 'through a radio, a click at each end'));
-    const fineBtn = h('button', { class: 'btn btn-small btn-quiet ld-vfine-btn', type: 'button', 'aria-expanded': String(fineOpen), 'aria-controls': 'ldVFine',
-      onclick: () => { fineOpen = !fineOpen; fineBtn.setAttribute('aria-expanded', String(fineOpen)); fineBox.hidden = !fineOpen; drawFine(); } });
-    const drawFine = () => fineBtn.replaceChildren(iconEl(fineOpen ? 'caretD' : 'caretR', 12), 'Fine-tune');
-    const resetBtn = h('button', { class: 'btn btn-small btn-quiet ld-vreset', type: 'button',
-      onclick: async () => { cur = { ...presetV(cur.from), from: cur.from, pitch: 0 }; drawVoice(); await commitVoice(); hear(); } });
+    const sw = (key, name, note) => {
+      const c = h('input', { type: 'checkbox', class: 'cb', id: 'ldV-' + key, onchange: e => { cur[key] = e.target.checked; drawReadouts(); hear(); } });
+      ins[key] = c;
+      return h('label', { class: 'check ld-vswitch' }, c, h('span', null, h('b', null, name), ' ', h('span', { class: 'note' }, note)));
+    };
+    const group = (name, note, ...rows) => h('div', { class: 'ld-vgroup', role: 'group', 'aria-label': name },
+      h('p', { class: 'ld-vgroup-head' }, h('span', { class: 'lbl' }, name), ' ', h('span', { class: 'note' }, note)), ...rows);
+    const groups = h('div', { class: 'ld-vgroups' },
+      group('How it sounds', 'its note and its color', ...SL.filter(s => s.g === 'sound').map(sliderRow),
+        h('div', { class: 'ld-vswitches' }, sw('robot', 'Robot', 'made of metal'), sw('radio', 'Radio', 'through a radio'))),
+      group('How it talks', 'how its line types out', ...SL.filter(s => s.g === 'talk').map(sliderRow)));
+
+    /* Save and Cancel, greyed out until something changes (Round 1, T3; named at Round 3) */
+    const cancelBtn = h('button', { id: 'ldVoiceCancel', class: 'btn btn-small', type: 'button',
+      onclick: () => { hideAsk(); cur = { ...saved }; drawVoice(); toggle.focus({ preventScroll: true }); hear(); } }, 'Cancel');
+    const saveBtn = h('button', { id: 'ldVoiceSave', class: 'btn btn-small', type: 'button', onclick: () => { hideAsk(); saveVoice(); } }, 'Save');
+    const vfoot = h('div', { class: 'ld-vfoot' }, cancelBtn, saveBtn, h('p', { class: 'note' }, 'Nothing in Voice saves until Save.'));
+
+    /* Asked before a change not saved goes (Round 3, part 7, and F1): under the header when the section closes, over
+       Done when the editor does. Save it or Drop it, then on; Esc keeps the editor as it was. */
+    const askBox = h('div', { id: 'ldVoiceAsk', class: 'ld-vask', role: 'alertdialog', 'aria-labelledby': 'ldVoiceAskText', hidden: true,
+      onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); hideAsk(true); } } });
+    let askBack = null;
+    function ask(where, then, verb = 'closing') {
+      askBack = document.activeElement;
+      askBox.replaceChildren(h('p', { id: 'ldVoiceAskText' }, h('b', { dir: 'auto' }, (l.name.trim() ? leaderName(l) + '\'s voice' : 'The voice') + ' changed.'), ' Save it before ' + verb + '?'),
+        h('span', { class: 'ld-vask-btns' },
+          h('button', { id: 'ldVoiceAskSave', class: 'btn btn-small', type: 'button', onclick: async () => { hideAsk(); await saveVoice(); if (!dirty()) then(); } }, 'Save it'),
+          h('button', { id: 'ldVoiceAskDrop', class: 'btn btn-small', type: 'button', onclick: () => { hideAsk(); cur = { ...saved }; drawVoice(); then(); } }, 'Drop it')));
+      if (where === 'fold') head.after(askBox); else foot.before(askBox);
+      askBox.hidden = false;
+      $('#ldVoiceAskSave', askBox).focus({ preventScroll: true });
+      askBox.scrollIntoView({ block: 'nearest' });
+    }
+    function hideAsk(refocus) {
+      if (askBox.hidden) return false;
+      askBox.hidden = true;
+      if (refocus && askBack && document.contains(askBack)) askBack.focus({ preventScroll: true });
+      askBack = null;
+      return true;
+    }
+    voiceHooks = {
+      guard: live ? then => { if (!dirty()) return false; ask('leave', then); return true; } : null,
+      dismiss: () => hideAsk(true),
+      /* closed from outside (the project view, All tasks, Settings): the change is not lost, a toast offers to save it */
+      lost: live ? () => {
+        if (!dirty()) return;
+        const v = bare(cur), who = leaderName(l);
+        toast(who + '\'s voice was not saved.', '', { label: 'Save it', run: async () => {
+          if (!getLeader(l.id)) return;
+          v.gain = await VS.loudness(v); l.voice = sanitizeVoice(v); persistSoon();
+          toast('Saved ' + who + '\'s voice.');
+        } });
+      } : null,
+    };
+
     function drawReadouts() {
-      for (const s of SL) outs[s.key].textContent = s.key === 'pitch' ? s.show() : s.show(cur[s.key]);
-      $$('.ld-vchip', chips).forEach(b => b.setAttribute('aria-pressed', String(b.dataset.voice === cur.from)));
-      const ch = changedFrom();
-      resetBtn.hidden = !ch; resetBtn.textContent = 'Back to ' + presetName(cur.from);
+      const p = pickOf(cur.from);
+      for (const s of SL) {
+        if (s.key !== 'pitch') { outs[s.key].textContent = s.show(cur[s.key]); continue; }
+        outs.pitch.replaceChildren(Math.round(cur.base) + ' Hz' + (cur.pitch ? ', ' + (cur.pitch > 0 ? '+' : '') + cur.pitch : ''),
+          p && cur.pitch ? h('span', { class: 'ld-vfrom-pick' }, ' from ' + p.name) : '');
+      }
+      drawPick();
+      nameEl.textContent = voiceName(cur); nameEl.classList.toggle('none', !p);
+      const d = dirty();
+      saveBtn.disabled = cancelBtn.disabled = !d;
+      if (!d) hideAsk();
+      fromBtn.disabled = !others().length;
+      fromBtn.title = others().length ? 'Bring in another leader\'s voice, to change from there' : 'No other leader yet';
     }
     function drawVoice() {
       for (const s of SL) ins[s.key].value = String(Math.round((s.key === 'pitch' ? cur.pitch : cur[s.key]) * (s.scale || 1)));
-      for (const k of ['robot', 'radio']) $('#ldV-' + k, fineBox).checked = !!cur[k];
+      for (const k of ['robot', 'radio']) ins[k].checked = !!cur[k];
       drawReadouts();
     }
-    const pitchRow = sliderRow(SL[0]);
-    drawChips(); drawFine(); drawQuiet();
-    const voiceBox = h('div', { class: 'ld-field ld-voice', role: 'group', 'aria-labelledby': 'ldVoiceH' },
-      h('div', { class: 'ld-vhead' }, h('span', { class: 'lbl', id: 'ldVoiceH' }, 'Voice'),
-        h('button', { id: 'ldHear', class: 'btn btn-small', type: 'button', onclick: hear }, iconEl('sound', 14), 'Hear it')),
-      lineEl, quiet, chips, pitchRow, h('div', { class: 'inline ld-vfoot' }, fineBtn, resetBtn), fineBox);
+    const body = h('div', { id: 'ldVoiceBody', class: 'ld-vbody' }, h('div', { class: 'ld-vpickrow' }, ddWrap, fromBtn), groups, vfoot);
+    const voiceBox = h('div', { class: 'ld-field ld-voice', role: 'group', 'aria-labelledby': 'ldVoiceH' }, head, lineEl, quiet, body);
     voiceBox.style.setProperty('--ld', l.color);
-    drawVoice();
+    drawOpen(); drawVoice();
 
     drawFace(); drawPortraitBtns(); drawSwatches(); drawBuildings();
     const foot = isNew
       ? h('div', { class: 'confirm-actions ld-actions' }, h('button', { id: 'ldCancel', class: 'btn', type: 'button', onclick: () => showList() }, 'Cancel'),
           h('button', { id: 'ldAdd', class: 'btn btn-accent', type: 'button', onclick: add }, 'Add leader'))
       : h('div', { class: 'confirm-actions ld-actions' }, h('button', { id: 'ldDelete', class: 'btn btn-danger btn-small', type: 'button', onclick: remove }, 'Delete leader'),
-          h('button', { id: 'ldDone', class: 'btn btn-accent', type: 'button', onclick: () => showList(l.id) }, 'Done'));
+          h('button', { id: 'ldDone', class: 'btn btn-accent', type: 'button', onclick: () => leave(() => showList(l.id)) }, 'Done'));
     /* the editor, at level 1 on the map (0.1.64), with the list still in the side bar and its row marked; on a narrow
        window the drawer closes, as the editor covers the map */
     if (!isOpen()) open();
@@ -448,7 +613,7 @@ const Leaders = (() => {
         h('div', { class: 'ld-field ld-leads' }, h('span', { class: 'lbl' }, 'Leads'), blds,
           h('p', { class: 'note' }, 'One leader per building; a leader can lead several.')),
         voiceBox,
-        live ? h('p', { class: 'note ld-saves' }, 'Changes save as you make them.') : null),
+        live ? h('p', { class: 'note ld-saves' }, 'Changes save as you make them, the voice with its Save.') : null),
       foot);
     name.focus({ preventScroll: true }); if (isNew) name.select();
   }

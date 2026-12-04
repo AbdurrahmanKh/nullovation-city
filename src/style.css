@@ -1548,30 +1548,88 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-bld-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ld-bld-other { margin-left: auto; flex: none; font-size: 12px; color: var(--muted); }
 .ld-actions { justify-content: space-between; margin-top: 16px; }
-/* a leader's voice (0.1.82, Character voices): its greeting as a quote, the presets as picks, the pitch, and the
-   rest under Fine-tune; the face talks while Hear it says the line */
+/* a leader's voice (0.1.82, Character voices; redone at 0.2.4, Leader Voice UX): one section that folds under its
+   header, the voice's name and Hear it on it; open, its line, the dropdown of picks and Start from a leader's voice, the
+   two groups of settings side by side, and Save and Cancel; one column on a narrow panel. The face talks while Hear it
+   says the line. */
 .ld-view .ld-voice { grid-column: 1 / -1; }
-.ld-voice { gap: 10px; }
-.ld-vhead { display: flex; align-items: center; gap: 10px; }
-.ld-vhead .btn { margin-left: auto; gap: 6px; }
-.ld-voice-line { margin: 0; padding-left: 8px; font-size: 13.5px; line-height: 1.4; color: var(--ink); box-shadow: inset 2px 0 0 var(--ld, var(--edge)); overflow-wrap: anywhere; }
+.ld-voice { gap: 0; padding: 4px 6px; box-shadow: inset 0 0 0 2px var(--line); }
+.ld-voice.open { padding-bottom: 16px; }
+.ld-vhead { display: flex; align-items: center; gap: 6px 10px; }
+.ld-vhead .btn { flex: none; gap: 6px; }
+.ld-vtoggle { flex: 1 1 auto; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 10px 7px 6px; background: none; border: 0;
+  color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
+.ld-vtoggle:hover, .ld-vtoggle:focus-visible { background: var(--hover); outline: none; }
+.ld-vcaret { display: inline-flex; flex: none; }
+.ld-voice .ld-vtoggle .lbl { margin: 0; font-size: 15px; color: var(--ink); }
+.ld-vname { min-width: 0; font-size: 14.5px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-vname.none { color: var(--muted); }
+.ld-voice-line { margin: 8px 10px 4px 14px; padding-left: 8px; font-size: 13.5px; line-height: 1.4; color: var(--ink); box-shadow: inset 2px 0 0 var(--ld, var(--edge)); overflow-wrap: anywhere; }
 .ld-voice-line.typing .ty { opacity: 0; }
 .ld-voice-line.typing .ty.on { opacity: 1; }
-.ld-vpresets { display: grid; gap: 6px; }
-.ld-vgroup { display: grid; grid-template-columns: 84px minmax(0, 1fr); align-items: center; gap: 8px; }
-.ld-vgroup .lbl { font-size: 12.5px; }
-.ld-vrow { display: flex; flex-wrap: wrap; gap: 6px; }
-.ld-vchip { font-size: 13px; padding: 5px 9px 4px; }
-.ld-vchip[aria-pressed="true"] { background: var(--ld, var(--hover)); color: #2B2542; }   /* the pick, in the leader's color */
-.ld-vslider { max-width: 560px; }
-.ld-vfoot { gap: 8px; }
-.ld-vfoot .btn { gap: 6px; }
-.ld-vfine { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 12px 24px; padding: 12px 14px; background: var(--field); box-shadow: var(--px-edge); }
+.ld-voice-quiet { margin: 6px 10px 0 14px; }
+.ld-vbody { padding: 10px 10px 0 14px; }
+.ld-vpickrow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 6px 0 20px; }
+.ld-vdd { position: relative; min-width: 0; }
+.ld-vpick { display: flex; align-items: center; gap: 10px; width: auto; min-width: 270px; padding-right: 34px; text-align: start; cursor: pointer;
+  background: var(--field) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 3' shape-rendering='crispEdges'><path fill='%23ECE8F6' d='M0 0h5v1H0zM1 1h3v1H1zM2 2h1v1H2z'/></svg>") no-repeat right 10px center / 10px 6px; }
+.ld-vpick:hover { background-color: var(--hover); }
+.ld-vpick.empty { color: #7D7598; }
+.ld-vpick-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-vpick-hz { margin-left: auto; flex: none; font: 500 13.5px/1 var(--f-pixel); color: var(--muted); }
+.ld-vpick[aria-expanded="true"] { outline: 2px solid var(--accent); outline-offset: 0; }
+.ld-vlist { right: auto; z-index: 5; width: 420px; max-width: calc(100vw - 40px); max-height: none; overflow: visible; }
+.ld-vsep { display: flex; align-items: center; gap: 10px; margin: 6px 12px 4px; font: 500 13px/1.2 var(--f-pixel); color: var(--muted); }
+.ld-vsep::after { content: ""; flex: 1; height: 2px; background: var(--line); }
+.ld-vopt { display: grid; grid-template-columns: 64px 56px minmax(0, 1fr); gap: 10px; }
+.ld-vopt-name { font-size: 14.5px; color: var(--ink); }
+.ld-vopt-hz { font: 500 13.5px/1 var(--f-pixel); color: var(--ink-soft); text-align: end; }
+.ld-vopt .qa-note { margin-left: 0; }
+.ld-vopt:focus-visible { outline: none; background: var(--hover); box-shadow: inset 3px 0 0 var(--accent); }
+.ld-vopt[aria-selected="true"] { background: var(--ld, var(--hover)); }   /* the pick, in the leader's color */
+.ld-vopt[aria-selected="true"] > * { color: #2B2542; }
+.ld-vopt[aria-selected="true"]:focus-visible { box-shadow: inset 3px 0 0 #2B2542; }
+.ld-vfrom { gap: 6px; }
+.ld-vgroups { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 40px; }
+.ld-vgroup { display: grid; grid-template-columns: 62px minmax(70px, 1fr) max-content; align-items: center; align-content: start; gap: 12px; min-width: 0; }   /* its sliders share their columns */
+.ld-vgroup-head, .ld-vswitches { grid-column: 1 / -1; }
+.ld-vgroup-head { margin: 0 0 -2px; }
+.ld-voice .ld-vgroup-head .lbl { display: inline; margin: 0; font-size: 15px; color: var(--ink); }
+.ld-vgroup-head .note { margin-left: 4px; font-size: 12.5px; }
+.ld-vslider { display: contents; }
+.ld-voice .ld-vslider .lbl { margin: 0; font: 400 13.5px/1.2 var(--f-pixel); color: var(--ink-soft); font-variant-ligatures: no-common-ligatures; }
+.ld-vslider input[type="range"] { display: block; width: 100%; margin: 0; accent-color: var(--accent); }
+.ld-vslider output { font: 600 14px/1.2 var(--f-pixel); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ld-vtrack { position: relative; display: block; min-width: 0; }
+.ld-vpitch .ld-vtrack::after { content: ""; position: absolute; left: calc(50% - 1px); top: 100%; width: 2px; height: 6px; background: var(--muted); }   /* the pick's own note */
+.ld-vfrom-pick { font-weight: 400; color: var(--muted); }
+.ld-vswitches { display: flex; flex-wrap: wrap; gap: 10px 24px; margin: 2px 0 0; }
 .ld-vswitch { font-size: 13.5px; align-items: flex-start; }
-.ld-vswitch .note { font-size: 12px; }
+.ld-vswitch .note { font-size: 12.5px; }
+.ld-vfoot { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 18px 0 0; }
+.ld-vfoot .note { margin: 0 0 0 4px; }
+.ld-vask { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; margin: 10px 0 0; padding: 10px 14px; background: #2F2847; box-shadow: var(--px-edge); }
+.ld-vask p { margin: 0; font-size: 14px; }
+.ld-vask-btns { display: inline-flex; flex-wrap: wrap; gap: 8px; }
+.ld-voice .ld-vask { margin: 6px 8px 4px 14px; }
 .ld-big.talking .breathes > * { animation: face-talk 620ms steps(1, end) infinite; }
 .m-still .ld-big.talking .breathes > * { animation: none; }
-@container (max-width: 560px) { .ld-vgroup { grid-template-columns: minmax(0, 1fr); gap: 4px; } }   /* a phone: each group's name over its picks */
+@container (max-width: 560px) {   /* a phone: one column, the dropdown and Start from across the width */
+  .ld-vgroups { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+  .ld-vpickrow > * { flex: 1 1 100%; }
+  .ld-vpick { min-width: 0; width: 100%; }
+  .ld-vlist { width: 100%; }
+  .ld-vname { white-space: normal; }
+  .ld-vbody { padding: 10px 4px 0 8px; }
+  .ld-voice-line, .ld-voice-quiet { margin-left: 8px; }
+}
+/* Start from a leader's voice: every other leader, a face and a name, in a small panel */
+.modal.panel.ld-from .fv-title { font-size: 20px; }
+.ld-from-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px 6px; }
+.ld-from-opt { display: grid; justify-items: center; align-content: start; gap: 6px; padding: 8px 4px 6px; background: none; border: 0;
+  color: var(--ink-soft); font: inherit; text-align: center; cursor: pointer; }
+.ld-from-opt:hover, .ld-from-opt:focus-visible { background: var(--hover); outline: none; }
+.ld-from-name { font-size: 12.5px; line-height: 1.25; overflow-wrap: anywhere; }
 
 .ld-pick { display: grid; gap: 12px; }
 .ld-pick > .note { margin: 0; }

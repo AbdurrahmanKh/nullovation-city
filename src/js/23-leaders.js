@@ -30,14 +30,16 @@ function sanitizeLeaders(raw) {
   }
   return out;
 }
-/* A leader's voice (0.1.82, Character voices): the settings it talks with, picked in its editor, the preset it
-   started from, and the pitch moved from it; none, and it talks in its own voice, from its id. Read with care, as every
-   number is kept in its slider's range. */
+/* A leader's voice (0.1.82, Character voices): the settings it talks with, set in its editor, the pick it started
+   from, and the pitch moved from it; none, and it talks in its own voice, from its id. Since 0.2.4 (Leader Voice UX,
+   Round 2, O2) a voice with no pick is plain settings: from is one of the male and female picks or null, so a voice that
+   started from Its own, Gus, Proxima or Quill keeps its sound exactly, with no pick. Read with care, as every number is
+   kept in its slider's range. */
 const VOICE_KEYS = ['tone', 'range', 'speed', 'every', 'len', 'wobble', 'robot', 'radio'];   // what a preset sets, with its note
 function sanitizeVoice(v) {
   if (!v || typeof v !== 'object') return null;
   const n = (x, lo, hi, d) => (typeof x === 'number' && isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d);
-  return { from: typeof v.from === 'string' && /^[\w-]{1,20}$/.test(v.from) ? v.from : 'own', pitch: Math.round(n(v.pitch, -12, 12, 0)),
+  return { from: typeof v.from === 'string' && /^[mf]-[a-z]{2,12}$/.test(v.from) ? v.from : null, pitch: Math.round(n(v.pitch, -12, 12, 0)),
     base: n(v.base, 40, 1500, 196), tone: n(v.tone, 0, 1, 0.55), range: Math.round(n(v.range, 0, 8, 4)), speed: n(v.speed, 0.6, 1.6, 1),
     every: Math.round(n(v.every, 1, 4, 2)), len: n(v.len, 0.03, 0.1, 0.055), wobble: n(v.wobble, 0, 1, 0), robot: !!v.robot, radio: !!v.radio,
     gain: n(v.gain, 0.2, 5, 1) };

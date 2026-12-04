@@ -215,7 +215,8 @@ const Sound = (() => {
   /* ---------- the characters' voices, in the 8-bit chip style: a blip per letter as the line types out ----------
      Character voices (30 and 31 October 2026): every voice is this one instrument, and a voice is only its settings;
      a preset just sets them (his rule: "a preset just change the settings below it"), and a leader picks one in its
-     editor, with a pitch slider and the rest under Fine-tune. base: its note in Hz; tone: 0 soft (a triangle) to 1 thin
+     editor, then tunes every setting (since 0.2.4, Leader Voice UX: the picks are the five male and five female, and
+     "I don't want special voices": Gus's, Proxima's and Quill's are their own, not picks). base: its note in Hz; tone: 0 soft (a triangle) to 1 thin
      (a narrow pulse), 0.25 a square, 0.55 a quarter pulse, 0.85 an eighth; range: how many semitones its notes wander;
      speed: how fast its line types out; every: a blip every so many letters; len: the longest a blip lasts; wobble: a
      shake in its notes; robot: made of metal; radio: through a radio's narrow band, a click at each end; gain: how much
@@ -232,11 +233,14 @@ const Sound = (() => {
     { id: 'f-warm', group: 'female', name: 'Warm', note: 'Round, with a little more melody', v: V({ base: 220, tone: 0.2, range: 5, len: 0.058 }) },
     { id: 'f-steady', group: 'female', name: 'Steady', note: 'The leaders\' sound, at a woman\'s pitch', v: V({ base: 247 }) },
     { id: 'f-bright', group: 'female', name: 'Bright', note: 'Quick and chirpy, a thin pulse that sings', v: V({ base: 330, tone: 0.85, range: 6, speed: 1.12, len: 0.045 }) },
-    { id: 'gus', group: 'city', name: 'Gus', note: 'Low and gruff: a square wave, a blip every third letter', v: V({ base: 98, tone: 0.25, range: 3, every: 3, len: 0.075 }) },
-    { id: 'proxima', group: 'city', name: 'Proxima', note: 'A bright chirp through a radio, a click at each end', v: V({ base: 330, range: 5, len: 0.045, radio: true }) },
-    { id: 'quill', group: 'city', name: 'Quill', note: 'High and quick', v: V({ base: 523, len: 0.05 }) },
   ];
-  const VOICES = Object.fromEntries(PRESETS.filter(p => p.group === 'city').map(p => [p.id, p.v]));
+  /* The city's three, their own voices and no longer picks (Leader Voice UX, Round 2, C1): each a few moves from a pick,
+     and changeable once they are leaders (his task "Make Gus and Proxima leaders with unique positions"). */
+  const VOICES = {
+    gus: V({ base: 98, tone: 0.25, range: 3, every: 3, len: 0.075 }),          // low and gruff: a square wave, a blip every third letter
+    proxima: V({ base: 330, range: 5, len: 0.045, radio: true }),              // a bright chirp through a radio, a click at each end
+    quill: V({ base: 523, len: 0.05 }),                                         // high and quick
+  };
   const LEADER_BASES = [131, 147, 165, 175, 196, 220, 247], DUTIES = [0.125, 0.25, 0.5], TONE_OF = { 0.5: 0.25, 0.25: 0.55, 0.125: 0.85 };
   /* A leader's own voice, until one is picked: its pitch and tone from its id, as since 0.1.78; a leader named Quill
      has his, as he is him. */
@@ -244,6 +248,12 @@ const Sound = (() => {
     if (l && leaderName(l).toLowerCase() === 'quill') return VOICES.quill;
     const k = hash('ld:' + (l ? l.id : ''));
     return V({ base: LEADER_BASES[k % LEADER_BASES.length], tone: TONE_OF[DUTIES[(k >>> 8) % 3]] });
+  }
+  /* A new leader's first voice (Leader Voice UX, Round 2, O1): one of the ten picks, from its id, so two new leaders
+     seldom start alike. A leader from before keeps the voice it has (O2). */
+  function startVoice(l) {
+    const p = PRESETS[hash('voice:' + (l ? l.id : '')) % PRESETS.length];
+    return { ...p.v, from: p.id, pitch: 0 };
   }
   /* who: gus, proxima, quill or ld: and a leader's id; or a voice itself, as the leader editor plays it. */
   function voiceOf(who) {
@@ -793,7 +803,7 @@ const Sound = (() => {
   return { init, OPTIONS, GROUPS, mode: () => set.mode, setMode, vol: g => set.vol[g], setVol, VOL_DEF, onChange: fn => listeners.push(fn),
     ticked, task, claude, bubble, gusAlarm, say, party, stopParty, truck,
     /* the voices (31 October): the presets, a leader's own, a speaker's, its speed, and a picked voice's gain */
-    voices: { presets: PRESETS, make: V, own: ownVoice, of: voiceOf, speed: who => voiceOf(who).speed || 1, loudness },
+    voices: { presets: PRESETS, make: V, own: ownVoice, start: startVoice, of: voiceOf, speed: who => voiceOf(who).speed || 1, loudness },
     /* whether a voice can be heard now, and why not: off, or Character voices at 0% */
     voicesQuiet: () => (set.mode === 'off' ? 'off' : !(set.vol.voices > 0) ? 'zero' : null),
     /* whether Claude Code's alerts can play while the city is out of view, so the Claude folder is read then too (C4) */

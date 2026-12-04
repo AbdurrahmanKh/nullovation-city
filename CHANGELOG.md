@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.2.4 (2026-12-04)
+
+A leader's voice, redone, from Abdurrahman's task "Improve leaders voice UX" in Nullovation City Hall, UX improvements ("How to edit the voice is all over the place"), designed in Leader Voice UX, Rounds 1 to 4.
+- **One header:** the Voice section folds under a header with the voice's name ("Soft, female", "Warm, female, tuned", or Not picked yet) and Hear it, which plays it without opening. Closed at first, then open or closed as you left it, for every leader, until the city is reloaded. Hear it with the section closed types the line under the header while it plays.
+- **One dropdown:** the five male and five female voices, with Male and Female as separators, each low to high with its pitch and a few words on its sound. Its own and the city's three (Gus, Proxima, Quill) are no longer picks.
+- **Start from a leader's voice:** a button beside the dropdown opens every other leader, its face and name; a click brings that voice in, its pick and its sliders, and names nobody.
+- **Two groups, all in view:** How it sounds (Pitch, Tone, Range, Wobble, Robot, Radio) and How it talks (Speed, Chatter, Length), side by side. Pitch has a mark at the pick's note and says how far it moved and from which pick. Fine-tune and Back to Soft are gone.
+- **Save and Cancel:** nothing in the voice saves until Save. Closing the section, Done, Esc, the close button, another leader or New leader with a change not saved asks "Save it, or Drop it"; a new leader's Add asks too. Closed from outside, a toast offers Save it.
+- **A new leader** starts on one of the ten voices, chosen from its id. Every voice already in the city sounds exactly as it did: a leader that never picked keeps its own, and a voice saved from Its own or a city voice reads as plain settings with no pick.
+- **On a phone:** one column, Start from under the dropdown, and the leaders three across.
+- Tests: test50 checks the closed header and Hear it, the dropdown, Start from a leader's voice, the two groups, Save and Cancel, every ask, a new leader's first voice, the voices from before, and the phone.
+
 ## 0.2.3 (2026-11-29)
 
 Esc keeps the description, from Abdurrahman's task "Esc no longer delete the description" in Nullovation City Hall, UX improvements.

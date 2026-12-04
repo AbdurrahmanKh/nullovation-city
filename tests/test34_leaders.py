@@ -390,8 +390,8 @@ with sync_playwright() as p:
     one = json.loads(pathlib.Path(dl.value.path()).read_text(encoding='utf-8'))
     (DATA / 'one-project-leader.json').write_text(json.dumps(one), encoding='utf-8')
     ld = one.get('leader') or {}
-    ok(f'Export this project carries its leader: name, role, color and portrait ({ {k: v[:22] for k, v in ld.items()} })', ld.get('name') == 'Gus Grimsby' and ld.get('role') == 'Chief of the cleanup crew'
-       and ld.get('color') == '#F2C75C' and ld.get('portraitUrl', '').startswith('data:image/png'))
+    ok(f'Export this project carries its leader: name, role, color, voice (0.2.4: a new leader starts on one) and portrait ({ {k: (v[:22] if isinstance(v, str) else v.get("from")) for k, v in ld.items()} })', ld.get('name') == 'Gus Grimsby' and ld.get('role') == 'Chief of the cleanup crew'
+       and ld.get('color') == '#F2C75C' and ld.get('portraitUrl', '').startswith('data:image/png') and isinstance(ld.get('voice'), dict) and bool(ld['voice'].get('from')))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     n0 = ev("() => DB.leaders.length")
     pg.set_input_files('#fileImport', str(DATA / 'one-project-leader.json')); pg.wait_for_timeout(800)
