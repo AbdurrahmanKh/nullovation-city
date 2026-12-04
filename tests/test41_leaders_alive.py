@@ -40,18 +40,18 @@ with sync_playwright() as p:
 
     # ---------- a breathing face, wherever it shows ----------
     ev("() => Leaders.open()"); pg.wait_for_timeout(300)
-    rt, rs = face(f'#ldList .ld-row[data-id="{tal}"] .ld-face'), face(f'#ldList .ld-row[data-id="{sar}"] .ld-face')
+    rt, rs = face(f'#ldList .ld-tile[data-id="{tal}"] .ld-face'), face(f'#ldList .ld-tile[data-id="{sar}"] .ld-face')
     ok(f'E1 in the Leaders panel each face breathes ({rt}, {rs})', rt and rs and rt['breathes'] and rs['breathes'] and rt['anim'] == rs['anim'] == 'face-breathe')
     ok(f'each leader on its own slow rhythm, a breath every 3.4 to 5.4 seconds ({rt and rt["dur"]}, {rs and rs["dur"]})',
        rt and rs and rt['dur'] != rs['dur'] and all(3400 <= x['dur'] <= 5400 for x in (rt, rs)))
-    ok('a silhouette breathes too, with no portrait', ev(f"() => !!document.querySelector('#ldList .ld-row[data-id=\"{sar}\"] .ld-face.breathes > svg')"))
+    ok('a silhouette breathes too, with no portrait', ev(f"() => !!document.querySelector('#ldList .ld-tile[data-id=\"{sar}\"] .ld-face.breathes > svg')"))
     kf = ev("() => document.querySelector('#ldList .ld-face.breathes > *').getAnimations()[0].effect.getKeyframes().map(k => [Math.round(k.computedOffset * 100), k.transform])")
     ok(f'a breath: a pixel low at rest, its place for a third of the time, back down ({kf})',
        [x[0] for x in kf] == [0, 60, 94, 100] and kf[0][1] == kf[2][1] == 'translateY(1px)' and kf[1][1] in ('translateY(0)', 'translateY(0px)'))
     ok('in whole pixels, never sliding', ev("() => getComputedStyle(document.querySelector('#ldList .ld-face.breathes > *')).animationTimingFunction").replace(' ', '') in ('steps(1,end)', 'steps(1)'))
 
     # frames of one face: two pictures only, the second the first a pixel higher, its foot never lifting off the frame
-    box = pg.locator(f'#ldList .ld-row[data-id="{tal}"] .ld-face').bounding_box()
+    box = pg.locator(f'#ldList .ld-tile[data-id="{tal}"] .ld-face').bounding_box()
     shots, seen = [], {}
     for i in range(36):
         pg.screenshot(path=str(SHOTS / '_t41.png'), clip=box)
@@ -80,7 +80,7 @@ with sync_playwright() as p:
     sc = face('#bubble .b-leader .ld-face')
     ok(f'the status card\'s face breathes ({sc})', sc and sc['breathes'] and sc['anim'] == 'face-breathe' and sc['w'] == 48)
     ev("() => Leaders.open()"); pg.wait_for_timeout(200)
-    sync = ev(f"""() => {{ const f = {FACE}; const a = f(document.querySelector('#ldList .ld-row[data-id="{tal}"] .ld-face')), c = f(document.querySelector('#bubble .b-leader .ld-face'));
+    sync = ev(f"""() => {{ const f = {FACE}; const a = f(document.querySelector('#ldList .ld-tile[data-id="{tal}"] .ld-face')), c = f(document.querySelector('#bubble .b-leader .ld-face'));
         const d = Math.abs(a.phase - c.phase); return Math.min(d, a.dur - d); }}""")
     ok(f'a leader\'s faces breathe together, wherever they show ({sync and round(sync)} ms apart)', sync is not None and sync < 60)
     late = ev(f"""async () => {{ const f = {FACE}, box = document.createElement('div'); box.style.display = 'none'; document.body.append(box);
@@ -180,7 +180,7 @@ with sync_playwright() as p:
 
     # ---------- Motion on Still holds both ----------
     ev("() => { Motion.set('still'); Leaders.open(); }"); pg.wait_for_timeout(100)
-    st = face(f'#ldList .ld-row[data-id="{tal}"] .ld-face')
+    st = face(f'#ldList .ld-tile[data-id="{tal}"] .ld-face')
     ev("() => Leaders.close(false)")
     ok(f'Still: the page wears m-still, and every face rests a pixel low, not breathing ({st})',
        ev("() => document.documentElement.classList.contains('m-still')") and st and st['anim'] == 'none' and st['y'] == 1)

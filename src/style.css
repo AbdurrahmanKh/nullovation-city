@@ -1504,16 +1504,18 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 /* ---------- the Leaders panel (0.1.61): the side bar turns into every leader, and the editor shows there ---------- */
 .ld-side .set-head .ld-new { margin-left: auto; padding: 4px 8px 3px; font-size: 13px; gap: 5px; }
 .ld-side .set-head .ld-new[hidden] { display: none; }
-.ld-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; gap: 8px; }
+.ld-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 4px; }   /* three across (Leaders View, S1) */
 .ld-list[hidden] { display: none; }
-.ld-row { display: flex; align-items: center; gap: 10px; width: calc(100% - 4px); margin: 2px; padding: 7px 10px 7px 8px; background: var(--field); border: 0; box-shadow: var(--px-edge), inset 3px 0 0 var(--ld); color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
-.ld-row:hover, .ld-row:focus-visible { background: var(--hover); outline: none; }
-.ld-row[aria-current="true"] { background: var(--hover); box-shadow: var(--px-edge), inset 3px 0 0 var(--ld), inset 0 0 0 2px var(--ld); }   /* in the editor (0.1.64) */
-.ld-row-text { display: grid; gap: 1px; min-width: 0; }
-.ld-row-text b { font: 400 15px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; overflow-wrap: anywhere; }
-.ld-row-role { font-size: 12.5px; color: var(--muted); }
-.ld-row-blds { font-size: 12.5px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ld-empty { margin: 0; font-size: 12.5px; color: var(--muted); }
+.ld-list > li { display: grid; min-width: 0; }
+/* a leader as a face with its name under it: the Leaders panel's grid and Pick a leader's (0.2.8), as Start from a
+   leader's voice draws them; the one in the editor, or in charge, marked in its color */
+.ld-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px 6px; }
+.ld-tile { display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; padding: 8px 2px 6px; background: none; border: 0;
+  color: var(--ink-soft); font: inherit; text-align: center; cursor: pointer; }
+.ld-tile:hover, .ld-tile:focus-visible { background: var(--hover); outline: none; }
+.ld-tile[aria-current="true"], .ld-tile.on { background: var(--hover); box-shadow: inset 0 0 0 2px var(--ld, #FFFFFF); color: var(--ink); }
+.ld-tile-name { max-width: 100%; font-size: 12.5px; line-height: 1.25; overflow-wrap: anywhere; }
+.ld-empty { grid-column: 1 / -1; margin: 0; font-size: 12.5px; color: var(--muted); }
 .ld-edit { margin-top: 4px; }
 .ld-edit .ld-top { flex-direction: column; align-items: flex-start; gap: 10px; }
 .ld-edit .ld-actions { flex-wrap: wrap; gap: 8px; }
@@ -1521,17 +1523,27 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
    them, in columns; one column when the panel is narrow */
 .ld-view .ld-form { grid-template-columns: 220px minmax(0, 1fr); column-gap: 28px; row-gap: 18px; align-items: start; }
 .ld-view .ld-fields { display: grid; gap: 14px; min-width: 0; }
-.ld-view .ld-leads, .ld-view .ld-saves { grid-column: 1 / -1; }
-.ld-view .ld-saves { margin: 0; }
-.ld-view .ld-blds { grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); max-height: none; }
+.ld-view .ld-fields .field { max-width: 460px; }                    /* Name and Role, not the panel's width (Leaders View, E1) */
+.ld-view .ld-leads { grid-column: 1 / -1; }
 .ld-view .ld-actions { justify-content: flex-end; margin-top: 20px; }
+.ld-view .ld-actions .ld-del { margin-right: auto; }                /* apart from Done (D1) */
 @container (max-width: 560px) { .ld-view .ld-form { grid-template-columns: minmax(0, 1fr); } }
 .ld-form { display: grid; gap: 14px; padding: 4px 2px 0; }
 .ld-top { display: flex; gap: 16px; align-items: center; }
 .ld-big { flex: none; padding: 2px; }
-.ld-portrait { display: grid; gap: 6px; min-width: 0; }
-.ld-portrait-btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ld-portrait .note { margin: 0; }
+/* the face is the button (Leaders View, P1): a pencil on its corner (a plus with no portrait), Remove an x on the other,
+   shown while the face is pointed at or has the focus, and always on a touch screen */
+.ld-facewrap { position: relative; flex: none; width: fit-content; }
+.ld-facebtn { position: relative; display: block; padding: 0; background: none; border: 0; cursor: pointer; }
+.ld-facebtn:hover .ld-face, .ld-facebtn:focus-visible .ld-face { box-shadow: 0 0 0 2px #FFFFFF; }
+.ld-facebtn:focus-visible { outline: none; }
+.ld-face-pen, .ld-face-rm { position: absolute; right: 6px; display: grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0;
+  background: var(--paper); color: var(--ink); box-shadow: var(--px-edge); }
+.ld-face-pen { bottom: 6px; pointer-events: none; }
+.ld-face-rm { top: 6px; color: var(--late); cursor: pointer; opacity: 0; }
+.ld-facewrap:hover .ld-face-rm, .ld-facewrap:focus-within .ld-face-rm { opacity: 1; }
+.ld-face-rm:hover, .ld-face-rm:focus-visible { background: var(--hover); outline: none; }
+@media (hover: none) { .ld-face-rm { opacity: 1; } }
 .ld-field { display: grid; gap: 6px; }
 .ld-field .lbl { font-size: 13px; color: var(--muted); }
 .ld-err { margin: 0; }
@@ -1540,28 +1552,35 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-swatch[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px #FFFFFF; }
 .ld-swatch:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 3px; }
 .ld-other { width: 34px; height: 28px; padding: 0 2px; background: none; border: 2px solid var(--edge); cursor: pointer; }
-.ld-blds { display: grid; gap: 4px; max-height: 220px; overflow: auto; padding: 2px; }
-.ld-bld { gap: 8px; padding: 3px 6px; font-size: 14px; }
-.ld-bld.on { background: var(--hover); }
-.ld-bld-thumb { display: inline-flex; flex: none; }
-.ld-bld-thumb canvas, .ld-bld-thumb img { display: block; width: 32px; height: auto; }
-.ld-bld-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ld-bld-other { margin-left: auto; flex: none; font-size: 12px; color: var(--muted); }
+/* Leads (Leaders View, E1, L1, L2): folds as Voice does; open, the buildings it leads, each with an x, and a field to add
+   one, its list the quick add's */
+.ld-leads { grid-template-columns: minmax(0, 1fr); }                /* the field's 400 px never widens it past a phone */
+.ld-lbody { padding: 10px 10px 0 14px; }
+.ld-chips { list-style: none; display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 0 0 12px; padding: 0; }
+.ld-chip { display: inline-flex; align-items: center; gap: 8px; min-width: 0; max-width: 100%; padding: 3px 3px 3px 6px; background: var(--hover); box-shadow: inset 0 0 0 2px var(--line); font-size: 14px; }
+.ld-chip-thumb { flex: none; display: grid; place-items: end center; width: 34px; height: 28px; }
+.ld-chip-thumb canvas.thumb { width: 34px; height: auto; max-height: 28px; object-fit: contain; }
+.ld-chip-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ld-chip-x { flex: none; width: 26px; height: 26px; color: var(--muted); }
+.ld-chip-x:hover, .ld-chip-x:focus-visible { color: var(--ink); }
+.ld-add { position: relative; width: 400px; max-width: 100%; }
+.ld-add-in { width: 100%; }
+.ld-add-list { z-index: 5; }
 .ld-actions { justify-content: space-between; margin-top: 16px; }
 /* a leader's voice (0.1.82, Character voices; redone at 0.2.4, Leader Voice UX): one section that folds under its
    header, the voice's name and Hear it on it; open, its line, the dropdown of picks and Start from a leader's voice, the
    two groups of settings side by side, and Save and Cancel; one column on a narrow panel. The face talks while Hear it
    says the line. */
 .ld-view .ld-voice { grid-column: 1 / -1; }
-.ld-voice { gap: 0; padding: 4px 6px; box-shadow: inset 0 0 0 2px var(--line); }
-.ld-voice.open { padding-bottom: 16px; }
+.ld-voice, .ld-leads { gap: 0; padding: 4px 6px; box-shadow: inset 0 0 0 2px var(--line); }
+.ld-voice.open, .ld-leads.open { padding-bottom: 16px; }
 .ld-vhead { display: flex; align-items: center; gap: 6px 10px; }
 .ld-vhead .btn { flex: none; gap: 6px; }
 .ld-vtoggle { flex: 1 1 auto; display: flex; align-items: center; gap: 10px; min-width: 0; padding: 7px 10px 7px 6px; background: none; border: 0;
   color: var(--ink); font: inherit; text-align: start; cursor: pointer; }
 .ld-vtoggle:hover, .ld-vtoggle:focus-visible { background: var(--hover); outline: none; }
 .ld-vcaret { display: inline-flex; flex: none; }
-.ld-voice .ld-vtoggle .lbl { margin: 0; font-size: 15px; color: var(--ink); }
+.ld-voice .ld-vtoggle .lbl, .ld-leads .ld-vtoggle .lbl { margin: 0; font-size: 15px; color: var(--ink); }
 .ld-vname { min-width: 0; font-size: 14.5px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ld-voice-line { margin: 8px 10px 4px 14px; padding-left: 8px; font-size: 13.5px; line-height: 1.4; color: var(--ink); box-shadow: inset 2px 0 0 var(--ld, var(--edge)); overflow-wrap: anywhere; }
 .ld-voice-line.typing .ty { opacity: 0; }
@@ -1631,13 +1650,6 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 
 .ld-pick { display: grid; gap: 12px; }
 .ld-pick > .note { margin: 0; }
-.ld-opts { display: grid; gap: 6px; }
-.ld-opt { display: flex; align-items: center; gap: 12px; padding: 8px 10px; text-align: left; background: var(--field); border: 0; box-shadow: var(--px-edge); color: var(--ink); cursor: pointer; }
-.ld-opt:hover, .ld-opt:focus-visible { background: var(--hover); outline: none; }
-.ld-opt.on { box-shadow: 0 -2px 0 0 #FFFFFF, 0 2px 0 0 #FFFFFF, -2px 0 0 0 #FFFFFF, 2px 0 0 0 #FFFFFF; }
-.ld-opt-text { display: grid; gap: 2px; min-width: 0; }
-.ld-opt-text b { font: 400 15px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; }
-.ld-opt-text span { font-size: 12.5px; color: var(--muted); }
 .ld-pick-btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
 .ld-card { display: flex; align-items: center; gap: 12px; width: 440px; max-width: 100%; margin-top: 12px; padding: 10px 12px; background: var(--field); box-shadow: var(--px-edge), inset 4px 0 0 var(--ld, transparent); }

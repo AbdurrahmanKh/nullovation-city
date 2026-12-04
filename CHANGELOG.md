@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.8 (2026-12-05)
+
+A neater Leaders panel, leader editor and Pick a leader, from Abdurrahman's task "Improve leaders menu in general" in Nullovation City Hall, UX improvements ("make it neat. very neat."), designed in Leaders View, Rounds 1 and 2.
+- **A grid of faces:** the Leaders panel shows the leaders three across, each face at 64 px with its name under it, as Start from a leader's voice does; its name, role and the buildings it leads are in its tooltip, and the one being edited is marked in its color. 18 leaders took about 1,340 px as rows; they now fit the side bar.
+- **Pick a leader** is the same grid, No leader first, the one in charge pressed, each one's role and where else it leads in its tooltip.
+- **The face is the button:** a click on the editor's face uploads or replaces the portrait, a pencil on its corner (a plus with none yet), and its tooltip says what a portrait can be. Remove is a small x on its other corner, shown while the face is pointed at or has the focus, and always on a phone. The Upload, Replace and Remove buttons and the line under the face are gone.
+- **Leads folds** as Voice does, its header naming the buildings it leads, closed at first and then as left. Open, it shows only the buildings the leader leads, each with an x, and Add a building: a field whose list, like the quick add's, opens on a click with every other building and who leads it now, and narrows as you type. Up and Down move, Enter or a click adds, Esc closes the list. Every building with a checkbox is gone.
+- **Delete leader** sits at the foot's left, apart from Done at its right.
+- **Two lines gone:** "One leader per building; a leader can lead several." and "Changes save as you make them, the voice with its Save.". Name and Role are at most 460 px wide.
+- Tests: test34 checks the face as the button, Remove, Leads and Add a building by keyboard and click, the grid three across, the picker's grid, the foot, the lines gone, and on a phone; test41 and test50 follow the grid.
+
 ## 0.2.7 (2026-12-04)
 
 A newer ask from Claude replaces the older one still waiting, from Abdurrahman's card of 4 December: two updates in one turn each asked for a new description of "Improve leaders menu in general", and the Need Approval page said "A new description for this task." twice ("I don't know which one came first so I cannot know which to approve").

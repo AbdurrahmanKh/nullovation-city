@@ -115,10 +115,11 @@ const Leaders = (() => {
   /* ---------- the Leaders panel (0.1.61, Leader UX C1 and L3): a Leaders button beside All tasks at the side bar's foot
      turns the side bar into every leader, as Reports and Settings do; New leader at its top. The side bar is level 0, and
      since 0.1.64 (SideBar Cleanup) a click on a leader opens its editor at level 1, a panel docked on the left of the
-     map like the project view, with room for all a leader will hold; its row stays marked in the list. It opens over
+     map like the project view, with room for all a leader will hold; its face stays marked in the list. It opens over
      the project view or All tasks, and they are back as they were once it closes. ---------- */
   let editing = null;                                        // the leader the editor shows, while it shows
   let voiceOpen = false, hushVoice = null;                   // its voice section, open or not this visit (F3); its Hear it, to stop
+  let leadsOpen = false;                                     // its Leads, open or not this visit, as Voice (Leaders View, E1)
   let voiceHooks = null;                                     // the open editor's voice: ask before a change not saved goes
   /* Leaving the editor with a voice not saved asks first (Leader Voice UX, Round 3, part 7): Done, Esc, its close
      button, the side bar's back arrow, another leader and New leader. */
@@ -183,28 +184,30 @@ const Leaders = (() => {
     closeEditor();
     if (!isOpen()) open();
     renderSection();
-    const row = focusId && $(`.ld-row[data-id="${focusId}"]`);
-    (row || $('#leadersPanel')).focus({ preventScroll: true });
+    const t = focusId && $(`.ld-tile[data-id="${focusId}"]`, $('#ldList'));
+    (t || $('#leadersPanel')).focus({ preventScroll: true });
   }
-  /* Every leader: its face, its name in its color, its role, and the buildings it leads. */
+  /* Every leader, a grid of faces three across, each with its name under it, as Start from a leader's voice shows them;
+     its role and the buildings it leads in its tooltip (Leaders View, Round 1, S1). Until 0.2.7 a row each: the face,
+     the name in its color, the role and the buildings, which took about 1,340 px for 18 leaders. */
+  const tipOf = l => {
+    const ps = leaderProjects(l).map(p => p.name).sort((x, y) => x.localeCompare(y));
+    return leaderName(l) + (l.role ? ', ' + l.role : '') + '. ' + (ps.length ? 'Leads ' + ps.join(', ') : 'Leads no building yet') + '.';
+  };
+  const tile = (l, size, attrs) => {
+    const b = h('button', Object.assign({ class: 'ld-tile', type: 'button', 'data-id': l ? l.id : '' }, attrs),
+      l ? face(l, size) : noFace(size), h('span', { class: 'ld-tile-name', dir: 'auto' }, l ? leaderName(l) : 'No leader'));
+    if (l) b.style.setProperty('--ld', l.color);
+    return b;
+  };
   function renderSection() {
     const list = $('#ldList');
     if (!list) return;
     const a = document.activeElement, keep = a && list.contains(a) && a.dataset ? a.dataset.id : null;
-    list.replaceChildren(...DB.leaders.map(l => {
-      const ps = leaderProjects(l);
-      const b = h('button', { class: 'ld-row', type: 'button', 'data-id': l.id, 'aria-current': editing && editing.id === l.id ? 'true' : null,
-        title: 'Edit ' + leaderName(l) + '. ' + (ps.length ? 'Leads ' + plural(ps.length, 'building', 'buildings') : 'Leads no building yet') + '.',
-        onclick: () => leave(() => edit(l.id)) },
-        face(l, 48),
-        h('span', { class: 'ld-row-text' }, h('b', { class: 'ld-name', dir: 'auto' }, leaderName(l)),
-          l.role ? h('span', { class: 'ld-row-role', dir: 'auto' }, l.role) : null,
-          h('span', { class: 'ld-row-blds', dir: 'auto' }, ps.length ? ps.map(p => p.name).sort((x, y) => x.localeCompare(y)).join(', ') : 'No building yet')));
-      b.style.setProperty('--ld', l.color);
-      return h('li', null, b);
-    }));
+    list.replaceChildren(...DB.leaders.map(l => h('li', null, tile(l, 64, { 'aria-current': editing && editing.id === l.id ? 'true' : null, title: tipOf(l),
+      onclick: () => leave(() => edit(l.id)) }))));
     if (!DB.leaders.length) list.append(h('li', { class: 'ld-empty' }, 'No leaders yet. Add one with a portrait, then give it a building.'));
-    if (keep) { const r = $(`.ld-row[data-id="${keep}"]`, list); if (r) r.focus({ preventScroll: true }); }
+    if (keep) { const r = $(`.ld-tile[data-id="${keep}"]`, list); if (r) r.focus({ preventScroll: true }); }
   }
   const refreshSoon = debounce(() => refreshAll(), 120);
   function refreshAll() {
@@ -239,16 +242,27 @@ const Leaders = (() => {
         await measure(url);
         if (isNew) draftUrl = url;
         else { const kept = await putPortrait(l, url); save(); if (!kept) toast('Portrait added for this session only: this browser is not saving it. Export a backup to keep it.', 'error'); }
-        drawFace(); drawPortraitBtns();
+        drawFace(); drawPortrait();
       } });
-    const portraitBtns = h('div', { class: 'inline ld-portrait-btns' });
-    const drawPortraitBtns = () => portraitBtns.replaceChildren(...[
-      h('button', { class: 'btn btn-small', type: 'button', onclick: () => file.click() }, iconEl('plus', 14), has() ? 'Replace portrait' : 'Upload portrait'),
-      has() ? h('button', { class: 'btn btn-small btn-quiet', type: 'button', onclick: async () => {
+    /* The face is the button (Leaders View, Round 1, P1): a click uploads the portrait, or replaces it, a pencil on its
+       corner saying so (a plus with none yet). Remove is a small x on the other corner, shown while the face is pointed
+       at or has the focus, and always on a touch screen. What a portrait can be is the face's tooltip (Round 2, N1).
+       Until 0.2.7, Upload portrait, then Replace portrait and Remove, under the face, over that line. */
+    const badge = h('span', { class: 'ld-face-pen', 'aria-hidden': 'true' });
+    const faceBtn = h('button', { id: 'ldFaceBtn', class: 'ld-facebtn', type: 'button', onclick: () => file.click() }, faceBox, badge);
+    const rmBtn = h('button', { id: 'ldFaceRemove', class: 'ld-face-rm', type: 'button', 'aria-label': 'Remove portrait', title: 'Remove portrait',
+      onclick: async () => {
         if (isNew) draftUrl = null;
         else { await Store.deleteArt(portraitKey(l.id)); urls.delete(l.id); l.portrait = false; save(); }
-        drawFace(); drawPortraitBtns();
-      } }, 'Remove') : null].filter(Boolean));               // no stray "null" beside Upload portrait (0.1.61)
+        drawFace(); drawPortrait(); faceBtn.focus({ preventScroll: true });
+      } }, iconEl('close', 12));
+    function drawPortrait() {
+      const what = has() ? 'Replace portrait' : 'Upload portrait';
+      faceBtn.setAttribute('aria-label', what);
+      faceBtn.title = what + '. A PNG, GIF, JPEG or WebP, up to 1024 px. 256 by 256 pixel art on a see-through background fits best.';
+      badge.replaceChildren(iconEl(has() ? 'pencil' : 'plus', 14));
+      rmBtn.hidden = !has();
+    }
 
     const name = h('input', { id: 'ldName', class: 'field', type: 'text', dir: 'auto', maxlength: String(LEADER_MAX.name), value: l.name, placeholder: 'Name', autocomplete: 'off', 'aria-label': 'Name',
       oninput: e => { l.name = e.target.value; err.hidden = true; save(); },
@@ -268,21 +282,105 @@ const Leaders = (() => {
     }), other);
     function pickColor(c) { l.color = c.toUpperCase(); other.value = l.color.toLowerCase(); drawFace(); drawSwatches(); voiceBox.style.setProperty('--ld', l.color); save(); }
 
-    const blds = h('div', { class: 'ld-blds', role: 'group', 'aria-label': 'Buildings it leads' });
-    const drawBuildings = () => blds.replaceChildren(...(DB.projects.length ? [...DB.projects].sort((a, b) => a.name.localeCompare(b.name)).map(p => {
-      const on = isNew ? picked.has(p.id) : p.leader === l.id;
-      const otherLeader = !on && leaderOf(p);
-      return h('label', { class: 'check ld-bld' + (on ? ' on' : ''), 'data-id': p.id },
-        h('input', { type: 'checkbox', class: 'cb', checked: on, 'aria-label': 'Leads ' + p.name, onchange: e => {
-          if (isNew) { if (e.target.checked) picked.add(p.id); else picked.delete(p.id); }
-          else { setLeader(p, e.target.checked ? l.id : ''); changed(p, { touch: false }); refreshSoon(); }
-          drawBuildings();
-          const again = $(`.ld-bld[data-id="${p.id}"] input`, blds); if (again) again.focus();
-        } }),
-        h('span', { class: 'ld-bld-thumb', 'aria-hidden': 'true' }, MapView.thumb(p)),
-        h('span', { class: 'ld-bld-name', dir: 'auto' }, p.name),
-        otherLeader ? h('span', { class: 'ld-bld-other', dir: 'auto' }, 'led by ' + leaderName(otherLeader)) : null);
-    }) : [h('p', { class: 'note' }, 'No buildings yet.')]));
+    /* ---------- Leads (Leaders View, Rounds 1 and 2): a section that folds as Voice does, its header naming the buildings
+       it leads, closed at first and then as left, for every leader, until the city is reloaded (E1). Open, only the
+       buildings it leads, each with an x, and a field to add one, its list as the quick add's: it opens on a click into
+       the field with every other building and who leads it now, and typing narrows it, the best fit first (L1, his note
+       on E1, and L2). Up and Down move, Enter or a click adds, Esc closes the list. A building another leader has moves
+       here, as ticking it did. Until 0.2.7, every building with a checkbox, "led by" beside the others'. ---------- */
+    const mine = () => (isNew ? DB.projects.filter(p => picked.has(p.id)) : leaderProjects(l)).slice().sort((a, b) => a.name.localeCompare(b.name));
+    const thumbs = new Map();                                 // a building's picture, drawn once while the editor shows
+    const thumbOf = p => {
+      if (!thumbs.has(p.id)) thumbs.set(p.id, MapView.thumb(p));
+      const src = thumbs.get(p.id), c = document.createElement('canvas');
+      c.width = src.width; c.height = src.height; c.className = 'thumb';
+      c.getContext('2d').drawImage(src, 0, 0);
+      return c;
+    };
+    const leadsCaret = h('span', { class: 'ld-vcaret', 'aria-hidden': 'true' });
+    const leadsSum = h('span', { id: 'ldLeadsSum', class: 'ld-vname', dir: 'auto' });
+    const leadsToggle = h('button', { id: 'ldLeadsToggle', class: 'ld-vtoggle', type: 'button', 'aria-controls': 'ldLeadsBody', onclick: () => { leadsOpen = !leadsOpen; drawLeadsOpen(); } },
+      leadsCaret, h('span', { class: 'lbl', id: 'ldLeadsH' }, 'Leads'), leadsSum);
+    const chips = h('ul', { id: 'ldLeadsChips', class: 'ld-chips', 'aria-label': 'Buildings it leads' });
+    function drawChips() {
+      const ps = mine();
+      chips.replaceChildren(...ps.map(p => h('li', { class: 'ld-chip', 'data-id': p.id },
+        h('span', { class: 'ld-chip-thumb', 'aria-hidden': 'true' }, thumbOf(p)), h('span', { class: 'ld-chip-name', dir: 'auto' }, p.name),
+        h('button', { class: 'icon-btn ld-chip-x', type: 'button', 'aria-label': 'Stop leading ' + p.name, title: 'Stop leading ' + p.name, onclick: () => drop(p) }, iconEl('close', 12)))));
+      chips.hidden = !ps.length;
+      leadsSum.textContent = ps.length ? ps.map(p => p.name).join(', ') : 'No building yet';
+      leadsSum.title = leadsSum.textContent;
+    }
+    function lead(p) {
+      if (isNew) picked.add(p.id);
+      else { setLeader(p, l.id); changed(p, { touch: false }); refreshSoon(); }
+      addIn.value = '';
+      drawChips(); suggest();
+    }
+    function drop(p) {
+      const at = mine().findIndex(x => x.id === p.id);
+      if (isNew) picked.delete(p.id);
+      else { setLeader(p, ''); changed(p, { touch: false }); refreshSoon(); }
+      drawChips();
+      const xs = $$('.ld-chip-x', chips);
+      (xs[Math.min(at, xs.length - 1)] || addIn).focus({ preventScroll: true });   // the next one's x, else the field
+    }
+    const addIn = h('input', { id: 'ldAddBld', class: 'field ld-add-in', type: 'text', dir: 'auto', placeholder: 'Add a building', autocomplete: 'off', spellcheck: 'false',
+      role: 'combobox', 'aria-label': 'Add a building', 'aria-autocomplete': 'list', 'aria-controls': 'ldAddList', 'aria-expanded': 'false' });
+    const addList = h('ul', { id: 'ldAddList', class: 'qa-list ld-add-list', role: 'listbox', 'aria-label': 'Buildings', hidden: '' });
+    let sug = null;                                           // the list while it shows: its buildings, the one highlighted, what was typed
+    function suggest() {
+      if (document.activeElement !== addIn) { closeSug(); return; }
+      const q = addIn.value.trim(), own = new Set(mine().map(p => p.id));
+      const others = DB.projects.filter(p => !own.has(p.id)).sort((a, b) => a.name.localeCompare(b.name));
+      const items = q ? others.map((p, i) => [p, QuickAdd.rankOf(p.name, q), i]).filter(x => x[1] >= 0).sort((a, b) => a[1] - b[1] || a[2] - b[2]).map(x => x[0]) : others;
+      sug = { items, q, index: q && items.length ? 0 : -1 };   // typed, the best fit is ready for Enter, as in the quick add
+      drawSug();
+    }
+    function drawSug() {
+      const { items, index } = sug;
+      addList.replaceChildren(...(items.length ? items.map((p, i) => {
+        const by = leaderOf(p);
+        return h('li', { id: 'ldAddOpt' + i, class: 'qa-opt ld-add-opt' + (i === index ? ' on' : ''), role: 'option', 'aria-selected': String(i === index), 'data-id': p.id,
+          onmousedown: e => e.preventDefault(), onclick: () => lead(p) },
+          h('span', { class: 'qa-thumb', 'aria-hidden': 'true' }, thumbOf(p)), h('span', { class: 'qa-label', dir: 'auto' }, p.name),
+          h('span', { class: 'qa-note', dir: 'auto' }, by ? 'led by ' + leaderName(by) : 'No leader'));
+      }) : [h('li', { class: 'qa-opt info', role: 'presentation' }, !DB.projects.length ? 'No buildings yet.' : sug.q ? 'No building by that name.' : 'It leads every building.')]));
+      addList.hidden = false;
+      addIn.setAttribute('aria-expanded', 'true');
+      const on = index >= 0 && $('#ldAddOpt' + index, addList);
+      if (on) { addIn.setAttribute('aria-activedescendant', on.id); on.scrollIntoView({ block: 'nearest' }); } else addIn.removeAttribute('aria-activedescendant');
+    }
+    function closeSug() {
+      sug = null;
+      addList.hidden = true; addList.replaceChildren();
+      addIn.setAttribute('aria-expanded', 'false'); addIn.removeAttribute('aria-activedescendant');
+    }
+    addIn.addEventListener('focus', suggest);
+    addIn.addEventListener('input', suggest);
+    addIn.addEventListener('blur', closeSug);
+    addIn.addEventListener('keydown', e => {
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        if (!sug) suggest();
+        const n = sug ? sug.items.length : 0;
+        if (!n) return;
+        const down = e.key === 'ArrowDown';
+        sug.index = sug.index < 0 ? (down ? 0 : n - 1) : (sug.index + (down ? 1 : n - 1)) % n;
+        drawSug();
+      } else if (e.key === 'Enter') {
+        e.preventDefault();
+        if (sug && sug.index >= 0 && sug.items[sug.index]) lead(sug.items[sug.index]);
+      } else if (e.key === 'Escape' && sug) { e.preventDefault(); e.stopPropagation(); closeSug(); }   // the list first, then the editor
+    });
+    const leadsBody = h('div', { id: 'ldLeadsBody', class: 'ld-lbody' }, chips, h('div', { class: 'ld-add' }, addIn, addList));
+    const leadsBox = h('div', { class: 'ld-field ld-leads', role: 'group', 'aria-labelledby': 'ldLeadsH' }, h('div', { class: 'ld-vhead' }, leadsToggle), leadsBody);
+    function drawLeadsOpen() {
+      leadsCaret.replaceChildren(iconEl(leadsOpen ? 'caretD' : 'caretR', 12));
+      leadsToggle.setAttribute('aria-expanded', String(leadsOpen));
+      leadsBody.hidden = !leadsOpen; leadsBox.classList.toggle('open', leadsOpen);
+      if (!leadsOpen) closeSug();
+    }
 
     function add() {
       const nm = name.value.replace(/\s+/g, ' ').trim();
@@ -591,11 +689,12 @@ const Leaders = (() => {
     voiceBox.style.setProperty('--ld', l.color);
     drawOpen(); drawVoice();
 
-    drawFace(); drawPortraitBtns(); drawSwatches(); drawBuildings();
+    drawFace(); drawPortrait(); drawSwatches(); drawChips(); drawLeadsOpen();
+    /* Delete leader at the foot's left, apart from Done at its right (Leaders View, Round 1, D1); right beside it until 0.2.7 */
     const foot = isNew
       ? h('div', { class: 'confirm-actions ld-actions' }, h('button', { id: 'ldCancel', class: 'btn', type: 'button', onclick: () => showList() }, 'Cancel'),
           h('button', { id: 'ldAdd', class: 'btn btn-accent', type: 'button', onclick: add }, 'Add leader'))
-      : h('div', { class: 'confirm-actions ld-actions' }, h('button', { id: 'ldDelete', class: 'btn btn-danger btn-small', type: 'button', onclick: remove }, 'Delete leader'),
+      : h('div', { class: 'confirm-actions ld-actions' }, h('button', { id: 'ldDelete', class: 'btn btn-danger btn-small ld-del', type: 'button', onclick: remove }, 'Delete leader'),
           h('button', { id: 'ldDone', class: 'btn btn-accent', type: 'button', onclick: () => leave(() => showList(l.id)) }, 'Done'));
     /* the editor, at level 1 on the map (0.1.64), with the list still in the side bar and its row marked; on a narrow
        window the drawer closes, as the editor covers the map */
@@ -606,43 +705,43 @@ const Leaders = (() => {
     $('#ldEditTitle').replaceChildren(...(isNew ? ['New leader'] : ['Leader: ', h('bdi', null, leaderName(l))]));
     $('#ldView').hidden = false;
     $('#ldView').scrollTop = 0;
+    /* The leader open at the top, Leads and Voice folding under it (Leaders View, Round 1, E1). The lines "One leader
+       per building; a leader can lead several." under Leads and "Changes save as you make them, the voice with its
+       Save." over Done are gone (Round 2, N1): Leads says who leads each building, and Voice says what it saves. */
     $('#ldEdit').replaceChildren(
       h('div', { class: 'ld-form' },
-        h('div', { class: 'ld-top' }, faceBox, h('div', { class: 'ld-portrait' }, portraitBtns,
-          h('p', { class: 'note' }, 'A PNG, GIF, JPEG or WebP, up to 1024 px. 256 by 256 pixel art on a see-through background fits best.'), file)),
+        h('div', { class: 'ld-top' }, h('div', { class: 'ld-facewrap' }, faceBtn, rmBtn), file),
         h('div', { class: 'ld-fields' },
           err,
           h('label', { class: 'ld-field' }, h('span', { class: 'lbl' }, 'Name'), name),
           h('label', { class: 'ld-field' }, h('span', { class: 'lbl' }, 'Role'), role),
           h('div', { class: 'ld-field' }, h('span', { class: 'lbl' }, 'Signature color'), swatches)),
-        h('div', { class: 'ld-field ld-leads' }, h('span', { class: 'lbl' }, 'Leads'), blds,
-          h('p', { class: 'note' }, 'One leader per building; a leader can lead several.')),
-        voiceBox,
-        live ? h('p', { class: 'note ld-saves' }, 'Changes save as you make them, the voice with its Save.') : null),
+        leadsBox,
+        voiceBox),
       foot);
     name.focus({ preventScroll: true }); if (isNew) name.select();
   }
 
-  /* ---------- picking a building's leader, beside the project view ---------- */
+  /* ---------- picking a building's leader, beside the project view: the same grid of faces as the Leaders panel, the one
+     in charge marked, No leader first, each one's role and where else it leads in its tooltip (Leaders View, Round 1,
+     X1: "its basically the same grid we always use"). Until 0.2.7 a row each, with the role and "also leads". ---------- */
   function pickList(p, after) {
     const opt = l => {
       const on = l ? p.leader === l.id : !p.leader;
       const also = l ? leaderProjects(l).filter(x => x.id !== p.id).length : 0;
-      return h('button', { class: 'ld-opt' + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on), 'data-id': l ? l.id : '',
+      return tile(l, 64, { class: 'ld-tile ld-opt' + (on ? ' on' : ''), 'aria-pressed': String(on),
+        title: l ? leaderName(l) + (l.role ? ', ' + l.role : '') + '.' + (also ? ' Also leads ' + plural(also, 'building', 'buildings') + '.' : '') : 'No leader: the building runs on its own.',
         onclick: () => {
           if (!on) {
             setLeader(p, l ? l.id : ''); changed(p, { touch: false });
             toast(l ? leaderName(l) + ' leads ' + p.name + ' now.' : p.name + ' has no leader now.');
           }
           after();
-        } },
-        l ? face(l, 48) : noFace(48),
-        h('span', { class: 'ld-opt-text' }, h('b', { dir: 'auto' }, l ? leaderName(l) : 'No leader'),
-          h('span', { dir: 'auto' }, l ? [l.role, also ? 'also leads ' + plural(also, 'building', 'buildings') : ''].filter(Boolean).join(' · ') || ' ' : 'The building runs on its own')));
+        } });
     };
     return h('div', { class: 'ld-pick' },
       h('p', { class: 'note' }, 'Who leads ' + p.name + '. A leader can lead several buildings.'),
-      h('div', { class: 'ld-opts', role: 'group', 'aria-label': 'Leaders' }, opt(null), ...DB.leaders.map(opt)),
+      h('div', { class: 'ld-opts ld-grid', role: 'group', 'aria-label': 'Leaders' }, opt(null), ...DB.leaders.map(opt)),
       h('div', { class: 'inline ld-pick-btns' },
         h('button', { id: 'ldPickNew', class: 'btn', type: 'button', onclick: () => create({ assign: p, onAdded: () => after() }) }, iconEl('plus', 14), 'New leader'),
         p.leader ? h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => edit(p.leader) }, iconEl('pencil', 14), 'Edit ' + leaderName(leaderOf(p))) : null));

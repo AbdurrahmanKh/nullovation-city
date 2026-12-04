@@ -85,17 +85,16 @@ with sync_playwright() as p:
     exp_pitch = f"{own_hz} Hz" + (f", {'+' if exp['pitch'] > 0 else ''}{exp['pitch']} from {exp['pname']}" if exp['pitch'] else '')
     before = js(f"() => {{ const p = getProject('{gp}'); return [p.updatedAt, p.activity.length]; }}")
     pg.click('#btnOpenLeaders'); pg.wait_for_timeout(200)
-    pg.click(f'.ld-row[data-id="{lid}"]'); pg.wait_for_timeout(300)
+    pg.click(f'#ldList .ld-tile[data-id="{lid}"]'); pg.wait_for_timeout(300)
     lay = js("""() => { const f = [...document.querySelectorAll('#ldEdit .ld-form > *')].map(e => e.className.split(' ').filter(c => c.startsWith('ld-')).pop() || e.className);
       const v = document.querySelector('.ld-voice'), r = v.getBoundingClientRect(), form = document.querySelector('#ldEdit .ld-form').getBoundingClientRect();
       return { order: f, full: Math.round(r.width) >= Math.round(form.width) - 4, head: [...v.querySelector('.ld-vhead').children].map(e => e.id),
         label: document.querySelector('#ldVoiceH').textContent, name: document.querySelector('#ldVoiceName').textContent, exp: document.querySelector('#ldVoiceToggle').getAttribute('aria-expanded'),
         body: document.querySelector('#ldVoiceBody').hidden, line: document.querySelector('#ldVoiceLine').hidden, h: Math.round(r.height),
-        old: /its own|fine-tune|kid/i.test(v.textContent) || !!v.querySelector('.ld-vchip'), saves: document.querySelector('.ld-saves').textContent }; }""")
+        old: /its own|fine-tune|kid/i.test(v.textContent) || !!v.querySelector('.ld-vchip') }; }""")
     ok(f"the Voice section sits under Leads, across the editor ({lay['order']})", lay['order'].index('ld-voice') == lay['order'].index('ld-leads') + 1 and lay['full'])
     ok(f"closed, it is one header: Voice, its voice's name and Hear it (Round 3) ({lay['head']}, {lay['name']}, {lay['h']} px)", lay['head'] == ['ldVoiceToggle', 'ldHear'] and lay['label'] == 'Voice' and lay['exp'] == 'false' and lay['body'] and lay['line'] and lay['h'] < 60)
     ok(f"a leader that never picked shows the pick its voice is closest to, never Not picked yet (0.2.5) ({lay['name']}), and nothing of Its own, Fine-tune or a Kid is left", lay['name'] == exp['name'] and not lay['old'])
-    ok(f"the editor's note says the voice saves with its Save ({lay['saves']})", lay['saves'] == 'Changes save as you make them, the voice with its Save.')
     pg.screenshot(path=str(SH / '500-voice-closed.png'))
 
     clear()
@@ -179,11 +178,11 @@ with sync_playwright() as p:
 
     # ---------- as left, for every leader, until a reload (F3) ----------
     pg.click('#ldVoiceToggle'); pg.wait_for_timeout(150)
-    pg.click(f'.ld-row[data-id="{luid}"]'); pg.wait_for_timeout(300)
+    pg.click(f'#ldList .ld-tile[data-id="{luid}"]'); pg.wait_for_timeout(300)
     ok("another leader's editor opens with the section as it was left", js("() => [document.querySelector('#ldVoiceToggle').getAttribute('aria-expanded'), document.querySelector('#ldVoiceName').textContent]") == ['true', 'Deep, male, tuned'])
 
     # ---------- Start from a leader's voice: a grid of the others, naming nobody once picked ----------
-    pg.click(f'.ld-row[data-id="{lid}"]'); pg.wait_for_timeout(300)
+    pg.click(f'#ldList .ld-tile[data-id="{lid}"]'); pg.wait_for_timeout(300)
     pg.click('#ldVoiceFrom'); pg.wait_for_timeout(250)
     fr = js(f"""() => ({{ title: document.querySelector('#pnTitle').textContent, tiles: [...document.querySelectorAll('#ldFromGrid .ld-from-opt')].map(t => [t.dataset.id, t.querySelector('.ld-from-name').textContent, !!t.querySelector('.ld-face')]),
       focus: document.activeElement.dataset.id }})""")
@@ -211,9 +210,9 @@ with sync_playwright() as p:
     ok('Esc in the editor asks too', js("() => [!document.querySelector('#ldVoiceAsk').hidden, Leaders.editorOpen()]") == [True, True])
     pg.click('#ldVoiceAskSave'); pg.wait_for_timeout(700)
     ok('Save it keeps the voice and closes the editor', js(f"() => [getLeader('{lid}').voice.base, getLeader('{lid}').voice.from, Leaders.editorOpen()]") == [523, 'f-bright', False])
-    pg.click(f'.ld-row[data-id="{lid}"]'); pg.wait_for_timeout(300)
+    pg.click(f'#ldList .ld-tile[data-id="{lid}"]'); pg.wait_for_timeout(300)
     pg.click('#ldVoicePick'); pg.click('#ldVoiceList [data-voice="m-warm"]'); pg.wait_for_timeout(200)
-    pg.click(f'.ld-row[data-id="{luid}"]'); pg.wait_for_timeout(200)
+    pg.click(f'#ldList .ld-tile[data-id="{luid}"]'); pg.wait_for_timeout(200)
     ok('another leader asks first too; Drop it opens it with the voice as it was', js("() => !document.querySelector('#ldVoiceAsk').hidden") is True)
     pg.click('#ldVoiceAskDrop'); pg.wait_for_timeout(300)
     ok('... and it is open', js(f"() => [Leaders.editing().id, getLeader('{lid}').voice.base]") == [luid, 523])
@@ -282,7 +281,7 @@ with sync_playwright() as p:
     # ---------- sound off, Still, and a new leader ----------
     js("() => Sound.setMode('off')")
     pg.click('#btnOpenLeaders') if not js("() => Leaders.isOpen()") else None
-    pg.click(f'.ld-row[data-id="{lid}"]'); pg.wait_for_timeout(300)
+    pg.click(f'#ldList .ld-tile[data-id="{lid}"]'); pg.wait_for_timeout(300)
     pg.click('#ldHear'); pg.wait_for_timeout(250)
     ok("with no sound, Hear it says why it is quiet, and plays nothing", js("() => [document.querySelector('.ld-voice-quiet').hidden, document.querySelector('.ld-voice-quiet').textContent]") == [False, "Sound is off, so the city says nothing. Turn it on with the speaker on the map's bar."] and said() == [])
     js("() => { Sound.setMode('all'); Motion.set('still'); }"); pg.wait_for_timeout(150); clear()
