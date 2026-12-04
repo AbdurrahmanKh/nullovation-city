@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.2.7 (2026-12-04)
+
+A newer ask from Claude replaces the older one still waiting, from Abdurrahman's card of 4 December: two updates in one turn each asked for a new description of "Improve leaders menu in general", and the Need Approval page said "A new description for this task." twice ("I don't know which one came first so I cannot know which to approve").
+- **The same thing asked again:** a new description for the same task, a tick of the same task, or a new plan for the same building. The newest one asks; the older one is marked replaced in its pending file and leaves the page. Applying both would only ever leave the last one applied.
+- **The rest of the older update stays:** a change in it for another task still waits with its own Read, Apply and No; once nothing in it waits, its file moves to inbox/done, as an applied or dismissed one does.
+- **Read at any time:** two updates the city reads together, as when it was closed while Claude sent them, are sorted by when they came, then by file name, which starts with when Claude wrote it. Changes already waiting are sorted out on the first read, so a card with two such rows shows one after a reload.
+- Tests: test43 checks a turn with two descriptions for one task, the page asking once with the newer one, the other task's row kept, and two updates read at once, the older going whole to inbox/done.
+
+## 0.2.6 (2026-12-04)
+
+The city's own sounds come less often, with a setting for it, from Abdurrahman's task "Reduce the frequency of city sounds" in Nullovation City Hall, UX improvements ("there also should be a setting for it").
+- **How often**, in Settings, Sound, after What plays: Often, Sometimes and Seldom, with a note on how often the street comes. Sometimes is the default.
+- **Often** is the pace until now: a car, a honk, the bus, a drone or a bell about every 2 seconds by day (two layers, each every 4 to 5 seconds) and every 4 to 5 at night. **Sometimes** waits twice as long between them, **Seldom** four times.
+- The relays, the crowd at the closest zoom, the crickets' rests and the pause between Claude's computers' bursts follow it too. The hum, the server room, the power hum and the garbage truck are as before, and so are the events, the voices and the music.
+- A change is heard at once: what already waits its turn moves to the new pace, so Often brings the next sound soon and Seldom puts it off.
+- It waits, greyed out, with No sound or Events only, as the City sounds volume does. Reset to defaults, the dot and Reset all settings take it in. Kept in this browser with the rest of the sound settings.
+- Tests: test49 checks the row and its note, the dot, Reset, a reload, waiting with No sound and Events only, and the pace: Seldom putting off what waits, at most one street sound a layer in 9 seconds, Sometimes and Often bringing it back.
+
 ## 0.2.5 (2026-12-04)
 
 Every voice is a pick, from Abdurrahman's word on 0.2.4's Not picked yet: "not picked yet should be impossible. because it already is using what we have".

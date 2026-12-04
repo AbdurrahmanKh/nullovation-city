@@ -10,7 +10,9 @@
   - Out of view, only Claude Code's alerts play, so the Claude folder is read while hidden too (C4).
   - From the view (C5): a sound with a place is panned by where it is on screen, a little louder zoomed in (his note on
     A1), and the party fades once its block is out of view; the city's loop gets louder as you zoom in, the hum aside.
-  Kept in this browser (nullovation-city:sound): the choice and the volumes.
+  - How often the city's own sounds come (0.2.6, his task "Reduce the frequency of city sounds", "there also should be a
+    setting for it"): Often as until 0.2.5, Sometimes half as often (the default), Seldom a quarter.
+  Kept in this browser (nullovation-city:sound): the choice, the volumes and how often.
 */
 const Sound = (() => {
   const KEY = 'nullovation-city:sound';
@@ -22,13 +24,21 @@ const Sound = (() => {
     { value: 'all', label: 'All sounds', icon: 'sound', hint: 'Every sound the city makes' },
     { value: 'events', label: 'Events only', icon: 'soundEvents', hint: 'Tasks, alerts, voices and the party: not the city around them' },
     { value: 'off', label: 'No sound', icon: 'soundOff' }];
-  const dflt = () => ({ mode: 'all', vol: Object.fromEntries(GROUPS.map(g => [g, VOL_DEF])) });
+  /* How often the city's own sounds come: how much longer each waits for the next (0.2.6). The now and then on two
+     layers by day comes about every 2.25 seconds times it, and every 4 to 5 times it at night. */
+  const OFTEN = { often: 1, sometimes: 2, seldom: 4 }, OFTEN_DEF = 'sometimes';
+  const OFTEN_OPTIONS = [
+    { value: 'often', label: 'Often', hint: 'A street sound about every 2 seconds by day' },
+    { value: 'sometimes', label: 'Sometimes', hint: 'About every 4 to 5 seconds by day' },
+    { value: 'seldom', label: 'Seldom', hint: 'About every 9 seconds by day' }];
+  const dflt = () => ({ mode: 'all', vol: Object.fromEntries(GROUPS.map(g => [g, VOL_DEF])), often: OFTEN_DEF });
   function load() {
     const out = dflt();
     try {
       const v = JSON.parse(localStorage.getItem(KEY) || 'null');
       if (v && MODES.includes(v.mode)) out.mode = v.mode;
       if (v && v.vol) for (const g of GROUPS) { const n = +v.vol[g]; if (isFinite(n)) out.vol[g] = Math.min(1, Math.max(0, n)); }
+      if (v && OFTEN[v.often]) out.often = v.often;
     } catch (e) { /* the defaults */ }
     return out;
   }
@@ -631,13 +641,13 @@ const Sound = (() => {
     return dur;
   }
 
-  /* The crickets at night: each plays 4 to 8 seconds, then rests about as long, then plays again. */
+  /* The crickets at night: each plays 4 to 8 seconds, then rests about as long (times how often), then plays again. */
   const cricketsOf = (A, t) => [{ f: 4300, pan: -0.5, gap: [0.62, 0.1] }, { f: 3900, pan: 0.6, gap: [0.9, 0.25] }]
     .map(k => ({ ...k, on: true, until: t + 4 + A.r() * 4, next: t + 0.3 + A.r() * 0.5 }));
   function crickets(A, cs, from, to) {
     for (const k of cs.crickets) {
       while (k.next < to) {
-        if (k.next >= k.until) { k.on = !k.on; k.until = k.next + 4 + A.r() * 4; if (!k.on) { k.next = k.until; continue; } }
+        if (k.next >= k.until) { k.on = !k.on; k.until = k.next + (4 + A.r() * 4) * (k.on ? 1 : cs.f || 1); if (!k.on) { k.next = k.until; continue; } }
         const x = Math.max(k.next, from);
         for (let i = 0; i < 3; i++) note(A, x + i * 0.042, k.f / 2, 0.03, { vol: 0.035, pan: k.pan, ratio: 2, index: 0.4 });
         counts.cricket = (counts.cricket || 0) + 1;
@@ -645,7 +655,8 @@ const Sound = (() => {
       }
     }
   }
-  /* Buildings at work. The relays: runs of 2 to 4, 1.6 to 6 seconds apart, two in three clicks and one in three knocks. */
+  /* Buildings at work. The relays: runs of 2 to 4, 1.6 to 6 seconds apart (times how often), two in three clicks and one
+     in three knocks. */
   const RELAYS = {
     clicks: (A, t, pan) => { noise(A, t, 0.01, { type: 'bandpass', f: 1800, q: 1.2, vol: 0.5, a: 0.0005, pan }); tone(A, t, 1100, 0.012, { type: 'sine', vol: 0.08, a: 0.0005, pan }); },
     knocks: (A, t, pan) => { tone(A, t, 700, 0.03, { type: 'sine', vol: 0.32, a: 0.0005, to: 0.36, pan }); noise(A, t, 0.015, { type: 'lowpass', f: 1500, vol: 0.22, a: 0.0005, pan }); },
@@ -655,7 +666,7 @@ const Sound = (() => {
       const x = Math.max(cs.relayAt, from), n = 2 + Math.floor(A.r() * 3), pan = A.r() * 1.2 - 0.6, kind = A.r() < 1 / 3 ? 'knocks' : 'clicks';
       for (let k = 0; k < n; k++) RELAYS[kind](A, x + k * (0.05 + A.r() * 0.04), pan);
       counts['relay:' + kind] = (counts['relay:' + kind] || 0) + 1;
-      cs.relayAt += 1.6 + A.r() * 4.4;
+      cs.relayAt += (1.6 + A.r() * 4.4) * (cs.f || 1);
     }
   }
   /* The server room, all the time: a steady electric hum with a slow beat in it. */
@@ -674,7 +685,7 @@ const Sound = (() => {
     const tr = mkOsc(A, 'sine', 0.25, t, Infinity), tg = c.createGain(); tg.gain.value = 0.2; tr.connect(tg); tg.connect(g.gain); nodes.push(tr);
     return nodes;
   }
-  /* ... and the computers at work, soft little bleeps in bursts. */
+  /* ... and the computers at work, soft little bleeps in bursts, the pause between bursts times how often. */
   function computers(A, cs, from, to) {
     const P = [60, 62, 64, 67, 69, 72];
     while (cs.compAt < to) {
@@ -682,7 +693,7 @@ const Sound = (() => {
       if (cs.burst <= 0) { cs.burst = 6 + Math.floor(A.r() * 14); cs.cpan = A.r() * 1.2 - 0.6; }
       note(A, x, m2f(P[Math.floor(A.r() * P.length)]), 0.05, { vol: 0.09, ratio: 1, index: 0.5, pan: cs.cpan });
       counts.bleep = (counts.bleep || 0) + 1;
-      cs.burst--; cs.compAt += cs.burst > 0 ? 0.08 + A.r() * 0.12 : 1.2 + A.r() * 3;
+      cs.burst--; cs.compAt += cs.burst > 0 ? 0.08 + A.r() * 0.12 : (1.2 + A.r() * 3) * (cs.f || 1);
     }
   }
 
@@ -697,7 +708,7 @@ const Sound = (() => {
     const day = humBed(hum, t, HUM.day), night = humBed(hum, t, HUM.night);
     city = { A, hum, street, work, crk, C: { ...street, out: chain(ctx, street.out, 'soft') }, day, night,
       nodes: [...day.nodes, ...night.nodes, ...serverRoom(work, t)], upto: t, driftAt: t + 1.5,
-      layers: [t + 1 + A.r() * 2, t + 2.5 + A.r() * 2], crowdAt: t, relayAt: t + 0.6, compAt: t, burst: 0, crickets: cricketsOf(A, t), power: null, zl: 0, dark: 0, layersOn: 0 };
+      layers: [t + 1 + A.r() * 2, t + 2.5 + A.r() * 2], crowdAt: t, relayAt: t + 0.6, compAt: t, burst: 0, crickets: cricketsOf(A, t), power: null, zl: 0, dark: 0, layersOn: 0, f: OFTEN[set.often] };
     note2log('hum', 'city', 0, 1);
   }
   function cityStop() {
@@ -749,16 +760,16 @@ const Sound = (() => {
     if (dark > 0.5) crickets(cs.crk, cs, from, to); else for (const k of cs.crickets) k.next = Math.max(k.next, to);
     relays(cs.work, cs, from, to);
     if (cs.power) computers(cs.work, cs, from, to);
-    const out = streetKinds(), n = dark > 0.5 ? 1 : 2;           // two layers by day, one at night, every 4 to 5 seconds
+    const out = streetKinds(), n = dark > 0.5 ? 1 : 2;           // two layers by day, one at night, every 4 to 5 seconds times how often
     cs.layersOn = out.kinds.length ? n : 0;
     cs.layers = cs.layers.map((at, i) => {
       if (i >= n || !out.kinds.length) return Math.max(at, to);
-      while (at < to) { nowAndThen(cs, out.kinds, Math.max(at, from)); at += 4 + cs.A.r(); }
+      while (at < to) { nowAndThen(cs, out.kinds, Math.max(at, from)); at += (4 + cs.A.r()) * cs.f; }
       return at;
     });
-    /* the crowd: its own layer at the closest zoom, every 3 to 9 seconds; zooming in brings the first at once */
+    /* the crowd: its own layer at the closest zoom, every 3 to 9 seconds times how often; zooming in brings the first at once */
     if (!out.crowd) cs.crowdAt = Math.max(cs.crowdAt, to);
-    else while (cs.crowdAt < to) { crowd(cs.C, Math.max(cs.crowdAt, from)); note2log('crowd', 'city', 0, Math.round(STREET * zl * 100) / 100); cs.crowdAt += 3 + cs.A.r() * 6; }
+    else while (cs.crowdAt < to) { crowd(cs.C, Math.max(cs.crowdAt, from)); note2log('crowd', 'city', 0, Math.round(STREET * zl * 100) / 100); cs.crowdAt += (3 + cs.A.r() * 6) * cs.f; }
     cs.upto = to;
   }
   /* A garbage truck setting off: its hover hum, from its building's side, while the city's sounds play. */
@@ -793,6 +804,21 @@ const Sound = (() => {
     changed();
   }
 
+  /* How often: what already waits its turn moves to the new pace at once, so Often brings the next sound soon and Seldom
+     puts it off, rather than the change being heard only after the next one. */
+  function setOften(v) {
+    if (!OFTEN[v] || v === set.often) return;
+    set.often = v;
+    if (city) {
+      const cs = city, now = ctx.currentTime, k = OFTEN[v] / cs.f, re = at => (at > now ? now + (at - now) * k : at);
+      cs.layers = cs.layers.map(re); cs.crowdAt = re(cs.crowdAt); cs.relayAt = re(cs.relayAt);
+      if (cs.burst <= 0) cs.compAt = re(cs.compAt);
+      for (const c of cs.crickets) if (!c.on) c.next = c.until = re(c.until);
+      cs.f = OFTEN[v];
+    }
+    changed();
+  }
+
   /* ---------- the bar's button and its drop-up ---------- */
   const optionOf = v => OPTIONS.find(o => o.value === v) || OPTIONS[0];
   function barUi() {
@@ -817,6 +843,7 @@ const Sound = (() => {
   }
 
   return { init, OPTIONS, GROUPS, mode: () => set.mode, setMode, vol: g => set.vol[g], setVol, VOL_DEF, onChange: fn => listeners.push(fn),
+    OFTEN_OPTIONS, OFTEN_DEF, often: () => set.often, setOften,
     ticked, task, claude, bubble, gusAlarm, say, party, stopParty, truck,
     /* the voices (31 October): the presets, a leader's own, a speaker's, its speed, and a picked voice's gain */
     voices: { presets: PRESETS, make: V, own: ownVoice, start: startVoice, nearest: nearestPick, of: voiceOf, speed: who => voiceOf(who).speed || 1, loudness },
@@ -828,7 +855,8 @@ const Sound = (() => {
       log: () => log.slice(), clear: () => { log.length = 0; }, state: () => (ctx ? ctx.state : 'none'), parties: () => [...parties.keys()],
       levels: () => Object.fromEntries(GROUPS.map(g => [g, g in level ? level[g] : null])), placeOf: pid => placeOf(getProject(pid)),
       /* every sound rendered offline, for its level without ears: peak, loudness, length, and any bad sample */
-      city: () => city && { dark: Math.round(city.dark * 100) / 100, street: Math.round(STREET * city.zl * 100) / 100, work: city.zl, layers: city.layersOn, claude: !!city.power, counts: { ...counts } },
+      city: () => city && { dark: Math.round(city.dark * 100) / 100, street: Math.round(STREET * city.zl * 100) / 100, work: city.zl, layers: city.layersOn, claude: !!city.power, counts: { ...counts },
+        f: city.f, ahead: city.layers.map(at => Math.round((at - ctx.currentTime) * 100) / 100), relayAhead: Math.round((city.relayAt - ctx.currentTime) * 100) / 100 },
       zoomLevel: () => zoomLevel(),
       ids: () => [...Object.keys(TASKS), ...Object.keys(ALERTS), 'party', 'voice:gus', 'voice:proxima', 'voice:quill', 'voice:ld:x1', ...CITY_IDS],
       render: async (id, secs = 6) => {

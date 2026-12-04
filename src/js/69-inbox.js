@@ -57,14 +57,16 @@ const ClaudeInbox = (() => {
         if (fh.kind !== 'file' || !/\.json$/i.test(name)) continue;
         try { const d = JSON.parse(await (await fh.getFile()).text()); if (d && Array.isArray(d.changes)) next.push({ name, project: str(d.project, 120), summary: str(d.summary, 300), changes: d.changes, at: d.received || 0, logged: !!d.logged }); } catch (e) { /* half written: next time */ }
       }
-      next.sort((a, b) => a.at - b.at);
+      next.sort((a, b) => a.at - b.at || a.name.localeCompare(b.name));   // the order they came in: two in one read by name, which starts with when it was written
+      let left = next;
+      if (take && g === gen && await replaceOlder(pend, await sub(dir, 'inbox/done'), next)) { left = next.filter(e => openIdx(e).length); moved = true; }
       /* a Tick it, Apply or Dismiss while this read ran has marked what is in memory already; the read, begun before
          it, would bring the change back for a poll (a part saying "It is ticked off already."), so the next one reads */
       if (g !== gen) { pendingSig = ''; moved = true; }
       else {
-        const sig = next.map(x => x.name).join('|');
+        const sig = left.map(x => x.name).join('|');
         if (sig !== pendingSig) { pendingSig = sig; moved = true; }
-        pending = next;
+        pending = left;
       }
     } catch (e) { /* no write access, or the folder went: the Claude folder's own state says so */ }
     busy = false;
@@ -90,6 +92,23 @@ const ClaudeInbox = (() => {
     const named = c => (c && (c.do === 'done' || c.do === 'edit-description' || c.do === 'add-round') ? str(c.task, 500) : '');
     News.report(p, { task: str(data.task, 500) || data.changes.map(named).find(Boolean) || '', named: !!str(data.task, 500),
       summary: str(data.summary, 300), undo: undo && undo.what ? undo : null, entry: later.length ? name : '', written });
+  }
+  /* A newer ask replaces the one still waiting for the same thing (0.2.7): a description for the same task, a tick of the
+     same task, a plan for the same building. Applying both leaves only the last one applied, so only the newest asks; two
+     rows saying "A new description for this task." could not say which came first. The older is marked replaced in its
+     pending file, which moves to inbox/done once nothing in it waits. Only the tab that takes new files does it. */
+  const askKey = (project, c) => (c && !c._settled && ASK.has(c.do) ? keyOf(project) + '\n' + c.do + '\n' + (c.do === 'replace-plan' ? '' : keyOf(c.task)) : '');
+  async function replaceOlder(pend, done, list) {
+    const last = new Map(), hit = new Set();
+    list.forEach((e, n) => e.changes.forEach((c, i) => { const k = askKey(e.project, c); if (k) last.set(k, n + ':' + i); }));
+    list.forEach((e, n) => e.changes.forEach((c, i) => { const k = askKey(e.project, c); if (k && last.get(k) !== n + ':' + i) { c._settled = 'replaced'; hit.add(e); } }));
+    for (const e of hit) {
+      try {
+        if (openIdx(e).length) await put(pend, e.name, entryFile(e));
+        else await move(pend, e.name, done, entryFile(e, { settled: Date.now() }));
+      } catch (err) { /* settled by another tab */ }
+    }
+    return hit.size > 0;
   }
   async function prune(inbox) {
     const cutoff = Date.now() - KEEP_DAYS * 86400e3;

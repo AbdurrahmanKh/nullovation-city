@@ -234,6 +234,55 @@ with sync_playwright() as p:
     ok('No keeps the description, with its toast, and the bubble goes on', js(f"() => getProject('{nc}').todos.find(t => t.text.startsWith('Rework how the leaders')).description") == 'Old words.'
        and 'Kept the description of Rework how the leaders' in pg.text_content('#toast') and say() is None)
 
+    # ---------- 0.2.7: a newer ask replaces the older one still waiting for the same thing ----------
+    # his card of 4 December: two updates of one turn each asked for a new description of its task, and the page said
+    # "A new description for this task." twice, with no way to tell which came first
+    js(S('r5', 'working', GARDEN, task='Add plant icons', project='Garden planner'))
+    settle()
+    drop('2026-10-24-1540-garden.json', change('Add plant icons', 'Round 2 asked', [
+        {'do': 'edit-description', 'task': 'Add plant icons', 'description': 'First words.'},
+        {'do': 'edit-description', 'task': 'Tune the watering reminders', 'description': 'Reminders at 7:00.'}]))
+    settle()
+    drop('2026-10-24-1555-garden.json', change('Add plant icons', 'Both rounds answered. It replaces the description sent with Round 2', [
+        {'do': 'edit-description', 'task': 'Add plant icons', 'description': 'Final words.'}]))
+    settle()
+    f1 = js("() => window.__subjson('inbox/pending/2026-10-24-1540-garden.json')")
+    ok(f'the newer description for the same task marks the older one replaced in its file, the other task\'s left waiting ({f1 and [c.get("_settled") for c in f1["changes"]]})',
+       f1 and f1['changes'][0].get('_settled') == 'replaced' and not f1['changes'][1].get('_settled')
+       and js("() => !window.__subjson('inbox/pending/2026-10-24-1555-garden.json').changes[0]._settled"))
+    js(S('r5', 'done', GARDEN, task='Add plant icons', project='Garden planner', reply='Done.'))
+    settle()
+    s = say()
+    ok(f'the finish asks once for each task: no second "A new description for this task." ({s and (s["text"], s["parts"])})', s and s['type'] == 'approval'
+       and s['text'].startswith('Claude wants your OK on 2 changes.')
+       and [x[0] for x in s['parts']] == ['A new description for Tune the watering reminders.', 'A new description for this task.']
+       and all(x[1] == ['Read', 'Apply', 'No'] for x in s['parts']))
+    pg.screenshot(path=str(SH / '434-report-replaced.png'), clip=pg.query_selector('#ldSay').bounding_box())
+    js("() => [...document.querySelectorAll('#ldSay .ld-part')][1].querySelector('.ld-read').click()"); pg.wait_for_timeout(300)
+    rd = js("() => { const m = document.querySelector('.modal.panel.cr'); return m && [...m.querySelectorAll('.cr-text')].map(x => x.textContent); }")
+    ok(f'Read on it shows the newer description ({rd})', rd and rd[0] == 'Final words.')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    js("() => [...document.querySelectorAll('#ldSay .ld-part')][1].querySelector('.b-claude-apply').click()"); pg.wait_for_timeout(800)
+    ok('Apply gives the task the newer description', js(f"() => getProject('{gp}').todos.find(t => t.text === 'Add plant icons').description") == 'Final words.'
+       and js("() => window.__sub.has('inbox/done/2026-10-24-1555-garden.json')"))
+    js("() => [...document.querySelectorAll('#ldSay .ld-part, #ldSayActs')].map(x => x.querySelector('.b-claude-dismiss')).filter(Boolean)[0].click()"); pg.wait_for_timeout(800)
+    ok('No on the other task\'s puts the older file away, its replaced change with it', js("() => window.__sub.has('inbox/done/2026-10-24-1540-garden.json') && !window.__sub.has('inbox/pending/2026-10-24-1540-garden.json')")
+       and js(f"() => getProject('{gp}').todos.find(t => t.text === 'Tune the watering reminders').description") != 'Reminders at 7:00.')
+    close_say(); mini(); js("() => window.__cf.delete('r5.json')"); settle()
+
+    # two updates read at once, as when the city was closed while Claude sent them: the older goes whole to inbox/done
+    PLAN = lambda name: {'do': 'replace-plan', 'plan': {'description': 'About.', 'milestones': [{'name': name, 'tasks': [{'text': 'One task', 'description': 'x'}]}]}}
+    drop('2026-10-24-1600-garden.json', change('', 'First try', [{'do': 'edit-description', 'task': 'Tune the watering reminders', 'description': 'Old.'}, PLAN('Old plan'), {'do': 'done', 'task': 'Add plant icons'}]))
+    drop('2026-10-24-1605-garden.json', change('', 'Second try', [{'do': 'edit-description', 'task': 'Tune the watering reminders', 'description': 'New.'}, PLAN('New plan'), {'do': 'done', 'task': 'Add plant icons'}]))
+    settle()
+    f0 = js("() => window.__subjson('inbox/done/2026-10-24-1600-garden.json')")
+    pend = js("() => ClaudeInbox.pending().map(e => [e.name, ClaudeInbox.openIdx(e).length])")
+    ok(f'the older one, its description, plan and tick all asked again, goes to inbox/done marked replaced ({f0 and [c.get("_settled") for c in f0["changes"]]}, {pend})', f0
+       and [c.get('_settled') for c in f0['changes']] == ['replaced'] * 3 and pend == [['2026-10-24-1605-garden.json', 3]])
+    ok(f'and only the newer asks, one page ({items(gp)})', items(gp).count('asks') == 1)
+    js("() => ClaudeInbox.dismiss(ClaudeInbox.pending().find(e => e.name === '2026-10-24-1605-garden.json'))"); settle(1200)
+    close_say(); mini()
+
     # ---------- the start of a reply, as plain words ----------
     pr = js("""() => [News.plainReply('**Done**: see `a.py` and [the PR](https://x).'), News.plainReply('- fixed it * and more'), News.plainReply('Version 2. Then *this* and _that_ stay.'), News.plainReply('```js\\nx()\\n``` after')]""")
     ok(f'markdown comes off a reply: bold, code, links, a leading bullet ({pr})', pr == ['Done: see a.py and the PR.', 'fixed it and more', 'Version 2. Then this and _that_ stay.', 'after'])

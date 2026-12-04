@@ -38,6 +38,8 @@ const Settings = (() => {
     volAlerts: { tab: 'sound', get: () => Sound.vol('alerts'), def: () => Sound.VOL_DEF, set: v => Sound.setVol('alerts', v) },
     volVoices: { tab: 'sound', get: () => Sound.vol('voices'), def: () => Sound.VOL_DEF, set: v => Sound.setVol('voices', v) },
     volMusic: { tab: 'sound', get: () => Sound.vol('music'), def: () => Sound.VOL_DEF, set: v => Sound.setVol('music', v) },
+    /* how often the city's own sounds come (0.2.6) */
+    often: { tab: 'sound', get: () => Sound.often(), def: () => Sound.OFTEN_DEF, set: v => Sound.setOften(v) },
     rest: { tab: 'projects', ...city('rest') }, away: { tab: 'projects', ...city('away') },
     explorer: { tab: 'links', get: () => explorerLinks(), def: () => false, set: v => { try { localStorage.setItem(EXPLORER_KEY, v ? '1' : '0'); } catch (e) { /* this visit only */ } if (FullView.isOpen()) FullView.render(); } },
     /* where Wizard it opens the decision wizard (0.1.55): empty for the hosted one, or your own copy's address */
@@ -122,6 +124,10 @@ const Settings = (() => {
   const times = v => (Math.round(v * 100) / 100) + 'x';
   const pct = v => Math.round(v * 100) + '%';
   const SOUND_NOTES = { all: 'Every sound the city makes.', events: "Tasks, alerts, voices and the street party; the city's own hum, street life and cleanup stay quiet.", off: 'The city makes no sound.' };
+  const OFTEN_NOTES = {
+    often: 'A car, a honk, the bus, a drone or a bell about every 2 seconds by day, and every 4 to 5 at night.',
+    sometimes: 'A car, a honk, the bus, a drone or a bell about every 4 to 5 seconds by day, and every 8 to 10 at night.',
+    seldom: 'A car, a honk, the bus, a drone or a bell about every 9 seconds by day, and every 16 to 20 at night.' };
   function slider(id, key) {
     const inp = $('#' + id);
     Object.assign(inp, { min: AMOUNTS.min, max: AMOUNTS.max, step: AMOUNTS.step });
@@ -228,7 +234,7 @@ const Settings = (() => {
     city: () => { for (const k of PROPS_KEYS) DEFS[k].set(DEFS[k].def()); },
     life: () => { DEFS.traffic.set(true); for (const k of LIFE) DEFS[k].set(DEFS[k].def()); },
     look: () => { for (const k of ['light', 'hours', 'bubbles', 'garbage', 'ghosts', 'quiet', 'caption', 'cardSize']) DEFS[k].set(DEFS[k].def()); Motion.set(null); MapView.invalidate(); MapView.kick(); },
-    sound: () => { for (const k of ['sound', 'volCity', 'volAlerts', 'volVoices', 'volMusic']) DEFS[k].set(DEFS[k].def()); },
+    sound: () => { for (const k of ['sound', 'often', 'volCity', 'volAlerts', 'volVoices', 'volMusic']) DEFS[k].set(DEFS[k].def()); },
     projects: () => { DEFS.rest.set([]); DEFS.away.set(''); },
     links: () => { DEFS.explorer.set(false); DEFS.wizard.set(''); DEFS.wizardOpen.set('app'); DEFS.tiles.set('both'); DEFS.t3Settle.set(true); },
   };
@@ -264,6 +270,9 @@ const Settings = (() => {
     choiceRow($('#optCardSize'), SIZES, MapView.card().size, v => set('cardSize', v));
     choiceRow($('#optSound'), Sound.OPTIONS, Sound.mode(), v => set('sound', v));
     $('#soundNote').textContent = SOUND_NOTES[Sound.mode()];
+    choiceRow($('#optOften'), Sound.OFTEN_OPTIONS, Sound.often(), v => set('often', v));
+    for (const b of $$('#optOften .set-choice')) b.disabled = Sound.mode() !== 'all';   // the city's own sounds only, which Events only leaves out
+    $('#oftenNote').textContent = OFTEN_NOTES[Sound.often()];
     for (const [id, g] of [['optVolCity', 'city'], ['optVolAlerts', 'alerts'], ['optVolVoices', 'voices'], ['optVolMusic', 'music']]) {
       if (document.activeElement !== $('#' + id)) $('#' + id).value = Sound.vol(g);
       $('#' + id + 'Out').textContent = pct(Sound.vol(g));
