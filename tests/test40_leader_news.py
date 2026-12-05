@@ -345,8 +345,8 @@ with sync_playwright() as p:
     ok('the city keeps nothing new: the project and the leader as they were', ev(f"() => Object.keys(getProject('{gp}')).sort().join(',')") == before_keys
        and ev("() => Object.keys(DB.leaders[0]).sort().join(',')") == 'color,createdAt,id,name,portrait,role')
     pg.reload(); pg.wait_for_timeout(2200)
-    ok('after a reload, the news still waits, and what already opened by itself does not open again',
-       sorted(ev("() => News.items().map(it => it.moment)")) == ['added', 'round', 'week', 'week'] and ev("() => document.querySelector('#ldSay').hidden"))
+    got = [sorted(ev("() => News.items().map(it => it.moment)")), ev("() => document.querySelector('#ldSay').hidden")]
+    ok(f'after a reload, the news still waits, and what already opened by itself does not open again ({got})', got == [['added', 'round', 'week'], True])   # since 0.2.13 the week whose task was ticked names the next, or goes with none left (Round 4, r5): Nullovation City has none
     face_of('ld:quill')
     ok('Undo lasts while the page is open, as a toast\'s: after a reload the news has none', 'Undo' not in (say() or {}).get('acts', ['Undo']))
     close_say()

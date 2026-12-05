@@ -61,36 +61,28 @@ with sync_playwright() as p:
     bub = lambda: js("""() => { const b = document.querySelector('#ldSay'); if (b.hidden) return null; const f = b.querySelector('.lc-face .ld-face, .lc-face');
       return { type: b.dataset.type, label: (b.querySelector('.lc-tname') || {}).textContent, n: (b.querySelector('#ldSayCount') || {}).textContent || '', text: b.querySelector('#ldSayText').textContent,
         where: (b.querySelector('#ldSayWhere') || {}).textContent, face: Math.round(b.querySelector('#ldSayFace').getBoundingClientRect().width), next: !!b.querySelector('#ldSayNext .lc-dot'), prev: !!b.querySelector('#ldSayPrev .lc-dot'),
-        min: !!b.querySelector('#ldSayMin'), x: !!b.querySelector('#ldSayClose') }; }""")
+        min: !!b.querySelector('#ldSayMin'), x: !!b.querySelector('#ldSayClose'), parts: [...b.querySelectorAll('.lc-part')].map(x => [x.dataset.t, [...x.querySelector('.lc-part-text').childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join('')]) }; }""")
     s = bub()
-    ok(f'Heads up opens the bubble by itself, its label in the head, the week waiting ({s})', s and s['type'] == 'headsup' and s['label'] == 'Heads up' and s['n'] == '1 / 2'
+    ok(f'Heads up opens the bubble by itself, its label in the head: the building\'s news on one task shares one page (0.2.13, MG3) ({s})', s and s['type'] == 'headsup' and s['label'] == 'Heads up' and s['n'] == ''
        and s['text'] == "We're falling further behind. This task pulls us back.")
+    ok(f'the rest of its news on the task are parts under it, each with its icon, in the types\' order ({s and s["parts"]})', s and s['parts'] == [['headsup', '2 tasks are due today. This one is first up.'], ['news', 'Last week we finished 3 tasks. This one is next.']])
     ok(f'the task in its own line, after the building, the face 100 px, Minimize and the x in the head ({s and (s["where"], s["face"])})', s and s['where'] == 'Garden planner\u00b7' + nxt and s['face'] == 100 and s['min'] and s['x'])
-    ok('a red dot on the next arrow: a page not seen yet', s and s['next'] and not s['prev'])
+    ok('one page, so no arrows and no dot', s and not s['next'] and not s['prev'] and not js("() => !!document.querySelector('#ldSayNext')"))
     pg.screenshot(path=str(SH / '610-card-bubble.png'), clip=pg.query_selector('#ldSay').bounding_box())
-    pg.click('#ldSayNext'); pg.wait_for_timeout(200)
-    s = bub()
-    ok(f'the next page: the same task in the same place, no dot left ({s and (s["n"], s["text"])})', s and s['n'] == '2 / 2' and s['text'] == '2 tasks are due today. This one is first up.'
-       and s['where'] == 'Garden planner\u00b7' + nxt and not s['next'] and not s['prev'])
     pg.wait_for_timeout(15000)
     ok('it no longer closes by itself after 14 seconds', bub() is not None)
     pg.click('#ldSayMin'); pg.wait_for_timeout(300)
     items = lambda: js(f"() => News.items().filter(it => it.pid === '{gp}').map(it => it.moment)")
     badge = lambda: js("() => { const t = [...document.querySelectorAll('#newsList .news-tile')].find(x => x.textContent.includes('Ahmed')); return t ? t.querySelector('.news-badge').textContent : null; }")
-    ok(f'Minimize: the bubble goes, its pages wait in News, the week too ({items()}, {badge()})', bub() is None and items() == ['behind_more', 'due_many', 'week'] and badge() == '3')
+    ok(f'Minimize: the bubble goes, its page waits in News, counted once ({items()}, {badge()})', bub() is None and items() == ['behind_more', 'due_many', 'week'] and badge() == '!')
     js("() => document.querySelector('#newsList .news-tile .news-face').click()"); pg.wait_for_timeout(400)
     s = bub()
-    ok(f'a click on the face opens every page it has, News last ({s and s["n"]})', s and s['n'] == '1 / 3')
-    pg.click('#ldSayNext'); pg.click('#ldSayNext'); pg.wait_for_timeout(200)
-    s = bub()
-    ok(f'News: grey, no buttons, Check T3 a link in place of Go to it (0.2.0) ({s and (s["type"], s["text"])})', s and s['type'] == 'news' and s['text'] == 'Last week we finished 3 tasks. This one is next.'
-       and js("() => [...document.querySelectorAll('#ldSay .ld-acts .btn')].map(x => x.textContent)") == []
-       and js("() => [...document.querySelectorAll('#ldSay .ld-t3-link')].map(x => x.textContent)") == ['Check T3'])
+    ok(f'a click on the face opens the page it has ({s and (s["n"], s["type"])})', s and s['n'] == '' and s['type'] == 'headsup')
+    ok(f'Heads up has buttons: Check T3 is one, in place of Go to it (0.2.0) ({js("() => [...document.querySelectorAll(\'#ldSay .ld-acts .btn\')].map(x => x.textContent)")})',
+       js("() => [...document.querySelectorAll('#ldSay .ld-acts .btn')].map(x => x.textContent)") == ['Check T3'])
     pg.screenshot(path=str(SH / '615-card-news-t3.png'), clip=pg.query_selector('#ldSay').bounding_box())
     pg.click('#ldSayClose'); pg.wait_for_timeout(300)
-    ok(f'its x takes it away: out of News, the bubble on the page before ({items()})', items() == ['behind_more', 'due_many'] and (bub() or {}).get('n') == '2 / 2')
-    pg.click('#ldSayClose'); pg.wait_for_timeout(200); pg.click('#ldSayClose'); pg.wait_for_timeout(300)
-    ok(f'the last x closes the bubble, and News empties ({items()})', bub() is None and items() == [])
+    ok(f'its x takes the page away: its news out of News, and the bubble closes ({items()})', bub() is None and items() == [])
 
     # ---------- the status card: the greeting, the same pages ----------
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(800)
@@ -115,22 +107,22 @@ with sync_playwright() as p:
     js(f"() => window.__sub.set('inbox/2026-11-27-0900-garden.json', {{ text: {json.dumps(json.dumps(upd))}, t: Date.now() }})"); settle()
     js(S('c1', 'done', GARDEN, mins=0, task=T1, project='Garden planner', reply='I read every scene.\n\nNext I check the art folder.')); settle()
     s = bub()
-    ok(f'the finish opens the bubble on what needs your OK, alone: the attachment and the finish wait ({s and (s["type"], s["n"], s["text"])})', s and s['type'] == 'approval' and s['n'] == ''
-       and s['text'].startswith('Claude wants your OK first: tick this task off.'))
-    ok(f'News holds a page per type: Need Approval, Attachment, News ({items()})', items() == ['asks', 'added', 'finished'])
-    ok('No in place of Dismiss', js("() => [...document.querySelectorAll('#ldSay .ld-acts .btn')].map(x => x.textContent)") == ['Tick it', 'No', 'Check T3'])
+    ok(f'the finish opens the bubble on the conversation\'s one page, Need Approval for its tick: its head the hand-back (0.2.13, MG1) ({s and (s["type"], s["n"], s["text"])})', s and s['type'] == 'approval' and s['n'] == ''
+       and s['text'].startswith('Claude handed this task back to you.'))
+    ok(f'what it asks and what it added are parts of it ({s and s["parts"]})', s and s['parts'] == [['approval', 'Tick this task off.'], ['attach', 'Added a note, Where the understanding stands.']])
+    ok(f'News holds every message of the turn, as one page ({items()})', items() == ['asks', 'added', 'finished'])
+    ok('No in place of Dismiss', js("() => [...document.querySelectorAll('#ldSay .lc-part .ld-acts .btn')].map(x => x.textContent)") == ['Tick it', 'No'])
     pg.click('#ldSayClose'); pg.wait_for_timeout(300)
     pages = lambda where: js(f"() => News._test.pages('{gp}', '{where}').map(x => x.type)")
-    ok(f'the x on an ask takes it off the bubble and the status card ({pages("card")})', bub() is None and pages('card') == ['attach', 'news'])
-    ok(f'it waits on the leader card until answered ({pages("view")})', pages('view') == ['approval', 'attach', 'news'])
+    ok(f'the x on a page with an ask takes it off the bubble and the status card ({pages("card")})', bub() is None and pages('card') == [])
+    ok(f'it waits on the leader card until answered ({pages("view")})', pages('view') == ['approval'])
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(800)
     lc = js("""() => { const c = document.querySelector('#pvLeader .lc'); return c && { type: c.dataset.type, x: !!c.querySelector('.lc-x'), n: (c.querySelector('.lc-pgn') || {}).textContent,
       face: Math.round(c.querySelector('.lc-face').getBoundingClientRect().width) }; }""")
-    ok(f'on the leader card the ask has no x, the face 100 px ({lc})', lc and lc['type'] == 'approval' and not lc['x'] and lc['n'] == '1 / 3' and lc['face'] == 100)
-    pg.click('#ldFlipNext-view'); pg.wait_for_timeout(300)
+    ok(f'on the leader card the page with an ask has no x, the face 100 px ({lc})', lc and lc['type'] == 'approval' and not lc['x'] and lc['n'] is None and lc['face'] == 100)
     at = js("""() => { const c = document.querySelector('#pvLeader .lc'); return c && { type: c.dataset.type, says: c.querySelector('.ld-says').textContent, notes: [...c.querySelectorAll('.lc-note .pv-tnote-t')].map(x => x.textContent),
       del: [...c.querySelectorAll('.ld-del')].map(x => x.textContent) }; }""")
-    ok(f'Attachment: the note whole, as under a task, with Delete ({at})', at and at['type'] == 'attach' and at['says'].startswith('Claude added a note, Where the understanding stands.')
+    ok(f'Attachment, a part of it: the note whole, as under a task, with Delete ({at})', at and at['type'] == 'approval'
        and at['notes'] == ['Where the understanding stands'] and at['del'] == ['Delete'])
     pg.screenshot(path=str(SH / '612-card-attachment.png'), clip=pg.query_selector('#pvLeader').bounding_box())
     pg.click('#pvLeader .ld-del'); pg.wait_for_timeout(400)
@@ -138,12 +130,12 @@ with sync_playwright() as p:
     ok('Delete takes the note out of the city', gone)
     js("() => { const b = [...document.querySelectorAll('.toast button, #toast button')].find(x => x.textContent === 'Undo'); if (b) b.click(); }"); pg.wait_for_timeout(400)
     ok('and Undo in its toast brings it back', js(f"() => allNotes(getProject('{gp}')).some(n => n.title === 'Where the understanding stands')"))
-    js(f"() => {{ for (let i = 0; i < 3; i++) {{ const c = document.querySelector('#pvLeader .lc'); if (c && c.dataset.type === 'news') break; document.querySelector('#ldFlipNext-view').click(); }} }}"); pg.wait_for_timeout(300)
     fin = js("""() => { const c = document.querySelector('#pvLeader .lc'); return c && { type: c.dataset.type, says: c.querySelector('.ld-says').textContent, times: (c.querySelector('.lc-times') || {}).textContent,
-      said: [...c.querySelectorAll('.b-claude-said.whole')].map(x => x.textContent), last: [...c.querySelectorAll('.lc-last p:not(.lc-link)')].map(x => x.textContent), t3: [...c.querySelectorAll('.lc-last .ld-t3-link')].map(x => x.textContent), btns: [...c.querySelectorAll('.ld-acts .btn')].length }; }""")
-    ok(f'the finish on the leader card: when it worked, the summary whole, the last message whole, no buttons ({fin})', fin and fin['type'] == 'news' and fin['says'].startswith('Claude handed this task back to you.')
+      said: [...c.querySelectorAll('.b-claude-said.whole')].map(x => x.textContent), last: [...c.querySelectorAll('.lc-last-body p')].map(x => x.textContent), t3: [...c.querySelectorAll('.lc-last .ld-t3-link')].map(x => x.textContent),
+      read: !!c.querySelector('.lc-last-read'), btns: [...c.querySelectorAll('.ld-acts .btn')].map(x => x.textContent) }; }""")
+    ok(f'the finish on the leader card: when it worked, the summary whole, the last message whole, short, so no Read; the only buttons its parts\' ({fin})', fin and fin['type'] == 'approval' and fin['says'].startswith('Claude handed this task back to you.')
        and (fin['times'] or '').startswith('Started ') and 'worked 2 minutes' in fin['times'] and fin['times'].endswith('1 update') and fin['said'] == [upd['summary']]
-       and fin['last'] == ['I read every scene.', 'Next I check the art folder.'] and fin['t3'] == ['Check T3'] and fin['btns'] == 0)
+       and fin['last'] == ['I read every scene.', 'Next I check the art folder.'] and fin['t3'] == ['Check T3'] and not fin['read'] and fin['btns'] == ['Tick it', 'No'])
     pg.screenshot(path=str(SH / '613-card-finish.png'), clip=pg.query_selector('#pvLeader').bounding_box())
     js("() => FullView.close()"); pg.wait_for_timeout(300)
     js("() => window.__cf.delete('c1.json')"); settle()

@@ -93,6 +93,7 @@ function tickTask(p, t, { now = Date.now(), log = true } = {}) {
   else { t.done = true; t.doneAt = now; }
   markWorked(p, now);
   if (typeof T3 !== 'undefined') T3.ticked(p, t);                   // its T3 threads settle (0.1.98), marked before anything draws
+  if (typeof ClaudeInbox !== 'undefined') ClaudeInbox.ticked(p, t);  // and Claude's ask to tick it off goes (0.2.13)
   if (log) logActivity(p, 'Done: ' + t.text);
   if (typeof Sound !== 'undefined') Sound.ticked(p, t);             // its chime, or a repeat moving on (0.1.78)
   if (typeof Celebrate !== 'undefined') Celebrate.ticked(p, t);     // its particles, and a party for a finished milestone

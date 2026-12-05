@@ -227,14 +227,15 @@ with sync_playwright() as p:
     ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
     card = ev("""() => { const c = document.querySelector('#pvLeader'); if (!c) return null;
         return { name: c.querySelector('.lc-nm').textContent, role: c.querySelector('.lc-role').textContent, img: !!c.querySelector('.lc-face img'),
-          w: Math.round(c.querySelector('.lc-face .ld-face').getBoundingClientRect().width), change: (c.querySelector('.ld-change') || {}).textContent,
+          w: Math.round(c.querySelector('.lc-face .ld-face').getBoundingClientRect().width), change: !!c.querySelector('.ld-change'),
+          face: (c.querySelector('#pvLeaderFace') || {}).title || '', pen: !!c.querySelector('#pvLeaderFace .lc-face-pen'),
           under: !!document.querySelector('.pv-scene') && (document.querySelector('.pv-scene').compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 }; }""")
-    ok(f'the project view has a leader card under the building: the face, 100 px (0.1.96; 96 from 0.1.57, 64 before), the name, the role and Change ({card})', card and card['name'] == 'Gus Grimsby'
-       and card['role'] == 'Garbage Man' and card['img'] and card['w'] == 100 and card['change'] == 'Change' and card['under'])
+    ok(f'the project view has a leader card under the building: the face, 100 px (0.1.96; 96 from 0.1.57, 64 before), the name and the role; the face is the button, a pencil on its corner, and no Change (0.2.13, P10) ({card})', card and card['name'] == 'Gus Grimsby'
+       and card['role'] == 'Garbage Man' and card['img'] and card['w'] == 100 and not card['change'] and card['face'] == 'Pick another leader, or edit Gus Grimsby' and card['pen'] and card['under'])
     pg.screenshot(path=str(SHOTS / '345-leader-card.png'))
-    pg.click('#pvLeader .ld-change'); pg.wait_for_timeout(300)
+    pg.click('#pvLeaderFace'); pg.wait_for_timeout(300)
     opts = ev("() => [...document.querySelectorAll('#pvSide .ld-opt')].map(o => [o.querySelector('.ld-tile-name').textContent, o.getAttribute('aria-pressed'), Math.round(o.querySelector('.ld-face').getBoundingClientRect().width), o.title])")
-    ok(f'Change opens the picker beside the view, the same grid of faces (Leaders View, X1): No leader and each leader, 64 px, the one in charge pressed ({opts})', pg.is_visible('#pvSide')
+    ok(f'a click on the face opens the picker beside the view, the same grid of faces (Leaders View, X1): No leader and each leader, 64 px, the one in charge pressed ({opts})', pg.is_visible('#pvSide')
        and opts == [['No leader', 'false', 64, 'No leader: the building runs on its own.'], ['Gus Grimsby', 'true', 64, 'Gus Grimsby, Garbage Man.']]
        and ev("() => document.querySelector('#pvSide .ld-opts').classList.contains('ld-grid') && [...document.querySelectorAll('#pvSide .ld-opt')].every(o => o.classList.contains('ld-tile'))"))
     ok('with New leader and Edit beside them', ev("() => [...document.querySelectorAll('#pvSide .ld-pick-btns button')].map(b => b.textContent.trim())") == ['New leader', 'Edit Gus Grimsby'])

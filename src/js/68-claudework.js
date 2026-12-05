@@ -204,6 +204,19 @@ const ClaudeWork = (() => {
     return name ? DB.projects.find(p => p.name.trim().toLowerCase() === name) || null : null;
   }
   const live = (s, now) => s.bg && s.state === 'working' ? now <= s.until : LASTS[s.state] != null && now - s.at <= LASTS[s.state];
+  /* Claude at work ends once T3 says its thread stopped (0.2.13, Leaders Main Box, Round 2, his note on Claude at work:
+     "make sure it doesn't stay if claude is not working"). Stopped with Esc in T3, Claude Code tells the hooks nothing,
+     so the session showed as working for up to 20 minutes. Now a session in T3 whose thread the watcher sees ends when
+     the thread is neither working nor waiting, changed after Claude's last word, 20 seconds since: time for the hooks'
+     own finish to come first. */
+  const STOP_GRACE = 20e3;
+  function stopped(p, s, now) {
+    if (s.state !== 'working' || s.bg || typeof T3 === 'undefined' || !T3.sessionThread) return false;
+    const w = T3.sessionThread(p, s), st = w && T3.T3_STATE[w.status];
+    if (!st || st === 'working' || st === 'waiting') return false;
+    const at = w.updated || 0;
+    return at > s.at && now - at > STOP_GRACE;
+  }
   /* Groups the sessions by project. Returns whether anything a viewer sees changed. */
   let lastSig = '';
   function place() {
@@ -215,7 +228,7 @@ const ClaudeWork = (() => {
       lastHeard = Math.max(lastHeard, s.at);
       const p = owner(s, index);
       if (!p) { if (now - s.at <= LASTS.done) lost.push(s); continue; }
-      if (!live(s, now)) continue;
+      if (!live(s, now) || stopped(p, s, now)) continue;
       if (!next.has(p.id)) next.set(p.id, []);
       next.get(p.id).push(s);
     }
@@ -468,7 +481,9 @@ const ClaudeWork = (() => {
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state === 'on') poll(); });
 
-  return { init, poll, pollNow, render, redraw, statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, taskOf, what, cityChanged, citySummary, writeSummary, waitingCount,
+  /* The sessions placed again, when the T3 watcher says something new (0.2.13): a thread that stopped ends its work. */
+  const replace = () => { if (place()) redraw(); };
+  return { init, poll, pollNow, render, redraw, replace, statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, taskOf, what, cityChanged, citySummary, writeSummary, waitingCount,
     canWrite: () => canWrite, folder: () => (state === 'on' && canWrite ? dir : null), state: () => state,
     read: readFile, write: writeIn, remove: removeFile,
     sessions: () => [...files.values()].map(f => f.s).filter(Boolean), unplaced: () => unplaced, LASTS };

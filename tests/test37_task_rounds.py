@@ -524,7 +524,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     pg.click('#pvLeader .lc:has(.ld-line[data-moment="answers"]) .lc-tline .ld-task'); pg.wait_for_timeout(400)
     ok("the task's title in the card's line opens the task: no Open since 0.2.0", ev("() => !!document.querySelector('#pvSide .pv-desc')"))
-    ok('and, as Open did, the answers are read and their page goes from the card', vpages('answers') == [] and ev("() => News.items().filter(it => it.moment === 'answers').length") == 0)
+    ok('and takes nothing away: the answers\' page stays until Done or its x (0.2.13, Leaders Main Box, Round 4, r3)', len(vpages('answers')) == 1 and ev("() => News.items().filter(it => it.moment === 'answers').length") == 0)
     ev("() => document.activeElement && document.activeElement.blur()")
     ok('the answers coming in are not work: Updated stays', proj()['updatedAt'] == u0)
     quiet()
@@ -674,8 +674,9 @@ with sync_playwright() as p:
         '## Brainstorm, round 2: ' + BT + ', Round 2', '- Extras:', '  - "Icons that smile when watered." (kept)', '- Idea i1: "A sprout, then a leaf, then a flower."',
         '  - In your words: "Icons that grow in three stages."', '  - A change, from Black: "Three stages only."', '  - You answered White (Which plants first?): "Herbs first."',
         '  - Taken from Green as a new idea: "Animate the growth."', '  - Your variant: "A seed before the sprout."', '- Your order:', '  1. "Icons that grow in three stages."', '  2. "Leaf shapes for herbs."']))
-    news = [(x['by'], x['says']) for x in vpages('answers')]   # every page of the leader card, one at a time (0.1.96)
-    ok(f'its news says the answers are in, in cards ({news})', news == [('Quill', 'Your answers are in for ' + BT + ', Round 2: 6 of 6.')])
+    news = [(x['by'], x['says']) for x in vpages('round')]   # every page of the leader card, one at a time (0.1.96)
+    ok(f'its news says the answers are in, in cards, with the round they answer, one page since 0.2.13 ({news})', len(news) == 1 and news[0][0] == 'Quill'
+       and news[0][1].startswith('Claude attached a wizard round to this task: ' + BT + ', Round 2.') and news[0][1].endswith('Your answers are in: 6 of 6.'))
     ok('and its Activity line counts cards seen', any(e['text'] == 'Answers in for ' + BT + ', Round 2: 6 of 6 cards seen' for e in proj()['activity']))
     quiet()
 

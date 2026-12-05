@@ -33,6 +33,19 @@
      is No (X1a). The bubble has Minimize, which leaves its pages waiting in News, and no longer closes by itself (X2).
    - What opens the bubble by itself (the triggers list he approved): Critical, Need Approval, Your Answer, a round
      attached, and Heads up. What Claude added, a round's answers, and News wait in News. */
+/* One page per conversation (0.2.13, Leaders Main Box, Rounds 3 and 4: "fewer messages, more logical flow"): the pages
+   above are put together into groups, and each group is one page.
+   - Claude's conversation on a task is one page (MG1, C2): its head line (at work, waiting, stopped, handed back), then
+     each part with its type's icon and its own buttons, in the types' order: what it asks, T3 closed, its round with
+     your answers, what it added; then Claude's last message and the reply box. The label is the most pressing part.
+     A new turn takes the page over: what still waits on you stays on it, what the last turn added leaves it (C2a).
+   - Your answers are in, and a send held while T3 is closed, join Claude's page on their task (MG2); the building's
+     news on one task (behind its pace, due today, one task from done, the week) shares a page of its own (MG3).
+   - After you act, a page whose label changed takes its new place at once, and the card shows the page that came
+     next (MG1a). A tick ends a turn's page, unless something on it still waits on you (C1).
+   - Waits on you: a change to OK, Claude's question or its wait, a send held while T3 is closed, a round whose Done is
+     still to press. The x keeps a page with any of them on the leader card (r4); Check T3 and the task's title take
+     nothing away (r2, r3). */
 const NEWS_TYPES = {
   critical: { name: 'Critical', color: '#FF4D5E', icon: 'tCritical' },
   approval: { name: 'Need Approval', color: '#FF4D5E', icon: 'tApproval' },
@@ -72,11 +85,12 @@ const News = (() => {
   /* A report lasts as long as a finish shows on the status card (12 hours); an update finds the finish of its task
      within 10 minutes, and one that names no task the one finish of the last 2 minutes. */
   const REPORT_KEEP = 13 * 3600e3, FIN_NEAR = 10 * 60e3, FIN_JUST = 2 * 60e3;
-  const fresh = () => ({ items: [], raised: {}, lvl: {}, dueDay: '', week: '', reports: [], hidden: {} });
+  /* rdone (0.2.13): the rounds Done was pressed for, by task and round, so the round's part goes everywhere at once */
+  const fresh = () => ({ items: [], raised: {}, lvl: {}, dueDay: '', week: '', reports: [], hidden: {}, rdone: {} });
   function load() {
     try {
       const v = JSON.parse(localStorage.getItem(KEY));
-      if (v && typeof v === 'object' && Array.isArray(v.items)) { const o = Object.assign(fresh(), v); if (!Array.isArray(o.reports)) o.reports = []; if (!o.hidden || typeof o.hidden !== 'object') o.hidden = {}; return o; }
+      if (v && typeof v === 'object' && Array.isArray(v.items)) { const o = Object.assign(fresh(), v); if (!Array.isArray(o.reports)) o.reports = []; for (const k of ['hidden', 'rdone']) if (!o[k] || typeof o[k] !== 'object') o[k] = {}; return o; }
     } catch (e) { /* a fresh start */ }
     return fresh();
   }
@@ -128,7 +142,7 @@ const News = (() => {
   /* A page whose news stopped being true (back on pace, nothing due today any more), or was read on its card, leaves the
      open bubble; with none left, it closes. Since 0.1.96 a bubble no longer closes by itself, so it must. */
   function prune() {
-    const cur = bub.list[bub.i], keep = bub.list.filter(it => it.conv || st.items.some(x => x.id === it.id));
+    const cur = bub.list[bub.i], keep = bub.list.filter(e => resolve(e));
     if (keep.length === bub.list.length) return;
     if (!keep.length) { hide(); return; }
     bub.list = keep;
@@ -158,6 +172,7 @@ const News = (() => {
   function check(now = Date.now()) {
     if (!started) return;
     let moved = false;
+    const gone = [];                                         // news no longer true: it leaves the cards that hold it too (0.2.13)
     edit(() => {
       const today = ymd(now), wk = ymd(weekStartOf(now));
       const n0 = st.items.length;
@@ -175,14 +190,26 @@ const News = (() => {
           st.lvl[p.id].l = lv;
         }
         /* news that is no longer true goes: back on pace, nothing due today any more, a milestone no longer one task
-           from done, last week's news in a new week */
+           from done, last week's news in a new week. Since 0.2.13 due today and the week follow their task: ticked,
+           the next one due, or the next task (Round 4, r5), takes its place; the week with no task left goes. */
+        const due = dueToday(p, today), next = newsTask(p);
         st.items = st.items.filter(it => {
           if (it.pid !== p.id) return true;
-          if (it.moment.startsWith('behind')) return lv > 0 && (lv === 3) === (it.ref.level === 3);
-          if (it.moment === 'due' || it.moment === 'due_many') return it.ref.day === today && dueToday(p, today).length > 0;
-          if (it.moment === 'one_left') return oneLeft(p, it.ref.mid) != null;
-          if (it.moment === 'week' || it.moment === 'week_quiet') return it.ref.week === wk;
-          return true;
+          let keep = true;
+          if (it.moment.startsWith('behind')) keep = lv > 0 && (lv === 3) === (it.ref.level === 3);
+          else if (it.moment === 'due' || it.moment === 'due_many') {
+            keep = it.ref.day === today && due.length > 0;
+            if (keep && (it.ref.tid !== due[0].id || it.v.n !== due.length)) {
+              it.moment = due.length > 1 ? 'due_many' : 'due'; it.v = { ...it.v, task: due[0].text, n: due.length }; it.ref.tid = due[0].id; moved = true;
+            }
+          } else if (it.moment === 'one_left') keep = oneLeft(p, it.ref.mid) != null;
+          else if (it.moment === 'week' || it.moment === 'week_quiet') {
+            keep = it.ref.week === wk;
+            const t = keep ? taskFor(p, it) : null;
+            if (keep && (!t || !isOpenTask(t))) { if (next) { it.v = { ...it.v, task: next.text }; it.ref.tid = next.id; moved = true; } else keep = false; }
+          }
+          if (!keep) gone.push(it);
+          return keep;
         });
       }
       /* due today: the day's first open, one per building */
@@ -214,10 +241,12 @@ const News = (() => {
       }
       for (const [k, at] of Object.entries(st.raised)) if (now - at > KEEP_RAISED) delete st.raised[k];
       for (const [k, at] of Object.entries(st.hidden)) if (now - at > KEEP_RAISED) delete st.hidden[k];
+      for (const [k, at] of Object.entries(st.rdone)) if (now - at > KEEP_RAISED) delete st.rdone[k];
       st.reports = st.reports.filter(r => getProject(r.pid) && now - r.at < REPORT_KEEP);
       for (const id of Object.keys(st.lvl)) if (!getProject(id)) delete st.lvl[id];
       if (st.items.length !== n0) moved = true;
     });
+    for (const it of gone) dropHeld(it.pid, it.id);
     if (moved) after();
   }
   function dueToday(p, today = ymd()) {
@@ -235,7 +264,14 @@ const News = (() => {
   }
   /* A tick anywhere (tickTask): a milestone it leaves one task from done, once a day. */
   function ticked(p, t) {
-    if (!started || !p || !t || !t.milestoneId) return;
+    if (!started || !p || !t) return;
+    /* a tick ends a turn's page (0.2.13, Round 4, C1): what it held is read, so News keeps nothing of a page that went */
+    setTimeout(() => {
+      const kept = new Set(sayPages(p, false).flatMap(pg => pg.items.map(it => it.id)));
+      const ids = shownOf(p.id).filter(it => CLAUDE_MOMENTS.has(it.moment) && !kept.has(it.id) && (taskFor(p, it) === t || tkey(it.v && it.v.task) === tkey(t.text))).map(it => it.id);
+      if (ids.length) { readIds(ids); after(); }
+    }, 0);
+    if (!t.milestoneId) return;
     const x = oneLeft(p, t.milestoneId);
     if (!x) return;
     const key = 'one:' + x.m.id + ':' + ymd();
@@ -249,6 +285,7 @@ const News = (() => {
     if (!started || typeof ClaudeWork === 'undefined') return;
     let moved = flush;
     flush = false;
+    const had = st.items.map(it => [it.id, it.pid]);
     edit(() => {
       const n0 = st.items.length;
       for (const p of DB.projects) {
@@ -269,15 +306,26 @@ const News = (() => {
             const key = 'failed:' + s.session + ':' + s.since;
             if (!wasRaised(key)) { raise(p, 'failed', { task }, { session: s.session }, key); moved = true; }
           } else if (s.state === 'done' && !ClaudeWork.isSeen(s)) {
+            /* every hand-back is news (0.2.13): one said before this turn finished is said again. Until 0.2.12 a
+               conversation that handed the same task back twice with no update said only the first. */
             const key = finKey(s);
-            if (!wasRaised(key)) { raise(p, 'finished', { task }, { session: s.session, task: s.task, project: s.project }, key); moved = true; }
+            if (!wasRaised(key) || st.raised[key] < s.at) { raise(p, 'finished', { task }, { session: s.session, task: s.task, project: s.project }, key); moved = true; }
           }
         }
-        /* waiting is over once the session moves on; an error once it works again */
+        /* waiting is over once the session moves on; an error once it works again. A new turn takes the page over
+           (Round 4, C2): the last hand-back, and what the last turn added (C2a), are no longer news; what it asks stays,
+           and so does a round whose Done is still to press. */
         st.items = st.items.filter(it => {
-          if (it.pid !== p.id || (it.moment !== 'waiting' && it.moment !== 'failed')) return true;
-          const s = ss.find(x => x.session === it.ref.session);
-          return it.moment === 'waiting' ? !!s && s.state === 'waiting' : !s || s.state === 'failed';
+          if (it.pid !== p.id) return true;
+          if (it.moment === 'waiting' || it.moment === 'failed') {
+            const s = ss.find(x => x.session === it.ref.session);
+            return it.moment === 'waiting' ? !!s && s.state === 'waiting' : !s || s.state === 'failed';
+          }
+          const sid = it.moment === 'finished' ? it.ref.session : finSid(it), s = sid && ss.find(x => x.session === sid);
+          if (!s || (s.state !== 'working' && s.state !== 'waiting')) return true;
+          if (it.moment === 'finished' || it.moment === 'added') return false;
+          if (it.moment === 'round') { const t = p.todos.find(x => x.id === it.ref.tid); return !!t && roundWaits(p, t); }
+          return true;
         });
       }
       /* what asks first: one item for each change file waiting in inbox/pending, gone once applied or dismissed; what a
@@ -295,6 +343,8 @@ const News = (() => {
       }
       if (st.items.length !== n0) moved = true;
     });
+    /* what is no longer true leaves the cards that hold it too (0.2.13) */
+    { const left = new Set(st.items.map(it => it.id)); for (const [id, pid] of had) if (!left.has(id)) dropHeld(pid, id); }
     if (moved) after(); else renderSection();               // the leaders at work, and their thoughts, follow every change (0.1.92)
   }
 
@@ -385,15 +435,17 @@ const News = (() => {
     const join = (moment, key, list, id, v) => {
       const it = st.items.find(x => x.key === key);
       if (it) { if (!it.ref[list].includes(id)) it.ref[list].push(id); it.v = { ...it.v, ...v }; it.popped = false; it.seen = false; return; }
-      raise(p, moment, v, { [list]: [id], report: rep.id, fin }, key);
+      raise(p, moment, v, { [list]: [id], report: rep.id, fin, sid: rep.sid || '' }, key);
     };
     if (rep.entry) join('asks', fin ? 'asks:' + fin : 'asks:' + rep.entry, 'entries', rep.entry, { change: 'a change', task });
     for (const r of rep.rounds) {
       const t = p.todos.find(x => x.id === r.tid);
-      if (t && t.round) raise(p, 'round', { task: t.text, round: t.round.title }, { tid: t.id, report: rep.id, fin }, 'round:' + rep.id + ':' + t.id);
+      if (t && t.round) raise(p, 'round', { task: t.text, round: t.round.title }, { tid: t.id, report: rep.id, fin, sid: rep.sid || '' }, 'round:' + rep.id + ':' + t.id);
     }
     if (rep.add) join('added', fin ? 'added:' + fin : 'added:' + rep.id, 'reports', rep.id, { what: addedWords(p, rep.add) || 'what it sent', task });
   }
+  /* The session of a part said under a finish (its finish's key names it), whose conversation says what is left of it. */
+  const finSid = it => (it && it.ref && it.ref.fin ? it.ref.sid || String(it.ref.fin).split(':')[1] || '' : '');
   /* The changes an asks item holds, and the reports an added item holds (one each until 0.1.96). */
   const entriesOf = it => (it.ref.entries || (it.ref.entry ? [it.ref.entry] : []));
   const addRepsOf = it => (it.ref.reports || (it.ref.report ? [it.ref.report] : [])).map(reportOf).filter(Boolean);
@@ -418,15 +470,16 @@ const News = (() => {
   const opens = it => NEWS_OPENS.has(it.moment);
 
   /* ---------- the side bar's News section ---------- */
+  /* Each face counts its pages with news not read yet (0.2.13): one turn of Claude's is one page, not one per message. */
   function faces() {
     const by = new Map();
-    for (const it of shown()) {
-      const sp = speakerFor(it);
+    for (const p of DB.projects) for (const pg of sayPages(p)) {
+      const sp = pg.sp;
       if (!by.has(sp.k)) by.set(sp.k, { ...sp, items: [] });
-      by.get(sp.k).items.push(it);
+      by.get(sp.k).items.push(entryOf2(p, pg));
     }
-    const list = [...by.values()].map(f => ({ ...f, items: sortItems(f.items) }));
-    list.sort((a, b) => (a.k === 'px') - (b.k === 'px') || rankOf(a.items[0]) - rankOf(b.items[0]) || a.name.localeCompare(b.name));
+    const list = [...by.values()].map(f => ({ ...f, items: sortEntries(f.items) }));
+    list.sort((a, b) => (a.k === 'px') - (b.k === 'px') || rk(a.items[0].type) - rk(b.items[0].type) || a.name.localeCompare(b.name));
     return list;
   }
   /* Under a face, the first word of its name, so Gus and Proxima fit as the leaders do; the tooltip has it whole. */
@@ -520,8 +573,10 @@ const News = (() => {
   /* A face's dismiss: its news is read without being heard; what sticks for a reason (a bubble on the map, Claude's
      changes in the status card) stays where it shows (N2). */
   function dismiss(k) {
-    const ids = shown().filter(it => speakerFor(it).k === k).map(it => it.id);
-    if (bub && bub.list.some(it => ids.includes(it.id))) hide();
+    const es = [];
+    for (const p of DB.projects) for (const pg of sayPages(p)) if (pg.sp.k === k) es.push(entryOf2(p, pg));
+    const ids = es.flatMap(e => e.ids);
+    if (bub && bub.list.some(e => es.some(x => x.id === e.id))) hide();
     readIds(ids);
     const next = $('#newsList .news-face');
     if (next) next.focus(); else { const s = $('#search'); if (s) s.focus({ preventScroll: true }); }
@@ -534,65 +589,84 @@ const News = (() => {
     return (typeof Gus !== 'undefined' && Gus.isSaying()) || (typeof Proxima !== 'undefined' && Proxima.isSaying())
       || Panel.isOpen() || Confirm.isOpen() || !sayRoom();
   }
-  /* What opens by itself: the news that opens by itself and has not shown yet, unless its x took it away. */
+  /* ---------- the bubble's pages (0.2.13): an entry for each page, found again by its building and group ---------- */
+  /* A building's pages as News and the bubble have them, from its news not read yet; news: only those holding some. */
+  const shownOf = pid => shown().filter(it => it.pid === pid);
+  function sayPages(p, news = true) {
+    const pages = pagesOf(p, shownOf(p.id), 'say');
+    return news ? pages.filter(pg => pg.items.length) : pages;
+  }
+  const rk = type => NEWS_TYPE_ORDER.indexOf(type);
+  const pageAt = pg => (pg.items && pg.items.length ? Math.min(...pg.items.map(it => it.at)) : pg.s ? pg.s.at : Date.now());
+  const entryOf2 = (p, pg) => { const ids = (pg.items || []).map(it => it.id), ns = ids.map(id => st.items.findIndex(x => x.id === id)).filter(n => n >= 0);
+    return { id: p.id + '|' + pg.gk, pid: p.id, gk: pg.gk, type: pg.type, px: pg.sp.k === 'px' ? 1 : 0, at: pageAt(pg), n: ns.length ? Math.min(...ns) : Infinity, ids }; };
+  /* The most pressing first; among the same, the leaders before Proxima, then the oldest, then the first raised. */
+  const sortEntries = list => [...list].sort((a, b) => rk(a.type) - rk(b.type) || a.px - b.px || a.at - b.at || a.n - b.n);
+  /* An entry's page as it is now, or null once it has nothing left. */
+  function resolve(e) {
+    const p = e && getProject(e.pid);
+    return p ? sayPages(p, false).find(pg => pg.gk === e.gk) || null : null;
+  }
+  /* What opens by itself: a page holding news that opens by itself and has not shown yet, unless its x took it away. */
+  function dueEntries(have = new Set()) {
+    const out = [];
+    for (const p of DB.projects) for (const pg of sayPages(p)) {
+      const fresh = pg.items.filter(it => !it.popped && opens(it));
+      if (!fresh.length) continue;
+      const e = entryOf2(p, pg);
+      if (have.has(e.id)) continue;
+      e.direct = fresh.some(it => it.ref && it.ref.direct);
+      out.push(e);
+    }
+    return sortEntries(out);
+  }
   function pump() {
     clearTimeout(waitT);
     if (!started || bub) return;
-    let due = sortItems(shown().filter(it => !it.popped && opens(it)));
+    let due = dueEntries();
     if (!due.length) return;
     if (blocked()) { waitT = setTimeout(pump, 500); return; }
     /* held for a break (0.1.91): while you are at something, only what answers your own click opens now, and with
        Quiet on, nothing */
     if (typeof Hold !== 'undefined' && Hold.busy()) {
-      const now = Hold.quiet() ? [] : due.filter(it => it.ref && it.ref.direct);
+      const now = Hold.quiet() ? [] : due.filter(e => e.direct);
       if (!now.length) { waitT = setTimeout(pump, 500); return; }
       due = now;
     }
     show(due, { auto: true });
   }
-  /* New news while the bubble shows joins it, as one more page, in its type's place after the page it is on. */
+  /* New news while the bubble shows joins it, as one more page, in its type's place after the page it is on; news
+     joining a page it holds is that page's. */
   function grow() {
-    const have = new Set(bub.list.map(it => it.id));
-    const more = sortItems(shown().filter(it => !it.popped && opens(it) && !have.has(it.id)));
+    const more = dueEntries(new Set(bub.list.map(e => e.id)));
+    popped(bub.list);
     if (!more.length) return;
     const cur = bub.list[bub.i];
-    bub.list = [...bub.list.slice(0, bub.i + 1), ...sortItems([...bub.list.slice(bub.i + 1), ...more])];
+    bub.list = [...bub.list.slice(0, bub.i + 1), ...sortEntries([...bub.list.slice(bub.i + 1), ...more])];
     bub.i = Math.max(0, bub.list.indexOf(cur));
     popped(more);
     draw();
   }
+  /* Shown in a bubble: the pages' news no longer opens one by itself. */
   function popped(list) {
-    const ids = new Set(list.map(it => it.id));
-    edit(() => { for (const it of st.items) if (ids.has(it.id)) it.popped = true; });
+    const ids = new Set(list.flatMap(e => { const pg = resolve(e); return pg ? pg.items.map(it => it.id) : e.ids || []; }));
+    if (st.items.some(it => ids.has(it.id) && !it.popped)) edit(() => { for (const it of st.items) if (ids.has(it.id)) it.popped = true; });
   }
   /* A page shown: no longer dotted as not seen. It still waits in News until its x, its buttons or its card. */
-  function seen(id) {
-    const it = st.items.find(x => x.id === id);
-    if (it && !it.seen) edit(() => { const x = st.items.find(y => y.id === id); if (x) x.seen = true; });
+  function seenPg(pg) {
+    const ids = new Set(itemsOf(pg).filter(it => !it.seen).map(it => it.id));
+    if (ids.size) edit(() => { for (const x of st.items) if (ids.has(x.id)) x.seen = true; });
   }
-  /* A leader's conversations with Claude on its buildings, as pages (0.1.94, L1: "each conversation with an agent is
-     one topic"; i5: each leader carries the conversations of every project it leads, its building named on each):
-     each session at work, waiting, stopped or finished there that no piece of news already holds, unless its x took it
-     away. Not news: nothing is kept or read. */
-  function convItems(k, have) {
-    if (typeof ClaudeWork === 'undefined') return [];
-    const out = [], covered = new Set(have.filter(it => it.ref && it.ref.session).map(it => it.ref.session));
-    for (const p of DB.projects) {
-      if (speakerOf(p).k !== k) continue;
-      for (const x of ClaudeWork.voice(p)) {
-        if (covered.has(x.s.session) || isHidden(sessKey(x.s))) continue;
-        out.push({ id: 'conv:' + x.s.session, key: 'conv:' + x.s.session, pid: p.id, moment: x.moment, v: x.v, ref: { session: x.s.session, task: x.s.task, project: x.s.project }, at: x.s.at, popped: true, conv: true });
-      }
-    }
-    return out;
-  }
+  /* A face: every page its leader has, its news and its conversations with Claude on the buildings it leads (0.1.94,
+     i5), each once; a leader at work opens it on that conversation. */
   function openFace(k, { session = null } = {}) {
-    const news = shown().filter(it => speakerFor(it).k === k);
-    const list = sortItems([...news, ...convItems(k, news)]);
+    const list = [];
+    for (const p of DB.projects) for (const pg of sayPages(p, false)) if (pg.sp.k === k) list.push(entryOf2(p, pg));
     if (!list.length) return;
+    const sorted = sortEntries(list);
     if (typeof Gus !== 'undefined' && Gus.isSaying()) Gus.hush();
-    show(list, { auto: false, k });
-    if (session) { const at = list.findIndex(it => it.ref && it.ref.session === session); if (at > 0) { bub.i = at; draw(); } }
+    show(sorted, { auto: false, k });
+    if (session) { const at = sorted.findIndex(e => e.gk === 'c:' + session); if (at > 0) { bub.i = at; draw(); } }
     if (typeof Proxima !== 'undefined') Proxima.yieldToGus();       // her bubble goes, and comes back after this one
     const b = box(), first = b && ($('.ld-acts .btn', b) || $('#ldSayMin'));
     if (first) first.focus({ preventScroll: true });
@@ -611,18 +685,19 @@ const News = (() => {
   function draw() {
     const b = box();
     if (!bub || !b) return;
-    const it = bub.list[bub.i], p = it && getProject(it.pid);
-    if (!p) { dropCur(); return; }
-    const pg = pageOfItem(p, it), sp = pg.sp, n = bub.list.length;
+    const e = bub.list[bub.i], p = e && getProject(e.pid), pg = e && resolve(e);
+    if (!p || !pg) { dropCur(); return; }
+    const sp = pg.sp, n = bub.list.length;
+    e.type = pg.type;
     const keep = b.contains(document.activeElement) ? keyOf(document.activeElement) : null;
-    seen(it.id);
+    seenPg(pg);
     b.style.setProperty('--ld', sp.color);
     b.classList.toggle('px-voice', !sp.l);
-    b.dataset.k = sp.k; b.dataset.moment = it.moment; b.dataset.type = pg.type || '';
-    const unseen = j => { const x = bub.list[j]; return !!x && !x.conv && st.items.some(y => y.id === x.id && !y.seen); };
+    b.dataset.k = sp.k; b.dataset.moment = pg.moment; b.dataset.type = pg.type || '';
+    const unseen = j => { const x = bub.list[j], q = x && resolve(x); return !!q && unseenPg(q); };
     const dots = [bub.list.slice(0, bub.i).some((x, j) => unseen(j)), bub.list.some((x, j) => j > bub.i && unseen(j))];
     b.replaceChildren(pageEl(p, pg, 'say', { i: bub.i, n, dots, go: d => { hold(); if (d < 0) prev(); else next(); } }));
-    T.speak(it.id, voiceKey(sp));
+    T.speak(e.id, voiceKey(sp));
     MapView.light(p.id);
     const edge = panelEdge();                                                 // beside the project view or All tasks, as Proxima's
     b.style.left = edge ? Math.round(edge + 22) + 'px' : '';
@@ -673,7 +748,7 @@ const News = (() => {
   /* Gus or Proxima speaks: the bubble gives way, and what it had not shown comes back after them. */
   function yieldTo() {
     if (!bub) return;
-    const left = bub.list.slice(bub.i).map(it => it.id), auto = bub.auto;
+    const left = bub.list.slice(bub.i).flatMap(e => { const pg = resolve(e); return pg ? pg.items.map(it => it.id) : []; }), auto = bub.auto;
     hide();
     if (auto) edit(() => { for (const it of st.items) if (left.includes(it.id)) it.popped = false; });
   }
@@ -775,17 +850,14 @@ const News = (() => {
   }
   /* A task named in a line: a link in its own color, a click opening it. A link and not a button since 0.1.95: Chrome
      lays a button out as a box of its own, so a title that wrapped broke the line around it, and the line's end fell
-     out of sight ("Wants Get Claude to understand the game and its art" with no "ticked off"). On a round's answers it
-     does what Open did until 0.2.0 (Leader Card Commands, Round 1, O1: "we can click on it"): the answers are read
-     and their page goes. x is the page, or the item a line names. */
-  function taskA(p, t, text, title, where, x) {
+     out of sight ("Wants Get Claude to understand the game and its art" with no "ticked off"). It opens the task and
+     takes nothing away (0.2.13, Leaders Main Box, Round 4, r3): from 0.2.0 to 0.2.12, on a round's answers, it read
+     them and took their page away, as Open did. From the bubble the bubble goes, its pages waiting in News. */
+  function taskA(p, t, text, title, where) {
     return h('a', { class: 'ld-task', href: '#', dir: 'auto', title, 'data-task': t.id, onclick: e => {
       e.preventDefault(); e.stopPropagation();
-      const ans = x && x.moment === 'answers' ? (x.keys ? itemOf(x) || x.it : x) : null;   // a card read its item as it showed it
-      if (ans) { readIds([ans.id]); dropHeld(p.id, ans.id); }
-      if (where === 'say') hide();                          // the leader card shows it there, and reads it
+      if (where === 'say') hide();                          // the leader card shows it there
       FullView.openTask(p.id, t.id);
-      if (ans && where !== 'say') { Bubble.refresh(); Leaders.redrawCard(); }
     } }, text);
   }
 
@@ -811,10 +883,11 @@ const News = (() => {
     acts.filter(Boolean).length ? h('span', { class: 'ld-part-acts' }, ...acts.filter(Boolean)) : null);
   /* A button. It acts, then the item is read and the bubble goes on to the next one; a part's button (stay) keeps the
      item while it has something left to act on, drawn again without what was done. */
-  function act(p, it, where, label, cls, title, run, stay = false) {
+  function act(p, pg, where, label, cls, title, run, stay = false) {
     return h('button', { class: 'btn btn-small ' + cls, type: 'button', title, onclick: () => {
       hold();
-      Promise.resolve(run()).then(() => acted(p, it, where, stay));
+      const snap = snapOf(p, (pg && pg.top) || pg, where);           // the page as it was at the click, for where it goes after
+      Promise.resolve(run()).then(() => acted(p, pg, where, stay, snap));
     } }, label);
   }
   /* ---------- Check T3 (0.1.97, Check T3, Round 1) ---------- */
@@ -840,8 +913,10 @@ const News = (() => {
      message that is not about T3 at all (the greeting, Gus's word), so T3 Code itself is never offered there (0.2.1,
      his task "when I recieve anything, if it has T3 I should be able to click it"). */
   const t3GoOpen = (p, t) => { const go = t ? t3GoTask(p, t) : null; return go && !go.bare ? go : null; };
-  /* Check T3 as a button, on a page with buttons (M2: one name everywhere); News has none, so there it is a link. */
-  const t3Btn = (p, pg, where, go) => (go ? act(p, pg, where, 'Check T3', 'ld-t3', go.title, go.run, true) : null);
+  /* Check T3 as a button, on a page with buttons (M2: one name everywhere); News has none, so there it is a link. It
+     takes nothing away (0.2.13, Leaders Main Box, Round 4, r2: going to T3 is not an answer); until 0.2.12 it read a
+     Heads up or Critical page, which then left the bubble and News. */
+  const t3Btn = (p, pg, where, go) => (go ? h('button', { class: 'btn btn-small ld-t3', type: 'button', title: go.title, onclick: () => { hold(); go.run(); } }, 'Check T3') : null);
   /* The session a page of Claude's came from: an update's, else the latest on its task. */
   function sessOfPage(p, t, reps = []) {
     if (typeof ClaudeWork === 'undefined') return null;
@@ -854,18 +929,29 @@ const News = (() => {
      directly": "a button that says: done, and it will simply send "done" to t3 so it will continue the work"). It sends
      "done" into the thread Check T3 opens, as a reply does, and Claude reads the round's answers and goes on. Only with
      a thread to name, never T3 Code itself, and only while the sends can go through the Claude folder; not on a task
-     ticked off or archived, whose work is over. The round's other pages go with it: one Done is enough. */
+     ticked off or archived, whose work is over. The round's other pages go with it: one Done is enough. Since 0.2.13
+     the round is kept as done (rdone), so its part leaves every card at once; until 0.2.12 the status card and the
+     leader card kept its page, Done and all, until Claude worked again. */
+  const rdKey = t => t.id + '\n' + (t.round ? t.round.title : '');
+  /* done until new answers come in after it: then Done is there again, to tell Claude about them */
+  const roundDone = t => { const at = t && t.round ? st.rdone[rdKey(t)] : 0; return !!at && !((st.raised['answers:' + t.id] || 0) > at); };
   function doneBtn(p, pg, where, t, go) {
-    if (!go || !go.th || !t || t.archived || T3.isTicked(t) || T3.why()) return null;
+    if (!go || !go.th || !t || t.archived || T3.isTicked(t) || T3.why() || roundDone(t)) return null;
     const th = go.th;
     return act(p, pg, where, 'Done', 'b-claude-tick ld-done', 'Sends “done” to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', so it goes on with your answers', () => {
       T3.done(getProject(p.id), th);
-      const also = st.items.filter(x => x.pid === p.id && QUILL_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id && !pg.keys.includes(x.key)).map(x => x.id);
-      if (!also.length) return;
-      if (bub) { const cur = bub.list[bub.i]; bub.list = bub.list.filter(x => x === cur || !also.includes(x.id)); bub.i = Math.max(0, bub.list.indexOf(cur)); }
+      edit(() => { st.rdone[rdKey(t)] = Date.now(); });
+      const also = st.items.filter(x => x.pid === p.id && QUILL_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id).map(x => x.id);
       readIds(also);
       for (const id of also) dropHeld(p.id, id);
     });
+  }
+  /* A round waits on you while its Done is still to press (Leaders Main Box, Round 4): attached, not Done yet, on a task
+     still open, with a T3 thread for Done to go to. */
+  function roundWaits(p, t) {
+    if (!t || !t.round || roundDone(t) || t.archived || typeof T3 === 'undefined' || T3.isTicked(t) || T3.why()) return false;
+    const go = t3GoFor(p, t);
+    return !!(go && go.th);
   }
 
   /* ---------- talking back (0.1.94, City as My Terminal, Round 1, R1 to R3, L4, and Brainstorm 1, i6) ---------- */
@@ -979,14 +1065,55 @@ const News = (() => {
     return w ? [askEl(p, w, where), replyEl(p, w, where)].filter(Boolean) : [];
   }
   const lastWords = w => (w && typeof T3 !== 'undefined' && T3.lastOf(w) ? wordsEl(plainReply(T3.lastOf(w))) : null);
-  /* A button acted: on what asks, its page stays while it has something left to answer, drawn again without what was
-     done; else the page is done with: read, and in the bubble the next page shows. */
-  function acted(p, pg, where, stay) {
+  /* A button acted. Its part is done with once nothing is left of it: its news is read, and let go of where a card holds
+     it. Then the page as it is now (0.2.13, Leaders Main Box, Round 3, MG1a, "Moves at once"): with the same label it
+     stays in view, drawn again without what was done; with a new label it takes its new place at once and the card
+     shows the page that came next; gone, the page that came next shows. Until 0.2.12 a part's button read the whole
+     page, and the bubble, drawn again in between, could skip the page after it. */
+  function acted(p, pg, where, stay, snap) {
     const left = !!pg && stay && !!pg.left && pg.left();
-    const it = pg ? itemOf(pg) : null, was = it || (pg && pg.it && !pg.it.conv ? pg.it : null);   // a card read its item as it showed it
-    if (where === 'say') { if (bub) { if (left) draw(); else { if (it) readIds([it.id]); dropCur(); } } return; }
-    if (!left) { if (it) readIds([it.id]); if (was) dropHeld(p.id, was.id); }
+    if (pg && !left) letGo(p, pg);
+    if (where === 'say') { if (bub) movedOn(snap); return; }
+    flipOn(p, where, snap);
     Bubble.refresh(); Leaders.redrawCard();
+  }
+  function snapOf(p, top, where) {
+    if (!top) return null;
+    if (where === 'say') {
+      if (!bub) return null;
+      const i = bub.list.findIndex(e => e.pid === p.id && e.gk === top.gk);
+      return i < 0 ? null : { id: bub.list[i].id, next: bub.list.slice(i + 1).map(e => e.id), type: top.type };
+    }
+    const key = where + ':' + p.id, order = drawn.get(key) || [], i = order.findIndex(x => x.gk === top.gk);
+    return { key, gk: top.gk, type: top.type, next: i >= 0 ? order.slice(i + 1).map(x => x.gk) : [] };
+  }
+  /* In the bubble: its arrows stop at the ends, so a page that moved goes after the pages it now comes after. */
+  function movedOn(snap) {
+    const list = bub.list.filter(e => { const pg = resolve(e); if (pg) e.type = pg.type; return !!pg; });
+    if (!list.length) { hide(); return; }
+    const me = snap ? list.find(e => e.id === snap.id) : null, nx = snap ? snap.next.map(id => list.find(e => e.id === id)).find(Boolean) || null : null;
+    let out = list, target = me || list[Math.min(bub.i, list.length - 1)];
+    if (!me || me.type !== snap.type) {
+      if (me) {
+        out = list.filter(e => e !== me);
+        let j = nx ? out.indexOf(nx) : out.length;
+        while (j < out.length && rk(out[j].type) <= rk(me.type)) j++;
+        out.splice(j, 0, me);
+      }
+      target = nx || me || out[Math.min(bub.i, out.length - 1)];
+    }
+    bub.list = out; bub.i = Math.max(0, out.indexOf(target));
+    draw();
+    const nb = $('.ld-acts .btn', box()) || $('#ldSayMin');
+    if (nb && !bub.auto) nb.focus({ preventScroll: true });
+  }
+  /* On a card: its arrows go round, so the page it shows next is the one that came after, by its group. */
+  function flipOn(p, where, snap) {
+    if (!snap || !snap.key) return;
+    const now = cardList(p, where), mine = now.find(pg => pg.gk === snap.gk);
+    if (mine && mine.type === snap.type) { flipAt.set(snap.key, { k: mine.gk, i: now.indexOf(mine) }); return; }
+    const nx = snap.next.map(gk => now.find(pg => pg.gk === gk)).find(Boolean) || mine || null;
+    if (nx) flipAt.set(snap.key, { k: nx.gk, i: now.indexOf(nx) });
   }
   /* Read: a small panel with the whole of it (A2's note). */
   const readBtn = (title, body) => h('button', { class: 'btn btn-small btn-quiet ld-read', type: 'button', title: 'Read it whole', onclick: () => {
@@ -1011,24 +1138,31 @@ const News = (() => {
      hold wherever it shows. What asks (what needs your OK, your answer, T3 closed) keeps waiting on the leader card. */
   const ASK_MOMENTS = new Set(['asks', 'waiting', 't3closed']);
   const isHidden = key => !!key && st.hidden[key] != null;
-  const hiddenPg = pg => pg.keys.some(isHidden);
-  const itemOf = pg => st.items.find(x => pg.keys.includes(x.key)) || null;
-  const unseenPg = pg => { const it = itemOf(pg); return !!it && !it.seen; };
+  /* Hidden once its x took every key it had (0.2.13): a part that joins the page since brings it back. */
+  const hiddenPg = pg => pg.keys.length > 0 && pg.keys.every(isHidden);
+  const itemsOf = pg => st.items.filter(x => pg.keys.includes(x.key));
+  const unseenPg = pg => itemsOf(pg).some(it => !it.seen);
   /* What waits in News and the bubble: the news its x did not take away. */
   const shown = () => live().filter(it => !isHidden(it.key));
   const sessKey = s => 'conv:' + s.session + ':' + s.state + ':' + (s.state === 'done' ? s.at : s.since);
   function mkPage(p, o) {
-    const pg = Object.assign({ keys: [], it: null, t: null, sp: speakerOf(p), moment: '', type: 'news', left: null, view: null }, o);
+    const pg = Object.assign({ keys: [], it: null, t: null, sp: speakerOf(p), moment: '', type: 'news', left: null, view: null, part: null, gk: '', top: null }, o);
     pg.keys = pg.keys.filter(Boolean);
     pg.ask = ASK_MOMENTS.has(pg.moment);
     return pg;
   }
-  /* Its x (X1): an ask comes off the bubble and the status card and waits on the leader card; the rest goes. */
+  /* What a page or a part is done with: its news read, and let go of where a card holds it. */
+  function letGo(p, pg) {
+    const ks = new Set(pg.keys);
+    readIds(st.items.filter(x => ks.has(x.key)).map(x => x.id));
+    const l = held.get(p.id);
+    if (l) held.set(p.id, l.filter(x => !ks.has(x.key)));
+  }
+  /* Its x (X1): an ask comes off the bubble and the status card and waits on the leader card; the rest goes. Since
+     0.2.13 a page with anything on it that waits on you is an ask (Round 4, r4). */
   function xOut(p, pg, where) {
-    const it = itemOf(pg);
     edit(() => { const now = Date.now(); for (const k of pg.keys) st.hidden[k] = now; });
-    if (it && !pg.ask) readIds([it.id]);
-    if (it && !pg.ask) dropHeld(p.id, it.id);
+    if (!pg.ask) letGo(p, pg);
     if (where === 'say') { dropCur(); return; }
     renderSection();
     Bubble.refresh(); Leaders.redrawCard();
@@ -1047,6 +1181,7 @@ const News = (() => {
     const keys = [s ? sessKey(s) : '', it ? it.key : '', s && moment === 'finished' ? finKey(s) : '', s && moment === 'waiting' ? 'waiting:' + s.session + ':' + s.since : '',
       s && moment === 'failed' ? 'failed:' + s.session + ':' + s.since : ''];
     const pg = mkPage(p, { keys, it, moment, type: newsType(moment, vv), t });
+    pg.s = s; pg.isConv = true;
     pg.view = where => convView(p, pg, { moment, v: vv, s, t, w, reps, it }, where);
     return pg;
   }
@@ -1081,8 +1216,18 @@ const News = (() => {
   /* Claude's last message: a quote cut short, or on the leader card whole, a paragraph each (S2). */
   const paras = raw => String(raw || '').split(/\n\s*\n/).map(plainReply).filter(Boolean);
   const quoteEl = raw => { const t = plainReply(raw); return h('p', { class: 'lc-quote', dir: 'auto', title: t }, '“' + cut(t, 160) + '”'); };
-  const lastEl = (raw, link) => h('div', { class: 'lc-last' }, h('div', { class: 'lc-last-h' }, 'Claude’s last message'),
-    ...paras(raw).map(x => h('p', { dir: 'auto' }, x)), link);
+  /* Since 0.2.13 at most about four lines, with Read for the whole (Leaders Main Box, Round 3, MG1b, his note: "Claude
+     last message could be long, make it has max size, with a read button"). */
+  const LAST_LONG = 300;
+  function lastEl(raw, link) {
+    const ps = paras(raw), long = ps.join(' ').length > LAST_LONG || ps.length > 3;
+    const read = long ? h('button', { class: 'btn btn-small btn-quiet ld-read lc-last-read', type: 'button', title: 'Read Claude’s last message whole', onclick: e => {
+      e.stopPropagation(); hold();
+      Panel.open('Claude’s last message', h('div', { class: 'cr-body' }, ...ps.map(x => crText(x))), 'cr');
+    } }, 'Read') : null;
+    return h('div', { class: 'lc-last' + (long ? ' long' : '') }, h('div', { class: 'lc-last-h' }, 'Claude’s last message'),
+      h('div', { class: 'lc-last-body' }, ...ps.map(x => h('p', { dir: 'auto' }, x))), read || link ? h('div', { class: 'lc-last-foot' }, read, link) : null);
+  }
   /* Check T3: on a page of News, a link in place of a button (One Leader Card, Round 2, M1: News has no buttons). */
   function t3Link(go) {
     if (!go) return null;
@@ -1126,7 +1271,9 @@ const News = (() => {
     const opens = () => names.map(entryOf).filter(Boolean).flatMap(e => ClaudeInbox.openIdx(e).map(i => ({ e, i })));
     const o0 = opens(), one = o0.length === 1 ? o0[0].e.changes[o0[0].i] : null;
     const t = own ? taskNamed(p, own) : one && one.task ? taskNamed(p, one.task) : null;
-    const pg = mkPage(p, { keys: [key, ...names.map(n => 'asks:' + n), it ? it.key : ''], it, moment: 'asks', type: 'approval', t });
+    /* its news, wherever it was said: under this turn's finish, an earlier one's (0.2.13, C2: it still waits), or alone */
+    const said = st.items.filter(x => x.pid === p.id && x.moment === 'asks' && entriesOf(x).some(n => names.includes(n))).map(x => x.key);
+    const pg = mkPage(p, { keys: [key, ...names.map(n => 'asks:' + n), ...said, it ? it.key : ''], it, moment: 'asks', type: 'approval', t });
     pg.left = () => opens().length > 0;
     pg.view = where => {
       const list = opens(), whole = where === 'view', mine = t ? t.text : '';
@@ -1139,7 +1286,22 @@ const News = (() => {
       return { nodes: ['Claude wants your OK on ' + plural(list.length, 'change', 'changes') + '. ', when],
         more: [...sums, ...list.map(({ e, i }) => { const a = askOf(p, e, i, mine, pg, where); return partEl('ask ' + e.changes[i].do, a.text, a.acts); })].filter(Boolean), acts: [t3].filter(Boolean) };
     };
+    /* a part of a joined page (0.2.13): each change on a line of its own, with its buttons */
+    pg.part = where => { const mine = (pg.top && pg.top.t) || t; return opens().map(({ e, i }) => { const a = askOf(p, e, i, mine ? mine.text : '', pg, where); return partBox('approval', a.text, a.acts); }); };
     return pg;
+  }
+  /* A part of a joined page: its type's icon, its words, what goes under them and its buttons (0.2.13, Leaders Main
+     Box, Round 3, MG1b). */
+  function partBox(type, text, acts = [], extra = []) {
+    const ty = NEWS_TYPES[type], a = acts.filter(Boolean);
+    const el = h('div', { class: 'lc-part', 'data-t': type },
+      h('span', { class: 'lc-part-ic', title: ty.name, html: iconSvg(ty.icon, 12) }),
+      h('div', { class: 'lc-part-body' }, h('p', { class: 'lc-part-text', dir: 'auto' }, h('span', { class: 'sr-only' }, ty.name + ': '), ...text),
+        ...extra.filter(Boolean), a.length ? h('div', { class: 'ld-acts lc-part-acts' }, ...a) : null));
+    el.style.setProperty('--m', ty.color);
+    const p = el.querySelector('.lc-part-text');
+    p.title = [...p.childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join('');
+    return el;
   }
   /* Attachment: what Claude added, each whole (One Leader Card, Round 1, C1: "the full clickable note, then [Delete]"):
      a note as it shows under a task's description, a task and a link by name, each with Delete; every update of a
@@ -1159,6 +1321,7 @@ const News = (() => {
       const sums = reps.filter(r => r.alone && !r.entry && !r.rounds.length).map(r => wordsEl(r.summary, where === 'view'));
       return { nodes, more: [...sums, add ? addedTiles(p, add, pg, where) : null].filter(Boolean), acts: [t3Btn(p, pg, where, t3GoFor(p, t, reps))].filter(Boolean) };
     };
+    pg.part = where => { const add = merged(); return add ? [partBox('attach', ['Added ' + addedWords(p, add) + '.'], [], [addedTiles(p, add, pg, where)])] : []; };
     return pg;
   }
   const noteTile = (p, n) => h('button', { class: 'pv-tnote lc-note' + (byClaude(n) ? ' by-claude' : ''), type: 'button', 'data-id': n.id, title: 'Open ' + noteHead(n),
@@ -1198,25 +1361,37 @@ const News = (() => {
     const uk = rep ? rep.id + ':' + t.id : it ? it.id : '';
     const pg = mkPage(p, { keys: [rep ? 'round:' + rep.id + ':' + t.id : '', it ? it.key : ''], it, moment: 'round', type: 'wizard', t, sp: voiceOf(quillLeader()) });
     pg.left = () => undos.has(uk);
+    pg.ask = roundWaits(p, t);                               // its Done still to press: it waits on you (Round 4)
+    const title = () => (t.round ? t.round.title : it ? it.v.round : '');
+    /* your answers for it, joined (Round 3, MG2): "7 of 8", said with it */
+    const got = () => (pg.ans && pg.ans.v ? pg.ans.v : null);
+    const acts = (where, go) => [t.round ? roundRead(p, t) : null, undos.has(uk) ? act(p, pg, where, 'Undo', 'ld-undo', 'Take back the wizard round', () => { ClaudeInbox.undo(p, undos.get(uk)); undos.delete(uk); }) : null,
+      t.round ? doneBtn(p, pg, where, t, go) : null];
     pg.view = where => {
-      const go = t3GoFor(p, t, rep ? [rep] : []);
+      const go = t3GoFor(p, t, rep ? [rep] : []), a = got();
       return {
-        nodes: [...sayNodes(p, 'round', { task: t.text, round: t.round ? t.round.title : it ? it.v.round : '' }, t, where, it), ...(rep ? [' ', whenEl(rep.at, 'Sent ')] : [])],
+        nodes: [...sayNodes(p, 'round', { task: t.text, round: title() }, t, where, it), ...(rep ? [' ', whenEl(rep.at, 'Sent ')] : []), ...(a ? [' Your answers are in: ' + a.n + ' of ' + a.total + '.'] : [])],
         more: [rep && rep.alone && !rep.entry ? wordsEl(rep.summary, where === 'view') : null].filter(Boolean),
-        acts: [t.round ? roundRead(p, t) : null, undos.has(uk) ? act(p, pg, where, 'Undo', 'ld-undo', 'Take back the wizard round', () => { ClaudeInbox.undo(p, undos.get(uk)); undos.delete(uk); }) : null,
-          t.round ? doneBtn(p, pg, where, t, go) : null, t3Btn(p, pg, where, go)].filter(Boolean) };
+        acts: [...acts(where, go), t3Btn(p, pg, where, go)].filter(Boolean) };
     };
+    pg.part = where => { const a = got();
+      return [partBox('wizard', ['Attached a wizard round, ' + title() + '.' + (a ? ' Your answers are in: ' + a.n + ' of ' + a.total + '.' : '')], acts(where, t3GoFor(p, t, rep ? [rep] : [])))]; };
     return pg;
   }
   /* The pages of a turn's updates (or one update on its own), one per type (M2): what asks, each round, what it added.
-     key names the turn: its finish, or its session while it works, or the update. */
-  function repPages(p, reps, own, key) {
-    const out = [], names = reps.map(r => r.entry).filter(n => { const e = entryOf(n); return !!e && ClaudeInbox.openIdx(e).length > 0; });
-    if (names.length) out.push(asksPage(p, names, reps.filter(r => names.includes(r.entry)), own, 'asks:' + key));
-    for (const rep of reps) for (const r of rep.rounds) {
+     key names the turn: its finish, or its session while it works, or the update. old are the conversation's earlier
+     turns (0.2.13, Round 4, C2 and C2a): what they ask still waits, and so does a round whose Done is still to press;
+     what they added has left. A round Done was pressed for has gone. */
+  function repPages(p, reps, own, key, old = []) {
+    const out = [], all = [...reps, ...old];
+    const names = all.map(r => r.entry).filter((n, i, a) => n && a.indexOf(n) === i).filter(n => { const e = entryOf(n); return !!e && ClaudeInbox.openIdx(e).length > 0; });
+    if (names.length) out.push(asksPage(p, names, all.filter(r => names.includes(r.entry)), own, 'asks:' + key));
+    const rounds = (list, still) => { for (const rep of list) for (const r of rep.rounds) {
       const t = p.todos.find(x => x.id === r.tid);
-      if (t && t.round && t.round.title === r.title) out.push(roundPage(p, rep, t));   // taken off, or another round since
-    }
+      if (!t || !t.round || t.round.title !== r.title || roundDone(t) || out.some(x => x.moment === 'round' && x.t === t)) continue;   // taken off, another round since, or Done
+      if (!still || roundWaits(p, t)) out.push(roundPage(p, rep, t));
+    } };
+    rounds(reps, false); rounds(old, true);
     const adds = reps.filter(r => r.add && addLive(p, r.add));
     if (adds.length) out.push(addedPage(p, adds, own, 'added:' + key));
     return out;
@@ -1232,6 +1407,9 @@ const News = (() => {
       return { nodes: sayNodes(p, it.moment, it.v, t, where, it), more: news && go ? [t3Link(go)] : [],
         acts: [...actsOf(p, it, pg, where), news ? null : t3Btn(p, pg, where, go)].filter(Boolean) };
     };
+    if (it.moment === 'answers') pg.ask = roundWaits(p, t);   // Done still to press
+    /* a part of a joined page: its line, and its buttons but Check T3, which the page has once */
+    pg.part = where => [partBox(pg.type, sayNodes(p, it.moment, it.v, t, where, it), actsOf(p, it, pg, where).filter(b => b.textContent !== 'Check T3'))];
     return pg;
   }
   const T3_IN_PLACE = new Set(['behind', 'behind_more', 'behind_day', 'due', 'due_many', 'one_left', 'week', 'week_quiet']);
@@ -1267,10 +1445,12 @@ const News = (() => {
   }
 
   /* ---------- the status card and the project view: a building's pages, read as they show them ---------- */
-  /* Its waiting news, held while its status card or project view shows it; each is read as its page shows. */
+  /* Its waiting news, held while its status card or project view shows it; each is read as its page shows. A newer item
+     under the same key replaces the one held (0.2.13, his task "Fix the leader card's right arrow getting stuck on one
+     page"): a finish said again was held twice, as two pages that started with the same key. */
   function take(pid) {
     const mine = live().filter(it => it.pid === pid);
-    const have = held.get(pid) || [];
+    const have = (held.get(pid) || []).filter(x => !mine.some(it => it.key === x.key && it.id !== x.id));
     held.set(pid, [...have, ...mine.filter(it => !have.some(x => x.id === it.id))]);
     return sortItems(held.get(pid) || []);
   }
@@ -1281,58 +1461,146 @@ const News = (() => {
     if (Bubble.openId() === pid || (typeof FullView !== 'undefined' && FullView.shows(pid))) return;
     held.delete(pid);
   }
-  /* A building's pages, the same on the status card and the leader card (S1): Claude at work and its updates, the
-     building's news, and what Claude asks first while it waits, each page once, in the types' order. The status card
-     leaves out what its x took away; the leader card keeps what asks until it is answered (X1). */
-  function cardPages(p, where = 'card') {
-    const pages = [], said = new Set();
+
+  /* ---------- a building's pages, put together (0.2.13, Leaders Main Box, Rounds 3 and 4) ---------- */
+  /* Every page above goes into a group, and each group is one page: Claude's conversation with everything its turn sent
+     and what an earlier turn still asks ('c:' and its session); what Claude sent with no conversation, by its task
+     ('u:'), where your answers to a round on that task join it too; the building's news on one task ('n:'); the rest on
+     their own. Your answers and a send held while T3 is closed join Claude's conversation on their task (MG2). items
+     is the building's news as the place has it: what a card read and holds, or what waits in News. The same on the
+     status card, the leader card and in the bubble. */
+  const CLAUDE_MOMENTS = new Set(['asks', 'round', 'added', 'answers', 't3closed', 'finished', 'failed', 'waiting', 'working']);
+  const isTicked = t => !!t && (typeof T3 !== 'undefined' ? T3.isTicked(t) : !!t.done);
+  function pagesOf(p, items, where) {
+    const groups = new Map(), said = new Set(), convs = [];
+    const put = (gk, pg) => {
+      if (!pg) return null;
+      let g = groups.get(gk);
+      if (!g) groups.set(gk, g = { gk, subs: [], conv: null, t: null });
+      if (pg.keys.length && g.subs.some(x => x.keys[0] === pg.keys[0])) return g;          // one page per key: a copy held twice is one
+      g.subs.push(pg);
+      if (!g.t && pg.t) g.t = pg.t;
+      return g;
+    };
+    const conv = (gk, pg) => { const g = put(gk, pg); if (g && !g.conv && g.subs.includes(pg)) { g.conv = pg; if (pg.t) g.t = pg.t; convs.push(g); } return g; };
+    const sayReps = reps => { for (const rep of reps) { said.add(rep.id); if (rep.entry) said.add('e:' + rep.entry); } };
     const voice = typeof ClaudeWork !== 'undefined' ? ClaudeWork.voice(p) : [];
-    const pend = typeof ClaudeInbox !== 'undefined' ? ClaudeInbox.pending().filter(e => tkey(e.project) === tkey(p.name)) : [];
-    /* under the project view the status card is hidden: what it would say waits for the leader card, or News */
-    const mine = where === 'card' && typeof FullView !== 'undefined' && FullView.shows(p.id) ? sortItems(held.get(p.id) || []) : take(p.id);
-    const sayReps = (reps, own, key) => { for (const rep of reps) { said.add(rep.id); if (rep.entry) said.add('e:' + rep.entry); } pages.push(...repPages(p, reps, own, key)); };
+    const inVoice = sid => !!sid && voice.some(x => x.s.session === sid);
+    /* Claude's conversations: this turn's head and what it sent, and what an earlier turn asks that still waits (C2) */
     for (const x of voice) {
-      const reps = x.moment === 'finished' ? finishReports(x.s) : heldReports(x.s);
-      if (reps.length) sayReps(reps, ownTask(x.v.task, x.s, reps), x.moment === 'finished' ? finKey(x.s) : 'held:' + x.s.session);
-      pages.push(convPage(p, { moment: x.moment, v: x.v, s: x.s, reps }));
+      const cur = x.moment === 'finished' ? finishReports(x.s) : heldReports(x.s);
+      const old = st.reports.filter(r => r.sid === x.s.session && !r.alone && !cur.includes(r));
+      const own = ownTask(x.v.task, x.s, cur), key = x.moment === 'finished' ? finKey(x.s) : 'held:' + x.s.session;
+      const g = conv('c:' + x.s.session, convPage(p, { moment: x.moment, v: x.v, s: x.s, reps: cur }));
+      for (const pg of repPages(p, cur, own, key, old)) put(g.gk, pg);
+      sayReps(cur); sayReps(old);
     }
     /* a finish whose session the city no longer sees: its updates' pages from it */
-    const gone = mine.filter(it => it.moment === 'finished' && !voice.some(x => x.s.session === it.ref.session));
-    for (const it of gone) { const reps = repsOf(it); if (reps.length && !reps.some(r => said.has(r.id))) sayReps(reps, it.v.task, it.key); }
-    for (const it of mine) {
-      if (it.ref && it.moment !== 'finished' && [it.ref.report, ...(it.ref.reports || [])].some(r => r && said.has(r))) continue;
-      if (it.moment === 'asks') continue;                     // said below for as long as it waits in inbox/pending; once applied or dismissed, gone
-      if (it.moment === 'waiting') continue;                  // Claude's own page says it while it waits; once the session moves on, gone
-      if (NEWS_CLAUDE.has(it.moment) && voice.some(x => x.s.session === it.ref.session)) continue;
-      pages.push(pageOfItem(p, it));
+    for (const it of items) {
+      if (it.moment !== 'finished' || inVoice(it.ref.session)) continue;
+      const g = conv('c:' + it.ref.session, pageOfItem(p, it)), reps = repsOf(it);
+      if (reps.length && !reps.some(r => said.has(r.id))) { for (const pg of repPages(p, reps, it.v.task, it.key)) put(g.gk, pg); sayReps(reps); }
     }
-    for (const e of pend) {
+    const byTask = t => (t && convs.find(g => g.t === t)) || null;
+    for (const it of items) {
+      if (it.moment === 'finished' || it.moment === 'asks' || it.moment === 'waiting') continue;   // above; from inbox/pending below; Claude's own page while it waits
+      if (it.ref && [it.ref.report, ...(it.ref.reports || [])].some(r => r && said.has(r))) continue;
+      if (NEWS_CLAUDE.has(it.moment) && inVoice(it.ref.session)) continue;
+      if (inVoice(finSid(it))) continue;                     // an earlier turn's part: its conversation says what of it still waits (C2a)
+      if (it.moment === 'round') { const t = taskFor(p, it); if (roundDone(t) || (t && t.round && it.v.round && it.v.round !== t.round.title)) continue; }   // Done, or another round on the task since
+      const pg = pageOfItem(p, it);
+      if (!pg) continue;
+      const t = pg.t, sid = (it.ref && it.ref.sid) || '';
+      if (it.moment === 'failed') { conv('c:' + it.ref.session, pg); continue; }
+      let gk = 'i:' + it.key;
+      if (finSid(it)) gk = 'c:' + finSid(it);
+      else if (['round', 'added', 'answers', 't3closed'].includes(it.moment)) {
+        const g = (sid && groups.get('c:' + sid)) || byTask(t);
+        if (g) gk = g.gk;
+        else if (it.moment !== 't3closed') gk = 'u:' + (t ? t.id : tkey(it.v.task) || it.key);
+      } else if (/^(behind|due|one_left|week)/.test(it.moment)) gk = 'n:' + (t ? t.id : it.key);
+      put(gk, pg);
+    }
+    /* what Claude asks first, for as long as it waits in inbox/pending */
+    for (const e of (typeof ClaudeInbox !== 'undefined' ? ClaudeInbox.pending().filter(x => tkey(x.project) === tkey(p.name)) : [])) {
       if (said.has('e:' + e.name) || !ClaudeInbox.openIdx(e).length) continue;
       const rep = [...st.reports].reverse().find(r => r.entry === e.name) || null;
-      pages.push(asksPage(p, [e.name], rep ? [rep] : [], rep ? rep.task : '', 'asks:' + e.name));
+      const pg = asksPage(p, [e.name], rep ? [rep] : [], rep ? rep.task : '', 'asks:' + e.name);
+      const g = (rep && rep.sid && groups.get('c:' + rep.sid)) || byTask(pg.t);
+      put(g ? g.gk : 'u:' + (pg.t ? pg.t.id : 'e:' + e.name), pg);
+    }
+    const pages = [];
+    for (const g of groups.values()) {
+      const pg = joinPages(p, g);
+      if (!pg) continue;
+      /* a tick ends a turn's page, unless something on it still waits on you, or Claude is still at it (Round 4, C1) */
+      const busy = g.conv && (g.conv.moment === 'working' || g.conv.moment === 'waiting');
+      if (isTicked(pg.t) && !pg.ask && !busy && g.subs.some(x => CLAUDE_MOMENTS.has(x.moment))) continue;
+      pg.items = items.filter(it => pg.keys.includes(it.key));
+      pages.push(pg);
     }
     const keep = pages.filter(pg => (where === 'view' && pg.ask) || !hiddenPg(pg));
-    return keep.map((pg, i) => ({ pg, i })).sort((a, b) => NEWS_TYPE_ORDER.indexOf(a.pg.type) - NEWS_TYPE_ORDER.indexOf(b.pg.type) || a.i - b.i).map(x => x.pg);
+    return keep.map((pg, i) => ({ pg, i })).sort((a, b) => rk(a.pg.type) - rk(b.pg.type) || a.i - b.i).map(x => x.pg);
   }
+  /* A group as one page. One page alone is as it was. Several are Claude's page, or the most pressing one's, with the
+     rest as parts under its words, each with its type's icon and its buttons, in the types' order (MG1b): its label is
+     the most pressing part's; it waits on you when any part does; a round and your answers to it are one part. */
+  function joinPages(p, g) {
+    if (!g.subs.length) return null;
+    const subs = g.subs.slice();
+    for (const a of subs.filter(x => x.moment === 'answers')) {
+      const r = subs.find(x => x.moment === 'round' && x.t && x.t === a.t);
+      if (r) { r.ans = a.it; r.keys = [...r.keys, ...a.keys]; r.ask = r.ask || a.ask; subs.splice(subs.indexOf(a), 1); }
+    }
+    const ord = subs.map((pg, i) => ({ pg, i })).sort((a, b) => rk(a.pg.type) - rk(b.pg.type) || a.i - b.i).map(x => x.pg);
+    const base = g.conv || ord[0];
+    if (subs.length === 1) { base.gk = g.gk; base.subs = subs; return base; }
+    const rest = ord.filter(x => x !== base), quill = voiceOf(quillLeader()).k;
+    const pg = mkPage(p, { keys: [...new Set(subs.flatMap(x => x.keys))], it: base.it, moment: base.moment, type: ord[0].type, t: base.t || g.t,
+      sp: subs.every(x => x.sp.k === quill) ? base.sp : speakerOf(p) });
+    Object.assign(pg, { gk: g.gk, subs, base, conv: g.conv, s: base.s || null });
+    pg.ask = subs.some(x => x.ask);
+    pg.left = () => subs.some(x => (x.left && x.left()) || x.isConv);
+    pg.view = where => {
+      const v = base.view(where), parts = rest.flatMap(x => (x.part ? x.part(where) : []));
+      if (!parts.length) return v;
+      const more = v.more.slice();
+      let at = 0;                                            // under Claude's words, the times and its thought, before its last message
+      more.forEach((el, i) => { if (el && el.classList && ['b-claude-said', 'lc-times', 'lc-thought'].some(c => el.classList.contains(c))) at = i + 1; });
+      more.splice(at, 0, h('div', { class: 'lc-parts' }, ...parts));
+      return { ...v, more };
+    };
+    for (const x of subs) x.top = pg;
+    return pg;
+  }
+  /* A building's pages on a card: the leader card and the status card read and hold its news; under the project view
+     the status card is hidden, so what it would say waits for the leader card, or News. The status card leaves out
+     what its x took away; the leader card keeps what waits on you until it is answered (X1). */
+  function cardList(p, where) {
+    const items = where === 'card' && typeof FullView !== 'undefined' && FullView.shows(p.id) ? sortItems(held.get(p.id) || []) : take(p.id);
+    return pagesOf(p, items, where);
+  }
+  const cardPages = (p, where = 'card') => cardList(p, where);
   /* The card in a place (S1): its pages one at a time with "< 1 / 3 >" (the 0.1.94 topics' arrows, going round at the
-     ends), its page kept per building while the page stays open; with nothing to say, the leader's greeting. A page
-     shown on a card is read. */
-  const flipAt = new Map();
+     ends), its page kept per building while the page stays open, by its group since 0.2.13, so the arrows always move;
+     with nothing to say, the leader's greeting. A page shown on a card is read. */
+  const flipAt = new Map(), drawn = new Map();               // drawn: each card's pages as it last showed them, for where a page goes after a click
   let flat = false;                                          // the tests that check every page of a card at once lay them out flat
   function card(p, where) {
-    const pages = cardPages(p, where), key = where + ':' + p.id;
-    if (!pages.length) { flipAt.delete(key); return greetEl(p, where); }
+    const pages = cardList(p, where), key = where + ':' + p.id;
+    if (!pages.length) { flipAt.delete(key); drawn.delete(key); return greetEl(p, where); }
+    drawn.set(key, pages.map(pg => ({ gk: pg.gk, type: pg.type })));
     const again = () => (where === 'view' ? Leaders.redrawCard() : Bubble.refresh());
-    const readPg = pg => { const it = itemOf(pg); if (it && it.moment !== 't3closed' && !(where === 'card' && FullView.shows(p.id))) readIds([it.id]); };
+    const readPg = pg => { if (where === 'card' && FullView.shows(p.id)) return; readIds(itemsOf(pg).filter(it => it.moment !== 't3closed').map(it => it.id)); };
     if (flat) { pages.forEach(readPg); return h('div', { class: 'lc-flat' }, ...pages.map(pg => pageEl(p, pg, where))); }
     const at = flipAt.get(key) || { k: '', i: 0 };
-    let i = pages.findIndex(pg => pg.keys[0] === at.k);
+    let i = pages.findIndex(pg => pg.gk === at.k);
     if (i < 0) i = Math.min(at.i, pages.length - 1);
     const dots = [pages.slice(0, i).some(unseenPg), pages.slice(i + 1).some(unseenPg)];
-    flipAt.set(key, { k: pages[i].keys[0], i });
+    flipAt.set(key, { k: pages[i].gk, i });
     const go = d => {
       const j = (i + d + pages.length) % pages.length;
-      flipAt.set(key, { k: pages[j].keys[0], i: j });
+      flipAt.set(key, { k: pages[j].gk, i: j });
       again();
       const b = $('#ldFlip' + (d < 0 ? 'Prev' : 'Next') + '-' + where); if (b) b.focus({ preventScroll: true });
     };
@@ -1427,8 +1695,11 @@ const News = (() => {
   /* Check T3 for a task named outside the leaders' cards (Gus's word): a link, or null while it has no T3 conversation. */
   const t3LinkFor = (p, t) => (p && t ? t3Link(t3GoOpen(p, t)) : null);
   return { init, check, claude, ticked, add, report, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor,
-    isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, showing: id => !!bub && bub.list.some(x => x.id === id), typeOf: typeOfItem,
-    _test: { flat: v => { flat = !!v; }, sayMs: ms => { sayMs = ms; }, typeMs: ms => { typeMs = ms; }, talk: () => T.state(), state: () => JSON.parse(JSON.stringify(st)), bubble: () => bub && { ids: bub.list.map(x => x.id), i: bub.i, auto: bub.auto },
+    isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,
+    showing: id => !!bub && bub.list.some(e => { const pg = resolve(e); return !!pg && pg.items.some(it => it.id === id); }),
+    _test: { flat: v => { flat = !!v; }, sayMs: ms => { sayMs = ms; }, typeMs: ms => { typeMs = ms; }, talk: () => T.state(), state: () => JSON.parse(JSON.stringify(st)), bubble: () => bub && { ids: bub.list.map(e => e.ids[0] || e.id), gks: bub.list.map(e => e.gk), i: bub.i, auto: bub.auto },
       forget: () => { st = fresh(); save(); held.clear(); undos.clear(); flipAt.clear(); }, held: pid => (held.get(pid) || []).map(x => x.id), reports: () => JSON.parse(JSON.stringify(st.reports)),
-      pages: (pid, where = 'card') => { const p = getProject(pid); return p ? cardPages(p, where).map(pg => ({ type: pg.type, moment: pg.moment, keys: pg.keys, task: pg.t ? pg.t.text : '', ask: pg.ask, by: pg.sp.name })) : []; } } };
+      pages: (pid, where = 'card') => { const p = getProject(pid); return p ? cardPages(p, where).map(pg => ({ type: pg.type, moment: pg.moment, keys: pg.keys, task: pg.t ? pg.t.text : '', ask: pg.ask, by: pg.sp.name,
+        gk: pg.gk, parts: pg.base ? pg.subs.filter(x => x !== pg.base).map(x => x.moment) : [] })) : []; },
+      say: pid => { const p = getProject(pid); return p ? sayPages(p, false).map(pg => ({ type: pg.type, moment: pg.moment, gk: pg.gk, items: pg.items.map(it => it.moment), by: pg.sp.name })) : []; } } };
 })();

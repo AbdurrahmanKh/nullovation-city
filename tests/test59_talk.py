@@ -253,7 +253,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         st = ev("() => News._test.bubble()")
         add_id = ev(f"() => (News.items().find(it => it.pid === '{gp}' && it.moment === 'added') || {{}}).id")
         ok('a leader\'s bubble holds its news and its conversations, each a page, by type since 0.1.96: Claude\'s question (Your Answer) before what it added (Attachment)', st and len(st['ids']) >= 2
-           and st['ids'][0] == 'conv:s-ask' and add_id in st['ids'][1:], st)
+           and st['gks'][0] == 'c:s-ask' and add_id in st['ids'][1:], st)   # each page by its group since 0.2.13
         ty = ev("() => [document.querySelector('#ldSay').dataset.type, document.querySelector('#ldSay .lc-tname').textContent]")
         ok(f'a waiting thread that asks a question is Your Answer ({ty})', ty == ['answer', 'Your Answer'])
         ok('the arrows: the one before off at the first, "1 / N" between (0.1.96)', ev("() => document.querySelector('#ldSayPrev').disabled") and ev("() => document.querySelector('#ldSayCount').textContent").startswith('1 / '))

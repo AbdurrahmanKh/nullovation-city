@@ -191,6 +191,7 @@ const T3 = (() => {
   const watchLive = () => !!watched && Date.now() - watched.at < WATCH_STALE;
   const watchedThread = id => (id && watchLive() && watched.running ? watched.byId.get(id) || null : null);
   function watchMoved() {
+    if (typeof ClaudeWork !== 'undefined' && ClaudeWork.replace) ClaudeWork.replace();   // a thread that stopped ends Claude at work (0.2.13)
     if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshThreads();
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
     if (typeof Bubble !== 'undefined') Bubble.refresh();

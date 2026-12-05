@@ -74,11 +74,12 @@ with sync_playwright() as p:
     close_say = lambda: js("() => { const c = document.querySelector('#ldSayMin'); if (!document.querySelector('#ldSay').hidden && c) c.click(); }")
     say = lambda: js("""() => { const b = document.querySelector('#ldSay'); if (b.hidden) return null;
       return { text: $('#ldSayText').textContent, type: b.dataset.type, n: ($('#ldSayCount') || {}).textContent || '', words: [...b.querySelectorAll('#ldSayMore .b-claude-said')].map(x => x.textContent),
-        parts: [...b.querySelectorAll('#ldSayMore .ld-part-text')].map(x => x.textContent) }; }""")
+        parts: [...b.querySelectorAll('#ldSayMore .ld-part-text')].map(x => x.textContent), lparts: [...b.querySelectorAll('.lc-part')].map(x => [[...x.querySelector('.lc-part-text').childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join(''), [...x.querySelectorAll('button.btn')].map(y => y.textContent), x.dataset.t]) }; }""")
     CARD = """() => { const b = document.querySelector('#bubble'); if (b.hidden) return null;
       return { lines: [...b.querySelectorAll('.ld-line')].map(l => ({ moment: l.dataset.moment, type: l.dataset.type, task: (l.closest('.lc').querySelector('.lc-tline') || {}).textContent || '',
         says: l.querySelector('.ld-says').textContent, words: [...l.querySelectorAll('.b-claude-said')].map(x => x.textContent),
         parts: [...l.querySelectorAll('.ld-part')].map(x => [x.querySelector('.ld-part-text').textContent, [...x.querySelectorAll('button.btn')].map(y => y.textContent)]),
+        lparts: [...l.querySelectorAll('.lc-part')].map(x => [[...x.querySelector('.lc-part-text').childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join(''), [...x.querySelectorAll('button.btn')].map(y => y.textContent), x.dataset.t]),
         kids: [...l.children].map(x => x.classList.contains('b-claude-said') ? 'said' : x.classList.contains('ld-part') ? 'part' : x.className.split(' ')[0]) })),
         flip: (b.querySelector('.ld-flip-n') || {}).textContent || '' }; }"""
     card = lambda: js(CARD)
@@ -99,50 +100,47 @@ with sync_playwright() as p:
     ok(f'and nothing is said on its own meanwhile: no bubble, no item in News ({items()})', say() is None and items() == [])
     flat(True); open_card()
     c = card()
-    ok(f'its working page names the update\'s task in the task\'s line, the update\'s parts as pages of their own ({c and [(x["type"], x["moment"]) for x in c["lines"]]})', c
-       and [(x['type'], x['moment']) for x in c['lines']] == [('approval', 'asks'), ('wizard', 'round'), ('attach', 'added'), ('news', 'working')]
-       and line(c, 'news')['says'] == 'Claude is working on this task. Started 2 minutes ago.' and line(c, 'news')['task'] == T1
-       and line(c, 'approval')['says'] == 'Claude wants your OK first: a new description for this task. Sent just now.')
+    ok(f'its working page names the update\'s task in the task\'s line, the update\'s parts on it, the label its most pressing (0.2.13, MG1) ({c and [(x["type"], x["moment"], [p[0] for p in x["lparts"]]) for x in c["lines"]]})', c
+       and [(x['type'], x['moment']) for x in c['lines']] == [('approval', 'working')]
+       and c['lines'][0]['says'] == 'Claude is working on this task. Started 2 minutes ago.' and c['lines'][0]['task'] == T1
+       and [p[2] for p in c['lines'][0]['lparts']] == ['approval', 'wizard', 'attach'] and c['lines'][0]['lparts'][0][0] == 'A new description for this task.'
+       and c['lines'][0]['lparts'][1][0] == 'Attached a wizard round, Understand the game and its art, Round 2.')
     shut()
     js(S('m1', 'working', GARDEN, ask=ASK))                    # a second update in the same run
     drop('2026-11-25-0800-garden.json', UPD2)
     settle()
     open_card()
     c = card()
-    ok(f'a second update in the same run joins the first: one page per type, the working page with both summaries ({c and [x["says"] for x in c["lines"]]})', c and len(c['lines']) == 4
-       and line(c, 'approval')['says'] == 'Claude wants your OK on 4 changes. Sent just now.' and len(line(c, 'approval')['parts']) == 4
-       and line(c, 'news')['words'] == [UPD1['summary'], UPD2['summary']]
-       and line(c, 'attach')['says'] == 'Claude added a note, Where the understanding stands, and a link, Understanding the game (doc). Sent just now.')
+    ok(f'a second update in the same run joins the first on the same page, with both summaries ({c and [[p[0] for p in x["lparts"]] for x in c["lines"]]})', c and len(c['lines']) == 1
+       and [p[0] for p in c['lines'][0]['lparts']] == ['A new description for this task.', 'Tick this task off.', f'A new description for {T2}.', f'A new description for {T3}.', 'Attached a wizard round, Understand the game and its art, Round 2.',
+         'Added a note, Where the understanding stands, and a link, Understanding the game (doc).']
+       and c['lines'][0]['words'] == [UPD1['summary'], UPD2['summary']])
     shut(); flat(False)
 
     # ---------- its finish: one report, every part of both updates under it ----------
     js(S('m1', 'done', GARDEN, ask=ASK, reply="I've fixed the document. It now says the Scouts Leader is the main voice today."))
     settle()
     s = say()
-    ok(f'the finish opens one bubble on what needs your OK: every change of both updates on one page, the oldest first ({s and (s["n"], s["text"], s["parts"])})', s and s['n'] == '1 / 2'
-       and s['type'] == 'approval' and s['text'] == 'Claude wants your OK on 4 changes. Sent just now.'
-       and s['parts'] == ['A new description for this task.', 'Tick this task off.', f'A new description for {T2}.', f'A new description for {T3}.'])
-    ok(f'a page per type in News, not one mixed message nor six: what asks, the round, what Claude added, the finish ({items()})', items() == ['asks', 'round', 'added', 'finished'])
-    js("() => document.querySelector('#ldSayNext').click()"); pg.wait_for_timeout(200)
-    s = say()
-    ok(f'the bubble\'s second page: Quill\'s round; what Claude added and the finish wait in News ({s and s["text"]})', s and s['type'] == 'wizard'
-       and s['text'] == 'Claude attached a wizard round to this task: Understand the game and its art, Round 2. Sent just now.')
-    js("() => document.querySelector('#ldSayPrev').click()"); pg.wait_for_timeout(200)
+    ok(f'the finish opens one bubble on one page: the hand-back its head, every change of both updates a part, the oldest first ({s and (s["n"], s["text"], [p[0] for p in s["lparts"]])})', s and s['n'] == ''
+       and s['type'] == 'approval' and s['text'] == 'Claude handed this task back to you. Just now.'
+       and [p[0] for p in s['lparts']][:4] == ['A new description for this task.', 'Tick this task off.', f'A new description for {T2}.', f'A new description for {T3}.'])
+    ok(f'every message of the turn on it, as one page, where until 0.2.12 a page per type: what asks, the round, what Claude added, the finish ({items()})', items() == ['asks', 'round', 'added', 'finished']
+       and [p[2] for p in s['lparts']] == ['approval'] * 4 + ['wizard', 'attach'])
     pg.screenshot(path=str(SH / '600-one-report-bubble.png'), clip=pg.query_selector('#ldSay').bounding_box())
     close_say(); settle(300)
     open_card()
     c = card()
-    ok(f'the status card opens on the same page, four to flip ({c and (c["flip"], [x["says"] for x in c["lines"]])})', c and len(c['lines']) == 1 and c['flip'] == '1 / 4'
-       and c['lines'][0]['says'] == 'Claude wants your OK on 4 changes. Sent just now.' and len(c['lines'][0]['parts']) == 4)
-    ok(f'each change with its own buttons, No in place of Dismiss ({c and [x[1] for x in c["lines"][0]["parts"]]})', c and [x[1] for x in c['lines'][0]['parts']] == [
+    ok(f'the status card says the same page, alone ({c and (c["flip"], [x["says"] for x in c["lines"]])})', c and len(c['lines']) == 1 and c['flip'] == ''
+       and c['lines'][0]['says'] == 'Claude handed this task back to you. Just now.' and len(c['lines'][0]['lparts']) == 6)
+    ok(f'each change with its own buttons, No in place of Dismiss ({c and [x[1] for x in c["lines"][0]["lparts"]]})', c and [x[1] for x in c['lines'][0]['lparts']][:4] == [
         ['Read', 'Apply', 'No'], ['Tick it', 'No'], ['Read', 'Apply', 'No'], ['Read', 'Apply', 'No']])
 
     # the task in its own line, a link that wraps
     lk = js("""() => { const a = document.querySelector('#bubble .lc-tline .ld-task'); return { tag: a.tagName, text: a.textContent, rects: a.getClientRects().length }; }""")
     ok(f'the task is in its own line, a link that wraps ({lk})', lk['tag'] == 'A' and lk['text'] == T1 and lk['rects'] >= 1)
-    pk = js("""() => [...document.querySelectorAll('#bubble .ld-part')].map(x => { const t = x.querySelector('.ld-part-text'), a = x.querySelector('.ld-part-acts'), tr = t.getBoundingClientRect(), ar = a.getBoundingClientRect();
+    pk = js("""() => [...document.querySelectorAll('#bubble .lc-part')].filter(x => x.querySelector('.lc-part-acts')).map(x => { const t = x.querySelector('.lc-part-text'), a = x.querySelector('.lc-part-acts'), tr = t.getBoundingClientRect(), ar = a.getBoundingClientRect();
       const lh = parseFloat(getComputedStyle(t).lineHeight);
-      return { text: t.textContent, whole: t.scrollHeight <= t.clientHeight + 1, lines: Math.round(tr.height / lh), follows: Math.abs(ar.left - tr.left) <= 1 || (ar.left >= tr.right && ar.left - tr.right <= 12 && Math.abs(ar.top - tr.top) < lh) }; })""")
+      return { text: [...x.querySelector('.lc-part-text').childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join(''), whole: t.scrollHeight <= t.clientHeight + 1, lines: Math.round(tr.height / lh), follows: Math.abs(ar.left - tr.left) <= 1 || (ar.left >= tr.right && ar.left - tr.right <= 12 && Math.abs(ar.top - tr.top) < lh) }; })""")
     ok(f'every part keeps to two lines, its buttons following its words, under them or beside a short line ({[(x["lines"], x["follows"]) for x in pk]})', all(x['lines'] <= 2 and x['follows'] for x in pk))
     tick = next(x for x in pk if x['text'] == 'Tick this task off.')
     reb = next(x for x in pk if x['text'] == f'A new description for {T2}.')
@@ -155,16 +153,16 @@ with sync_playwright() as p:
 
     # ---------- the leader card in the project view says the same ----------
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    v = js("() => { const l = document.querySelector('#pvLeader .ld-line'); return l && [l.querySelector('.ld-says').textContent, l.querySelectorAll('.ld-part').length, document.querySelector('#pvLeader .lc-pgn').textContent]; }")
-    ok(f'the leader card in the project view says the same pages ({v})', v == ['Claude wants your OK on 4 changes. Sent just now.', 4, '1 / 4'])
+    v = js("() => { const l = document.querySelector('#pvLeader .ld-line'); return l && [l.querySelector('.ld-says').textContent, l.querySelectorAll('.lc-part').length, !!document.querySelector('#pvLeader .lc-pgn')]; }")
+    ok(f'the leader card in the project view says the same page ({v})', v == ['Claude handed this task back to you. Just now.', 6, False])
     js("() => FullView.close()"); pg.wait_for_timeout(300)
 
     # ---------- acting on a part keeps the rest ----------
     open_card()
-    pg.click('#bubble .ld-part[data-part="ask done"] .b-claude-tick'); pg.wait_for_timeout(1500)
+    pg.click('#bubble .lc-part .b-claude-tick'); pg.wait_for_timeout(1500)
     c = card()
-    ok(f'Tick it ticks the task off, and the page keeps the other changes ({c and len(c["lines"][0]["parts"])})', js(f"() => getProject('{gp}').todos.find(t => t.text === {json.dumps(T1)}).done") is True
-       and c and len(c['lines']) == 1 and len(c['lines'][0]['parts']) == 3)
+    ok(f'Tick it ticks the task off, and the page stays for the changes still waiting on you (Round 4, C1) ({c and [p[2] for p in c["lines"][0]["lparts"]]})', js(f"() => getProject('{gp}').todos.find(t => t.text === {json.dumps(T1)}).done") is True
+       and c and len(c['lines']) == 1 and [p[2] for p in c['lines'][0]['lparts']].count('approval') == 3)
     shut()
     js("() => window.__cf.delete('m1.json')"); settle()
 
@@ -179,8 +177,8 @@ with sync_playwright() as p:
     ok(f'an update written during a run that finished 30 minutes ago sits under that finish ({[(r["sid"], r["alone"], bool(r["fin"])) for r in rep]})',
        len(rep) == 1 and rep[0]['sid'] == 'm2' and rep[0]['fin'] and not rep[0]['alone'])
     pgs = js(f"() => News._test.pages('{gp}', 'view').map(x => [x.type, x.moment, x.task])")
-    ok(f'said with the finish of the task it names, what it added a page of its own, waiting in News; what the earlier updates still ask waits too ({pgs})', say() is None
-       and [x for x in pgs if x[0] != 'approval'] == [['attach', 'added', T2], ['news', 'finished', T2]])
+    ok(f'said with the finish of the task it names, what it added a part of its page, waiting in News; what the earlier updates still ask waits too ({pgs})', say() is None
+       and [x for x in pgs if x[0] != 'approval'] == [['attach', 'finished', T2]])
     close_say(); settle(300)
     drop('2026-11-25-0910-garden.json', {**UPD1, 'summary': 'Written long after.', 'changes': [{'do': 'add-note', 'title': 'Later', 'text': 'y'}], 'task': ''}, ago_min=0)
     settle()
@@ -246,7 +244,7 @@ with sync_playwright() as p:
     pg.click('#enterBtn'); pg.wait_for_timeout(500)
     ok('and still steps inside', js(f"() => FullView.shows('{gp}')") is True)
     js("() => FullView.close()"); pg.wait_for_timeout(300)
-    pg.set_viewport_size({'width': 1440, 'height': 1000}); pg.wait_for_timeout(400)
+    pg.set_viewport_size({'width': 1440, 'height': 1400}); pg.wait_for_timeout(400)    # 1400 since 0.2.13: the turn's parts are on its one page
     open_card()
     ok('in a tall window the card is whole again, with its tail', js("() => !document.querySelector('#bubble').classList.contains('tall') && getComputedStyle(document.querySelector('#bubble .tail')).display !== 'none'"))
     shut()

@@ -92,11 +92,12 @@ with sync_playwright() as pw:
     ok('with a mouse, it hides until its row is pointed at', style('#pv .ms-plus', 'opacity') == '0')
     pg.hover('#pv .ms-row'); pg.wait_for_timeout(200)
     ok('and shows on the row pointed at', style('#pv .ms-plus', 'opacity') == '1')
-    ok('Change on the leader card hides until the card is pointed at', style('#pv .ld-change', 'opacity') == '0')
-    pg.hover('#pvLeader'); pg.wait_for_timeout(300)
-    ok('and shows when it is', style('#pv .ld-change', 'opacity') == '1')
-    pg.mouse.move(5, 990); ev("() => document.querySelector('#pv .ld-change').focus()"); pg.wait_for_timeout(300)
-    ok('and when it has the focus', style('#pv .ld-change', 'opacity') == '1')
+    # since 0.2.13 (Leaders Main Box, Round 3, P10) the face is the button, its pencil shown as Change was
+    ok('the face\'s pencil on the leader card hides until the face is pointed at, and Change is gone', style('#pv .lc-face-pen', 'opacity') == '0' and not ev("() => !!document.querySelector('#pv .ld-change')"))
+    pg.hover('#pvLeaderFace'); pg.wait_for_timeout(300)
+    ok('and shows when it is', style('#pv .lc-face-pen', 'opacity') == '1')
+    pg.mouse.move(5, 990); pg.keyboard.press('Shift'); ev("() => document.querySelector('#pvLeaderFace').focus()"); pg.wait_for_timeout(300)
+    ok('and when it has the focus', ev("() => document.activeElement.id") == 'pvLeaderFace' and style('#pv .lc-face-pen', 'opacity') == '1')
 
     # ---------- P3: the leader says where the building stands ----------
     says = ev("() => [document.querySelector('#pvLeader .ld-says').textContent, (document.querySelector('#pvLeader .lc-tline') || {}).textContent]")
@@ -339,8 +340,8 @@ with sync_playwright() as pw:
     pe = pp.evaluate
     gp2 = pe("() => DB.projects.find(p => p.name === 'Garden planner').id")
     pe(f"""() => {{ const l = blankLeader({{ name: 'Talal' }}); DB.leaders.push(l); getProject('{gp2}').leader = l.id; FullView.open('{gp2}'); }}"""); pp.wait_for_timeout(600)
-    ok('on a touch screen the milestone\'s + and Change show all the time', pe("() => getComputedStyle(document.querySelector('#pv .ms-plus')).opacity") == '1'
-       and pe("() => getComputedStyle(document.querySelector('#pv .ld-change')).opacity") == '1')
+    ok('on a touch screen the milestone\'s + and the face\'s pencil show all the time', pe("() => getComputedStyle(document.querySelector('#pv .ms-plus')).opacity") == '1'
+       and pe("() => getComputedStyle(document.querySelector('#pv .lc-face-pen')).opacity") == '1')
     pe(f"() => FullView.openTask('{gp2}', getProject('{gp2}').todos[0].id)"); pp.wait_for_timeout(500)
     pp.tap('#pvTaskDue'); pp.wait_for_timeout(300)
     ok('Pick a date\'s calendar lies over its row for a finger to reach', pe("() => getComputedStyle(document.querySelector('#pvTaskDuePick')).pointerEvents") == 'auto')

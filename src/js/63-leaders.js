@@ -762,8 +762,17 @@ const Leaders = (() => {
     const l = leaderOf(p), el = News.card(p, 'view');
     if (!l && !el) return h('button', { id: 'pvLeader', class: 'ld-card empty', type: 'button', title: 'Pick a leader for this building', onclick: onPick },
       noFace(48), h('span', { class: 'ld-card-text' }, h('b', null, 'No leader yet'), h('span', null, 'Pick a leader')));
+    /* The face is the button (0.2.13, Leaders Main Box, Round 2, P10, his note: "no need, you click on its image to
+       change it"): a click opens Pick a leader, a pencil on its corner while pointed at, as the leader editor's face.
+       Until 0.2.12, Change showed at the card's foot while it was pointed at. With no leader, Pick a leader stays. */
     const box = h('div', { id: 'pvLeader', class: 'ld-card lc-place' + (l ? '' : ' px-voice') + (el && el.classList.contains('typed') ? ' has-news' : '') }, el,
-      h('button', { class: 'btn btn-quiet btn-small ld-change' + (l ? ' on-hover' : ''), type: 'button', title: l ? 'Pick another leader, or edit this one' : 'Pick a leader for this building', onclick: onPick }, l ? 'Change' : 'Pick a leader'));
+      l ? null : h('button', { class: 'btn btn-quiet btn-small ld-change', type: 'button', title: 'Pick a leader for this building', onclick: onPick }, 'Pick a leader'));
+    const f = l && $('.lc-face', box);
+    if (f) {
+      const what = 'Pick another leader, or edit ' + leaderName(l);
+      f.replaceWith(h('button', { id: 'pvLeaderFace', class: f.className + ' lc-face-btn', type: 'button', 'aria-label': what, title: what, onclick: onPick },
+        ...f.childNodes, h('span', { class: 'ld-face-pen lc-face-pen', 'aria-hidden': 'true' }, iconEl('pencil', 14))));
+    }
     box.style.setProperty('--ld', l ? l.color : '#8FD0F7');
     return box;
   }

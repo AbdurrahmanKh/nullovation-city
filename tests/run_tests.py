@@ -34,7 +34,7 @@ PASSES = ['test02_map', 'test04_seed_data', 'test05_bubble_art', 'test06_generic
           'test48_shifts', 'test49_sound', 'test50_voices', 'test51_frame_rate', 'test52_general_ux', 'test53_t3',
           'test54_claude_background', 'test55_t3_threads', 'test56_hold', 'test57_thoughts', 'test58_watcher',
           'test59_talk', 'test60_one_report', 'test61_one_card', 'test62_check_t3', 'test63_settle', 'test64_night',
-          'test65_round_done', 'test66_t3_at_work', 'test67_t3_link']
+          'test65_round_done', 'test66_t3_at_work', 'test67_t3_link', 'test68_main_box']
 # Passes that cannot share the machine, run alone after the rest. None at 0.2.12: test13 (cars against seconds) and
 # test49 (sounds in windows of seconds), which measure time as it passes, held up beside eight others.
 SOLO = []
@@ -51,7 +51,7 @@ CORE_DIRS = ('src/fonts/',)                                      # the type ever
 # The passes for files no pass's code names, by path, or by folder when it ends with a slash. For a module, added to
 # the passes found for it.
 COVERS = [
-    ('src/js/69-inbox.js', (24, 37, 43, 44, 45, 60, 61, 62, 65, 67)),   # they write change files into the inbox
+    ('src/js/69-inbox.js', (24, 37, 43, 44, 45, 60, 61, 62, 65, 67, 68)),   # they write change files into the inbox
     ('src/VERSION', (14, 15, 16, 17)),                                   # the version under the logo, the changelog
     ('src/buildings/', (2, 4, 5, 6, 11, 17, 19, 25, 51, 64)),            # the buildings, parks and props, decoded and drawn
     ('src/portraits/', (17, 26, 30, 34, 38, 39, 40, 41, 44, 46)),        # the faces, pixel for pixel

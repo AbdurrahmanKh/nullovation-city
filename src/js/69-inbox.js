@@ -61,6 +61,7 @@ const ClaudeInbox = (() => {
       next.sort((a, b) => a.at - b.at || a.name.localeCompare(b.name));   // the order they came in: two in one read by name, which starts with when it was written
       let left = next;
       if (take && g === gen && await replaceOlder(pend, await sub(dir, 'inbox/done'), next)) { left = next.filter(e => openIdx(e).length); moved = true; }
+      if (take && g === gen && await settleTicked(pend, await sub(dir, 'inbox/done'), left)) { left = left.filter(e => openIdx(e).length); moved = true; }
       /* a Tick it, Apply or Dismiss while this read ran has marked what is in memory already; the read, begun before
          it, would bring the change back for a poll (a part saying "It is ticked off already."), so the next one reads */
       if (g !== gen) { pendingSig = ''; moved = true; }
@@ -112,6 +113,31 @@ const ClaudeInbox = (() => {
       } catch (err) { /* settled by another tab */ }
     }
     return hit.size > 0;
+  }
+  /* Claude's ask to tick a task off goes once the task is ticked (0.2.13, his task "Clear Claude's tick request once the
+     task is ticked": "if the task is ticked it should not show in the first place"): marked ticked in its pending file,
+     which moves to inbox/done once nothing in it waits. Ticked anywhere, it goes at once (ticked, from tickTask); one that
+     comes for a task already done never shows (in the read). Until 0.2.12 it stayed, saying "tick this task off" with No
+     alone, and the building showed Claude waiting. Only the tab that takes new files writes the files. */
+  const doneHere = (p, c) => c && !c._settled && c.do === 'done' && !taskNamed(p, c.task) && p.todos.some(t => !t.archived && (t.done || (typeof isWaiting === 'function' && isWaiting(t))) && keyOf(t.text) === keyOf(c.task));
+  async function settleTicked(pend, done, list) {
+    const hit = new Set();
+    for (const e of list) { const p = projectNamed(e.project); if (p) e.changes.forEach(c => { if (doneHere(p, c)) { c._settled = 'ticked'; hit.add(e); } }); }
+    for (const e of hit) {
+      try {
+        if (openIdx(e).length) await put(pend, e.name, entryFile(e));
+        else await move(pend, e.name, done, entryFile(e, { settled: Date.now() }));
+      } catch (err) { /* settled by another tab */ }
+    }
+    return hit.size > 0;
+  }
+  function ticked(p, t) {
+    const hit = pending.filter(e => keyOf(e.project) === keyOf(p.name) && e.changes.some(c => c && !c._settled && c.do === 'done' && keyOf(c.task) === keyOf(t.text)));
+    if (!hit.length) return;
+    for (const e of hit) e.changes.forEach(c => { if (c && !c._settled && c.do === 'done' && keyOf(c.task) === keyOf(t.text)) c._settled = 'ticked'; });
+    const dir = typeof ClaudeWork !== 'undefined' ? ClaudeWork.folder() : null, writer = typeof DataFile === 'undefined' || DataFile.isWriter();
+    if (!dir || !writer) { gen++; pendingSig = ''; return; }
+    for (const e of hit) keep(dir, e);
   }
   async function prune(inbox) {
     const cutoff = Date.now() - KEEP_DAYS * 86400e3;
@@ -294,5 +320,5 @@ const ClaudeInbox = (() => {
     return changeWords(c) + (t && t.repeat ? ', on to its next date' : '');
   }
   return { poll, gist, readable, openIdx, taskNamed, planSize: plan => plural(plan.milestones.length, 'milestone', 'milestones') + ' and ' + plural(plan.milestones.reduce((n, m) => n + m.tasks.length, 0), 'task', 'tasks'),
-    apply, dismiss, undo: undoNow, count: p => forProject(p).length, total: () => pending.length, pending: () => pending, AT_ONCE, ASK };
+    apply, dismiss, ticked, undo: undoNow, count: p => forProject(p).length, total: () => pending.length, pending: () => pending, AT_ONCE, ASK };
 })();

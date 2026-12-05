@@ -139,13 +139,14 @@ with sync_playwright() as p:
     ans = lambda name: js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(name)}); News.add(p, 'answers', {{ round: t.round ? t.round.title : 'R', n: 1, total: 2 }}, {{ ref: {{ tid: t.id }}, key: 'answers:' + t.id }}); }}")
     ans(other)
     js(f"() => {{ News._test.flat(true); MapView.select('{gp}'); }}"); pg.wait_for_timeout(700)
-    sc = lambda: js("""() => [...document.querySelectorAll('#bubble .lc')].filter(c => c.querySelector('.ld-line[data-moment="answers"]'))
-      .map(c => ({ acts: [...c.querySelectorAll('.ld-acts button')].map(x => x.textContent), done: (c.querySelector('.ld-done') || {}).title || '' }))""")
+    # since 0.2.13 the round and your answers join Claude's page on their task as one part (Leaders Main Box, Round 3, MG2)
+    sc = lambda: js("""() => [...document.querySelectorAll('#bubble .lc-part[data-t="wizard"]')]
+      .map(c => ({ text: c.querySelector('.lc-part-text').textContent, acts: [...c.querySelectorAll('button.btn')].map(x => x.textContent).filter(x => x !== 'Undo'), done: (c.querySelector('.ld-done') || {}).title || '' }))""")
     c = sc()
-    ok(f'on the status card, a task with no thread of its own: Done goes into the thread the watcher sees for its session ({c})', len(c) == 1 and c[0]['acts'] == ['Read', 'Done', 'Check T3']
-       and 'Plan the paths' in c[0]['done'], c)
+    ok(f'on the status card, the round and its answers are one part of Claude\'s page on their task; with no thread of its own, Done goes into the thread the watcher sees for its session ({c})', len(c) == 1
+       and c[0]['acts'] == ['Read', 'Done'] and c[0]['text'].endswith('Attached a wizard round, Paths, Round 1. Your answers are in: 1 of 2.') and 'Plan the paths' in c[0]['done'], c)
     clear_sends()
-    pg.click('#bubble .lc:has(.ld-line[data-moment="answers"]) .ld-done'); pg.wait_for_timeout(500)
+    pg.click('#bubble .lc-part[data-t="wizard"] .ld-done'); pg.wait_for_timeout(500)
     sd = sends()
     ok(f'which names that thread ({sd})', len(sd) == 1 and sd[0]['thread'] == 'cli:w-2' and sd[0]['message'] == 'done' and sd[0]['mode'] == 'auto', sd)
     if sd: helper_answers(sd[0], ok=True, thread='cli:w-2', env='env-1234', continued=True)
@@ -157,7 +158,7 @@ with sync_playwright() as p:
     poll()
     ans(other); js("() => Bubble.refresh()"); pg.wait_for_timeout(400)
     c = sc()
-    ok(f'a session in a terminal has no conversation in T3: neither Done nor Check T3 ({c})', len(c) == 1 and c[0]['acts'] == ['Read'], c)
+    ok(f'a session in a terminal has no conversation in T3: no Done, and no Check T3 ({c})', len(c) == 1 and c[0]['acts'] == ['Read'] and not js("() => !!document.querySelector('#bubble .ld-t3-link, #bubble .ld-t3')"), c)
     js(f"() => {{ MapView.deselect(); News._test.flat(false); }}"); pg.wait_for_timeout(300)
     ans(beds); pg.wait_for_timeout(300)
     face = lambda: (js("() => { const t = [...document.querySelectorAll('#newsList .news-tile')].find(x => x.textContent.includes('Quill')); if (t) t.querySelector('.news-face').click(); }"), pg.wait_for_timeout(400))
@@ -171,7 +172,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(300)
     js("() => { ClaudeWork.write = window.__cw; }")
     s = say()
-    ok(f'a ticked task\'s work is over: no Done ({s and s["acts"]})', s and 'Done' not in s['acts'] and 'Check T3' in s['acts'], s)
+    ok(f'a ticked task\'s work is over: its round\'s page goes with the tick, nothing on it waiting on you (Round 4, C1) ({s})', s is None, s)
     mini()
 
     ok('no console errors', not errors, errors[:3])

@@ -2119,10 +2119,12 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
   background: color-mix(in srgb, var(--t, #6B6388) 7%, var(--paper)); box-shadow: 0 -2px 0 0 var(--lc-edge), 0 2px 0 0 var(--lc-edge), -2px 0 0 0 var(--lc-edge), 2px 0 0 0 var(--lc-edge); }
 .lc.plain { background: var(--field); box-shadow: var(--px-edge); }
 .lc-head { display: flex; align-items: center; gap: 7px; min-height: 32px; padding: 3px 6px 3px 10px; background: color-mix(in srgb, var(--t) 17%, var(--paper)); border-bottom: 2px solid color-mix(in srgb, var(--t) 45%, var(--paper)); }
-/* the type's name, a small label in its own color, so each reads as its color on any theme (Round 2, M1) */
-.lc-type { display: inline-flex; align-items: center; gap: 6px; padding: 3px 7px 2px 5px; background: var(--t); color: #1A1628; }
-.lc-ticon { display: inline-flex; flex: none; color: #1A1628; }
-.lc-tname { font: 400 13.5px/1 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: #1A1628; letter-spacing: .2px; }
+/* the type's name, a small label in its own color (Round 2, M1); since 0.2.13 a soft fill of it, the icon and the name in
+   a light tint of it (Leaders Main Box, Round 3, K1, his note on the solid label: "Colors are strong; I want subtler
+   colors") */
+.lc-type { display: inline-flex; align-items: center; gap: 6px; padding: 3px 7px 2px 5px; background: color-mix(in srgb, var(--t) 24%, var(--paper)); color: color-mix(in srgb, var(--t) 72%, #FFFFFF); }
+.lc-ticon { display: inline-flex; flex: none; color: color-mix(in srgb, var(--t) 72%, #FFFFFF); }
+.lc-tname { font: 400 13.5px/1 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--t) 72%, #FFFFFF); letter-spacing: .2px; }
 .lc-head-end { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
 .lc-head-end:empty { display: none; }
 .lc .ld-flip.lc-pager, .lc-say .ld-flip.lc-pager { display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 0 0; }
@@ -2139,7 +2141,7 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .lc-face { flex: none; display: block; }
 .lc-face .ld-face { --ld-ring: transparent; }
 .lc-wn { min-width: 0; flex: 1; padding-top: 1px; }
-.lc-nm { font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--ld, #ECE8F6) 55%, var(--ink)); }
+.lc-nm { font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--ld, #ECE8F6) 55%, var(--ink)); text-shadow: 1px 0 0 currentColor; }   /* bold, a pixel wide (0.2.13, Round 3, K2, P5) */
 .lc.px-voice .lc-nm, .px-nm { color: #8FD0F7; }
 .gus-nm { color: color-mix(in srgb, #F29A74 55%, var(--ink)); }
 .lc-role { font-size: 12.5px; color: var(--muted); }
@@ -2164,6 +2166,24 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .lc-last p { margin: 0 0 6px; overflow-wrap: anywhere; }
 .lc-last-h { font: 400 12px var(--f-pixel); color: #F5B39A; margin-bottom: 4px; }
 .lc-last .lc-link { margin: 0; }
+/* at most about four lines, fading, with Read for the whole (0.2.13, Round 3, MG1b's note) */
+.lc-last.long .lc-last-body { max-height: 88px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
+.lc-last-foot { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+/* the parts of a joined page (0.2.13, Leaders Main Box, Round 3, MG1b): each with its type's icon, a bar in its color */
+.lc-parts { display: grid; gap: 8px; margin: 9px 0 2px 10px; }
+.lc-part { display: flex; gap: 8px; align-items: flex-start; min-width: 0; padding: 7px 8px 8px; background: color-mix(in srgb, var(--m, #6B6388) 6%, var(--paper)); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--m, #6B6388) 70%, var(--paper)); }
+.lc-part-ic { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; margin-top: 1px; color: var(--m); }
+.lc-part-body { min-width: 0; flex: 1; }
+.lc-part-text { margin: 2px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }   /* two lines at most, as a part's line since 0.1.68 (A2), the whole in its tooltip */
+.lc .lc-part .ld-acts.lc-part-acts { margin: 6px 0 0; }
+.lc .lc-part .lc-atts { margin: 6px 0 0; }
+/* the leader card's face is the button that picks a leader (0.2.13, Round 3, K2, P10) */
+.lc-face-btn { position: relative; padding: 0; background: none; border: 0; cursor: pointer; }
+.lc-face-btn:hover .ld-face, .lc-face-btn:focus-visible .ld-face { box-shadow: 0 0 0 2px #FFFFFF; }
+.lc-face-btn:focus-visible { outline: none; }
+.lc-face-btn .lc-face-pen { right: 4px; bottom: 4px; width: 24px; height: 24px; opacity: 0; }
+.lc-face-btn:hover .lc-face-pen, .lc-face-btn:focus-visible .lc-face-pen { opacity: 1; }
+@media (hover: none) { .lc-face-btn .lc-face-pen { opacity: 1; } }
 .lc-thought { margin: 8px 0 0 10px; padding: 6px 9px; font-size: 12.5px; font-style: italic; line-height: 1.4; color: var(--ink-soft); background: var(--haze); box-shadow: 0 0 0 2px var(--edge); overflow-wrap: anywhere; }
 .lc-atts { display: grid; gap: 8px; margin: 8px 0 0 10px; }
 .lc-att { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; min-width: 0; font-size: 13px; }
