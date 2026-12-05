@@ -14,9 +14,10 @@ function blankLeader(o = {}) {
   const id = o.id || uid('ld');
   return Object.assign({ name: '', role: '', color: leaderColor(id), portrait: false, createdAt: Date.now() }, o, { id });
 }
-/* Makes loaded or imported leaders safe to use, as sanitizeProjects does for projects. */
+/* Makes loaded or imported leaders safe to use, as sanitizeProjects does for projects. A position has one leader: held
+   twice, as two merged copies of a city might, the first keeps it (0.2.15). */
 function sanitizeLeaders(raw) {
-  const out = [], seen = new Set();
+  const out = [], seen = new Set(), held = new Set();
   const s = (v, n) => (typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().slice(0, n);
   for (const r of Array.isArray(raw) ? raw : []) {
     if (!r || typeof r !== 'object') continue;
@@ -24,9 +25,12 @@ function sanitizeLeaders(raw) {
     if (seen.has(id)) id = uid('ld');
     seen.add(id);
     const voice = sanitizeVoice(r.voice);
+    const positions = POSITION_IDS.filter(p => Array.isArray(r.positions) && r.positions.includes(p) && !held.has(p));
+    positions.forEach(p => held.add(p));
     out.push({ id, name: s(r.name, LEADER_MAX.name) || 'Leader', role: s(r.role, LEADER_MAX.role),
       color: /^#[0-9a-f]{6}$/i.test(r.color || '') ? r.color.toUpperCase() : leaderColor(id), portrait: !!r.portrait,
-      createdAt: typeof r.createdAt === 'number' ? r.createdAt : Date.now(), ...(voice ? { voice } : {}) });
+      createdAt: typeof r.createdAt === 'number' ? r.createdAt : Date.now(), ...(voice ? { voice } : {}),
+      ...(positions.length ? { positions } : {}), ...(SHIPS[r.ships] ? { ships: r.ships } : {}) });
   }
   return out;
 }
@@ -64,7 +68,7 @@ function setLeader(p, id) {
   p.leader = getLeader(id) ? id : '';
 }
 /* ---------- the leaders' lines (0.1.58) ---------- */
-/* One shared set for every leader, and for Proxima when she brings the news of a building with no leader, approved
+/* One shared set for every leader, and for whoever brings the news of a building with no leader, approved
    word for word in Leader UX, Round 4 (L1 to L3): one line per moment, until each leader gets lines of its own with the
    personality update. A line speaks for its building as "we" and never names it, since the bubble or the card round it
    shows the leader and the building. The moments that open by themselves, that wait with their leader, and that are
@@ -127,14 +131,57 @@ const CARD_LINES = {
   greet_day: 'Nothing finished here for a day, {togo}. This one is next.',
   greet: '{togo}. This one is next.',
 };
-/* Quill, the Pocket Wizard (0.1.69, Leader Bubbles, Round 2): the city's voice for wizard rounds, as Gus is for the
-   garbage and Proxima for the reports. For every building he says a round Claude attached with no finish to sit under,
-   and a round's answers coming in; under a finish, a round is part of its leader's report. His portrait ships with
-   the city. A leader of the city's own named Quill is him: his rounds come under that leader's face, portrait and
-   color, so one Quill shows in News, never two (Abdurrahman has him lead Decision Wizard). */
-const QUILL = { id: 'quill', name: 'Quill', role: 'The Pocket Wizard', color: '#8E5A9E', portrait: true };
-const QUILL_MOMENTS = new Set(['round', 'answers']);
-const quillLeader = () => (Array.isArray(DB.leaders) && DB.leaders.find(l => leaderName(l).toLowerCase() === 'quill')) || QUILL;
+/* ---------- the City Council (0.2.15, Gus and Proxima as Leaders, Rounds 1 to 3) ---------- */
+/* His words: "Proxima and Gus are not exceptions, they are just leaders with unique positions." A position is a job that
+   is no building's, held by one leader and given out in the City Council, from the Leaders panel (Round 2, K1, his note;
+   Round 3, K1). A leader may hold several and lead buildings too (Round 1, A1; Round 2, H1). Whoever holds a position
+   says its lines ("anyone in the position can say what they say", Round 1, D1a). Empty, it goes unsaid, but for wizard
+   rounds, which each building's leader then says (Round 2, W1), and the buildings with no leader, whose news the Worker
+   brings (Round 3, N1). Until 0.2.14 Gus and Proxima were the city's own characters, outside the leaders, and Quill was
+   found by his name. */
+const POSITIONS = [
+  { id: 'garbage', name: 'The garbage', what: 'The word on the garbage, for every building.', empty: 'No one holds it: the garbage goes unsaid.',
+    gone: 'The garbage goes unsaid.' },
+  { id: 'reports', name: 'The reports', what: 'The daily, weekly and monthly reports, and the street parties.', empty: 'No one holds it: the reports go unsaid.',
+    gone: 'The reports go unsaid.' },
+  { id: 'rounds', name: 'Wizard rounds', what: 'A round Claude attached, and your answers coming in.', empty: 'No one holds it: each building\'s leader says its rounds.',
+    gone: 'Each building\'s leader says its wizard rounds.' },
+  { id: 'noleader', name: 'Buildings with no leader', what: 'Their news.', empty: 'No one holds it: the Worker says their news.',
+    gone: 'The Worker brings the news of the buildings with no leader.' },
+];
+const POSITION_IDS = POSITIONS.map(x => x.id);
+const positionOf = id => POSITIONS.find(x => x.id === id) || null;
+const holderOf = pos => (Array.isArray(DB.leaders) ? DB.leaders.find(l => Array.isArray(l.positions) && l.positions.includes(pos)) : null) || null;
+const positionsOf = l => (l && Array.isArray(l.positions) ? POSITION_IDS.filter(id => l.positions.includes(id)) : []);
+/* Gives a position to a leader, taking it from the one who held it, as Leads moves a building; no leader empties it. */
+function setHolder(pos, id) {
+  for (const l of DB.leaders) if (Array.isArray(l.positions) && l.positions.includes(pos)) { l.positions = l.positions.filter(x => x !== pos); if (!l.positions.length) delete l.positions; }
+  const l = getLeader(id);
+  if (l) l.positions = POSITION_IDS.filter(x => x === pos || (l.positions || []).includes(x));
+}
+/* A position's name inside a sentence: "the garbage", "wizard rounds". */
+const positionWords = id => { const n = positionOf(id).name; return n.charAt(0).toLowerCase() + n.slice(1); };
+/* What a leader holds, for its tooltip (Round 2, K1, 5): "Holds the garbage." or "Holds the reports and buildings with no
+   leader."; nothing when it holds none. */
+function holdsLine(l) {
+  const ws = positionsOf(l).map(positionWords);
+  if (!ws.length) return '';
+  return 'Holds ' + (ws.length > 1 ? ws.slice(0, -1).join(', ') + ' and ' + ws[ws.length - 1] : ws[0]) + '.';
+}
+/* The three that ship with the city, each a leader like the others, with its position, its own portrait and its own
+   voice, all changeable (Round 1, E1). Seated once in every city (city.council), after the leaders already there (Round
+   1, P1); a leader named Quill is him, and takes his position (A2). One deleted does not come back (D1a). */
+const SHIPS = {
+  gus: { name: 'Gus Grimsby', role: 'Garbage Man', color: '#F29A74', positions: ['garbage'] },
+  proxima: { name: 'Proxima Pace', role: 'Productivity Inspector', color: '#8FD0F7', positions: ['reports', 'noleader'] },
+  quill: { name: 'Quill', role: 'The Pocket Wizard', color: '#8E5A9E', positions: ['rounds'] },
+};
+/* The Worker (Round 3, N1, his words: "The card shows normally with a sellouite of a leader. it says worker. the leader
+   is just a face, but the cards and the reports will work normally"): brings the news of the buildings with no leader
+   while no one holds that position. A face, not a leader: no editor, and not in the Leaders panel. */
+const WORKER = { id: 'worker', name: 'Worker', role: 'No leader assigned', color: '#A39BBD', portrait: false };
+/* Wizard rounds' moments: said by whoever holds the position, else by the building's own leader (W1). */
+const ROUND_MOMENTS = new Set(['round', 'answers']);
 const LEADER_TITLE_MAX = 60;                                 // a task's title in a line is cut short past this, as Gus cuts his
 const lineTitle = s => (s.length > LEADER_TITLE_MAX ? s.slice(0, LEADER_TITLE_MAX - 1).trimEnd() + '\u2026' : s);
 /* A moment's line with its blanks filled: {task} cut short past 60 characters, "{n} tasks" in the singular for one,

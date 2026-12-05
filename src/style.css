@@ -1236,12 +1236,11 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 
 /* ---------- Gus Grimsby, the Garbage Man: his speech bubble over the map, with his report (0.1.59) ---------- */
 .gus-head { display: flex; align-items: center; gap: 10px; }
-/* a face: the portrait, 256 px, shrunk smooth into its frame, as the map shrinks its buildings; bigger in a speech bubble */
-.gus-face { --face: 64px; flex: none; display: block; width: var(--face); height: var(--face); overflow: hidden; background: #3E2233; box-shadow: 0 0 0 2px #7A3A4E; }
+/* a face: the portrait, 256 px, shrunk smooth into its frame, as the map shrinks its buildings. Since 0.2.15 Gus's and
+   Proxima's faces are leaders' faces (Gus and Proxima as Leaders), so their frames went. */
 .face-pic { display: block; width: 100%; height: 100%; image-rendering: auto; -webkit-user-drag: none; user-select: none; }
-.gus-say .gus-face { --face: 100px; }                                /* every speech bubble at the map's top left: 100 px (80 until 0.1.57) */
 .gus-name { display: grid; gap: 1px; }
-.gus-name b { font: 400 15px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: #FFB797; }
+.gus-name b { font: 400 15px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--ld, #F29A74) 55%, var(--ink)); }
 .gus-name span { font-size: 12px; color: var(--muted); }
 .gus-report { margin: 4px 0 0; font-size: 13.5px; line-height: 1.4; font-weight: 600; color: var(--ink); }
 .gus-fix { margin: 4px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-soft); }
@@ -1271,7 +1270,6 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 @media (max-width: 760px), (max-height: 520px) and (pointer: coarse) {
   .gus-say { left: 12px; top: 58px; max-width: min(400px, calc(100% - 24px)); }
   .gus-say::before { display: none; }
-  .gus-say .gus-face { --face: 64px; }                 /* and its face 64 px, the words beside it (0.1.75, L2) */
 }
 
 /* ---------- Reports (0.1.43): the side bar turns into them, as into Settings ---------- */
@@ -1337,7 +1335,6 @@ button.rp-what:hover, button.rp-what:focus-visible { text-decoration: underline;
 
 /* ---------- Proxima Pace, Productivity Inspector (0.1.45): her card at the top of Reports, her reports, her bubble.
    Sky crew: sky blue with white, where Gus is rust and peach ---------- */
-.px-face { background: #1F3550; box-shadow: 0 0 0 2px #3F6E9C; }
 .px-name b { color: #8FD0F7; }
 .px-card { display: grid; gap: 0; margin: 2px; }
 .px-line { box-shadow: inset 2px 0 0 #8FD0F7; }
@@ -1514,6 +1511,32 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 4px; }   /* three across (Leaders View, S1) */
 .ld-list[hidden] { display: none; }
 .ld-list > li { display: grid; min-width: 0; }
+/* ---------- the City Council (0.2.15, Gus and Proxima as Leaders, Round 3, K1, as drawn): one row at the top of the
+   Leaders panel with the faces of the leaders who hold positions; a popup with the positions side by side ---------- */
+.cc-wrap { margin: 10px 0 0; }
+.cc-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px;
+  background: var(--paper); border: 0; box-shadow: var(--px-edge); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.cc-row:hover, .cc-row:focus-visible { background: var(--hover); outline: none; }
+.cc-row-text { display: grid; gap: 3px; min-width: 0; }
+.cc-row-text b { font: 400 13px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; }
+.cc-row-text small { font-size: 11.5px; color: var(--muted); }
+.cc-faces { display: flex; }
+.cc-faces .ld-face + .ld-face { margin-left: -6px; }
+.modal.panel.cc-panel { width: min(760px, 100%); }
+.cc-body { padding: 4px 18px 20px; }
+.cc-seats { list-style: none; margin: 0; padding: 4px 2px 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.cc-seats > li { display: grid; min-width: 0; }
+.cc-seat { display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; padding: 12px 8px; background: var(--paper);
+  border: 0; box-shadow: var(--px-edge); color: var(--ink); text-align: center; font: inherit; cursor: pointer; }
+.cc-seat:hover, .cc-seat:focus-visible { background: var(--hover); outline: none; }
+.cc-seat.open { background: var(--hover); box-shadow: inset 0 0 0 2px var(--ld, #FFFFFF); }
+.cc-pos { min-height: 2.5em; display: grid; align-items: center; font: 400 13px/1.25 var(--f-pixel); font-variant-ligatures: no-common-ligatures; }
+.cc-name { max-width: 100%; font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; }
+.cc-name.none { color: var(--muted); font-style: italic; }
+.cc-what { font-size: 11.5px; line-height: 1.3; color: var(--muted); }
+.cc-pick { margin-top: 14px; padding: 10px 8px 12px; background: var(--panel); box-shadow: var(--px-edge); }
+.cc-pick > p { margin: 0 4px 10px; font-size: 13px; color: var(--ink-soft); }
+@media (max-width: 640px) { .cc-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cc-body { padding: 4px 12px 16px; } }
 /* a leader as a face with its name under it: the Leaders panel's grid and Pick a leader's (0.2.8), as Start from a
    leader's voice draws them; the one in the editor, or in charge, marked in its color */
 .ld-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px 6px; }
@@ -1681,7 +1704,6 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .b-leader-text { display: grid; gap: 1px; min-width: 0; flex: 1; }
 .b-leader-text b { font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; }
 .b-leader-role { font-size: 12px; color: var(--muted); }
-.b-leader.px-voice .ld-name { color: #8FD0F7; }
 
 /* ---------- what a leader says (0.1.59): a line in a quote with a bar in its color, and its buttons ---------- */
 .ld-line { min-width: 0; }
@@ -1692,7 +1714,6 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-line.b-claude.working .ld-says { box-shadow: inset 2px 0 0 #F5B39A; }
 .ld-card.has-news { align-items: flex-start; }
 .ld-card-text .ld-line .ld-says { margin-top: 6px; }
-.ld-card.px-voice .ld-name { color: #8FD0F7; }
 /* a line someone else says on a leader's card (0.1.69): Quill's, with his face and name before it, in his color */
 .ld-by { display: inline-flex; align-items: center; gap: 5px; vertical-align: -5px; margin-right: 1px; }
 .ld-by .ld-face { box-shadow: 0 0 0 1px var(--ld-ring, #3E3854); }
@@ -1702,7 +1723,7 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .news-list { display: flex; flex-wrap: wrap; gap: 10px 8px; }
 .news-tile { position: relative; width: 64px; }
 .news-face { position: relative; display: grid; justify-items: center; gap: 6px; width: 100%; padding: 6px 2px 4px; background: none; border: 0; cursor: pointer; color: var(--ink-soft); min-width: 0; }
-.news-face:hover .ld-face, .news-face:focus-visible .ld-face, .news-face:hover .gus-face, .news-face:focus-visible .gus-face { box-shadow: 0 0 0 2px #FFFFFF; }
+.news-face:hover .ld-face, .news-face:focus-visible .ld-face { box-shadow: 0 0 0 2px #FFFFFF; }
 .news-face:focus-visible { outline: none; }
 .news-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .news-face:hover .news-name, .news-face:focus-visible .news-name { color: var(--ink); }
@@ -1720,7 +1741,6 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-say-face { flex: none; display: block; }
 .ld-say-face .ld-face { --ld-ring: transparent; }
 .ld-say-name b { color: color-mix(in srgb, var(--ld, #ECE8F6) 55%, #FFFFFF); }
-.ld-say.px-voice .ld-say-name b { color: #8FD0F7; }
 .ld-say-name span[hidden] { display: none; }
 .ld-say-where { display: flex; min-width: 0; }
 /* the building, a click going to it on the map (0.1.60) */
@@ -1748,8 +1768,7 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 @keyframes face-breathe { 0% { transform: translateY(1px); } 60% { transform: translateY(0); } 94% { transform: translateY(1px); } }
 .ld-say-face.talking .breathes > * { animation: face-talk 620ms steps(1, end) infinite; }
 @keyframes face-talk { 0% { transform: translateY(0); } 18% { transform: translateY(1px); } 34% { transform: translateY(0); } 58% { transform: translateY(1px); } 70% { transform: translateY(0); } 88% { transform: translateY(1px); } }
-.gus-face.talking > img { animation: face-talk 620ms steps(1, end) infinite; }   /* Gus and Proxima talk in their bubbles too (0.1.78) */
-.m-still .breathes > *, .m-still .ld-say-face.talking .breathes > *, .m-still .gus-face.talking > img { animation: none; }
+.m-still .breathes > *, .m-still .ld-say-face.talking .breathes > * { animation: none; }
 .gus-say-text.typing .ty { opacity: 0; }
 .gus-say-text.typing .ty.on { opacity: 1; }
 .ld-says.typing .ty { opacity: 0; }                                  /* the leaders' card in its bubble types its words too (0.1.96) */
@@ -2142,8 +2161,6 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .lc-face .ld-face { --ld-ring: transparent; }
 .lc-wn { min-width: 0; flex: 1; padding-top: 1px; }
 .lc-nm { font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--ld, #ECE8F6) 55%, var(--ink)); text-shadow: 1px 0 0 currentColor; }   /* bold, a pixel wide (0.2.13, Round 3, K2, P5) */
-.lc.px-voice .lc-nm, .px-nm { color: #8FD0F7; }
-.gus-nm { color: color-mix(in srgb, #F29A74 55%, var(--ink)); }
 .lc-role { font-size: 12.5px; color: var(--muted); }
 .lc-tline { margin-top: 4px; font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .lc-tline[hidden] { display: none; }

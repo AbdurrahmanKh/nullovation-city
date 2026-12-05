@@ -380,7 +380,7 @@ with sync_playwright() as p:
     said = lambda: js("() => document.querySelector('#ldSay').hidden ? null : [$('#ldSayName').textContent, $('#ldSayWhere').textContent, $('#ldSayText').textContent, [...document.querySelectorAll('#ldSayActs button')].map(b => b.textContent), document.querySelector('#ldSay').dataset.moment]")
     waits = js(f"() => News.items().filter(it => it.pid === '{gp}').map(it => it.moment)")
     ok(f'its building\'s news waits in News, in place of the toast, and no bubble opens by itself for it (0.1.96) ({waits})', said() is None and 'added' in waits and 'Claude added' not in (pg.text_content('#toast') or ''))
-    js("() => { News.openFace('px'); for (let i = 0; i < 8 && document.querySelector('#ldSay').dataset.moment !== 'added'; i++) { const n = document.querySelector('#ldSayNext'); if (!n || n.disabled) break; n.click(); } }")   # what Proxima's face in News opens
+    js("() => { News.openFace('ld:proxima'); for (let i = 0; i < 8 && document.querySelector('#ldSay').dataset.moment !== 'added'; i++) { const n = document.querySelector('#ldSayNext'); if (!n || n.disabled) break; n.click(); } }")   # what Proxima's face in News opens
     pg.wait_for_timeout(300)
     ok(f'Proxima\'s face says it on an Attachment page, naming what it added, with its time and a Delete for each (0.1.68; 0.1.96) ({said()})',
        said() == ['Proxima Pace', 'Garden planner', 'Claude added 2 tasks, a note, Reminder timing, and a link, Reminders PR. Sent just now.', ['Check T3'], 'added']

@@ -355,7 +355,7 @@ const ClaudeWork = (() => {
     return { app: 'nullovation-city', kind: 'city-summary', version: 1, written: new Date(now).toISOString(),
       about: 'Nullovation City, Abdurrahman\'s project tracker, rewrites this file on every change. Each project is a building. '
         + 'To change the city, write a change file into the inbox folder beside this one, as the nullovation-city skill says.',
-      leaders: DB.leaders.map(l => ({ name: leaderName(l), role: l.role || '', projects: leaderProjects(l).map(p => p.name) })),
+      leaders: DB.leaders.map(l => ({ name: leaderName(l), role: l.role || '', projects: leaderProjects(l).map(p => p.name), ...(positionsOf(l).length ? { positions: positionsOf(l).map(id => positionOf(id).name) } : {}) })),
       projects: DB.projects.map(p => {
         const u = urgencyOf(p, now), pl = OpenInClaude.places(p), next = nextTask(p);
         const l = leaderOf(p);

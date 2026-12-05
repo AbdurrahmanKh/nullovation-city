@@ -86,11 +86,7 @@ const Leaders = (() => {
   const noFace = size => { const el = h('span', { class: 'ld-face ld-none', 'aria-hidden': 'true' }); el.style.setProperty('--face', size + 'px'); return el; };
 
   /* ---------- portraits ---------- */
-  /* Quill's portrait ships with the city (0.1.69): kept with the leaders' under his id, so his face is framed and
-     breathes as theirs do. */
-  const keepQuill = () => { if (typeof PORTRAITS !== 'undefined' && PORTRAITS.quill) urls.set(QUILL.id, PORTRAITS.quill); };
   async function loadAll() {
-    keepQuill();
     for (const l of DB.leaders) if (l.portrait && !urls.has(l.id)) { const u = await Store.getArt(portraitKey(l.id)); if (u) urls.set(l.id, u); }
     for (const u of urls.values()) await measure(u);
     refreshAll();
@@ -125,8 +121,38 @@ const Leaders = (() => {
      button, the side bar's back arrow, another leader and New leader. */
   const leave = then => { if (editing && voiceHooks && voiceHooks.guard && voiceHooks.guard(then)) return; then(); };
   const isOpen = () => !!$('#leadersPanel') && !$('#leadersPanel').hidden;
+  /* ---------- the City Council's three, seated once in every city (0.2.15): Gus, Proxima and Quill, leaders like the
+     others, after the ones already there (Round 1, P1), each with its position, its own portrait in the art store and
+     its own voice. A leader named Quill is him and takes his position (A2). Seated, a city never seats them again, so
+     one deleted does not come back (D1a). Resolves whether it seated any. ---------- */
+  function seat() {
+    if (!DB.city || DB.city.council) return false;
+    DB.city.council = true;
+    const added = [];
+    for (const [k, s] of Object.entries(SHIPS)) {
+      let l = DB.leaders.find(x => x.ships === k) || (k === 'quill' ? DB.leaders.find(x => !x.ships && leaderName(x).toLowerCase() === 'quill') : null);
+      if (l) { if (!l.ships) l.ships = k; }
+      else {
+        l = blankLeader({ id: getLeader(k) ? uid('ld') : k, name: s.name, role: s.role, color: s.color, portrait: !!PORTRAITS[k], ships: k });
+        DB.leaders.push(l);
+        added.push(l);
+      }
+      for (const pos of s.positions) if (!holderOf(pos)) setHolder(pos, l.id);
+    }
+    for (const l of added) if (l.portrait) urls.set(l.id, PORTRAITS[l.ships]);
+    (async () => {
+      for (const l of added) if (l.portrait) { await Store.putArt(portraitKey(l.id), PORTRAITS[l.ships]); await measure(PORTRAITS[l.ships]); }
+      if (added.length) refreshSoon();
+    })();
+    return true;
+  }
+  /* A position changed hands: everyone who says one hears of it. */
+  function councilChanged() {
+    persistNow();
+    refreshAll();
+  }
+
   function init() {
-    keepQuill();
     $('#ldPlus').innerHTML = iconSvg('plus', 12); $('#ldPlus').style.display = 'inline-flex';
     $('#sbLeaderIcon').innerHTML = iconSvg('leader', 16); $('#sbLeaderIcon').style.display = 'inline-flex';
     $('#ldBack').innerHTML = iconSvg('back', 18);
@@ -188,11 +214,12 @@ const Leaders = (() => {
     (t || $('#leadersPanel')).focus({ preventScroll: true });
   }
   /* Every leader, a grid of faces three across, each with its name under it, as Start from a leader's voice shows them;
-     its role and the buildings it leads in its tooltip (Leaders View, Round 1, S1). Until 0.2.7 a row each: the face,
-     the name in its color, the role and the buildings, which took about 1,340 px for 18 leaders. */
+     its role, the positions it holds (0.2.15, Gus and Proxima as Leaders, Round 2, K1, 5) and the buildings it leads in
+     its tooltip (Leaders View, Round 1, S1). Until 0.2.7 a row each: the face, the name in its color, the role and the
+     buildings, which took about 1,340 px for 18 leaders. */
   const tipOf = l => {
-    const ps = leaderProjects(l).map(p => p.name).sort((x, y) => x.localeCompare(y));
-    return leaderName(l) + (l.role ? ', ' + l.role : '') + '. ' + (ps.length ? 'Leads ' + ps.join(', ') : 'Leads no building yet') + '.';
+    const ps = leaderProjects(l).map(p => p.name).sort((x, y) => x.localeCompare(y)), holds = holdsLine(l);
+    return leaderName(l) + (l.role ? ', ' + l.role : '') + '. ' + (holds ? holds + ' ' : '') + (ps.length ? 'Leads ' + ps.join(', ') : 'Leads no building yet') + '.';
   };
   const tile = (l, size, attrs) => {
     const b = h('button', Object.assign({ class: 'ld-tile', type: 'button', 'data-id': l ? l.id : '' }, attrs),
@@ -203,15 +230,83 @@ const Leaders = (() => {
   function renderSection() {
     const list = $('#ldList');
     if (!list) return;
+    renderCouncilRow();
     const a = document.activeElement, keep = a && list.contains(a) && a.dataset ? a.dataset.id : null;
     list.replaceChildren(...DB.leaders.map(l => h('li', null, tile(l, 64, { 'aria-current': editing && editing.id === l.id ? 'true' : null, title: tipOf(l),
       onclick: () => leave(() => edit(l.id)) }))));
     if (!DB.leaders.length) list.append(h('li', { class: 'ld-empty' }, 'No leaders yet. Add one with a portrait, then give it a building.'));
     if (keep) { const r = $(`.ld-tile[data-id="${keep}"]`, list); if (r) r.focus({ preventScroll: true }); }
   }
+  /* ---------- the City Council (Round 3, K1, as drawn): one row at the top of the Leaders panel, over the grid, with the
+     faces of the leaders who hold positions; a click opens the council, a popup over the city with the positions side by
+     side, each its name, its leader's face and name, and what it says, or No one and what goes unsaid. A click on a
+     position opens the leaders' grid under them, No one first, its leader marked; a click picks. (Round 2, K1, his note:
+     "one row: The City Council, when you click it, it will show all positions in a new popup", "positions are
+     horizontal in that popup".) ---------- */
+  function renderCouncilRow() {
+    const wrap = $('#ldCouncilWrap');
+    if (!wrap) return;
+    const had = document.activeElement && document.activeElement.id === 'ldCouncil';
+    const seated = [...new Set(POSITION_IDS.map(holderOf).filter(Boolean))];
+    const names = POSITIONS.map(x => { const l = holderOf(x.id); return x.name + ': ' + (l ? leaderName(l) : 'no one'); }).join('. ');
+    wrap.replaceChildren(h('button', { id: 'ldCouncil', class: 'cc-row', type: 'button', 'aria-haspopup': 'dialog', title: 'The City Council. ' + names + '.', onclick: () => openCouncil() },
+      h('span', { class: 'cc-row-text' }, h('b', null, 'The City Council'), h('small', null, 'Who holds each position')),
+      h('span', { class: 'cc-faces', 'aria-hidden': 'true' }, ...seated.map(l => face(l, 28)))));
+    if (had) $('#ldCouncil').focus({ preventScroll: true });
+  }
+  let councilPick = null;                                    // the position whose grid is open in the council
+  function openCouncil() {
+    councilPick = null;
+    Panel.open('The City Council', h('div', { id: 'ccBody', class: 'cc-body' }), 'cc-panel');
+    drawCouncil();
+    const first = $('.cc-seat', $('#ccBody')); if (first) first.focus();
+  }
+  function drawCouncil(focus = null) {
+    const body = $('#ccBody');
+    if (!body) return;
+    const seats = POSITIONS.map(x => {
+      const l = holderOf(x.id), on = councilPick === x.id;
+      const b = h('button', { class: 'cc-seat' + (on ? ' open' : '') + (l ? '' : ' empty'), type: 'button', 'data-pos': x.id, 'aria-expanded': String(on), 'aria-controls': on ? 'ccPick' : null,
+        title: (l ? leaderName(l) + ' holds ' + positionWords(x.id) : 'No one holds ' + positionWords(x.id)) + '. Give it to another leader.',
+        onclick: () => { councilPick = on ? null : x.id; drawCouncil(x.id); } },
+        h('b', { class: 'cc-pos' }, x.name), l ? face(l, 64) : noFace(64),
+        h('span', { class: 'cc-name' + (l ? '' : ' none'), dir: 'auto' }, l ? leaderName(l) : 'No one'),
+        h('small', { class: 'cc-what' }, l ? x.what : x.empty));
+      if (l) b.style.setProperty('--ld', l.color);
+      return h('li', null, b);
+    });
+    const kids = [h('ul', { class: 'cc-seats', 'aria-label': 'Positions' }, ...seats)];
+    if (councilPick) {
+      const pos = councilPick, cur = holderOf(pos);
+      const pickOne = l => {
+        const on = l ? cur === l : !cur;
+        return tile(l, 48, { class: 'ld-tile cc-opt' + (on ? ' on' : ''), 'aria-pressed': String(on), 'data-id': l ? l.id : '',
+          title: l ? leaderName(l) + (l.role ? ', ' + l.role : '') + '. ' + (holdsLine(l) || 'Holds no position yet.') : 'No one: ' + positionOf(pos).empty.replace('No one holds it: ', ''),
+          onclick: () => {
+            if (!on) {
+              setHolder(pos, l ? l.id : '');
+              councilChanged();
+              toast(l ? leaderName(l) + ' holds ' + positionWords(pos) + ' now.' : 'No one holds ' + positionWords(pos) + ' now.');
+            }
+            councilPick = null; drawCouncil(pos);
+          } });
+      };
+      const none = pickOne(null);
+      $('.ld-tile-name', none).textContent = 'No one';
+      kids.push(h('div', { id: 'ccPick', class: 'cc-pick' }, h('p', null, 'Who holds ' + positionWords(pos) + '?'),
+        h('div', { class: 'ld-grid', role: 'group', 'aria-label': 'Leaders' }, none, ...DB.leaders.map(pickOne))));
+    }
+    const a = document.activeElement, was = !focus && a && body.contains(a) ? (a.dataset.pos ? '.cc-seat[data-pos="' + a.dataset.pos + '"]' : '.cc-opt[data-id="' + (a.dataset.id || '') + '"]') : null;
+    body.replaceChildren(...kids);
+    const back = focus ? $(`.cc-seat[data-pos="${focus}"]`, body) : was ? $(was, body) : null;   // drawn again, the focus stays put
+    if (back) back.focus({ preventScroll: true });
+  }
   const refreshSoon = debounce(() => refreshAll(), 120);
   function refreshAll() {
     renderSection();
+    drawCouncil();                                           // the council, while it is open
+    if (typeof Gus !== 'undefined') Gus.render();            // the garbage's and the reports' bubbles wear their leaders (0.2.15)
+    if (typeof Proxima !== 'undefined') Proxima.refresh();
     if (typeof News !== 'undefined') { News.renderSection(); News.redraw(); }   // the faces in News and its bubble, once portraits load (0.1.60)
     Bubble.refresh();
     if (typeof FullView !== 'undefined') FullView.render();
@@ -250,9 +345,12 @@ const Leaders = (() => {
        Until 0.2.7, Upload portrait, then Replace portrait and Remove, under the face, over that line. */
     const badge = h('span', { class: 'ld-face-pen', 'aria-hidden': 'true' });
     const faceBtn = h('button', { id: 'ldFaceBtn', class: 'ld-facebtn', type: 'button', onclick: () => file.click() }, faceBox, badge);
-    const rmBtn = h('button', { id: 'ldFaceRemove', class: 'ld-face-rm', type: 'button', 'aria-label': 'Remove portrait', title: 'Remove portrait',
+    /* Gus's, Proxima's and Quill's own portrait comes back on Remove (Gus and Proxima as Leaders, Round 1, E1) */
+    const own = !isNew && l.ships && PORTRAITS[l.ships];
+    const rmBtn = h('button', { id: 'ldFaceRemove', class: 'ld-face-rm', type: 'button', 'aria-label': 'Remove portrait', title: own ? 'Remove portrait: back to ' + (SHIPS[l.ships].name.split(' ')[0]) + '\'s own' : 'Remove portrait',
       onclick: async () => {
         if (isNew) draftUrl = null;
+        else if (own) { await putPortrait(l, own); save(); }
         else { await Store.deleteArt(portraitKey(l.id)); urls.delete(l.id); l.portrait = false; save(); }
         drawFace(); drawPortrait(); faceBtn.focus({ preventScroll: true });
       } }, iconEl('close', 12));
@@ -261,7 +359,7 @@ const Leaders = (() => {
       faceBtn.setAttribute('aria-label', what);
       faceBtn.title = what + '. A PNG, GIF, JPEG or WebP, up to 1024 px. 256 by 256 pixel art on a see-through background fits best.';
       badge.replaceChildren(iconEl(has() ? 'pencil' : 'plus', 14));
-      rmBtn.hidden = !has();
+      rmBtn.hidden = !has() || (!!own && urls.get(l.id) === own);
     }
 
     const name = h('input', { id: 'ldName', class: 'field', type: 'text', dir: 'auto', maxlength: String(LEADER_MAX.name), value: l.name, placeholder: 'Name', autocomplete: 'off', 'aria-label': 'Name',
@@ -402,16 +500,17 @@ const Leaders = (() => {
     }
     async function remove() {
       const ps = leaderProjects(l);
+      const gone = positionsOf(l).map(id => positionOf(id).gone).join(' ');   // what its positions leave unsaid (0.2.15)
       const ok = await Confirm.ask({ title: ['Delete ', h('bdi', null, leaderName(l)), '?'],
         body: (ps.length === 1 ? ps[0].name + ' keeps running, with no leader. ' : ps.length ? 'Their ' + ps.length + ' buildings keep running, with no leader. ' : '')
-          + (l.portrait ? 'The portrait is removed from this browser.' : '') || 'Nothing else changes.',
+          + (gone ? gone + ' ' : '') + (l.portrait ? 'The portrait is removed from this browser.' : '') || 'Nothing else changes.',
         confirm: 'Delete leader', danger: true });
       if (!ok) return;
       DB.leaders = DB.leaders.filter(x => x.id !== l.id);
       for (const p of DB.projects) if (p.leader === l.id) p.leader = '';
       await Store.deleteArt(portraitKey(l.id)); urls.delete(l.id);
       voiceHooks = null;                                     // its voice goes with it, nothing to offer
-      persistNow(); showList(); refreshAll(); MapView.invalidate();
+      persistNow(); showList(); councilChanged(); MapView.invalidate();
       toast('Deleted ' + leaderName(l) + '.');
     }
 
@@ -773,7 +872,7 @@ const Leaders = (() => {
       f.replaceWith(h('button', { id: 'pvLeaderFace', class: f.className + ' lc-face-btn', type: 'button', 'aria-label': what, title: what, onclick: onPick },
         ...f.childNodes, h('span', { class: 'ld-face-pen lc-face-pen', 'aria-hidden': 'true' }, iconEl('pencil', 14))));
     }
-    box.style.setProperty('--ld', l ? l.color : '#8FD0F7');
+    box.style.setProperty('--ld', l ? l.color : News.speakerOf(p).color);
     return box;
   }
   /* The card again, in place, when its building's news changes while the project view shows it. */
@@ -804,7 +903,7 @@ const Leaders = (() => {
   /* ---------- leaders in backups and project files ---------- */
   async function dropAll() {
     for (const l of DB.leaders) await Store.deleteArt(portraitKey(l.id));
-    urls.clear(); keepQuill(); DB.leaders = [];
+    urls.clear(); DB.leaders = [];
   }
   /* A backup's leaders, with their portraits; resolves how many portraits this browser holds for this session only. */
   async function restore(list) {
@@ -828,7 +927,7 @@ const Leaders = (() => {
   }
   async function forget(id, store = true) {
     if (store) await Store.deleteArt(portraitKey(id));
-    if (id !== QUILL.id) urls.delete(id);
+    urls.delete(id);
     refreshSoon();
   }
   /* A project file carries its leader: its name, role, color, voice (0.1.82) and portrait. */
@@ -862,6 +961,6 @@ const Leaders = (() => {
     return lead;
   }
 
-  return { init, loadAll, renderSection, refreshAll, create, edit, open, close, closeEditor, escape, isOpen, editing: () => editing, editorOpen: () => !!editing, pickList, card, redrawCard, statusLine, hub, face, breathe, toastLead,
+  return { init, loadAll, seat, openCouncil, renderSection, refreshAll, create, edit, open, close, closeEditor, escape, isOpen, editing: () => editing, editorOpen: () => !!editing, pickList, card, redrawCard, statusLine, hub, face, breathe, toastLead,
     url: id => urls.get(id) || null, frame: url => frames.get(url) || null, measure, dropAll, restore, carry, adopt, keep, forget };
 })();

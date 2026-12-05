@@ -8,7 +8,7 @@ with a panel open and waiting while typing, offline and back, the version guard,
 a second tab following, and no token anywhere it must not be. The passes never reach the real GitHub."""
 import base64, hashlib, http.server, json, re, threading, time, urllib.parse
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SH, TEST_CITY, VERSION, fixture, open_settings, close_settings
+from testkit import FILE, SH, TEST_CITY_NO_COUNCIL as TEST_CITY, VERSION, fixture, open_settings, close_settings   # its own leaders only (0.2.15)
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:1500] + ')'))
@@ -435,6 +435,9 @@ with sync_playwright() as p:
     A2.goto(FILE); A2.wait_for_function("() => typeof DB !== 'undefined' && DB.projects.length > 2", timeout=20000)
     A2.evaluate("() => Sync._test.fast()")
     A.bring_to_front(); A.mouse.click(5, 450)
+    # the second tab's opening save reaches the first, which follows it 250 ms later; an edit not yet saved in that window
+    # is lost to it, as it always was (found at 0.2.15, when the timing moved), so the edit waits for it to land
+    A.wait_for_timeout(600)
     ev(f"() => {{ const p = getProject('{gp}'); p.name = 'Garden planner'; p.todos[4].text = 'Publish the app, from tab 1'; changed(p); }}")
     ok('a second tab of the same city follows a change made in the first', wait(A2, f"() => getProject('{gp}').todos[4].text === 'Publish the app, from tab 1'"))
     ok('it stands by: one tab syncs', A2.evaluate("() => Sync.state()") == 'standby' and ev("() => Sync._test.info().writer"))

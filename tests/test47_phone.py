@@ -247,7 +247,7 @@ with sync_playwright() as p:
 
     # L2: the speech bubbles' face is 64 px on a phone, the words beside it
     ev("() => Gus.say('The city is getting dirty! We should do something about it.')"); pg.wait_for_timeout(400)
-    sq = ev("""() => { const b = document.querySelector('#gusSay'), f = b.querySelector('.gus-face').getBoundingClientRect(), t = b.querySelector('.lc-wn').getBoundingClientRect();
+    sq = ev("""() => { const b = document.querySelector('#gusSay'), f = b.querySelector('.ld-face').getBoundingClientRect(), t = b.querySelector('.lc-wn').getBoundingClientRect();
         return { face: Math.round(f.width), beside: t.left >= f.right }; }""")
     ok(f'L2 a speech bubble\'s face is 64 px on a phone, the name beside it, the words under them on the card since 0.1.96 ({sq})', sq['face'] == 64 and sq['beside'])
     ok('and a leader\'s face in its bubble is drawn at 64 px there', ev("() => sayFace()") == 64)
@@ -402,7 +402,7 @@ with sync_playwright() as p:
     pg.evaluate("() => Gus.say('The city is getting dirty! We should do something about it.')"); pg.wait_for_timeout(400)
     g, w = pg.evaluate(BOX, '#gusSay'), pg.evaluate(BOX, '#mapWrap')
     ok('a speech bubble keeps its place at the map\'s top left, by the side bar', round(g['l'] - w['l']) == 22 and round(g['t'] - w['t']) == 18)
-    ok('and its 100 px face', round(pg.evaluate(BOX, '#gusSay .gus-face')['w']) == 100 and pg.evaluate("() => sayFace()") == 100)
+    ok('and its 100 px face', round(pg.evaluate(BOX, '#gusSay .ld-face')['w']) == 100 and pg.evaluate("() => sayFace()") == 100)
     pg.evaluate("() => Gus.hush()"); pg.wait_for_timeout(300)
     pg.evaluate("() => Settings.open('city')"); pg.click('#setHelpBtn'); pg.wait_for_timeout(150)
     seen = pg.inner_text('#setHelp')

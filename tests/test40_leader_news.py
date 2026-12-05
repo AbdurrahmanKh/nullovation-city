@@ -55,7 +55,7 @@ with sync_playwright() as p:
     # a leader for Garden planner; Nullovation City has none
     ev(f"""() => {{ const l = blankLeader({{ name: 'Talal', role: 'Head of Nullovations', color: '#8FD0F7' }}); DB.leaders.push(l);
         setLeader(getProject('{gp}'), l.id); persistNow(); Leaders.refreshAll(); }}""")
-    lid = ev("() => DB.leaders[0].id")
+    lid = ev("() => DB.leaders.find(l => l.name === 'Talal').id")
     before_keys = ev(f"() => Object.keys(getProject('{gp}')).sort().join(',')")
 
     # ---------- behind its pace: opens by itself ----------
@@ -119,7 +119,7 @@ with sync_playwright() as p:
     ok(f'the day\'s first open: one bubble, 1 / 2, the leader first, a red dot on the next arrow ({s and (s["text"], s["task"], s["count"], s["dotNext"])})',
        s and s['text'] == '2 tasks are due today. This one is first up.' and s['task'] == 'Save a plan as a file' and s['count'] == '1 / 2' and s['next'] and not s['prev'] and s['dotNext'])
     t = tiles()
-    ok(f'News: Talal with !, then Proxima for the building with no leader ({t})', t == [['ld:' + lid, '!', 'Talal', True], ['px', '!', 'Proxima', True]])
+    ok(f'News: Talal with !, then Proxima for the building with no leader ({t})', t == [['ld:' + lid, '!', 'Talal', True], ['ld:proxima', '!', 'Proxima', True]])
     pg.screenshot(path=str(SHOTS / '401-news-two.png'))
     pg.click('#ldSayNext'); settle(200)
     s = say()
@@ -191,7 +191,7 @@ with sync_playwright() as p:
     settle()
     face_of('ld:' + lid)
     ok('before its portrait loads, the leader shows its silhouette', ev("() => !document.querySelector('#ldSayFace img') && !!document.querySelector('#ldSayFace svg')"))
-    ev(f"""async () => {{ const l = DB.leaders[0]; await Store.putArt(portraitKey(l.id), PORTRAITS.gus); l.portrait = true; await Leaders.loadAll(); }}""")
+    ev(f"""async () => {{ const l = DB.leaders.find(l => l.name === 'Talal'); await Store.putArt(portraitKey(l.id), PORTRAITS.gus); l.portrait = true; await Leaders.loadAll(); }}""")
     settle(300)
     ok('once it loads, the bubble and the face in News show the portrait', ev("() => !!document.querySelector('#ldSayFace img') && !!document.querySelector('#newsList .news-tile img')"))
     art = 'data:image/png;base64,' + base64.b64encode(open(fixture('test-still.png'), 'rb').read()).decode()
@@ -200,7 +200,7 @@ with sync_playwright() as p:
     bb = ev("() => { const w = document.querySelector('#ldSayWhere'); return w && [!!w.querySelector('canvas'), (w.querySelector('.ld-say-bld') || {}).textContent]; }")
     ok(f'the building is named in the task\'s line, a button with no picture since 0.1.96: its own art loading leaves the bubble as it was ({bb})', bb == [False, 'Garden planner'] and say() is not None)
     pg.screenshot(path=str(SHOTS / '405-news-late-pictures.png'), clip=pg.query_selector('#ldSay').bounding_box())
-    ev(f"async () => {{ const p = getProject('{gp}'), l = DB.leaders[0]; p.art = {{ has: false, includesPlot: false }}; Art.drop(p.id); await Store.deleteArt(portraitKey(l.id)); l.portrait = false; await Leaders.loadAll(); }}")
+    ev(f"async () => {{ const p = getProject('{gp}'), l = DB.leaders.find(l => l.name === 'Talal'); p.art = {{ has: false, includesPlot: false }}; Art.drop(p.id); await Store.deleteArt(portraitKey(l.id)); l.portrait = false; await Leaders.loadAll(); }}")
     close_say()
 
     # ---------- Claude's additions: an Attachment page, waiting in News, each thing whole with Delete (0.1.96, C1) ----------
@@ -242,8 +242,8 @@ with sync_playwright() as p:
     ok('the focus goes back to the face', ev("() => document.activeElement && document.activeElement.classList.contains('news-face')"))
     ev(f"() => News.add(getProject('{nc}'), 'week_quiet', {{ task: 'Round 3: decide the block art loop' }}, {{ ref: {{ week: ymd(weekStartOf(Date.now())) }}, key: 'week:y' }})")
     settle()
-    pg.hover('.news-tile[data-k="px"]')
-    pg.click('.news-tile[data-k="px"] .news-dismiss'); settle()
+    pg.hover('.news-tile[data-k="ld:proxima"]')
+    pg.click('.news-tile[data-k="ld:proxima"] .news-dismiss'); settle()
     ok('each face has its own dismiss: Proxima\'s news read unheard, Talal\'s still waiting', unread() == ['week_quiet:Garden planner', 'week:Garden planner'] and [x[0] for x in tiles()] == ['ld:' + lid])
 
     # ---------- the status card says the building's news, a page at a time, and reads the page it shows ----------
@@ -303,8 +303,8 @@ with sync_playwright() as p:
     settle()
     ev(f"() => News.add(getProject('{gp}'), 'week', {{ n: 2, task: 'Draw the beds on a grid' }}, {{ ref: {{ week: ymd(weekStartOf(Date.now())) }}, key: 'week:g' }})"); settle()
     t = tiles()
-    ok(f'Gus shows first while the city has garbage, with his count of tasks and no dismiss ({t})', t[0] == ['gus', '2', 'Gus', False] and t[1][0] == 'ld:' + lid)
-    pg.click('.news-tile[data-k="gus"] .news-face'); settle(300)
+    ok(f'Gus shows first while the city has garbage, with his count of tasks and no dismiss ({t})', t[0] == ['ld:gus', '2', 'Gus', False] and t[1][0] == 'ld:' + lid)
+    pg.click('.news-tile[data-k="ld:gus"] .news-face'); settle(300)
     g = ev("() => ({ shown: !document.querySelector('#gusSay').hidden, report: $('#gusReport').textContent, fix: $('#gusFix').textContent, rows: [...document.querySelectorAll('#gusSay .gus-row')].map(x => x.textContent), face: document.querySelector('#gusSayFace').offsetWidth })")
     ok(f'a click opens his bubble with his report: overdue, Start with, and his rows ({g})',
        g['shown'] and g['report'] == "You have 2 overdue tasks. Let's clean them up." and g['fix'].startswith('Start with ') and g['rows'] == ['Nullovation City: 2 overdue tasks'] and g['face'] == 100)
@@ -343,7 +343,7 @@ with sync_playwright() as p:
     ok(f'a round that opened by itself has Undo while the page stays open ({s and s["acts"]})', s and s['acts'] == ['Undo', 'Check T3'])
     mini()
     ok('the city keeps nothing new: the project and the leader as they were', ev(f"() => Object.keys(getProject('{gp}')).sort().join(',')") == before_keys
-       and ev("() => Object.keys(DB.leaders[0]).sort().join(',')") == 'color,createdAt,id,name,portrait,role')
+       and ev("() => Object.keys(DB.leaders.find(l => l.name === 'Talal')).sort().join(',')") == 'color,createdAt,id,name,portrait,role')
     pg.reload(); pg.wait_for_timeout(2200)
     got = [sorted(ev("() => News.items().map(it => it.moment)")), ev("() => document.querySelector('#ldSay').hidden")]
     ok(f'after a reload, the news still waits, and what already opened by itself does not open again ({got})', got == [['added', 'round', 'week'], True])   # since 0.2.13 the week whose task was ticked names the next, or goes with none left (Round 4, r5): Nullovation City has none

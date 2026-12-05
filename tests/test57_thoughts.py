@@ -150,8 +150,8 @@ window.showDirectoryPicker = async () => window.__cdir;
         # a building with no leader: Proxima
         put('c-2', otherdir, task='Fix the roof', thought='The roof needs new tiles.', thoughtAt=int(time.time() * 1000))
         r = rows()
-        ok('a building with no leader has Proxima at work for it, the rows by name', [x['k'] for x in r] == ['ld:' + ev(f"() => getProject('{gp}').leader"), 'px'], r)
-        ok('Proxima wears her building\'s thought', any(x['k'] == 'px' and x['text'] == 'The roof needs new tiles.' for x in r), r)
+        ok('a building with no leader has Proxima at work for it, the rows by name', [x['k'] for x in r] == ['ld:' + ev(f"() => getProject('{gp}').leader"), 'ld:proxima'], r)
+        ok('Proxima wears her building\'s thought', any(x['k'] == 'ld:proxima' and x['text'] == 'The roof needs new tiles.' for x in r), r)
         pg.screenshot(path=str(SHOTS / '571-thoughts-two.png'), clip={'x': 0, 'y': 0, 'width': 300, 'height': 560})
         # a click shows the building and its card
         pg.click('#newsWork .news-work[data-pid="' + gp + '"] .news-work-face'); pg.wait_for_timeout(400)

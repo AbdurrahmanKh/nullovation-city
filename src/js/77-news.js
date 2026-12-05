@@ -103,18 +103,24 @@ const News = (() => {
 
   /* ---------- who says it ---------- */
   const voiceOf = l => ({ k: 'ld:' + l.id, l, name: leaderName(l), role: l.role, color: l.color });
+  /* A building's own leader; with none, whoever holds the buildings with no leader (Proxima until it is given to
+     another), else the Worker, a leader's silhouette (0.2.15, Gus and Proxima as Leaders, Round 3, N1). */
   function speakerOf(p) {
     const l = p && leaderOf(p);
-    return l ? voiceOf(l) : { k: 'px', l: null, name: 'Proxima Pace', role: 'Productivity Inspector', color: '#8FD0F7' };
+    if (l) return voiceOf(l);
+    const s = holderOf('noleader');
+    return s ? voiceOf(s) : { k: 'ld:' + WORKER.id, l: null, name: WORKER.name, role: WORKER.role, color: WORKER.color };
   }
-  /* Who says an item: Quill says a round Claude attached on its own and a round's answers, for every building (0.1.69,
-     Leader Bubbles, Round 2, C1); its building's leader, or Proxima, the rest. */
-  const speakerFor = it => (it && QUILL_MOMENTS.has(it.moment) ? voiceOf(quillLeader()) : speakerOf(getProject(it.pid)));
-  /* A speaker's face; Proxima breathes too while she brings a building's news in the leaders' place (0.1.62). */
-  const faceOf = (sp, size) => (sp.l ? Leaders.face(sp.l, size) : Leaders.breathe(Proxima.faceEl(size), 'proxima'));
+  /* Who says an item: whoever holds wizard rounds says a round Claude attached on its own and a round's answers, for
+     every building (Quill until it is given to another; 0.1.69, Leader Bubbles, Round 2, C1), and with no one in that
+     position, the building's own leader (Round 2, W1); its building's leader, or its stand-in, the rest. */
+  const speakerFor = it => { const r = it && ROUND_MOMENTS.has(it.moment) && holderOf('rounds'); return r ? voiceOf(r) : speakerOf(getProject(it.pid)); };
+  /* A speaker's face; the Worker's is a leader's silhouette, in its grey. */
+  const faceOf = (sp, size) => Leaders.face(sp.l || WORKER, size);
   const lineOf = it => leaderSay(it.moment, it.v);
-  /* The most pressing first; among the same, the leaders before Proxima, as in the side bar, then the oldest first. */
-  const proximaSays = it => (speakerFor(it).k === 'px' ? 1 : 0);
+  /* The most pressing first; among the same, a building's own leader before the one standing in for none, as in the
+     side bar, then the oldest first. */
+  const proximaSays = it => (leaderOf(getProject(it.pid)) ? 0 : 1);
   const sortItems = list => [...list].sort((a, b) => rankOf(a) - rankOf(b) || proximaSays(a) - proximaSays(b) || a.at - b.at);
   const live = () => st.items.filter(it => getProject(it.pid) && !heldGone(it));
 
@@ -479,10 +485,13 @@ const News = (() => {
       by.get(sp.k).items.push(entryOf2(p, pg));
     }
     const list = [...by.values()].map(f => ({ ...f, items: sortEntries(f.items) }));
-    list.sort((a, b) => (a.k === 'px') - (b.k === 'px') || rk(a.items[0].type) - rk(b.items[0].type) || a.name.localeCompare(b.name));
+    list.sort((a, b) => standIn(a) - standIn(b) || rk(a.items[0].type) - rk(b.items[0].type) || a.name.localeCompare(b.name));
     return list;
   }
-  /* Under a face, the first word of its name, so Gus and Proxima fit as the leaders do; the tooltip has it whole. */
+  /* A face that only stands in for buildings with no leader comes after the leaders', as Proxima's did. */
+  function standIn(f) { return f.items.length && f.items.every(e => e.px) ? 1 : 0;
+  }
+  /* Under a face, the first word of its name, so a long name fits; the tooltip has it whole. */
   const shortName = name => String(name).trim().split(/\s+/)[0] || name;
   const badge = n => h('span', { class: 'news-badge', 'aria-hidden': 'true' }, n <= 1 ? '!' : String(Math.min(n, 99)));
   function tile({ k, name, face, n, title, open, dismiss, color }) {
@@ -541,21 +550,23 @@ const News = (() => {
     const working = renderWork();
     const a = document.activeElement, focus = a && box.contains(a) ? [a.closest('.news-tile') && a.closest('.news-tile').dataset.k, a.classList.contains('news-dismiss')] : null;
     const tiles = [];
-    if (typeof Gus !== 'undefined' && Gus.shows()) {
-      const r = Gus.report();
-      tiles.push(tile({ k: 'gus', name: 'Gus Grimsby', face: Gus.faceEl(48), n: r.tasks, color: '#F29A74',
-        title: 'Gus Grimsby, Garbage Man' + (r.tasks ? ': ' + plural(r.tasks, 'task', 'tasks') + ' between the city and clean streets' : '') + '. Open his report.',
-        open: () => { Menu.closeDrawer(); Gus.open(); } }));
-    }
-    /* Proxima's own reports and street parties wait here too (0.1.96, the triggers he approved), with her face for the
-       buildings with no leader: one Proxima in News, her own first */
-    const pxOwn = typeof Proxima !== 'undefined' && Proxima.waiting ? Proxima.waiting() : 0, fs = faces();
-    if (pxOwn && !fs.some(f => f.k === 'px')) fs.push({ k: 'px', l: null, name: 'Proxima Pace', role: 'Productivity Inspector', color: '#8FD0F7', items: [] });
+    /* The positions' own news shows under the face of whoever holds them (0.2.15), one face a leader: the garbage first,
+       while the city has some, as Gus's was, with its count of tasks when it is all the face holds; the reports and street
+       parties waiting, as Proxima's own did, first among that leader's (0.1.96, the triggers he approved). */
+    const fs = faces();
+    const own = l => { let f = fs.find(x => x.k === 'ld:' + l.id); if (!f) { f = { ...voiceOf(l), items: [] }; fs.push(f); } return f; };
+    const gl = typeof Gus !== 'undefined' && Gus.shows() ? Gus.holder() : null, rl = typeof Proxima !== 'undefined' ? Proxima.holder() : null;
+    const pxOwn = rl && Proxima.waiting ? Proxima.waiting() : 0;
+    if (pxOwn) own(rl).reports = pxOwn;
+    if (gl) { const f = own(gl); f.garbage = Gus.report().tasks; fs.splice(fs.indexOf(f), 1); fs.unshift(f); }
     for (const f of fs) {
-      const own = f.k === 'px' ? pxOwn : 0, n = f.items.length + own;
+      const reports = f.reports || 0, garbage = f.garbage != null, alone = garbage && !f.items.length && !reports;
+      const n = alone ? f.garbage : f.items.length + reports + (garbage ? 1 : 0);
+      const who = f.name + (f.role ? ', ' + f.role : '');
       tiles.push(tile({ k: f.k, name: f.name, face: faceOf(f, 48), n, color: f.color,
-        title: f.name + (f.role ? ', ' + f.role : '') + ': ' + plural(n, 'piece of news', 'pieces of news') + '. Hear it.',
-        open: () => { Menu.closeDrawer(); if (own) Proxima.open(); else openFace(f.k); }, dismiss: f.items.length ? () => dismiss(f.k) : null }));
+        title: alone ? who + (f.garbage ? ': ' + plural(f.garbage, 'task', 'tasks') + ' between the city and clean streets' : '') + '. Open the garbage report.'
+          : who + ': ' + plural(n, 'piece of news', 'pieces of news') + '. Hear it.',
+        open: () => { Menu.closeDrawer(); if (garbage) Gus.open(); else if (reports) Proxima.open(); else openFace(f.k); }, dismiss: f.items.length ? () => dismiss(f.k) : null }));
     }
     /* Quiet (0.1.91): the switch in the section's head, the section kept in view while it is on */
     const q = typeof Hold !== 'undefined' && Hold.quiet(), qb = $('#newsQuiet');
@@ -599,8 +610,9 @@ const News = (() => {
   const rk = type => NEWS_TYPE_ORDER.indexOf(type);
   const pageAt = pg => (pg.items && pg.items.length ? Math.min(...pg.items.map(it => it.at)) : pg.s ? pg.s.at : Date.now());
   const entryOf2 = (p, pg) => { const ids = (pg.items || []).map(it => it.id), ns = ids.map(id => st.items.findIndex(x => x.id === id)).filter(n => n >= 0);
-    return { id: p.id + '|' + pg.gk, pid: p.id, gk: pg.gk, type: pg.type, px: pg.sp.k === 'px' ? 1 : 0, at: pageAt(pg), n: ns.length ? Math.min(...ns) : Infinity, ids }; };
-  /* The most pressing first; among the same, the leaders before Proxima, then the oldest, then the first raised. */
+    return { id: p.id + '|' + pg.gk, pid: p.id, gk: pg.gk, type: pg.type, px: leaderOf(p) ? 0 : 1, at: pageAt(pg), n: ns.length ? Math.min(...ns) : Infinity, ids }; };
+  /* The most pressing first; among the same, a building's own leader before its stand-in, then the oldest, then the
+     first raised. */
   const sortEntries = list => [...list].sort((a, b) => rk(a.type) - rk(b.type) || a.px - b.px || a.at - b.at || a.n - b.n);
   /* An entry's page as it is now, or null once it has nothing left. */
   function resolve(e) {
@@ -827,9 +839,9 @@ const News = (() => {
   }
   const T = typer('#ldSayText', '#ldSayFace');
   const hush = () => T.hush();
-  /* The voice a speaker talks in: Proxima's for a building with no leader; the voice picked for a leader (0.1.82), a
-     leader named Quill's too; else Quill's for him, or the leader's own, from its id. */
-  const voiceKey = sp => (!sp.l ? 'proxima' : !sp.l.voice && leaderName(sp.l).toLowerCase() === 'quill' ? 'quill' : 'ld:' + sp.l.id);
+  /* The voice a speaker talks in: the voice picked for a leader (0.1.82), else its own (Gus's, Proxima's and Quill's
+     their own, 0.2.15), or from its id, the Worker's too. */
+  const voiceKey = sp => 'ld:' + (sp.l ? sp.l.id : WORKER.id);
 
   /* ---------- the line: its task a link that opens it (0.1.60) ---------- */
   /* The task an item speaks of: the one it names by id, else by its title in the building. */
@@ -941,7 +953,7 @@ const News = (() => {
     return act(p, pg, where, 'Done', 'b-claude-tick ld-done', 'Sends “done” to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', so it goes on with your answers', () => {
       T3.done(getProject(p.id), th);
       edit(() => { st.rdone[rdKey(t)] = Date.now(); });
-      const also = st.items.filter(x => x.pid === p.id && QUILL_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id).map(x => x.id);
+      const also = st.items.filter(x => x.pid === p.id && ROUND_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id).map(x => x.id);
       readIds(also);
       for (const id of also) dropHeld(p.id, id);
     });
@@ -1356,10 +1368,12 @@ const News = (() => {
     redo();
     toast('Deleted ' + name + '.', '', { label: 'Undo', run: () => { back(); redo(); } });
   }
-  /* Decision Wizard: a round Claude attached, said by Quill (C1), with Read and Undo, and since 0.2.2 Done. */
+  /* Decision Wizard: a round Claude attached, said by whoever holds wizard rounds (Quill, C1), else the building's own
+     leader (0.2.15, Round 2, W1), with Read and Undo, and since 0.2.2 Done. */
   function roundPage(p, rep, t, it = null) {
     const uk = rep ? rep.id + ':' + t.id : it ? it.id : '';
-    const pg = mkPage(p, { keys: [rep ? 'round:' + rep.id + ':' + t.id : '', it ? it.key : ''], it, moment: 'round', type: 'wizard', t, sp: voiceOf(quillLeader()) });
+    const rh = holderOf('rounds');
+    const pg = mkPage(p, { keys: [rep ? 'round:' + rep.id + ':' + t.id : '', it ? it.key : ''], it, moment: 'round', type: 'wizard', t, sp: rh ? voiceOf(rh) : speakerOf(p) });
     pg.left = () => undos.has(uk);
     pg.ask = roundWaits(p, t);                               // its Done still to press: it waits on you (Round 4)
     const title = () => (t.round ? t.round.title : it ? it.v.round : '');
@@ -1555,7 +1569,7 @@ const News = (() => {
     const ord = subs.map((pg, i) => ({ pg, i })).sort((a, b) => rk(a.pg.type) - rk(b.pg.type) || a.i - b.i).map(x => x.pg);
     const base = g.conv || ord[0];
     if (subs.length === 1) { base.gk = g.gk; base.subs = subs; return base; }
-    const rest = ord.filter(x => x !== base), quill = voiceOf(quillLeader()).k;
+    const rest = ord.filter(x => x !== base), rh = holderOf('rounds'), quill = rh ? 'ld:' + rh.id : null;
     const pg = mkPage(p, { keys: [...new Set(subs.flatMap(x => x.keys))], it: base.it, moment: base.moment, type: ord[0].type, t: base.t || g.t,
       sp: subs.every(x => x.sp.k === quill) ? base.sp : speakerOf(p) });
     Object.assign(pg, { gk: g.gk, subs, base, conv: g.conv, s: base.s || null });
@@ -1694,7 +1708,7 @@ const News = (() => {
   }
   /* Check T3 for a task named outside the leaders' cards (Gus's word): a link, or null while it has no T3 conversation. */
   const t3LinkFor = (p, t) => (p && t ? t3Link(t3GoOpen(p, t)) : null);
-  return { init, check, claude, ticked, add, report, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor,
+  return { init, check, claude, ticked, add, report, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor, speakerOf,
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,
     showing: id => !!bub && bub.list.some(e => { const pg = resolve(e); return !!pg && pg.items.some(it => it.id === id); }),
     _test: { flat: v => { flat = !!v; }, sayMs: ms => { sayMs = ms; }, typeMs: ms => { typeMs = ms; }, talk: () => T.state(), state: () => JSON.parse(JSON.stringify(st)), bubble: () => bub && { ids: bub.list.map(e => e.ids[0] || e.id), gks: bub.list.map(e => e.gk), i: bub.i, auto: bub.auto },

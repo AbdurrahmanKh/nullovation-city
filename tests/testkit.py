@@ -49,6 +49,11 @@ _CITY = {'app': 'nullovation-city', 'version': 2, 'world': {'size': 5}, 'project
 TEST_CITY = ("try { if (!sessionStorage.getItem('nc-test-city')) { sessionStorage.setItem('nc-test-city', '1'); "
              "if (!localStorage.getItem('nullovation-city:v1')) localStorage.setItem('nullovation-city:v1', "
              + json.dumps(json.dumps(_CITY)) + "); } } catch (e) {}")
+# The same city with its council seated once and since let go (0.2.15): no Gus, Proxima or Quill among its leaders and
+# no one in any position, as a city where the three were deleted. For the passes about leaders as you make them.
+TEST_CITY_NO_COUNCIL = ("try { if (!sessionStorage.getItem('nc-test-city')) { sessionStorage.setItem('nc-test-city', '1'); "
+                        "if (!localStorage.getItem('nullovation-city:v1')) localStorage.setItem('nullovation-city:v1', "
+                        + json.dumps(json.dumps({**_CITY, 'city': {'council': True}})) + "); } } catch (e) {}")
 
 # the city's own colors, so the fixtures look like art the tool expects
 _PAL = [(0, 0, 0), (43, 37, 66), (127, 214, 206), (244, 163, 195), (255, 235, 160), (90, 160, 150), (190, 230, 225)]

@@ -158,16 +158,16 @@ with sync_playwright() as p:
     ok('J1 her card at the top of Reports, above the tabs', pg.is_visible('#pxCard') and
        ev("() => document.querySelector('#pxCard').getBoundingClientRect().bottom <= document.querySelector('#rpTabs').getBoundingClientRect().top"))
     ok('her name and title, and her face', pg.text_content('#pxCard .px-name b') == 'Proxima Pace' and pg.text_content('#pxCard .px-name span') == 'Productivity Inspector'
-       and ev("() => document.querySelector('#pxCard .px-face img').naturalWidth") == 256)
+       and ev("() => document.querySelector('#pxCard .ld-face img').naturalWidth") == 256)
     # her face: her portrait (0.1.48)
     px = ev("() => PORTRAITS.proxima")
     ok('the page carries her portrait as a PNG', isinstance(px, str) and px.startswith('data:image/png;base64,'))
     ok('it decodes pixel for pixel, every pixel solid or see-through', ev(PORTRAIT_SUM, px) == portrait_sum('proxima'))
     f = ev(FACE_OF, '#pxCard .px-head')
-    ok(f'on her card: her portrait, 256 px, shown at 64 by 64 and filling its frame ({f and {k: f[k] for k in ("nat", "w", "h", "fw", "fh")}})',
-       f and f['url'] == px and f['imgs'] == 1 and f['nat'] == [256, 256] and f['w'] == f['h'] == f['fw'] == f['fh'] == 64)
-    ok('shrunk smooth, as the map shrinks its buildings, on her dark sky blue', f['smooth'] and f['bg'] == 'rgb(31, 53, 80)')
-    ok('with nothing to report: her first report comes tomorrow, the daily one too (C1: it starts the day after the city)', pg.text_content('#pxLine') == 'Her first report comes tomorrow.' and not pg.is_visible('#pxReports'))
+    ok(f'on her card: her portrait, 256 px, in a 64 by 64 frame, framed by her figure as every leader face since 0.2.15 ({f and {k: f[k] for k in ("nat", "w", "h", "fw", "fh")}})',
+       f and f['url'] == px and f['imgs'] == 1 and f['nat'] == [256, 256] and f['fw'] == f['fh'] == 64 and f['w'] == f['h'] >= 64)
+    ok('shrunk smooth, as the map shrinks its buildings, on her signature sky blue, as every leader face since 0.2.15 (her dark sky blue before)', f['smooth'] and f['bg'] == 'rgb(143, 208, 247)')
+    ok('with nothing to report: her first report comes tomorrow, the daily one too (C1: it starts the day after the city)', pg.text_content('#pxLine') == 'The first report comes tomorrow.' and not pg.is_visible('#pxReports'))
     pg.click('#rpBack'); pg.wait_for_timeout(100)
 
     # the city's history: ticks over 60 days, a task due today, one late, a repeat
@@ -189,9 +189,9 @@ with sync_playwright() as p:
     ok('the Reports button wears a dot while a report waits unread', ev("() => document.querySelector('#btnOpenReports').classList.contains('has-news')")
        and 'Proxima has a report' in pg.get_attribute('#btnOpenReports', 'title'))
     ev("() => Proxima._test.sayMs(60000); Proxima.check()"); pg.wait_for_timeout(300)
-    px_face = lambda: pg.click('#newsList .news-tile[data-k="px"] .news-face')
+    px_face = lambda: pg.click('#newsList .news-tile[data-k="ld:proxima"] .news-face')
     ok('J3 her reports wait in News with her face, no bubble by itself (0.1.96)', not pg.is_visible('#pxSay') and ev("() => Proxima.waiting()") == 3
-       and pg.locator('#newsList .news-tile[data-k="px"]').count() == 1)
+       and pg.locator('#newsList .news-tile[data-k="ld:proxima"]').count() == 1)
     px_face(); pg.wait_for_timeout(300)
     ok('J3 a click on her face opens her card on the weekly report', pg.is_visible('#pxSay') and ev("() => Proxima.saying()") == 'weekly'
        and pg.text_content('#pxSayText') == ev("() => Proxima.report('weekly').line") and pg.text_content('#pxSay .lc-nm') == 'Proxima Pace')
@@ -200,8 +200,8 @@ with sync_playwright() as p:
     tk = ev("""() => [...document.querySelectorAll('#pxSayText .px-tok')].map(t => [t.dataset.k, t.querySelector('b').textContent, !!t.querySelector('svg'), getComputedStyle(t).color])""")
     ok(f'B1 her line\'s numbers are tokens in her bubble: an icon and the words, in her sky blue ({tk[:2]})', len(tk) >= 2 and tk[0][0] == 'tick' and all(t[2] and t[3] == 'rgb(143, 208, 247)' for t in tk))
     f = ev(FACE_OF, '#pxSayFace')
-    ok(f'in her speech bubble: her portrait, bigger, 100 by 100 (0.1.57; 80 before), on her dark sky blue ({f and {k: f[k] for k in ("w", "h", "fw")}})',
-       f and f['url'] == px and f['imgs'] == 1 and f['w'] == f['h'] == f['fw'] == 100 and f['smooth'] and f['bg'] == 'rgb(31, 53, 80)')
+    ok(f'in her speech bubble: her portrait, bigger, in a 100 by 100 frame (0.1.57; 80 before), on her signature sky blue (0.2.15) ({f and {k: f[k] for k in ("w", "h", "fw")}})',
+       f and f['url'] == px and f['imgs'] == 1 and f['fw'] == 100 and f['w'] == f['h'] >= 100 and f['smooth'] and f['bg'] == 'rgb(143, 208, 247)')
     wide = ev("""() => { const b = document.querySelector('#pxSay'), t = document.querySelector('#pxSayText').getBoundingClientRect(), f = document.querySelector('#pxSayFace').getBoundingClientRect(),
         n = b.querySelector('.lc-wn').getBoundingClientRect();
         return { narrow: b.classList.contains('narrow'), beside: n.left >= f.right, under: t.top >= f.bottom, text: Math.round(t.width), w: Math.round(b.getBoundingClientRect().width) }; }""")
@@ -255,7 +255,7 @@ with sync_playwright() as p:
     ok('0.1.84 and folds again', pg.get_attribute('.px-qrow', 'aria-expanded') == 'false' and pg.locator('#pxQuiet').count() == 0)
     ok('A1 every overdue task, each a link', pg.locator('#pxOverdue li').count() == ev("() => Proxima.report('weekly').overdue.length") and pg.is_visible('#pxOverdue .recap-day.late'))
     f = ev(FACE_OF, '.px-says')
-    ok(f'the report opens with her portrait at 64 by 64 ({f and {k: f[k] for k in ("w", "h")}})', f and f['url'] == px and f['imgs'] == 1 and f['w'] == f['h'] == 64)
+    ok(f'the report opens with her portrait in a 64 by 64 frame ({f and {k: f[k] for k in ("w", "h", "fw")}})', f and f['url'] == px and f['imgs'] == 1 and f['fw'] == 64 and f['w'] == f['h'] >= 64)
     pg.screenshot(path=str(SHOTS / '301-proxima-weekly.png'))
     # A1: a row opens on what its building finished, only when opened
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")

@@ -220,6 +220,7 @@ const Menu = (() => {
     DB.projects = items.map(x => x.p);
     let lost = await Leaders.restore(data.leaders);
     tidyLeaders();
+    Leaders.seat();                              // a backup from before 0.2.15 gets Gus, Proxima and Quill as leaders
     for (const { p, raw } of items) {
       const url = raw.art && typeof raw.art.dataUrl === 'string' && /^data:image\//.test(raw.art.dataUrl) ? raw.art.dataUrl : null;
       p.art.has = false;

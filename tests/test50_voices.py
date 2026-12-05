@@ -75,9 +75,8 @@ with sync_playwright() as p:
     # ---------- the section, closed ----------
     lid = js(f"""() => {{ const l = blankLeader({{ name: 'Talal', role: 'Head of Gardens', color: '#B9A3E3' }}); DB.leaders.push(l); getProject('{gp}').leader = l.id;
       const lu = blankLeader({{ name: 'Lulu', role: 'Happiness', color: '#F08BB4' }}); lu.voice = sanitizeVoice({{ ...Sound.voices.presets[0].v, from: 'm-deep', pitch: -1, base: 98.16, wobble: 0.15 }}); DB.leaders.push(lu);
-      const q = blankLeader({{ name: 'Quill', role: 'The Pocket Wizard', color: '#8E5A9E' }}); DB.leaders.push(q);
       persistNow(); Leaders.refreshAll(); return l.id; }}""")
-    luid, qid = js("() => [DB.leaders.find(l => l.name === 'Lulu').id, DB.leaders.find(l => l.name === 'Quill').id]")
+    luid, qid = js("() => [DB.leaders.find(l => l.name === 'Lulu').id, 'quill']")   # Quill, a leader since 0.2.15
     own_hz = BASES[fnv('ld:' + lid) % 7]
     exp = js(f"""() => {{ const v = Sound.voices.own(getLeader('{lid}')), n = Sound.voices.nearest(v), p = Sound.voices.presets.find(x => x.id === n.from);
       const tuned = n.pitch !== 0 || VOICE_KEYS.some(k => v[k] !== p.v[k]);
@@ -186,7 +185,7 @@ with sync_playwright() as p:
     pg.click('#ldVoiceFrom'); pg.wait_for_timeout(250)
     fr = js(f"""() => ({{ title: document.querySelector('#pnTitle').textContent, tiles: [...document.querySelectorAll('#ldFromGrid .ld-from-opt')].map(t => [t.dataset.id, t.querySelector('.ld-from-name').textContent, !!t.querySelector('.ld-face')]),
       focus: document.activeElement.dataset.id }})""")
-    ok(f"it opens every other leader, a face and a name each, in a small panel ({fr['tiles']})", fr['title'] == "Start from a leader's voice" and [t[1] for t in fr['tiles']] == ['Lulu', 'Quill'] and all(t[2] for t in fr['tiles']) and lid not in [t[0] for t in fr['tiles']] and fr['focus'] == luid)
+    ok(f"it opens every other leader, a face and a name each, in a small panel ({fr['tiles']})", fr['title'] == "Start from a leader's voice" and [t[1] for t in fr['tiles']] == ['Gus Grimsby', 'Proxima Pace', 'Quill', 'Lulu'] and all(t[2] for t in fr['tiles']) and lid not in [t[0] for t in fr['tiles']] and fr['focus'] == 'gus')
     pg.screenshot(path=str(SH / '502-voice-leaders.png'))
     clear()
     pg.click(f'#ldFromGrid [data-id="{luid}"]'); pg.wait_for_timeout(300)
@@ -263,16 +262,17 @@ with sync_playwright() as p:
     pg.mouse.click(150, 560); pg.wait_for_timeout(300)
     ok('after a reload the section starts closed again (F3)', js(f"() => {{ Leaders.open(); Leaders.edit('{lid}'); return document.querySelector('#ldVoiceToggle').getAttribute('aria-expanded'); }}") == 'false')
 
-    # ---------- Quill: his own voice, or the one saved for a leader named Quill ----------
+    # ---------- Quill: his own voice, whatever his name (0.2.15), or the one saved for him ----------
     js("() => { if (Leaders.editorOpen()) Leaders.closeEditor(); if (Leaders.isOpen()) Leaders.close(); }"); pg.wait_for_timeout(200)
     js("() => News._test.typeMs(26)")
-    js(f"() => {{ DB.leaders = DB.leaders.filter(l => l.id !== '{qid}'); persistNow(); }}")
     clear()
     js(f"() => News.add(getProject('{gp}'), 'round', {{ task: 'Draw the beds', round: 'Beds, Round 1' }})"); pg.wait_for_timeout(400)
-    ok(f"Quill says a round in his own voice ({said()})", said() == ['voice:quill'])
+    ok(f"Quill says a round in his own voice ({said()})", said() == ['voice:ld:quill'] and js("() => Sound.voices.of('ld:quill').base") == 523)
     js("() => News.hide({ read: true })"); clear()
-    qid = js("() => { const l = blankLeader({ name: 'Quill', role: 'The Pocket Wizard', color: '#8E5A9E' }); DB.leaders.push(l); return l.id; }")
-    ok("a leader named Quill has his voice as its own", js(f"() => Sound.voices.of('ld:{qid}').base") == 523)
+    js("() => { getLeader('quill').name = 'The Wizard'; }")
+    other = js("() => { const l = blankLeader({ name: 'Quill', role: 'Someone else', color: '#8E5A9E' }); DB.leaders.push(l); return l.id; }")
+    ok("his voice goes with him, renamed, and not with another leader named Quill (0.2.15)", js("() => Sound.voices.of('ld:quill').base") == 523 and js(f"() => Sound.voices.of('ld:{other}').base") != 523)
+    js(f"() => {{ getLeader('quill').name = 'Quill'; DB.leaders = DB.leaders.filter(l => l.id !== '{other}'); }}")
     js(f"() => {{ getLeader('{qid}').voice = sanitizeVoice({{ ...Sound.voices.presets[0].v, from: 'm-deep', pitch: 0 }}); }}")
     js(f"() => News.add(getProject('{gp}'), 'round', {{ task: 'Draw the beds', round: 'Beds, Round 2' }})"); pg.wait_for_timeout(400)
     ok(f"with a voice saved, that leader says his rounds in it ({said()})", said() == ['voice:ld:' + qid])

@@ -7,7 +7,7 @@ leader are a grid of faces, the editor's face is the button, Leads folds with it
 Delete leader stands apart from Done."""
 import json, pathlib, random
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, DATA, ROOT, fixture
+from testkit import FILE, SHOTS, TEST_CITY_NO_COUNCIL as TEST_CITY, DATA, ROOT, fixture
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -493,7 +493,7 @@ with sync_playwright() as p:
     old = ev("() => DB.leaders[0].id")
     pg.set_input_files('#fileImport', fixture('backup-v1.json')); pg.wait_for_timeout(300)
     pg.click('.confirm-actions .btn-danger'); pg.wait_for_timeout(1000)
-    ok('a backup from before leaders brings none, and clears the old portraits', ev("() => DB.leaders.length === 0 && DB.projects.every(p => p.leader === '')")
+    ok('a backup from before leaders brings only the city\'s own three, seated (0.2.15), and clears the old portraits', ev("() => DB.leaders.map(l => l.id).join() === 'gus,proxima,quill' && DB.projects.every(p => p.leader === '')")
        and ev(f"async () => !(await Store.getArt('leader:{old}'))"))
     b.close()
 

@@ -15,7 +15,11 @@
    rounds a number, praises with empty words, or crowds a report with more than it holds.
    Her face is her portrait, on her dark sky blue (0.1.48).
    She also announces a finished milestone's street party (Celebrations, Rounds 1 and 2), with Go to it, in one of two
-   lines approved word for word, picked by the milestone; while the project view is open, her bubble sits beside it. */
+   lines approved word for word, picked by the milestone; while the project view is open, her bubble sits beside it.
+   Since 0.2.15 (Gus and Proxima as Leaders) the reports are a position in the City Council, and whoever holds it brings
+   them, with its own face, name, role, color and voice; Proxima holds it until it is given to another. With no one in
+   it the reports go unsaid: nothing waits in News, and Reports still has every report. The street party's page has no
+   Go to it, as the leaders' pages lost theirs (Round 1, G1): the building's name over the line shows it on the map. */
 
 /* ---------- her lines ---------- */
 /* A report's line (Proxima Reports, Round 1, B1): the count landed, against the period before and her usual, what came
@@ -281,13 +285,18 @@ const Proxima = (() => {
   const unread = per => state.read[per.kind] !== per.key;
   const anyUnread = () => periods().some(unread);
 
-  /* ---------- her face: her portrait (0.1.48), Abdurrahman's 256 px pixel art, shown shrunk in a frame of her dark
-     sky blue; the frame sets the size ---------- */
-  const faceImg = () => h('img', { class: 'face-pic', alt: '', src: PORTRAITS.proxima, width: 256, height: 256, draggable: 'false' });
-  const face = () => h('span', { class: 'gus-face px-face', 'aria-hidden': 'true' }, faceImg());
-  /* Her face at a size: 48 px in the News section, 100 in a leader's bubble, when she brings a building's news. */
-  const faceEl = (size = 48) => { const el = face(); el.style.setProperty('--face', size + 'px'); return el; };
-  const nameTag = () => h('span', { class: 'gus-name px-name' }, h('b', null, 'Proxima Pace'), h('span', null, 'Productivity Inspector'));
+  /* ---------- who brings them: the leader holding the reports (0.2.15), its face 64 px on her card and in a report ---------- */
+  const holder = () => holderOf('reports');
+  const face = (l = holder()) => (l ? Leaders.face(l, 64) : null);
+  const nameTag = (l = holder()) => (l ? h('span', { class: 'gus-name px-name' }, h('b', { dir: 'auto' }, leaderName(l)), l.role ? h('span', { dir: 'auto' }, l.role) : null) : null);
+  /* Her bubble wears the holder's face (100 px, 64 on a small screen), name, role and color. */
+  function who(l) {
+    const box = $('#pxSay'), f = $('#pxSayFace'), key = l.id + '|' + (l.portrait ? Leaders.url(l.id) || '' : '') + '|' + l.color + '|' + sayFace();
+    box.style.setProperty('--ld', l.color);
+    if (f.dataset.who !== key) { f.dataset.who = key; f.replaceChildren(Leaders.face(l, sayFace())); }
+    $('#pxSayName').textContent = leaderName(l);
+    $('#pxSayRole').textContent = l.role || ''; $('#pxSayRole').hidden = !l.role;
+  }
 
   /* ---------- her card at the top of Reports (J1): her face, her latest line, and her three reports; Reports draws it
      with its tabs, keeping the focus where it was ---------- */
@@ -304,9 +313,11 @@ const Proxima = (() => {
         h('span', { class: 'px-report-kind' }, PROXIMA_WORDS[per.kind].short), h('span', { class: 'px-report-when' }, proximaLabel(per, now)),
         isNew ? h('span', { class: 'sr-only' }, ', new') : null));
     });
+    const l = holder();
+    box.style.setProperty('--ld', l ? l.color : '#A39BBD');
     box.replaceChildren(
-      h('div', { class: 'gus-head px-head' }, face(), nameTag()),
-      h('p', { id: 'pxLine', class: 'gus-line px-line' }, lead ? proximaLineNodes(proximaReport(lead.kind, now).parts) : 'Her first report comes tomorrow.'),
+      l ? h('div', { class: 'gus-head px-head' }, face(l), nameTag(l)) : h('div', { class: 'gus-head px-head px-none' }, h('span', { class: 'gus-name px-name' }, h('b', null, 'The reports'), h('span', null, 'No one holds them: they go unsaid.'))),
+      h('p', { id: 'pxLine', class: 'gus-line px-line' }, lead ? proximaLineNodes(proximaReport(lead.kind, now).parts) : 'The first report comes tomorrow.'),
       list.length ? h('ul', { id: 'pxReports', class: 'px-reports' }, rows) : null);
   }
   /* The Reports button wears a dot while a report waits unread. */
@@ -315,9 +326,14 @@ const Proxima = (() => {
     if (!b) return;
     const on = anyUnread();
     b.classList.toggle('has-news', on);
-    b.title = on ? 'Reports (R). Proxima has a report for you.' : 'Reports (R)';
+    const l = holder();
+    b.title = on ? 'Reports (R). ' + (l ? leaderName(l).split(/\s+/)[0] + ' has' : 'There is') + ' a report for you.' : 'Reports (R)';   // a first name, as under a face in News
   }
-  function refresh() { renderDot(); if (typeof Reports !== 'undefined') Reports.refresh(); }
+  function refresh() {
+    renderDot(); if (typeof Reports !== 'undefined') Reports.refresh();
+    if (saying) { const l = holder(); if (l) who(l); else hush(); }   // the reports given to another, or to no one, while said
+    else newsAgain();
+  }
 
   /* ---------- a report, to read ---------- */
   let shownKind = null, shownFrom = null, body = null, openRows = new Set(), openNotes = new Set(), openQuiet = false;
@@ -345,7 +361,7 @@ const Proxima = (() => {
     }
     body.dataset.from = String(r.per.from);
     body.replaceChildren(
-      h('div', { class: 'px-says' }, face(), h('div', { class: 'px-says-body' }, nameTag(), h('p', { id: 'pxReportLine', class: 'px-quote' }, proximaLineNodes(r.parts)))),
+      h('div', { class: 'px-says' }, face(), h('div', { class: 'px-says-body' }, nameTag(), h('p', { id: 'pxReportLine', class: 'px-quote' }, proximaLineNodes(r.parts)))),   // the holder's face and name, none while no one holds the reports
       kind === 'daily' ? h('p', { class: 'px-when' }, r.label + ', today') : nav(r, now),
       ...[kind === 'daily' ? dailyBody(r, now) : periodBody(r, now)].flat(Infinity).filter(x => x != null && x !== false));
     if (key) { const b = body.querySelector(`[data-k="${CSS.escape(key)}"]`); if (b) b.focus({ preventScroll: true }); }
@@ -493,7 +509,7 @@ const Proxima = (() => {
      counts them with the buildings' news she brings, and open from it, in her card, one page each with "< 1 / 3 >".
      The x, Read and Go to it are done with a page; Minimize leaves them waiting. */
   function check(now = Date.now()) {
-    if (!started) return;
+    if (!started || !holder()) return;                       // with no one holding the reports, none comes to News
     let moved = false;
     for (const kind of ['weekly', 'monthly', 'daily']) {
       const per = proximaPeriod(kind, now);
@@ -508,6 +524,7 @@ const Proxima = (() => {
   const seenPx = new Set();
   /* From her face in News: her first page. */
   function open() {
+    if (!holder()) return;
     queue = queue.filter(x => typeof x === 'string' || getProject(x.pid));
     if (!queue.length) { newsAgain(); return; }
     if (typeof News !== 'undefined') News.yieldTo();            // a leader's bubble gives way to her
@@ -518,18 +535,20 @@ const Proxima = (() => {
   }
   function drawSay() {
     queue = queue.filter(x => typeof x === 'string' || getProject(x.pid));
-    if (!queue.length) { hush(); return; }
+    const l = holder();
+    if (!queue.length || !l) { hush(); return; }
     at = Math.min(at, queue.length - 1);
     const x = queue[at], party = typeof x !== 'string', r = party ? x : proximaReport(x), was = !!saying && saying.page === pageKey(x);
     saying = { kind: r.kind, key: party ? r.key : r.per.key, item: party ? r : null, page: pageKey(x) };
     seenPx.add(pageKey(x));
     const box = $('#pxSay'), act = $('#pxSayRead');
     if (!was) { if (T) T.hush(); $('#pxSayText').replaceChildren(...(party ? [r.line] : proximaLineNodes(r.parts))); }
-    if (!$('#pxSayFace').firstChild) $('#pxSayFace').append(faceImg());
+    who(l);
     const where = $('#pxSayWhere'), p = party ? getProject(r.pid) : null;
     where.hidden = !p;
     where.replaceChildren(...(p ? [h('button', { class: 'ld-say-bld', type: 'button', title: 'Show ' + p.name + ' on the map', onclick: () => goTo(p.id) }, h('bdi', null, p.name))] : []));
-    act.textContent = party ? 'Go to it' : 'Read';
+    act.textContent = 'Read';
+    act.parentElement.hidden = party;                        // a street party has no Go to it (0.2.15, Round 1, G1): its building's name goes there
     act.onclick = e => {
       e.preventDefault();
       done(at); hush();
@@ -547,7 +566,7 @@ const Proxima = (() => {
     box.hidden = false;
     fitSay(box);
     if (!T) T = News.typer('#pxSayText', '#pxSayFace');
-    if (!was) T.speak('px:' + ++shown, 'proxima');          // her line types out in her voice (0.1.78)
+    if (!was) T.speak('px:' + ++shown, 'ld:' + l.id);       // the line types out in the holder's voice (0.1.78; 0.2.15)
     requestAnimationFrame(() => box.classList.add('show'));
   }
   /* A page done with: said, and gone from News. */
@@ -573,6 +592,7 @@ const Proxima = (() => {
   /* A finished milestone's street party: a page of hers in News; Go to it glides the map to the building, into the
      open part beside the project view when it is open. */
   function announce(p, m, n) {
+    if (!holder()) return;                                   // no one holds the reports: the party goes unsaid
     const line = proximaFill(proximaPick(PROXIMA_LINES.milestone, 'milestone:' + m.id), { milestone: m.name, project: p.name, n });
     queue = queue.filter(x => typeof x === 'string' || x.key !== m.id);
     queue.push({ kind: 'milestone', key: m.id, pid: p.id, line });
@@ -590,13 +610,13 @@ const Proxima = (() => {
     $('#pxSayMin').addEventListener('click', () => hush());
     $('#pxSay').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); hush(); } });   // Esc minimizes
     $('#pxTypeIc').innerHTML = iconSvg(NEWS_TYPES.news.icon, 14);
-    $('#pxCard').style.setProperty('--t', NEWS_TYPES.news.color);
+    $('#pxSayCard').style.setProperty('--t', NEWS_TYPES.news.color);
     started = true;
     renderDot();
     check();
     setInterval(() => { refresh(); check(); }, 60000);        // a new day, week or month while the city stays open
   }
-  return { init, refresh, renderCard, renderDot, yieldToGus, openReport, check, hush, announce, faceEl, open, isSaying: () => !!saying, saying: () => saying && saying.kind, report: proximaReport,
-    busy: () => !!saying, waiting: () => queue.filter(x => typeof x === 'string' || getProject(x.pid)).length, redraw: () => draw(),
+  return { init, refresh, renderCard, renderDot, yieldToGus, openReport, check, hush, announce, holder, open, isSaying: () => !!saying, saying: () => saying && saying.kind, report: proximaReport,
+    busy: () => !!saying, waiting: () => (holder() ? queue.filter(x => typeof x === 'string' || getProject(x.pid)).length : 0), redraw: () => draw(),
     _test: { sayMs: ms => { sayMs = ms; }, state: () => JSON.parse(JSON.stringify(state)), forget: () => { state = { read: {}, spoke: {} }; save(); queue = []; }, queue: () => [...queue] } };
 })();

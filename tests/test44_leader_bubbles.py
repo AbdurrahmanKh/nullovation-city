@@ -1,7 +1,7 @@
 """Leader Bubbles, Round 2 (0.1.69): each trigger designed on its own.
 
 Quill, the Pocket Wizard, is the city's voice for wizard rounds: he says a round Claude attached with no finish to sit
-under, and a round's answers coming in, for every building (C1), and a leader of the city's own named Quill is him. A
+under, and a round's answers coming in, for every building (C1); since 0.2.15 whoever holds wizard rounds says them. A
 round reads in a small popup with Open in wizard, from his bubble, the cards and Show the answers (C1). Claude writes
 nothing in Activity but a round it attaches, and a round's answers write a line there (C2). A finish says "Claude handed
 <task> back to you." (C1). A task going overdue writes a line in Activity, which draws no crowd (N2). The leader card
@@ -53,7 +53,7 @@ with sync_playwright() as p:
       p.links.push({ id: uid('l'), label: '', url: 'C:\\\\Users\\\\me\\\\garden', icon: 'folder', shortcut: true });
       const l = blankLeader({ name: 'Talal', role: 'Head of Gardens', color: '#7FD6B5' }); DB.leaders.push(l); p.leader = l.id;
       News._test.typeMs(0); News._test.sayMs(120000); persistNow(); }""")
-    lid = js("() => DB.leaders[0].id")
+    lid = js("() => DB.leaders.find(l => l.name === 'Talal').id")
     open_settings(pg, 'links')
     pg.click('#btnClaudeConnect'); pg.wait_for_timeout(400)
     js("() => { window.__cmark = true; }")
@@ -75,8 +75,8 @@ with sync_playwright() as p:
 
     # ---------- Quill's portrait ships with the city ----------
     ok('Quill\'s portrait is in the page, pixel for pixel', js(PORTRAIT_SUM, js("() => PORTRAITS.quill")) == portrait_sum('quill'))
-    q = js("() => QUILL")
-    ok(f'Quill, The Pocket Wizard, in his plum ({q})', q['name'] == 'Quill' and q['role'] == 'The Pocket Wizard' and q['color'] == '#8E5A9E')
+    q = js("() => { const l = getLeader('quill'); return { name: l.name, role: l.role, color: l.color, holds: l.positions }; }")
+    ok(f'Quill, The Pocket Wizard, in his plum, a leader holding wizard rounds since 0.2.15 ({q})', q['name'] == 'Quill' and q['role'] == 'The Pocket Wizard' and q['color'] == '#8E5A9E' and q['holds'] == ['rounds'])
 
     # ---------- C1: a round Claude attached, on its own: Quill says it, for any building ----------
     t_beds = tid(gp, 'Add plant icons')
@@ -153,19 +153,19 @@ with sync_playwright() as p:
     ok('and Esc leaves the task panel open', js("() => !!document.querySelector('#pvSide .pv-desc')"))
     js("() => FullView.close()"); js("() => MapView.deselect()"); pg.wait_for_timeout(300)
 
-    # a leader of the city's own named Quill is him: one face in News
-    js(f"""() => {{ const l = blankLeader({{ name: 'Quill', role: 'Keeper of Rounds', color: '#5A6FA8' }}); DB.leaders.push(l); getProject('{nc}').leader = l.id; persistNow(); }}""")
-    qid = js("() => DB.leaders.find(l => l.name === 'Quill').id")
+    # since 0.2.15 the rounds come from whoever holds wizard rounds: given to a leader of the city's own, one face in News
+    js(f"""() => {{ const l = blankLeader({{ name: 'Keeper', role: 'Keeper of Rounds', color: '#5A6FA8' }}); DB.leaders.push(l); getProject('{nc}').leader = l.id; setHolder('rounds', l.id); persistNow(); Leaders.refreshAll(); }}""")
+    qid = js("() => DB.leaders.find(l => l.name === 'Keeper').id")
     js(f"() => News.add(getProject('{gp}'), 'answers', {{ round: '{TITLE}', n: 1, total: 2 }}, {{ ref: {{ tid: '{t_beds}' }}, key: 'answers:t44c' }})")
     js(f"() => News.add(getProject('{nc}'), 'week_quiet', {{ task: 'Build the block art skill' }}, {{ ref: {{ week: ymd(weekStartOf(Date.now())) }}, key: 'week:t44c' }})")
     settle(400)
     t = tiles()
-    ok(f'with a leader named Quill in the city, his rounds come under that leader\'s face: one Quill in News, counting both ({t})', [x[0] for x in t] == ['ld:' + qid] and t[0][1] == '2' and t[0][2] == 'Quill')
+    ok(f'with wizard rounds given to a leader of the city, its rounds come under that leader\'s face: one face in News, counting both ({t})', [x[0] for x in t] == ['ld:' + qid] and t[0][1] == '2' and t[0][2] == 'Keeper')
     pg.click(f'#newsList .news-tile[data-k="ld:{qid}"] .news-face'); pg.wait_for_timeout(300)
     s = say()
-    ok(f'in his own role and color ({s and (s["role"], s["color"])})', s and s['name'] == 'Quill' and s['role'] == 'Keeper of Rounds' and s['color'].upper() == '#5A6FA8')
+    ok(f'in its own name, role and color ({s and (s["name"], s["role"], s["color"])})', s and s['name'] == 'Keeper' and s['role'] == 'Keeper of Rounds' and s['color'].upper() == '#5A6FA8')
     close_say(); forget()
-    js(f"() => {{ DB.leaders = DB.leaders.filter(l => l.id !== '{qid}'); getProject('{nc}').leader = ''; persistNow(); }}")
+    js(f"() => {{ DB.leaders = DB.leaders.filter(l => l.id !== '{qid}'); getProject('{nc}').leader = ''; setHolder('rounds', 'quill'); persistNow(); Leaders.refreshAll(); }}")
 
     # ---------- N1: the leader card in the project view says what the status card says ----------
     js(S('w1', 'working', GARDEN, task='Draw the beds on a grid', project='Garden planner'))

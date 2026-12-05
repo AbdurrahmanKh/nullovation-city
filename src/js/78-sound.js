@@ -252,10 +252,10 @@ const Sound = (() => {
     quill: V({ base: 523, len: 0.05 }),                                         // high and quick
   };
   const LEADER_BASES = [131, 147, 165, 175, 196, 220, 247], DUTIES = [0.125, 0.25, 0.5], TONE_OF = { 0.5: 0.25, 0.25: 0.55, 0.125: 0.85 };
-  /* A leader's own voice, until one is picked: its pitch and tone from its id, as since 0.1.78; a leader named Quill
-     has his, as he is him. */
+  /* A leader's own voice, until one is picked: its pitch and tone from its id, as since 0.1.78; Gus, Proxima and Quill
+     have theirs (0.2.15: they are leaders now, so it goes with them whatever their name). */
   function ownVoice(l) {
-    if (l && leaderName(l).toLowerCase() === 'quill') return VOICES.quill;
+    if (l && VOICES[l.ships]) return VOICES[l.ships];
     const k = hash('ld:' + (l ? l.id : ''));
     return V({ base: LEADER_BASES[k % LEADER_BASES.length], tone: TONE_OF[DUTIES[(k >>> 8) % 3]] });
   }
@@ -285,7 +285,7 @@ const Sound = (() => {
   function voiceOf(who) {
     if (who && typeof who === 'object') return who;
     if (VOICES[who]) return VOICES[who];
-    const id = String(who).replace(/^ld:/, ''), l = getLeader(id) || (id === QUILL.id ? QUILL : { id, name: '' });
+    const id = String(who).replace(/^ld:/, ''), l = getLeader(id) || { id, name: '' };
     return l.voice || ownVoice(l);
   }
   const lettered = ch => /[\p{L}\p{N}]/u.test(ch);

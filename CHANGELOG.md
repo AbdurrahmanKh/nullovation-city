@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.2.15 (2026-12-06)
+
+Gus, Proxima and Quill as leaders, from Abdurrahman's task "Make Gus and Proxima leaders with unique positions" in Nullovation City Hall, UX improvements ("Proxima and Gus are not exceptions, they are just leaders with unique positions"), designed in Gus and Proxima as Leaders, Rounds 1 to 3, the City Council from two mocks.
+- **Leaders like the others (Round 1, A1, E1, D1):** Gus, Proxima and Quill are leaders in the Leaders panel, after yours: in Pick a leader and Leads, their name, role, color, portrait and voice changed in the leader editor, and Delete leader as any. Remove portrait brings back their own. Deleted, one does not come back. Their faces breathe and talk as every leader's, framed on their signature color.
+- **Seated once:** a new city starts with the three; an existing city, and a backup from before, gets them on load or import, each with its position, its portrait and its own voice. A leader named Quill is him and takes his position, which then follows him whatever his name.
+- **Positions (Round 2, J1, H1):** The garbage (Gus), The reports (Proxima), Wizard rounds (Quill) and Buildings with no leader (Proxima), each held by one leader, who says its lines in its own face, name, role, color and voice. A leader may hold several positions and lead buildings too.
+- **An empty position:** the garbage and the reports go unsaid (Reports still has every report); wizard rounds are said by the building's own leader (W1); the buildings with no leader get the Worker, a leader's silhouette with "No leader assigned" (Round 3, N1).
+- **The City Council (Round 3, K1):** one row at the top of the Leaders panel with the faces of the leaders holding positions; a click opens the council, its positions side by side, each with its leader, or No one and what goes unsaid; a click on a position opens the leaders' grid to give it to another, or to no one.
+- **The tooltip:** a face in the Leaders panel names the positions it holds: "Holds the garbage."
+- **News:** one face a leader, the garbage holder first while the city has garbage, a position's own news first on a click; the faces' keys are their leaders'.
+- **No Go to it on a street party (Round 1, G1):** the building's name over the line shows it on the map, as on the leaders' pages.
+- **Wording:** Reports names whoever holds the reports, "The first report comes tomorrow.", and Settings' notes say "the garbage's alarms" and "as the leaders talk".
+- **For Claude:** the city summary lists each leader's positions.
+- Tests: test70 checks the seating, the council row and popup, giving and emptying a position, one leader holding two, the garbage, the reports and a party said by their holder, the Worker, a round with no one in wizard rounds, Quill renamed, Remove, Delete, the summary, the data and an old backup; the passes about leaders as you make them start from a city whose council was let go; test21, 24, 26, 30, 31, 40, 41, 44, 47, 49, 50, 57 and 61 follow the leaders' faces and the party with no Go to it.
+
 ## 0.2.14 (2026-12-05)
 
 A lighter city, from Abdurrahman's task "Optimize the city further" in Nullovation City Hall, UX improvements ("I still feel the city is heavy sometimes ... I want to make it the lightest possible. please do that before I upgrade the art further. full inspection on how to optimize it."). Checked on his PC with his data file of 24 October (19 buildings, 1,000 pieces of garbage) in Chrome on a screen at 120 frames a second: the city left alone took about 38% of one processor core at 1x and 2x, and takes about 25% now; nothing changes how it looks.

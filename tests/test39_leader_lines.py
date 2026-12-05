@@ -2,7 +2,7 @@
 first of them in the city: the greeting with the next task on the leader card in the project view."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY
+from testkit import FILE, SHOTS, TEST_CITY_NO_COUNCIL as TEST_CITY   # its own leaders only (0.2.15)
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))

@@ -205,9 +205,9 @@
             <div class="set-row set-slider" data-set="volCity"><label class="lbl" for="optVolCity">City sounds</label><input id="optVolCity" type="range"><output id="optVolCityOut" for="optVolCity"></output></div>
             <p class="note">The city's hum, following the time of day, with the buildings at work on top of it, and now and then a car, a honk, the bus, a drone or a bell. Louder as you zoom in, with a crowd talking at the closest zoom; while Claude Code works, its computers and power hum join in.</p>
             <div class="set-row set-slider" data-set="volAlerts"><label class="lbl" for="optVolAlerts">Alerts</label><input id="optVolAlerts" type="range"><output id="optVolAlertsOut" for="optVolAlerts"></output></div>
-            <p class="note">Claude Code finishing, waiting for you or stopped, a bubble opening by itself, Gus's alarms, and your tasks: a tick, a repeat moving on, a task added, starred or archived.</p>
+            <p class="note">Claude Code finishing, waiting for you or stopped, a bubble opening by itself, the garbage's alarms, and your tasks: a tick, a repeat moving on, a task added, starred or archived.</p>
             <div class="set-row set-slider" data-set="volVoices"><label class="lbl" for="optVolVoices">Character voices</label><input id="optVolVoices" type="range"><output id="optVolVoicesOut" for="optVolVoices"></output></div>
-            <p class="note">A blip per letter as Gus, Proxima, Quill and the leaders talk.</p>
+            <p class="note">A blip per letter as the leaders talk.</p>
             <div class="set-row set-slider" data-set="volMusic"><label class="lbl" for="optVolMusic">Music</label><input id="optVolMusic" type="range"><output id="optVolMusicOut" for="optVolMusic"></output></div>
             <p class="note">A street party's music and its cheer.</p>
           </section>
@@ -328,7 +328,7 @@
         <button id="rpBack" class="icon-btn" type="button" aria-label="Back to the lists" title="Back to the lists"></button>
         <h2 class="set-title rp-title">Reports</h2>
       </header>
-      <section id="pxCard" class="gus px-card" aria-label="Proxima Pace, Productivity Inspector"></section>
+      <section id="pxCard" class="gus px-card" aria-label="The reports"></section>
       <div id="rpTabs" class="set-tabs rp-tabs" role="tablist" aria-label="Reports"></div>
       <div id="rpBody" class="set-body"></div>
     </div>
@@ -339,6 +339,7 @@
         <h2 id="ldTitle" class="set-title">Leaders</h2>
         <button id="btnNewLeader" class="btn btn-quiet btn-small ld-new" type="button"><span id="ldPlus" aria-hidden="true"></span>New leader</button>
       </header>
+      <div id="ldCouncilWrap" class="cc-wrap"></div>
       <ul id="ldList" class="ld-list" aria-label="Every leader"></ul>
     </div>
   </aside>
@@ -379,20 +380,20 @@
     <div id="gusSay" class="gus-say lc-say" role="status" aria-live="polite" tabindex="-1" hidden>
       <div id="gusCard" class="lc typed" data-type="headsup">
         <div class="lc-head"><span class="lc-type"><span id="gusTypeIc" class="lc-ticon" aria-hidden="true"></span><b id="gusTypeName" class="lc-tname">Heads up</b></span>
-          <span class="lc-head-end"><button id="gusSayMin" class="icon-btn lc-min" type="button" aria-label="Minimize" title="Minimize: he waits in News"></button><button id="gusSayClose" class="icon-btn lc-x" type="button" aria-label="Take it away" title="Take it away"></button></span></div>
-        <div class="lc-body"><div class="lc-who"><span id="gusSayFace" class="lc-face gus-face" aria-hidden="true"></span>
-          <div class="lc-wn"><div class="lc-nmrow"><b class="lc-nm gus-nm">Gus Grimsby</b> <span class="lc-role">Garbage Man</span></div></div></div>
+          <span class="lc-head-end"><button id="gusSayMin" class="icon-btn lc-min" type="button" aria-label="Minimize" title="Minimize: it waits in News"></button><button id="gusSayClose" class="icon-btn lc-x" type="button" aria-label="Take it away" title="Take it away"></button></span></div>
+        <div class="lc-body"><div class="lc-who"><span id="gusSayFace" class="lc-face ld-say-face" aria-hidden="true"></span>
+          <div class="lc-wn"><div class="lc-nmrow"><b id="gusSayName" class="lc-nm ld-name" dir="auto"></b> <span id="gusSayRole" class="lc-role" dir="auto"></span></div></div></div>
           <div class="ld-line lc-msg"><p id="gusSayText" class="ld-says gus-say-text"></p>
             <div class="lc-more gus-more"><p id="gusReport" class="gus-report" hidden></p><p id="gusFix" class="gus-fix" hidden></p><div id="gusT3" class="gus-t3" hidden></div><ul id="gusRows" class="gus-rows"></ul></div></div></div>
       </div>
     </div>
     <div id="ldSay" class="gus-say lc-say ld-say" role="status" aria-live="polite" tabindex="-1" hidden></div>
     <div id="pxSay" class="gus-say lc-say px-say" role="status" aria-live="polite" tabindex="-1" hidden>
-      <div id="pxCard" class="lc typed" data-type="news">
+      <div id="pxSayCard" class="lc typed" data-type="news">
         <div class="lc-head"><span class="lc-type"><span id="pxTypeIc" class="lc-ticon" aria-hidden="true"></span><b class="lc-tname">News</b></span>
           <span class="lc-head-end"><span id="pxPager"></span><button id="pxSayMin" class="icon-btn lc-min" type="button" aria-label="Minimize" title="Minimize: it waits in News"></button><button id="pxSayClose" class="icon-btn lc-x" type="button" aria-label="Take it away" title="Take it away"></button></span></div>
-        <div class="lc-body"><div class="lc-who"><span id="pxSayFace" class="lc-face gus-face px-face" aria-hidden="true"></span>
-          <div class="lc-wn"><div class="lc-nmrow"><b class="lc-nm px-nm">Proxima Pace</b> <span class="lc-role">Productivity Inspector</span></div><div id="pxSayWhere" class="lc-tline" hidden></div></div></div>
+        <div class="lc-body"><div class="lc-who"><span id="pxSayFace" class="lc-face ld-say-face" aria-hidden="true"></span>
+          <div class="lc-wn"><div class="lc-nmrow"><b id="pxSayName" class="lc-nm ld-name" dir="auto"></b> <span id="pxSayRole" class="lc-role" dir="auto"></span></div><div id="pxSayWhere" class="lc-tline" hidden></div></div></div>
           <div class="ld-line lc-msg"><p id="pxSayText" class="ld-says gus-say-text"></p>
             <p class="lc-link"><a id="pxSayRead" class="px-read" href="#">Read</a></p></div></div>
       </div>

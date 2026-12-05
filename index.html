@@ -1251,12 +1251,11 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 
 /* ---------- Gus Grimsby, the Garbage Man: his speech bubble over the map, with his report (0.1.59) ---------- */
 .gus-head { display: flex; align-items: center; gap: 10px; }
-/* a face: the portrait, 256 px, shrunk smooth into its frame, as the map shrinks its buildings; bigger in a speech bubble */
-.gus-face { --face: 64px; flex: none; display: block; width: var(--face); height: var(--face); overflow: hidden; background: #3E2233; box-shadow: 0 0 0 2px #7A3A4E; }
+/* a face: the portrait, 256 px, shrunk smooth into its frame, as the map shrinks its buildings. Since 0.2.15 Gus's and
+   Proxima's faces are leaders' faces (Gus and Proxima as Leaders), so their frames went. */
 .face-pic { display: block; width: 100%; height: 100%; image-rendering: auto; -webkit-user-drag: none; user-select: none; }
-.gus-say .gus-face { --face: 100px; }                                /* every speech bubble at the map's top left: 100 px (80 until 0.1.57) */
 .gus-name { display: grid; gap: 1px; }
-.gus-name b { font: 400 15px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: #FFB797; }
+.gus-name b { font: 400 15px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--ld, #F29A74) 55%, var(--ink)); }
 .gus-name span { font-size: 12px; color: var(--muted); }
 .gus-report { margin: 4px 0 0; font-size: 13.5px; line-height: 1.4; font-weight: 600; color: var(--ink); }
 .gus-fix { margin: 4px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-soft); }
@@ -1286,7 +1285,6 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 @media (max-width: 760px), (max-height: 520px) and (pointer: coarse) {
   .gus-say { left: 12px; top: 58px; max-width: min(400px, calc(100% - 24px)); }
   .gus-say::before { display: none; }
-  .gus-say .gus-face { --face: 64px; }                 /* and its face 64 px, the words beside it (0.1.75, L2) */
 }
 
 /* ---------- Reports (0.1.43): the side bar turns into them, as into Settings ---------- */
@@ -1352,7 +1350,6 @@ button.rp-what:hover, button.rp-what:focus-visible { text-decoration: underline;
 
 /* ---------- Proxima Pace, Productivity Inspector (0.1.45): her card at the top of Reports, her reports, her bubble.
    Sky crew: sky blue with white, where Gus is rust and peach ---------- */
-.px-face { background: #1F3550; box-shadow: 0 0 0 2px #3F6E9C; }
 .px-name b { color: #8FD0F7; }
 .px-card { display: grid; gap: 0; margin: 2px; }
 .px-line { box-shadow: inset 2px 0 0 #8FD0F7; }
@@ -1529,6 +1526,32 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-list { list-style: none; margin: 10px 0 0; padding: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 4px; }   /* three across (Leaders View, S1) */
 .ld-list[hidden] { display: none; }
 .ld-list > li { display: grid; min-width: 0; }
+/* ---------- the City Council (0.2.15, Gus and Proxima as Leaders, Round 3, K1, as drawn): one row at the top of the
+   Leaders panel with the faces of the leaders who hold positions; a popup with the positions side by side ---------- */
+.cc-wrap { margin: 10px 0 0; }
+.cc-row { width: 100%; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; padding: 10px;
+  background: var(--paper); border: 0; box-shadow: var(--px-edge); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
+.cc-row:hover, .cc-row:focus-visible { background: var(--hover); outline: none; }
+.cc-row-text { display: grid; gap: 3px; min-width: 0; }
+.cc-row-text b { font: 400 13px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; }
+.cc-row-text small { font-size: 11.5px; color: var(--muted); }
+.cc-faces { display: flex; }
+.cc-faces .ld-face + .ld-face { margin-left: -6px; }
+.modal.panel.cc-panel { width: min(760px, 100%); }
+.cc-body { padding: 4px 18px 20px; }
+.cc-seats { list-style: none; margin: 0; padding: 4px 2px 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.cc-seats > li { display: grid; min-width: 0; }
+.cc-seat { display: grid; justify-items: center; align-content: start; gap: 6px; min-width: 0; padding: 12px 8px; background: var(--paper);
+  border: 0; box-shadow: var(--px-edge); color: var(--ink); text-align: center; font: inherit; cursor: pointer; }
+.cc-seat:hover, .cc-seat:focus-visible { background: var(--hover); outline: none; }
+.cc-seat.open { background: var(--hover); box-shadow: inset 0 0 0 2px var(--ld, #FFFFFF); }
+.cc-pos { min-height: 2.5em; display: grid; align-items: center; font: 400 13px/1.25 var(--f-pixel); font-variant-ligatures: no-common-ligatures; }
+.cc-name { max-width: 100%; font-size: 12.5px; color: var(--ink); overflow-wrap: anywhere; }
+.cc-name.none { color: var(--muted); font-style: italic; }
+.cc-what { font-size: 11.5px; line-height: 1.3; color: var(--muted); }
+.cc-pick { margin-top: 14px; padding: 10px 8px 12px; background: var(--panel); box-shadow: var(--px-edge); }
+.cc-pick > p { margin: 0 4px 10px; font-size: 13px; color: var(--ink-soft); }
+@media (max-width: 640px) { .cc-seats { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cc-body { padding: 4px 12px 16px; } }
 /* a leader as a face with its name under it: the Leaders panel's grid and Pick a leader's (0.2.8), as Start from a
    leader's voice draws them; the one in the editor, or in charge, marked in its color */
 .ld-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px 6px; }
@@ -1696,7 +1719,6 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .b-leader-text { display: grid; gap: 1px; min-width: 0; flex: 1; }
 .b-leader-text b { font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; }
 .b-leader-role { font-size: 12px; color: var(--muted); }
-.b-leader.px-voice .ld-name { color: #8FD0F7; }
 
 /* ---------- what a leader says (0.1.59): a line in a quote with a bar in its color, and its buttons ---------- */
 .ld-line { min-width: 0; }
@@ -1707,7 +1729,6 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-line.b-claude.working .ld-says { box-shadow: inset 2px 0 0 #F5B39A; }
 .ld-card.has-news { align-items: flex-start; }
 .ld-card-text .ld-line .ld-says { margin-top: 6px; }
-.ld-card.px-voice .ld-name { color: #8FD0F7; }
 /* a line someone else says on a leader's card (0.1.69): Quill's, with his face and name before it, in his color */
 .ld-by { display: inline-flex; align-items: center; gap: 5px; vertical-align: -5px; margin-right: 1px; }
 .ld-by .ld-face { box-shadow: 0 0 0 1px var(--ld-ring, #3E3854); }
@@ -1717,7 +1738,7 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .news-list { display: flex; flex-wrap: wrap; gap: 10px 8px; }
 .news-tile { position: relative; width: 64px; }
 .news-face { position: relative; display: grid; justify-items: center; gap: 6px; width: 100%; padding: 6px 2px 4px; background: none; border: 0; cursor: pointer; color: var(--ink-soft); min-width: 0; }
-.news-face:hover .ld-face, .news-face:focus-visible .ld-face, .news-face:hover .gus-face, .news-face:focus-visible .gus-face { box-shadow: 0 0 0 2px #FFFFFF; }
+.news-face:hover .ld-face, .news-face:focus-visible .ld-face { box-shadow: 0 0 0 2px #FFFFFF; }
 .news-face:focus-visible { outline: none; }
 .news-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .news-face:hover .news-name, .news-face:focus-visible .news-name { color: var(--ink); }
@@ -1735,7 +1756,6 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-say-face { flex: none; display: block; }
 .ld-say-face .ld-face { --ld-ring: transparent; }
 .ld-say-name b { color: color-mix(in srgb, var(--ld, #ECE8F6) 55%, #FFFFFF); }
-.ld-say.px-voice .ld-say-name b { color: #8FD0F7; }
 .ld-say-name span[hidden] { display: none; }
 .ld-say-where { display: flex; min-width: 0; }
 /* the building, a click going to it on the map (0.1.60) */
@@ -1763,8 +1783,7 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 @keyframes face-breathe { 0% { transform: translateY(1px); } 60% { transform: translateY(0); } 94% { transform: translateY(1px); } }
 .ld-say-face.talking .breathes > * { animation: face-talk 620ms steps(1, end) infinite; }
 @keyframes face-talk { 0% { transform: translateY(0); } 18% { transform: translateY(1px); } 34% { transform: translateY(0); } 58% { transform: translateY(1px); } 70% { transform: translateY(0); } 88% { transform: translateY(1px); } }
-.gus-face.talking > img { animation: face-talk 620ms steps(1, end) infinite; }   /* Gus and Proxima talk in their bubbles too (0.1.78) */
-.m-still .breathes > *, .m-still .ld-say-face.talking .breathes > *, .m-still .gus-face.talking > img { animation: none; }
+.m-still .breathes > *, .m-still .ld-say-face.talking .breathes > * { animation: none; }
 .gus-say-text.typing .ty { opacity: 0; }
 .gus-say-text.typing .ty.on { opacity: 1; }
 .ld-says.typing .ty { opacity: 0; }                                  /* the leaders' card in its bubble types its words too (0.1.96) */
@@ -2157,8 +2176,6 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .lc-face .ld-face { --ld-ring: transparent; }
 .lc-wn { min-width: 0; flex: 1; padding-top: 1px; }
 .lc-nm { font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--ld, #ECE8F6) 55%, var(--ink)); text-shadow: 1px 0 0 currentColor; }   /* bold, a pixel wide (0.2.13, Round 3, K2, P5) */
-.lc.px-voice .lc-nm, .px-nm { color: #8FD0F7; }
-.gus-nm { color: color-mix(in srgb, #F29A74 55%, var(--ink)); }
 .lc-role { font-size: 12.5px; color: var(--muted); }
 .lc-tline { margin-top: 4px; font-size: 13.5px; line-height: 1.35; overflow-wrap: anywhere; }
 .lc-tline[hidden] { display: none; }
@@ -2227,7 +2244,7 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
   <aside id="menu" aria-label="Projects menu">
     <header class="brand">
       <span class="brand-mark" id="brandMark" aria-hidden="true"></span>
-      <div class="brand-text"><h1 class="brand-name">Nullovation City</h1><span class="app-version" id="appVersion" title="Nullovation City version">v0.2.14</span></div>
+      <div class="brand-text"><h1 class="brand-name">Nullovation City</h1><span class="app-version" id="appVersion" title="Nullovation City version">v0.2.15</span></div>
       <button id="menuClose" class="icon-btn menu-close" type="button" aria-label="Close menu"></button>
     </header>
 
@@ -2430,9 +2447,9 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
             <div class="set-row set-slider" data-set="volCity"><label class="lbl" for="optVolCity">City sounds</label><input id="optVolCity" type="range"><output id="optVolCityOut" for="optVolCity"></output></div>
             <p class="note">The city's hum, following the time of day, with the buildings at work on top of it, and now and then a car, a honk, the bus, a drone or a bell. Louder as you zoom in, with a crowd talking at the closest zoom; while Claude Code works, its computers and power hum join in.</p>
             <div class="set-row set-slider" data-set="volAlerts"><label class="lbl" for="optVolAlerts">Alerts</label><input id="optVolAlerts" type="range"><output id="optVolAlertsOut" for="optVolAlerts"></output></div>
-            <p class="note">Claude Code finishing, waiting for you or stopped, a bubble opening by itself, Gus's alarms, and your tasks: a tick, a repeat moving on, a task added, starred or archived.</p>
+            <p class="note">Claude Code finishing, waiting for you or stopped, a bubble opening by itself, the garbage's alarms, and your tasks: a tick, a repeat moving on, a task added, starred or archived.</p>
             <div class="set-row set-slider" data-set="volVoices"><label class="lbl" for="optVolVoices">Character voices</label><input id="optVolVoices" type="range"><output id="optVolVoicesOut" for="optVolVoices"></output></div>
-            <p class="note">A blip per letter as Gus, Proxima, Quill and the leaders talk.</p>
+            <p class="note">A blip per letter as the leaders talk.</p>
             <div class="set-row set-slider" data-set="volMusic"><label class="lbl" for="optVolMusic">Music</label><input id="optVolMusic" type="range"><output id="optVolMusicOut" for="optVolMusic"></output></div>
             <p class="note">A street party's music and its cheer.</p>
           </section>
@@ -2553,7 +2570,7 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
         <button id="rpBack" class="icon-btn" type="button" aria-label="Back to the lists" title="Back to the lists"></button>
         <h2 class="set-title rp-title">Reports</h2>
       </header>
-      <section id="pxCard" class="gus px-card" aria-label="Proxima Pace, Productivity Inspector"></section>
+      <section id="pxCard" class="gus px-card" aria-label="The reports"></section>
       <div id="rpTabs" class="set-tabs rp-tabs" role="tablist" aria-label="Reports"></div>
       <div id="rpBody" class="set-body"></div>
     </div>
@@ -2564,6 +2581,7 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
         <h2 id="ldTitle" class="set-title">Leaders</h2>
         <button id="btnNewLeader" class="btn btn-quiet btn-small ld-new" type="button"><span id="ldPlus" aria-hidden="true"></span>New leader</button>
       </header>
+      <div id="ldCouncilWrap" class="cc-wrap"></div>
       <ul id="ldList" class="ld-list" aria-label="Every leader"></ul>
     </div>
   </aside>
@@ -2604,20 +2622,20 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
     <div id="gusSay" class="gus-say lc-say" role="status" aria-live="polite" tabindex="-1" hidden>
       <div id="gusCard" class="lc typed" data-type="headsup">
         <div class="lc-head"><span class="lc-type"><span id="gusTypeIc" class="lc-ticon" aria-hidden="true"></span><b id="gusTypeName" class="lc-tname">Heads up</b></span>
-          <span class="lc-head-end"><button id="gusSayMin" class="icon-btn lc-min" type="button" aria-label="Minimize" title="Minimize: he waits in News"></button><button id="gusSayClose" class="icon-btn lc-x" type="button" aria-label="Take it away" title="Take it away"></button></span></div>
-        <div class="lc-body"><div class="lc-who"><span id="gusSayFace" class="lc-face gus-face" aria-hidden="true"></span>
-          <div class="lc-wn"><div class="lc-nmrow"><b class="lc-nm gus-nm">Gus Grimsby</b> <span class="lc-role">Garbage Man</span></div></div></div>
+          <span class="lc-head-end"><button id="gusSayMin" class="icon-btn lc-min" type="button" aria-label="Minimize" title="Minimize: it waits in News"></button><button id="gusSayClose" class="icon-btn lc-x" type="button" aria-label="Take it away" title="Take it away"></button></span></div>
+        <div class="lc-body"><div class="lc-who"><span id="gusSayFace" class="lc-face ld-say-face" aria-hidden="true"></span>
+          <div class="lc-wn"><div class="lc-nmrow"><b id="gusSayName" class="lc-nm ld-name" dir="auto"></b> <span id="gusSayRole" class="lc-role" dir="auto"></span></div></div></div>
           <div class="ld-line lc-msg"><p id="gusSayText" class="ld-says gus-say-text"></p>
             <div class="lc-more gus-more"><p id="gusReport" class="gus-report" hidden></p><p id="gusFix" class="gus-fix" hidden></p><div id="gusT3" class="gus-t3" hidden></div><ul id="gusRows" class="gus-rows"></ul></div></div></div>
       </div>
     </div>
     <div id="ldSay" class="gus-say lc-say ld-say" role="status" aria-live="polite" tabindex="-1" hidden></div>
     <div id="pxSay" class="gus-say lc-say px-say" role="status" aria-live="polite" tabindex="-1" hidden>
-      <div id="pxCard" class="lc typed" data-type="news">
+      <div id="pxSayCard" class="lc typed" data-type="news">
         <div class="lc-head"><span class="lc-type"><span id="pxTypeIc" class="lc-ticon" aria-hidden="true"></span><b class="lc-tname">News</b></span>
           <span class="lc-head-end"><span id="pxPager"></span><button id="pxSayMin" class="icon-btn lc-min" type="button" aria-label="Minimize" title="Minimize: it waits in News"></button><button id="pxSayClose" class="icon-btn lc-x" type="button" aria-label="Take it away" title="Take it away"></button></span></div>
-        <div class="lc-body"><div class="lc-who"><span id="pxSayFace" class="lc-face gus-face px-face" aria-hidden="true"></span>
-          <div class="lc-wn"><div class="lc-nmrow"><b class="lc-nm px-nm">Proxima Pace</b> <span class="lc-role">Productivity Inspector</span></div><div id="pxSayWhere" class="lc-tline" hidden></div></div></div>
+        <div class="lc-body"><div class="lc-who"><span id="pxSayFace" class="lc-face ld-say-face" aria-hidden="true"></span>
+          <div class="lc-wn"><div class="lc-nmrow"><b id="pxSayName" class="lc-nm ld-name" dir="auto"></b> <span id="pxSayRole" class="lc-role" dir="auto"></span></div><div id="pxSayWhere" class="lc-tline" hidden></div></div></div>
           <div class="ld-line lc-msg"><p id="pxSayText" class="ld-says gus-say-text"></p>
             <p class="lc-link"><a id="pxSayRead" class="px-read" href="#">Read</a></p></div></div>
       </div>
@@ -4140,6 +4158,7 @@ function sanitizeCity(raw, crowdFallback = null) {
     else if (k === 'away') out[k] = parseYmd(v) != null ? v : '';
   }
   out.awaySpans = Array.isArray(r.awaySpans) ? r.awaySpans.filter(x => Array.isArray(x) && x.length === 2 && x.every(d => parseYmd(d) != null) && x[0] < x[1]).slice(-12).map(x => [x[0], x[1]]) : [];
+  out.council = r.council === true;                         // the city's own three seated in it once (0.2.15)
   out.parks = {};
   if (r.parks && typeof r.parks === 'object') for (const [k, v] of Object.entries(r.parks)) if (/^-?\d+,-?\d+$/.test(k) && typeof v === 'string') out.parks[k] = v.slice(0, 60);
   return out;
@@ -5374,9 +5393,10 @@ function blankLeader(o = {}) {
   const id = o.id || uid('ld');
   return Object.assign({ name: '', role: '', color: leaderColor(id), portrait: false, createdAt: Date.now() }, o, { id });
 }
-/* Makes loaded or imported leaders safe to use, as sanitizeProjects does for projects. */
+/* Makes loaded or imported leaders safe to use, as sanitizeProjects does for projects. A position has one leader: held
+   twice, as two merged copies of a city might, the first keeps it (0.2.15). */
 function sanitizeLeaders(raw) {
-  const out = [], seen = new Set();
+  const out = [], seen = new Set(), held = new Set();
   const s = (v, n) => (typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().slice(0, n);
   for (const r of Array.isArray(raw) ? raw : []) {
     if (!r || typeof r !== 'object') continue;
@@ -5384,9 +5404,12 @@ function sanitizeLeaders(raw) {
     if (seen.has(id)) id = uid('ld');
     seen.add(id);
     const voice = sanitizeVoice(r.voice);
+    const positions = POSITION_IDS.filter(p => Array.isArray(r.positions) && r.positions.includes(p) && !held.has(p));
+    positions.forEach(p => held.add(p));
     out.push({ id, name: s(r.name, LEADER_MAX.name) || 'Leader', role: s(r.role, LEADER_MAX.role),
       color: /^#[0-9a-f]{6}$/i.test(r.color || '') ? r.color.toUpperCase() : leaderColor(id), portrait: !!r.portrait,
-      createdAt: typeof r.createdAt === 'number' ? r.createdAt : Date.now(), ...(voice ? { voice } : {}) });
+      createdAt: typeof r.createdAt === 'number' ? r.createdAt : Date.now(), ...(voice ? { voice } : {}),
+      ...(positions.length ? { positions } : {}), ...(SHIPS[r.ships] ? { ships: r.ships } : {}) });
   }
   return out;
 }
@@ -5424,7 +5447,7 @@ function setLeader(p, id) {
   p.leader = getLeader(id) ? id : '';
 }
 /* ---------- the leaders' lines (0.1.58) ---------- */
-/* One shared set for every leader, and for Proxima when she brings the news of a building with no leader, approved
+/* One shared set for every leader, and for whoever brings the news of a building with no leader, approved
    word for word in Leader UX, Round 4 (L1 to L3): one line per moment, until each leader gets lines of its own with the
    personality update. A line speaks for its building as "we" and never names it, since the bubble or the card round it
    shows the leader and the building. The moments that open by themselves, that wait with their leader, and that are
@@ -5487,14 +5510,57 @@ const CARD_LINES = {
   greet_day: 'Nothing finished here for a day, {togo}. This one is next.',
   greet: '{togo}. This one is next.',
 };
-/* Quill, the Pocket Wizard (0.1.69, Leader Bubbles, Round 2): the city's voice for wizard rounds, as Gus is for the
-   garbage and Proxima for the reports. For every building he says a round Claude attached with no finish to sit under,
-   and a round's answers coming in; under a finish, a round is part of its leader's report. His portrait ships with
-   the city. A leader of the city's own named Quill is him: his rounds come under that leader's face, portrait and
-   color, so one Quill shows in News, never two (Abdurrahman has him lead Decision Wizard). */
-const QUILL = { id: 'quill', name: 'Quill', role: 'The Pocket Wizard', color: '#8E5A9E', portrait: true };
-const QUILL_MOMENTS = new Set(['round', 'answers']);
-const quillLeader = () => (Array.isArray(DB.leaders) && DB.leaders.find(l => leaderName(l).toLowerCase() === 'quill')) || QUILL;
+/* ---------- the City Council (0.2.15, Gus and Proxima as Leaders, Rounds 1 to 3) ---------- */
+/* His words: "Proxima and Gus are not exceptions, they are just leaders with unique positions." A position is a job that
+   is no building's, held by one leader and given out in the City Council, from the Leaders panel (Round 2, K1, his note;
+   Round 3, K1). A leader may hold several and lead buildings too (Round 1, A1; Round 2, H1). Whoever holds a position
+   says its lines ("anyone in the position can say what they say", Round 1, D1a). Empty, it goes unsaid, but for wizard
+   rounds, which each building's leader then says (Round 2, W1), and the buildings with no leader, whose news the Worker
+   brings (Round 3, N1). Until 0.2.14 Gus and Proxima were the city's own characters, outside the leaders, and Quill was
+   found by his name. */
+const POSITIONS = [
+  { id: 'garbage', name: 'The garbage', what: 'The word on the garbage, for every building.', empty: 'No one holds it: the garbage goes unsaid.',
+    gone: 'The garbage goes unsaid.' },
+  { id: 'reports', name: 'The reports', what: 'The daily, weekly and monthly reports, and the street parties.', empty: 'No one holds it: the reports go unsaid.',
+    gone: 'The reports go unsaid.' },
+  { id: 'rounds', name: 'Wizard rounds', what: 'A round Claude attached, and your answers coming in.', empty: 'No one holds it: each building\'s leader says its rounds.',
+    gone: 'Each building\'s leader says its wizard rounds.' },
+  { id: 'noleader', name: 'Buildings with no leader', what: 'Their news.', empty: 'No one holds it: the Worker says their news.',
+    gone: 'The Worker brings the news of the buildings with no leader.' },
+];
+const POSITION_IDS = POSITIONS.map(x => x.id);
+const positionOf = id => POSITIONS.find(x => x.id === id) || null;
+const holderOf = pos => (Array.isArray(DB.leaders) ? DB.leaders.find(l => Array.isArray(l.positions) && l.positions.includes(pos)) : null) || null;
+const positionsOf = l => (l && Array.isArray(l.positions) ? POSITION_IDS.filter(id => l.positions.includes(id)) : []);
+/* Gives a position to a leader, taking it from the one who held it, as Leads moves a building; no leader empties it. */
+function setHolder(pos, id) {
+  for (const l of DB.leaders) if (Array.isArray(l.positions) && l.positions.includes(pos)) { l.positions = l.positions.filter(x => x !== pos); if (!l.positions.length) delete l.positions; }
+  const l = getLeader(id);
+  if (l) l.positions = POSITION_IDS.filter(x => x === pos || (l.positions || []).includes(x));
+}
+/* A position's name inside a sentence: "the garbage", "wizard rounds". */
+const positionWords = id => { const n = positionOf(id).name; return n.charAt(0).toLowerCase() + n.slice(1); };
+/* What a leader holds, for its tooltip (Round 2, K1, 5): "Holds the garbage." or "Holds the reports and buildings with no
+   leader."; nothing when it holds none. */
+function holdsLine(l) {
+  const ws = positionsOf(l).map(positionWords);
+  if (!ws.length) return '';
+  return 'Holds ' + (ws.length > 1 ? ws.slice(0, -1).join(', ') + ' and ' + ws[ws.length - 1] : ws[0]) + '.';
+}
+/* The three that ship with the city, each a leader like the others, with its position, its own portrait and its own
+   voice, all changeable (Round 1, E1). Seated once in every city (city.council), after the leaders already there (Round
+   1, P1); a leader named Quill is him, and takes his position (A2). One deleted does not come back (D1a). */
+const SHIPS = {
+  gus: { name: 'Gus Grimsby', role: 'Garbage Man', color: '#F29A74', positions: ['garbage'] },
+  proxima: { name: 'Proxima Pace', role: 'Productivity Inspector', color: '#8FD0F7', positions: ['reports', 'noleader'] },
+  quill: { name: 'Quill', role: 'The Pocket Wizard', color: '#8E5A9E', positions: ['rounds'] },
+};
+/* The Worker (Round 3, N1, his words: "The card shows normally with a sellouite of a leader. it says worker. the leader
+   is just a face, but the cards and the reports will work normally"): brings the news of the buildings with no leader
+   while no one holds that position. A face, not a leader: no editor, and not in the Leaders panel. */
+const WORKER = { id: 'worker', name: 'Worker', role: 'No leader assigned', color: '#A39BBD', portrait: false };
+/* Wizard rounds' moments: said by whoever holds the position, else by the building's own leader (W1). */
+const ROUND_MOMENTS = new Set(['round', 'answers']);
 const LEADER_TITLE_MAX = 60;                                 // a task's title in a line is cut short past this, as Gus cuts his
 const lineTitle = s => (s.length > LEADER_TITLE_MAX ? s.slice(0, LEADER_TITLE_MAX - 1).trimEnd() + '\u2026' : s);
 /* A moment's line with its blanks filled: {task} cut short past 60 characters, "{n} tasks" in the singular for one,
@@ -5669,7 +5735,7 @@ const PROPS = [
 ];
 
 /* Generated by build.py from src/setup and src/VERSION. */
-const APP_VERSION = "0.2.14";
+const APP_VERSION = "0.2.15";
 const FOLDER_SETUP_PS1 = "<#\nNullovation City: folder links that open in File Explorer.\n\nBrowsers do not let a web page open File Explorer, so this teaches Windows one new\nkind of link, nullovation-folder:, and a small helper that opens it. Run it once on\nthis PC: right-click this file and choose Run with PowerShell. No admin rights needed;\nit only touches your own user account.\n\nWhat the helper accepts: a folder or a file on a drive or a network share, nothing\nelse. A folder opens in File Explorer; a file opens its folder with the file selected.\nIt never runs or opens a file itself, so a link from any other website can do no more\nthan open a folder window.\n\nOr run it from a normal PowerShell window (no admin needed), in the folder where you saved it:\n  powershell -ExecutionPolicy Bypass -File .\\nullovation-folder-links.ps1\n\nTo undo it: run this file again with -Uninstall, for example:\n  powershell -ExecutionPolicy Bypass -File .\\nullovation-folder-links.ps1 -Uninstall\n\nIt waits for Enter before closing, so the result stays on screen; add -NoPause to skip that.\n#>\nparam([switch]$Uninstall, [switch]$NoPause)\n$ErrorActionPreference = 'Stop'\n\nfunction Finish([string]$message, [int]$code = 0) {\n    if ($code -eq 0) { Write-Host $message -ForegroundColor Green } else { Write-Host $message -ForegroundColor Red }\n    if (-not $NoPause) { Read-Host 'Press Enter to close' | Out-Null }\n    exit $code\n}\n\ntry {\n\n$scheme  = 'nullovation-folder'\n$key     = \"HKCU:\\Software\\Classes\\$scheme\"\n$dir     = Join-Path $env:LOCALAPPDATA 'Nullovation City'\n$handler = Join-Path $dir 'open-folder.ps1'\n\nif ($Uninstall) {\n    if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force }\n    if (Test-Path -LiteralPath $handler) { Remove-Item -LiteralPath $handler -Force }\n    Finish 'Removed. Folder links open in the browser again.'\n}\n\nNew-Item -ItemType Directory -Path $dir -Force | Out-Null\n@'\nparam([string]$Link)\n# Opens a Nullovation City folder link in File Explorer. Only paths on a drive (C:\\...) or a\n# network share (\\\\server\\share\\...) are accepted. A folder opens; a file opens its folder with\n# the file selected. Nothing is ever run. Each click is noted in last-link.txt beside this file.\n$log = Join-Path $PSScriptRoot 'last-link.txt'\nfunction Note([string]$t) { try { Set-Content -LiteralPath $log -Value ((Get-Date -Format s) + \"`r`n\" + $t + \"`r`nReceived: \" + $Link) -Encoding UTF8 } catch { } }\nfunction Say([string]$t) { try { (New-Object -ComObject WScript.Shell).Popup($t, 10, 'Nullovation City', 48) | Out-Null } catch { } }\n$path = $Link -replace '^nullovation-folder:(//)?', ''\nfor ($k = 0; $k -lt 3 -and $path -match '%[0-9A-Fa-f]{2}'; $k++) {           # decoded until plain, even if the browser encoded it twice\n    try { $path = [System.Uri]::UnescapeDataString($path) } catch { break }\n}\n$path = $path.Trim().Trim('\"').Replace('/', '\\')\nif ($path.Length -gt 3) { $path = $path.TrimEnd('\\') }\nif ($path -notmatch '^(?:[A-Za-z]:\\\\|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)') {\n    Note ('Could not read it as a folder path: ' + $path)\n    Say ('Nullovation City could not read this folder link as a path:' + \"`n`n\" + $path)\n    exit 1\n}\n$explorer = Join-Path $env:SystemRoot 'explorer.exe'\nif (Test-Path -LiteralPath $path -PathType Container) {\n    Note ('Opened: ' + $path)\n    Start-Process -FilePath $explorer -ArgumentList ('\"{0}\"' -f $path)\n} elseif (Test-Path -LiteralPath $path -PathType Leaf) {\n    Note ('Opened its folder, with the file selected: ' + $path)\n    Start-Process -FilePath $explorer -ArgumentList ('/select,\"{0}\"' -f $path)\n} else {\n    Note ('Not found: ' + $path)\n    Say ('This folder was not found:' + \"`n`n\" + $path)\n    exit 1\n}\nStart-Sleep -Milliseconds 700                                                   # bring the new window to the front\ntry { (New-Object -ComObject WScript.Shell).AppActivate((Split-Path $path -Leaf)) | Out-Null } catch { }\n'@ | Set-Content -LiteralPath $handler -Encoding UTF8\n\n$ps = Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe'\nNew-Item -Path \"$key\\shell\\open\\command\" -Force | Out-Null\nSet-ItemProperty -Path $key -Name '(default)' -Value 'URL:Nullovation City folder link'\nNew-ItemProperty -Path $key -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null\n$command = '\"{0}\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{1}\" \"%1\"' -f $ps, $handler\nSet-ItemProperty -Path \"$key\\shell\\open\\command\" -Name '(default)' -Value $command\n\nWrite-Host 'The first time you click a folder link, your browser asks to open Windows PowerShell: that is this helper. Allow it.'\nFinish 'Done. In Nullovation City, open Tools in the side bar and turn on Folder links open in File Explorer.'\n} catch {\n    Finish ('The setup did not finish: ' + $_.Exception.Message) 1\n}\n";
 const CLAUDE_SETUP_PY = "\"\"\"Nullovation City: Claude Code at work.\n\nLets the city show a bubble over a building while Claude Code works in one of its folders, and when it needs you or\nhas finished. Claude Code runs this script from hooks in your user settings (~/.claude/settings.json), which apply in\nthe terminal, in VS Code and JetBrains, and in the Code tab of the Claude desktop app. Each hook writes one small\nJSON file per session into a folder; the city reads that folder, once you connect it in Settings, Links.\n\n    double-click it                                               ask which folder, then add the hooks\n    python nullovation-claude-status.py --install --folder PATH   add the hooks, writing to that folder\n    python nullovation-claude-status.py --install                 the same, keeping the folder already set\n    python nullovation-claude-status.py --uninstall               take the hooks out again\n    python nullovation-claude-status.py --status                  list what the folder holds now\n\nRun with no arguments (a double-click, when .py files open with Python), it asks which folder Claude Code should\nwrite to, starting at the one already set, then installs and waits for Enter before the window closes, so the result\nstays on screen; --no-pause skips the wait. Running it again moves the hooks to the folder picked.\n\n--install copies this script to ~/.claude/hooks/nullovation-city-status.py and points the hooks there, so the file\nyou downloaded can be deleted afterwards. It keeps every other setting and hook as it is, saves the settings file as\nit was to settings.json.nullovation-backup first, and can run again safely: it replaces its own hooks, never doubles\nthem. The folder is the one picked or named, else the one already set, else ~/Nullovation City/Claude; Chrome cannot\nopen folders inside AppData. It writes the folder down in ~/.claude/nullovation-city.json, where the nullovation-city\nskill finds the city's summary (city/summary.json, which the city keeps) and its inbox (inbox/, where Claude drops\nchanges for the city). It leaves README-nullovation-city.txt in the folder, which is how the city knows the\nfolder it watches is the one the hooks write to.\n\nThe hooks never slow Claude down (they run in the background), never print anything Claude would read, and never\nblock or change anything Claude does: they only write the files. Nothing leaves this computer.\n\nEach file is <session id>.json:\n    state    working, waiting (a permission or a question for you), done (your turn), failed (an API error),\n             background (a reply ended while a command it started still runs, so Claude comes back to it),\n             idle (no longer working, such as after an interrupt) or ended (the session closed)\n    until    while background, when the last of those commands runs out of time, in milliseconds\n    cwd      the folder Claude Code runs in; the city matches it to a project's folder links\n    project  the \"Project:\" line of a copy from the city, when the prompt was one\n    task     the title of that copy (# Task:, # Note:, # Milestone:), kept for the whole session, read again from the\n             transcript when the file is made again after it was cleared\n    ask      the first line of the latest prompt\n    reply    the start of Claude's last reply\n    entry    where Claude Code was started, from CLAUDE_CODE_ENTRYPOINT (t3-code in T3 Code)\n    thread   in T3 Code, the id of the T3 thread the session runs in, which T3 gives every agent it starts\n    at, since, started   milliseconds since 1970: the last event, when this state began (working and background\n             count as one stretch), when the session began\n\"\"\"\nimport datetime, json, os, pathlib, re, shutil, sys, time\n\nAPP = 'nullovation-city'\nNAME = 'nullovation-city-status.py'              # the installed copy's name, which marks the hooks as ours\nSTALE_DAYS = 3                                   # session files older than this are cleared at the next session start\n\n# hook event -> [(matcher or None, state)]\nHOOKS = {\n    'SessionStart': [(None, 'start')],\n    'UserPromptSubmit': [(None, 'working')],\n    'PreToolUse': [('AskUserQuestion', 'waiting')],\n    'PostToolUse': [(None, 'working')],\n    'PermissionRequest': [(None, 'waiting')],\n    'Notification': [('permission_prompt|elicitation_dialog', 'waiting'), ('idle_prompt', 'idle')],\n    'Stop': [(None, 'done')],\n    'StopFailure': [(None, 'failed')],\n    'SessionEnd': [(None, 'ended')],\n}\nSTATES = {'start', 'working', 'waiting', 'done', 'failed', 'idle', 'ended'}\nMARK = 'README-nullovation-city.txt'             # left in the folder by the setup; the city looks for it\n\n\ndef home():\n    return pathlib.Path(os.path.expanduser('~'))\n\n\ndef default_folder():\n    return home() / 'Nullovation City' / 'Claude'\n\n\ndef settings_path():\n    return home() / '.claude' / 'settings.json'\n\n\ndef installed_path():\n    return home() / '.claude' / 'hooks' / NAME\n\n\ndef config_path():\n    \"\"\"Where the city's folder is written down for Claude: the nullovation-city skill reads it to find the city's\n    summary and inbox from any folder Claude Code works in.\"\"\"\n    return home() / '.claude' / 'nullovation-city.json'\n\n\ndef current_folder():\n    \"\"\"The folder the installed hooks write to, or None when they are not installed.\"\"\"\n    try:\n        hooks = load_settings(settings_path()).get('hooks') or {}\n        for groups in hooks.values():\n            for g in groups if isinstance(groups, list) else []:\n                for h in (g.get('hooks') or []) if isinstance(g, dict) else []:\n                    if ours(h) and len(h.get('args') or []) >= 4:\n                        return pathlib.Path(h['args'][3])\n    except Exception:\n        pass\n    return None\n\n\ndef ask_folder(start):\n    \"\"\"Asks which folder Claude Code should write to: a folder picker, or a typed path when there is no picker.\n    Returns None when the question is cancelled.\"\"\"\n    print('Which folder should Claude Code write its session notes to?')\n    print('Pick the folder Nullovation City watches (Settings, Links, Claude Code at work), or a new one.')\n    if not os.environ.get('NULLOVATION_NO_GUI'):\n        try:\n            import tkinter\n            from tkinter import filedialog\n            root = tkinter.Tk()\n            root.withdraw()\n            root.attributes('-topmost', True)\n            got = filedialog.askdirectory(parent=root, initialdir=str(start), mustexist=False,\n                                          title='Nullovation City: the folder for Claude Code\\'s session notes')\n            root.destroy()\n            return pathlib.Path(got) if got else None\n        except Exception:\n            pass                                   # no picker on this Python: ask in the window instead\n    try:\n        typed = input('Paste the folder\\'s path, or press Enter for ' + str(start) + ': ').strip().strip('\"')\n    except (EOFError, KeyboardInterrupt):\n        return None\n    return pathlib.Path(typed) if typed else pathlib.Path(start)\n\n\ndef now_ms():\n    return int(time.time() * 1000)\n\n\ndef one_line(text, n):\n    for line in str(text or '').splitlines():\n        line = ' '.join(line.split())\n        if line:\n            return line if len(line) <= n else line[:n - 3].rstrip() + '...'\n    return ''\n\n\ndef read_copy(prompt):\n    \"\"\"The project and title of a copy from the city: '# Task: <title>' then 'Project: <name>' near the top.\"\"\"\n    lines = str(prompt or '').splitlines()[:12]\n    task = project = ''\n    for line in lines:\n        s = line.strip()\n        for head in ('# Task:', '# Note:', '# Milestone:'):\n            if not task and s.startswith(head):\n                task = one_line(s[len(head):], 160)\n        if not project and s.startswith('Project:'):\n            project = one_line(s[len('Project:'):], 160)\n    return project, task\n\n\nCOPY_MARKS = ('# Task:', '# Note:', '# Milestone:')\n\n\ndef copy_in(transcript):\n    \"\"\"The project and title of the latest copy from the city among a session's prompts, read from its transcript, for\n    a session whose file is new: after three quiet days a new session clears it, and the next prompt made it again\n    with no task, so the city named that prompt in place of the task (0.1.97, found on Check T3, Round 1). Lines that\n    name no copy are skipped unread, so a long transcript is read in a moment.\"\"\"\n    path = pathlib.Path(str(transcript or ''))\n    if not transcript or not path.is_file():\n        return '', ''\n    project = task = ''\n    with open(path, encoding='utf-8', errors='replace') as f:\n        for line in f:\n            if not any(m in line for m in COPY_MARKS):\n                continue\n            try:\n                e = json.loads(line)\n            except Exception:\n                continue\n            if not isinstance(e, dict) or e.get('type') != 'user' or e.get('isMeta') or e.get('isCompactSummary'):\n                continue\n            c = (e.get('message') or {}).get('content')\n            if isinstance(c, list):                  # a prompt's text, never a tool's output\n                c = next((b.get('text') for b in c if isinstance(b, dict) and b.get('type') == 'text'), None)\n            if not isinstance(c, str) or re.match(r'\\s*<[a-zA-Z][\\w-]*[\\s>]', c):\n                continue\n            p, t = read_copy(c)\n            if t:                                    # the latest copy names the task, as each prompt's does\n                project, task = p, t\n    return project, task\n\n\n# ---------- what a session left running in the background ----------\n# A command Claude Code runs in the background (Bash or PowerShell with run_in_background, or a Monitor) keeps going\n# after Claude's reply ends, so that reply's Stop does not mean the work is done: Claude comes back in a turn of its\n# own once the command reports. The session's transcript says what is still out. Each start is a tool result naming\n# its task (backgroundTaskId, or a Monitor's taskId); each end is a <task-notification> naming it with a <status>,\n# or Claude stopping it (TaskStop, KillShell before it). A Monitor's events carry no status, so they end nothing.\n# A command still out has a deadline, Claude Code's own limit for it: its timeout, 30 minutes when none is given,\n# 2 hours at most, so a command whose session died without a word never keeps a building busy.\nBG_DEFAULT_MS = 30 * 60 * 1000\nBG_MAX_MS = 2 * 3600 * 1000\nBG_MARGIN_MS = 2 * 60 * 1000\nBG_MARKS = ('backgroundTaskId', '\"taskId\"', 'run_in_background', '\"Monitor\"', 'task-notification', 'TaskStop', 'KillShell')\n\n\ndef stamp_ms(text):\n    try:\n        return int(datetime.datetime.fromisoformat(str(text).replace('Z', '+00:00')).timestamp() * 1000)\n    except Exception:\n        return 0\n\n\ndef notice_text(e):\n    \"\"\"The text of a task notification, wherever the transcript keeps it: a turn of its own, one queued while Claude\n    was busy, or the queue's own record of it. Never a tool's output, which may quote one.\"\"\"\n    kind, s = e.get('type'), None\n    if kind == 'queue-operation':\n        s = e.get('content')\n    elif kind == 'attachment':\n        a = e.get('attachment')\n        s = a.get('prompt') if isinstance(a, dict) and a.get('type') == 'queued_command' else None\n    elif kind == 'user':\n        c = (e.get('message') or {}).get('content')\n        if isinstance(c, list):\n            c = next((b.get('text') for b in c if isinstance(b, dict) and b.get('type') == 'text'), None)\n        s = c\n    return s if isinstance(s, str) and s.lstrip().startswith('<task-notification>') else ''\n\n\ndef still_running(transcript, now):\n    \"\"\"The deadlines, soonest first, of the commands this session left running in the background.\"\"\"\n    path = pathlib.Path(str(transcript or ''))\n    if not transcript or not path.is_file():\n        return []\n    uses, deadline, ended = {}, {}, set()\n    with open(path, encoding='utf-8', errors='replace') as f:\n        for line in f:\n            if not any(m in line for m in BG_MARKS):   # most lines name none of it; skip them unread\n                continue\n            try:\n                e = json.loads(line)\n            except Exception:\n                continue\n            if not isinstance(e, dict) or e.get('isSidechain'):\n                continue\n            text = notice_text(e)\n            if text:\n                m = re.search(r'<task-id>\\s*([\\w-]+)\\s*</task-id>', text)\n                if m and '<status>' in text:\n                    ended.add(m.group(1))\n                continue\n            c = (e.get('message') or {}).get('content')\n            for b in c if isinstance(c, list) else []:\n                if not isinstance(b, dict):\n                    continue\n                if b.get('type') == 'tool_use':\n                    i = b.get('input') if isinstance(b.get('input'), dict) else {}\n                    name = str(b.get('name') or '')\n                    if name in ('TaskStop', 'KillShell'):\n                        ended.update(v for k, v in i.items() if k in ('task_id', 'shell_id', 'id') and isinstance(v, str))\n                    elif i.get('run_in_background') is True or name == 'Monitor':\n                        uses[b.get('id')] = (name, i)\n                elif b.get('type') == 'tool_result' and b.get('tool_use_id') in uses and not b.get('is_error'):\n                    r = e.get('toolUseResult')\n                    name, i = uses[b['tool_use_id']]\n                    task = (r.get('backgroundTaskId') or (r.get('taskId') if name == 'Monitor' else None)) if isinstance(r, dict) else None\n                    if not isinstance(task, str) or not task:\n                        continue\n                    wait = BG_MAX_MS if r.get('persistent') else r.get('timeoutMs') if name == 'Monitor' else i.get('timeout')\n                    if not isinstance(wait, (int, float)) or isinstance(wait, bool) or wait <= 0:\n                        wait = BG_DEFAULT_MS\n                    deadline[task] = (stamp_ms(e.get('timestamp')) or now) + min(wait, BG_MAX_MS) + BG_MARGIN_MS\n    return sorted(d for t, d in deadline.items() if t not in ended and d > now)\n\n\n# ---------- the hook: one event in, one file out ----------\n\ndef log_error(folder, message):\n    try:\n        path = pathlib.Path(folder) / 'hook-errors.log'\n        if path.exists() and path.stat().st_size > 64 * 1024:\n            path.unlink()\n        with open(path, 'a', encoding='utf-8') as f:\n            f.write(time.strftime('%Y-%m-%d %H:%M:%S') + ' ' + message + '\\n')\n    except Exception:\n        pass\n\n\ndef write_atomic(path, data):\n    tmp = path.with_name(path.name + '.' + str(os.getpid()) + '.tmp')\n    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')\n    for attempt in range(8):                       # Windows refuses the swap while a reader holds the file; try again\n        try:\n            os.replace(str(tmp), str(path))\n            return\n        except PermissionError:\n            time.sleep(0.05 * (attempt + 1))\n    try:\n        tmp.unlink()\n    except Exception:\n        pass\n    raise PermissionError('could not replace ' + path.name)\n\n\ndef prune(folder):\n    cutoff = time.time() - STALE_DAYS * 86400\n    for f in pathlib.Path(folder).iterdir():\n        try:\n            if f.suffix == '.json' and f.stat().st_mtime < cutoff:\n                f.unlink()\n            elif f.name.endswith('.tmp') and f.stat().st_mtime < time.time() - 3600:\n                f.unlink()\n        except Exception:\n            pass\n\n\nTHOUGHT_MAX = 240                                  # characters of a thought the city shows (0.1.92)\nTHOUGHT_TAIL = 512 * 1024                          # how far back from the transcript's end a thought is looked for\n\n\n# The end of a thought, where it has got to: its last sentences, up to THOUGHT_MAX characters.\ndef gist(text):\n    t = ' '.join(str(text).split())\n    if len(t) <= THOUGHT_MAX:\n        return t\n    tail = t[-THOUGHT_MAX:]\n    m = re.search(r'(?<=[.!?])\\s+', tail)\n    return chr(0x2026) + (tail[m.end():] if m and m.end() < len(tail) - 40 else tail.lstrip())\n\n\n# Claude's latest thought in this session (0.1.92, City as My Terminal, Round 1, T1): the text of the newest thinking\n# block in the transcript's tail, a subagent's left out; '' when there is none, or it carries no text.\ndef latest_thought(path):\n    if not path:\n        return ''\n    p = pathlib.Path(path)\n    size = p.stat().st_size\n    with open(p, 'rb') as f:\n        f.seek(max(0, size - THOUGHT_TAIL))\n        lines = f.read().decode('utf-8', 'replace').splitlines()\n    if size > THOUGHT_TAIL:\n        lines = lines[1:]                          # the first may be cut in half\n    for line in reversed(lines):\n        if '\"thinking\"' not in line:\n            continue                               # most lines say nothing of it: skipped unread\n        try:\n            d = json.loads(line)\n        except Exception:\n            continue\n        if not isinstance(d, dict) or d.get('type') != 'assistant' or d.get('isSidechain'):\n            continue\n        content = d['message'].get('content') if isinstance(d.get('message'), dict) else None\n        for c in reversed(content if isinstance(content, list) else []):\n            if isinstance(c, dict) and c.get('type') == 'thinking' and str(c.get('thinking') or '').strip():\n                return gist(c['thinking'])\n    return ''\n\n\ndef hook(state, folder):\n    at = now_ms()\n    folder = pathlib.Path(folder)\n    try:\n        raw = sys.stdin.buffer.read().decode('utf-8', 'replace')\n        event = json.loads(raw) if raw.strip() else {}\n        session = str(event.get('session_id') or '').strip()\n        if not session or any(c in session for c in '/\\\\:*?\"<>|') or state not in STATES:\n            log_error(folder, 'skipped an event without a usable session id: ' + one_line(raw, 200))\n            return\n        folder.mkdir(parents=True, exist_ok=True)\n        if state == 'start':\n            prune(folder)\n        running = []\n        if state == 'done':                        # read before the file, so a later event is seen as later\n            try:\n                running = still_running(event.get('transcript_path'), at)\n            except Exception as e:\n                log_error(folder, 'reading the transcript: ' + type(e).__name__ + ': ' + str(e))\n            if running:\n                state = 'background'               # the reply ended, but Claude is coming back to it\n        path = folder / (session + '.json')\n        old = {}\n        if path.exists():\n            try:\n                old = json.loads(path.read_text(encoding='utf-8'))\n            except Exception:\n                old = {}\n        if isinstance(old.get('at'), (int, float)) and old['at'] > at:\n            return                                 # a later event already landed; the hooks run in the background\n        was = old.get('state')\n        if state == 'start':\n            state = was if was in ('working', 'waiting', 'background') else 'idle'\n        elif state == 'idle' and was not in ('working', 'waiting'):\n            state = was or 'idle'                  # idle only ends a stretch of work that never reported its end\n        data = dict(old)\n        data.update({'v': 1, 'app': APP, 'kind': 'claude-session', 'session': session, 'state': state,\n                     'event': str(event.get('hook_event_name') or ''), 'at': at})\n        data.setdefault('started', at)\n        if (state != was and not {state, was} <= {'working', 'background'}) or 'since' not in data:\n            data['since'] = at                     # working and background are one stretch of work\n        if state == 'background' and running:\n            data['until'] = running[-1]\n        elif state != 'background':\n            data.pop('until', None)\n        name = str(event.get('hook_event_name') or '')\n        if state == 'working' and name == 'PostToolUse':      # Claude's latest thought, as it goes (0.1.92)\n            try:\n                thought = latest_thought(event.get('transcript_path'))\n            except Exception as e:\n                thought = ''\n                log_error(folder, 'reading a thought: ' + type(e).__name__ + ': ' + str(e))\n            if thought:\n                data['thought'], data['thoughtAt'] = thought, at\n        if state not in ('working', 'background') or name == 'UserPromptSubmit':\n            data.pop('thought', None)              # a new turn, or the work over: its thoughts go with it\n            data.pop('thoughtAt', None)\n        if state == 'waiting':                     # what it waits for (0.1.91): an approval, a question or a form\n            name, kind = str(event.get('hook_event_name') or ''), str(event.get('notification_type') or '')\n            data['wait'] = ('question' if name == 'PreToolUse' else 'form' if kind == 'elicitation_dialog'\n                            else 'approval' if name == 'PermissionRequest' or kind == 'permission_prompt' else data.get('wait') or 'approval')\n        else:\n            data.pop('wait', None)\n        if event.get('cwd'):\n            data['cwd'] = str(event['cwd'])\n        entry = os.environ.get('CLAUDE_CODE_ENTRYPOINT')\n        if entry:\n            data['entry'] = entry\n        thread = os.environ.get('T3CODE_THREAD_ID') or ''\n        if re.match(r'^[A-Za-z0-9._:-]{1,80}$', thread):\n            data['thread'] = thread                # the T3 thread it runs in (0.2.10): T3 starts every agent with its thread's id\n        prompt = event.get('prompt') if event.get('hook_event_name') == 'UserPromptSubmit' else None\n        if prompt and re.match(r'\\s*<[a-zA-Z][\\w-]*[\\s>]', prompt):\n            prompt = None                          # a turn Claude Code starts by itself, such as a background task's notice\n        if prompt:\n            project, task = read_copy(prompt)\n            if project:\n                data['project'] = project\n            if task:\n                data['task'] = task\n            data['ask'] = one_line(prompt, 160)\n            data.pop('reply', None)\n        if not old and not data.get('task'):      # a new file: the session's copy, if it began on one, is in its transcript\n            try:\n                project, task = copy_in(event.get('transcript_path'))\n            except Exception as e:\n                project = task = ''\n                log_error(folder, 'reading the copy: ' + type(e).__name__ + ': ' + str(e))\n            if task:\n                data['task'] = task\n                if project and not data.get('project'):\n                    data['project'] = project\n        if state in ('done', 'background') and event.get('last_assistant_message'):\n            data['reply'] = one_line(event['last_assistant_message'], 240)\n        write_atomic(path, data)\n    except Exception as e:                         # never stop Claude Code over the city: note it and go on\n        log_error(folder, state + ': ' + type(e).__name__ + ': ' + str(e))\n\n\n# ---------- install and uninstall ----------\n\ndef ours(handler):\n    if not isinstance(handler, dict):\n        return False\n    parts = [str(handler.get('command') or '')] + [str(a) for a in (handler.get('args') or [])]\n    return any(p.replace('\\\\', '/').endswith('/' + NAME) or p == NAME for p in parts)\n\n\ndef strip_ours(hooks):\n    \"\"\"The hooks without ours, dropping groups and events that end up empty.\"\"\"\n    out = {}\n    for event, groups in hooks.items():\n        if not isinstance(groups, list):\n            out[event] = groups\n            continue\n        kept = []\n        for g in groups:\n            if isinstance(g, dict) and isinstance(g.get('hooks'), list):\n                hs = [h for h in g['hooks'] if not ours(h)]\n                if hs:\n                    kept.append(dict(g, hooks=hs))\n                elif not g['hooks']:\n                    kept.append(g)\n            else:\n                kept.append(g)\n        if kept:\n            out[event] = kept\n    return out\n\n\ndef load_settings(path):\n    if not path.exists():\n        return {}\n    text = path.read_text(encoding='utf-8-sig')\n    if not text.strip():\n        return {}\n    data = json.loads(text)\n    if not isinstance(data, dict):\n        raise ValueError('it does not hold a JSON object')\n    return data\n\n\ndef save_settings(path, data):\n    path.parent.mkdir(parents=True, exist_ok=True)\n    tmp = path.with_name(path.name + '.nullovation-tmp')\n    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')\n    os.replace(str(tmp), str(path))\n\n\ndef handler(state, script, folder):\n    return {'type': 'command', 'command': sys.executable, 'args': [str(script), 'hook', state, str(folder)],\n            'async': True, 'timeout': 10}\n\n\ndef install(folder):\n    folder = pathlib.Path(folder).expanduser().resolve()\n    path = settings_path()\n    try:\n        settings = load_settings(path)\n    except Exception as e:\n        print('Your Claude Code settings file could not be read, so nothing changed:')\n        print('  ' + str(path))\n        print('  ' + type(e).__name__ + ': ' + str(e))\n        print('Fix the file (it must be valid JSON), then run this again.')\n        return 1\n    if path.exists():\n        shutil.copy2(str(path), str(path.with_name(path.name + '.nullovation-backup')))\n    script = installed_path()\n    script.parent.mkdir(parents=True, exist_ok=True)\n    if pathlib.Path(__file__).resolve() != script.resolve():\n        shutil.copyfile(__file__, str(script))\n    folder.mkdir(parents=True, exist_ok=True)\n    try:\n        (folder / MARK).write_text(\n            'Claude Code writes here for Nullovation City: one small file per session, from the hooks the setup\\n'\n            'added to ' + str(path) + '.\\n\\n'\n            'In Nullovation City, Settings, Links, Claude Code at work watches this folder.\\n'\n            'To write somewhere else, double-click the setup again and pick another folder.\\n'\n            'To take the hooks out: python \"' + str(script) + '\" --uninstall\\n', encoding='utf-8')\n    except Exception:\n        pass\n    try:\n        save_settings(config_path(), {'app': APP, 'kind': 'claude-folder', 'folder': str(folder),\n                                      'summary': str(folder / 'city' / 'summary.json'), 'inbox': str(folder / 'inbox')})\n    except Exception:\n        pass\n    hooks = settings.get('hooks') if isinstance(settings.get('hooks'), dict) else {}\n    hooks = strip_ours(hooks)\n    for event, pairs in HOOKS.items():\n        groups = hooks.setdefault(event, [])\n        for matcher, state in pairs:\n            g = {'hooks': [handler(state, script, folder)]}\n            if matcher:\n                g = {'matcher': matcher, **g}\n            groups.append(g)\n    settings['hooks'] = hooks\n    save_settings(path, settings)\n    print('Claude Code at work is set up.')\n    print('  Hooks added to ' + str(path) + ' (the old file is beside it as settings.json.nullovation-backup).')\n    print('  The hooks run ' + str(script))\n    print('  Sessions are written to this folder:')\n    print('    ' + str(folder))\n    print('In Nullovation City, Settings, Links, Claude Code at work must watch that same folder.')\n    if os.name == 'nt':\n        try:\n            import subprocess\n            subprocess.run(['clip'], input=str(folder).encode('utf-16-le'), check=True)\n            print('The folder\\'s path is on your clipboard: paste it into the picker\\'s address bar.')\n        except Exception:\n            pass\n    print('Claude Code picks the hooks up by itself; sessions already open may need a restart.')\n    return 0\n\n\ndef uninstall():\n    path = settings_path()\n    try:\n        settings = load_settings(path)\n    except Exception as e:\n        print('Your Claude Code settings file could not be read, so nothing changed: ' + type(e).__name__ + ': ' + str(e))\n        return 1\n    hooks = settings.get('hooks')\n    if isinstance(hooks, dict):\n        hooks = strip_ours(hooks)\n        if hooks:\n            settings['hooks'] = hooks\n        else:\n            settings.pop('hooks', None)\n        save_settings(path, settings)\n    script = installed_path()\n    if script.exists() and pathlib.Path(__file__).resolve() != script.resolve():\n        script.unlink()\n    if config_path().exists():\n        config_path().unlink()\n    print('Took the Nullovation City hooks out of ' + str(path) + '. Every other setting is as it was.')\n    print('The folder of session files stays; delete it if you like.')\n    return 0\n\n\ndef status(folder):\n    folder = pathlib.Path(folder).expanduser()\n    files = sorted(folder.glob('*.json')) if folder.is_dir() else []\n    if not files:\n        print('No sessions in ' + str(folder) + ' yet.')\n        return 0\n    for f in files:\n        try:\n            d = json.loads(f.read_text(encoding='utf-8'))\n        except Exception:\n            continue\n        ago = max(0, (now_ms() - int(d.get('at') or 0)) // 60000)\n        print('%-8s %4d min ago  %s  %s' % (d.get('state'), ago, d.get('cwd', ''), d.get('task') or d.get('ask') or ''))\n    return 0\n\n\ndef main(argv):\n    if argv[:1] == ['hook']:                       # from Claude Code: hook <state> <folder>\n        if len(argv) >= 3:\n            hook(argv[1], argv[2])\n        return 0                                   # a hook always succeeds, whatever happened\n    folder = current_folder() or default_folder()   # running again keeps the folder already set\n    if '--folder' in argv:\n        i = argv.index('--folder')\n        if i + 1 >= len(argv):\n            print('--folder needs a path.')\n            return 2\n        folder = pathlib.Path(argv[i + 1])\n    if '--help' in argv or '-h' in argv:\n        print('\\n\\n'.join(part for part in __doc__.strip().split('\\n\\n') if 'nullovation-claude-status.py' in part))\n        return 0\n    if '--uninstall' in argv:\n        code = uninstall()\n    elif '--status' in argv:\n        code = status(folder)\n    else:                                          # --install, or nothing at all, as from a double-click\n        asking = '--ask' in argv or (not argv and sys.stdin is not None and sys.stdin.isatty())\n        picked = ask_folder(folder) if asking else folder\n        if picked is None:\n            print('Nothing changed.')\n            code = 0\n        else:\n            code = install(picked)\n    if '--no-pause' not in argv and sys.stdin is not None and sys.stdin.isatty():\n        try:\n            input('\\nPress Enter to close.')\n        except (EOFError, KeyboardInterrupt):\n            pass\n    return code\n\n\nif __name__ == '__main__':\n    sys.exit(main(sys.argv[1:]))\n";
 const T3_SETUP_PY = "\"\"\"Nullovation City: tasks sent to T3 Code.\n\nLets the city's T3 tile, in Open in Claude's panel, start a T3 Code thread in a building's folder with the task already\nsent, so the agent is at work at once (T3 Connection, Round 1, A1 and A1a). A web page cannot run a program on this\nPC, so this teaches Windows one new kind of link, nullovation-t3:, and the small helper it runs. Run it once on this\nPC: a double-click, when .py files open with Python. No admin rights needed; it only touches your own user account.\n\n    double-click it                                         add the link type, then wait for Enter\n    python nullovation-t3-links.py --install                the same; --no-pause skips the wait\n    python nullovation-t3-links.py --uninstall              take the link type out again\n    python nullovation-t3-links.py --status                 say what is set up on this PC\n\nHow a send works: the city writes the send into the Claude folder, as t3/send-<id>.json (the building's folder, the\ntask's copy, its title, the agent, the model and its effort), then follows a link that names only that file:\nnullovation-t3:send/<id>. Windows runs this helper with the link; the helper takes the file, runs T3's own command,\n\n    t3 thread start \"<building's folder>\" - --title \"<task>\" --provider <agent> --model <model> --option effort=<effort> --json\n\nwith the task's copy on its input, and writes what T3 said back beside it, as t3/<id>.done.json: the new thread's id,\nor why it could not start. The city reads that and says it was sent, with Open, which shows the thread in T3.\nA building's folder that no T3 project holds yet is added to T3 as a project first (t3 project add).\n\nSince Nullovation City 0.1.90 a task keeps the threads its sends started, and a send that names one of them goes on in\nit rather than starting another:\n\n    t3 thread send <thread> - --json\n\nwith the copy on its input: an idle thread starts on it at once, and a busy one gets it as its next turn.\n\nSince 0.2.11 a send that names a model names its effort too: low, medium, high, xhigh or max, passed as\n--option effort=<effort>. Ultrathink is not an effort T3 passes on: as T3's own window does, the helper starts the\nmessage with \"Ultrathink:\" and names no effort. T3's default names no model, so T3 keeps the effort its settings give.\n\nSince 0.1.93 it also watches T3 (T3 Connection Research, Round 2, W2): a small program that starts when you sign in,\nreads Claude's T3 threads every few seconds while T3 is open, through T3's own agent tools, and writes what it sees\ninto the Claude folder as t3/watch.json, which the city reads: each thread's state, its latest message, and what it\nasks while it waits. It rests while T3 is closed. Its key is a read-only token it asks T3 for, kept in\n%LOCALAPPDATA%\\\\Nullovation City, never in the Claude folder.\n\n    python nullovation-t3-links.py watch                    run the watcher (the setup starts it, and Windows at sign-in)\n    python nullovation-t3-links.py watch --once             one look, then stop\n\nSince 0.1.98 the watcher also settles a task's T3 threads when the task is ticked off in the city, and makes them\nactive again when it is reopened. The city writes what it asks as t3/organize-<id>.json in the Claude folder; the\nwatcher takes it, and settles a thread once Claude's turn there has ended, since T3 settles no thread that runs, waits\non you or has a message queued. Your threads run in full access, and T3 lets only an agent signed in at full access\nchange them, so for each batch the watcher signs one in through T3's own sign-in for agents, approved with a short\nsession from t3 auth session issue, and revokes both keys at once: none that can write is ever kept.\n\nA link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make\nthis PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than\ntwo minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app\nopen, or its background service). The Claude folder is the one the Claude Code at work setup picked, read from\n~/.claude/nullovation-city.json, else from the hooks in ~/.claude/settings.json, so that setup runs first.\n\nEach run is noted in %LOCALAPPDATA%\\\\Nullovation City\\\\last-t3.txt (never the task's copy itself).\n\"\"\"\nimport base64, hashlib, json, os, pathlib, re, secrets, shutil, subprocess, sys, time, urllib.parse\n\nAPP = 'nullovation-city'\nSCHEME = 'nullovation-t3'\nKEY = r'Software\\Classes' + '\\\\' + SCHEME          # under HKEY_CURRENT_USER\nNAME = 'nullovation-t3-links.py'                 # the installed copy's name\nHOOK_NAME = 'nullovation-city-status.py'          # the Claude Code at work hooks, which name the Claude folder\nSUB = 't3'                                       # where sends and answers go, inside the Claude folder\nMAX_AGE = 120                                    # seconds: a send older than this is refused\nWAIT_FOR_FILE = 5.0                              # seconds the helper waits for the city's file to land\nKEEP_DAYS = 1                                    # answers the city never read are cleared after this\nLINK = re.compile(r'^' + SCHEME + r':(?://)?(send|test)/([A-Za-z0-9-]{8,64})/?$', re.I)\nSLUG = re.compile(r'^[A-Za-z0-9._:-]{1,80}$')\nEFFORTS = ('low', 'medium', 'high', 'xhigh', 'max', 'ultrathink')   # T3's efforts for Claude's models (0.2.11)\nNO_WINDOW = 0x08000000                           # CREATE_NO_WINDOW: T3's command runs with no console showing\n\n\ndef home():\n    return pathlib.Path(os.path.expanduser('~'))\n\n\ndef local_dir():\n    base = os.environ.get('LOCALAPPDATA') or str(home() / 'AppData' / 'Local')\n    return pathlib.Path(base) / 'Nullovation City'\n\n\ndef installed_path():\n    return local_dir() / NAME\n\n\ndef t3_home():\n    return pathlib.Path(os.environ.get('T3CODE_HOME') or (home() / '.t3'))\n\n\ndef note(text):\n    \"\"\"One line on the last run, beside the installed helper, for when something did not work.\"\"\"\n    try:\n        local_dir().mkdir(parents=True, exist_ok=True)\n        (local_dir() / 'last-t3.txt').write_text(time.strftime('%Y-%m-%dT%H:%M:%S') + '\\n' + text + '\\n', encoding='utf-8')\n    except Exception:\n        pass\n\n\ndef say(text):\n    \"\"\"A small window, for what the city cannot say itself: a link it never wrote, or no Claude folder.\"\"\"\n    note(text)\n    if os.environ.get('NULLOVATION_QUIET') or sys.platform != 'win32':\n        return\n    try:\n        import ctypes\n        ctypes.windll.user32.MessageBoxW(None, text, 'Nullovation City', 0x30 | 0x40000)   # a warning, on top\n    except Exception:\n        pass\n\n\ndef load_json(path):\n    try:\n        data = json.loads(pathlib.Path(path).read_text(encoding='utf-8-sig'))\n        return data if isinstance(data, dict) else None\n    except Exception:\n        return None\n\n\ndef claude_folder():\n    \"\"\"The Claude folder the city and the hooks share: ~/.claude/nullovation-city.json first, else the folder the\n    Claude Code at work hooks write to, in ~/.claude/settings.json.\"\"\"\n    cfg = load_json(home() / '.claude' / 'nullovation-city.json')\n    if cfg and isinstance(cfg.get('folder'), str) and cfg['folder'].strip():\n        return pathlib.Path(cfg['folder'])\n    settings = load_json(home() / '.claude' / 'settings.json') or {}\n    for groups in (settings.get('hooks') or {}).values():\n        for g in groups if isinstance(groups, list) else []:\n            for h in (g.get('hooks') or []) if isinstance(g, dict) else []:\n                args = [str(a) for a in (h.get('args') or [])] if isinstance(h, dict) else []\n                if len(args) >= 4 and args[0].replace('\\\\', '/').endswith('/' + HOOK_NAME):\n                    return pathlib.Path(args[3])\n    return None\n\n\n# ---------- T3's own command ----------\n\ndef t3_command():\n    \"\"\"How to run T3's t3 command, and with what in its environment. T3 writes t3.cmd, which runs its desktop app's\n    bundled CLI; the helper runs that same program straight, with the same settings, rather than through cmd.exe, so\n    a task's title is passed exactly as written, whatever it holds. Returns (argv, env), or None when T3 is not\n    installed.\"\"\"\n    cmd = t3_home() / 'bin' / 't3.cmd'\n    try:\n        text = cmd.read_text(encoding='utf-8', errors='replace')\n    except Exception:\n        return None\n    m = re.search(r'^\\s*\"([^\"\\r\\n]+)\"\\s+\"([^\"\\r\\n]+)\"\\s+%\\*', text, re.M)\n    if not m:\n        return None\n    env = dict(os.environ)\n    for k, v in re.findall(r'^\\s*set\\s+\"([A-Za-z0-9_]+)=([^\"\\r\\n]*)\"', text, re.M | re.I):\n        env[k] = v\n    env.setdefault('T3CODE_HOME', str(t3_home()))\n    return [m.group(1), m.group(2)], env\n\n\ndef run_t3(args, stdin=b'', timeout=180):\n    \"\"\"(exit code, what it printed, what it printed as errors); exit code None when it could not run at all.\"\"\"\n    found = t3_command()\n    if not found:\n        return None, '', 'not found'\n    argv, env = found\n    try:\n        r = subprocess.run(argv + args, input=stdin, capture_output=True, env=env, timeout=timeout,\n                           creationflags=NO_WINDOW if sys.platform == 'win32' else 0)\n    except subprocess.TimeoutExpired:\n        return None, '', 'timeout'\n    except Exception as e:\n        return None, '', 'could not run: ' + str(e)\n    return r.returncode, r.stdout.decode('utf-8', 'replace'), r.stderr.decode('utf-8', 'replace')\n\n\ndef plain_error(code, err, doing='start the thread'):\n    \"\"\"T3's error, said the way the city says things.\"\"\"\n    first = next((line.strip() for line in err.splitlines() if line.strip()), '')\n    if code is None and err == 'not found':\n        return \"T3 Code's t3 command was not found on this PC. Open T3 Code once, so it writes it.\"\n    if code is None and err == 'timeout':\n        return 'T3 Code took too long to answer. Check it is open, then send again.'\n    if 'No running T3 Code server' in err:\n        return 'T3 Code is not running. Open it, then send again.'\n    if 'Could not reach' in err or 'unreachable' in err.lower() or 'ECONNREFUSED' in err:\n        return 'T3 Code did not answer. Check it is open, then send again.'\n    return 'T3 could not ' + doing + ': ' + (first[:300] or 'it gave no reason.')\n\n\ndef failed(code, err, doing='start the thread'):\n    \"\"\"A failed answer; T3 not running is marked, so the city holds the send until T3 is open (0.1.91).\"\"\"\n    out = {'ok': False, 'error': plain_error(code, err, doing)}\n    if 'No running T3 Code server' in (err or ''):\n        out['down'] = True\n    return out\n\n\ndef environment_id():\n    try:\n        return (t3_home() / 'userdata' / 'environment-id').read_text(encoding='utf-8').strip()\n    except Exception:\n        return ''\n\n\n# ---------- a send ----------\n\ndef write_answer(folder, ident, data):\n    \"\"\"t3/<id>.done.json, swapped in whole so the city never reads half of it.\"\"\"\n    out = folder / SUB / (ident + '.done.json')\n    tmp = out.with_suffix('.tmp')\n    tmp.write_text(json.dumps({'app': APP, 'kind': 't3-sent', 'version': 1, 'id': ident, 'at': int(time.time() * 1000), **data}), encoding='utf-8')\n    os.replace(tmp, out)\n\n\ndef tidy(folder):\n    \"\"\"Answers the city never read, and sends nobody took, are cleared after a day.\"\"\"\n    try:\n        for f in (folder / SUB).iterdir():\n            if f.is_file() and f.suffix == '.json' and time.time() - f.stat().st_mtime > KEEP_DAYS * 86400:\n                f.unlink()\n    except Exception:\n        pass\n\n\ndef read_send(d, ident):\n    \"\"\"The send as the city wrote it, checked; (send, None) or (None, why).\"\"\"\n    if not d or d.get('app') != APP or d.get('kind') != 't3-send' or d.get('id') != ident:\n        return None, 'The send is not one Nullovation City wrote.'\n    at = d.get('at')\n    if not isinstance(at, (int, float)) or abs(time.time() * 1000 - at) > MAX_AGE * 1000:\n        return None, 'The send is too old to start: send it again from the city.'\n    thread = d.get('thread') or ''\n    if thread and not (isinstance(thread, str) and SLUG.match(thread)):\n        return None, 'The send names a thread T3 would not know.'\n    action = d.get('action') or 'send'\n    if action not in ('send', 'reply', 'answer'):\n        return None, 'The send asks for something the helper does not do.'\n    if action != 'send' and not thread:\n        return None, 'A reply names its thread.'\n    if action == 'answer':\n        request, answers = d.get('request'), d.get('answers')\n        if not (isinstance(request, str) and SLUG.match(request)):\n            return None, 'The answer names no question T3 would know.'\n        ok_value = lambda v: (isinstance(v, str) and 0 < len(v) <= 20000) or (isinstance(v, list) and 0 < len(v) <= 20 and all(isinstance(x, str) and 0 < len(x) <= 2000 for x in v))\n        if not isinstance(answers, dict) or not 0 < len(answers) <= 8 or not all(isinstance(k, str) and len(k) <= 200 and ok_value(v) for k, v in answers.items()):\n            return None, 'The answer holds nothing T3 would take.'\n        return {'folder': '', 'message': '', 'title': '', 'provider': '', 'model': '', 'effort': '', 'thread': thread, 'action': 'answer', 'request': request, 'answers': answers, 'mode': ''}, None\n    mode = d.get('mode') or 'auto'\n    if action == 'reply' and mode not in ('auto', 'steer', 'queue'):\n        return None, 'The reply names a way T3 would not know.'\n    where = d.get('folder')\n    if not thread and (not isinstance(where, str) or not os.path.isabs(where) or not os.path.isdir(where)):\n        return None, 'The building\\'s folder was not found on this PC: ' + str(where)\n    message = d.get('message')\n    if not isinstance(message, str) or not message.strip() or len(message) > 120000:\n        return None, 'The send has no task in it.'\n    provider, model = d.get('provider') or '', d.get('model') or ''\n    if bool(provider) != bool(model) or (provider and not (SLUG.match(str(provider)) and SLUG.match(str(model)))):\n        return None, 'The send names an agent T3 would not know.'\n    effort = d.get('effort') or ''\n    if effort and (not provider or effort not in EFFORTS):\n        return None, 'The send names an effort T3 would not know.'\n    title = re.sub(r'\\s+', ' ', d.get('title') if isinstance(d.get('title'), str) else '').strip()[:80]\n    return {'folder': where if isinstance(where, str) else '', 'message': message, 'title': title, 'provider': str(provider), 'model': str(model),\n            'effort': effort, 'thread': thread, 'action': action, 'mode': mode if action == 'reply' else ''}, None\n\n\ndef ultrathink(message):\n    \"\"\"The message asking Claude to ultrathink, as T3's own window writes it: \"Ultrathink:\" on a line of its own first,\n    unless it starts with a slash command or says so already.\"\"\"\n    text = message.strip()\n    if not text or re.match(r'^/[^\\s/]+(?:\\s|$)', text) or text.startswith('Ultrathink:'):\n        return message\n    return 'Ultrathink:\\n' + text\n\n\n# ---------- a reply and an answer (0.1.94, City as My Terminal, Round 1, R1 to R3) ----------\n# Steering a running turn and answering a question take T3's agent tools with write access, which the t3 command does\n# not offer: the helper asks T3 for a key for one minute's work (t3 auth session issue, an MCP client's, read and\n# operate), uses it once and revokes it, so no key that can write is ever kept. A reply to an idle thread, and Queue,\n# go through t3 thread send, as a task's send does.\n\ndef operate(call):\n    # Runs call(mcp) with a short key that can write, revoked after, whatever happens.\n    rt = t3_server()\n    if not rt:\n        return {'ok': False, 'down': True, 'error': 'T3 Code is not running. Open it, then send again.'}\n    code, out, err = run_t3(['auth', 'session', 'issue', '--subject', 'mcp-client', '--scope', 'orchestration:read', '--scope', 'orchestration:operate',\n                             '--ttl', '5m', '--label', 'Nullovation City reply', '--json'], timeout=60)\n    issued = {}\n    try:\n        issued = json.loads(out[out.find('{'):]) if code == 0 and '{' in out else {}\n    except Exception:\n        issued = {}\n    if not issued.get('token'):\n        return {'ok': False, 'error': plain_error(code, err, 'give the helper a key')}\n    try:\n        mcp = Mcp(rt['origin'], issued['token'])\n        mcp.open()\n        return call(mcp)\n    finally:\n        if issued.get('sessionId'):\n            run_t3(['auth', 'session', 'revoke', str(issued['sessionId'])], timeout=60)\n\n\ndef steer(s):\n    # A running turn steered; when T3 will not steer it, the reply goes as the next turn, and says so.\n    def go(mcp):\n        mcp.tool('t3_thread_send', {'threadId': s['thread'], 'message': s['message'], 'mode': 'steer'})\n        return {'ok': True, 'thread': s['thread'], 'env': environment_id(), 'continued': True, 'steered': True}\n    try:\n        got = operate(go)\n    except Exception as e:\n        note('Steering ' + s['thread'] + ' failed, queued instead: ' + str(e)[:200])\n        got = None\n    if got and (got.get('ok') or got.get('down')):\n        return got\n    queued = send_to_thread(s)\n    return {**queued, 'queued': True} if queued.get('ok') else queued\n\n\ndef answer_question(s):\n    # A pending question answered, as T3's window would (t3_pending_request respond).\n    def go(mcp):\n        mcp.tool('t3_pending_request', {'action': 'respond', 'threadId': s['thread'], 'requestId': s['request'], 'answers': s['answers']})\n        return {'ok': True, 'thread': s['thread'], 'env': environment_id(), 'answered': True}\n    try:\n        return operate(go)\n    except Exception as e:\n        return {'ok': False, 'error': 'T3 did not take the answer: ' + str(e)[:300]}\n\n\ndef send_to_thread(s):\n    \"\"\"Runs t3 thread send: the copy goes on in the task's thread, at once on an idle one, as its next turn on a busy\n    one. Returns the answer, naming the same thread, so the city knows it went where it was meant to.\"\"\"\n    code, _, err = run_t3(['thread', 'send', s['thread'], '-', '--json'], s['message'].encode('utf-8'))\n    if code != 0:\n        return failed(code, err, 'send it to the thread')\n    return {'ok': True, 'thread': s['thread'], 'env': environment_id(), 'continued': True}\n\n\ndef start_thread(s):\n    \"\"\"Runs t3 thread start; adds the folder to T3 as a project first when none holds it. Returns the answer.\"\"\"\n    args = ['thread', 'start', s['folder'], '-'] + (['--title', s['title']] if s['title'] else [])\n    message, effort = s['message'], s.get('effort') if s['provider'] else ''\n    if s['provider']:\n        args += ['--provider', s['provider'], '--model', s['model']]\n        if effort == 'ultrathink':\n            message = ultrathink(message)\n        elif effort:\n            args += ['--option', 'effort=' + effort]\n    args.append('--json')\n    stdin = message.encode('utf-8')\n    code, out, err = run_t3(args, stdin)\n    added = False\n    if code not in (None, 0) and 'No T3 Code project matches' in err:\n        acode, _, aerr = run_t3(['project', 'add', s['folder']])\n        if acode != 0:\n            return failed(acode, aerr)\n        added = True\n        code, out, err = run_t3(args, stdin)\n    if code != 0:\n        return {**failed(code, err), **({'added': True} if added else {})}\n    launched = None\n    for line in reversed(out.strip().splitlines()):\n        try:\n            launched = json.loads(line)\n            break\n        except Exception:\n            continue\n    if not isinstance(launched, dict) or not launched.get('threadId'):\n        return {'ok': False, 'error': 'T3 started something but gave no thread id back.'}\n    return {'ok': True, 'thread': str(launched['threadId']), 'project': str(launched.get('projectId') or ''),\n            'env': environment_id(), **({'added': True} if added else {}), **({'effort': effort} if effort else {})}\n\n\ndef open_link(link):\n    m = LINK.match(str(link).strip())\n    if not m:\n        say('Nullovation City could not read this T3 link:\\n\\n' + str(link)[:200])\n        return 1\n    what, ident = m.group(1).lower(), m.group(2)\n    folder = claude_folder()\n    if not folder or not folder.is_dir():\n        say('Nullovation City sends tasks to T3 through the Claude folder, and it was not found. Run the Claude Code at work setup first (Settings, Links).')\n        return 1\n    (folder / SUB).mkdir(exist_ok=True)\n    tidy(folder)\n    if what == 'test':\n        code, _, err = run_t3(['thread', 'list', '--project', str(folder), '--json'], timeout=60)\n        found = code is not None or err != 'not found'\n        running = found and 'No running T3 Code server' not in err and code is not None\n        write_answer(folder, ident, {'ok': True, 'test': True, 't3': found, 'running': running})\n        note('Test: T3 found ' + str(found) + ', running ' + str(running))\n        return 0\n    send = folder / SUB / ('send-' + ident + '.json')\n    waited = 0.0\n    while not send.exists() and waited < WAIT_FOR_FILE:\n        time.sleep(0.2)\n        waited += 0.2\n    taken = folder / SUB / (ident + '.running.json')\n    try:\n        os.replace(send, taken)                   # taken once: a second click on the same link finds nothing\n    except Exception:\n        say('Nullovation City sent nothing for this link, or it was sent already.')\n        return 1\n    d = load_json(taken)\n    s, why = read_send(d, ident)\n    if not s:\n        write_answer(folder, ident, {'ok': False, 'error': why})\n        note('Refused ' + ident + ': ' + why)\n        try:\n            taken.unlink()\n        except Exception:\n            pass\n        return 1\n    answer = (answer_question(s) if s['action'] == 'answer' else steer(s) if s['action'] == 'reply' and s['mode'] == 'steer'\n              else send_to_thread(s) if s['thread'] else start_thread(s))\n    write_answer(folder, ident, answer)\n    try:\n        taken.unlink()\n    except Exception:\n        pass\n    note(('Sent ' if answer.get('ok') else 'Not sent ') + ident + (' to T3 thread ' + s['thread'] if s['thread'] else ' to T3 in ' + s['folder']) + ': '\n         + (answer.get('thread') or answer.get('error') or ''))\n    return 0 if answer.get('ok') else 1\n\n\n# ---------- the watcher (0.1.93, T3 Connection Research, Round 2, W2) ----------\n# A small program that starts when you sign in (W2a), reads T3 every few seconds while T3 is open through its\n# documented agent tools, and writes what it sees into the Claude folder as t3/watch.json, which the city reads as it\n# reads Claude's hooks. Claude's threads only, until production (W2b). It rests while T3 is closed, and writes nothing\n# but that file. Its key is a read-only token it gets from T3 for itself (t3 auth session issue, an MCP client's), kept\n# beside the installed helper in your AppData, never in the Claude folder, which a web page can read.\n\nWATCH_FILE = 'watch.json'                     # in the Claude folder's t3\nWATCH_EVERY = 3.0                             # seconds between looks while T3 is open\nREST_EVERY = 10.0                             # and while it is closed\nBEAT = 30.0                                   # an unchanged file is written again this often, so the city knows the watcher is there\nRECENT_MS = 24 * 3600 * 1000                  # a thread shows while it works or waits, or was busy this recently\nMAX_THREADS = 40\nLAST_MAX = 1500                               # characters of a thread's latest message\nTOKEN_TTL = '30d'\nTOKEN_LABEL = 'Nullovation City watcher'\nRUN_KEY = r'Software\\Microsoft\\Windows\\CurrentVersion\\Run'\nRUN_NAME = 'Nullovation City T3 watcher'\nACTIVE = {'preparing', 'queued', 'starting', 'running', 'waiting'}\n\n\ndef token_path():\n    return local_dir() / 't3-watch-token.json'\n\n\ndef watch_log(text):\n    try:\n        local_dir().mkdir(parents=True, exist_ok=True)\n        (local_dir() / 'last-t3-watch.txt').write_text(time.strftime('%Y-%m-%dT%H:%M:%S') + '\\n' + text + '\\n', encoding='utf-8')\n    except Exception:\n        pass\n\n\ndef pid_alive(pid):\n    \"\"\"Whether a process still runs: T3's own runtime file can outlive T3.\"\"\"\n    if not isinstance(pid, int) or pid <= 0:\n        return False\n    if sys.platform != 'win32':\n        try:\n            os.kill(pid, 0)\n            return True\n        except Exception:\n            return False\n    import ctypes\n    k = ctypes.windll.kernel32\n    h = k.OpenProcess(0x1000, False, pid)                  # PROCESS_QUERY_LIMITED_INFORMATION\n    if not h:\n        return False\n    try:\n        code = ctypes.c_ulong()\n        return bool(k.GetExitCodeProcess(h, ctypes.byref(code))) and code.value == 259   # STILL_ACTIVE\n    finally:\n        k.CloseHandle(h)\n\n\ndef t3_server():\n    \"\"\"T3's server while it runs: its address and version, from its own runtime file; None while it is closed.\"\"\"\n    rt = load_json(t3_home() / 'userdata' / 'server-runtime.json')\n    if not rt or not isinstance(rt.get('origin'), str) or not rt['origin'].startswith('http://127.0.0.1:'):\n        return None\n    return rt if pid_alive(rt.get('pid')) else None\n\n\ndef watch_token(force=False):\n    \"\"\"The watcher's read-only key: kept until 2 days before it runs out, a new one asked of T3 otherwise, the old\n    one revoked.\"\"\"\n    kept = load_json(token_path()) or {}\n    if not force and kept.get('token') and isinstance(kept.get('expiresAt'), str):\n        try:\n            left = time.mktime(time.strptime(kept['expiresAt'][:19], '%Y-%m-%dT%H:%M:%S')) - time.mktime(time.gmtime())\n            if left > 2 * 86400:\n                return kept['token']\n        except Exception:\n            pass\n    code, out, err = run_t3(['auth', 'session', 'issue', '--subject', 'mcp-client', '--scope', 'orchestration:read',\n                             '--ttl', TOKEN_TTL, '--label', TOKEN_LABEL, '--json'], timeout=60)\n    if code != 0:\n        raise RuntimeError('T3 gave no key: ' + (err.strip().splitlines() or ['no reason'])[0][:200])\n    issued = json.loads(out[out.find('{'):]) if '{' in out else {}\n    if not issued.get('token'):\n        raise RuntimeError('T3 gave no key back.')\n    if kept.get('sessionId') and kept.get('sessionId') != issued.get('sessionId'):\n        run_t3(['auth', 'session', 'revoke', str(kept['sessionId'])], timeout=60)\n    local_dir().mkdir(parents=True, exist_ok=True)\n    token_path().write_text(json.dumps({'sessionId': issued.get('sessionId'), 'token': issued['token'], 'expiresAt': issued.get('expiresAt')}), encoding='utf-8')\n    return issued['token']\n\n\nclass Mcp:\n    \"\"\"T3's agent tools at /mcp, as an outside MCP client: no Origin header, the bearer key, one MCP session.\"\"\"\n\n    def __init__(self, origin, token):\n        self.url, self.token, self.sid, self.n = origin.rstrip('/') + '/mcp', token, None, 0\n\n    def post(self, body):\n        import urllib.request\n        req = urllib.request.Request(self.url, data=json.dumps(body).encode('utf-8'), method='POST', headers={\n            'Authorization': 'Bearer ' + self.token, 'Content-Type': 'application/json', 'Accept': 'application/json, text/event-stream',\n            **({'Mcp-Session-Id': self.sid} if self.sid else {})})\n        with urllib.request.urlopen(req, timeout=30) as r:\n            self.sid = r.headers.get('Mcp-Session-Id') or self.sid\n            raw, kind = r.read().decode('utf-8', 'replace'), r.headers.get('Content-Type', '')\n        if 'event-stream' in kind:\n            datas = [line[5:].strip() for line in raw.splitlines() if line.startswith('data:')]\n            raw = datas[-1] if datas else ''\n        return json.loads(raw) if raw.strip() else None\n\n    def rpc(self, method, params=None):\n        self.n += 1\n        got = self.post({'jsonrpc': '2.0', 'id': self.n, 'method': method, **({'params': params} if params is not None else {})})\n        if not got or 'error' in got:\n            raise RuntimeError('T3 refused ' + method + ': ' + json.dumps((got or {}).get('error'))[:200])\n        return got['result']\n\n    def open(self):\n        self.sid = None\n        self.rpc('initialize', {'protocolVersion': '2025-06-18', 'capabilities': {}, 'clientInfo': {'name': 'nullovation-city-watcher', 'version': '1'}})\n        self.post({'jsonrpc': '2.0', 'method': 'notifications/initialized'})\n\n    def tool(self, name, args):\n        r = self.rpc('tools/call', {'name': name, 'arguments': args})\n        text = ''.join(c.get('text', '') for c in r.get('content') or [] if isinstance(c, dict))\n        try:\n            data = json.loads(text)\n        except Exception:\n            data = text\n        if r.get('isError'):\n            raise RuntimeError(name + ': ' + (data.get('message') if isinstance(data, dict) else str(data))[:200])\n        return data\n\n\n# ---------- settling a task's threads (0.1.98, \"Ticking the task also closes the T3\") ----------\n# Ticking a task off in the city settles its T3 threads, and reopening it makes them active again. T3 offers this only\n# through its agent tools (t3_thread_organize), and lets an agent change a thread only up to the access it was signed in\n# with: his threads run in full access, while a key from t3 auth session issue acts at approval-required (checked on\n# his PC on 27 November 2026, T3 v0.1.11: \"runs in full-access/default, above this caller's approval-required/default\n# limit\"). So for each batch the watcher signs an agent in at full access through T3's own sign-in for agents (OAuth,\n# with PKCE), approved by a short session the t3 command issues as the owner, as T3's window would approve it, and\n# revokes both keys after: none that can write is ever kept.\n\nORGANIZE_FILE = 't3-organize.json'            # in AppData: what the city asked, until T3 has done it\nORGANIZE_DAYS = 2                             # an ask older than this is given up\nORGANIZE_RETRY = 30.0                         # seconds before a thread T3 would not settle yet is tried again\nORGANIZE_KEEP = 3600 * 1000                   # results are said in watch.json for an hour\nORGANIZE_LABEL = 'Nullovation City settle'    # the agent signed in; its sign-in session is this, with \" sign-in\"\nSIGN_IN_REDIRECT = 'http://127.0.0.1:9/nullovation-city'   # never opened: T3 hands the code back in its answer\nOWNER_SCOPES = ['orchestration:read', 'orchestration:operate', 'settings:write', 'source-control:write', 'access:write']\nNOT_YET = ('is still running', 'has a queued message', 'is waiting on an approval or question')   # T3 settles it later\nNOTHING_TO_DO = ('is archived', 'thread_not_found', 'was not found', 'not found')                 # gone, or out of the way\n\n\ndef organize_path():\n    return local_dir() / ORGANIZE_FILE\n\n\ndef read_organize():\n    \"\"\"The asks waiting, by thread ({ do, at, tried }), and the results of the last hour.\"\"\"\n    d = load_json(organize_path()) or {}\n    items = d.get('threads') if isinstance(d.get('threads'), dict) else {}\n    items = {k: v for k, v in items.items() if isinstance(k, str) and SLUG.match(k) and isinstance(v, dict) and v.get('do') in ('settle', 'unsettle')}\n    done = [r for r in d.get('done') or [] if isinstance(r, dict) and isinstance(r.get('at'), (int, float))]\n    return items, done\n\n\ndef write_organize(items, done):\n    local_dir().mkdir(parents=True, exist_ok=True)\n    out = organize_path()\n    tmp = out.with_suffix('.tmp')\n    tmp.write_text(json.dumps({'threads': items, 'done': done}), encoding='utf-8')\n    os.replace(tmp, out)\n\n\ndef take_organize(folder):\n    \"\"\"The city's asks (t3/organize-<id>.json in the Claude folder), each taken once and merged into the watcher's own\n    list in AppData, oldest first, so a thread's latest ask wins. An unsettle for a thread whose settle still waits only\n    takes the settle back: it never settled. Returns whether any came.\"\"\"\n    try:\n        files = sorted((folder / SUB).glob('organize-*.json'))\n    except Exception:\n        files = []\n    asks, now = [], time.time() * 1000\n    for f in files:\n        d = load_json(f)\n        try:\n            f.unlink()\n        except Exception:\n            continue\n        at = d.get('at') if d else None\n        if not d or d.get('app') != APP or d.get('kind') != 't3-organize' or not isinstance(at, (int, float)) or abs(now - at) > ORGANIZE_DAYS * 86400000:\n            watch_log('Left out ' + f.name + ': not an ask Nullovation City wrote, or too old.')\n            continue\n        for do in ('settle', 'unsettle'):\n            ids = d.get(do)\n            for tid in (ids[:40] if isinstance(ids, list) else []):\n                if isinstance(tid, str) and SLUG.match(tid):\n                    asks.append((at, do, tid))\n    if not asks:\n        return False\n    items, done = read_organize()\n    for at, do, tid in sorted(asks):\n        had = items.get(tid)\n        if had and had.get('at', 0) > at:\n            continue\n        if do == 'unsettle' and had and had.get('do') == 'settle':\n            del items[tid]\n        else:\n            items[tid] = {'do': do, 'at': at}\n    write_organize(items, done)\n    return True\n\n\ndef http_json(origin, method, path, body=None, token=None, form=False):\n    \"\"\"One request to T3's server, with no Origin header, as an outside client; its answer, or an error.\"\"\"\n    import urllib.request, urllib.error\n    headers = {'Accept': 'application/json'}\n    data = None\n    if body is not None:\n        data = urllib.parse.urlencode(body).encode() if form else json.dumps(body).encode()\n        headers['Content-Type'] = 'application/x-www-form-urlencoded' if form else 'application/json'\n    if token:\n        headers['Authorization'] = 'Bearer ' + token\n    try:\n        with urllib.request.urlopen(urllib.request.Request(origin.rstrip('/') + path, data=data, method=method, headers=headers), timeout=30) as r:\n            raw = r.read().decode('utf-8', 'replace')\n    except urllib.error.HTTPError as e:\n        raise RuntimeError('T3 refused ' + path + ' (' + str(e.code) + '): ' + e.read().decode('utf-8', 'replace')[:200])\n    return json.loads(raw) if raw.strip() else {}\n\n\ndef sign_in(origin, owner):\n    \"\"\"An agent signed in at full access through T3's sign-in for agents, approved by the owner's session: its key.\"\"\"\n    meta = http_json(origin, 'GET', '/.well-known/oauth-protected-resource/mcp')\n    resource = meta.get('resource') or origin.rstrip('/') + '/mcp'\n    client = http_json(origin, 'POST', '/oauth/mcp/register', {'client_name': ORGANIZE_LABEL, 'redirect_uris': [SIGN_IN_REDIRECT], 'token_endpoint_auth_method': 'none'})\n    verifier = secrets.token_urlsafe(48)\n    challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')\n    asked = {'response_type': 'code', 'client_id': client.get('client_id', ''), 'redirect_uri': SIGN_IN_REDIRECT, 'code_challenge': challenge,\n             'code_challenge_method': 'S256', 'state': secrets.token_urlsafe(8), 'resource': resource}\n    details = http_json(origin, 'POST', '/oauth/mcp/approval', asked, token=owner)\n    if not details.get('csrfToken'):\n        raise RuntimeError('T3 would not let the watcher approve its own sign-in.')\n    decided = http_json(origin, 'POST', '/oauth/mcp/decision', {'authorization': asked, 'decision': {'_tag': 'browser-session', 'access': 'full-access', 'csrfToken': details['csrfToken']}}, token=owner)\n    q = urllib.parse.parse_qs(urllib.parse.urlparse(str(decided.get('redirectTo') or '')).query)\n    if not q.get('code'):\n        raise RuntimeError('T3 gave no sign-in code: ' + (q.get('error_description') or q.get('error') or ['no reason'])[0][:200])\n    got = http_json(origin, 'POST', '/oauth/mcp/token', {'grant_type': 'authorization_code', 'code': q['code'][0], 'redirect_uri': SIGN_IN_REDIRECT,\n                                                         'client_id': asked['client_id'], 'code_verifier': verifier, 'resource': resource}, form=True)\n    if not got.get('access_token'):\n        raise RuntimeError('T3 gave no key for the sign-in.')\n    return got['access_token']\n\n\ndef revoke_settle_keys():\n    \"\"\"Every session the settles made, this batch's and any a failed run left: found by their labels.\"\"\"\n    code, out, _ = run_t3(['auth', 'session', 'list', '--json'], timeout=60)\n    try:\n        sessions = json.loads(out[out.find('['):]) if code == 0 and '[' in out else []\n    except Exception:\n        sessions = []\n    for s in sessions if isinstance(sessions, list) else []:\n        label = ((s.get('client') or {}).get('label') or '') if isinstance(s, dict) else ''\n        if label in (ORGANIZE_LABEL, ORGANIZE_LABEL + ' sign-in') and s.get('sessionId'):\n            run_t3(['auth', 'session', 'revoke', str(s['sessionId'])], timeout=60)\n\n\ndef full_access(origin, call):\n    \"\"\"Runs call(mcp) as an agent signed in at full access for this batch only; both keys revoked after, whatever\n    happens.\"\"\"\n    code, out, err = run_t3(['auth', 'session', 'issue'] + [x for s in OWNER_SCOPES for x in ('--scope', s)]\n                            + ['--ttl', '5m', '--label', ORGANIZE_LABEL + ' sign-in', '--json'], timeout=60)\n    try:\n        owner = json.loads(out[out.find('{'):]) if code == 0 and '{' in out else {}\n    except Exception:\n        owner = {}\n    if not owner.get('token'):\n        raise RuntimeError(plain_error(code, err, 'give the watcher a key'))\n    try:\n        mcp = Mcp(origin, sign_in(origin, owner['token']))\n        mcp.open()\n        return call(mcp)\n    finally:\n        if owner.get('sessionId'):\n            run_t3(['auth', 'session', 'revoke', str(owner['sessionId'])], timeout=60)\n        revoke_settle_keys()\n\n\ndef iso_ms(s):\n    \"\"\"An ISO time as milliseconds, or 0.\"\"\"\n    try:\n        import datetime\n        return int(datetime.datetime.fromisoformat(str(s).replace('Z', '+00:00')).timestamp() * 1000)\n    except Exception:\n        return 0\n\n\nclass Watcher:\n    def __init__(self, folder):\n        self.folder, self.mcp, self.roots, self.rooted, self.last, self.wrote, self.beat = folder, None, {}, 0, {}, '', 0.0\n        self.organize_error = ''\n\n    def connect(self, rt):\n        self.mcp = Mcp(rt['origin'], watch_token())\n        try:\n            self.mcp.open()\n        except Exception as e:\n            if '401' not in str(e):\n                raise\n            self.mcp = Mcp(rt['origin'], watch_token(force=True))   # a key T3 no longer knows: a new one\n            self.mcp.open()\n\n    def projects(self):\n        \"\"\"Each T3 project's folder, refreshed each minute, or at once for a project not seen yet.\"\"\"\n        if time.time() - self.rooted > 60:\n            got = self.mcp.tool('t3_project_list', {})\n            items = got.get('projects', []) if isinstance(got, dict) else got if isinstance(got, list) else []\n            self.roots = {p.get('id'): p.get('workspaceRoot') or '' for p in items if isinstance(p, dict)}\n            self.rooted = time.time()\n        return self.roots\n\n    def latest(self, t):\n        \"\"\"A thread's latest message, read again only when the thread changed.\"\"\"\n        tid, stamp = t['threadId'], str(t.get('updatedAt')) + ':' + str(t.get('itemCount'))\n        had = self.last.get(tid)\n        if had and had[0] == stamp:\n            return had[1]\n        n = t.get('itemCount') if isinstance(t.get('itemCount'), int) else 0\n        got = self.mcp.tool('t3_thread_read', {'threadId': tid, 'view': 'messages', 'limit': 4, 'maxCharsPerItem': LAST_MAX,\n                                               **({'beforePosition': n + 1} if n else {})})\n        items = got.get('items', []) if isinstance(got, dict) else []\n        mine = [i for i in items if isinstance(i, dict) and i.get('type') == 'assistant_message' and str(i.get('text') or '').strip()]\n        last = None\n        if mine:\n            i = mine[-1]\n            last = {'text': str(i['text'])[:LAST_MAX], 'more': bool(i.get('textTruncated')), 'at': iso_ms(i.get('updatedAt'))}\n        self.last[tid] = (stamp, last)\n        return last\n\n    def asks(self, tid):\n        \"\"\"What a waiting thread asks: its questions with their choices; none listed means an approval, which T3's\n        tools leave out.\"\"\"\n        got = self.mcp.tool('t3_pending_request', {'action': 'list', 'threadId': tid})\n        out = []\n        for rid in (got.get('requestIds') if isinstance(got, dict) else [])[:3]:\n            q = self.mcp.tool('t3_pending_request', {'action': 'read', 'threadId': tid, 'requestId': rid})\n            qs = q.get('questions', []) if isinstance(q, dict) else []\n            out.append({'request': rid, 'questions': [{'id': x.get('id'), 'header': x.get('header', ''), 'question': x.get('question', ''),\n                'options': [{'label': o.get('label', ''), 'description': o.get('description', '')} for o in x.get('options') or [] if isinstance(o, dict)],\n                'multi': bool(x.get('multiSelect')), 'custom': x.get('allowCustomAnswer') is not False} for x in qs if isinstance(x, dict)]})\n        return out\n\n    def snapshot(self, rt):\n        got = self.mcp.tool('t3_thread_list', {'allProjects': True, 'limit': 100})\n        now = int(time.time() * 1000)\n        threads = [t for t in (got.get('threads', []) if isinstance(got, dict) else []) if isinstance(t, dict) and t.get('threadId')\n                   and str(t.get('providerInstanceId') or '').startswith('claude')]                 # Claude only (W2b)\n        keep = [t for t in threads if t.get('status') in ACTIVE or now - iso_ms(t.get('updatedAt')) < RECENT_MS]\n        keep.sort(key=lambda t: iso_ms(t.get('updatedAt')), reverse=True)\n        roots, env, out = self.projects(), environment_id(), []\n        for t in keep[:MAX_THREADS]:\n            if t.get('projectId') not in roots:\n                self.rooted = 0\n                roots = self.projects()\n            status = str(t.get('status') or 'idle')\n            row = {'id': t['threadId'], 'env': env, 'title': str(t.get('title') or '')[:200], 'status': status, 'folder': roots.get(t.get('projectId'), ''),\n                   'model': str(t.get('model') or ''), 'updated': iso_ms(t.get('updatedAt')), 'created': iso_ms(t.get('createdAt')),\n                   'background': len(t.get('pendingBackgroundTasks') or []), 'settled': t.get('settled') is True}\n            try:\n                row['last'] = self.latest(t)\n                if status == 'waiting':\n                    row['asks'] = self.asks(t['threadId'])\n                    row['approval'] = not row['asks']\n            except Exception as e:\n                watch_log('Reading ' + t['threadId'] + ': ' + str(e))\n            out.append(row)\n        alive = {r['id'] for r in out}\n        for k in [k for k in self.last if k not in alive]:\n            del self.last[k]\n        return {'running': True, 't3': str(rt.get('serverVersion') or ''), 'threads': out}\n\n    def write(self, data):\n        \"\"\"t3/watch.json, swapped in whole; an unchanged look is written again only every BEAT seconds.\"\"\"\n        body = json.dumps(data, sort_keys=True)\n        if body == self.wrote and time.time() - self.beat < BEAT:\n            return\n        self.wrote, self.beat = body, time.time()\n        out = self.folder / SUB / WATCH_FILE\n        tmp = out.with_suffix('.tmp')\n        tmp.write_text(json.dumps({'app': APP, 'kind': 't3-watch', 'version': 1, 'at': int(time.time() * 1000), **data}), encoding='utf-8')\n        os.replace(tmp, out)\n\n    def organize(self, rt, rows):\n        \"\"\"Settles and unsettles what the city asked (0.1.98): an unsettle at once, a settle once Claude's turn there has\n        ended (the thread no longer working, waiting on you, or holding a queued message), a thread already as asked\n        left alone. One full-access sign-in for the batch. Returns the results of the last hour, for watch.json.\"\"\"\n        items, done = read_organize()\n        now = time.time() * 1000\n        seen = {r['id']: r for r in rows if isinstance(r, dict) and r.get('id')}\n        was = json.dumps([items, done], sort_keys=True)\n        def result(tid, do, ok, error=''):\n            done.append({'thread': tid, 'do': do, 'ok': ok, 'at': int(time.time() * 1000), **({'error': error[:200]} if error else {})})\n        due = {}\n        for tid, it in list(items.items()):\n            r = seen.get(tid)\n            if now - it.get('at', 0) > ORGANIZE_DAYS * 86400000:\n                del items[tid]\n                result(tid, it['do'], False, 'Claude\\'s turn there did not end within ' + str(ORGANIZE_DAYS) + ' days.')\n            elif r and r.get('settled') is (it['do'] == 'settle'):\n                del items[tid]                    # as asked already: settled in T3 itself, or never settled\n                result(tid, it['do'], True)\n            elif it['do'] == 'settle' and r and r.get('status') in ACTIVE:\n                continue                          # settles when its turn ends\n            elif now - it.get('tried', 0) >= ORGANIZE_RETRY * 1000:\n                due[tid] = it\n        if due:\n            def go(mcp):\n                for tid, it in due.items():\n                    try:\n                        mcp.tool('t3_thread_organize', {'threadId': tid, 'action': it['do']})\n                        del items[tid]\n                        result(tid, it['do'], True)\n                        if tid in seen:\n                            seen[tid]['settled'] = it['do'] == 'settle'   # this look's watch.json says it as it is now\n                    except Exception as e:\n                        why = str(e).split(': ', 1)[-1]\n                        if it['do'] == 'settle' and any(w in why for w in NOT_YET):\n                            it['tried'] = now         # Claude is at it again: tried at its next turn's end\n                        else:\n                            del items[tid]\n                            result(tid, it['do'], any(w in why for w in NOTHING_TO_DO), '' if any(w in why for w in NOTHING_TO_DO) else why)\n            try:\n                full_access(rt['origin'], go)\n                self.organize_error = ''\n            except Exception as e:\n                for it in due.values():\n                    it['tried'] = now             # T3 would not sign the watcher in: tried again in a while\n                self.organize_error = str(e)[:200]\n                watch_log('Settling threads failed: ' + str(e))\n        done = [r for r in done if now - r['at'] < ORGANIZE_KEEP][-20:]\n        if json.dumps([items, done], sort_keys=True) != was:\n            write_organize(items, done)\n        return done\n\n    def look(self):\n        \"\"\"One look: T3's threads while it is open, else that it is closed, and since 0.1.98 the city's asks to settle\n        threads taken, and done while T3 is open. Returns the seconds until the next.\"\"\"\n        rt = t3_server()\n        try:\n            take_organize(self.folder)\n        except Exception as e:\n            watch_log('Taking the city\\'s asks failed: ' + str(e))\n        settles = {'organizes': 1, 'organized': read_organize()[1], **({'organizeError': self.organize_error} if self.organize_error else {})}\n        if not rt:\n            self.mcp = None\n            self.write({'running': False, 'threads': [], **settles})\n            return REST_EVERY\n        try:\n            if not self.mcp:\n                self.connect(rt)\n            snap = self.snapshot(rt)\n            try:\n                settles['organized'] = self.organize(rt, snap['threads'])\n            except Exception as e:\n                watch_log('Settling threads failed: ' + str(e))\n            if self.organize_error:\n                settles['organizeError'] = self.organize_error\n            else:\n                settles.pop('organizeError', None)\n            self.write({**snap, **settles})\n        except Exception as e:\n            self.mcp = None                       # T3 restarted, or a key it no longer takes: connect again next time\n            watch_log('A look failed: ' + str(e))\n            self.write({'running': True, 'error': str(e)[:200], 't3': str(rt.get('serverVersion') or ''), 'threads': [], **settles})\n        return WATCH_EVERY\n\n\ndef watch(once=False):\n    \"\"\"The watcher's loop. One runs at a time; a newer installed helper takes over from an older one running.\"\"\"\n    folder = claude_folder()\n    if not folder or not folder.is_dir():\n        watch_log('No Claude folder: run the Claude Code at work setup first.')\n        return 1\n    (folder / SUB).mkdir(exist_ok=True)\n    lock = None\n    if not once:\n        local_dir().mkdir(parents=True, exist_ok=True)\n        lock = open(local_dir() / 't3-watch.lock', 'a+')\n        try:\n            if sys.platform == 'win32':\n                import msvcrt\n                msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)\n            else:\n                import fcntl\n                fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)\n        except OSError:\n            return 0                              # one is running already\n    w, me = Watcher(folder), pathlib.Path(__file__)\n    born = me.stat().st_mtime\n    stop = local_dir() / 't3-watch.stop'\n    while True:\n        wait = w.look()\n        if once:\n            return 0\n        if stop.exists():\n            try:\n                stop.unlink()\n            except Exception:\n                pass\n            return 0\n        try:\n            if me.stat().st_mtime != born:        # the setup installed a newer helper: it carries on\n                lock.close()\n                subprocess.Popen([pythonw(), str(me), 'watch'], creationflags=0x00000008 if sys.platform == 'win32' else 0, close_fds=True)\n                return 0\n        except Exception:\n            pass\n        time.sleep(wait)\n\n\ndef watcher_running():\n    \"\"\"Whether a watcher holds its lock now.\"\"\"\n    p = local_dir() / 't3-watch.lock'\n    if not p.exists():\n        return False\n    try:\n        with open(p, 'a+') as f:\n            if sys.platform == 'win32':\n                import msvcrt\n                msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)\n                msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)\n            else:\n                import fcntl\n                fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)\n        return False\n    except OSError:\n        return True\n\n\ndef run_at_signin(write, command=''):\n    \"\"\"HKCU's Run list: the watcher starts with Windows (W2a). Linux would use a systemd user service or an\n    autostart entry instead; not set up yet.\"\"\"\n    import winreg\n    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as k:\n        if write:\n            winreg.SetValueEx(k, RUN_NAME, 0, winreg.REG_SZ, command)\n        else:\n            try:\n                winreg.DeleteValue(k, RUN_NAME)\n            except OSError:\n                pass\n\n\ndef start_watcher(script):\n    subprocess.Popen([pythonw(), str(script), 'watch'], creationflags=0x00000008, close_fds=True)   # DETACHED_PROCESS: no window, not tied to the setup's\n\n\n# ---------- the link type ----------\n\ndef pythonw():\n    \"\"\"Python with no console window, beside the Python that runs this.\"\"\"\n    w = pathlib.Path(sys.executable).with_name('pythonw.exe')\n    return str(w if w.exists() else sys.executable)\n\n\ndef link_command(script):\n    return '\"{}\" \"{}\" open \"%1\"'.format(pythonw(), script)\n\n\ndef registry(write, command=''):\n    \"\"\"HKCU\\\\Software\\\\Classes\\\\nullovation-t3: added with its command, or taken out.\"\"\"\n    import winreg\n    root = KEY\n    if not write:\n        for sub in (r'\\shell\\open\\command', r'\\shell\\open', r'\\shell', ''):\n            try:\n                winreg.DeleteKey(winreg.HKEY_CURRENT_USER, root + sub)\n            except OSError:\n                pass\n        return\n    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, root) as k:\n        winreg.SetValueEx(k, '', 0, winreg.REG_SZ, 'URL:Nullovation City T3 link')\n        winreg.SetValueEx(k, 'URL Protocol', 0, winreg.REG_SZ, '')\n    with winreg.CreateKey(winreg.HKEY_CURRENT_USER, root + r'\\shell\\open\\command') as k:\n        winreg.SetValueEx(k, '', 0, winreg.REG_SZ, command)\n\n\ndef registered():\n    if sys.platform != 'win32':\n        return ''\n    try:\n        import winreg\n        with winreg.OpenKey(winreg.HKEY_CURRENT_USER, KEY + r'\\shell\\open\\command') as k:\n            return winreg.QueryValueEx(k, '')[0]\n    except OSError:\n        return ''\n\n\nREADME = \"\"\"This folder is how Nullovation City sends tasks to T3 Code, and sees T3's threads.\n\nThe city writes a send here as send-<id>.json, then follows a nullovation-t3: link that names it. The helper the\nT3 setup added takes it, starts a T3 thread in the building's folder with the task sent, and writes what T3 said\nback as <id>.done.json, which the city reads and clears.\n\nThe watcher the setup started writes watch.json here every few seconds while T3 is open: Claude's T3 threads, each\nwith its state, its latest message and what it asks while it waits. When a task is ticked off in the city, the city\nwrites organize-<id>.json here, and the watcher takes it and settles the task's T3 threads once Claude's turn there\nends. Nothing here needs keeping.\n\"\"\"\n\n\ndef install(dry_run=False):\n    if sys.platform != 'win32' and not dry_run:\n        print('This setup is for Windows: the link type lives in your Windows user settings.')\n        return 1\n    folder = claude_folder()\n    if not folder:\n        print('The Claude folder was not found. Run the Claude Code at work setup first (Settings, Links, Get the setup),')\n        print('then run this one: T3\\'s sends go through the same folder.')\n        return 1\n    target = installed_path()\n    command = link_command(target)\n    watcher = '\"{}\" \"{}\" watch'.format(pythonw(), target)\n    if dry_run:\n        print('Would copy this script to ' + str(target))\n        print('Would add HKEY_CURRENT_USER\\\\Software\\\\Classes\\\\' + SCHEME + ' with the command:')\n        print('  ' + command)\n        print('Would start the T3 watcher now, and at every sign-in (HKEY_CURRENT_USER\\\\' + RUN_KEY + ', ' + RUN_NAME + '):')\n        print('  ' + watcher)\n        print('Sends go through ' + str(folder / SUB))\n        return 0\n    local_dir().mkdir(parents=True, exist_ok=True)\n    if pathlib.Path(__file__).resolve() != target.resolve():\n        shutil.copyfile(__file__, target)\n    registry(True, command)\n    try:\n        (folder / SUB).mkdir(parents=True, exist_ok=True)\n        (folder / SUB / 'README-nullovation-t3.txt').write_text(README, encoding='utf-8')\n    except Exception:\n        pass\n    print('Added the nullovation-t3: link type for this Windows user.')\n    print('Sends go through ' + str(folder / SUB) + '.')\n    run_at_signin(True, watcher)\n    if not watcher_running():\n        start_watcher(target)\n    print('The T3 watcher runs now, and starts whenever you sign in: it reads Claude\\'s T3 threads while T3 is open.')\n    if not t3_command():\n        print('T3 Code\\'s t3 command was not found yet (' + str(t3_home() / 'bin' / 't3.cmd') + '). Open T3 Code once, and it writes it.')\n    print('The first time the city sends a task, your browser asks to open Python: that is this helper. Allow it.')\n    print('Done. In Nullovation City, open Settings, Links, and press Test T3 link.')\n    return 0\n\n\ndef uninstall(dry_run=False):\n    if dry_run:\n        print('Would take out HKEY_CURRENT_USER\\\\Software\\\\Classes\\\\' + SCHEME + ' and ' + str(installed_path()))\n        return 0\n    if sys.platform == 'win32':\n        registry(False)\n        run_at_signin(False)\n    try:\n        local_dir().mkdir(parents=True, exist_ok=True)\n        (local_dir() / 't3-watch.stop').write_text('stop', encoding='utf-8')   # the watcher running stops at its next look\n    except Exception:\n        pass\n    kept = load_json(token_path()) or {}\n    if kept.get('sessionId'):\n        run_t3(['auth', 'session', 'revoke', str(kept['sessionId'])], timeout=60)\n    revoke_settle_keys()                          # any a settle left behind\n    for f in (token_path(), installed_path(), organize_path()):\n        try:\n            f.unlink()\n        except Exception:\n            pass\n    print('Removed. The city\\'s T3 tile does nothing on this PC, and the watcher stops, until the setup runs again.')\n    return 0\n\n\ndef status():\n    folder = claude_folder()\n    found = t3_command()\n    print('Link type: ' + (registered() or 'not added'))\n    print('Claude folder: ' + (str(folder) if folder else 'not found (run the Claude Code at work setup first)'))\n    print('T3\\'s command: ' + (found[0][0] if found else 'not found (open T3 Code once)'))\n    print('T3 watcher: ' + ('running' if watcher_running() else 'not running') + ('; T3 is open' if t3_server() else '; T3 is closed'))\n    return 0\n\n\ndef main(argv):\n    if len(argv) >= 2 and argv[0] == 'open':\n        return open_link(argv[1])\n    if argv[:1] == ['watch']:\n        return watch(once='--once' in argv)\n    if '--help' in argv or '-h' in argv:\n        print(__doc__)\n        return 0\n    dry = '--dry-run' in argv\n    if '--uninstall' in argv:\n        code = uninstall(dry)\n    elif '--status' in argv:\n        code = status()\n    else:\n        try:\n            code = install(dry)\n        except Exception as e:\n            print('The setup did not finish: ' + str(e))\n            code = 1\n    if not any(a in argv for a in ('--no-pause', '--dry-run', '--status')):\n        try:\n            input('Press Enter to close')\n        except (EOFError, KeyboardInterrupt):\n            pass\n    return code\n\n\nif __name__ == '__main__':\n    sys.exit(main(sys.argv[1:]))\n";
@@ -10048,7 +10114,10 @@ const Garbage = (() => {
    report under them; said by himself, the bubble closes after 14 seconds, and opened from his face it stays until
    closed. He never mentions pieces, only tasks. The Garbage switch sends him away with the garbage. His face is his
    portrait, on his dark coral (0.1.48). Until 0.1.58 he had his own part of the side bar, with a [-] that shrank him to
-   his face. */
+   his face.
+   Since 0.2.15 (Gus and Proxima as Leaders) the garbage is a position in the City Council, and whoever holds it says
+   all of this, with its own face, name, role, color and voice ("anyone in the position can say what they say"); Gus
+   holds it until it is given to another. With no one in it, the garbage goes unsaid: no word, no face in News. */
 const Gus = (() => {
   const KEY = 'nullovation-city:gus';                          // the days he last spoke, on this computer
   const MIN_KEY = 'nullovation-city:gusMin';                   // his [-] until 0.1.58: tidied away
@@ -10102,18 +10171,18 @@ const Gus = (() => {
   }
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
-  /* ---------- his face: his portrait (0.1.48), Abdurrahman's 256 px pixel art, shown shrunk in a frame of his dark
-     coral; the frame sets the size ---------- */
-  const face = () => h('img', { class: 'face-pic', alt: '', src: PORTRAITS.gus, width: 256, height: 256, draggable: 'false' });
-
-  /* His face in a frame of its size: 48 px in the News section, 100 in his bubble. */
-  function faceEl(size = 48) {
-    const el = h('span', { class: 'gus-face', 'aria-hidden': 'true' }, face());
-    el.style.setProperty('--face', size + 'px');
-    return el;
+  /* ---------- who says it: the leader holding the garbage (0.2.15) ---------- */
+  const holder = () => holderOf('garbage');
+  /* The bubble wears its face (100 px, 64 on a small screen), name, role and color, drawn again when it changes. */
+  function who(l) {
+    const box = $('#gusSay'), f = $('#gusSayFace'), key = l.id + '|' + (l.portrait ? Leaders.url(l.id) || '' : '') + '|' + l.color + '|' + sayFace();
+    box.style.setProperty('--ld', l.color);
+    if (f.dataset.who !== key) { f.dataset.who = key; f.replaceChildren(Leaders.face(l, sayFace())); }
+    $('#gusSayName').textContent = leaderName(l);
+    $('#gusSayRole').textContent = l.role || ''; $('#gusSayRole').hidden = !l.role;
   }
-  /* While the city has garbage, on its map or owed by the rules, and while he speaks. */
-  const shows = () => Garbage.isOn() && (report().rows.length > 0 || Garbage.onMap() > 0 || saying || !!clean);
+  /* While the city has garbage, on its map or owed by the rules, and while it is said; and someone holds the garbage. */
+  const shows = () => Garbage.isOn() && !!holder() && (report().rows.length > 0 || Garbage.onMap() > 0 || saying || !!clean);
   /* His card's type: Heads up for the garbage, News for clean streets. */
   function typed(type) {
     const ty = NEWS_TYPES[type], c = $('#gusCard');
@@ -10124,6 +10193,9 @@ const Gus = (() => {
 
   /* ---------- his bubble: his line, then his report ---------- */
   function render() {
+    const l = holder();
+    if (saying && !l) { hush(); return; }                       // the garbage given to no one while it was said
+    if (saying) who(l);
     if (typeof News !== 'undefined') News.renderSection();
     const r = report();
     const gt = $('#gusSayText');                                // the same line is left alone, so it types on (0.1.78)
@@ -10147,17 +10219,19 @@ const Gus = (() => {
   /* Since 0.1.96 it stays until closed, opened by himself too (One Leader Card, X2). */
   let T = null, shown = 0;                                       // his line types out in his voice (0.1.78, City Sounds)
   function show(stay) {
+    const l = holder();
+    if (!l) return;
     typed(clean && line === clean ? 'news' : 'headsup');
     saying = true;
     if (typeof Proxima !== 'undefined') Proxima.yieldToGus();   // never both at once: she says hers after him
     if (typeof News !== 'undefined') News.yieldTo();            // nor a leader: its news waits for him
     const box = $('#gusSay');
-    if (!$('#gusSayFace').firstChild) $('#gusSayFace').append(face());
+    who(l);
     box.hidden = false;
     render();
     fitSay(box);
     if (!T) T = News.typer('#gusSayText', '#gusSayFace');
-    T.speak('gus:' + ++shown, 'gus');
+    T.speak('gus:' + ++shown, 'ld:' + l.id);                    // in the voice of whoever holds the garbage (0.2.15)
     requestAnimationFrame(() => box.classList.add('show'));
     clearTimeout(sayTimer);
   }
@@ -10166,6 +10240,7 @@ const Gus = (() => {
   let waiting = null, waitT = 0;
   function say(text, alarm = false) {
     clearTimeout(waitT);
+    if (!holder()) { waiting = null; return; }                  // no one holds the garbage: it goes unsaid (0.2.15)
     if (typeof Hold !== 'undefined' && Hold.busy()) {
       waiting = { text, alarm: alarm || !!(waiting && waiting.alarm) };
       line = text; render();
@@ -10177,6 +10252,7 @@ const Gus = (() => {
     line = text; show(false);
   }
   function open() {
+    if (!holder()) return;
     if (clean) line = clean;
     show(true);
     const b = $('.gus-row', $('#gusSay')) || $('#gusSayClose');
@@ -10234,11 +10310,11 @@ const Gus = (() => {
     if (days.open !== d) {
       days.open = d; saveDays();
       const r = report();
-      if (Garbage.isOn() && r.rows.length) say(fill(pick(LINES.open), r));
+      if (Garbage.isOn() && r.rows.length && holder()) say(fill(pick(LINES.open), r));
     }
     setInterval(render, 60000);                                // a new day or a late task's new day, quietly
   }
-  return { init, render, report, reportLine, fixLine, fill, LINES, say, hush, heard, open, shows, faceEl, isSaying: () => saying, line: () => line, waiting: () => !!waiting, clean: () => clean,
+  return { init, render, report, reportLine, fixLine, fill, LINES, say, hush, heard, open, shows, holder, isSaying: () => saying, line: () => line, waiting: () => !!waiting, clean: () => clean,
     _test: { sayMs: ms => { sayMs = ms; }, days: () => ({ ...days }), forget: () => { days = {}; saveDays(); } } };
 })();
 
@@ -13216,11 +13292,7 @@ const Leaders = (() => {
   const noFace = size => { const el = h('span', { class: 'ld-face ld-none', 'aria-hidden': 'true' }); el.style.setProperty('--face', size + 'px'); return el; };
 
   /* ---------- portraits ---------- */
-  /* Quill's portrait ships with the city (0.1.69): kept with the leaders' under his id, so his face is framed and
-     breathes as theirs do. */
-  const keepQuill = () => { if (typeof PORTRAITS !== 'undefined' && PORTRAITS.quill) urls.set(QUILL.id, PORTRAITS.quill); };
   async function loadAll() {
-    keepQuill();
     for (const l of DB.leaders) if (l.portrait && !urls.has(l.id)) { const u = await Store.getArt(portraitKey(l.id)); if (u) urls.set(l.id, u); }
     for (const u of urls.values()) await measure(u);
     refreshAll();
@@ -13255,8 +13327,38 @@ const Leaders = (() => {
      button, the side bar's back arrow, another leader and New leader. */
   const leave = then => { if (editing && voiceHooks && voiceHooks.guard && voiceHooks.guard(then)) return; then(); };
   const isOpen = () => !!$('#leadersPanel') && !$('#leadersPanel').hidden;
+  /* ---------- the City Council's three, seated once in every city (0.2.15): Gus, Proxima and Quill, leaders like the
+     others, after the ones already there (Round 1, P1), each with its position, its own portrait in the art store and
+     its own voice. A leader named Quill is him and takes his position (A2). Seated, a city never seats them again, so
+     one deleted does not come back (D1a). Resolves whether it seated any. ---------- */
+  function seat() {
+    if (!DB.city || DB.city.council) return false;
+    DB.city.council = true;
+    const added = [];
+    for (const [k, s] of Object.entries(SHIPS)) {
+      let l = DB.leaders.find(x => x.ships === k) || (k === 'quill' ? DB.leaders.find(x => !x.ships && leaderName(x).toLowerCase() === 'quill') : null);
+      if (l) { if (!l.ships) l.ships = k; }
+      else {
+        l = blankLeader({ id: getLeader(k) ? uid('ld') : k, name: s.name, role: s.role, color: s.color, portrait: !!PORTRAITS[k], ships: k });
+        DB.leaders.push(l);
+        added.push(l);
+      }
+      for (const pos of s.positions) if (!holderOf(pos)) setHolder(pos, l.id);
+    }
+    for (const l of added) if (l.portrait) urls.set(l.id, PORTRAITS[l.ships]);
+    (async () => {
+      for (const l of added) if (l.portrait) { await Store.putArt(portraitKey(l.id), PORTRAITS[l.ships]); await measure(PORTRAITS[l.ships]); }
+      if (added.length) refreshSoon();
+    })();
+    return true;
+  }
+  /* A position changed hands: everyone who says one hears of it. */
+  function councilChanged() {
+    persistNow();
+    refreshAll();
+  }
+
   function init() {
-    keepQuill();
     $('#ldPlus').innerHTML = iconSvg('plus', 12); $('#ldPlus').style.display = 'inline-flex';
     $('#sbLeaderIcon').innerHTML = iconSvg('leader', 16); $('#sbLeaderIcon').style.display = 'inline-flex';
     $('#ldBack').innerHTML = iconSvg('back', 18);
@@ -13318,11 +13420,12 @@ const Leaders = (() => {
     (t || $('#leadersPanel')).focus({ preventScroll: true });
   }
   /* Every leader, a grid of faces three across, each with its name under it, as Start from a leader's voice shows them;
-     its role and the buildings it leads in its tooltip (Leaders View, Round 1, S1). Until 0.2.7 a row each: the face,
-     the name in its color, the role and the buildings, which took about 1,340 px for 18 leaders. */
+     its role, the positions it holds (0.2.15, Gus and Proxima as Leaders, Round 2, K1, 5) and the buildings it leads in
+     its tooltip (Leaders View, Round 1, S1). Until 0.2.7 a row each: the face, the name in its color, the role and the
+     buildings, which took about 1,340 px for 18 leaders. */
   const tipOf = l => {
-    const ps = leaderProjects(l).map(p => p.name).sort((x, y) => x.localeCompare(y));
-    return leaderName(l) + (l.role ? ', ' + l.role : '') + '. ' + (ps.length ? 'Leads ' + ps.join(', ') : 'Leads no building yet') + '.';
+    const ps = leaderProjects(l).map(p => p.name).sort((x, y) => x.localeCompare(y)), holds = holdsLine(l);
+    return leaderName(l) + (l.role ? ', ' + l.role : '') + '. ' + (holds ? holds + ' ' : '') + (ps.length ? 'Leads ' + ps.join(', ') : 'Leads no building yet') + '.';
   };
   const tile = (l, size, attrs) => {
     const b = h('button', Object.assign({ class: 'ld-tile', type: 'button', 'data-id': l ? l.id : '' }, attrs),
@@ -13333,15 +13436,83 @@ const Leaders = (() => {
   function renderSection() {
     const list = $('#ldList');
     if (!list) return;
+    renderCouncilRow();
     const a = document.activeElement, keep = a && list.contains(a) && a.dataset ? a.dataset.id : null;
     list.replaceChildren(...DB.leaders.map(l => h('li', null, tile(l, 64, { 'aria-current': editing && editing.id === l.id ? 'true' : null, title: tipOf(l),
       onclick: () => leave(() => edit(l.id)) }))));
     if (!DB.leaders.length) list.append(h('li', { class: 'ld-empty' }, 'No leaders yet. Add one with a portrait, then give it a building.'));
     if (keep) { const r = $(`.ld-tile[data-id="${keep}"]`, list); if (r) r.focus({ preventScroll: true }); }
   }
+  /* ---------- the City Council (Round 3, K1, as drawn): one row at the top of the Leaders panel, over the grid, with the
+     faces of the leaders who hold positions; a click opens the council, a popup over the city with the positions side by
+     side, each its name, its leader's face and name, and what it says, or No one and what goes unsaid. A click on a
+     position opens the leaders' grid under them, No one first, its leader marked; a click picks. (Round 2, K1, his note:
+     "one row: The City Council, when you click it, it will show all positions in a new popup", "positions are
+     horizontal in that popup".) ---------- */
+  function renderCouncilRow() {
+    const wrap = $('#ldCouncilWrap');
+    if (!wrap) return;
+    const had = document.activeElement && document.activeElement.id === 'ldCouncil';
+    const seated = [...new Set(POSITION_IDS.map(holderOf).filter(Boolean))];
+    const names = POSITIONS.map(x => { const l = holderOf(x.id); return x.name + ': ' + (l ? leaderName(l) : 'no one'); }).join('. ');
+    wrap.replaceChildren(h('button', { id: 'ldCouncil', class: 'cc-row', type: 'button', 'aria-haspopup': 'dialog', title: 'The City Council. ' + names + '.', onclick: () => openCouncil() },
+      h('span', { class: 'cc-row-text' }, h('b', null, 'The City Council'), h('small', null, 'Who holds each position')),
+      h('span', { class: 'cc-faces', 'aria-hidden': 'true' }, ...seated.map(l => face(l, 28)))));
+    if (had) $('#ldCouncil').focus({ preventScroll: true });
+  }
+  let councilPick = null;                                    // the position whose grid is open in the council
+  function openCouncil() {
+    councilPick = null;
+    Panel.open('The City Council', h('div', { id: 'ccBody', class: 'cc-body' }), 'cc-panel');
+    drawCouncil();
+    const first = $('.cc-seat', $('#ccBody')); if (first) first.focus();
+  }
+  function drawCouncil(focus = null) {
+    const body = $('#ccBody');
+    if (!body) return;
+    const seats = POSITIONS.map(x => {
+      const l = holderOf(x.id), on = councilPick === x.id;
+      const b = h('button', { class: 'cc-seat' + (on ? ' open' : '') + (l ? '' : ' empty'), type: 'button', 'data-pos': x.id, 'aria-expanded': String(on), 'aria-controls': on ? 'ccPick' : null,
+        title: (l ? leaderName(l) + ' holds ' + positionWords(x.id) : 'No one holds ' + positionWords(x.id)) + '. Give it to another leader.',
+        onclick: () => { councilPick = on ? null : x.id; drawCouncil(x.id); } },
+        h('b', { class: 'cc-pos' }, x.name), l ? face(l, 64) : noFace(64),
+        h('span', { class: 'cc-name' + (l ? '' : ' none'), dir: 'auto' }, l ? leaderName(l) : 'No one'),
+        h('small', { class: 'cc-what' }, l ? x.what : x.empty));
+      if (l) b.style.setProperty('--ld', l.color);
+      return h('li', null, b);
+    });
+    const kids = [h('ul', { class: 'cc-seats', 'aria-label': 'Positions' }, ...seats)];
+    if (councilPick) {
+      const pos = councilPick, cur = holderOf(pos);
+      const pickOne = l => {
+        const on = l ? cur === l : !cur;
+        return tile(l, 48, { class: 'ld-tile cc-opt' + (on ? ' on' : ''), 'aria-pressed': String(on), 'data-id': l ? l.id : '',
+          title: l ? leaderName(l) + (l.role ? ', ' + l.role : '') + '. ' + (holdsLine(l) || 'Holds no position yet.') : 'No one: ' + positionOf(pos).empty.replace('No one holds it: ', ''),
+          onclick: () => {
+            if (!on) {
+              setHolder(pos, l ? l.id : '');
+              councilChanged();
+              toast(l ? leaderName(l) + ' holds ' + positionWords(pos) + ' now.' : 'No one holds ' + positionWords(pos) + ' now.');
+            }
+            councilPick = null; drawCouncil(pos);
+          } });
+      };
+      const none = pickOne(null);
+      $('.ld-tile-name', none).textContent = 'No one';
+      kids.push(h('div', { id: 'ccPick', class: 'cc-pick' }, h('p', null, 'Who holds ' + positionWords(pos) + '?'),
+        h('div', { class: 'ld-grid', role: 'group', 'aria-label': 'Leaders' }, none, ...DB.leaders.map(pickOne))));
+    }
+    const a = document.activeElement, was = !focus && a && body.contains(a) ? (a.dataset.pos ? '.cc-seat[data-pos="' + a.dataset.pos + '"]' : '.cc-opt[data-id="' + (a.dataset.id || '') + '"]') : null;
+    body.replaceChildren(...kids);
+    const back = focus ? $(`.cc-seat[data-pos="${focus}"]`, body) : was ? $(was, body) : null;   // drawn again, the focus stays put
+    if (back) back.focus({ preventScroll: true });
+  }
   const refreshSoon = debounce(() => refreshAll(), 120);
   function refreshAll() {
     renderSection();
+    drawCouncil();                                           // the council, while it is open
+    if (typeof Gus !== 'undefined') Gus.render();            // the garbage's and the reports' bubbles wear their leaders (0.2.15)
+    if (typeof Proxima !== 'undefined') Proxima.refresh();
     if (typeof News !== 'undefined') { News.renderSection(); News.redraw(); }   // the faces in News and its bubble, once portraits load (0.1.60)
     Bubble.refresh();
     if (typeof FullView !== 'undefined') FullView.render();
@@ -13380,9 +13551,12 @@ const Leaders = (() => {
        Until 0.2.7, Upload portrait, then Replace portrait and Remove, under the face, over that line. */
     const badge = h('span', { class: 'ld-face-pen', 'aria-hidden': 'true' });
     const faceBtn = h('button', { id: 'ldFaceBtn', class: 'ld-facebtn', type: 'button', onclick: () => file.click() }, faceBox, badge);
-    const rmBtn = h('button', { id: 'ldFaceRemove', class: 'ld-face-rm', type: 'button', 'aria-label': 'Remove portrait', title: 'Remove portrait',
+    /* Gus's, Proxima's and Quill's own portrait comes back on Remove (Gus and Proxima as Leaders, Round 1, E1) */
+    const own = !isNew && l.ships && PORTRAITS[l.ships];
+    const rmBtn = h('button', { id: 'ldFaceRemove', class: 'ld-face-rm', type: 'button', 'aria-label': 'Remove portrait', title: own ? 'Remove portrait: back to ' + (SHIPS[l.ships].name.split(' ')[0]) + '\'s own' : 'Remove portrait',
       onclick: async () => {
         if (isNew) draftUrl = null;
+        else if (own) { await putPortrait(l, own); save(); }
         else { await Store.deleteArt(portraitKey(l.id)); urls.delete(l.id); l.portrait = false; save(); }
         drawFace(); drawPortrait(); faceBtn.focus({ preventScroll: true });
       } }, iconEl('close', 12));
@@ -13391,7 +13565,7 @@ const Leaders = (() => {
       faceBtn.setAttribute('aria-label', what);
       faceBtn.title = what + '. A PNG, GIF, JPEG or WebP, up to 1024 px. 256 by 256 pixel art on a see-through background fits best.';
       badge.replaceChildren(iconEl(has() ? 'pencil' : 'plus', 14));
-      rmBtn.hidden = !has();
+      rmBtn.hidden = !has() || (!!own && urls.get(l.id) === own);
     }
 
     const name = h('input', { id: 'ldName', class: 'field', type: 'text', dir: 'auto', maxlength: String(LEADER_MAX.name), value: l.name, placeholder: 'Name', autocomplete: 'off', 'aria-label': 'Name',
@@ -13532,16 +13706,17 @@ const Leaders = (() => {
     }
     async function remove() {
       const ps = leaderProjects(l);
+      const gone = positionsOf(l).map(id => positionOf(id).gone).join(' ');   // what its positions leave unsaid (0.2.15)
       const ok = await Confirm.ask({ title: ['Delete ', h('bdi', null, leaderName(l)), '?'],
         body: (ps.length === 1 ? ps[0].name + ' keeps running, with no leader. ' : ps.length ? 'Their ' + ps.length + ' buildings keep running, with no leader. ' : '')
-          + (l.portrait ? 'The portrait is removed from this browser.' : '') || 'Nothing else changes.',
+          + (gone ? gone + ' ' : '') + (l.portrait ? 'The portrait is removed from this browser.' : '') || 'Nothing else changes.',
         confirm: 'Delete leader', danger: true });
       if (!ok) return;
       DB.leaders = DB.leaders.filter(x => x.id !== l.id);
       for (const p of DB.projects) if (p.leader === l.id) p.leader = '';
       await Store.deleteArt(portraitKey(l.id)); urls.delete(l.id);
       voiceHooks = null;                                     // its voice goes with it, nothing to offer
-      persistNow(); showList(); refreshAll(); MapView.invalidate();
+      persistNow(); showList(); councilChanged(); MapView.invalidate();
       toast('Deleted ' + leaderName(l) + '.');
     }
 
@@ -13903,7 +14078,7 @@ const Leaders = (() => {
       f.replaceWith(h('button', { id: 'pvLeaderFace', class: f.className + ' lc-face-btn', type: 'button', 'aria-label': what, title: what, onclick: onPick },
         ...f.childNodes, h('span', { class: 'ld-face-pen lc-face-pen', 'aria-hidden': 'true' }, iconEl('pencil', 14))));
     }
-    box.style.setProperty('--ld', l ? l.color : '#8FD0F7');
+    box.style.setProperty('--ld', l ? l.color : News.speakerOf(p).color);
     return box;
   }
   /* The card again, in place, when its building's news changes while the project view shows it. */
@@ -13934,7 +14109,7 @@ const Leaders = (() => {
   /* ---------- leaders in backups and project files ---------- */
   async function dropAll() {
     for (const l of DB.leaders) await Store.deleteArt(portraitKey(l.id));
-    urls.clear(); keepQuill(); DB.leaders = [];
+    urls.clear(); DB.leaders = [];
   }
   /* A backup's leaders, with their portraits; resolves how many portraits this browser holds for this session only. */
   async function restore(list) {
@@ -13958,7 +14133,7 @@ const Leaders = (() => {
   }
   async function forget(id, store = true) {
     if (store) await Store.deleteArt(portraitKey(id));
-    if (id !== QUILL.id) urls.delete(id);
+    urls.delete(id);
     refreshSoon();
   }
   /* A project file carries its leader: its name, role, color, voice (0.1.82) and portrait. */
@@ -13992,7 +14167,7 @@ const Leaders = (() => {
     return lead;
   }
 
-  return { init, loadAll, renderSection, refreshAll, create, edit, open, close, closeEditor, escape, isOpen, editing: () => editing, editorOpen: () => !!editing, pickList, card, redrawCard, statusLine, hub, face, breathe, toastLead,
+  return { init, loadAll, seat, openCouncil, renderSection, refreshAll, create, edit, open, close, closeEditor, escape, isOpen, editing: () => editing, editorOpen: () => !!editing, pickList, card, redrawCard, statusLine, hub, face, breathe, toastLead,
     url: id => urls.get(id) || null, frame: url => frames.get(url) || null, measure, dropAll, restore, carry, adopt, keep, forget };
 })();
 
@@ -15986,7 +16161,7 @@ const ClaudeWork = (() => {
     return { app: 'nullovation-city', kind: 'city-summary', version: 1, written: new Date(now).toISOString(),
       about: 'Nullovation City, Abdurrahman\'s project tracker, rewrites this file on every change. Each project is a building. '
         + 'To change the city, write a change file into the inbox folder beside this one, as the nullovation-city skill says.',
-      leaders: DB.leaders.map(l => ({ name: leaderName(l), role: l.role || '', projects: leaderProjects(l).map(p => p.name) })),
+      leaders: DB.leaders.map(l => ({ name: leaderName(l), role: l.role || '', projects: leaderProjects(l).map(p => p.name), ...(positionsOf(l).length ? { positions: positionsOf(l).map(id => positionOf(id).name) } : {}) })),
       projects: DB.projects.map(p => {
         const u = urgencyOf(p, now), pl = OpenInClaude.places(p), next = nextTask(p);
         const l = leaderOf(p);
@@ -16667,6 +16842,7 @@ const Menu = (() => {
     DB.projects = items.map(x => x.p);
     let lost = await Leaders.restore(data.leaders);
     tidyLeaders();
+    Leaders.seat();                              // a backup from before 0.2.15 gets Gus, Proxima and Quill as leaders
     for (const { p, raw } of items) {
       const url = raw.art && typeof raw.art.dataUrl === 'string' && /^data:image\//.test(raw.art.dataUrl) ? raw.art.dataUrl : null;
       p.art.has = false;
@@ -17615,7 +17791,11 @@ const Reports = (() => {
    rounds a number, praises with empty words, or crowds a report with more than it holds.
    Her face is her portrait, on her dark sky blue (0.1.48).
    She also announces a finished milestone's street party (Celebrations, Rounds 1 and 2), with Go to it, in one of two
-   lines approved word for word, picked by the milestone; while the project view is open, her bubble sits beside it. */
+   lines approved word for word, picked by the milestone; while the project view is open, her bubble sits beside it.
+   Since 0.2.15 (Gus and Proxima as Leaders) the reports are a position in the City Council, and whoever holds it brings
+   them, with its own face, name, role, color and voice; Proxima holds it until it is given to another. With no one in
+   it the reports go unsaid: nothing waits in News, and Reports still has every report. The street party's page has no
+   Go to it, as the leaders' pages lost theirs (Round 1, G1): the building's name over the line shows it on the map. */
 
 /* ---------- her lines ---------- */
 /* A report's line (Proxima Reports, Round 1, B1): the count landed, against the period before and her usual, what came
@@ -17881,13 +18061,18 @@ const Proxima = (() => {
   const unread = per => state.read[per.kind] !== per.key;
   const anyUnread = () => periods().some(unread);
 
-  /* ---------- her face: her portrait (0.1.48), Abdurrahman's 256 px pixel art, shown shrunk in a frame of her dark
-     sky blue; the frame sets the size ---------- */
-  const faceImg = () => h('img', { class: 'face-pic', alt: '', src: PORTRAITS.proxima, width: 256, height: 256, draggable: 'false' });
-  const face = () => h('span', { class: 'gus-face px-face', 'aria-hidden': 'true' }, faceImg());
-  /* Her face at a size: 48 px in the News section, 100 in a leader's bubble, when she brings a building's news. */
-  const faceEl = (size = 48) => { const el = face(); el.style.setProperty('--face', size + 'px'); return el; };
-  const nameTag = () => h('span', { class: 'gus-name px-name' }, h('b', null, 'Proxima Pace'), h('span', null, 'Productivity Inspector'));
+  /* ---------- who brings them: the leader holding the reports (0.2.15), its face 64 px on her card and in a report ---------- */
+  const holder = () => holderOf('reports');
+  const face = (l = holder()) => (l ? Leaders.face(l, 64) : null);
+  const nameTag = (l = holder()) => (l ? h('span', { class: 'gus-name px-name' }, h('b', { dir: 'auto' }, leaderName(l)), l.role ? h('span', { dir: 'auto' }, l.role) : null) : null);
+  /* Her bubble wears the holder's face (100 px, 64 on a small screen), name, role and color. */
+  function who(l) {
+    const box = $('#pxSay'), f = $('#pxSayFace'), key = l.id + '|' + (l.portrait ? Leaders.url(l.id) || '' : '') + '|' + l.color + '|' + sayFace();
+    box.style.setProperty('--ld', l.color);
+    if (f.dataset.who !== key) { f.dataset.who = key; f.replaceChildren(Leaders.face(l, sayFace())); }
+    $('#pxSayName').textContent = leaderName(l);
+    $('#pxSayRole').textContent = l.role || ''; $('#pxSayRole').hidden = !l.role;
+  }
 
   /* ---------- her card at the top of Reports (J1): her face, her latest line, and her three reports; Reports draws it
      with its tabs, keeping the focus where it was ---------- */
@@ -17904,9 +18089,11 @@ const Proxima = (() => {
         h('span', { class: 'px-report-kind' }, PROXIMA_WORDS[per.kind].short), h('span', { class: 'px-report-when' }, proximaLabel(per, now)),
         isNew ? h('span', { class: 'sr-only' }, ', new') : null));
     });
+    const l = holder();
+    box.style.setProperty('--ld', l ? l.color : '#A39BBD');
     box.replaceChildren(
-      h('div', { class: 'gus-head px-head' }, face(), nameTag()),
-      h('p', { id: 'pxLine', class: 'gus-line px-line' }, lead ? proximaLineNodes(proximaReport(lead.kind, now).parts) : 'Her first report comes tomorrow.'),
+      l ? h('div', { class: 'gus-head px-head' }, face(l), nameTag(l)) : h('div', { class: 'gus-head px-head px-none' }, h('span', { class: 'gus-name px-name' }, h('b', null, 'The reports'), h('span', null, 'No one holds them: they go unsaid.'))),
+      h('p', { id: 'pxLine', class: 'gus-line px-line' }, lead ? proximaLineNodes(proximaReport(lead.kind, now).parts) : 'The first report comes tomorrow.'),
       list.length ? h('ul', { id: 'pxReports', class: 'px-reports' }, rows) : null);
   }
   /* The Reports button wears a dot while a report waits unread. */
@@ -17915,9 +18102,14 @@ const Proxima = (() => {
     if (!b) return;
     const on = anyUnread();
     b.classList.toggle('has-news', on);
-    b.title = on ? 'Reports (R). Proxima has a report for you.' : 'Reports (R)';
+    const l = holder();
+    b.title = on ? 'Reports (R). ' + (l ? leaderName(l).split(/\s+/)[0] + ' has' : 'There is') + ' a report for you.' : 'Reports (R)';   // a first name, as under a face in News
   }
-  function refresh() { renderDot(); if (typeof Reports !== 'undefined') Reports.refresh(); }
+  function refresh() {
+    renderDot(); if (typeof Reports !== 'undefined') Reports.refresh();
+    if (saying) { const l = holder(); if (l) who(l); else hush(); }   // the reports given to another, or to no one, while said
+    else newsAgain();
+  }
 
   /* ---------- a report, to read ---------- */
   let shownKind = null, shownFrom = null, body = null, openRows = new Set(), openNotes = new Set(), openQuiet = false;
@@ -17945,7 +18137,7 @@ const Proxima = (() => {
     }
     body.dataset.from = String(r.per.from);
     body.replaceChildren(
-      h('div', { class: 'px-says' }, face(), h('div', { class: 'px-says-body' }, nameTag(), h('p', { id: 'pxReportLine', class: 'px-quote' }, proximaLineNodes(r.parts)))),
+      h('div', { class: 'px-says' }, face(), h('div', { class: 'px-says-body' }, nameTag(), h('p', { id: 'pxReportLine', class: 'px-quote' }, proximaLineNodes(r.parts)))),   // the holder's face and name, none while no one holds the reports
       kind === 'daily' ? h('p', { class: 'px-when' }, r.label + ', today') : nav(r, now),
       ...[kind === 'daily' ? dailyBody(r, now) : periodBody(r, now)].flat(Infinity).filter(x => x != null && x !== false));
     if (key) { const b = body.querySelector(`[data-k="${CSS.escape(key)}"]`); if (b) b.focus({ preventScroll: true }); }
@@ -18093,7 +18285,7 @@ const Proxima = (() => {
      counts them with the buildings' news she brings, and open from it, in her card, one page each with "< 1 / 3 >".
      The x, Read and Go to it are done with a page; Minimize leaves them waiting. */
   function check(now = Date.now()) {
-    if (!started) return;
+    if (!started || !holder()) return;                       // with no one holding the reports, none comes to News
     let moved = false;
     for (const kind of ['weekly', 'monthly', 'daily']) {
       const per = proximaPeriod(kind, now);
@@ -18108,6 +18300,7 @@ const Proxima = (() => {
   const seenPx = new Set();
   /* From her face in News: her first page. */
   function open() {
+    if (!holder()) return;
     queue = queue.filter(x => typeof x === 'string' || getProject(x.pid));
     if (!queue.length) { newsAgain(); return; }
     if (typeof News !== 'undefined') News.yieldTo();            // a leader's bubble gives way to her
@@ -18118,18 +18311,20 @@ const Proxima = (() => {
   }
   function drawSay() {
     queue = queue.filter(x => typeof x === 'string' || getProject(x.pid));
-    if (!queue.length) { hush(); return; }
+    const l = holder();
+    if (!queue.length || !l) { hush(); return; }
     at = Math.min(at, queue.length - 1);
     const x = queue[at], party = typeof x !== 'string', r = party ? x : proximaReport(x), was = !!saying && saying.page === pageKey(x);
     saying = { kind: r.kind, key: party ? r.key : r.per.key, item: party ? r : null, page: pageKey(x) };
     seenPx.add(pageKey(x));
     const box = $('#pxSay'), act = $('#pxSayRead');
     if (!was) { if (T) T.hush(); $('#pxSayText').replaceChildren(...(party ? [r.line] : proximaLineNodes(r.parts))); }
-    if (!$('#pxSayFace').firstChild) $('#pxSayFace').append(faceImg());
+    who(l);
     const where = $('#pxSayWhere'), p = party ? getProject(r.pid) : null;
     where.hidden = !p;
     where.replaceChildren(...(p ? [h('button', { class: 'ld-say-bld', type: 'button', title: 'Show ' + p.name + ' on the map', onclick: () => goTo(p.id) }, h('bdi', null, p.name))] : []));
-    act.textContent = party ? 'Go to it' : 'Read';
+    act.textContent = 'Read';
+    act.parentElement.hidden = party;                        // a street party has no Go to it (0.2.15, Round 1, G1): its building's name goes there
     act.onclick = e => {
       e.preventDefault();
       done(at); hush();
@@ -18147,7 +18342,7 @@ const Proxima = (() => {
     box.hidden = false;
     fitSay(box);
     if (!T) T = News.typer('#pxSayText', '#pxSayFace');
-    if (!was) T.speak('px:' + ++shown, 'proxima');          // her line types out in her voice (0.1.78)
+    if (!was) T.speak('px:' + ++shown, 'ld:' + l.id);       // the line types out in the holder's voice (0.1.78; 0.2.15)
     requestAnimationFrame(() => box.classList.add('show'));
   }
   /* A page done with: said, and gone from News. */
@@ -18173,6 +18368,7 @@ const Proxima = (() => {
   /* A finished milestone's street party: a page of hers in News; Go to it glides the map to the building, into the
      open part beside the project view when it is open. */
   function announce(p, m, n) {
+    if (!holder()) return;                                   // no one holds the reports: the party goes unsaid
     const line = proximaFill(proximaPick(PROXIMA_LINES.milestone, 'milestone:' + m.id), { milestone: m.name, project: p.name, n });
     queue = queue.filter(x => typeof x === 'string' || x.key !== m.id);
     queue.push({ kind: 'milestone', key: m.id, pid: p.id, line });
@@ -18190,14 +18386,14 @@ const Proxima = (() => {
     $('#pxSayMin').addEventListener('click', () => hush());
     $('#pxSay').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); hush(); } });   // Esc minimizes
     $('#pxTypeIc').innerHTML = iconSvg(NEWS_TYPES.news.icon, 14);
-    $('#pxCard').style.setProperty('--t', NEWS_TYPES.news.color);
+    $('#pxSayCard').style.setProperty('--t', NEWS_TYPES.news.color);
     started = true;
     renderDot();
     check();
     setInterval(() => { refresh(); check(); }, 60000);        // a new day, week or month while the city stays open
   }
-  return { init, refresh, renderCard, renderDot, yieldToGus, openReport, check, hush, announce, faceEl, open, isSaying: () => !!saying, saying: () => saying && saying.kind, report: proximaReport,
-    busy: () => !!saying, waiting: () => queue.filter(x => typeof x === 'string' || getProject(x.pid)).length, redraw: () => draw(),
+  return { init, refresh, renderCard, renderDot, yieldToGus, openReport, check, hush, announce, holder, open, isSaying: () => !!saying, saying: () => saying && saying.kind, report: proximaReport,
+    busy: () => !!saying, waiting: () => (holder() ? queue.filter(x => typeof x === 'string' || getProject(x.pid)).length : 0), redraw: () => draw(),
     _test: { sayMs: ms => { sayMs = ms; }, state: () => JSON.parse(JSON.stringify(state)), forget: () => { state = { read: {}, spoke: {} }; save(); queue = []; }, queue: () => [...queue] } };
 })();
 
@@ -18306,18 +18502,24 @@ const News = (() => {
 
   /* ---------- who says it ---------- */
   const voiceOf = l => ({ k: 'ld:' + l.id, l, name: leaderName(l), role: l.role, color: l.color });
+  /* A building's own leader; with none, whoever holds the buildings with no leader (Proxima until it is given to
+     another), else the Worker, a leader's silhouette (0.2.15, Gus and Proxima as Leaders, Round 3, N1). */
   function speakerOf(p) {
     const l = p && leaderOf(p);
-    return l ? voiceOf(l) : { k: 'px', l: null, name: 'Proxima Pace', role: 'Productivity Inspector', color: '#8FD0F7' };
+    if (l) return voiceOf(l);
+    const s = holderOf('noleader');
+    return s ? voiceOf(s) : { k: 'ld:' + WORKER.id, l: null, name: WORKER.name, role: WORKER.role, color: WORKER.color };
   }
-  /* Who says an item: Quill says a round Claude attached on its own and a round's answers, for every building (0.1.69,
-     Leader Bubbles, Round 2, C1); its building's leader, or Proxima, the rest. */
-  const speakerFor = it => (it && QUILL_MOMENTS.has(it.moment) ? voiceOf(quillLeader()) : speakerOf(getProject(it.pid)));
-  /* A speaker's face; Proxima breathes too while she brings a building's news in the leaders' place (0.1.62). */
-  const faceOf = (sp, size) => (sp.l ? Leaders.face(sp.l, size) : Leaders.breathe(Proxima.faceEl(size), 'proxima'));
+  /* Who says an item: whoever holds wizard rounds says a round Claude attached on its own and a round's answers, for
+     every building (Quill until it is given to another; 0.1.69, Leader Bubbles, Round 2, C1), and with no one in that
+     position, the building's own leader (Round 2, W1); its building's leader, or its stand-in, the rest. */
+  const speakerFor = it => { const r = it && ROUND_MOMENTS.has(it.moment) && holderOf('rounds'); return r ? voiceOf(r) : speakerOf(getProject(it.pid)); };
+  /* A speaker's face; the Worker's is a leader's silhouette, in its grey. */
+  const faceOf = (sp, size) => Leaders.face(sp.l || WORKER, size);
   const lineOf = it => leaderSay(it.moment, it.v);
-  /* The most pressing first; among the same, the leaders before Proxima, as in the side bar, then the oldest first. */
-  const proximaSays = it => (speakerFor(it).k === 'px' ? 1 : 0);
+  /* The most pressing first; among the same, a building's own leader before the one standing in for none, as in the
+     side bar, then the oldest first. */
+  const proximaSays = it => (leaderOf(getProject(it.pid)) ? 0 : 1);
   const sortItems = list => [...list].sort((a, b) => rankOf(a) - rankOf(b) || proximaSays(a) - proximaSays(b) || a.at - b.at);
   const live = () => st.items.filter(it => getProject(it.pid) && !heldGone(it));
 
@@ -18682,10 +18884,13 @@ const News = (() => {
       by.get(sp.k).items.push(entryOf2(p, pg));
     }
     const list = [...by.values()].map(f => ({ ...f, items: sortEntries(f.items) }));
-    list.sort((a, b) => (a.k === 'px') - (b.k === 'px') || rk(a.items[0].type) - rk(b.items[0].type) || a.name.localeCompare(b.name));
+    list.sort((a, b) => standIn(a) - standIn(b) || rk(a.items[0].type) - rk(b.items[0].type) || a.name.localeCompare(b.name));
     return list;
   }
-  /* Under a face, the first word of its name, so Gus and Proxima fit as the leaders do; the tooltip has it whole. */
+  /* A face that only stands in for buildings with no leader comes after the leaders', as Proxima's did. */
+  function standIn(f) { return f.items.length && f.items.every(e => e.px) ? 1 : 0;
+  }
+  /* Under a face, the first word of its name, so a long name fits; the tooltip has it whole. */
   const shortName = name => String(name).trim().split(/\s+/)[0] || name;
   const badge = n => h('span', { class: 'news-badge', 'aria-hidden': 'true' }, n <= 1 ? '!' : String(Math.min(n, 99)));
   function tile({ k, name, face, n, title, open, dismiss, color }) {
@@ -18744,21 +18949,23 @@ const News = (() => {
     const working = renderWork();
     const a = document.activeElement, focus = a && box.contains(a) ? [a.closest('.news-tile') && a.closest('.news-tile').dataset.k, a.classList.contains('news-dismiss')] : null;
     const tiles = [];
-    if (typeof Gus !== 'undefined' && Gus.shows()) {
-      const r = Gus.report();
-      tiles.push(tile({ k: 'gus', name: 'Gus Grimsby', face: Gus.faceEl(48), n: r.tasks, color: '#F29A74',
-        title: 'Gus Grimsby, Garbage Man' + (r.tasks ? ': ' + plural(r.tasks, 'task', 'tasks') + ' between the city and clean streets' : '') + '. Open his report.',
-        open: () => { Menu.closeDrawer(); Gus.open(); } }));
-    }
-    /* Proxima's own reports and street parties wait here too (0.1.96, the triggers he approved), with her face for the
-       buildings with no leader: one Proxima in News, her own first */
-    const pxOwn = typeof Proxima !== 'undefined' && Proxima.waiting ? Proxima.waiting() : 0, fs = faces();
-    if (pxOwn && !fs.some(f => f.k === 'px')) fs.push({ k: 'px', l: null, name: 'Proxima Pace', role: 'Productivity Inspector', color: '#8FD0F7', items: [] });
+    /* The positions' own news shows under the face of whoever holds them (0.2.15), one face a leader: the garbage first,
+       while the city has some, as Gus's was, with its count of tasks when it is all the face holds; the reports and street
+       parties waiting, as Proxima's own did, first among that leader's (0.1.96, the triggers he approved). */
+    const fs = faces();
+    const own = l => { let f = fs.find(x => x.k === 'ld:' + l.id); if (!f) { f = { ...voiceOf(l), items: [] }; fs.push(f); } return f; };
+    const gl = typeof Gus !== 'undefined' && Gus.shows() ? Gus.holder() : null, rl = typeof Proxima !== 'undefined' ? Proxima.holder() : null;
+    const pxOwn = rl && Proxima.waiting ? Proxima.waiting() : 0;
+    if (pxOwn) own(rl).reports = pxOwn;
+    if (gl) { const f = own(gl); f.garbage = Gus.report().tasks; fs.splice(fs.indexOf(f), 1); fs.unshift(f); }
     for (const f of fs) {
-      const own = f.k === 'px' ? pxOwn : 0, n = f.items.length + own;
+      const reports = f.reports || 0, garbage = f.garbage != null, alone = garbage && !f.items.length && !reports;
+      const n = alone ? f.garbage : f.items.length + reports + (garbage ? 1 : 0);
+      const who = f.name + (f.role ? ', ' + f.role : '');
       tiles.push(tile({ k: f.k, name: f.name, face: faceOf(f, 48), n, color: f.color,
-        title: f.name + (f.role ? ', ' + f.role : '') + ': ' + plural(n, 'piece of news', 'pieces of news') + '. Hear it.',
-        open: () => { Menu.closeDrawer(); if (own) Proxima.open(); else openFace(f.k); }, dismiss: f.items.length ? () => dismiss(f.k) : null }));
+        title: alone ? who + (f.garbage ? ': ' + plural(f.garbage, 'task', 'tasks') + ' between the city and clean streets' : '') + '. Open the garbage report.'
+          : who + ': ' + plural(n, 'piece of news', 'pieces of news') + '. Hear it.',
+        open: () => { Menu.closeDrawer(); if (garbage) Gus.open(); else if (reports) Proxima.open(); else openFace(f.k); }, dismiss: f.items.length ? () => dismiss(f.k) : null }));
     }
     /* Quiet (0.1.91): the switch in the section's head, the section kept in view while it is on */
     const q = typeof Hold !== 'undefined' && Hold.quiet(), qb = $('#newsQuiet');
@@ -18802,8 +19009,9 @@ const News = (() => {
   const rk = type => NEWS_TYPE_ORDER.indexOf(type);
   const pageAt = pg => (pg.items && pg.items.length ? Math.min(...pg.items.map(it => it.at)) : pg.s ? pg.s.at : Date.now());
   const entryOf2 = (p, pg) => { const ids = (pg.items || []).map(it => it.id), ns = ids.map(id => st.items.findIndex(x => x.id === id)).filter(n => n >= 0);
-    return { id: p.id + '|' + pg.gk, pid: p.id, gk: pg.gk, type: pg.type, px: pg.sp.k === 'px' ? 1 : 0, at: pageAt(pg), n: ns.length ? Math.min(...ns) : Infinity, ids }; };
-  /* The most pressing first; among the same, the leaders before Proxima, then the oldest, then the first raised. */
+    return { id: p.id + '|' + pg.gk, pid: p.id, gk: pg.gk, type: pg.type, px: leaderOf(p) ? 0 : 1, at: pageAt(pg), n: ns.length ? Math.min(...ns) : Infinity, ids }; };
+  /* The most pressing first; among the same, a building's own leader before its stand-in, then the oldest, then the
+     first raised. */
   const sortEntries = list => [...list].sort((a, b) => rk(a.type) - rk(b.type) || a.px - b.px || a.at - b.at || a.n - b.n);
   /* An entry's page as it is now, or null once it has nothing left. */
   function resolve(e) {
@@ -19030,9 +19238,9 @@ const News = (() => {
   }
   const T = typer('#ldSayText', '#ldSayFace');
   const hush = () => T.hush();
-  /* The voice a speaker talks in: Proxima's for a building with no leader; the voice picked for a leader (0.1.82), a
-     leader named Quill's too; else Quill's for him, or the leader's own, from its id. */
-  const voiceKey = sp => (!sp.l ? 'proxima' : !sp.l.voice && leaderName(sp.l).toLowerCase() === 'quill' ? 'quill' : 'ld:' + sp.l.id);
+  /* The voice a speaker talks in: the voice picked for a leader (0.1.82), else its own (Gus's, Proxima's and Quill's
+     their own, 0.2.15), or from its id, the Worker's too. */
+  const voiceKey = sp => 'ld:' + (sp.l ? sp.l.id : WORKER.id);
 
   /* ---------- the line: its task a link that opens it (0.1.60) ---------- */
   /* The task an item speaks of: the one it names by id, else by its title in the building. */
@@ -19144,7 +19352,7 @@ const News = (() => {
     return act(p, pg, where, 'Done', 'b-claude-tick ld-done', 'Sends “done” to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', so it goes on with your answers', () => {
       T3.done(getProject(p.id), th);
       edit(() => { st.rdone[rdKey(t)] = Date.now(); });
-      const also = st.items.filter(x => x.pid === p.id && QUILL_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id).map(x => x.id);
+      const also = st.items.filter(x => x.pid === p.id && ROUND_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id).map(x => x.id);
       readIds(also);
       for (const id of also) dropHeld(p.id, id);
     });
@@ -19559,10 +19767,12 @@ const News = (() => {
     redo();
     toast('Deleted ' + name + '.', '', { label: 'Undo', run: () => { back(); redo(); } });
   }
-  /* Decision Wizard: a round Claude attached, said by Quill (C1), with Read and Undo, and since 0.2.2 Done. */
+  /* Decision Wizard: a round Claude attached, said by whoever holds wizard rounds (Quill, C1), else the building's own
+     leader (0.2.15, Round 2, W1), with Read and Undo, and since 0.2.2 Done. */
   function roundPage(p, rep, t, it = null) {
     const uk = rep ? rep.id + ':' + t.id : it ? it.id : '';
-    const pg = mkPage(p, { keys: [rep ? 'round:' + rep.id + ':' + t.id : '', it ? it.key : ''], it, moment: 'round', type: 'wizard', t, sp: voiceOf(quillLeader()) });
+    const rh = holderOf('rounds');
+    const pg = mkPage(p, { keys: [rep ? 'round:' + rep.id + ':' + t.id : '', it ? it.key : ''], it, moment: 'round', type: 'wizard', t, sp: rh ? voiceOf(rh) : speakerOf(p) });
     pg.left = () => undos.has(uk);
     pg.ask = roundWaits(p, t);                               // its Done still to press: it waits on you (Round 4)
     const title = () => (t.round ? t.round.title : it ? it.v.round : '');
@@ -19758,7 +19968,7 @@ const News = (() => {
     const ord = subs.map((pg, i) => ({ pg, i })).sort((a, b) => rk(a.pg.type) - rk(b.pg.type) || a.i - b.i).map(x => x.pg);
     const base = g.conv || ord[0];
     if (subs.length === 1) { base.gk = g.gk; base.subs = subs; return base; }
-    const rest = ord.filter(x => x !== base), quill = voiceOf(quillLeader()).k;
+    const rest = ord.filter(x => x !== base), rh = holderOf('rounds'), quill = rh ? 'ld:' + rh.id : null;
     const pg = mkPage(p, { keys: [...new Set(subs.flatMap(x => x.keys))], it: base.it, moment: base.moment, type: ord[0].type, t: base.t || g.t,
       sp: subs.every(x => x.sp.k === quill) ? base.sp : speakerOf(p) });
     Object.assign(pg, { gk: g.gk, subs, base, conv: g.conv, s: base.s || null });
@@ -19897,7 +20107,7 @@ const News = (() => {
   }
   /* Check T3 for a task named outside the leaders' cards (Gus's word): a link, or null while it has no T3 conversation. */
   const t3LinkFor = (p, t) => (p && t ? t3Link(t3GoOpen(p, t)) : null);
-  return { init, check, claude, ticked, add, report, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor,
+  return { init, check, claude, ticked, add, report, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor, speakerOf,
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,
     showing: id => !!bub && bub.list.some(e => { const pg = resolve(e); return !!pg && pg.items.some(it => it.id === id); }),
     _test: { flat: v => { flat = !!v; }, sayMs: ms => { sayMs = ms; }, typeMs: ms => { typeMs = ms; }, talk: () => T.state(), state: () => JSON.parse(JSON.stringify(st)), bubble: () => bub && { ids: bub.list.map(e => e.ids[0] || e.id), gks: bub.list.map(e => e.gk), i: bub.i, auto: bub.auto },
@@ -20161,10 +20371,10 @@ const Sound = (() => {
     quill: V({ base: 523, len: 0.05 }),                                         // high and quick
   };
   const LEADER_BASES = [131, 147, 165, 175, 196, 220, 247], DUTIES = [0.125, 0.25, 0.5], TONE_OF = { 0.5: 0.25, 0.25: 0.55, 0.125: 0.85 };
-  /* A leader's own voice, until one is picked: its pitch and tone from its id, as since 0.1.78; a leader named Quill
-     has his, as he is him. */
+  /* A leader's own voice, until one is picked: its pitch and tone from its id, as since 0.1.78; Gus, Proxima and Quill
+     have theirs (0.2.15: they are leaders now, so it goes with them whatever their name). */
   function ownVoice(l) {
-    if (l && leaderName(l).toLowerCase() === 'quill') return VOICES.quill;
+    if (l && VOICES[l.ships]) return VOICES[l.ships];
     const k = hash('ld:' + (l ? l.id : ''));
     return V({ base: LEADER_BASES[k % LEADER_BASES.length], tone: TONE_OF[DUTIES[(k >>> 8) % 3]] });
   }
@@ -20194,7 +20404,7 @@ const Sound = (() => {
   function voiceOf(who) {
     if (who && typeof who === 'object') return who;
     if (VOICES[who]) return VOICES[who];
-    const id = String(who).replace(/^ld:/, ''), l = getLeader(id) || (id === QUILL.id ? QUILL : { id, name: '' });
+    const id = String(who).replace(/^ld:/, ''), l = getLeader(id) || { id, name: '' };
     return l.voice || ownVoice(l);
   }
   const lettered = ch => /[\p{L}\p{N}]/u.test(ch);
@@ -20807,12 +21017,14 @@ const Sound = (() => {
     setWorld(worldFrom(saved));
     DB = { app: 'nullovation-city', version: 3, world: worldState(), city: sanitizeCity(saved.city, oldCrowd), leaders: sanitizeLeaders(saved.leaders), projects: sanitizeProjects(saved.projects).map(x => x.p) };
     tidyLeaders();
+    Leaders.seat();                                        // Gus, Proxima and Quill seated as leaders, once (0.2.15)
     archiveDueTasks();                                     // done tasks past their 7 days go to the archive (A2a, D1)
     logOverdue();                                          // a task gone overdue, a line in Activity (0.1.69)
     Store.save(DB);
   } else {
     DB = { app: 'nullovation-city', version: 3, world: worldState(), city: sanitizeCity(null, oldCrowd), leaders: [], projects: seedProjects() };
     DB.projects.forEach(backfillActivity);   // seeds start with their history, like saved projects do
+    Leaders.seat();                          // a new city starts with Gus, Proxima and Quill (0.2.15)
     Store.save(DB);
   }
 

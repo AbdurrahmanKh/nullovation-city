@@ -6,12 +6,14 @@
     setWorld(worldFrom(saved));
     DB = { app: 'nullovation-city', version: 3, world: worldState(), city: sanitizeCity(saved.city, oldCrowd), leaders: sanitizeLeaders(saved.leaders), projects: sanitizeProjects(saved.projects).map(x => x.p) };
     tidyLeaders();
+    Leaders.seat();                                        // Gus, Proxima and Quill seated as leaders, once (0.2.15)
     archiveDueTasks();                                     // done tasks past their 7 days go to the archive (A2a, D1)
     logOverdue();                                          // a task gone overdue, a line in Activity (0.1.69)
     Store.save(DB);
   } else {
     DB = { app: 'nullovation-city', version: 3, world: worldState(), city: sanitizeCity(null, oldCrowd), leaders: [], projects: seedProjects() };
     DB.projects.forEach(backfillActivity);   // seeds start with their history, like saved projects do
+    Leaders.seat();                          // a new city starts with Gus, Proxima and Quill (0.2.15)
     Store.save(DB);
   }
 

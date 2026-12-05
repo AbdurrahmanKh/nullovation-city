@@ -89,6 +89,7 @@ function sanitizeCity(raw, crowdFallback = null) {
     else if (k === 'away') out[k] = parseYmd(v) != null ? v : '';
   }
   out.awaySpans = Array.isArray(r.awaySpans) ? r.awaySpans.filter(x => Array.isArray(x) && x.length === 2 && x.every(d => parseYmd(d) != null) && x[0] < x[1]).slice(-12).map(x => [x[0], x[1]]) : [];
+  out.council = r.council === true;                         // the city's own three seated in it once (0.2.15)
   out.parks = {};
   if (r.parks && typeof r.parks === 'object') for (const [k, v] of Object.entries(r.parks)) if (/^-?\d+,-?\d+$/.test(k) && typeof v === 'string') out.parks[k] = v.slice(0, 60);
   return out;

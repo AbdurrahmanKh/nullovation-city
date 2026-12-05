@@ -1,7 +1,7 @@
 """Celebrations (Celebrations, Rounds 1 and 2): every tick sets off its building's particles (T1), in a kind picked in
 the Building panel (T2), stars until then (T3); a milestone of 2 tasks or more (S1) throws a 30 second street party
 (S2): particles all party long, party lights over its streets, a crowd dancing round the block, six party drones and a
-bus that pulls up to watch; Proxima Pace announces it with Go to it, in one of her two approved lines. Since 0.1.96 (One
+bus that pulls up to watch; Proxima Pace announces it in one of her two approved lines (with Go to it until 0.2.15). Since 0.1.96 (One
 Leader Card) her word on it waits in News with her face, and opens from it."""
 import io, json
 from PIL import Image
@@ -41,7 +41,7 @@ with sync_playwright() as p:
         pg.wait_for_timeout(1900)
     def px_face():
         """A click on Proxima's face in News: her card opens on her first page (0.1.96)."""
-        pg.click('#newsList .news-tile[data-k="px"] .news-face'); pg.wait_for_timeout(300)
+        pg.click('#newsList .news-tile[data-k="ld:proxima"] .news-face'); pg.wait_for_timeout(300)
     def center(pid, z=4):
         ev(f"() => MapView.setCam({{ x: 0, y: 0, z: {z} }})"); pg.wait_for_timeout(80)
         for _ in range(3):
@@ -157,13 +157,14 @@ with sync_playwright() as p:
     ok('S1 the last task of a 4-task milestone throws a street party at its building', parties() == [gp])
     ok('E2 it lasts 30 seconds', 29000 <= ev(f"() => Celebrate.partyOf('{gp}').left") <= 30000)
     ok('Proxima\'s word on it waits in News with her face, no bubble by itself (0.1.96)', ev("() => [Proxima.waiting(), Proxima.isSaying(), document.querySelector('#pxSay').hidden]") == [1, False, True]
-       and pg.locator('#newsList .news-tile[data-k="px"]').count() == 1)
+       and pg.locator('#newsList .news-tile[data-k="ld:proxima"]').count() == 1)
     px_face()
     line = ev("() => document.querySelector('#pxSayText').textContent")
     want = [l.replace('{milestone}', 'First release').replace('{n} tasks', '4 tasks').replace('{n}', '4').replace('{project}', 'Garden planner') for l in LINES]
     ok('her face opens it: she announces it, in one of her two approved lines, filled in', ev("() => Proxima.saying()") == 'milestone' and line in want)
     ok('V2 her lines for it, word for word as approved', ev("() => PROXIMA_LINES.milestone") == LINES)
-    ok('her bubble has Go to it, a link (0.1.96)', pg.inner_text('#pxSayRead').strip() == 'Go to it' and pg.is_visible('#pxSay') and ev("() => document.querySelector('#pxSayRead').tagName") == 'A')
+    ok('her bubble has no Go to it since 0.2.15 (Gus and Proxima as Leaders, Round 1, G1): the building\'s name over the line goes there',
+       pg.is_visible('#pxSay') and ev("() => document.querySelector('#pxSayRead').parentElement.hidden") is True and pg.inner_text('#pxSayWhere .ld-say-bld').strip() == 'Garden planner')
     st = ev("() => { const s = Traffic._state(); return { drones: s.pdrones.length, colors: [...new Set(s.pdrones.map(d => d.color))], dancers: s.people.filter(q => q.mode === 'dance' || q.guest).length, bus: s.cars.filter(c => c.party).length }; }")
     ok('six party drones fly in, in the colors of its particles (binary: cyan)', st['drones'] == 6 and st['colors'] == ['#3FE0F0'])
     ok('a crowd of about 20 dances or walks over to dance', 12 <= st['dancers'] <= 40)
@@ -189,10 +190,11 @@ with sync_playwright() as p:
     ev("() => Light.setMode('night')"); pg.wait_for_timeout(700)
     pg.screenshot(path=str(SHOTS / '313-party-night.png'))
     ev("() => Light.setMode('day')")
-    pg.click('#pxSayRead'); pg.wait_for_timeout(600)
+    pg.click('#pxSayWhere .ld-say-bld'); pg.wait_for_timeout(600)
     a = ev(f"() => MapView.anchors('{gp}')"); w = ev("() => document.querySelector('#mapWrap').getBoundingClientRect().width")
-    ok('Go to it closes her bubble and brings the building to the middle of the map', not pg.is_visible('#pxSay') and abs(a['topX'] - w / 2) < 40)
-    ok('and it is heard: gone from News', ev("() => Proxima.waiting()") == 0)
+    ok('the building\'s name brings the building to the middle of the map, her bubble still there', pg.is_visible('#pxSay') and abs(a['topX'] - w / 2) < 40)
+    pg.click('#pxSayClose'); pg.wait_for_timeout(300)
+    ok('her x: it is heard, gone from News', not pg.is_visible('#pxSay') and ev("() => Proxima.waiting()") == 0)
     untick(gp, 'Tune the watering reminders'); tick(gp, 'Tune the watering reminders'); pg.wait_for_timeout(200)
     ok('once a day: unticking and ticking again throws no second party, and she says nothing more',
        ev("() => Proxima._test.queue().length") == 0 and not ev("() => Proxima.isSaying()") and parties() == [gp])

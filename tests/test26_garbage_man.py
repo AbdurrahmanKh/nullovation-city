@@ -28,7 +28,7 @@ STATE = """(specs) => {
   persistNow(); Garbage.refresh(); Gus.render();
 }"""
 HALL, LAB = 'Nullovation City', 'Garden planner'
-READ = "() => ({ shown: !!document.querySelector('#newsList .news-tile[data-k=\"gus\"]'), report: $('#gusReport').hidden ? '' : $('#gusReport').textContent, fix: $('#gusFix').hidden ? '' : $('#gusFix').textContent, rows: [...document.querySelectorAll('.gus-row')].map(b => b.textContent), line: Gus.line(), saying: !document.querySelector('#gusSay').hidden, say: $('#gusSayText').textContent, badge: (document.querySelector('#newsList .news-tile[data-k=\"gus\"] .news-badge') || {}).textContent || '' })"
+READ = "() => ({ shown: !!document.querySelector('#newsList .news-tile[data-k=\"ld:gus\"]'), report: $('#gusReport').hidden ? '' : $('#gusReport').textContent, fix: $('#gusFix').hidden ? '' : $('#gusFix').textContent, rows: [...document.querySelectorAll('.gus-row')].map(b => b.textContent), line: Gus.line(), saying: !document.querySelector('#gusSay').hidden, say: $('#gusSayText').textContent, badge: (document.querySelector('#newsList .news-tile[data-k=\"ld:gus\"] .news-badge') || {}).textContent || '' })"
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome')
@@ -92,10 +92,10 @@ with sync_playwright() as p:
     ok(f'and with three late tasks ({filled[0]})', filled[0] == "You're back. 3 tasks between this city and clean streets. Start with Save a plan as a file.")
 
     # ---------- his face in News opens his bubble, with his report ----------
-    ok('his face in News has no dismiss: what he says comes from the garbage itself', js("() => !document.querySelector('.news-tile[data-k=\"gus\"] .news-dismiss')"))
+    ok('his face in News has no dismiss: what he says comes from the garbage itself', js("() => !document.querySelector('.news-tile[data-k=\"ld:gus\"] .news-dismiss')"))
     ok('no [-] any more', not js("() => !!document.querySelector('#gusMin, #gusMini, #sbGus')"))
     js("() => Gus._test.sayMs(800)")
-    pg.click('.news-tile[data-k="gus"] .news-face'); pg.wait_for_timeout(300)
+    pg.click('.news-tile[data-k="ld:gus"] .news-face'); pg.wait_for_timeout(300)
     r = js(READ)
     ok(f'a click on his face opens his bubble with his report and its rows ({r["report"]} | {r["rows"]})', r['saying'] and r['report'] == "You have 3 overdue tasks. Let's clean them up." and r['rows'] == ['Garden planner: 2 overdue tasks', 'Nullovation City: 1 overdue task'])
     ok('the focus moves to his first row', js("() => document.activeElement.classList.contains('gus-row')"))
@@ -120,11 +120,11 @@ with sync_playwright() as p:
     gus = js("() => PORTRAITS.gus")
     ok('the page carries his portrait as a PNG', isinstance(gus, str) and gus.startswith('data:image/png;base64,'))
     ok('it decodes pixel for pixel, every pixel solid or see-through', js(PORTRAIT_SUM, gus) == portrait_sum('gus'))
-    side, says = js(FACE_OF, '.news-tile[data-k="gus"] .gus-face'), js(FACE_OF, '#gusSayFace')
+    side, says = js(FACE_OF, '.news-tile[data-k="ld:gus"] .ld-face'), js(FACE_OF, '#gusSayFace')
     ok(f'in News: his portrait, 256 px, shown at 48 by 48 like the leaders\' faces, filling its frame ({side and {k: side[k] for k in ("nat", "w", "h", "fw", "fh")}})',
        side and side['url'] == gus and side['imgs'] == 1 and side['nat'] == [256, 256] and side['w'] == side['h'] == side['fw'] == side['fh'] == 48)
     ok(f'in his speech bubble: bigger, 100 by 100 (0.1.57; 80 before) ({says and {k: says[k] for k in ("w", "h", "fw")}})', says and says['url'] == gus and says['imgs'] == 1 and says['w'] == says['h'] == says['fw'] == 100)
-    ok('shrunk smooth, as the map shrinks its buildings, on his dark coral', side['smooth'] and says['smooth'] and side['bg'] == says['bg'] == 'rgb(62, 34, 51)')
+    ok('shrunk smooth, as the map shrinks its buildings, on his signature coral, as every leader face since 0.2.15 (his dark coral before)', side['smooth'] and says['smooth'] and side['bg'] == says['bg'] == 'rgb(242, 154, 116)')
     box, wrap, menu = (pg.locator(s).bounding_box() for s in ('#gusSay', '#mapWrap', '#menu'))
     ok(f'the speech bubble sits at the map\'s top left, clear of the side bar ({box})', abs(box['x'] - wrap['x'] - 22) <= 2 and abs(box['y'] - wrap['y'] - 18) <= 2 and box['x'] >= menu['x'] + menu['width'])
     pg.screenshot(path=str(SH / '260-gus-says.png'))
@@ -162,7 +162,7 @@ with sync_playwright() as p:
     r = js(READ)
     cl = js("() => Gus.clean()")
     ok(f'the last piece goes: Clean streets is News, and waits in News with his face, no bubble by itself (0.1.96) ({cl})', not r['saying'] and cl in lines['clean'] and r['shown'])
-    pg.click('.news-tile[data-k="gus"] .news-face'); pg.wait_for_timeout(300)
+    pg.click('.news-tile[data-k="ld:gus"] .news-face'); pg.wait_for_timeout(300)
     r = js(READ)
     ok(f'his face opens it, on the card as News ({r["say"]})', r['saying'] and r['say'] == cl and js("() => document.querySelector('#gusCard').dataset.type") == 'news')
     pg.click('#gusSayClose'); pg.wait_for_timeout(200)

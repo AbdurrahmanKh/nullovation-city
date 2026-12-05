@@ -30,7 +30,7 @@ with sync_playwright() as p:
         const t = blankLeader({{ name: 'Talal', role: 'Head of Nullovations', color: '#8FD0F7' }}), s = blankLeader({{ name: 'Sara', role: 'Archivist', color: '#B7A5F0' }});
         DB.leaders.push(t, s); setLeader(getProject('{gp}'), t.id);
         await Store.putArt(portraitKey(t.id), PORTRAITS.gus); t.portrait = true; persistNow(); await Leaders.loadAll(); }}""")
-    tal, sar = ev("() => [DB.leaders[0].id, DB.leaders[1].id]")
+    tal, sar = ev("() => DB.leaders.slice(-2).map(l => l.id)")   # after Gus, Proxima and Quill, seated first (0.2.15)
     # a face: does it breathe, its rhythm, where it is in it, and the picture's offset now
     FACE = """el => { const pic = el && el.firstElementChild; if (!pic) return null; const a = pic.getAnimations()[0];
         const dur = parseFloat(getComputedStyle(el).getPropertyValue('--breath'));
@@ -161,22 +161,22 @@ with sync_playwright() as p:
     ok('opened again from its face, the bubble types its line again', talk()['typing'])
     pg.wait_for_timeout(1200); pg.click('#ldSayClose'); pg.wait_for_timeout(300)
 
-    # ---------- Proxima, in the leaders' place, and Gus as he was ----------
+    # ---------- Proxima, in the leaders' place, and Gus, a leader since 0.2.15 ----------
     # what Claude added waits in News since 0.1.96: her face opens it
     ev(f"() => News.add(getProject('{nc}'), 'added', {{ what: '3 tasks' }})"); pg.wait_for_timeout(80)
-    ev("() => News.openFace('px')"); pg.wait_for_timeout(80)
-    px = talk(); pf = face('#ldSayFace .gus-face')
+    ev("() => News.openFace('ld:proxima')"); pg.wait_for_timeout(80)
+    px = talk(); pf = face('#ldSayFace .ld-face')
     ok(f'Proxima, bringing a building with no leader\'s news, talks and breathes as a leader does ({pf})', px['typing'] and px['talking'] and pf and pf['breathes'] and pf['w'] == 100)
     pg.wait_for_timeout(1200); pg.click('#ldSayMin'); pg.wait_for_timeout(300)
-    nf = face('#newsList .news-tile[data-k="px"] .gus-face')
+    nf = face('#newsList .news-tile[data-k="ld:proxima"] .ld-face')
     ok(f'her face in News breathes ({nf})', nf and nf['breathes'] and nf['anim'] == 'face-breathe')
     ev(f"() => Bubble.open('{nc}')"); pg.wait_for_timeout(400)
-    ok('and in the status card of a building with no leader', (face('.b-leader .gus-face') or {}).get('breathes') is True)
+    ok('and in the status card of a building with no leader', (face('.b-leader .ld-face') or {}).get('breathes') is True)
     ev("() => Bubble.close()")
     ev(f"""() => {{ Garbage.setOn(true); const p = getProject('{nc}'); const t = p.todos.find(t => !t.done); t.due = ymd(Date.now() - 4 * {D}); changed(p); }}"""); pg.wait_for_timeout(1500)
     ev("() => Gus.hush && Gus.hush()"); pg.wait_for_timeout(200)
-    g = ev("() => { const f = document.querySelector('#newsList .news-tile[data-k=\"gus\"] .gus-face'); return f && [f.classList.contains('breathes'), getComputedStyle(f.firstElementChild).animationName]; }")
-    ok(f'Gus is as he was: his face holds still ({g})', g == [False, 'none'])
+    g = ev("() => { const f = document.querySelector('#newsList .news-tile[data-k=\"ld:gus\"] .ld-face'); return f && [f.classList.contains('breathes'), getComputedStyle(f.firstElementChild).animationName]; }")
+    ok(f'Gus is a leader now: his face breathes as theirs do (0.2.15; it held still before) ({g})', g == [True, 'face-breathe'])
 
     # ---------- Motion on Still holds both ----------
     ev("() => { Motion.set('still'); Leaders.open(); }"); pg.wait_for_timeout(100)
@@ -197,7 +197,7 @@ with sync_playwright() as p:
     ok('and lets them breathe again when it stops asking', not ev("() => document.documentElement.classList.contains('m-still')"))
 
     # ---------- nothing new kept ----------
-    ok('nothing new in the city or this browser', ev("() => Object.keys(DB.leaders[0]).sort().join(',')") == 'color,createdAt,id,name,portrait,role'
+    ok('nothing new in the city or this browser', ev("() => Object.keys(DB.leaders.find(l => l.name === 'Talal')).sort().join(',')") == 'color,createdAt,id,name,portrait,role'
        and set(ev("() => Object.keys(localStorage).sort()")) <= set(keys_before) | {'nullovation-city:news', 'nullovation-city:gus', 'nullovation-city:motion', 'nullovation-city:reports', 'nullovation-city:ui'})
     (SHOTS / '_t41.png').unlink(missing_ok=True)
     ok('no console errors', not errors, errors)

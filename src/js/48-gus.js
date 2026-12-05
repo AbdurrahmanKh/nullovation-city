@@ -8,7 +8,10 @@
    report under them; said by himself, the bubble closes after 14 seconds, and opened from his face it stays until
    closed. He never mentions pieces, only tasks. The Garbage switch sends him away with the garbage. His face is his
    portrait, on his dark coral (0.1.48). Until 0.1.58 he had his own part of the side bar, with a [-] that shrank him to
-   his face. */
+   his face.
+   Since 0.2.15 (Gus and Proxima as Leaders) the garbage is a position in the City Council, and whoever holds it says
+   all of this, with its own face, name, role, color and voice ("anyone in the position can say what they say"); Gus
+   holds it until it is given to another. With no one in it, the garbage goes unsaid: no word, no face in News. */
 const Gus = (() => {
   const KEY = 'nullovation-city:gus';                          // the days he last spoke, on this computer
   const MIN_KEY = 'nullovation-city:gusMin';                   // his [-] until 0.1.58: tidied away
@@ -62,18 +65,18 @@ const Gus = (() => {
   }
   const pick = list => list[Math.floor(Math.random() * list.length)];
 
-  /* ---------- his face: his portrait (0.1.48), Abdurrahman's 256 px pixel art, shown shrunk in a frame of his dark
-     coral; the frame sets the size ---------- */
-  const face = () => h('img', { class: 'face-pic', alt: '', src: PORTRAITS.gus, width: 256, height: 256, draggable: 'false' });
-
-  /* His face in a frame of its size: 48 px in the News section, 100 in his bubble. */
-  function faceEl(size = 48) {
-    const el = h('span', { class: 'gus-face', 'aria-hidden': 'true' }, face());
-    el.style.setProperty('--face', size + 'px');
-    return el;
+  /* ---------- who says it: the leader holding the garbage (0.2.15) ---------- */
+  const holder = () => holderOf('garbage');
+  /* The bubble wears its face (100 px, 64 on a small screen), name, role and color, drawn again when it changes. */
+  function who(l) {
+    const box = $('#gusSay'), f = $('#gusSayFace'), key = l.id + '|' + (l.portrait ? Leaders.url(l.id) || '' : '') + '|' + l.color + '|' + sayFace();
+    box.style.setProperty('--ld', l.color);
+    if (f.dataset.who !== key) { f.dataset.who = key; f.replaceChildren(Leaders.face(l, sayFace())); }
+    $('#gusSayName').textContent = leaderName(l);
+    $('#gusSayRole').textContent = l.role || ''; $('#gusSayRole').hidden = !l.role;
   }
-  /* While the city has garbage, on its map or owed by the rules, and while he speaks. */
-  const shows = () => Garbage.isOn() && (report().rows.length > 0 || Garbage.onMap() > 0 || saying || !!clean);
+  /* While the city has garbage, on its map or owed by the rules, and while it is said; and someone holds the garbage. */
+  const shows = () => Garbage.isOn() && !!holder() && (report().rows.length > 0 || Garbage.onMap() > 0 || saying || !!clean);
   /* His card's type: Heads up for the garbage, News for clean streets. */
   function typed(type) {
     const ty = NEWS_TYPES[type], c = $('#gusCard');
@@ -84,6 +87,9 @@ const Gus = (() => {
 
   /* ---------- his bubble: his line, then his report ---------- */
   function render() {
+    const l = holder();
+    if (saying && !l) { hush(); return; }                       // the garbage given to no one while it was said
+    if (saying) who(l);
     if (typeof News !== 'undefined') News.renderSection();
     const r = report();
     const gt = $('#gusSayText');                                // the same line is left alone, so it types on (0.1.78)
@@ -107,17 +113,19 @@ const Gus = (() => {
   /* Since 0.1.96 it stays until closed, opened by himself too (One Leader Card, X2). */
   let T = null, shown = 0;                                       // his line types out in his voice (0.1.78, City Sounds)
   function show(stay) {
+    const l = holder();
+    if (!l) return;
     typed(clean && line === clean ? 'news' : 'headsup');
     saying = true;
     if (typeof Proxima !== 'undefined') Proxima.yieldToGus();   // never both at once: she says hers after him
     if (typeof News !== 'undefined') News.yieldTo();            // nor a leader: its news waits for him
     const box = $('#gusSay');
-    if (!$('#gusSayFace').firstChild) $('#gusSayFace').append(face());
+    who(l);
     box.hidden = false;
     render();
     fitSay(box);
     if (!T) T = News.typer('#gusSayText', '#gusSayFace');
-    T.speak('gus:' + ++shown, 'gus');
+    T.speak('gus:' + ++shown, 'ld:' + l.id);                    // in the voice of whoever holds the garbage (0.2.15)
     requestAnimationFrame(() => box.classList.add('show'));
     clearTimeout(sayTimer);
   }
@@ -126,6 +134,7 @@ const Gus = (() => {
   let waiting = null, waitT = 0;
   function say(text, alarm = false) {
     clearTimeout(waitT);
+    if (!holder()) { waiting = null; return; }                  // no one holds the garbage: it goes unsaid (0.2.15)
     if (typeof Hold !== 'undefined' && Hold.busy()) {
       waiting = { text, alarm: alarm || !!(waiting && waiting.alarm) };
       line = text; render();
@@ -137,6 +146,7 @@ const Gus = (() => {
     line = text; show(false);
   }
   function open() {
+    if (!holder()) return;
     if (clean) line = clean;
     show(true);
     const b = $('.gus-row', $('#gusSay')) || $('#gusSayClose');
@@ -194,10 +204,10 @@ const Gus = (() => {
     if (days.open !== d) {
       days.open = d; saveDays();
       const r = report();
-      if (Garbage.isOn() && r.rows.length) say(fill(pick(LINES.open), r));
+      if (Garbage.isOn() && r.rows.length && holder()) say(fill(pick(LINES.open), r));
     }
     setInterval(render, 60000);                                // a new day or a late task's new day, quietly
   }
-  return { init, render, report, reportLine, fixLine, fill, LINES, say, hush, heard, open, shows, faceEl, isSaying: () => saying, line: () => line, waiting: () => !!waiting, clean: () => clean,
+  return { init, render, report, reportLine, fixLine, fill, LINES, say, hush, heard, open, shows, holder, isSaying: () => saying, line: () => line, waiting: () => !!waiting, clean: () => clean,
     _test: { sayMs: ms => { sayMs = ms; }, days: () => ({ ...days }), forget: () => { days = {}; saveDays(); } } };
 })();
