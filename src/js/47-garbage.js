@@ -368,10 +368,18 @@ const Garbage = (() => {
     for (let x = hops.length - 1; x >= 0; x--) { const h = hops[x]; if (t - h.t0 >= h.dur) { drift.set(h.key, h.to); hops.splice(x, 1); bump(h.id); } }
     for (let x = sparkles.length - 1; x >= 0; x--) if (t - sparkles[x].t0 > 560) sparkles.splice(x, 1);
     const moving = jobs.length || hops.length || sparkles.length;
-    if (moving && t - lastDraw >= 40) { lastDraw = t; return true; }
+    /* a truck and its crew every 40 ms, as before; a paper in the air and a sparkle on the city's beat (0.2.14) */
+    if (moving && (jobs.length ? t - lastDraw >= 40 : beatOf(t) !== beatOf(lastDraw))) { lastDraw = t; return true; }
     return false;
   }
   let lastStep = 0, lastDraw = 0;
+  /* When the map is next needed (0.2.14): a truck's next drawing while one is out or pieces wait for one, the next
+     beat while a paper is in the air or a sparkle shows, else the next gust. */
+  function nextIn(t) {
+    if (jobs.length || doomed.size) return Math.max(0, 40 - (t - lastDraw));
+    if (hops.length || sparkles.length) return toBeat(t);
+    return Math.max(0, nextGust - t);
+  }
   const busy = () => on && (jobs.length > 0 || hops.length > 0 || sparkles.length > 0 || doomed.size > 0 || [...shown.values()].some(n => n > 0));
 
   /* ---------- the truck: a hover garbage truck, drawn like the cars, in deep teal with a gold band ---------- */
@@ -604,7 +612,7 @@ const Garbage = (() => {
     if (sig !== lastSig) { lastSig = sig; refresh(); }
   }, 1000);
   return {
-    isOn: () => on, setOn, items, prepare, drawGround, drawOnPlot, step, busy, refresh, rulesOf, CEILING,
+    isOn: () => on, setOn, items, prepare, drawGround, drawOnPlot, step, busy, nextIn, refresh, rulesOf, CEILING,
     shownOf: id => shown.get(id) || 0, waitingOf: id => (doomed.get(id) || new Set()).size, totals: () => ({ ...lastTargets }), breakdown,
     onMap: () => [...shown.values()].reduce((a, n) => a + n, 0) + [...doomed.values()].reduce((a, d) => a + d.size, 0),
     trucks: () => jobs.filter(j => j.phase !== 'gone').length, queued: () => queue.length, onChange: f => subs.push(f),

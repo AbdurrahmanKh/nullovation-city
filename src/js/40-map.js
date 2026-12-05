@@ -849,13 +849,33 @@ const MapView = (() => {
   }
 
   /* ---------- frame loop ---------- */
-  function kick() { if (!raf) raf = requestAnimationFrame(frame); }
+  /* The loop wakes only when something is due (0.2.14). What follows your hand or glides (the arrow keys, a glide, a
+     zoom, a building being planted, a tick's particles, a garbage truck) asks for the screen's next frame, as before.
+     What only keeps its own pace (the street, a building's next frame, a bubble's bob, a gust) says how long until it
+     is due, on the city's beat (BEAT_MS), and the loop sleeps until then, where it woke with every frame of the screen,
+     60 to 144 times a second, to find nothing to do in most of them. Anything that changes the map still draws on the
+     next frame. */
+  let wakeT = 0;
+  const onBeat = at => Math.ceil(at / BEAT_MS - 1e-6) * BEAT_MS;   // the first beat at or after a time
+  function kick() {
+    if (raf) return;
+    if (wakeT) { clearTimeout(wakeT); wakeT = 0; }
+    raf = requestAnimationFrame(frame);
+  }
+  const WAKE_EARLY = 2;                                      // the timer ends this much before, so the frame is the screen's first one once it is due
+  function wakeIn(ms) {
+    if (raf) return;
+    if (ms <= WAKE_EARLY) { kick(); return; }
+    clearTimeout(wakeT);
+    wakeT = setTimeout(() => { wakeT = 0; kick(); }, ms - WAKE_EARLY);
+  }
   function invalidate() { dirty = true; kick(); }
   function frame(t) {
     raf = 0;
     const dt = lastT ? Math.min(50, t - lastT) : 16;
     lastT = t;
-    let more = false;
+    let more = false, wait = Infinity;                     // more: the screen's next frame; wait: ms until something is due
+    const due = ms => { if (ms < wait) wait = ms; };
     if (keys.size) {
       const dx = (keys.has('r') ? 1 : 0) - (keys.has('l') ? 1 : 0);
       const dy = (keys.has('d') ? 1 : 0) - (keys.has('u') ? 1 : 0);
@@ -878,41 +898,43 @@ const MapView = (() => {
       if (k >= 1) anim.zoom = null; else more = true;
       dirty = true;
     }
-    let animating = false;
     const still = Motion.still();
     if (t - lastBobCheck > 90) {
       lastBobCheck = t;
       const key = bubbleKey();
       if (key !== lastBobKey) { lastBobKey = key; dirty = true; }
     }
-    if (lastBobKey && !still) more = true;
-    if (typeof Traffic !== 'undefined' && Traffic.active()) { if (Traffic.step(t)) dirty = true; more = true; }
-    if (typeof Garbage !== 'undefined') { if (Garbage.step(t)) dirty = true; if (Garbage.busy() && !still) more = true; }
+    if (lastBobKey && !still) due(onBeat(lastBobCheck + 90) - t);
+    if (typeof Traffic !== 'undefined' && Traffic.active()) { if (Traffic.step(t)) dirty = true; due(Traffic.nextIn(t)); }
+    if (typeof Garbage !== 'undefined') { if (Garbage.step(t)) dirty = true; if (Garbage.busy() && !still) due(Garbage.nextIn(t)); }
     if (typeof Celebrate !== 'undefined' && Celebrate.step(t)) { dirty = true; more = true; }
-    if (typeof Ghosts !== 'undefined') { if (Ghosts.step(t)) dirty = true; if (Ghosts.busy()) more = true; }
+    if (typeof Ghosts !== 'undefined') { if (Ghosts.step(t)) dirty = true; if (Ghosts.busy()) due(Ghosts.nextIn(t)); }
     if (planting) {
       dirty = true; more = true;
       if (t - planting.t0 >= planting.dur) { const done = planting.then; planting = null; if (done) setTimeout(done, 0); }
     }
-    if (typeof LOTS !== 'undefined' && !still) for (const l of LOTS) {
-      const a = Art.get('lot:' + l.id);
-      if (!a || !a.animated) continue;
-      animating = true;
-      const i = Art.indexAt(a, t);
-      if (animIdx.get('lot:' + l.id) !== i) { animIdx.set('lot:' + l.id, i); dirty = true; }
+    /* The buildings and parks that move: only those in view ask for a drawing when their next frame comes (0.2.14);
+       until then every animated one did, wherever the camera was. One coming into view is drawn by the camera's move. */
+    playing = 0;
+    if (!still) {
+      const hx = vw / (2 * cam.z), hy = vh / (2 * cam.z), lay = displayLayout();
+      for (let u = 0; u < NU; u++) for (let v = 0; v < NV; v++) {
+        const p = lay.get(u + ',' + v), a = p ? artFor(p).art : lotScene(u, v);
+        if (!a || !a.animated) continue;
+        const [X, Y] = plotTop(u, v);
+        if (X + 64 < cam.x - hx || X - 64 > cam.x + hx || Y + 66 < cam.y - hy || Y + 56 - a.h * (PLOT.W / a.w) > cam.y + hy) continue;
+        playing++;
+        const key = p ? p.id : 'lot:' + u + ',' + v, i = Art.indexAt(a, t);
+        if (animIdx.get(key) !== i) { animIdx.set(key, i); dirty = true; }
+        due(onBeat(t + Art.nextIn(a, t)) - t);
+      }
     }
-    if (!still) for (const p of DB.projects) {
-      const a = artFor(p).art;
-      if (!a || !a.animated) continue;
-      animating = true;
-      const i = Art.indexAt(a, t);
-      if (animIdx.get(p.id) !== i) { animIdx.set(p.id, i); dirty = true; }
-    }
-    if (animating) more = true;
-    if (dirty && Motion.saver() && t - lastPaint < 32) more = true;   // Saver: the next frame draws it
+    if (dirty && Motion.saver() && t - lastPaint < 32) due(32 - (t - lastPaint));   // Saver: drawn once 32 ms have passed
     else if (dirty) { paint(); dirty = false; lastPaint = t; paints++; Bubble.position(); if (editing) placeArrows(); }
-    if (more) kick(); else lastT = 0;
+    frames++;
+    if (more) kick(); else if (wait < Infinity) wakeIn(wait); else lastT = 0;
   }
+  let frames = 0, playing = 0;                                            // how often the loop woke, for the tests
   let lastPaint = 0, paints = 0;
 
   /* ---------- camera ---------- */
@@ -1656,6 +1678,8 @@ const MapView = (() => {
     plotCss: (u, v) => { const [X, Y] = plotTop(u, v); return worldToCss(X, Y + 32); },
     worldCss: (wx, wy) => worldToCss(wx, wy), cssWorld: (cx, cy) => cssToWorld(cx, cy),
     camState: () => ({ x: cam.x, y: cam.y, z: cam.z, dpr }), atMaxZoom: () => cam.z >= zMax() - 1e-6,
+    _playing: () => playing,                                // for the tests: the animated buildings and parks in view
+    _frames: () => frames,                                  // for the tests: how many times the loop has woken
     _paints: () => paints,                                  // for the tests: how many times the map has been drawn
     _staged: () => staged, _stage: on => { staging = !!on; invalidate(); },   // for the tests: whether the last paint was drawn whole at the next even zoom; and the old way
     editing: () => editing, setEditing, cyclePark,

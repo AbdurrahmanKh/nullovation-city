@@ -260,7 +260,7 @@ const Ghosts = (() => {
     for (const g of ghosts) update(g, dt);
     if (ghosts.some(g => g.dead)) ghosts = ghosts.filter(g => !g.dead);
     if (cardOf) placeCard();
-    if (ghosts.length && t - lastDraw >= 50) { lastDraw = t; return true; }
+    if (ghosts.length && beatOf(t) !== beatOf(lastDraw)) { lastDraw = t; return true; }   // on the city's beat (0.2.14)
     return false;
   }
 
@@ -331,6 +331,7 @@ const Ghosts = (() => {
     isOn: () => on, setOn, shown: shownNow, items, at, step, ticked, hauntOf, onChange: f => subs.push(f),
     open: openCard, closeCard, cardOpen: () => !!cardOf, cardGhost: () => cardOf, taskOf,
     busy: () => shownNow() && ghosts.length > 0,
+    nextIn: toBeat,                                           // when they are next drawn (0.2.14)
     /* for the tests: the ghosts now, a fresh look, and one placed by hand */
     _test: {
       list: () => ghosts.map(g => ({ pid: g.pid, tid: g.tid, u: g.u, v: g.v, p: g.p, mode: g.mode, alpha: g.alpha, lift: g.lift, color: g.color, dir: g.dir, at: placeOf(g), box: g.box ? { ...g.box } : null, look: g.look })),

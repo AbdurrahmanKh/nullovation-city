@@ -192,6 +192,13 @@ const Light = (() => {
 
 /* Motion, on this computer: Full, Saver at 30 frames a second, or Still, with nothing moving. Until one is chosen it
    follows the system: Still when the system asks for reduced motion, Full otherwise. */
+/* The city's beat (0.2.14): what moves at its own pace on the map, the street, the ghosts, a paper in the wind, a
+   building's next frame, a bubble's bob, is drawn on one shared beat, 20 times a second, so they share one drawing of
+   the map; until then each kept its own 50 ms, out of step with the others, and the map was drawn about 40 times a
+   second for the same motion. beatOf(t) numbers the beats; toBeat(t) is how long until the next. */
+const BEAT_MS = 50;
+const beatOf = t => Math.floor(t / BEAT_MS);
+const toBeat = t => BEAT_MS - t % BEAT_MS;
 const Motion = (() => {
   const KEY = 'nullovation-city:motion', MODES = ['full', 'saver', 'still'];
   let chosen = (() => { try { const v = localStorage.getItem(KEY); return MODES.includes(v) ? v : null; } catch (e) { return null; } })();
@@ -629,18 +636,26 @@ const Art = (() => {
       trimmed: { left: box.x, top: box.y, right: src.w - box.x - box.w, bottom: src.h - box.y - box.h } };
   }
   const TILE = 32;
-  /* Day colors are kept; canvases are rebuilt from them whenever the light changes. */
+  /* Day colors are kept; canvases are rebuilt from them whenever the light changes: the first frame at once, and each
+     later frame's tiles when it is first drawn in that light (0.2.14). Until then every tile of every frame of every
+     building and park was drawn again at once, about 6,600 small canvases in a city of 19 buildings, which held the
+     page for half a second at each of dusk's and dawn's 8 steps and at every change of Time of day. */
+  const toCanvas = (rgba, w, h) => {
+    const [c, g] = mkCanvas(w, h);
+    const img = g.createImageData(w, h);
+    img.data.set(rgba);
+    shadeData(img.data);
+    g.putImageData(img, 0, 0);
+    return c;
+  };
   function paint(entry) {
-    const toCanvas = (rgba, w, h) => {
-      const [c, g] = mkCanvas(w, h);
-      const img = g.createImageData(w, h);
-      img.data.set(rgba);
-      shadeData(img.data);
-      g.putImageData(img, 0, 0);
-      return c;
-    };
     entry.base = toCanvas(entry.src.base, entry.w, entry.h);
-    entry.frames = entry.src.patches.map(list => list.map(q => ({ x: q.x, y: q.y, w: q.w, h: q.h, c: toCanvas(q.rgba, q.w, q.h) })));
+    entry.frames = entry.src.patches.map(() => null);
+  }
+  function tilesOf(a, i) {
+    let list = a.frames[i];
+    if (!list && a.src && a.src.patches[i]) list = a.frames[i] = a.src.patches[i].map(q => ({ x: q.x, y: q.y, w: q.w, h: q.h, c: toCanvas(q.rgba, q.w, q.h) }));
+    return list || [];
   }
   async function set(id, url) {
     const src = await readFrames(url);
@@ -694,8 +709,7 @@ const Art = (() => {
   function draw(g, a, i, x, y, w, h) {
     const s = w / a.w;
     g.drawImage(a.base, x, y, w, h);
-    const list = a.frames[i] || [];
-    for (const q of list) g.drawImage(q.c, x + q.x * s, y + q.y * s, q.w * s, q.h * s);
+    for (const q of tilesOf(a, i)) g.drawImage(q.c, x + q.x * s, y + q.y * s, q.w * s, q.h * s);
   }
   function indexAt(a, t) {
     if (!a.animated || Motion.still()) return 0;           // Still: every building and park on its first frame
@@ -703,11 +717,18 @@ const Art = (() => {
     for (let i = 0; i < a.delays.length; i++) { m -= a.delays[i]; if (m < 0) return i; }
     return a.count - 1;
   }
+  /* How long until its next frame shows, so the map sleeps until then (0.2.14). */
+  function nextIn(a, t) {
+    if (!a.animated || Motion.still()) return Infinity;
+    let m = t % a.total;
+    for (let i = 0; i < a.delays.length; i++) { if (m < a.delays[i]) return a.delays[i] - m; m -= a.delays[i]; }
+    return 0;
+  }
   Light.onChange(() => { for (const e of cache.values()) paint(e); });
   async function load(id) {
     const url = await Store.getArt(id);
     if (!url) return null;   // keep the flag: storage may only be busy, and the next load retries
     try { return await set(id, url); } catch (e) { return null; }
   }
-  return { set, load, probe, indexAt, draw, onLoad: fn => listeners.push(fn), get: id => cache.get(id) || null, drop: id => { cache.delete(id); MapView.dropCache(id); }, MAX_W };
+  return { set, load, probe, indexAt, nextIn, draw, onLoad: fn => listeners.push(fn), get: id => cache.get(id) || null, drop: id => { cache.delete(id); MapView.dropCache(id); }, MAX_W };
 })();

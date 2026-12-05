@@ -34,7 +34,8 @@ PASSES = ['test02_map', 'test04_seed_data', 'test05_bubble_art', 'test06_generic
           'test48_shifts', 'test49_sound', 'test50_voices', 'test51_frame_rate', 'test52_general_ux', 'test53_t3',
           'test54_claude_background', 'test55_t3_threads', 'test56_hold', 'test57_thoughts', 'test58_watcher',
           'test59_talk', 'test60_one_report', 'test61_one_card', 'test62_check_t3', 'test63_settle', 'test64_night',
-          'test65_round_done', 'test66_t3_at_work', 'test67_t3_link', 'test68_main_box']
+          'test65_round_done', 'test66_t3_at_work', 'test67_t3_link', 'test68_main_box',
+          'test69_light_city']
 # Passes that cannot share the machine, run alone after the rest. None at 0.2.12: test13 (cars against seconds) and
 # test49 (sounds in windows of seconds), which measure time as it passes, held up beside eight others.
 SOLO = []

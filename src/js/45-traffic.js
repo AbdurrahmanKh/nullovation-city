@@ -804,13 +804,21 @@ const Traffic = (() => {
     const dt = last ? Math.min(0.1, (t - last) / 1000) : 0;
     last = t;
     if (t - lastW > 5000) { refreshWeights(); lastW = t; }
-    updateCars(dt, t); updatePeople(dt, t); updateRiders(dt, t); updateDrones(dt); crew(t); updateCrew(dt); updateParties(dt, t);
-    if (t - lastDraw >= 50) { lastDraw = t; return true; }
+    /* The map wakes only when something is due (0.2.14), about 20 times a second for the street, so the time since the
+       last step is walked in steps of a screen frame at most, as a 60 Hz screen stepped it. */
+    const n = Math.max(1, Math.ceil(dt / STEP_MAX)), h = dt / n;
+    for (let k = 1; k <= n; k++) {
+      const tk = t - (n - k) * h * 1000;
+      updateCars(h, tk); updatePeople(h, tk); updateRiders(h, tk); updateDrones(h); updateCrew(h); updateParties(h, tk);
+    }
+    crew(t);
+    if (beatOf(t) !== beatOf(lastDraw)) { lastDraw = t; return true; }      // drawn on the city's beat
     return false;
   }
+  const STEP_MAX = 0.0175;
   return {
     /* Still: nothing moves, whatever the button says */
-    active: () => on && !Motion.still(), isOn: () => on, step, items, drawGround, drawAir, reset, party,
+    active: () => on && !Motion.still(), isOn: () => on, step, nextIn: toBeat, items, drawGround, drawAir, reset, party,
     setOn: v => { on = !!v; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { /* this visit only */ } last = 0; },
     stats: () => ({ cars: cars.filter(c => c.type === 'car').length, buses: cars.filter(c => c.type === 'bus').length, drones: drones.length, crew: cdrones.filter(d => !d.leaving).length, people: people.length, extras: people.filter(q => q.home).length, bikes: riders.length }),
     busyness: p => busyness(p),

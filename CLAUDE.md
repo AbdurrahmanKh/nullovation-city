@@ -27,7 +27,7 @@ The file imported above is the knowledge file: features, code, data, art, skills
 - While working: `python3 tests/run_tests.py --changed` runs only the passes the changes since the last full run that passed touch, plus test17 and any pass that failed when it last ran. It runs every pass instead when a core file changed (`CORE` in `tests/run_tests.py`: the model, the map, the project view, the util, store, gif and boot modules, the style, the body, the fonts, `build.py` and `tests/testkit.py`), when a file in `src/` has no pass found for it, or when half the passes would run anyway. It prints which passes and why.
 - A pass waits for what it checks, never a fixed time it could skip: `until` in `tests/testkit.py` for a state to come about, and `ClaudeWork.pollNow()` for the Claude folder read at once rather than up to 3 seconds later. A fixed wait stays only where a check needs time to pass: something not happening, a rate, a hold.
 - A new file in `src/` that no pass names in its code gets its passes in `COVERS` in `tests/run_tests.py`; without them `--changed` runs every pass for it.
-- The passes are named by number and topic, from `tests/test02_map.py` to `tests/test68_main_box.py`. `tests/testkit.py` holds their shared paths, draws the files they upload, and sets up the test city every browser pass starts from, so the passes do not depend on what a new city starts with.
+- The passes are named by number and topic, from `tests/test02_map.py` to `tests/test69_light_city.py`. `tests/testkit.py` holds their shared paths, draws the files they upload, and sets up the test city every browser pass starts from, so the passes do not depend on what a new city starts with.
 
 ## Every change to the tool
 
