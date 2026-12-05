@@ -57,7 +57,10 @@ with sync_playwright() as p:
     pg.click('#btnClaudeConnect'); pg.wait_for_timeout(400)
     js("() => { window.__cmark = true; }")
     close_settings(pg)
-    def settle(ms=3600):
+    def settle(ms=None):
+        """With no time given, the Claude folder read now, as the city reads it every 3 seconds, then a moment to draw."""
+        if ms is None:
+            js("() => ClaudeWork.pollNow()"); ms = 300
         pg.wait_for_timeout(ms)
     def drop(name, d):
         js(f"() => window.__sub.set('inbox/{name}', {{ text: {json.dumps(json.dumps(d))}, t: Date.now() }})")

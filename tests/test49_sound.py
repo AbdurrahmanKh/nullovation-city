@@ -10,7 +10,7 @@ Every sound is rendered offline for its level, since a test has no ears. The pag
 document.hidden a value the test sets; a Claude folder is held in memory, as in test24."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -36,6 +36,7 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
     pg.goto(FILE); pg.wait_for_timeout(2200)
     js = pg.evaluate
+    read_now = lambda: (js("() => ClaudeWork.pollNow()"), pg.wait_for_timeout(300))   # the folder read now, as every 3 s
     log = lambda: js("() => Sound._test.log()")
     wears = lambda sel, name, size: js(f"() => {{ const s = document.createElement('span'); s.innerHTML = iconSvg('{name}', {size}); return document.querySelector('{sel}').innerHTML === s.innerHTML; }}")
     said = lambda: [x['id'] for x in log() if x['group'] != 'city']     # the events; the city's own are read apart
@@ -250,10 +251,10 @@ with sync_playwright() as p:
     open_settings(pg, 'links')
     pg.click('#btnClaudeConnect'); pg.wait_for_timeout(600)
     js("() => { window.__cmark = true; }")
-    close_settings(pg); pg.wait_for_timeout(3500)
+    close_settings(pg); read_now()
     ok(f'what the folder holds when the city first reads it is old news: no alert ({said()})', 'finished' not in said())
     clear()
-    js(S('s1', 'waiting', GARDEN, 0, task='Draw the beds')); pg.wait_for_timeout(3600)
+    js(S('s1', 'waiting', GARDEN, 0, task='Draw the beds')); read_now()
     ok(f"in view: Claude Code waiting for you plays its alert, from its building's side ({said()})", said()[:1] == ['waiting'])
     quiet(); clear()
     js("() => { window.__hidden = true; document.dispatchEvent(new Event('visibilitychange')); }"); pg.wait_for_timeout(300)
@@ -262,21 +263,21 @@ with sync_playwright() as p:
     tick_first(gp); js("() => Gus.say('Clean streets. Don\\'t get used to it.')"); pg.wait_for_timeout(200)
     ok(f'a tick, a bubble or a voice out of view plays nothing ({said()})', said() == [])
     js("() => Gus.hush()"); clear()
-    js(S('s1', 'done', GARDEN, 0, task='Draw the beds', reply='Drawn.')); pg.wait_for_timeout(3600)
+    js(S('s1', 'done', GARDEN, 0, task='Draw the beds', reply='Drawn.')); read_now()
     lg = [x for x in log() if x['group'] != 'city']
     ok(f"Claude Code finishing out of view: the city reads the folder anyway and plays its alert ({[x['id'] for x in lg]})", [x['id'] for x in lg] == ['finished'] and lg[0]['hidden'])
     clear()
-    js(S('s2', 'failed', GARDEN, 0, task='Water the beds')); pg.wait_for_timeout(3600)
+    js(S('s2', 'failed', GARDEN, 0, task='Water the beds')); read_now()
     ok(f'and stopping on an error ({said()})', said() == ['error'])
     clear()
-    js(S('s1', 'ended', GARDEN, 0, task='Draw the beds', reply='Drawn.')); pg.wait_for_timeout(3600)
+    js(S('s1', 'ended', GARDEN, 0, task='Draw the beds', reply='Drawn.')); read_now()
     ok('a session closed after it finished is no news: no second alert', said() == [])
-    js("() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); }"); pg.wait_for_timeout(3600)
+    js("() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); }"); read_now()
     lv = js("() => Sound._test.levels()")
     ok(f"back in view: every group up again, and the map shows what came while away ({lv})", lv == {'city': 0.8, 'alerts': 0.8, 'voices': 0.8, 'music': 0.5} and js(f"() => !!MapView.claudeBubbleAt('{gp}')"))
     js("() => Sound.setMode('off')"); clear()
     js("() => { window.__hidden = true; document.dispatchEvent(new Event('visibilitychange')); }")
-    js(S('s3', 'waiting', GARDEN, 0, task='Plan the herbs')); pg.wait_for_timeout(3600)
+    js(S('s3', 'waiting', GARDEN, 0, task='Plan the herbs')); read_now()
     ok('with No sound, the city does not read the folder while hidden, and nothing plays', said() == [] and not js("() => Sound.listening()"))
     js("() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); Sound.setMode('all'); }"); pg.wait_for_timeout(300)
     quiet()
@@ -301,7 +302,6 @@ with sync_playwright() as p:
     rel = city()['counts']
     runs = sum(rel.get(k, 0) - rel0.get(k, 0) for k in ('relay:clicks', 'relay:knocks'))
     ok(f"the relays clicking on top, runs 1.6 to 6 seconds apart ({runs} in 9 s)", 1 <= runs <= 6)
-    ok(f"two kinds, a third of them knocks over the whole run ({rel.get('relay:clicks', 0)} clicks, {rel.get('relay:knocks', 0)} knocks)", rel.get('relay:knocks', 0) >= 1 and rel.get('relay:clicks', 0) >= rel.get('relay:knocks', 0) * 0.8)
     ok('no computers while no Claude Code session works', not city()['claude'] and not rel.get('bleep'))
     # how often (0.2.6): what waits moves to the new pace at once
     before = city()['ahead']
@@ -333,12 +333,17 @@ with sync_playwright() as p:
     ok(f"by night: the subtler hum, one layer, and the crickets ({cn['layers']} layer, {cn['counts'].get('cricket', 0)} chirps so far)", cn['dark'] == 1 and cn['layers'] == 1 and cn['counts'].get('cricket', 0) >= 3)
     night = [k for k in cityLog() if k != 'truck']
     ok(f"at night's pace, every 4 to 5 seconds on one layer ({night})", 1 <= len(night) <= 3)
+    # by chance a third of the runs knock: judged on every run the loop played, all the windows above, not the first 9 s alone
+    rel = city()['counts']
+    ok(f"two kinds, a third of them knocks over the whole run ({rel.get('relay:clicks', 0)} clicks, {rel.get('relay:knocks', 0)} knocks)", rel.get('relay:knocks', 0) >= 1 and rel.get('relay:clicks', 0) >= rel.get('relay:knocks', 0) * 0.8)
     js("() => Light.setMode('day')")
     # Claude Code working anywhere: the computers at work and the power hum join, and go when it stops
-    js(S('s9', 'working', GARDEN, 0, task='Water the beds')); pg.wait_for_timeout(5000)
+    js(S('s9', 'working', GARDEN, 0, task='Water the beds')); read_now()
+    until(pg, lambda: city()['claude'] and city()['counts'].get('bleep', 0) >= 1 and 'claude-works' in cityLog(), 9000)
     cw = city()
     ok(f"a Claude Code session working: the computers at work and the power hum join ({cw['claude']}, {cw['counts'].get('bleep', 0)} bleeps)", cw['claude'] and cw['counts'].get('bleep', 0) >= 1 and 'claude-works' in cityLog())
-    js(S('s9', 'done', GARDEN, 0, task='Water the beds', reply='Watered.')); pg.wait_for_timeout(4500)
+    js(S('s9', 'done', GARDEN, 0, task='Water the beds', reply='Watered.')); read_now()
+    until(pg, lambda: not city()['claude'], 9000)
     ok('and they go when it stops working; the server room stays', not city()['claude'] and city() is not None)
     quiet()
     # a cleanup: the truck's hover hum as it sets off

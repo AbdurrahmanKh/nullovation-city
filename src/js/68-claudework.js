@@ -122,6 +122,12 @@ const ClaudeWork = (() => {
     else if (shown()) render();                        // keeps "last heard" true while Settings shows it
     if (state === 'on') schedule();
   }
+  /* A read now, after the one under way when there is one, rather than at the next tick: the test passes call it in
+     place of waiting up to 3 seconds for the folder to be read. */
+  async function pollNow() {
+    while (busy) await new Promise(r => setTimeout(r, 20));
+    await poll();
+  }
   /* Claude Code finishing, waiting for you or stopping on an error: its alert, once per time it gets there, for a
      session a building claims (0.1.78). What the folder holds when the city first reads it is old news. */
   let owed = false, primed = false;
@@ -462,7 +468,7 @@ const ClaudeWork = (() => {
   }
   document.addEventListener('visibilitychange', () => { if (!document.hidden && state === 'on') poll(); });
 
-  return { init, poll, render, redraw, statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, taskOf, what, cityChanged, citySummary, writeSummary, waitingCount,
+  return { init, poll, pollNow, render, redraw, statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, taskOf, what, cityChanged, citySummary, writeSummary, waitingCount,
     canWrite: () => canWrite, folder: () => (state === 'on' && canWrite ? dir : null), state: () => state,
     read: readFile, write: writeIn, remove: removeFile,
     sessions: () => [...files.values()].map(f => f.s).filter(Boolean), unplaced: () => unplaced, LASTS };

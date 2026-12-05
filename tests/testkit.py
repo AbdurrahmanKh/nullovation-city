@@ -3,7 +3,7 @@
 Every path is built from the source folder, one up from here, so the passes run wherever the source is unpacked:
 /home/claude/nc in a claude.ai chat, or any folder on Windows, macOS or Linux for Claude Code. The files the passes
 upload are drawn here on first use, into tests/data/, so a fresh copy of the source needs nothing else."""
-import json, os, pathlib, subprocess, sys
+import json, os, pathlib, subprocess, sys, time
 
 if os.name == 'nt' and not sys.flags.utf8_mode:      # Windows: run again in UTF-8 mode, so Arabic text reads and prints
     sys.exit(subprocess.call([sys.executable, '-X', 'utf8', *sys.argv]))
@@ -187,3 +187,25 @@ def fixture(name):
     if not path.exists():
         _DRAW[name](path)
     return str(path)
+
+
+def until(pg, cond, timeout=10000, every=100):
+    """Waits for what a check looks for rather than for a fixed time: cond() (a function of no arguments, true once the
+    page is there) is tried every `every` ms, at most `timeout` ms; it returns whether it came true, so the check after
+    it still prints FAIL with what it got. A cond that raises counts as not yet."""
+    end = time.monotonic() + timeout / 1000
+    while True:
+        try:
+            if cond():
+                return True
+        except Exception:
+            pass
+        if time.monotonic() > end:
+            return False
+        pg.wait_for_timeout(every)
+
+
+def draw_fixtures():
+    """Every test file drawn now: run_tests.py calls it before passes run side by side, so two never draw one at once."""
+    for name in _DRAW:
+        fixture(name)

@@ -63,7 +63,11 @@ with sync_playwright() as p:
     js("() => { window.__cmark = true; }")
     close_settings(pg)
     js(f"() => window.__sub.set('wizard-rounds/2026-11-25-understand-round2.json', {{ text: {json.dumps(json.dumps(ROUND))}, t: Date.now() }})")
-    settle = lambda ms=3600: pg.wait_for_timeout(ms)
+    def settle(ms=None):
+        """With no time given, the Claude folder read now, as the city reads it every 3 seconds, then a moment to draw."""
+        if ms is None:
+            js("() => ClaudeWork.pollNow()"); ms = 300
+        pg.wait_for_timeout(ms)
     def drop(name, d, ago_min=0):
         js(f"() => window.__sub.set('inbox/{name}', {{ text: {json.dumps(json.dumps(d))}, t: Date.now() - {ago_min} * 60000 }})")
     items = lambda: js(f"() => News.items().filter(it => it.pid === '{gp}').map(it => it.moment)")

@@ -6,7 +6,7 @@ opens the city with a folder held in memory, standing in for the one the hooks w
 session lands on, the bubbles on the map, the status card, and Settings, Links."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, until
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -208,7 +208,7 @@ with sync_playwright() as p:
     ok(f'connecting the folder watches it ({pg.text_content("#claudeBox")[:70]})', js("() => ClaudeWork.state()") == 'on' and 'Claude' in pg.text_content('#claudeBox') and 'Nothing from Claude Code yet' in pg.text_content('#claudeBox'))
     ok('an empty folder the setup never wrote to says Claude Code does not write there', pg.is_visible('#claudeUnmarked') and 'Double-click the setup again' in pg.text_content('#claudeUnmarked'))
     pg.screenshot(path=str(SH / '245-settings-links-wrong-folder.png'), clip={'x': 0, 'y': 0, 'width': 300, 'height': 900})
-    js("() => { window.__cmark = true; }"); pg.wait_for_timeout(3600)
+    js("() => { window.__cmark = true; }"); js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(300)
     ok('with the setup\'s README in it, the warning goes', not pg.is_visible('#claudeUnmarked'))
 
     # Claude reads the city: city/summary.json, written by the city
@@ -221,7 +221,8 @@ with sync_playwright() as p:
     raw = js("() => window.__sub.get('city/summary.json').text")
     ok(f'and never the building art ({len(raw)} characters)', 'data:image' not in raw and 'dataUrl' not in raw)
     js("() => { const p = DB.projects.find(p => p.name === 'Garden planner'); addTasks(p, [{ text: 'Mulch the beds', description: 'Before winter.', due: '' }], { id: p.milestones[0].id }); persistNow(); }")
-    pg.wait_for_timeout(2600)
+    has_mulch = lambda: any(t['task'] == 'Mulch the beds' for p in js("() => window.__subjson('city/summary.json')")['projects'] for ms in p['milestones'] for t in ms['open'])
+    until(pg, has_mulch, 8000)                 # the summary is written a moment after a change (cityChanged waits 1.5 s)
     summ = js("() => window.__subjson('city/summary.json')")
     ok('a change in the city is in the summary a moment later', any(t['task'] == 'Mulch the beds' for p in summ['projects'] for ms in p['milestones'] for t in ms['open']))
     ok('Settings says Claude can read the city', 'Claude can read the city: written' in pg.text_content('#claudeBox'))
@@ -233,8 +234,9 @@ with sync_playwright() as p:
     ok('Let it write asks once, and the summary is written at once', js("() => ClaudeWork.canWrite()") and js("() => window.__writes") > before and not pg.is_visible('#claudeAlert'))
     pg.screenshot(path=str(SH / '247-settings-links-claude-reads.png'), clip={'x': 0, 'y': 0, 'width': 300, 'height': 900})
 
-    def settle(ms=3600):
-        pg.wait_for_timeout(ms)
+    def settle():
+        """The folder read now, as the city reads it every 3 seconds, then a moment to draw."""
+        js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(300)
     def st(pid):
         return js(f"() => {{ const s = ClaudeWork.statusOf(getProject('{pid}')); return s && {{ state: s.state, count: s.count }}; }}")
     def cb(pid):
@@ -501,17 +503,18 @@ with sync_playwright() as p:
     # Claude's drones: six fly in and work round the building while its session works
     js(S('a1', 'working', 'C:\\Users\\me\\garden\\src', task='Water the beds on time'))
     settle()
-    js("() => { Traffic.setOn(true); MapView.invalidate(); MapView.kick(); }"); pg.wait_for_timeout(1600)
+    js("() => { Traffic.setOn(true); MapView.invalidate(); MapView.kick(); }")
     crew = lambda: js(f"""() => {{ const key = [...MapView.layout()].find(([k, p]) => p.id === '{gp}')[0], [u, v] = key.split(',').map(Number),
       ci = WORLD.MARGIN + u * WORLD.PITCH + WORLD.S / 2, cj = WORLD.MARGIN + v * WORLD.PITCH + WORLD.S / 2, cd = Traffic._state().cdrones;
       return {{ n: cd.length, mine: cd.filter(d => d.plot === key && !d.leaving).length, leaving: cd.filter(d => d.leaving).length,
         far: Math.max(0, ...cd.filter(d => d.there).map(d => Math.hypot(d.i - ci, d.j - cj))), there: cd.filter(d => d.there).length, dist: cd.map(d => Math.hypot(d.i - ci, d.j - cj)) }}; }}""")
+    until(pg, lambda: crew()['mine'] == 6, 8000)
     c0 = crew()
     ok(f'with Traffic on, six of Claude\'s drones set off for the building Claude Code works on ({c0["mine"]} of {c0["n"]})', c0['n'] == 6 and c0['mine'] == 6 and js("() => Traffic.stats().crew") == 6)
     pg.wait_for_timeout(1500)
     c1d = crew()
     ok('and fly in towards it', sum(c1d['dist']) < sum(c0['dist']))
-    pg.wait_for_timeout(12000)
+    until(pg, lambda: crew()['there'] == 6 and crew()['far'] <= 2.5, 30000)
     c2 = crew()
     ok(f'once there, they work round it, close by ({c2["there"]} there, farthest {c2["far"]:.1f} tiles)', c2['there'] == 6 and c2['far'] <= 2.5)
     alts = js("() => Traffic._state().cdrones.map(d => Math.round(d.altTo))")
@@ -520,13 +523,13 @@ with sync_playwright() as p:
     ga = js(f"() => MapView.anchors('{gp}')")
     left = pg.query_selector('#mapWrap').bounding_box()['x']
     pg.screenshot(path=str(SH / '249-claude-drones.png'), clip={'x': max(0, left + ga['topX'] - 260), 'y': max(0, ga['topY'] - 160), 'width': 520, 'height': 440})
-    js("() => { DB.city.drones = false; }"); pg.wait_for_timeout(1500)
+    js("() => { DB.city.drones = false; }"); until(pg, lambda: crew()['mine'] == 0 and crew()['leaving'] == 6, 8000)
     ok('with drones off in the city\'s settings, they head home', crew()['mine'] == 0 and crew()['leaving'] == 6)
-    js("() => { DB.city.drones = true; }"); pg.wait_for_timeout(1500)
+    js("() => { DB.city.drones = true; }"); until(pg, lambda: crew()['mine'] == 6, 8000)
     ok('and back on, six come again', crew()['mine'] == 6)
-    js("() => window.__cf.delete('a1.json')"); settle(); pg.wait_for_timeout(1200)
+    js("() => window.__cf.delete('a1.json')"); settle(); until(pg, lambda: crew()['mine'] == 0 and js("() => Traffic.stats().crew") == 0, 8000)
     ok('when the session stops working, they fly off the map', crew()['mine'] == 0 and js("() => Traffic.stats().crew") == 0)
-    js("() => { for (const d of Traffic._state().cdrones) { d.i = d.to[0]; d.j = d.to[1]; d.hold = 0; } }"); pg.wait_for_timeout(600)
+    js("() => { for (const d of Traffic._state().cdrones) { d.i = d.to[0]; d.j = d.to[1]; d.hold = 0; } }"); until(pg, lambda: crew()['n'] == 0, 8000)
     ok('and are gone once off it', crew()['n'] == 0)
     js("() => { Traffic.setOn(false); MapView.invalidate(); }")
     js(S('a1', 'working', 'C:\\Users\\me\\garden\\src', task='Water the beds on time'))

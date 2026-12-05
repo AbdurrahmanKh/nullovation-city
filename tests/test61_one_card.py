@@ -104,7 +104,11 @@ with sync_playwright() as p:
     open_settings(pg, 'links')
     pg.click('#btnClaudeConnect'); pg.wait_for_timeout(400)
     close_settings(pg)
-    settle = lambda ms=3600: pg.wait_for_timeout(ms)
+    def settle(ms=None):
+        """With no time given, the Claude folder read now, as the city reads it every 3 seconds, then a moment to draw."""
+        if ms is None:
+            js("() => ClaudeWork.pollNow()"); ms = 300
+        pg.wait_for_timeout(ms)
     upd = {'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'task': T1, 'summary': 'Claude read the game and wrote what it understood.',
            'changes': [{'do': 'done', 'task': T1}, {'do': 'add-note', 'kind': 'status', 'task': T1, 'title': 'Where the understanding stands', 'text': '1. Read every scene.\n2. Wrote what each character wants.'}]}
     js(S('c1', 'working', GARDEN, task=T1, project='Garden planner')); settle()

@@ -8,7 +8,7 @@ installed wizard app from any browser through a web+dwizard: link naming the rou
 import base64, json, pathlib
 from urllib.parse import unquote
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, open_settings, write_desc
+from testkit import FILE, SHOTS, TEST_CITY, open_settings, write_desc, until
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -93,6 +93,7 @@ with sync_playwright() as p:
     pg.on('download', lambda d: downloads.append(d.suggested_filename))
     pg.goto(FILE); pg.wait_for_timeout(2200)
     ev = pg.evaluate
+    read_now = lambda: (ev("() => ClaudeWork.pollNow()"), pg.wait_for_timeout(300))   # the folder read now, not up to 3 s later
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     T1, T2, T3 = 'Draw the beds on a grid', 'Save a plan as a file', 'Add plant icons'
     task = lambda text: f"getProject('{gp}').todos.find(t => t.text === {json.dumps(text)})"
@@ -503,14 +504,14 @@ with sync_playwright() as p:
     # the wizard saves the answers into the file as you go, and the task takes them
     u0 = proj()['updatedAt']
     ev(f"() => window.__subput('wizard-rounds/2026-10-22-draw-the-beds-round1.json', {json.dumps(answers(7, with_round=True))})")
-    pg.wait_for_timeout(3600)
+    read_now()
     ok('answers the wizard saves into the file come into the task within a few seconds', get(T1)['round']['a']['meta']['answered'] == 7)
     ok('the card follows, in place', pg.text_content('#pvSide .pv-round-state') == 'Waiting: 7 of 8 answered')
     ok('no toast while they keep arriving', said() == '')
     ev(f"() => window.__subput('wizard-rounds/2026-10-22-draw-the-beds-round1.json', {json.dumps(answers(8, with_round=True))})")
-    pg.wait_for_timeout(3400)
+    read_now()
     ok('the last one lands: answered, the hat teal', get(T1)['round']['a']['meta']['answered'] == 8 and hat(f'li.task[data-id="{tid(T1)}"] .round-hat') == 'done')
-    pg.wait_for_timeout(4200)
+    until(pg, lambda: any(e['text'] == 'Answers in for ' + TITLE + ': 8 of 8' for e in proj()['activity']), 9000)   # Quill speaks 4 s after the last answer came in
     card = [(x['by'], x['type'], x['says'], x['btns']) for x in vpages('answers')]
     ok(f'once they stop arriving, Quill says so in place of the toast: with the project view open, on its card, where Proxima speaks for a building with no leader, a Decision Wizard page (X1, Leader UX T1; 0.1.69; 0.1.96) ({card})',
        card == [('Quill', 'wizard', 'Your answers are in for ' + TITLE + ': 8 of 8.', ['Read', 'Check T3'])] and said() == '')
@@ -528,7 +529,7 @@ with sync_playwright() as p:
     ok('the answers coming in are not work: Updated stays', proj()['updatedAt'] == u0)
     quiet()
     ev(f"() => window.__subput('wizard-rounds/2026-10-22-draw-the-beds-round1.json', {json.dumps(ROUND)})")
-    pg.wait_for_timeout(3600)
+    read_now()
     ok('a round file with no answers in it changes nothing in the task', get(T1)['round']['a']['meta']['answered'] == 8)
 
     # Claude Code attaches a round through the inbox (W1): add-round
@@ -536,7 +537,7 @@ with sync_playwright() as p:
     ev(f"() => window.__subput('wizard-rounds/2026-10-22-icons-round1.json', {json.dumps(R9)})")
     ev(f"""() => window.__subput('inbox/2026-10-22-1900-garden.json', {{ app: 'nullovation-city', kind: 'change', version: 1, project: 'Garden planner', summary: 'A wizard round for the icons',
          changes: [{{ do: 'add-round', task: '{T3}', file: '2026-10-22-icons-round1.json' }}] }})""")
-    pg.wait_for_timeout(3600)
+    read_now()
     t3 = get(T3)
     ok('add-round attaches the round Claude wrote in wizard-rounds to the task it names', t3.get('round') and t3['round']['title'] == 'Icons, Round 1' and t3['round']['file'] == '2026-10-22-icons-round1.json'
        and t3['round']['folder'] == 'D:\\City\\Claude\\wizard-rounds')
@@ -551,12 +552,12 @@ with sync_playwright() as p:
     quiet()
     ev(f"""() => window.__subput('inbox/2026-10-22-1901-garden.json', {{ app: 'nullovation-city', kind: 'change', version: 1, project: 'Garden planner', summary: 'Round, inline',
          changes: [{{ do: 'add-round', task: '{T3}', file: 'inline-round.json', round: {json.dumps({**ROUND, 'config': {**ROUND['config'], 'title': 'Inline, Round 1'}})} }}] }})""")
-    pg.wait_for_timeout(3600)
+    read_now()
     ok('a change may carry the round itself', get(T3).get('round') and get(T3)['round']['title'] == 'Inline, Round 1' and get(T3)['round']['file'] == 'inline-round.json')
     quiet()
     ev(f"""() => window.__subput('inbox/2026-10-22-1902-garden.json', {{ app: 'nullovation-city', kind: 'change', version: 1, project: 'Garden planner', summary: 'Missing',
          changes: [{{ do: 'add-round', task: '{T2}', file: 'no-such-round.json' }}] }})""")
-    pg.wait_for_timeout(3600)
+    read_now()
     ok('one whose file is not there attaches nothing', not get(T2).get('round'))
     quiet()
 
@@ -647,7 +648,7 @@ with sync_playwright() as p:
     ev(f"() => window.__subput('wizard-rounds/2026-10-23-plant-icons-brainstorm1-round2.json', {json.dumps(BS2)})")
     ev(f"""() => window.__subput('inbox/2026-10-23-1100-garden.json', {{ app: 'nullovation-city', kind: 'change', version: 1, project: 'Garden planner', summary: 'Round 2 of the icons brainstorm',
          changes: [{{ do: 'add-round', task: '{T3}', file: '2026-10-23-plant-icons-brainstorm1-round2.json' }}] }})""")
-    pg.wait_for_timeout(3600)
+    read_now()
     st = state(T3)
     ok(f'Claude\'s add-round brings round 2, which replaces round 1: aims, extras, 1 extra, 2 ideas and the order make 6 cards ({st})', get(T3)['round']['title'] == BT + ', Round 2'
        and st['brainstorm'] == 2 and st['total'] == 6 and st['answered'] == 0)
@@ -665,7 +666,8 @@ with sync_playwright() as p:
         {'id': 'order', 'step': 'order', 'hat': 'blue', 'issue': 'Blue: your order', 'status': 'brainstorm', 'seen': True, 'question': 'Which ideas matter most?', 'ranked': True,
          'order': [{'text': 'Icons that grow in three stages.'}, {'text': 'Leaf shapes for herbs.'}]}]}
     ev(f"() => window.__subput('wizard-rounds/2026-10-23-plant-icons-brainstorm1-round2.json', {json.dumps({**A2, 'round': BS2})})")
-    pg.wait_for_timeout(8000)
+    read_now()
+    until(pg, lambda: any(e['text'] == 'Answers in for ' + BT + ', Round 2: 6 of 6 cards seen' for e in proj()['activity']), 9000)
     chat = ev(f"() => taskForClaude(getProject('{gp}'), {task(T3)}, Date.now(), {{ kind: 'chat' }})")
     ok('its answers come in from wizard-rounds, answered with the order seen', state(T3)['done'] and state(T3)['answered'] == 6)
     ok('and a chat gets the council and your order written in', all(x in chat for x in [

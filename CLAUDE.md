@@ -23,13 +23,16 @@ The file imported above is the knowledge file: features, code, data, art, skills
 ## Build and test
 
 - Build: `python3 build.py` writes the page to `index.html` at the root, and `sw.js` beside it. The repo keeps both and GitHub Pages serves them, so rebuild with every change; test17 fails when either is older than the source.
-- Test: `python3 tests/run_tests.py` builds, then runs every pass in order and prints one line per pass. `python3 tests/run_tests.py 9 16` runs only those. Logs go to `tests/data/logs/`, screenshots to `tests/shots/`.
+- Test: `python3 tests/run_tests.py` builds, then runs every pass, 8 at a time and the longest first, and prints one line per pass; a pass the others' load would upset goes in `SOLO` in `tests/run_tests.py`, which runs it alone after the rest (none so far). `python3 tests/run_tests.py 9 16` runs only those; `-j 1` runs one at a time, in order. Logs go to `tests/data/logs/`, screenshots to `tests/shots/`.
+- While working: `python3 tests/run_tests.py --changed` runs only the passes the changes since the last full run that passed touch, plus test17 and any pass that failed when it last ran. It runs every pass instead when a core file changed (`CORE` in `tests/run_tests.py`: the model, the map, the project view, the util, store, gif and boot modules, the style, the body, the fonts, `build.py` and `tests/testkit.py`), when a file in `src/` has no pass found for it, or when half the passes would run anyway. It prints which passes and why.
+- A pass waits for what it checks, never a fixed time it could skip: `until` in `tests/testkit.py` for a state to come about, and `ClaudeWork.pollNow()` for the Claude folder read at once rather than up to 3 seconds later. A fixed wait stays only where a check needs time to pass: something not happening, a rate, a hold.
+- A new file in `src/` that no pass names in its code gets its passes in `COVERS` in `tests/run_tests.py`; without them `--changed` runs every pass for it.
 - The passes are named by number and topic, from `tests/test02_map.py` to `tests/test67_t3_link.py`. `tests/testkit.py` holds their shared paths, draws the files they upload, and sets up the test city every browser pass starts from, so the passes do not depend on what a new city starts with.
 
 ## Every change to the tool
 
 - Bump the patch in `src/VERSION`: 0.2.1, 0.2.2, and so on, and add the version to `CHANGELOG.md`. The minor goes up only when Abdurrahman says so (0.2.0 on 28 November 2026, after 0.1.99). Never go to 1.0.0 before production. The version shows as very small text under the side bar logo.
-- Back every change with tests: run all passes, add checks for new behavior, and fix or explain every failure before calling the work done.
+- Back every change with tests: add checks for new behavior, run `--changed` after each edit while working, then run all passes once before calling the work done, and fix or explain every failure.
 - Look before presenting: open the screenshots of what changed, and for art, show side-by-side comparisons.
 - Keep `docs/nullovation-city-knowledge.md` true: the version line, features, code, decisions and open items.
 - Never branch, commit or push, and never add or change a remote: Abdurrahman does all of git himself. Work in the folder and leave the changes for him to commit. After every build, end with the push description: a one-line summary, and a description as bullet points, one per addition or change, each saying what it is and what it does; each in its own code block, ready to paste into GitHub Desktop. It says what changed in the tool, as anyone would write it in a repo's history: no test counts or check numbers.
