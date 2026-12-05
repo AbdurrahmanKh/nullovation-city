@@ -2015,7 +2015,7 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .m-still .t3-drones, .m-still .t3-fx { display: none !important; }
 /* In the task panel, over Claude: each thread, newest first, saying where it lands. */
 .pv-t3-slot:empty { display: none; }
-.pv-t3-sec { display: grid; gap: 4px; justify-items: start; }
+.pv-t3-sec { display: grid; grid-template-columns: minmax(0, 1fr); gap: 4px; justify-items: start; }
 .pv-t3-sec > .lbl { margin-bottom: 2px; }
 .t3-thread { display: flex; align-items: flex-start; gap: 8px; width: 100%; padding: 6px 8px; font: inherit; color: var(--ink); background: var(--field); border: 0; box-shadow: var(--px-edge); margin: 2px 0; text-align: left; cursor: pointer; }
 .t3-thread:hover, .t3-thread:focus-visible { background: var(--hover); outline: none; }
@@ -2025,6 +2025,24 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .t3-thread-where { font-size: 11.5px; color: var(--muted); }
 .t3-thread-last { font-size: 12px; color: var(--ink-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; margin-top: 2px; }
 .t3-more { margin-left: -6px; }
+/* Linking threads (0.2.10): Link a thread in the head, as Add a note is in Notes; an x on each row, shown while the
+   row is pointed at or has the focus (always on a touch screen); the field with its list under the head. */
+.pv-t3-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; margin-bottom: 2px; }
+.pv-t3-head .btn { display: inline-flex; align-items: center; gap: 6px; }
+.t3-thread-row { display: flex; align-items: flex-start; gap: 2px; width: 100%; }
+.t3-thread-row .t3-thread { flex: 1 1 auto; min-width: 0; }
+.t3-unlink { flex: none; width: 26px; height: 26px; margin-top: 6px; color: var(--muted); opacity: 0; }
+.t3-thread-row:hover .t3-unlink, .t3-thread-row:focus-within .t3-unlink { opacity: 1; }
+.t3-unlink:hover, .t3-unlink:focus-visible { color: var(--ink); }
+@media (hover: none) { .t3-unlink { opacity: 1; } }
+.t3-find-box { position: relative; width: 100%; margin: 2px 0 4px; }
+.t3-find { width: 100%; }
+.t3-find-list { position: static; margin-top: 6px; max-height: 236px; }
+.t3-find-ic { width: 20px; height: 20px; place-items: center; color: var(--ink-soft); }
+.t3-find-opt { align-items: flex-start; padding-top: 5px; padding-bottom: 5px; }
+.t3-find-text { display: grid; gap: 1px; flex: 1 1 auto; min-width: 0; }
+.t3-find-opt .qa-label { font-size: 13.5px; }
+.t3-find-opt .qa-note { margin-left: 0; font-size: 12px; }
 /* In Open in Claude: the task's thread the T3 tile goes on in, and its more button. */
 .oc-thread { align-items: center; gap: 6px; }
 .oc-thread-text { display: flex; flex-wrap: wrap; align-items: baseline; min-width: 0; flex: 1; }

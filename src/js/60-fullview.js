@@ -1615,7 +1615,8 @@ const FullView = (() => {
   function refreshThreads() {
     const p = P(); if (!p || !root) return;
     const t = (sideMode === 'task' && p.todos.find(x => x.id === sideTask)) || null, t3 = t && side && $('.pv-t3-slot', side);
-    if (t3) t3.replaceChildren(...[T3.taskList(p, t)].filter(Boolean));
+    const finding = t3 && document.activeElement && document.activeElement.id === 'pvT3Find' && t3.contains(document.activeElement) && T3.picking(t.id);
+    if (t3 && !finding) t3.replaceChildren(...[T3.taskList(p, t)].filter(Boolean));   // not under Link a thread's field while it is used (0.2.10)
     for (const li of $$('li.task', root)) {
       if (li.classList.contains('pv-now-row')) continue;                     // Working now is drawn again below
       const x = p.todos.find(y => y.id === li.dataset.id), had = $('.t3-open', li), nu = x && T3.rowButton(p, x, 'row-t3');

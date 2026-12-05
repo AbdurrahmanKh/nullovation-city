@@ -38,6 +38,8 @@ Each file is <session id>.json:
              transcript when the file is made again after it was cleared
     ask      the first line of the latest prompt
     reply    the start of Claude's last reply
+    entry    where Claude Code was started, from CLAUDE_CODE_ENTRYPOINT (t3-code in T3 Code)
+    thread   in T3 Code, the id of the T3 thread the session runs in, which T3 gives every agent it starts
     at, since, started   milliseconds since 1970: the last event, when this state began (working and background
              count as one stretch), when the session began
 """
@@ -418,6 +420,9 @@ def hook(state, folder):
         entry = os.environ.get('CLAUDE_CODE_ENTRYPOINT')
         if entry:
             data['entry'] = entry
+        thread = os.environ.get('T3CODE_THREAD_ID') or ''
+        if re.match(r'^[A-Za-z0-9._:-]{1,80}$', thread):
+            data['thread'] = thread                # the T3 thread it runs in (0.2.10): T3 starts every agent with its thread's id
         prompt = event.get('prompt') if event.get('hook_event_name') == 'UserPromptSubmit' else None
         if prompt and re.match(r'\s*<[a-zA-Z][\w-]*[\s>]', prompt):
             prompt = None                          # a turn Claude Code starts by itself, such as a background task's notice

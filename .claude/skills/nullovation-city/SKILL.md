@@ -2,8 +2,8 @@
 name: nullovation-city
 description: For Nullovation City, the user's pixel-city project tracker. Writes tasks or a whole plan as a JSON file the tool loads with Load plan or tasks, sends an update straight into the city's inbox from Claude Code, or designs a project's building as three concepts with image and animation prompts. Use it whenever the user says "create nullovation tasks", "nullovation tasks", "add this to nullovation", "update the city", or "nullovation-city"; when a copy from the city ends with "When you finish, send Nullovation City an update"; asks to build, plan, set up, or restructure a project for their city; pastes a project export (app "nullovation-city", kind "project") or a builder card; or asks for a building, block, or block art for a project, a redesign, or describes the building they want, even without naming the skill. Not for changes to the city tool's own code, Asana tasks (create-asana-task), or to-do lists not meant for the city.
 metadata:
-  version: "0.1.2"
-compatibility: Needs Nullovation City 0.1.36 or later for updates through the inbox, 0.1.53 for a task's shift, 0.1.55 for wizard rounds, 0.1.68 for an update to name its task, 0.1.71 for notes in a task, their kinds and icons
+  version: "0.1.3"
+compatibility: Needs Nullovation City 0.1.36 or later for updates through the inbox, 0.1.53 for a task's shift, 0.1.55 for wizard rounds, 0.1.68 for an update to name its task, 0.1.71 for notes in a task, their kinds and icons, 0.2.10 for an update to name its T3 thread
 ---
 
 # Nullovation City
@@ -161,6 +161,8 @@ Adding tasks, notes, links and a round applies at once, with an Undo; ticking ta
 
 When a copy from the city started the work, set `task` to the copy's task (its `# Task:` title, exactly). The city shows the update under that task's finish as one report, with your `summary` as your own words, so write the summary as one plain line for the city, not markdown.
 
+In T3 Code, set `thread` to the T3 thread you run in: T3 starts you with its id in the environment variable `T3CODE_THREAD_ID` (read it with a shell command: `echo $T3CODE_THREAD_ID`, or `$env:T3CODE_THREAD_ID` in PowerShell). The tasks the update adds keep that thread, so each opens this conversation in T3. Leave it out when the variable is empty or you are not in T3.
+
 ```json
 {
   "app": "nullovation-city",
@@ -168,6 +170,7 @@ When a copy from the city started the work, set `task` to the copy's task (its `
   "version": 1,
   "project": "The project's name, exactly as in the summary",
   "task": "Optional: the task this update reports on, exactly as in the summary",
+  "thread": "Optional, in T3 Code: the value of T3CODE_THREAD_ID",
   "summary": "One line: what this update is about",
   "changes": [
     { "do": "done", "task": "The task's title, exactly" },

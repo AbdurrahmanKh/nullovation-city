@@ -409,9 +409,10 @@ function readArchive(t) {
   return out;
 }
 /* The T3 threads a task's sends started (0.1.90, City as My Terminal, Round 1, A1): each its thread's id and T3's
-   environment, which Open needs, the agent it runs on, how it started (Build it, Think or a brainstorm), its title as
-   sent, and when it started and was last sent to. At most THREADS_MAX, the latest kept. */
-const THREADS_MAX = 12, THREAD_KINDS = ['build', 'think', 'brainstorm'];
+   environment, which Open needs, the agent it runs on, how it came (Build it, Think or a brainstorm; since 0.2.10
+   added, Claude adding the task in it, or linked, by hand), its title, and when it came and was last sent to. At most
+   THREADS_MAX, the latest kept. The city's own sends are THREAD_SENT: a thread the city started for a task. */
+const THREADS_MAX = 12, THREAD_SENT = ['build', 'think', 'brainstorm'], THREAD_KINDS = [...THREAD_SENT, 'added', 'linked'];
 const threadSlug = v => (typeof v === 'string' && /^[A-Za-z0-9._:-]{1,80}$/.test(v) ? v : '');
 function readThreads(t) {
   if (!Array.isArray(t.threads)) return {};

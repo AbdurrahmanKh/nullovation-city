@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.2.10 (2026-12-05)
+
+A task keeps the T3 conversation it was made in, and any task links a T3 thread by hand, from Abdurrahman's task "Link T3 Back to the city" in Nullovation City Hall, UX improvements ("is there a way that it will be linked to a thread? in addition is there a way to link a task to a thread manually?").
+- **Tasks Claude adds keep its thread:** T3 starts every agent with its thread's id (`T3CODE_THREAD_ID`). The tasks an update adds keep the thread it came from: the one the update names, else its session's, from Claude's hooks, else the one the watcher pairs with it. Their rows wear the T3 mark, and Build it goes on in that conversation. Not a thread the city started for a task: follow-ups Claude adds there stay apart.
+- **The hooks name the thread:** a session in T3 Code writes `thread` into its file, so the city pairs it with its T3 thread exactly, with no guess among threads at work in one folder. The Claude Code at work setup runs again for it.
+- **Link a thread:** the task panel's T3 section has Link a thread in its head, as Notes has Add a note, and shows with no thread too wherever a thread can be linked. A field lists the threads the watcher sees, the building's folder first, each with where it is, the task keeping it and how it stands; typing narrows it, Enter or a click links, with Undo.
+- **Unlink:** an x on each thread row lets the task go of it, with Undo; T3 is asked nothing.
+- **A thread two tasks keep** settles on the last one's tick, not the first.
+- **Filled in later:** a thread kept before the watcher saw it gets its environment, title and agent once it does.
+- **The open building shows what Claude adds:** a task or a link Claude adds while you are inside its building shows at once.
+- **The skill (0.1.3):** an update in T3 Code names its thread, `thread`, and its checker refuses one that is not a plain id.
+- Tests: test67 checks the hook, an update naming its thread, the session's thread, a thread the city started, exact pairing, a thread filled in later, a shared thread's settle, Link a thread by keyboard and click, unlink, Undo, Esc, the empty lists, Claude only, an archived task, a reload and a phone.
+
 ## 0.2.9 (2026-12-05)
 
 A task Claude works on in T3 moves, from Abdurrahman's task "Animate T3 when its working" in Nullovation City Hall, UX improvements ("I want it to be more noticeable"), picked from a mock of 36 ideas.

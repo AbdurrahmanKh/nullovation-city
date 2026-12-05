@@ -4,7 +4,8 @@
   Better Claude Connections, Round 1 (A1):
     applies at once, with a toast and Undo:   add-tasks, add-note, add-link, add-round (0.1.55)
     asks first, with Apply and Dismiss:       done (tick tasks), edit-description, replace-plan
-  A change file is { app: 'nullovation-city', kind: 'change', version: 1, project, summary, changes: [{ do, ... }] }.
+  A change file is { app: 'nullovation-city', kind: 'change', version: 1, project, summary, changes: [{ do, ... }] },
+  with task (the task it reports on) and, since 0.2.10, thread (the T3 thread it came from, which the tasks it adds keep).
   What applies at once is applied, what asks first waits in inbox/pending/, and the file itself moves to inbox/done/
   (or inbox/rejected/, when the city cannot read it or has no project by that name), so nothing applies twice.
   One tab takes new files: the one that writes the data file.
@@ -90,8 +91,10 @@ const ClaudeInbox = (() => {
     /* Its leader says it, in place of the toast (Leader UX, T1): one report, under the finish of the task it reports on
        (A1, 0.1.68). The task is the one the update names, else the one a tick, a description or a round is for. */
     const named = c => (c && (c.do === 'done' || c.do === 'edit-description' || c.do === 'add-round') ? str(c.task, 500) : '');
-    News.report(p, { task: str(data.task, 500) || data.changes.map(named).find(Boolean) || '', named: !!str(data.task, 500),
+    const rep = News.report(p, { task: str(data.task, 500) || data.changes.map(named).find(Boolean) || '', named: !!str(data.task, 500),
       summary: str(data.summary, 300), undo: undo && undo.what ? undo : null, entry: later.length ? name : '', written });
+    /* the tasks it added keep the T3 thread it came from (0.2.10): the one it names, else its session's */
+    if (undo && undo.todos.length && typeof T3 !== 'undefined') T3.fromUpdate(p, undo.todos, { thread: str(data.thread, 80), session: rep && rep.sid ? rep.sid : '' });
   }
   /* A newer ask replaces the one still waiting for the same thing (0.2.7): a description for the same task, a tick of the
      same task, a plan for the same building. Applying both leaves only the last one applied, so only the newest asks; two
@@ -175,7 +178,9 @@ const ClaudeInbox = (() => {
     const bits = [tasks && 'added ' + plural(tasks, 'task', 'tasks'), added.notes.length && (tasks ? 'a note' : 'wrote a note'), added.updated.length && 'brought a note up to date', added.links.length && (tasks || added.notes.length ? plural(added.links.length, 'link', 'links') : 'added ' + plural(added.links.length, 'link', 'links')),
       added.rounds.length && (added.rounds.length === 1 ? 'attached a wizard round' : 'attached ' + added.rounds.length + ' wizard rounds')].filter(Boolean);
     const what = bits.length > 1 ? bits.slice(0, -1).join(', ') + ' and ' + bits[bits.length - 1] : bits[0] || '';
-    if (what) { window.changed(p); if ((added.rounds.length || added.notes.length || added.updated.length) && typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshRounds(); }   // a round, or a note in a task (0.1.71)
+    /* a round, a note in a task (0.1.71), and since 0.2.10 a task or a link: the open building shows it, in place while
+       a field there is typed in */
+    if (what) { window.changed(p); if ((tasks || added.links.length || added.rounds.length || added.notes.length || added.updated.length) && typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshRounds(); }
     return { what, todos: p.todos.filter(t => !before.todos.has(t.id)).map(t => t.id), ms: p.milestones.filter(m => !before.ms.has(m.id)).map(m => m.id), ...added };
   }
   function undoNow(p, u) {

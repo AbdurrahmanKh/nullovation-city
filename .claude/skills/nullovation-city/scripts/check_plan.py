@@ -6,7 +6,7 @@ Warnings are judgment calls: read them and fix what applies.
 
 Usage: python3 check_plan.py <tasks-plan-or-change.json>
 """
-import datetime, json, sys
+import datetime, json, re, sys
 
 LIMITS = {'name': 120, 'description': 8000, 'milestone': 120, 'task': 500, 'task_description': 8000, 'idea_title': 200}
 ICONS = {'doc', 'code', 'github', 'claude', 'chat', 'folder', 'web'}
@@ -190,6 +190,8 @@ def check_change(data, errors, warnings):
         errors.append('a change needs "project": the project name, exactly as in the city summary')
     if 'task' in data and (not isinstance(data['task'], str) or not data['task'].strip()):
         errors.append('"task", when given, is the title of the task this update reports on, exactly as in the summary')
+    if 'thread' in data and (not isinstance(data['thread'], str) or not re.match(r'^[A-Za-z0-9._:-]{1,80}$', data['thread'])):
+        errors.append('"thread", when given, is the T3 thread id from T3CODE_THREAD_ID, as it is; leave it out outside T3')
     changes = data.get('changes')
     if not isinstance(changes, list) or not changes:
         errors.append('a change needs a non-empty "changes" list')

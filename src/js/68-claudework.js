@@ -156,6 +156,7 @@ const ClaudeWork = (() => {
     return { session: str(d.session), state, ended: str(d.state) === 'ended', at: d.at, since: typeof d.since === 'number' ? d.since : d.at,
       started: typeof d.started === 'number' ? d.started : 0,                // when the session began: an update written since is its (0.1.95)
       cwd: str(d.cwd), project: str(d.project), task: str(d.task), ask, reply: str(d.reply), ...(bg ? { bg, until } : {}), entry: str(d.entry),
+      thread: threadSlug(d.thread),                                          // the T3 thread it runs in, from the hooks since 0.2.10
       /* what a waiting session waits for (0.1.91): approval, question or form, from the hooks since then */
       ...(state === 'waiting' && /^(approval|question|form)$/.test(str(d.wait)) ? { wait: str(d.wait) } : {}),
       /* Claude's latest thought while it works (0.1.92, City as My Terminal, Round 1, T1), from the hooks since then */
