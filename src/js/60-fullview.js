@@ -374,6 +374,8 @@ const FullView = (() => {
     const prog = progressRow(p, 'fv-prog');
     prog.append(h('span', { class: 'detail' }, pr.manual ? 'Set manually' : pr.total ? pr.done + ' of ' + pr.total + ' tasks done' : 'No tasks yet'));
     box.append(prog);
+    const now = nowBlock(p);
+    if (now) box.append(now);
     const cur = currentGroup(p);
     const list = h('div', { class: 'ms-list' });
     for (const g of groupsOf(p)) {
@@ -486,6 +488,30 @@ const FullView = (() => {
       canArchive(t) ? h('button', { class: 'icon-btn task-mark mark-archive', type: 'button', 'data-task': t.id, 'aria-label': 'Archive: ' + t.text,
         title: 'Archive it now. Done tasks go there by themselves 7 days after their tick', html: iconSvg('archive', 14),
         onclick: e => { e.stopPropagation(); rowArchive(p, t); } }) : null].filter(Boolean));
+    T3.dressRow(li, p, t);                                                      // moving while Claude works on it in T3 (0.2.9)
+    return li;
+  }
+  /* Working now (0.2.9, T3 at work, on in Settings, T3): a group at the top of the tasks with every open task Claude
+     works on in T3 here, each still in its milestone too. Its rows tick and open their task, and do not drag. */
+  function nowBlock(p) {
+    if (!T3.look().now) return null;
+    const ts = p.todos.filter(t => T3.isWorking(p, t));
+    if (!ts.length) return null;
+    const head = h('div', { class: 'pv-now-head' }, iconEl('t3', 12), h('span', null, 'Working now'), h('span', { class: 'ms-count' }, '(' + ts.length + ')'));
+    return h('div', { class: 'pv-now' }, head, h('ul', { class: 'tasks pv-now-list' }, ts.map(t => nowRow(p, t))));
+  }
+  function nowRow(p, t) {
+    const ms = p.milestones.find(m => m.id === t.milestoneId);
+    const li = h('li', { class: 'task pv-now-row', 'data-now': t.id },
+      h('input', { type: 'checkbox', class: 'cb', 'aria-label': 'Done: ' + t.text, onchange: e => {
+        if (!e.target.checked) return;
+        const was = tickTask(p, t); if (t.repeat) repeatToast(p, t, was);
+        changed(p); render(); Bubble.refresh();
+      } }),
+      h('button', { class: 'task-title', type: 'button', dir: 'auto', title: 'Open this task', onclick: () => openTask(p, t.id) }, t.text),
+      T3.rowButton(p, t, 'row-t3'),
+      ms ? h('span', { class: 'pv-now-ms', dir: 'auto', title: 'In ' + ms.name }, ms.name) : null);
+    T3.dressRow(li, p, t);
     return li;
   }
   /* After a row's archive button: the focus moves to the next done row's button, else the milestone's +. */
@@ -1591,9 +1617,15 @@ const FullView = (() => {
     const t = (sideMode === 'task' && p.todos.find(x => x.id === sideTask)) || null, t3 = t && side && $('.pv-t3-slot', side);
     if (t3) t3.replaceChildren(...[T3.taskList(p, t)].filter(Boolean));
     for (const li of $$('li.task', root)) {
+      if (li.classList.contains('pv-now-row')) continue;                     // Working now is drawn again below
       const x = p.todos.find(y => y.id === li.dataset.id), had = $('.t3-open', li), nu = x && T3.rowButton(p, x, 'row-t3');
       if (had && nu) had.replaceWith(nu); else if (had) had.remove(); else if (nu) { const after = $('.round-hat', li) || $('.task-has-desc', li) || $('.task-title', li); if (after) after.after(nu); }
+      if (x) T3.dressRow(li, p, x);                                            // and how the whole task moves (0.2.9)
     }
+    /* Working now, in place: what Claude works on comes and goes, and the focus stays where it is */
+    const had = $('.pv-now', root), nu = nowBlock(p), prog = $('[data-sec="todos"] .fv-prog', root);
+    if (had && had.contains(document.activeElement) && nu) return;           // not under a click or a key in it
+    if (had && nu) had.replaceWith(nu); else if (had) had.remove(); else if (nu && prog) prog.after(nu);
   }
   function closeSide() {
     if (!side) return;

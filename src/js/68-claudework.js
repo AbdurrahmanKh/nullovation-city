@@ -408,6 +408,9 @@ const ClaudeWork = (() => {
     if (typeof MapView !== 'undefined') MapView.invalidate();
     if (typeof Bubble !== 'undefined') Bubble.refresh();
     if (typeof Leaders !== 'undefined') Leaders.redrawCard();   // the leader card says Claude at work too (0.1.69)
+    /* a task's T3 mark and row, which move while Claude works on it, from the hooks when no watcher runs (0.2.9) */
+    if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshThreads();
+    if (typeof AllTasks !== 'undefined') AllTasks.refresh();
   }
   function render() {
     const box = $('#claudeBox');

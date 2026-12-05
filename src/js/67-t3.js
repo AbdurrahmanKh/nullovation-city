@@ -35,6 +35,74 @@ const T3 = (() => {
   function setTiles(v) { try { if (v === 't3' || v === 'claude') localStorage.setItem(TILES_KEY, v); else localStorage.removeItem(TILES_KEY); } catch (e) { /* this visit only */ } }
   function settles() { try { return localStorage.getItem(SETTLE_KEY) !== '0'; } catch (e) { return true; } }
   function setSettles(v) { try { if (v) localStorage.removeItem(SETTLE_KEY); else localStorage.setItem(SETTLE_KEY, '0'); } catch (e) { /* this visit only */ } }
+  /* ---------- T3 at work (0.2.9, his task "Animate T3 when its working", T3 at Work, Round 1, answered in the chat) ----------
+     While Claude works on a task in T3, its row moves, in the project view and in All tasks: the T3 mark in one of six
+     ways (Blink by default), the whole task in one of three (Work stripes by default), with Claude's drones round the
+     mark (on by default), and a Working now group at the top of the building's tasks (off by default). Picked in
+     Settings, T3, and kept in this browser. Nothing moves while Motion is Still (m-still, in style.css). */
+  const LOOK_KEY = 'nullovation-city:t3Look';
+  const MARKS = [
+    { value: 'blink', label: 'Blink', hint: 'The mark dims and lights again, as the Claude dot on the status card does' },
+    { value: 'orbit', label: 'Orbit', hint: "One pixel runs round the mark's square" },
+    { value: 'ping', label: 'Ping', hint: 'A square ring pulses out of the mark and fades' },
+    { value: 'shine', label: 'Shine', hint: 'A gold shine runs across the mark, then rests' },
+    { value: 'dots', label: 'Typing dots', hint: 'Three dots under the mark light in turn' },
+    { value: 'swap', label: 'Swap', hint: 'The T and the 3 trade their coral and pink' },
+  ];
+  const TASK_LOOKS = [
+    { value: 'runner', label: 'Runner', hint: "A short coral light runs round the task's edge" },
+    { value: 'stripes', label: 'Work stripes', hint: 'Faint stripes slide along the task, a work in progress sign' },
+    { value: 'pulse', label: 'Pulse line', hint: "A coral heartbeat runs along the task's foot" },
+  ];
+  const LOOK_DEF = { mark: 'blink', task: 'stripes', drones: true, now: false };
+  function look() {
+    let v = {};
+    try { v = JSON.parse(localStorage.getItem(LOOK_KEY) || '{}') || {}; } catch (e) { v = {}; }
+    return { mark: MARKS.some(m => m.value === v.mark) ? v.mark : LOOK_DEF.mark, task: TASK_LOOKS.some(m => m.value === v.task) ? v.task : LOOK_DEF.task,
+      drones: typeof v.drones === 'boolean' ? v.drones : LOOK_DEF.drones, now: typeof v.now === 'boolean' ? v.now : LOOK_DEF.now };
+  }
+  /* Kept as what differs from the defaults, so a default changed later reaches a browser that never picked. */
+  function setLook(k, val) {
+    const v = look(); v[k] = val;
+    const keep = {};
+    for (const x of Object.keys(LOOK_DEF)) if (v[x] !== LOOK_DEF[x]) keep[x] = v[x];
+    try { if (Object.keys(keep).length) localStorage.setItem(LOOK_KEY, JSON.stringify(keep)); else localStorage.removeItem(LOOK_KEY); } catch (e) { /* this visit only */ }
+    if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshThreads();
+    if (typeof AllTasks !== 'undefined') AllTasks.refresh();
+  }
+  /* Claude's drone as the map draws it (drone() in 45-traffic.js), two rotor frames, at twice its size. */
+  const DRONE = [['.r...r.', '.#####.', '#+++++#', '.##l##.', '...l...'], ['r.....r', '.#####.', '#+++++#', '.##l##.', '...l...']];
+  const DRONE_FILL = { '#': '#A8584A', '+': '#F29A74', r: '#FFFFFF', l: '#FFE38A' };
+  function pixSvg(rows, fill, scale) {
+    let out = '';
+    rows.forEach((r, y) => { for (let x = 0; x < r.length;) { const c = r[x]; if (!fill[c]) { x++; continue; } let x2 = x; while (x2 < r.length && r[x2] === c) x2++; out += `<rect x="${x}" y="${y}" width="${x2 - x}" height="1" fill="${fill[c]}"/>`; x = x2; } });
+    return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${rows[0].length} ${rows.length}" width="${rows[0].length * scale}" height="${rows.length * scale}" shape-rendering="crispEdges" aria-hidden="true" focusable="false">${out}</svg>`;
+  }
+  const droneHtml = k => `<span class="t3-drone ${k}"><span class="f1">${pixSvg(DRONE[0], DRONE_FILL, 2)}</span><span class="f2">${pixSvg(DRONE[1], DRONE_FILL, 2)}</span></span>`;
+  /* The mark while Claude works: the icon, its 3 in a color Swap can trade, what the picked way moves, the drones. */
+  const workingMark = L => '<span class="t3-ic">' + iconSvg('t3', 12, 'var(--t3-three, var(--accent))') + '</span><span class="t3-fx"></span>'
+    + (L.mark === 'dots' ? '<span class="t3-dots"><i></i><i></i><i></i></span>' : '')
+    + (L.drones ? '<span class="t3-drones">' + droneHtml('d1') + droneHtml('d2') + '</span>' : '');
+  /* Whether Claude works on the task in T3 now: its mark says working, and it is not ticked. */
+  function isWorking(p, t) { const th = latest(t); return !!(p && t && th && th.env && !t.archived && !isTicked(t) && stateOf(p, t) === 'working'); }
+  /* A row of the task, in the project view or All tasks, wears how the whole task moves while Claude works on it. */
+  const ROW_CLASSES = ['t3-working', ...TASK_LOOKS.map(x => 't3t-' + x.value)];
+  function dressRow(li, p, t) {
+    const on = isWorking(p, t);
+    li.classList.remove(...ROW_CLASSES);
+    if (on) li.classList.add('t3-working', 't3t-' + look().task);
+    return on;
+  }
+  /* Settings, T3: a task row as the picks make it, which moves as the real ones do. */
+  function sample() {
+    const L = look();
+    return h('ul', { class: 'tasks t3-sample', 'aria-hidden': 'true' },
+      h('li', { class: 'task t3-working t3t-' + L.task },
+        h('input', { type: 'checkbox', class: 'cb', tabindex: '-1', disabled: true }),
+        h('span', { class: 'task-title' }, 'A task Claude works on'),
+        h('span', { class: 'icon-btn t3-open working t3m-' + L.mark, html: workingMark(L) })));
+  }
+
   function saved() { try { const v = JSON.parse(localStorage.getItem(AGENT_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
   const agentOf = p => AGENTS.find(a => a.id === (p ? saved()[p.id] : '')) || AGENTS[0];
   function keepAgent(p, id) {
@@ -248,9 +316,9 @@ const T3 = (() => {
   function rowButton(p, t, cls = '') {
     const th = latest(t);
     if (!th || !th.env) return null;
-    const st = stateOf(p, t);
-    return h('button', { class: 'icon-btn t3-open' + (st ? ' ' + (st === 'approval' ? 'waiting' : st) : '') + (cls ? ' ' + cls : ''), type: 'button', 'data-task': t.id, 'aria-label': 'Open in T3: ' + t.text,
-      title: openTitle(p, t, th), html: iconSvg('t3', 12),
+    const st = stateOf(p, t), L = isWorking(p, t) ? look() : null;   // moving while Claude works on it (0.2.9)
+    return h('button', { class: 'icon-btn t3-open' + (st ? ' ' + (st === 'approval' ? 'waiting' : st) : '') + (L ? ' t3m-' + L.mark : '') + (cls ? ' ' + cls : ''), type: 'button', 'data-task': t.id, 'aria-label': 'Open in T3: ' + t.text,
+      title: openTitle(p, t, th), html: L ? workingMark(L) : iconSvg('t3', 12),
       onclick: e => { e.stopPropagation(); openThread(th); } });
   }
   /* A task's threads in its panel, newest first: each says where it lands and opens it. */
@@ -460,5 +528,6 @@ const T3 = (() => {
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     openNew: () => follow('t3code://new'),             // Check T3 with no thread to name: T3 Code itself (0.1.97, F1)
     settles, setSettles, ticked, unticked, isTicked,  // ticking a task settles its T3 threads (0.1.98)
+    MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, dressRow, sample,   // T3 at work (0.2.9)
     _test: { times: (take, run) => { TAKE_MS = take; RUN_MS = run; }, warned: v => { orgWarned = !!v; } } };
 })();

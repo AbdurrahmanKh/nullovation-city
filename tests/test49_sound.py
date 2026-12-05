@@ -93,7 +93,7 @@ with sync_playwright() as p:
     # ---------- Settings, the Sound tab (C2, C3) ----------
     open_settings(pg, 'sound')
     tabs = js("() => [...document.querySelectorAll('#setTabs .set-tab')].map(t => t.dataset.tab)")
-    ok(f'a Sound tab after Look ({tabs})', tabs == ['city', 'life', 'look', 'sound', 'projects', 'saving', 'links'])
+    ok(f'a Sound tab after Look ({tabs})', tabs == ['city', 'life', 'look', 'sound', 'projects', 'saving', 'links', 't3'])   # T3 since 0.2.9
     ok('the tab wears the speaker', wears('#setTabs [data-tab="sound"] .set-tab-ic', 'sound', 18))
     row = js("() => [...document.querySelectorAll('#optSound .set-choice')].map(b => [b.textContent, b.getAttribute('aria-pressed')])")
     ok(f'the same three choices as the bar, in step: No sound pressed ({row})', row == [['All sounds', 'false'], ['Events only', 'false'], ['No sound', 'true']])

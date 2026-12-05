@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.9 (2026-12-05)
+
+A task Claude works on in T3 moves, from Abdurrahman's task "Animate T3 when its working" in Nullovation City Hall, UX improvements ("I want it to be more noticeable"), picked from a mock of 36 ideas.
+- **The T3 mark moves** while Claude works on the task: Blink by default, dimming on the beat of the status card's Claude dot, or Orbit, Ping, Shine, Typing dots or Swap.
+- **The whole task moves** with it: Work stripes by default, faint coral stripes sliding along the row, or Runner, a light running round its edge, or Pulse line, a heartbeat along its foot. In the project view and in All tasks.
+- **Claude's drones** from the map work round the mark, on by default.
+- **Working now**, off by default: a group at the top of a building's tasks with every task Claude works on there, each still in its milestone. Its rows tick and open their task.
+- **Settings, T3**, a new tab: the four, under a task that moves as they make it, with their dots and Reset to defaults. Kept in this browser.
+- It starts and stops by itself as the thread runs and stops, from the T3 watcher or Claude's hooks. A ticked task does not move, and nothing moves with Motion on Still.
+- Tests: test66 checks every pick on the row and in Settings, Working now, All tasks, the thread stopping, Still, a ticked task, the hooks without the watcher, a reload, Reset to defaults and the tabs on a phone.
+
 ## 0.2.8 (2026-12-05)
 
 A neater Leaders panel, leader editor and Pick a leader, from Abdurrahman's task "Improve leaders menu in general" in Nullovation City Hall, UX improvements ("make it neat. very neat."), designed in Leaders View, Rounds 1 and 2.

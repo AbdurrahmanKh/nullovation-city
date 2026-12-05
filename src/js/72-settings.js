@@ -7,6 +7,7 @@ const Settings = (() => {
   const TABS = [
     { id: 'city', label: 'City', icon: 'brand' }, { id: 'life', label: 'Life', icon: 'walker' }, { id: 'look', label: 'Look', icon: 'sun' }, { id: 'sound', label: 'Sound', icon: 'sound' },
     { id: 'projects', label: 'Projects', icon: 'flag' }, { id: 'saving', label: 'Saving', icon: 'disk' }, { id: 'links', label: 'Links', icon: 'folder' },
+    { id: 't3', label: 'T3', icon: 't3', accent: 'var(--tab-acc, var(--accent))' },   // T3 at work (0.2.9); its 3 white while picked
   ];
   const LIFE = ['cars', 'buses', 'drones', 'cyclists', 'walkers', 'street', 'walk', 'crowd'];
   const PROPS_KEYS = ['props', 'busstop', 'vending', 'billboard', 'bin', 'amount', 'deal'];
@@ -50,6 +51,11 @@ const Settings = (() => {
     tiles: { tab: 'links', get: () => T3.tiles(), def: () => 'both', set: v => T3.setTiles(v) },
     /* whether ticking a task settles its T3 threads (0.1.98) */
     t3Settle: { tab: 'links', get: () => T3.settles(), def: () => true, set: v => T3.setSettles(v) },
+    /* T3 at work (0.2.9): how a task Claude works on in T3 moves */
+    t3Mark: { tab: 't3', get: () => T3.look().mark, def: () => T3.LOOK_DEF.mark, set: v => T3.setLook('mark', v) },
+    t3Task: { tab: 't3', get: () => T3.look().task, def: () => T3.LOOK_DEF.task, set: v => T3.setLook('task', v) },
+    t3Drones: { tab: 't3', get: () => T3.look().drones, def: () => T3.LOOK_DEF.drones, set: v => T3.setLook('drones', v) },
+    t3Now: { tab: 't3', get: () => T3.look().now, def: () => T3.LOOK_DEF.now, set: v => T3.setLook('now', v) },
   };
   const changedFromDefault = k => !same(DEFS[k].get(), DEFS[k].def());
   function setCity(k, v) {
@@ -141,7 +147,7 @@ const Settings = (() => {
     $('#sbGearIcon').innerHTML = iconSvg('gear', 16);
     $('#sbGearIcon').style.display = 'inline-flex';
     $('#setTabs').replaceChildren(...TABS.map(t => h('button', { class: 'set-tab', type: 'button', role: 'tab', 'data-tab': t.id, 'aria-label': t.label, title: t.label,
-      onclick: () => showTab(t.id) }, h('span', { class: 'set-tab-ic', 'aria-hidden': 'true', html: iconSvg(t.icon, 18) }), h('span', { class: 'set-tab-name' }, t.label), h('i', { class: 'set-dot', 'aria-hidden': 'true' }))));
+      onclick: () => showTab(t.id) }, h('span', { class: 'set-tab-ic', 'aria-hidden': 'true', html: iconSvg(t.icon, 18, t.accent) }), h('span', { class: 'set-tab-name' }, t.label), h('i', { class: 'set-dot', 'aria-hidden': 'true' }))));
     $('#setTabs').addEventListener('keydown', e => {
       const k = TABS.findIndex(t => t.id === ui.tab);
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -196,6 +202,9 @@ const Settings = (() => {
     /* Links */
     check('optExplorer', 'explorer');
     check('optT3Settle', 't3Settle');
+    /* T3 */
+    check('optT3Drones', 't3Drones');
+    check('optT3Now', 't3Now');
     $('#optWizard').placeholder = WIZARD_HOSTED;
     $('#optWizard').addEventListener('change', e => {
       const v = e.target.value.trim();
@@ -237,6 +246,7 @@ const Settings = (() => {
     sound: () => { for (const k of ['sound', 'often', 'volCity', 'volAlerts', 'volVoices', 'volMusic']) DEFS[k].set(DEFS[k].def()); },
     projects: () => { DEFS.rest.set([]); DEFS.away.set(''); },
     links: () => { DEFS.explorer.set(false); DEFS.wizard.set(''); DEFS.wizardOpen.set('app'); DEFS.tiles.set('both'); DEFS.t3Settle.set(true); },
+    t3: () => { for (const k of ['t3Mark', 't3Task', 't3Drones', 't3Now']) DEFS[k].set(DEFS[k].def()); },
   };
   function resetTab(id) { if (TAB_RESET[id]) { TAB_RESET[id](); refresh(); } }
 
@@ -291,6 +301,12 @@ const Settings = (() => {
     $('#t3Watch').textContent = T3.watchWords();                   // the watcher (0.1.93, T3 Connection Research, Round 2, W2)
     $('#optT3Settle').checked = T3.settles();
     $('#tilesNote').textContent = T3.TILE_NOTES[T3.tiles()];
+    const L = T3.look();                                            // T3 at work (0.2.9)
+    choiceRow($('#optT3Mark'), T3.MARKS, L.mark, v => set('t3Mark', v));
+    choiceRow($('#optT3Task'), T3.TASK_LOOKS, L.task, v => set('t3Task', v));
+    $('#optT3Drones').checked = L.drones;
+    $('#optT3Now').checked = L.now;
+    $('#t3Sample').replaceChildren(T3.sample());
     /* the dots */
     const tabs = new Set();
     for (const row of $$('#setBody [data-set]')) {

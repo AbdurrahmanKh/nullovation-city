@@ -6,7 +6,7 @@ from testkit import FILE, SH, TEST_CITY, open_settings, close_settings
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
-TABS = ['city', 'life', 'look', 'sound', 'projects', 'saving', 'links']
+TABS = ['city', 'life', 'look', 'sound', 'projects', 'saving', 'links', 't3']   # T3 since 0.2.9
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome')
@@ -45,10 +45,10 @@ with sync_playwright() as p:
     pg.keyboard.press(','); pg.wait_for_timeout(150); pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
     ok('Esc closes it, like every other layer', not pg.is_visible('#settings'))
 
-    # seven tabs, each a pixel icon; each page shows only its own group
+    # eight tabs (T3 since 0.2.9), each a pixel icon; each page shows only its own group
     open_settings(pg, 'city')
     names = js("() => [...document.querySelectorAll('#setTabs .set-tab')].map(b => b.dataset.tab + ':' + b.getAttribute('aria-label') + ':' + !!b.querySelector('svg'))")
-    ok(f'seven tabs, each a pixel icon: City, Life, Look, Sound, Projects, Saving, Links ({names})', names == [f'{t}:{n}:true' for t, n in zip(TABS, ['City', 'Life', 'Look', 'Sound', 'Projects', 'Saving', 'Links'])])
+    ok(f'eight tabs, each a pixel icon: City, Life, Look, Sound, Projects, Saving, Links, T3 (T3 since 0.2.9) ({names})', names == [f'{t}:{n}:true' for t, n in zip(TABS, ['City', 'Life', 'Look', 'Sound', 'Projects', 'Saving', 'Links', 'T3'])])
     for t in TABS:
         open_settings(pg, t)
         shown = js("() => [...document.querySelectorAll('#setBody .set-page')].filter(p => !p.hidden).map(p => p.dataset.tab)")

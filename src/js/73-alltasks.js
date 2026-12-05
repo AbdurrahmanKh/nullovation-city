@@ -108,7 +108,7 @@ const AllTasks = (() => {
     const sig = JSON.stringify([ymd(now), shift, building, words, [...unfolded], all.map(x => [x.t.id, x.t.text, x.due, x.t.shift || '',
       !!x.t.repeat, ticking.has(x.t.id), x.pin, x.star, (msOf(x.p, x.t) || {}).name || '', x.t.round ? roundStateText(roundState(x.t)) : '',
       x.t.threads ? T3.openTitle(x.p, x.t) : '']),                                  // its T3 thread, and where it lands (0.1.90)
-      DB.projects.map(p => [p.id, p.name, p.generic, p.art.has, p.flip, behind(p)])]);
+      DB.projects.map(p => [p.id, p.name, p.generic, p.art.has, p.flip, behind(p)]), T3.look()]);   // and how a task Claude works on moves (0.2.9)
     if (!force && sig === lastSig) return;
     lastSig = sig;
     const a = document.activeElement, key = a && $('#allTasks').contains(a) && a.id !== 'atFind' ? a.dataset.k : null;
@@ -209,6 +209,7 @@ const AllTasks = (() => {
       kids.push(...markButtons(p, t, 'at-mark'), oc);
     }
     li.append(...kids);
+    if (!held) T3.dressRow(li, p, t);                 // moving while Claude works on it in T3 (0.2.9)
     return li;
   }
   function openTask(p, t) { Menu.closeDrawer(); FullView.openTask(p.id, t.id); }   // the project view, over the list

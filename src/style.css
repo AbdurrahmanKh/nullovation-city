@@ -1100,7 +1100,7 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 .set-help-btn { margin-left: auto; box-shadow: var(--px-edge); width: 26px; height: 26px; }
 .set-help-btn[aria-expanded="true"] { background: var(--hover); }
 .settings .help { padding: 10px 12px; border: 0; background: var(--field); box-shadow: var(--px-edge); margin: 2px; }
-.set-tabs { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; }
+.set-tabs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
 .set-tab { position: relative; display: grid; place-items: center; height: 36px; margin: 2px; padding: 0; background: var(--paper); border: 0; color: var(--ink-soft); box-shadow: var(--px-edge); cursor: pointer; }
 .set-tab:hover { background: var(--hover); color: var(--ink); }
 .set-tab[aria-selected="true"] { background: var(--accent); color: #fff; --ic-o: #fff; }
@@ -1940,6 +1940,79 @@ li.task .round-hat { margin-inline-start: 2px; }
 .t3-open.done { color: var(--teal); }
 li.task .t3-open { margin-inline-start: 2px; }
 .at-meta .t3-open { width: 18px; height: 18px; margin-inline-end: 2px; }
+/* ---------- T3 at work (0.2.9): a task Claude works on in T3 moves, as Settings, T3 picks; nothing moves on Still ----------
+   The mark: Blink, Orbit, Ping, Shine, Typing dots or Swap (t3m-), with Claude's drones round it; the whole task:
+   Runner, Work stripes or Pulse line (t3t-), in the project view and All tasks. */
+.t3-open.working { position: relative; z-index: 1; }
+.t3-open .t3-ic { position: relative; display: block; width: 12px; height: 12px; }
+.t3-open .t3-ic svg { display: block; }
+.t3-fx, .t3-dots, .t3-drones { position: absolute; pointer-events: none; }
+.t3-fx { display: none; }
+.t3m-blink .t3-ic { animation: claude-pulse 1.3s steps(2, jump-none) infinite; }          /* the status card's Claude dot's beat */
+.t3m-orbit .t3-fx { display: block; left: 0; top: 0; width: 3px; height: 3px; background: currentColor; box-shadow: 0 0 0 1px #120F1F; --o: 19px; animation: t3-orbit 1.8s steps(9, end) infinite; }
+.at-meta .t3m-orbit .t3-fx { --o: 15px; }
+@keyframes t3-orbit { 0% { transform: translate(0, 0); } 25% { transform: translate(var(--o), 0); } 50% { transform: translate(var(--o), var(--o)); } 75% { transform: translate(0, var(--o)); } 100% { transform: translate(0, 0); } }
+.t3m-ping .t3-fx { display: block; inset: 2px; border: 2px solid currentColor; opacity: 0; animation: t3-ping 1.8s steps(1, end) infinite; }
+@keyframes t3-ping { 0% { inset: 2px; opacity: 1; } 12% { inset: -1px; opacity: 1; } 24% { inset: -4px; opacity: .8; } 36% { inset: -7px; opacity: .5; } 48% { inset: -10px; opacity: .25; } 60%, 100% { inset: -10px; opacity: 0; } }
+.t3m-shine .t3-fx { display: block; left: 50%; top: 50%; width: 12px; height: 12px; margin: -6px 0 0 -6px;
+  --t3-mask: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' shape-rendering='crispEdges'><path fill='white' d='M0 1h5v1H0zM6 1h5v1H6zM0 2h5v1H0zM6 2h5v1H6zM1 3h3v1H1zM10 3h2v1H10zM1 4h3v1H1zM10 4h2v1H10zM1 5h3v1H1zM7 5h4v1H7zM1 6h3v1H1zM7 6h4v1H7zM1 7h3v1H1zM10 7h2v1H10zM1 8h3v1H1zM10 8h2v1H10zM1 9h3v1H1zM6 9h5v1H6zM1 10h3v1H1zM6 10h5v1H6z'/></svg>");
+  -webkit-mask: var(--t3-mask) 0 0 / 12px 12px no-repeat; mask: var(--t3-mask) 0 0 / 12px 12px no-repeat;
+  background: linear-gradient(90deg, transparent 0 38%, #FFF3C4 44% 56%, transparent 62%) no-repeat 100% 0 / 300% 100%; animation: t3-shine 2.2s steps(14, end) infinite; }
+@keyframes t3-shine { 0% { background-position: 100% 0; } 55%, 100% { background-position: 0% 0; } }
+.t3m-dots .t3-ic { top: -2px; }
+.t3-dots { left: 50%; bottom: 1px; margin-left: -5px; display: flex; gap: 2px; }
+.at-meta .t3-dots { bottom: 0; }
+.t3-dots i { width: 2px; height: 2px; background: currentColor; opacity: .25; animation: t3-dot 1.2s steps(1, end) infinite; }
+.t3-dots i:nth-child(2) { animation-delay: .2s; }
+.t3-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes t3-dot { 0% { opacity: 1; } 30%, 100% { opacity: .25; } }
+.t3m-swap { animation: t3-swap 1.4s steps(1, end) infinite; }                            /* the T and the 3 trade coral and pink */
+@keyframes t3-swap { 0%, 49.9% { color: #FF8B6B; --t3-three: #EE4C93; } 50%, 100% { color: #EE4C93; --t3-three: #FF8B6B; } }
+/* Claude's drones, as the map draws them, working round the mark */
+.t3-drones { left: 50%; top: 50%; width: 0; height: 0; }
+.at-meta .t3-drones { transform: scaleX(-1); }                                          /* in All tasks they work to the mark's right, over its line */
+.t3-drone { position: absolute; left: -7px; top: -5px; width: 14px; height: 10px; }
+.t3-drone > span { position: absolute; inset: 0; }
+.t3-drone svg { display: block; }
+.t3-drone .f1 { animation: t3-fr1 .2s steps(1, end) infinite; }
+.t3-drone .f2 { opacity: 0; animation: t3-fr2 .2s steps(1, end) infinite; }
+@keyframes t3-fr1 { 0% { opacity: 1; } 50% { opacity: 0; } }
+@keyframes t3-fr2 { 0% { opacity: 0; } 50% { opacity: 1; } }
+.t3-drone.d1 { animation: t3-fly1 7s steps(40, end) infinite; }
+.t3-drone.d2 { animation: t3-fly2 8.5s steps(48, end) infinite; }
+@keyframes t3-fly1 { 0% { transform: translate(-46px, -9px); } 14% { transform: translate(-44px, -11px); } 30% { transform: translate(-14px, -12px); } 44% { transform: translate(-12px, -10px); } 62% { transform: translate(14px, -6px); } 78% { transform: translate(-22px, 2px); } 100% { transform: translate(-46px, -9px); } }
+@keyframes t3-fly2 { 0% { transform: translate(18px, 1px); } 18% { transform: translate(-6px, -13px); } 34% { transform: translate(-8px, -11px); } 56% { transform: translate(-58px, -4px); } 70% { transform: translate(-56px, -2px); } 100% { transform: translate(18px, 1px); } }
+/* the whole task */
+li.task.t3-working, li.at-row.t3-working { position: relative; }
+li.at-row.t3-working { padding: 3px 6px 7px; margin: -3px -6px -7px; }
+@property --t3-ang { syntax: '<angle>'; initial-value: 0deg; inherits: false; }
+:is(li.task, li.at-row).t3-working.t3t-runner { box-shadow: inset 0 0 0 2px rgba(255, 139, 107, .16); }
+:is(li.task, li.at-row).t3-working.t3t-runner::before { content: ''; position: absolute; inset: 0; padding: 2px; pointer-events: none;
+  background: conic-gradient(from var(--t3-ang), transparent 0 86%, #A8584A 90%, #FF8B6B 95%, #FFE38A 97%, transparent 98%);
+  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite: xor; mask-composite: exclude;
+  animation: t3-run 2.6s linear infinite; }
+@keyframes t3-run { to { --t3-ang: 360deg; } }
+:is(li.task, li.at-row).t3-working.t3t-stripes { background-image: linear-gradient(45deg, rgba(255, 139, 107, .14) 25%, transparent 25% 50%, rgba(255, 139, 107, .14) 50% 75%, transparent 75%); background-size: 16px 16px; animation: t3-stripes 1.4s steps(8, end) infinite; }
+@keyframes t3-stripes { to { background-position: 16px 0; } }
+:is(li.task, li.at-row).t3-working.t3t-pulse::after { content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 6px; pointer-events: none;
+  background: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 6' shape-rendering='crispEdges'><path fill='%23FF8B6B' d='M0 4h22v1H0zM22 3h2v1h-2zM24 1h1v3h-1zM25 0h1v6h-1zM26 5h1v1h-1zM27 2h1v3h-1zM28 3h2v1h-2zM30 4h30v1H30z'/></svg>") repeat-x 0 0 / 60px 6px;
+  -webkit-mask: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent); mask: linear-gradient(90deg, transparent, #000 20%, #000 80%, transparent);
+  animation: t3-pulse 1.6s steps(30, end) infinite; }
+@keyframes t3-pulse { to { background-position: -60px 0; } }
+/* Working now, at the top of a building's tasks (on in Settings, T3) */
+.pv-now { margin: 10px 0 4px; padding: 6px 8px 6px; background: rgba(255, 139, 107, .07); box-shadow: inset 0 0 0 1px rgba(255, 139, 107, .35); }
+.pv-now-head { display: flex; align-items: center; gap: 6px; font: 600 14px/1.3 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: #FF8B6B; }
+.pv-now-head .ms-count { font: 400 13px/1 var(--f-body); color: #C98A78; }
+.pv-now ul.tasks { margin: 4px 0 0; }
+.pv-now li.task { margin: 0; cursor: default; }
+.pv-now-ms { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--muted); }
+/* Settings, T3: a task as the picks make it */
+ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
+.set-tab[aria-selected="true"] { --tab-acc: currentColor; }
+.t3-sample li.task { margin: 0; cursor: default; pointer-events: none; }
+/* Motion on Still: nothing moves, and the drones and the mark's light are put away */
+.m-still .t3-open.working, .m-still .t3-open.working *, .m-still .t3-working, .m-still .t3-working::before, .m-still .t3-working::after { animation: none !important; }
+.m-still .t3-drones, .m-still .t3-fx { display: none !important; }
 /* In the task panel, over Claude: each thread, newest first, saying where it lands. */
 .pv-t3-slot:empty { display: none; }
 .pv-t3-sec { display: grid; gap: 4px; justify-items: start; }
