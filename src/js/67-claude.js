@@ -136,12 +136,12 @@ const OpenInClaude = (() => {
       if (phone) { panel.replaceChildren(...kids); return; }
       /* Which tiles show is Settings, Links' T3 and Claude, T3 only or Claude only (0.1.87, T3 Connection, A3). */
       const mode = T3.tiles(), withT3 = mode !== 'claude', withClaude = mode !== 't3';
-      const agent = T3.agentOf(p), t3why = !f ? (p ? "T3 starts a thread in the building's folder: add a link to a folder on this computer" : 'T3 starts a thread in a project\'s folder') : T3.why();
+      const agent = T3.agentOf(p), effort = agent.provider ? T3.effortOf(p) : null, t3why =!f ? (p ? "T3 starts a thread in the building's folder: add a link to a folder on this computer" : 'T3 starts a thread in a project\'s folder') : T3.why();
       const on = goesOn(), asks = st.tab !== 'think' ? 'with this sent at once' : (st.brainstorm ? 'asking for a brainstorm' : 'asking for a wizard round') + ' on this task, sent at once';
       const row = [
         withT3 ? tile('t3', 'T3', 't3', { note: on ? 'its thread' : agent.short, ok: !t3why, off: t3why, title: on
           ? "Into this task's T3 thread, " + (st.thread.title || 'its thread') + ' (' + T3.whereOf(p, opts.task, st.thread) + '), ' + asks
-          : 'A new T3 thread in ' + f + ', on ' + agent.label + ', ' + asks }) : null,
+          : 'A new T3 thread in ' + f + ', on ' + agent.label + (effort ? ' at ' + effort.label + ' effort' : '') + ', ' + asks }) : null,
         withClaude ? tile('chat', 'Chat', 'chat', { note: 'no folder', title: 'A new Claude chat ' + what() }) : null,
         withClaude ? tile('cowork', 'Cowork', 'cowork', { title: 'A new Cowork task ' + what() + (f ? ', in ' + f : '') }) : null,
         withClaude ? tile('code', 'Code', 'code', { ok: !!f, off: need, title: 'A new Claude Code session in ' + f + ', ' + what() }) : null,
@@ -185,15 +185,28 @@ const OpenInClaude = (() => {
             h('span', { class: 'oc-folder-name' }, on ? 'New thread' : 'Continue its thread'),
             h('span', { class: 'oc-folder-full' }, on ? 'A fresh T3 thread for this task, on the agent you pick' : name))));
       }
-      /* The agent and model a T3 send runs on, kept per building as its folder is (A2); a thread gone on in keeps its own */
+      /* The agent and model a T3 send runs on, kept per building as its folder is (A2); a thread gone on in keeps its own.
+         Since 0.2.11 the effort too, in the same list (T3 Models and Effort, Round 1, E1): the models on the left, the
+         effort on the right, the line naming both ("T3 agent: Claude Fable 5.2, High"). A model picked keeps the list
+         open for its effort; an effort picked closes it. T3's default names no model, so T3 keeps its own effort, and the
+         column stays, greyed, saying so (E3). */
       if (withT3 && !t3why && !on) {
-        kids.push(h('div', { class: 'oc-folder oc-agent' }, h('button', { id: 'ocAgentPick', class: 'oc-folder-pick', type: 'button', 'aria-expanded': String(st.agents), title: 'Pick the agent and model T3 runs it on',
-          onclick: () => { st.agents = !st.agents; st.listing = false; render(); const b = $('#ocAgentPick', panel); if (b) b.focus(); } },
-          h('b', null, 'T3 agent:'), ' ', h('span', { class: 'oc-folder-path' }, agent.label), h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, st.agents ? '∨' : '>'))));
-        if (st.agents) kids.push(h('div', { class: 'oc-folders oc-agents', role: 'listbox', 'aria-label': 'T3 agents' }, T3.AGENTS.map(x =>
-          h('button', { class: 'oc-folder-opt' + (x.id === agent.id ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(x.id === agent.id), 'data-agent': x.id, title: x.hint,
-            onclick: () => { T3.keepAgent(p, x.id); st.agents = false; render(); const b = $('#ocAgentPick', panel); if (b) b.focus(); } },
-            h('span', { class: 'oc-folder-name' }, x.label), h('span', { class: 'oc-folder-full' }, x.hint)))));
+        const focusOn = sel => { const b = $(sel, panel); if (b) b.focus(); };
+        kids.push(h('div', { class: 'oc-folder oc-agent' }, h('button', { id: 'ocAgentPick', class: 'oc-folder-pick', type: 'button', 'aria-expanded': String(st.agents), title: 'Pick the agent, model and effort T3 runs it on',
+          onclick: () => { st.agents = !st.agents; st.listing = false; render(); focusOn('#ocAgentPick'); } },
+          h('b', null, 'T3 agent:'), ' ', h('span', { class: 'oc-folder-path' }, agent.label + (effort ? ', ' + effort.label : '')), h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, st.agents ? '∨' : '>'))));
+        const offWhy = "T3's default keeps the effort T3's settings give it: pick a model to pick one";
+        if (st.agents) kids.push(h('div', { class: 'oc-folders oc-agents oc-two' },
+          h('div', { class: 'oc-col', role: 'listbox', 'aria-label': 'T3 agents' }, h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, 'Model'), T3.AGENTS.map(x =>
+            h('button', { class: 'oc-folder-opt' + (x.id === agent.id ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(x.id === agent.id), 'data-agent': x.id, title: x.hint,
+              onclick: () => { T3.keepAgent(p, x.id); render(); focusOn('.oc-agents [data-agent="' + x.id + '"]'); } },
+              h('span', { class: 'oc-folder-name' }, x.label)))),
+          h('div', { class: 'oc-col oc-efforts' + (effort ? '' : ' off'), role: 'listbox', 'aria-label': effort ? 'Effort' : "Effort: T3's setting", 'aria-disabled': effort ? null : 'true' },
+            h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, effort ? 'Effort' : "Effort: T3's setting"), T3.EFFORTS.map(x =>
+              h('button', { class: 'oc-folder-opt' + (effort && x.id === effort.id ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(!!effort && x.id === effort.id),
+                'aria-disabled': effort ? null : 'true', 'data-effort': x.id, title: effort ? x.label + ': ' + x.hint : offWhy,
+                onclick: () => { if (!effort) return; T3.keepEffort(p, x.id); st.agents = false; render(); focusOn('#ocAgentPick'); } },
+                h('span', { class: 'oc-folder-name' }, x.label))))));
       }
       panel.replaceChildren(...kids);
       /* a list opening (folders, agents, the thread's more) makes it taller: placed again, so it stays on the screen */

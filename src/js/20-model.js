@@ -413,6 +413,7 @@ function readArchive(t) {
    added, Claude adding the task in it, or linked, by hand), its title, and when it came and was last sent to. At most
    THREADS_MAX, the latest kept. The city's own sends are THREAD_SENT: a thread the city started for a task. */
 const THREADS_MAX = 12, THREAD_SENT = ['build', 'think', 'brainstorm'], THREAD_KINDS = [...THREAD_SENT, 'added', 'linked'];
+const THREAD_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultrathink'];   // the effort a thread started on, when the city named one (0.2.11)
 const threadSlug = v => (typeof v === 'string' && /^[A-Za-z0-9._:-]{1,80}$/.test(v) ? v : '');
 function readThreads(t) {
   if (!Array.isArray(t.threads)) return {};
@@ -422,7 +423,7 @@ function readThreads(t) {
     if (!id || seen.has(id)) continue;
     seen.add(id);
     const at = typeof x.at === 'number' && isFinite(x.at) ? x.at : Date.now();
-    out.push({ id, env: threadSlug(x.env), agent: typeof x.agent === 'string' ? x.agent.slice(0, 40) : '', kind: THREAD_KINDS.includes(x.kind) ? x.kind : 'build',
+    out.push({ id, env: threadSlug(x.env), agent: typeof x.agent === 'string' ? x.agent.slice(0, 40) : '', ...(THREAD_EFFORTS.includes(x.effort) ? { effort: x.effort } : {}), kind: THREAD_KINDS.includes(x.kind) ? x.kind : 'build',
       title: typeof x.title === 'string' ? x.title.slice(0, 120) : '', at, last: typeof x.last === 'number' && isFinite(x.last) ? Math.max(x.last, at) : at,
       ...(typeof x.settled === 'number' && isFinite(x.settled) && x.settled > 0 ? { settled: x.settled } : {}) });   // when a tick asked T3 to settle it (0.1.98)
   }

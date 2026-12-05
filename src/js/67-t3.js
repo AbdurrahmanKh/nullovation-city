@@ -5,7 +5,7 @@
    helper runs T3's own t3 thread start and writes what T3 said back as t3/<id>.done.json, which the city reads within
    a second: the building's leader says it was sent, with Open, which shows the thread in T3 (C2, now). So the Claude
    folder must be connected, with the city let to write there. The agent and model come from a pick kept per building,
-   as its folder is (A2). Which tiles the panel shows is a setting, T3 and Claude, T3 only or Claude only (A3, his
+   as its folder is (A2), and since 0.2.11 the effort, picked beside them. Which tiles the panel shows is a setting, T3 and Claude, T3 only or Claude only (A3, his
    note: "when you disable claude, only Copy stay"). A building with no folder link gets the tile greyed out, saying
    why (B1). The phone keeps Copy (D1). */
 const T3 = (() => {
@@ -15,9 +15,12 @@ const T3 = (() => {
   const SUB = 't3', EVERY = 1000;
   let TAKE_MS = 15000, RUN_MS = 180000;              // nobody took the send; no answer from T3 after it was taken
   /* What a send can name. Only Claude is turned on in T3 on Abdurrahman's PC (16 November 2026); T3's default is the
-     agent and model T3 starts a new thread with, set in T3's own settings, with its effort. */
+     agent and model T3 starts a new thread with, set in T3's own settings, with its effort. Fable 5.2 since 0.2.11, first
+     under T3's default, the strongest first (his task "I want to be able to pick fable 5.2 from the models", T3 Models
+     and Effort, Round 1, A1: "no new tag please. just list it here"). */
   const AGENTS = [
     { id: 'default', label: "T3's default", short: 'default', hint: "The agent and model T3 starts a new thread with, and its effort, as T3's settings say" },
+    { id: 'claude-fable-5-2', provider: 'claudeAgent', model: 'claude-fable-5-2', label: 'Claude Fable 5.2', short: 'Fable 5.2', hint: 'Claude, in T3, on Fable 5.2' },
     { id: 'claude-opus-5-5', provider: 'claudeAgent', model: 'claude-opus-5-5', label: 'Claude Opus 5.5', short: 'Opus 5.5', hint: 'Claude, in T3, on Opus 5.5' },
     { id: 'claude-sonnet-5-5', provider: 'claudeAgent', model: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', short: 'Sonnet 5.5', hint: 'Claude, in T3, on Sonnet 5.5' },
     { id: 'claude-haiku-5-5', provider: 'claudeAgent', model: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', short: 'Haiku 5.5', hint: 'Claude, in T3, on Haiku 5.5' },
@@ -111,6 +114,30 @@ const T3 = (() => {
     if (id && id !== AGENTS[0].id && AGENTS.some(a => a.id === id)) v[p.id] = id; else delete v[p.id];
     try { localStorage.setItem(AGENT_KEY, JSON.stringify(v)); } catch (e) { /* this visit only */ }
   }
+  /* How hard Claude thinks on a new thread (0.2.11, T3 Models and Effort, Round 1): T3's six, picked beside the model in
+     the agent list (E1), kept per building as the model is, Extra high until another is picked (E2). T3 takes an effort
+     only with a model named, so on T3's default T3 keeps the one its settings give, and the pick waits greyed (E3). A
+     thread gone on in keeps its own. Ultrathink is not an effort T3 passes on: as T3's own window does, the helper starts
+     the message with "Ultrathink:" and names none. */
+  const EFFORT_KEY = 'nullovation-city:t3Effort';     // the effort picked in each building, in this browser
+  const EFFORTS = [                                   // T3's own, in its order; a thread keeps one of THREAD_EFFORTS (20-model.js)
+    { id: 'low', label: 'Low', hint: 'Thinks least, answers quickest' },
+    { id: 'medium', label: 'Medium', hint: 'Thinks a little more' },
+    { id: 'high', label: 'High', hint: 'Thinks it through' },
+    { id: 'xhigh', label: 'Extra high', hint: 'Thinks harder: where a building starts' },
+    { id: 'max', label: 'Max', hint: 'Thinks as long as it needs' },
+    { id: 'ultrathink', label: 'Ultrathink', hint: "T3's deepest setting" },
+  ];
+  const EFFORT_DEF = 'xhigh';
+  function savedEfforts() { try { const v = JSON.parse(localStorage.getItem(EFFORT_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
+  const effortOf = p => EFFORTS.find(x => x.id === (p ? savedEfforts()[p.id] : '')) || EFFORTS.find(x => x.id === EFFORT_DEF);
+  function keepEffort(p, id) {
+    if (!p) return;
+    const v = savedEfforts();
+    if (id && id !== EFFORT_DEF && EFFORTS.some(x => x.id === id)) v[p.id] = id; else delete v[p.id];
+    try { localStorage.setItem(EFFORT_KEY, JSON.stringify(v)); } catch (e) { /* this visit only */ }
+  }
+  const effortName = id => (EFFORTS.find(x => x.id === id) || {}).label || '';
   /* Why a send cannot go now, or '' when it can: it goes through the Claude folder, which the city must be let to
      write in. */
   function why() {
@@ -303,7 +330,9 @@ const T3 = (() => {
     if (w && w.settled) words = 'settled';
     /* (settled for the tick and busy again since, in T3 itself: as it is) */
     else if (th.settled && !(w && (orgDone.get(th.id) || 0) >= th.settled)) words = st === 'working' || st === 'waiting' || st === 'approval' ? words + ', settles when its turn ends' : w ? 'settling' : 'settled';
-    return (th.agent ? (th.agent === 'default' ? "T3's default agent" : th.agent) + ', ' : '') + words;
+    /* the effort it started on, which the building's pick may no longer say (0.2.11, N1): "Fable 5.2 at High" */
+    const who = !th.agent ? '' : th.agent === 'default' ? "T3's default agent" : th.agent + (effortName(th.effort) ? ' at ' + effortName(th.effort) : '');
+    return (who ? who + ', ' : '') + words;
   }
   function openThread(th) { if (th && th.id && th.env) follow(threadHref(th.env, th.id)); }
   /* Check T3 on a toast that names a T3 conversation (0.2.1, his task "when I recieve anything, if it has T3 I should be
@@ -539,7 +568,7 @@ const T3 = (() => {
     const now = Date.now(), list = Array.isArray(t.threads) ? t.threads : [];
     const had = list.find(x => x.id === a.thread);
     if (had) { had.last = now; if (a.env) had.env = a.env; delete had.settled; }   // sent to again: active, and a new tick settles it
-    else list.push({ id: String(a.thread), env: String(a.env || ''), agent: s.agent || '', kind: s.kind || 'build', title: s.title.slice(0, 120), at: now, last: now });
+    else list.push({ id: String(a.thread), env: String(a.env || ''), agent: s.agent || '', ...(s.effort ? { effort: s.effort } : {}), kind: s.kind || 'build', title: s.title.slice(0, 120), at: now, last: now });
     t.threads = readThreads({ threads: list }).threads || [];
     changed(p, { touch: false });
     if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshThreads();
@@ -549,13 +578,13 @@ const T3 = (() => {
   /* Writes the send, then follows its link while the click still counts as the user's, as a browser asks before it
      opens a link type of the PC's. With a thread, the helper sends it into that thread (t3 thread send) rather than
      starting one; a task's send names the task, so the thread it lands in is kept on it. */
-  async function send({ project: p, folder, text, title, agent, task = null, thread = null, kind = 'build' }) {
+  async function send({ project: p, folder, text, title, agent, effort, task = null, thread = null, kind = 'build' }) {
     const no = why();
     if (no) { toast(no + '.', 'error'); return false; }
     if (!folder && !thread) { toast("T3 starts a thread in the building's folder: add a link to a folder on this computer.", 'error'); return false; }
-    const a = agent || agentOf(p), id = newId(), name = String(title || '').trim() || 'the task';
+    const a = agent || agentOf(p), e = !thread && a.provider ? effort || effortOf(p) : null, id = newId(), name = String(title || '').trim() || 'the task';
     const doc = { app: 'nullovation-city', kind: 't3-send', version: 1, id, at: Date.now(), project: p ? p.name : '', folder, title: name.slice(0, 80), message: text,
-      ...(thread ? { thread: thread.id } : a.provider ? { provider: a.provider, model: a.model } : {}) };
+      ...(thread ? { thread: thread.id } : a.provider ? { provider: a.provider, model: a.model, effort: e.id } : {}) };
     try { await ClaudeWork.write(SUB + '/send-' + id + '.json', JSON.stringify(doc)); } catch (e) {
       toast('The city could not write the send into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.', 'error');
       return false;
@@ -563,9 +592,9 @@ const T3 = (() => {
     follow('nullovation-t3:send/' + id);
     const tname = task ? task.text : name;
     pending.set(id, { p, title: name, at: Date.now(), test: false, taken: false, name: tname, kind, thread: thread ? thread.id : '',
-      agent: thread ? thread.agent : a.short, ref: task && p ? { pid: p.id, tid: task.id } : null,
-      args: { project: p, folder, text, title, agent: a, task, thread, kind } });
-    toast(thread ? 'Sending ' + tname + ' to its T3 thread.' : 'Sending ' + name + ' to T3' + (a.provider ? ', on ' + a.label : '') + '.');
+      agent: thread ? thread.agent : a.short, effort: thread ? thread.effort || '' : e ? e.id : '', ref: task && p ? { pid: p.id, tid: task.id } : null,
+      args: { project: p, folder, text, title, agent: a, effort: e, task, thread, kind } });
+    toast(thread ? 'Sending ' + tname + ' to its T3 thread.' : 'Sending ' + name + ' to T3' + (a.provider ? ', on ' + a.label + ' at ' + e.label + ' effort' : '') + '.');
     watch(0);
     return true;
   }
@@ -695,6 +724,10 @@ const T3 = (() => {
     }
     if (!a.ok && s.p && (a.down || /^T3 Code is not running/.test(String(a.error || '')))) { holdSend(s); return; }
     if (!a.ok) { toast(String(a.error || 'T3 could not start the thread.'), 'error', checkAct(s.args && s.args.thread)); return; }   // sent into a thread: Check T3 on it
+    /* A helper from before 0.2.11 knows no effort, and T3 starts the thread on its own: said, so the setup runs again,
+       and the thread keeps no effort it does not run on. */
+    const noEffort = !s.thread && !!s.effort && a.effort !== s.effort;
+    if (noEffort) s.effort = '';
     if (s.ref) keepThread(s.ref, a, s);
     /* a send that went makes any held for the same task, or the same title, needless: they go, and their news with them */
     for (const [k, v] of heldSends) if (v.task && s.args.task ? v.task.id === s.args.task.id : v.name === s.name) heldSends.delete(k);
@@ -705,10 +738,11 @@ const T3 = (() => {
     const old = s.thread && a.thread !== s.thread;
     if (s.thread && !old) { toast('Sent to its T3 thread: ' + s.name + '.', '', open, { lead }); return; }
     toast('Sent to T3: ' + s.title + '.' + (a.added ? ' T3 has its folder as a project now.' : '')
-      + (old ? ' It started a new thread: run the T3 setup again, in Settings, Links, so the city can send into a task\'s thread.' : ''), '', open, { lead });
+      + (old ? ' It started a new thread: run the T3 setup again, in Settings, Links, so the city can send into a task\'s thread.' : '')
+      + (noEffort ? ' T3 started it at its own effort: run the T3 setup again, in Settings, Links, so the effort picked reaches T3.' : ''), '', open, { lead });
   }
 
-  return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, why, send, test, threadHref, pending: () => pending.size,
+  return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
     threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done,
     watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,

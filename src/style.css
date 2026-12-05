@@ -668,6 +668,13 @@ a.oc-tile:hover, a.oc-tile:focus-visible, button.oc-tile:hover, button.oc-tile:f
 .oc-folder-opt.on { box-shadow: inset 2px 0 0 0 var(--accent); }
 .oc-folder-name { font-size: 13px; }
 .oc-folder-full { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; }
+/* The T3 agent list: the models on the left, the effort on the right, greyed while T3's default is picked (0.2.11) */
+.oc-two { grid-template-columns: 1.15fr 1fr; gap: 4px; max-height: none; }
+.oc-col { display: grid; gap: 2px; align-content: start; min-width: 0; }
+.oc-col + .oc-col { box-shadow: inset 1px 0 0 0 #3A3354; padding-left: 4px; }
+.oc-col-head { font-size: 10.5px; color: var(--muted); padding: 2px 8px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.oc-col.off .oc-folder-opt { color: #5E5778; cursor: default; }
+.oc-col.off .oc-folder-opt:hover { background: none; }
 .pv-own { display: grid; gap: 10px; margin-bottom: 18px; }
 .pv-side .pick-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
 .pv-side .pick-art { min-height: 70px; }

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.11 (2026-12-05)
+
+Claude Fable 5.2 in the T3 agent list, and an effort for each send, from Abdurrahman's task "I want to be able to pick fable 5.2 from the models" in Nullovation City Hall, Task Improvements ("Also effort if possible. please mock how they will look like before you apply."), designed in T3 Models and Effort, Round 1, from a mock.
+- **Fable 5.2:** Open in Claude's T3 agent list offers Claude Fable 5.2, first under T3's default, with no tag.
+- **The effort, in the agent list:** the list has two columns, the models on the left and the effort on the right: Low, Medium, High, Extra high, Max and Ultrathink, each with its hint. The line names both, "T3 agent: Claude Fable 5.2, High". A model picked keeps the list open for its effort; an effort picked closes it.
+- **Kept per building:** as the model is, in this browser. A building starts on Extra high until another is picked, and keeps its effort when the model changes.
+- **T3's default:** names no model, and T3 takes an effort only with one, so T3 keeps the effort its settings give: the effort column stays, greyed, headed "Effort: T3's setting", and picks nothing.
+- **Named where it counts:** the T3 tile's tooltip ("on Claude Fable 5.2 at High effort"), the toast as it sends ("Sending <task> to T3, on Claude Fable 5.2 at High effort."), and a task's T3 thread line ("Fable 5.2 at High, working"), since a thread keeps the effort it started on. The tile's note stays the model only.
+- **The T3 helper:** passes the effort to T3 as `--option effort=<effort>`. Ultrathink, which T3 does not take as an effort, goes as T3's own window sends it: the message starts with "Ultrathink:" on a line of its own. An effort with no model, or one T3 does not know, is refused. The T3 setup runs again for it; a helper from before says so after the send.
+- Tests: test53 checks the helper's effort, Ultrathink and the refusals, the two columns, Fable 5.2's place, the greyed column on T3's default, picking by click, the line, tile, tooltip and toast, the picks kept per building, the send's effort and an old helper; test55 checks the effort a new thread keeps and its line.
+
 ## 0.2.10 (2026-12-05)
 
 A task keeps the T3 conversation it was made in, and any task links a T3 thread by hand, from Abdurrahman's task "Link T3 Back to the city" in Nullovation City Hall, UX improvements ("is there a way that it will be linked to a thread? in addition is there a way to link a task to a thread manually?").

@@ -121,7 +121,21 @@ try:
     put_send('dflt0001', title='Water the beds')
     helper('open', 'nullovation-t3://send/dflt0001/')
     c = calls()[-1]
-    ok('T3\'s default sends no agent, so T3 picks its own (a // and a / at the end read too)', answer('dflt0001')['ok'] and '--provider' not in c['args'] and '--model' not in c['args'], c['args'])
+    ok('T3\'s default sends no agent, so T3 picks its own (a // and a / at the end read too)', answer('dflt0001')['ok'] and '--provider' not in c['args'] and '--model' not in c['args'] and '--option' not in c['args'], c['args'])
+    # the effort (0.2.11, T3 Models and Effort, Round 1)
+    put_send('effort01', provider='claudeAgent', model='claude-fable-5-2', effort='high')
+    helper('open', 'nullovation-t3:send/effort01')
+    c, a = calls()[-1], answer('effort01')
+    ok('a model with its effort: T3 gets --option effort=high after Fable 5.2, and the answer names the effort', a['ok'] and a.get('effort') == 'high'
+       and c['args'][c['args'].index('--model') + 1] == 'claude-fable-5-2' and c['args'][c['args'].index('--option') + 1] == 'effort=high' and c['args'][-1] == '--json', c['args'])
+    put_send('ultra001', provider='claudeAgent', model='claude-opus-5-5', effort='ultrathink')
+    helper('open', 'nullovation-t3:send/ultra001')
+    c, a = calls()[-1], answer('ultra001')
+    ok('Ultrathink names no effort: the message starts with Ultrathink: on a line of its own, as T3\'s window writes it', a['ok'] and a.get('effort') == 'ultrathink'
+       and '--option' not in c['args'] and c['stdin'] == 'Ultrathink:\n# Task: Draw the beds\n\nProject: Garden planner', c)
+    put_send('ultra002', provider='claudeAgent', model='claude-opus-5-5', effort='ultrathink', message='Ultrathink:\n# Task: Draw the beds')
+    helper('open', 'nullovation-t3:send/ultra002')
+    ok('a message saying so already is left as it is', calls()[-1]['stdin'] == 'Ultrathink:\n# Task: Draw the beds', calls()[-1]['stdin'])
 
     # a folder no T3 project holds yet: added to T3 first
     put_send('noproj01', folder=str(work / 'Not in T3'))
@@ -146,6 +160,12 @@ try:
     put_send('badagt01', provider='claudeAgent', model='')
     helper('open', 'nullovation-t3:send/badagt01')
     ok('an agent without its model is refused', answer('badagt01')['ok'] is False and 'agent' in answer('badagt01')['error'])
+    put_send('badeff01', effort='high')
+    helper('open', 'nullovation-t3:send/badeff01')
+    ok('an effort with no model is refused, since T3 takes one only with a model', answer('badeff01')['ok'] is False and 'effort' in answer('badeff01')['error'])
+    put_send('badeff02', provider='claudeAgent', model='claude-fable-5-2', effort='turbo')
+    helper('open', 'nullovation-t3:send/badeff02')
+    ok('an effort T3 does not know is refused', answer('badeff02')['ok'] is False and 'effort' in answer('badeff02')['error'] and len(calls()) == n, answer('badeff02'))
     put_send('other001', app='someone-else')
     helper('open', 'nullovation-t3:send/other001')
     ok('a file the city did not write is refused', answer('other001')['ok'] is False and 'not one Nullovation City wrote' in answer('other001')['error'])
@@ -270,18 +290,37 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         ok('with the Claude folder, the T3 tile is on, naming its agent: T3\'s default', not ts[0]['off'] and ts[0]['note'] == 'default' and str(garden) in ts[0]['title'], ts[0])
         ok('the focus starts on Build it, as before, and the first tile it reaches is T3', ev("() => document.activeElement.id") == 'ocTabBuild'
            and ev("() => document.querySelector('.oc-panel .oc-tile:not(.off)').dataset.kind") == 't3')
-        ok('the agent line names T3\'s default', ev("() => document.querySelector('#ocAgentPick').textContent").startswith("T3 agent: T3's default"))
+        line = lambda: ev("() => document.querySelector('#ocAgentPick').textContent")
+        listed = lambda: ev("() => !!document.querySelector('.oc-agents')")
+        ok('the agent line names T3\'s default, with no effort', line() == "T3 agent: T3's default>", line())
         pg.click('#ocAgentPick'); pg.wait_for_timeout(150)
-        opts = ev("() => [...document.querySelectorAll('.oc-agents .oc-folder-opt')].map(e => [e.dataset.agent, e.querySelector('.oc-folder-name').textContent, e.getAttribute('aria-selected')])")
-        ok('the pick offers T3\'s default and Claude\'s three models, the one in use picked', opts == [['default', "T3's default", 'true'], ['claude-opus-5-5', 'Claude Opus 5.5', 'false'],
-           ['claude-sonnet-5-5', 'Claude Sonnet 5.5', 'false'], ['claude-haiku-5-5', 'Claude Haiku 5.5', 'false']], opts)
+        cols = ev("""() => ({ models: [...document.querySelectorAll('.oc-agents [data-agent]')].map(e => [e.dataset.agent, e.textContent, e.getAttribute('aria-selected')]),
+          efforts: [...document.querySelectorAll('.oc-agents [data-effort]')].map(e => [e.dataset.effort, e.textContent, e.getAttribute('aria-disabled'), e.getAttribute('aria-selected')]),
+          heads: [...document.querySelectorAll('.oc-agents .oc-col-head')].map(e => e.textContent), off: document.querySelector('.oc-efforts').classList.contains('off'),
+          side: (() => { const [m, f] = [...document.querySelectorAll('.oc-agents .oc-col')].map(c => c.getBoundingClientRect()); return Math.abs(m.top - f.top) < 1 && m.right <= f.left + 1; })() })""")
+        ok('one list, the models on the left: T3\'s default, then Fable 5.2, Opus, Sonnet and Haiku, the one in use picked', cols['models'] == [['default', "T3's default", 'true'],
+           ['claude-fable-5-2', 'Claude Fable 5.2', 'false'], ['claude-opus-5-5', 'Claude Opus 5.5', 'false'], ['claude-sonnet-5-5', 'Claude Sonnet 5.5', 'false'], ['claude-haiku-5-5', 'Claude Haiku 5.5', 'false']], cols['models'])
+        ok('the effort on the right, side by side: T3\'s six, greyed on T3\'s default and saying so', cols['side'] and cols['heads'] == ['Model', "Effort: T3's setting"] and cols['off']
+           and [e[1] for e in cols['efforts']] == ['Low', 'Medium', 'High', 'Extra high', 'Max', 'Ultrathink'] and all(e[2] == 'true' and e[3] == 'false' for e in cols['efforts']), cols)
+        ok('the city keeps the same six a thread may hold', ev("() => T3.EFFORTS.map(x => x.id).join() === THREAD_EFFORTS.join()"))
+        ok('a greyed effort says why in its tooltip', "T3's default keeps the effort" in ev("() => document.querySelector('.oc-agents [data-effort=\"high\"]').title"))
         pg.screenshot(path=str(SHOTS / '531-t3-agents.png'))
+        pg.click('.oc-agents [data-effort="high"]', force=True); pg.wait_for_timeout(100)   # aria-disabled: a person can still click it
+        ok('a greyed effort does nothing: the list stays, and nothing is kept', listed() and ev("() => localStorage.getItem('nullovation-city:t3Effort')") is None)
         pg.click('.oc-agents [data-agent="claude-sonnet-5-5"]'); pg.wait_for_timeout(150)
-        ok('picking Sonnet names it on the tile and the line, the focus back on the line', tiles()[0]['note'] == 'Sonnet 5.5' and 'Claude Sonnet 5.5' in ev("() => document.querySelector('#ocAgentPick').textContent")
-           and ev("() => document.activeElement.id") == 'ocAgentPick')
-        ok('the building keeps its pick, in this browser', ev("() => JSON.parse(localStorage.getItem('nullovation-city:t3Agent'))") == {gp: 'claude-sonnet-5-5'})
+        ok('picking Sonnet keeps the list open for its effort, the focus on Sonnet, the line naming it at Extra high, where a building starts',
+           listed() and ev("() => document.activeElement.dataset.agent") == 'claude-sonnet-5-5' and line() == 'T3 agent: Claude Sonnet 5.5, Extra high∨'
+           and not ev("() => document.querySelector('.oc-efforts').classList.contains('off')") and ev("() => document.querySelector('.oc-efforts .oc-col-head').textContent") == 'Effort'
+           and ev("() => [...document.querySelectorAll('.oc-agents [data-effort][aria-selected=\"true\"]')].map(e => e.dataset.effort)") == ['xhigh'], line())
+        pg.screenshot(path=str(SHOTS / '534-t3-effort.png'))
+        pg.click('.oc-agents [data-effort="high"]'); pg.wait_for_timeout(150)
+        ok('picking High closes the list, the focus back on the line, which names both; the tile names the model only (N1)', not listed() and ev("() => document.activeElement.id") == 'ocAgentPick'
+           and line() == 'T3 agent: Claude Sonnet 5.5, High>' and tiles()[0]['note'] == 'Sonnet 5.5', line())
+        ok('the tile\'s tooltip names the effort (N1)', 'A new T3 thread in ' + str(garden) + ', on Claude Sonnet 5.5 at High effort, with this sent at once' == tiles()[0]['title'], tiles()[0]['title'])
+        ok('the building keeps its picks, in this browser', ev("() => JSON.parse(localStorage.getItem('nullovation-city:t3Agent'))") == {gp: 'claude-sonnet-5-5'}
+           and ev("() => JSON.parse(localStorage.getItem('nullovation-city:t3Effort'))") == {gp: 'high'})
         ev("() => OpenInClaude.close()"); open_task_panel()
-        ok('opened again, the panel is still on Sonnet', tiles()[0]['note'] == 'Sonnet 5.5')
+        ok('opened again, the panel is still on Sonnet at High', tiles()[0]['note'] == 'Sonnet 5.5' and line() == 'T3 agent: Claude Sonnet 5.5, High>')
         pg.screenshot(path=str(SHOTS / '530-t3-panel.png'))
         # send it
         ev("() => { window.__opened.length = 0; }")
@@ -291,21 +330,32 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         k, s = sends[0]
         ident = s['id']
         ok('the send holds the building\'s folder, the task\'s title, its copy, the agent and the model', k == 't3/send-' + ident + '.json' and s['app'] == 'nullovation-city' and s['kind'] == 't3-send'
-           and s['folder'] == str(garden) and s['title'] == task and s['message'].startswith('# Task: ' + task) and s['provider'] == 'claudeAgent' and s['model'] == 'claude-sonnet-5-5' and s['project'] == 'Garden planner', s)
+           and s['folder'] == str(garden) and s['title'] == task and s['message'].startswith('# Task: ' + task) and s['provider'] == 'claudeAgent' and s['model'] == 'claude-sonnet-5-5' and s['effort'] == 'high' and s['project'] == 'Garden planner', s)
         ok('the link it follows names only that file', ev("() => window.__opened.slice()") == ['nullovation-t3:send/' + ident])
         ok('the panel closes, the focus back on its button, and it says it is sending', not ev("() => OpenInClaude.isOpen()") and ev("() => document.activeElement.id") == 'pvTaskClaude'
-           and said() == 'Sending ' + task + ' to T3, on Claude Sonnet 5.5.', said())
+           and said() == 'Sending ' + task + ' to T3, on Claude Sonnet 5.5 at High effort.', said())
         ok('the copy asks for an update when it is done, as every copy does', 'send Nullovation City an update' in s['message'])
         href, r = run_link()
-        ok('the helper, run on that link, starts the thread', r.returncode == 0 and calls()[-1]['args'][2] == str(garden) and calls()[-1]['stdin'] == s['message'])
+        ok('the helper, run on that link, starts the thread at its effort', r.returncode == 0 and calls()[-1]['args'][2] == str(garden) and calls()[-1]['stdin'] == s['message']
+           and 'effort=high' in calls()[-1]['args'])
         pg.wait_for_timeout(1400)
         msg = said()
-        ok('within a second the city says it was sent, with Check T3 (0.1.97)', msg.startswith('Sent to T3: ' + task + '.') and ev("() => [...document.querySelectorAll('#toast .toast-act')].map(b => b.textContent)") == ['Check T3'], msg)
+        ok('within a second the city says it was sent, with Check T3 (0.1.97)', msg.startswith('Sent to T3: ' + task + '.') and 'effort' not in msg and ev("() => [...document.querySelectorAll('#toast .toast-act')].map(b => b.textContent)") == ['Check T3'], msg)
         ok('and clears the answer it read', not ev("() => [...window.__sub.keys()].some(k => k.startsWith('t3/'))"))
         pg.screenshot(path=str(SHOTS / '532-t3-sent.png'))
         ev("() => { window.__opened.length = 0; }")
         pg.click('#toast .toast-act'); pg.wait_for_timeout(150)
         ok('Open shows the thread in T3 through its own t3code://threads link', ev("() => window.__opened.slice()") == ['t3code://threads/env-1234/thread-' + str(len(calls()))], ev("() => window.__opened.slice()"))
+        # a helper from before 0.2.11 names no effort back: said, so the setup runs again
+        open_task_panel(); ev("() => { window.__opened.length = 0; }")
+        pg.click('.oc-panel .oc-tile[data-kind="t3"]'); pg.wait_for_timeout(300)
+        sid = ev("() => [...window.__sub.keys()].find(k => k.startsWith('t3/send-'))")[len('t3/send-'):-len('.json')]
+        ev(f"""() => {{ window.__sub.delete('t3/send-{sid}.json'); window.__sub.set('t3/{sid}.done.json', {{ text: JSON.stringify({{ app: 'nullovation-city', kind: 't3-sent', version: 1, id: '{sid}', ok: true, thread: 'old-1', env: 'env-1234' }}), t: Date.now() }}); }}""")
+        pg.wait_for_timeout(1400)
+        ok('a helper from before 0.2.11 names no effort back: the city says T3 started it at its own effort, and to run the setup again',
+           said().startswith('Sent to T3: ' + task + '. T3 started it at its own effort: run the T3 setup again, in Settings, Links, so the effort picked reaches T3.'), said())
+        ok('and the task keeps no effort for that thread', ev(f"() => getProject('{gp}').todos.find(t => t.id === '{tid}').threads.find(x => x.id === 'old-1').effort") is None)
+        quiet()
         # the building's leader says it
         ev(f"""() => {{ const l = blankLeader({{ name: 'Fern Rowe', role: 'Head Gardener' }}); DB.leaders.push(l); setLeader(getProject('{gp}'), l.id); window.changed(getProject('{gp}')); }}""")
         open_task_panel(); ev("() => { window.__opened.length = 0; }")
@@ -347,11 +397,16 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         ok('a new thread is not known yet: Check T3 opens T3 Code itself (0.2.1)', ev("() => window.__opened.slice()") == ['t3code://new'], ev("() => window.__opened.slice()"))
         ev("() => T3._test.times(15000, 180000)"); quiet()
         # the default agent sends none
-        open_task_panel(); pg.click('#ocAgentPick'); pg.click('.oc-agents [data-agent="default"]'); pg.wait_for_timeout(100)
-        ok('picking T3\'s default back forgets the pick', ev("() => JSON.parse(localStorage.getItem('nullovation-city:t3Agent'))") == {})
+        open_task_panel(); pg.click('#ocAgentPick'); pg.click('.oc-agents [data-agent="claude-fable-5-2"]'); pg.wait_for_timeout(100)
+        ok('picking Fable 5.2 keeps the building\'s effort: the effort is the building\'s, not the model\'s', line() == 'T3 agent: Claude Fable 5.2, High∨' and tiles()[0]['note'] == 'Fable 5.2', line())
+        pg.click('.oc-agents [data-agent="default"]'); pg.wait_for_timeout(100)
+        ok('picking T3\'s default back forgets the model, and keeps the effort for when a model is picked again', ev("() => JSON.parse(localStorage.getItem('nullovation-city:t3Agent'))") == {}
+           and ev("() => JSON.parse(localStorage.getItem('nullovation-city:t3Effort'))") == {gp: 'high'} and line() == "T3 agent: T3's default∨"
+           and ev("() => document.querySelector('.oc-efforts').classList.contains('off')") and "on T3's default, with this" in tiles()[0]['title'], tiles()[0]['title'])
+        pg.screenshot(path=str(SHOTS / '535-t3-effort-off.png'))
         pg.click('.oc-panel .oc-tile[data-kind="t3"]'); pg.wait_for_timeout(300)
         s = ev("() => [...window.__sub].filter(([k]) => /^t3\\/send-/.test(k)).map(([k, f]) => JSON.parse(f.text))[0]")
-        ok('a send on T3\'s default names no agent or model', 'provider' not in s and 'model' not in s and said() == 'Sending ' + task + ' to T3.', s)
+        ok('a send on T3\'s default names no agent, model or effort', 'provider' not in s and 'model' not in s and 'effort' not in s and said() == 'Sending ' + task + ' to T3.', s)
         run_link(); pg.wait_for_timeout(1400); quiet()
         # a building with no folder link (B1)
         ev("() => OpenInClaude.close()")
@@ -417,7 +472,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
 
         # ---------- nothing new in the city ----------
         db = ev("() => localStorage.getItem('nullovation-city:v1')")
-        ok('no send and no T3 setting is saved in the city (a task keeps only its threads, pass 55)', not any(w in db for w in ('t3-send', 'nullovation-t3', 'claude-sonnet', 't3Agent', 'openTiles')))
+        ok('no send and no T3 setting is saved in the city (a task keeps only its threads, pass 55)', not any(w in db for w in ('t3-send', 'nullovation-t3', 'claude-sonnet', 't3Agent', 't3Effort', 'openTiles')))
         b.close()
 finally:
     shutil.rmtree(work, ignore_errors=True)

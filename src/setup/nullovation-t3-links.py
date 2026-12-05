@@ -11,10 +11,10 @@ PC: a double-click, when .py files open with Python. No admin rights needed; it 
     python nullovation-t3-links.py --status                 say what is set up on this PC
 
 How a send works: the city writes the send into the Claude folder, as t3/send-<id>.json (the building's folder, the
-task's copy, its title, the agent and the model), then follows a link that names only that file:
+task's copy, its title, the agent, the model and its effort), then follows a link that names only that file:
 nullovation-t3:send/<id>. Windows runs this helper with the link; the helper takes the file, runs T3's own command,
 
-    t3 thread start "<building's folder>" - --title "<task>" --provider <agent> --model <model> --json
+    t3 thread start "<building's folder>" - --title "<task>" --provider <agent> --model <model> --option effort=<effort> --json
 
 with the task's copy on its input, and writes what T3 said back beside it, as t3/<id>.done.json: the new thread's id,
 or why it could not start. The city reads that and says it was sent, with Open, which shows the thread in T3.
@@ -26,6 +26,10 @@ it rather than starting another:
     t3 thread send <thread> - --json
 
 with the copy on its input: an idle thread starts on it at once, and a busy one gets it as its next turn.
+
+Since 0.2.11 a send that names a model names its effort too: low, medium, high, xhigh or max, passed as
+--option effort=<effort>. Ultrathink is not an effort T3 passes on: as T3's own window does, the helper starts the
+message with "Ultrathink:" and names no effort. T3's default names no model, so T3 keeps the effort its settings give.
 
 Since 0.1.93 it also watches T3 (T3 Connection Research, Round 2, W2): a small program that starts when you sign in,
 reads Claude's T3 threads every few seconds while T3 is open, through T3's own agent tools, and writes what it sees
@@ -64,6 +68,7 @@ WAIT_FOR_FILE = 5.0                              # seconds the helper waits for 
 KEEP_DAYS = 1                                    # answers the city never read are cleared after this
 LINK = re.compile(r'^' + SCHEME + r':(?://)?(send|test)/([A-Za-z0-9-]{8,64})/?$', re.I)
 SLUG = re.compile(r'^[A-Za-z0-9._:-]{1,80}$')
+EFFORTS = ('low', 'medium', 'high', 'xhigh', 'max', 'ultrathink')   # T3's efforts for Claude's models (0.2.11)
 NO_WINDOW = 0x08000000                           # CREATE_NO_WINDOW: T3's command runs with no console showing
 
 
@@ -238,7 +243,7 @@ def read_send(d, ident):
         ok_value = lambda v: (isinstance(v, str) and 0 < len(v) <= 20000) or (isinstance(v, list) and 0 < len(v) <= 20 and all(isinstance(x, str) and 0 < len(x) <= 2000 for x in v))
         if not isinstance(answers, dict) or not 0 < len(answers) <= 8 or not all(isinstance(k, str) and len(k) <= 200 and ok_value(v) for k, v in answers.items()):
             return None, 'The answer holds nothing T3 would take.'
-        return {'folder': '', 'message': '', 'title': '', 'provider': '', 'model': '', 'thread': thread, 'action': 'answer', 'request': request, 'answers': answers, 'mode': ''}, None
+        return {'folder': '', 'message': '', 'title': '', 'provider': '', 'model': '', 'effort': '', 'thread': thread, 'action': 'answer', 'request': request, 'answers': answers, 'mode': ''}, None
     mode = d.get('mode') or 'auto'
     if action == 'reply' and mode not in ('auto', 'steer', 'queue'):
         return None, 'The reply names a way T3 would not know.'
@@ -251,9 +256,21 @@ def read_send(d, ident):
     provider, model = d.get('provider') or '', d.get('model') or ''
     if bool(provider) != bool(model) or (provider and not (SLUG.match(str(provider)) and SLUG.match(str(model)))):
         return None, 'The send names an agent T3 would not know.'
+    effort = d.get('effort') or ''
+    if effort and (not provider or effort not in EFFORTS):
+        return None, 'The send names an effort T3 would not know.'
     title = re.sub(r'\s+', ' ', d.get('title') if isinstance(d.get('title'), str) else '').strip()[:80]
     return {'folder': where if isinstance(where, str) else '', 'message': message, 'title': title, 'provider': str(provider), 'model': str(model),
-            'thread': thread, 'action': action, 'mode': mode if action == 'reply' else ''}, None
+            'effort': effort, 'thread': thread, 'action': action, 'mode': mode if action == 'reply' else ''}, None
+
+
+def ultrathink(message):
+    """The message asking Claude to ultrathink, as T3's own window writes it: "Ultrathink:" on a line of its own first,
+    unless it starts with a slash command or says so already."""
+    text = message.strip()
+    if not text or re.match(r'^/[^\s/]+(?:\s|$)', text) or text.startswith('Ultrathink:'):
+        return message
+    return 'Ultrathink:\n' + text
 
 
 # ---------- a reply and an answer (0.1.94, City as My Terminal, Round 1, R1 to R3) ----------
@@ -324,10 +341,15 @@ def send_to_thread(s):
 def start_thread(s):
     """Runs t3 thread start; adds the folder to T3 as a project first when none holds it. Returns the answer."""
     args = ['thread', 'start', s['folder'], '-'] + (['--title', s['title']] if s['title'] else [])
+    message, effort = s['message'], s.get('effort') if s['provider'] else ''
     if s['provider']:
         args += ['--provider', s['provider'], '--model', s['model']]
+        if effort == 'ultrathink':
+            message = ultrathink(message)
+        elif effort:
+            args += ['--option', 'effort=' + effort]
     args.append('--json')
-    stdin = s['message'].encode('utf-8')
+    stdin = message.encode('utf-8')
     code, out, err = run_t3(args, stdin)
     added = False
     if code not in (None, 0) and 'No T3 Code project matches' in err:
@@ -348,7 +370,7 @@ def start_thread(s):
     if not isinstance(launched, dict) or not launched.get('threadId'):
         return {'ok': False, 'error': 'T3 started something but gave no thread id back.'}
     return {'ok': True, 'thread': str(launched['threadId']), 'project': str(launched.get('projectId') or ''),
-            'env': environment_id(), **({'added': True} if added else {})}
+            'env': environment_id(), **({'added': True} if added else {}), **({'effort': effort} if effort else {})}
 
 
 def open_link(link):
