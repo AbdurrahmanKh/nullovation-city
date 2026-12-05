@@ -122,6 +122,9 @@ function roundStateText(st) {
   if (!st.done) return 'Waiting: ' + of + (st.brainstorm ? '' : ' answered');
   return 'Answered: ' + of + (st.skipped ? ', ' + st.skipped + ' skipped' : '');
 }
+/* How big a round is, for the line that says it arrived (0.2.16, Received Round, Round 1, B2): "4 questions", or for a
+   brainstorm "17 cards". */
+const roundSize = st => (st ? plural(st.total, st.brainstorm ? 'card' : 'question', st.brainstorm ? 'cards' : 'questions') : null);
 /* For Claude: "Waiting for answers (8 questions)", "3 of 8 answered", "Answered, 8 of 8", "6 of 8 answered, 2 skipped on
    purpose"; for a brainstorm "Waiting for answers (17 cards)", "5 of 17 cards seen", "Answered, 17 of 17 cards seen". */
 function roundWords(st) {

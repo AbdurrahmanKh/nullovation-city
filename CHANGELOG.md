@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.16 (2026-12-06)
+
+A wizard round just received says how many questions it has and offers to answer it, and Done comes after you answer, from Abdurrahman's task "Just recieved decision wizard round is weird" in Nullovation City Hall, UX improvements ("currently when I receive a wizard round, I see done but I dont see answer. I think It should tell me how many questions it has and then I can answer it. the done comes later when I answer it. and this should apply to all panels."), designed in Received Round, Round 1. The same in the bubble, the status card and the leader card.
+- **The count in the line (B2):** "Claude attached a wizard round with 4 questions to this task: Leader Voice UX, Round 4.", and on Claude's page "Attached a wizard round with 4 questions, <round>."; a brainstorm says cards ("with 17 cards"). The counts elsewhere, the task panel's "Waiting: 0 of 4 answered" and What is next's "0 of 4", stay as they are.
+- **Wizard it (B1):** first on a round's page, wearing the round's hat, the name the task panel uses; it opens the round in your wizard, as the task panel's does, and takes nothing away. Once every question is answered it says Open in wizard, as the task panel's card does.
+- **Done Answering (A2, his note: "Lets call it "Done Answering""):** Done is renamed, and shows once the first answer is in, never on a round just received. A click with questions still open counts them as skipped, as Mark answered does, so the hat turns teal (A2a); the city says "Telling Claude you are done. 2 questions count as skipped.", and its tooltip says so first.
+- **One message that grows (A1):** your answers are counted on the round's own page ("Your answers are in: 3 of 4."), which comes back to News unread when they come in, even once the round's page was read; they no longer make a page of their own, "Your answers are in for <round>: 3 of 4." with Read and Done, while the task has the round. An open bubble draws its page again when news joins it, so the count follows in place.
+- **Still as before:** a round waits on you from the moment it arrives, until Done Answering; Read, Undo and Check T3 keep their places.
+- Tests: test65 checks the count, Wizard it and its hat, no Done Answering before an answer, the answers counted on the round's one page, Done Answering, its tooltip and toast with a question open, the round marked answered, Open in wizard once answered, Claude's page, a session in a terminal, no thread to send through, a tick, and a brainstorm's cards; test37, test39, test44, test60 and test68 expect the new line and buttons.
+
 ## 0.2.15 (2026-12-06)
 
 Gus, Proxima and Quill as leaders, from Abdurrahman's task "Make Gus and Proxima leaders with unique positions" in Nullovation City Hall, UX improvements ("Proxima and Gus are not exceptions, they are just leaders with unique positions"), designed in Gus and Proxima as Leaders, Rounds 1 to 3, the City Council from two mocks.

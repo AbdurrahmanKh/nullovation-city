@@ -96,8 +96,8 @@ with sync_playwright() as p:
     ok(f'the turn opens the bubble on one page: the hand-back its head, Need Approval its label ({s and (s["type"], s["n"], s["text"])})', s and s['type'] == 'approval' and s['label'] == 'Need Approval'
        and s['text'] == 'Claude handed this task back to you. Just now.')
     ok(f'every part of the turn on it, in the types\' order, each with its own buttons ({s and s["parts"]})', s and [x[:2] for x in s['parts']] == [
-        ['approval', 'Tick this task off.'], ['approval', 'A new description for this task.'], ['wizard', 'Attached a wizard round, Beds, Round 2.'], ['attach', 'Added a note, Where the plan stands.']]
-       and s['parts'][0][2] == ['Tick it', 'No'] and s['parts'][1][2] == ['Read', 'Apply', 'No'] and s['parts'][2][2] == ['Read', 'Undo', 'Done'] and s['parts'][3][2] == ['Delete'])
+        ['approval', 'Tick this task off.'], ['approval', 'A new description for this task.'], ['wizard', 'Attached a wizard round with 1 question, Beds, Round 2.'], ['attach', 'Added a note, Where the plan stands.']]
+       and s['parts'][0][2] == ['Tick it', 'No'] and s['parts'][1][2] == ['Read', 'Apply', 'No'] and s['parts'][2][2] == ['Wizard it', 'Read', 'Undo'] and s['parts'][3][2] == ['Delete'])
     pv = pages()
     ok(f'two pages for the task where there were seven: the turn, and the building\'s news on it ({pv})', pv == [['approval', 'finished', ['asks', 'round', 'added']], ['headsup', 'behind_day', ['due', 'week']]])
     pg.screenshot(path=str(SH / '680-main-box-turn.png'), clip=pg.query_selector('#ldSay').bounding_box())
@@ -120,7 +120,11 @@ with sync_playwright() as p:
     ok(f'the turn\'s page, now Decision Wizard, its round and what it added left on it ({s and (s["type"], [x[0] for x in s["parts"]])})', s and s['type'] == 'wizard' and [x[0] for x in s['parts']] == ['wizard', 'attach'])
 
     # ---------- Done: the round's part leaves every card at once (bug 2) ----------
-    ok('Done on the round', click_part('wizard', 'Done')); pg.wait_for_timeout(600)
+    # Done Answering shows once the first answer is in (0.2.16, Received Round, Round 1, A2)
+    js(f"""() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(T1)});
+      t.round.a = {{ meta: {{ tool: 'decision-wizard', wizard_title: 'Beds, Round 2', total: 1, answered: 1, open: 0 }}, answers: [{{ id: 'B1', status: 'picked', answer: '1.2 m' }}] }};
+      window.changed(p, {{ touch: false }}); News.redraw(); }}"""); pg.wait_for_timeout(300)
+    ok('Done Answering on the round', click_part('wizard', 'Done Answering')); pg.wait_for_timeout(600)
     sends = js("() => [...window.__sub].filter(([k]) => /^t3\\/send-/.test(k)).map(([k, f]) => JSON.parse(f.text).message)")
     s = bub()
     ok(f'Done sends "done" into the task\'s thread; the round\'s part goes, the page\'s label changes, so the bubble shows the page that came next (MG1a) ({sends}, {s and (s["type"], s["n"])})', sends == ['done'] and s and s['type'] == 'headsup' and s['n'] == '1 / 2'

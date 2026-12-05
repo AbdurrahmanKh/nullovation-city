@@ -1711,6 +1711,8 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-line .b-claude-when { font-size: 12px; color: var(--muted); }
 .ld-line .b-claude-said { margin: 3px 0 0 10px; }
 .ld-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 0 10px; }
+/* Wizard it on a round's page (0.2.16): the round's hat before its name, gray while it waits, teal once answered */
+.ld-acts .ld-wizard { display: inline-flex; align-items: center; gap: 5px; }
 .ld-line.b-claude.working .ld-says { box-shadow: inset 2px 0 0 #F5B39A; }
 .ld-card.has-news { align-items: flex-start; }
 .ld-card-text .ld-line .ld-says { margin-top: 6px; }

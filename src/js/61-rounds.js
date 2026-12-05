@@ -214,11 +214,13 @@ const Rounds = (() => {
   }
 
   /* ---------- marking and removing ---------- */
-  function mark(p, t) {
+  /* quiet: Done Answering marks it so (0.2.16, Received Round, Round 1, A2a) and says it in its own toast */
+  function mark(p, t, quiet = false) {
     const r = t.round; if (!r) return;
     r.marked = true;
     changed(p, { touch: false }); refresh(p);
     const st = roundState(t);
+    if (quiet) return;
     toast('Marked answered: ' + (st.brainstorm ? plural(st.skipped, 'card', 'cards') : plural(st.skipped, 'question', 'questions')) + ' skipped.', '', { label: 'Undo', run: () => { r.marked = false; changed(p, { touch: false }); refresh(p); } });
   }
   function remove(p, t) {

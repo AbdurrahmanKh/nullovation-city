@@ -622,10 +622,11 @@ const T3 = (() => {
   const reply = (p, w, text, mode) => talk(p, w, { action: 'reply', mode, message: text },
     mode === 'steer' ? 'Steering Claude on ' + (w.title || 'its thread') + '.' : mode === 'queue' ? 'Queuing it for Claude’s next turn.' : 'Sending it to Claude.');
   const answer = (p, w, request, answers) => talk(p, w, { action: 'answer', request, answers }, 'Answering Claude on ' + (w.title || 'its thread') + '.');
-  /* Done on a round's pages (0.2.2): the word "done", as a reply, so Claude reads the round's answers and goes on. An
-     idle thread starts on it; a busy one takes it as its next turn, interrupting nothing. A thread the task keeps
-     needs no watcher: t3 thread send names it alone. */
-  const done = (p, w) => talk(p, w, { action: 'reply', mode: 'auto', message: 'done' }, 'Telling Claude you are done.', { done: true });
+  /* Done Answering on a round's page (0.2.2, Done until 0.2.15): the word "done", as a reply, so Claude reads the
+     round's answers and goes on. An idle thread starts on it; a busy one takes it as its next turn, interrupting
+     nothing. A thread the task keeps needs no watcher: t3 thread send names it alone. also: what else the click did,
+     said after it ("2 questions count as skipped."). */
+  const done = (p, w, also = '') => talk(p, w, { action: 'reply', mode: 'auto', message: 'done' }, 'Telling Claude you are done.' + (also ? ' ' + also : ''), { done: true });
   function saidTalk(s, a) {
     const lead = s.p && typeof Leaders !== 'undefined' ? Leaders.toastLead(s.p) : null;
     const open = s.env && s.thread ? [{ label: 'Check T3', run: () => follow(threadHref(s.env, s.thread)) }] : [];        // Check T3, Round 1, M2: the name everywhere

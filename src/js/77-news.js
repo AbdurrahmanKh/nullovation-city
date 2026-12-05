@@ -143,7 +143,9 @@ const News = (() => {
     renderSection();
     Bubble.refresh();
     Leaders.redrawCard();
-    if (bub) { prune(); if (bub) grow(); } else pumpSoon();
+    /* news that joins the page on show, as your answers join their round's (0.2.16), draws it again: its line stays
+       whole once said */
+    if (bub) { prune(); if (bub) { const was = bub.list.length; grow(); if (bub && bub.list.length === was) draw(); } } else pumpSoon();
   }
   /* A page whose news stopped being true (back on pace, nothing due today any more), or was read on its card, leaves the
      open bubble; with none left, it closes. Since 0.1.96 a bubble no longer closes by itself, so it must. */
@@ -446,7 +448,7 @@ const News = (() => {
     if (rep.entry) join('asks', fin ? 'asks:' + fin : 'asks:' + rep.entry, 'entries', rep.entry, { change: 'a change', task });
     for (const r of rep.rounds) {
       const t = p.todos.find(x => x.id === r.tid);
-      if (t && t.round) raise(p, 'round', { task: t.text, round: t.round.title }, { tid: t.id, report: rep.id, fin, sid: rep.sid || '' }, 'round:' + rep.id + ':' + t.id);
+      if (t && t.round) raise(p, 'round', { task: t.text, round: t.round.title, size: roundSize(roundState(t)) }, { tid: t.id, report: rep.id, fin, sid: rep.sid || '' }, 'round:' + rep.id + ':' + t.id);
     }
     if (rep.add) join('added', fin ? 'added:' + fin : 'added:' + rep.id, 'reports', rep.id, { what: addedWords(p, rep.add) || 'what it sent', task });
   }
@@ -943,23 +945,42 @@ const News = (() => {
      a thread to name, never T3 Code itself, and only while the sends can go through the Claude folder; not on a task
      ticked off or archived, whose work is over. The round's other pages go with it: one Done is enough. Since 0.2.13
      the round is kept as done (rdone), so its part leaves every card at once; until 0.2.12 the status card and the
-     leader card kept its page, Done and all, until Claude worked again. */
+     leader card kept its page, Done and all, until Claude worked again.
+     Done Answering since 0.2.16 (Received Round, Round 1, A2 and his note: "Lets call it "Done Answering""): it shows
+     once the first answer is in, never on a round just received, and a click with questions still open counts them
+     as skipped, as Mark answered does (A2a), so the hat turns teal. */
   const rdKey = t => t.id + '\n' + (t.round ? t.round.title : '');
-  /* done until new answers come in after it: then Done is there again, to tell Claude about them */
+  /* done until new answers come in after it: then Done Answering is there again, to tell Claude about them */
   const roundDone = t => { const at = t && t.round ? st.rdone[rdKey(t)] : 0; return !!at && !((st.raised['answers:' + t.id] || 0) > at); };
   function doneBtn(p, pg, where, t, go) {
-    if (!go || !go.th || !t || t.archived || T3.isTicked(t) || T3.why() || roundDone(t)) return null;
-    const th = go.th;
-    return act(p, pg, where, 'Done', 'b-claude-tick ld-done', 'Sends “done” to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', so it goes on with your answers', () => {
-      T3.done(getProject(p.id), th);
+    if (!go || !go.th || !t || !t.round || t.archived || T3.isTicked(t) || T3.why() || roundDone(t)) return null;
+    const rs = roundState(t);
+    if (!rs || rs.answered < 1) return null;                                 // nothing answered yet: Wizard it, not Done Answering (A2)
+    const th = go.th, open = rs.done ? 0 : rs.open, what = rs.brainstorm ? ['card', 'cards'] : ['question', 'questions'];
+    const skips = open ? plural(open, ...what) + (open === 1 ? ' counts' : ' count') + ' as skipped.' : '';
+    return act(p, pg, where, 'Done Answering', 'b-claude-tick ld-done', 'Sends “done” to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', so it goes on with your answers'
+      + (open ? '. The ' + plural(open, 'open ' + what[0], 'open ' + what[1]) + (open === 1 ? ' counts' : ' count') + ' as skipped' : ''), () => {
+      /* the rest skipped on purpose (A2a), once the send is written */
+      Promise.resolve(T3.done(getProject(p.id), th, skips)).then(sent => { if (sent && open && t.round) Rounds.mark(getProject(p.id), t, true); });
       edit(() => { st.rdone[rdKey(t)] = Date.now(); });
       const also = st.items.filter(x => x.pid === p.id && ROUND_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id).map(x => x.id);
       readIds(also);
       for (const id of also) dropHeld(p.id, id);
     });
   }
+  /* Wizard it, on a round's page (0.2.16, Received Round, Round 1, B1: the name the task panel uses): opens the round in
+     your wizard to answer it; Open in wizard once it counts as answered, as on the task panel's card. It takes nothing
+     away: the round still waits on you until Done Answering. */
+  function wizardBtn(p, t) {
+    const rs = t && t.round ? roundState(t) : null;
+    if (!rs) return null;
+    return h('button', { class: 'btn btn-small ld-wizard', type: 'button', title: rs.done ? 'Opens it in your wizard' : 'Answers it in your wizard',
+      onclick: e => { e.stopPropagation(); hold(); Rounds.wizard(getProject(p.id), t); } },
+      h('span', { class: 'hat ' + (rs.done ? 'hat-done' : 'hat-open'), 'aria-hidden': 'true', html: hatSvg(12) }), rs.done ? 'Open in wizard' : 'Wizard it');
+  }
   /* A round waits on you while its Done is still to press (Leaders Main Box, Round 4): attached, not Done yet, on a task
-     still open, with a T3 thread for Done to go to. */
+     still open, with a T3 thread for Done to go to. Since 0.2.16 from the moment it arrives, before Done Answering
+     shows, as it did: it waits to be answered, then for Done Answering. */
   function roundWaits(p, t) {
     if (!t || !t.round || roundDone(t) || t.archived || typeof T3 === 'undefined' || T3.isTicked(t) || T3.why()) return false;
     const go = t3GoFor(p, t);
@@ -1369,27 +1390,37 @@ const News = (() => {
     toast('Deleted ' + name + '.', '', { label: 'Undo', run: () => { back(); redo(); } });
   }
   /* Decision Wizard: a round Claude attached, said by whoever holds wizard rounds (Quill, C1), else the building's own
-     leader (0.2.15, Round 2, W1), with Read and Undo, and since 0.2.2 Done. */
-  function roundPage(p, rep, t, it = null) {
+     leader (0.2.15, Round 2, W1), with Read and Undo, and since 0.2.2 Done.
+     One message that grows (0.2.16, Received Round, Round 1, A1, B1, B2, and his task "Just recieved decision wizard
+     round is weird": "it should tell me how many questions it has and then I can answer it. the done comes later when I
+     answer it. and this should apply to all panels"): the line says how many questions it has ("with 4 questions"),
+     then counts your answers in place ("Your answers are in: 3 of 4."); Wizard it first, then Read, Undo, Done
+     Answering once the first answer is in, and Check T3. ans: the answers' news, when it brought the page back, so
+     your answers coming in never make a page of their own while the task has the round. */
+  function roundPage(p, rep, t, it = null, ans = null) {
     const uk = rep ? rep.id + ':' + t.id : it ? it.id : '';
     const rh = holderOf('rounds');
-    const pg = mkPage(p, { keys: [rep ? 'round:' + rep.id + ':' + t.id : '', it ? it.key : ''], it, moment: 'round', type: 'wizard', t, sp: rh ? voiceOf(rh) : speakerOf(p) });
+    const pg = mkPage(p, { keys: [rep ? 'round:' + rep.id + ':' + t.id : '', it ? it.key : '', ans ? ans.key : ''], it: it || ans, moment: 'round', type: 'wizard', t, sp: rh ? voiceOf(rh) : speakerOf(p) });
+    pg.ans = ans; pg.fromAns = !rep && !it;
     pg.left = () => undos.has(uk);
-    pg.ask = roundWaits(p, t);                               // its Done still to press: it waits on you (Round 4)
+    pg.ask = roundWaits(p, t);                               // to answer, then its Done Answering to press: it waits on you (Round 4)
     const title = () => (t.round ? t.round.title : it ? it.v.round : '');
-    /* your answers for it, joined (Round 3, MG2): "7 of 8", said with it */
-    const got = () => (pg.ans && pg.ans.v ? pg.ans.v : null);
-    const acts = (where, go) => [t.round ? roundRead(p, t) : null, undos.has(uk) ? act(p, pg, where, 'Undo', 'ld-undo', 'Take back the wizard round', () => { ClaudeInbox.undo(p, undos.get(uk)); undos.delete(uk); }) : null,
+    const size = () => (t.round ? roundSize(roundState(t)) : it && it.v.size ? it.v.size : null);
+    /* your answers so far, as the round has them now: "7 of 8", said with it */
+    const got = () => { const rs = t.round ? roundState(t) : null; return rs && rs.answered > 0 ? { n: rs.answered, total: rs.total } : null; };
+    const said = a => (a ? ' Your answers are in: ' + a.n + ' of ' + a.total + '.' : '');
+    const acts = (where, go) => [t.round ? wizardBtn(p, t) : null, t.round ? roundRead(p, t) : null,
+      undos.has(uk) ? act(p, pg, where, 'Undo', 'ld-undo', 'Take back the wizard round', () => { ClaudeInbox.undo(p, undos.get(uk)); undos.delete(uk); }) : null,
       t.round ? doneBtn(p, pg, where, t, go) : null];
     pg.view = where => {
       const go = t3GoFor(p, t, rep ? [rep] : []), a = got();
       return {
-        nodes: [...sayNodes(p, 'round', { task: t.text, round: title() }, t, where, it), ...(rep ? [' ', whenEl(rep.at, 'Sent ')] : []), ...(a ? [' Your answers are in: ' + a.n + ' of ' + a.total + '.'] : [])],
+        nodes: [...sayNodes(p, 'round', { task: t.text, round: title(), size: size() }, t, where, it), ...(rep ? [' ', whenEl(rep.at, 'Sent ')] : []), ...(a ? [said(a)] : [])],
         more: [rep && rep.alone && !rep.entry ? wordsEl(rep.summary, where === 'view') : null].filter(Boolean),
         acts: [...acts(where, go), t3Btn(p, pg, where, go)].filter(Boolean) };
     };
-    pg.part = where => { const a = got();
-      return [partBox('wizard', ['Attached a wizard round, ' + title() + '.' + (a ? ' Your answers are in: ' + a.n + ' of ' + a.total + '.' : '')], acts(where, t3GoFor(p, t, rep ? [rep] : [])))]; };
+    pg.part = where => { const n = size();
+      return [partBox('wizard', ['Attached a wizard round' + (n ? ' with ' + n : '') + ', ' + title() + '.' + said(got())], acts(where, t3GoFor(p, t, rep ? [rep] : [])))]; };
     return pg;
   }
   /* The pages of a turn's updates (or one update on its own), one per type (M2): what asks, each round, what it added.
@@ -1439,6 +1470,8 @@ const News = (() => {
     if (it.moment === 'asks' && entriesOf(it).length) return asksPage(p, entriesOf(it), entriesOf(it).map(n => [...st.reports].reverse().find(r => r.entry === n)).filter(Boolean), it.v.task || '', it.key, it);
     if (it.moment === 'added') return addedPage(p, addRepsOf(it), it.v.task || '', it.key, it);
     if (it.moment === 'round') { const t = taskFor(p, it); if (t) return roundPage(p, reportOf(it.ref.report), t, it); }
+    /* your answers bring the round's own page back, unread, with them counted in it (0.2.16, A1: one message that grows) */
+    if (it.moment === 'answers') { const t = taskFor(p, it); if (t && t.round && (!it.v.round || it.v.round === t.round.title)) return roundPage(p, null, t, null, it); }
     return itemPage(p, it);
   }
   function actsOf(p, it, pg, where) {
@@ -1521,7 +1554,7 @@ const News = (() => {
       if (it.ref && [it.ref.report, ...(it.ref.reports || [])].some(r => r && said.has(r))) continue;
       if (NEWS_CLAUDE.has(it.moment) && inVoice(it.ref.session)) continue;
       if (inVoice(finSid(it))) continue;                     // an earlier turn's part: its conversation says what of it still waits (C2a)
-      if (it.moment === 'round') { const t = taskFor(p, it); if (roundDone(t) || (t && t.round && it.v.round && it.v.round !== t.round.title)) continue; }   // Done, or another round on the task since
+      if (ROUND_MOMENTS.has(it.moment)) { const t = taskFor(p, it); if (roundDone(t) || (t && t.round && it.v.round && it.v.round !== t.round.title)) continue; }   // Done, or another round on the task since
       const pg = pageOfItem(p, it);
       if (!pg) continue;
       const t = pg.t, sid = (it.ref && it.ref.sid) || '';
@@ -1562,9 +1595,10 @@ const News = (() => {
   function joinPages(p, g) {
     if (!g.subs.length) return null;
     const subs = g.subs.slice();
-    for (const a of subs.filter(x => x.moment === 'answers')) {
-      const r = subs.find(x => x.moment === 'round' && x.t && x.t === a.t);
-      if (r) { r.ans = a.it; r.keys = [...r.keys, ...a.keys]; r.ask = r.ask || a.ask; subs.splice(subs.indexOf(a), 1); }
+    /* the page your answers brought back joins the round's own, when it is up too (0.2.16) */
+    for (const a of subs.filter(x => x.moment === 'round' && x.fromAns)) {
+      const r = subs.find(x => x !== a && x.moment === 'round' && !x.fromAns && x.t && x.t === a.t);
+      if (r) { r.ans = a.ans; r.keys = [...new Set([...r.keys, ...a.keys])]; r.ask = r.ask || a.ask; subs.splice(subs.indexOf(a), 1); }
     }
     const ord = subs.map((pg, i) => ({ pg, i })).sort((a, b) => rk(a.pg.type) - rk(b.pg.type) || a.i - b.i).map(x => x.pg);
     const base = g.conv || ord[0];

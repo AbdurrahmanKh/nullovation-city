@@ -16,7 +16,7 @@ LINES = {
     'due_many': '{n} tasks are due today. First up: {task}.',
     'one_left': '{milestone} is one task from done: {task}. Finish it and we throw a street party.',
     'added': 'Claude added {what}.',
-    'round': 'Claude attached a wizard round to {task}: {round}.',
+    'round': 'Claude attached a wizard round with {size} to {task}: {round}.',   # since 0.2.16 (Received Round, Round 1, B2): how many questions
     'waiting': 'Claude is waiting for you on {task}.',
     'asks': 'Claude wants your OK first: {change}.',
     'failed': 'Claude stopped on an error while working on {task}.',
@@ -46,7 +46,7 @@ CARD = {
     'due': 'This task is due today.',
     'due_many': '{n} tasks are due today. This one is first up.',
     'one_left': '{milestone} is one task from done: this one. Finish it and we throw a street party.',
-    'round': 'Claude attached a wizard round to this task: {round}.',
+    'round': 'Claude attached a wizard round with {size} to this task: {round}.',
     'waiting': 'Claude is waiting for you on this task.',
     'waiting_ok': 'Claude needs your OK on this task.',
     'took': 'Claude took your message on this task. Started {ago}.',
@@ -104,6 +104,9 @@ with sync_playwright() as p:
        and say('added', {'what': '2 tasks, a note and 1 link'}) == 'Claude added 2 tasks, a note and 1 link.'
        and say('working', {'task': 'Fix the map', 'ago': '12 minutes ago'}) == 'Claude is working on Fix the map. Started 12 minutes ago.'
        and say('one_left', {'milestone': 'First release', 'task': 'Publish'}) == 'First release is one task from done: Publish. Finish it and we throw a street party.')
+    ok('a round says how many questions it has (0.2.16), and with no count says none rather than its blank',
+       say('round', {'task': 'Plan the beds', 'round': 'Beds, Round 2', 'size': '4 questions'}) == 'Claude attached a wizard round with 4 questions to Plan the beds: Beds, Round 2.'
+       and say('round', {'task': 'Plan the beds', 'round': 'Beds, Round 2'}) == 'Claude attached a wizard round to Plan the beds: Beds, Round 2.')
     ok('a blank with nothing for it stays as it is; a moment the city does not have says nothing', say('added') == 'Claude added {what}.' and say('nope') == '')
 
     # ---------- the greeting ----------

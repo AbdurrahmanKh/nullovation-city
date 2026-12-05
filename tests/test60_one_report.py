@@ -104,7 +104,7 @@ with sync_playwright() as p:
        and [(x['type'], x['moment']) for x in c['lines']] == [('approval', 'working')]
        and c['lines'][0]['says'] == 'Claude is working on this task. Started 2 minutes ago.' and c['lines'][0]['task'] == T1
        and [p[2] for p in c['lines'][0]['lparts']] == ['approval', 'wizard', 'attach'] and c['lines'][0]['lparts'][0][0] == 'A new description for this task.'
-       and c['lines'][0]['lparts'][1][0] == 'Attached a wizard round, Understand the game and its art, Round 2.')
+       and c['lines'][0]['lparts'][1][0] == 'Attached a wizard round with 1 question, Understand the game and its art, Round 2.')
     shut()
     js(S('m1', 'working', GARDEN, ask=ASK))                    # a second update in the same run
     drop('2026-11-25-0800-garden.json', UPD2)
@@ -112,7 +112,7 @@ with sync_playwright() as p:
     open_card()
     c = card()
     ok(f'a second update in the same run joins the first on the same page, with both summaries ({c and [[p[0] for p in x["lparts"]] for x in c["lines"]]})', c and len(c['lines']) == 1
-       and [p[0] for p in c['lines'][0]['lparts']] == ['A new description for this task.', 'Tick this task off.', f'A new description for {T2}.', f'A new description for {T3}.', 'Attached a wizard round, Understand the game and its art, Round 2.',
+       and [p[0] for p in c['lines'][0]['lparts']] == ['A new description for this task.', 'Tick this task off.', f'A new description for {T2}.', f'A new description for {T3}.', 'Attached a wizard round with 1 question, Understand the game and its art, Round 2.',
          'Added a note, Where the understanding stands, and a link, Understanding the game (doc).']
        and c['lines'][0]['words'] == [UPD1['summary'], UPD2['summary']])
     shut(); flat(False)

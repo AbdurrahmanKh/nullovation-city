@@ -81,7 +81,7 @@ const LEADER_LINES = {
   due_many: '{n} tasks are due today. First up: {task}.',
   one_left: '{milestone} is one task from done: {task}. Finish it and we throw a street party.',
   added: 'Claude added {what}.',
-  round: 'Claude attached a wizard round to {task}: {round}.',
+  round: 'Claude attached a wizard round with {size} to {task}: {round}.',   // {size}: "4 questions", "17 cards" (0.2.16)
   waiting: 'Claude is waiting for you on {task}.',
   /* City as My Terminal (0.1.91), written at the build: an approval (L3, his i6 answer "take you to t3"), a message
      from the city taken (L3, card only), and a send held while T3 is closed (L3, its bubble carrying Open T3) */
@@ -114,7 +114,7 @@ const CARD_LINES = {
   due: 'This task is due today.',
   due_many: '{n} tasks are due today. This one is first up.',
   one_left: '{milestone} is one task from done: this one. Finish it and we throw a street party.',
-  round: 'Claude attached a wizard round to this task: {round}.',
+  round: 'Claude attached a wizard round with {size} to this task: {round}.',
   waiting: 'Claude is waiting for you on this task.',
   waiting_ok: 'Claude needs your OK on this task.',
   took: 'Claude took your message on this task. Started {ago}.',
@@ -195,8 +195,10 @@ function leaderParts(moment, v = {}, card = false) {
   /* an approval says so (0.1.91); a working line from the city's own message says it was taken; on the card, with the
      task on its own line, "this task" (0.1.96) */
   const key = moment === 'waiting' && v.wait === 'approval' && !v.asking ? 'waiting_ok' : moment === 'working' && v.took ? 'took' : moment;
-  const text = (card && CARD_LINES[key]) || LEADER_LINES[key];
+  let text = (card && CARD_LINES[key]) || LEADER_LINES[key];
   if (!text) return [];
+  /* a round whose questions the city no longer has says no count rather than its blank (0.2.16) */
+  if (key === 'round' && v.size == null) text = text.replace(' with {size}', '');
   const out = [], re = /\{n\} tasks|\{(\w+)\}/g;
   let last = 0, m;
   while ((m = re.exec(text))) {
