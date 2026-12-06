@@ -1,4 +1,4 @@
-"""Finding a project's building (0.2.20, from the city's UX inspection, journey J02, answered in City UX Inspection,
+"""Finding a project's building (0.3.0, from the city's UX inspection, journey J02, answered in City UX Inspection,
 Round 2): Enter in Search the city goes to the first match and opens its card, Enter again to the next, Shift+Enter
 back (F2.1); a search hides the bubbles and ghosts of the buildings it leaves out (F2.2)."""
 from playwright.sync_api import sync_playwright

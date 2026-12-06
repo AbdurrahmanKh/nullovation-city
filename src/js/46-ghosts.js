@@ -209,10 +209,13 @@ const Ghosts = (() => {
     return 2 + bob + (g.lift || 0);
   }
   const shownNow = () => on && !Motion.still() && !MapView.editing();
+  /* A ghost of a building a search leaves out is hidden while the search lasts (UX inspection, F2.2). */
+  const searched = g => { const p = getProject(g.pid); return !p || matchesFilter(p); };
   function items() {
     if (!shownNow()) return [];
     const out = [], toW = MapView.tileToWorld, now = performance.now(), night = Light.t;
     for (const g of ghosts) {
+      if (!searched(g)) continue;
       const [i, j] = placeOf(g), [x, y] = toW(i, j), fl = floatOf(g, now);
       const hem = Math.floor(now / 330 + g.ph) % 3, [ex, ey] = eyesOf(g.look);
       const a = art(g.color, hem, ex, ey), X = Math.round(x) - 5, Y = Math.round(y) - fl - H;
@@ -234,7 +237,7 @@ const Ghosts = (() => {
     if (!shownNow()) return null;
     let best = null;
     for (const g of ghosts) {
-      if (g.mode === 'leave' || g.mode === 'out' || !g.box) continue;
+      if (g.mode === 'leave' || g.mode === 'out' || !g.box || !searched(g)) continue;
       const b = g.box;
       if (wx >= b.x0 - 1 && wx <= b.x1 + 1 && wy >= b.y0 - 1 && wy <= b.y1 + 1) {
         const [i, j] = placeOf(g);

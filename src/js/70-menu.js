@@ -10,6 +10,15 @@ const Menu = (() => {
     countEl = $('#count'); saveEl = $('#saveStatus');
 
     $('#search').addEventListener('input', e => { App.filter.q = norm(e.target.value); MapView.invalidate(); refresh(); });
+    /* Enter goes to the first match and opens its card, Enter again to the next, Shift+Enter back, as Q and E do; the
+       focus stays in the field (UX inspection, F2.1). On a phone the menu closes so the match shows. */
+    $('#search').addEventListener('keydown', e => {
+      if (e.key !== 'Enter' || e.isComposing || !filterActive()) return;
+      e.preventDefault();
+      if (!DB.projects.some(matchesFilter)) return;
+      if ($('#menu').classList.contains('open')) closeDrawer();
+      MapView.hop(e.shiftKey ? -1 : 1);
+    });
 
     const btnNew = $('#btnNew'), wrap = $('#newWrap'), inp = $('#newName');
     btnNew.addEventListener('click', () => {

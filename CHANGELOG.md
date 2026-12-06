@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.0 (2026-12-06)
+
+The minor goes to 0.3.0 at Abdurrahman's word, for the leaders' workflow built since 0.2.0 ("we should have been since we fixed the leader's workflow"). Finding a project's building, from his task "Do a methodical UX inspection of the city, then fix it" in Nullovation City Hall, UX improvements, answered in City UX Inspection, Round 2 (journey J02).
+- **Enter goes to a match (F2.1):** Enter in Search the city glides to the first building it matches, in the order Q and E go, and opens its card; Enter again goes to the next, round to the first after the last, and Shift+Enter goes back. The focus stays in the field. On a phone the menu closes, so the match shows. Search only faded the other buildings: the map did not move, no match was named, and Enter did nothing.
+- **What a search leaves out is quiet (F2.2):** the buildings a search leaves out lose their bubbles and their ghosts while it lasts, so the matches stand out; a hidden bubble cannot be clicked either. Their red bubbles stayed at full strength over the faded buildings, and drew the eye away from the match.
+- Tests: test72 checks Enter going through two matches and back, one match, no match and an empty search, the bubbles and the ghost of a building left out hidden and back once the search is cleared, and Enter on a phone closing the menu on the match's card.
+
 ## 0.2.19 (2026-12-06)
 
 Opening the city for the first time, the first fixes of Abdurrahman's task "Do a methodical UX inspection of the city, then fix it" in Nullovation City Hall, UX improvements, answered in City UX Inspection, Round 2 (journey J01). The report is in `art/out/ux-inspection/`.

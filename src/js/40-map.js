@@ -806,6 +806,7 @@ const MapView = (() => {
   function eachBubble(fn) {
     const wall = Date.now(), t = performance.now();
     for (const [key, p] of displayLayout().entries()) {
+      if (!matchesFilter(p)) continue;                       // a building a search leaves out shows none (F2.2)
       const [u, v] = key.split(',').map(Number);
       for (const b of bubblesFor(p, u, v, wall, t)) if (fn(b) === true) return b;
     }
