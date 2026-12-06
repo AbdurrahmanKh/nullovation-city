@@ -245,13 +245,17 @@ function ensureMilestones(p) {
 /* ---------- notes (0.1.71, Claude's Notes, Rounds 1 and 2) ----------
    A note lives in a project's Notes or, since 0.1.71, inside a task. Each has an icon, picked in its panel and changed
    any time, a note of Claude's too (M1, I1). A note Claude wrote carries `by: 'claude'`, its spark and By Claude, and
-   the kind it is: where a piece of work stands (status), a plan, a decision, or how something works (how). Claude keeps
-   a status, a plan and a decision in the task they are about, how something works with your notes; a status, a plan
-   and how something works stay one note each, brought up to date, a decision is a new note each time (K1, K2). */
+   the kind it is: where a piece of work stands (status), a plan, a decision, how something works (how), and since
+   0.2.17 a task's mocks (mocks) and its important attachments (attachments). Claude keeps all but how something works
+   in the task they are about, how something works with your notes. In a task each kind is one note, brought up to
+   date, the important decisions too since 0.2.17 (Claude's Attachments, Round 1); with your notes how something works,
+   a status, a plan, mocks and attachments are one note per title, and a decision is a new note each time (K1, K2).
+   Since 0.2.17 the skill sends only decisions, mocks, attachments, and how something works when you ask; a status and
+   a plan from an older skill still land as before. */
 const NOTE_ICONS = ['sticky', 'bulb', 'book', 'blueprint'];
 const NOTE_ICON_NAMES = { sticky: 'Sticky note', bulb: 'Idea bulb', book: 'Book', blueprint: 'Blueprint' };
-const NOTE_KINDS = ['status', 'plan', 'decision', 'how'];
-const KIND_ICON = { status: 'sticky', plan: 'blueprint', decision: 'bulb', how: 'book' };     // the icon Claude gives each kind; changed any time
+const NOTE_KINDS = ['status', 'plan', 'decision', 'how', 'mocks', 'attachments'];
+const KIND_ICON = { status: 'sticky', plan: 'blueprint', decision: 'bulb', how: 'book', mocks: 'blueprint', attachments: 'book' };     // the icon Claude gives each kind; changed any time
 const isNote = n => !!n && typeof n.text === 'string' && typeof n.at === 'number';
 function readNote(n) {
   return { id: typeof n.id === 'string' && n.id ? n.id.slice(0, 60) : uid('n'), title: typeof n.title === 'string' ? n.title.slice(0, 200) : '', text: n.text.slice(0, 8000), at: n.at,

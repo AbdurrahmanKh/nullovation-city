@@ -167,16 +167,17 @@ const ClaudeInbox = (() => {
       } else if (c.do === 'add-note') {
         const title = str(c.title, 200), text = str(c.text, 8000);
         if (!title && !text) continue;
-        /* Claude's Notes (0.1.71): a status, a plan or a decision goes in the task it is about, the note's own task or the
-           update's, and with your notes when it names none here (K1, T1); how something works, and a note of no kind, go
-           with your notes. A status, a plan and how something works stay one note, brought up to date: in a task its one
-           of that kind, with your notes its one of that kind and title; a decision is a new note each time (K2). Claude
-           only ever changes a note of its own. Its icon is the one it sends, else its kind's. */
+        /* Claude's Notes (0.1.71): a note of any kind but how something works goes in the task it is about, the note's
+           own task or the update's, and with your notes when it names none here (K1, T1); how something works, and a note
+           of no kind, go with your notes. In a task, each kind is one note, brought up to date, the important decisions
+           too since 0.2.17 (Claude's Attachments, Round 1: "I'll allow one note of very important decisions"); with your
+           notes, one per kind and title, but a decision is a new note each time (K2). Claude only ever changes a note of
+           its own. Its icon is the one it sends, else its kind's. */
         const kind = NOTE_KINDS.includes(c.kind) ? c.kind : '';
         const named = str(c.task, 500) || task;
         const t = kind && kind !== 'how' && named ? taskNamed(p, named) || taskNamed(p, named, false) : null;
         const list = t ? (t.notes || (t.notes = [])) : p.notes;
-        const same = kind && kind !== 'decision' ? list.find(n => byClaude(n) && n.kind === kind && (t || keyOf(n.title) === keyOf(title))) : null;
+        const same = kind && (t || kind !== 'decision') ? list.find(n => byClaude(n) && n.kind === kind && (t || keyOf(n.title) === keyOf(title))) : null;
         if (same) {
           added.updated.push({ id: same.id, was: JSON.parse(JSON.stringify(same)) });
           Object.assign(same, { title, text, updatedAt: Date.now() });

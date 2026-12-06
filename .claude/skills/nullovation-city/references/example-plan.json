@@ -11,17 +11,17 @@
         "tasks": [
           {
             "text": "Write the Clan Cup rules page",
-            "description": "Write the one-page rules for Clan Cup: sign-up, bracket size, match windows, no-shows, and ties.\nWhy: the server team cannot size scheduling, and community cannot announce, until the rules are fixed.\nDone when: the rules page exists in the design docs space and answers what happens when a clan misses its window.\nWhere: the design docs space, under Clan Cup.\nNotes: brackets are 8 or 16 clans, single elimination, 12-hour windows; do not add a loser bracket.",
+            "description": "The server team can't size scheduling, and community can't announce, until the rules are fixed. Write them on one page: sign-up, bracket size, match windows, no-shows and ties. Brackets are 8 or 16 clans, single elimination, with 12-hour windows and no loser bracket.",
             "shift": "think"
           },
           {
             "text": "Sketch the sign-up and bracket screens",
-            "description": "Sketch the two screens players see: the sign-up card on the clan page and the bracket view.\nWhy: these are the only new screens, and the server team needs them to know which data to return.\nDone when: both sketches are in the design file, each state covered: open, full, closed, playing, finished.\nWhere: the Clan Cup page in the design file.\nNotes: reuse the existing clan page card style; no new components.",
+            "description": "Players see two new screens: the sign-up card on the clan page and the bracket view. Sketch both in every state (open, full, closed, playing, finished), so the server team knows what data to return. Reuse the clan page's card style.",
             "shift": "create"
           },
           {
             "text": "Review the rules and sketches with the server team",
-            "description": "Walk the server team through the rules page and the two sketches, and settle what their side returns.\nWhy: scheduling and results are the risky part, and changing rules after they start costs a week.\nDone when: the team agrees in writing on the data each screen needs, and open questions are listed on the rules page.\nWhere: the rules page and the design file."
+            "description": "Walk the server team through the rules and the two sketches, and agree in writing on what each screen needs from them. Changing the rules after they start costs a week."
           }
         ]
       },
@@ -30,12 +30,12 @@
         "tasks": [
           {
             "text": "Hand the finished screens to development",
-            "description": "Finish the sign-up and bracket screens from the agreed sketches and hand them off.\nWhy: development starts from these.\nDone when: final screens and their states are marked ready in the design file, with text in both languages.\nWhere: the Clan Cup page in the design file.\nNotes: keep the text short enough for the Arabic version to fit the same cards.",
+            "description": "Finish the two screens from the agreed sketches and mark them ready for development, with their text in both languages. Keep the text short enough for the Arabic to fit the same cards.",
             "shift": "create"
           },
           {
             "text": "Run a test cup with 8 internal clans",
-            "description": "Run one full Clan Cup on the test server with 8 internal clans, from sign-up to the crest showing.\nWhy: the first real run finds the scheduling holes before players do.\nDone when: a full bracket finishes, the winner's crest shows for a week, and every problem is logged as a task.\nWhere: the test server; the internal clans list is with the community team.\nNotes: include one forced no-show to check that rule."
+            "description": "Run one full cup on the test server with 8 internal clans, from sign-up to the crest showing, with one forced no-show. Every problem it finds becomes a task, before players hit it."
           }
         ]
       },
@@ -44,11 +44,11 @@
         "tasks": [
           {
             "text": "Write the launch announcement",
-            "description": "Write the announcement for the first public Clan Cup: what it is, how to sign up, and the dates.\nWhy: sign-ups close Thursday, so players need to know early in the week.\nDone when: the text is approved and scheduled with community.\nWhere: community's announcement queue.\nNotes: link the rules page; keep it to three short paragraphs."
+            "description": "Sign-ups close Thursday, so players need to hear about the first cup early in the week. Three short paragraphs: what it is, how to sign up, and the dates, with a link to the rules."
           },
           {
             "text": "Watch the first live cup and log what breaks",
-            "description": "Follow the first live cup from sign-up to crest, and log every problem players hit.\nWhy: the first weekend decides whether clans come back.\nDone when: the cup finishes and a list of fixes, each as a task, is added to this project.\nWhere: the live clan list and the community channels.",
+            "description": "The first weekend decides whether clans come back. Follow the first live cup from sign-up to crest, and add every problem players hit as a task.",
             "due": "2026-11-15"
           }
         ]

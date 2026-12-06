@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.2.17 (2026-12-06)
+
+Fewer things from Claude, and tasks written the way Abdurrahman writes, from his task "Set better rules for what Claude attaches to the city" in Nullovation City Hall, UX improvements ("I need a task for Claude attachments, currently I believe its creating a lot of unnecessary things, it needs better rules"), designed in Claude's Attachments, Round 1. The city skill goes to 0.1.4.
+- **A task's own notes (T2, his note):** two new kinds of Claude's note, Mocks (the blueprint) and Important attachments (the book), each one note in its task, brought up to date when sent again.
+- **One note of important decisions (T2: "I'll allow one note of very important decisions that might get lost"):** in a task, Claude's decision note is now one note, brought up to date; it was a new note each time. With your notes, a decision is still a new note each time.
+- **The skill sends less (H1, N1, L1):** no status or plan notes ("Notes are for me to read not for implementation ... minimum notes is goal"); how something works only when you ask; a link only for a document made for you to read; edit-description only when what the task is changes.
+- **Descriptions (T1, T2):** written from Claude's understanding in plain sentences, the way you write your own tasks, longer only when you need it or as a prompt later; never the process (where the work reached, mocks, small decisions), files, labeled lines, round codes or quotes of where you said it.
+- **The skill's checker:** refuses a status or a plan note, and warns of a description with labeled lines, round codes, files or over 1,500 characters, of an edit-description, of how something works, of a decision, mocks or attachments naming no task, and of a link to a folder. The skill's examples are rewritten in the new style.
+- **Still as before:** a status or a plan from the older skill on claude.ai lands as it did, until 0.1.4 is uploaded there.
+- Tests: test45 checks the checker's new refusals and warnings, a decision in a task brought up to date, mocks and attachments one each in their task with their icons, and a decision naming no task a new note each time in your notes. test11 follows the skill's rewritten example plan.
+
 ## 0.2.16 (2026-12-06)
 
 A wizard round just received says how many questions it has and offers to answer it, and Done comes after you answer, from Abdurrahman's task "Just recieved decision wizard round is weird" in Nullovation City Hall, UX improvements ("currently when I receive a wizard round, I see done but I dont see answer. I think It should tell me how many questions it has and then I can answer it. the done comes later when I answer it. and this should apply to all panels."), designed in Received Round, Round 1. The same in the bubble, the status card and the leader card.

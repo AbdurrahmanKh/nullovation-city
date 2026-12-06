@@ -55,7 +55,7 @@ with sync_playwright() as p:
     ok('the view shows it at once, with What is next on the first task', pg.text_content('#pvTitle') == 'Clan Cup' and 'Write the Clan Cup rules page' in pg.text_content('#pvNextTask'))
     pg.click('#pvNextClaude'); pg.click('.oc-panel .oc-tile[data-kind="copy"]'); pg.wait_for_timeout(150)   # Copy, in Open in Claude's panel (0.1.63)
     clip = js("() => navigator.clipboard.readText()")
-    ok('Copy task carries the task description, ready to work on, without the About', clip.startswith('# Task: Write the Clan Cup rules page') and 'Done when: the rules page exists' in clip and '## About the project' not in clip and 'Clan Cup is a weekly tournament' not in clip)
+    ok('Copy task carries the task description, ready to work on, without the About', clip.startswith('# Task: Write the Clan Cup rules page') and 'Write them on one page: sign-up' in clip and '## About the project' not in clip and 'Clan Cup is a weekly tournament' not in clip)
     # the same plan again, from the file button: no duplicate ideas
     pg.click('#pvMore'); pg.click('.pv-menu-item >> text=Load plan or tasks'); pg.wait_for_timeout(300)
     pg.set_input_files('#planFile', str(PLAN)); pg.wait_for_timeout(500)

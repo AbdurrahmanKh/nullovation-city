@@ -2,8 +2,8 @@
 name: nullovation-city
 description: For Nullovation City, the user's pixel-city project tracker. Writes tasks or a whole plan as a JSON file the tool loads with Load plan or tasks, sends an update straight into the city's inbox from Claude Code, or designs a project's building as three concepts with image and animation prompts. Use it whenever the user says "create nullovation tasks", "nullovation tasks", "add this to nullovation", "update the city", or "nullovation-city"; when a copy from the city ends with "When you finish, send Nullovation City an update"; asks to build, plan, set up, or restructure a project for their city; pastes a project export (app "nullovation-city", kind "project") or a builder card; or asks for a building, block, or block art for a project, a redesign, or describes the building they want, even without naming the skill. Not for changes to the city tool's own code, Asana tasks (create-asana-task), or to-do lists not meant for the city.
 metadata:
-  version: "0.1.3"
-compatibility: Needs Nullovation City 0.1.36 or later for updates through the inbox, 0.1.53 for a task's shift, 0.1.55 for wizard rounds, 0.1.68 for an update to name its task, 0.1.71 for notes in a task, their kinds and icons, 0.2.10 for an update to name its T3 thread
+  version: "0.1.4"
+compatibility: Needs Nullovation City 0.1.36 or later for updates through the inbox, 0.1.53 for a task's shift, 0.1.55 for wizard rounds, 0.1.68 for an update to name its task, 0.1.71 for notes in a task, their kinds and icons, 0.2.10 for an update to name its T3 thread, 0.2.17 for mocks and attachments notes and one decisions note per task
 ---
 
 # Nullovation City
@@ -32,25 +32,23 @@ The rule holds inside every task too: each detail in a description comes from th
 
 ## Task descriptions
 
-In the tool, every task has Copy task. It copies the task's title, project, milestone, due date, and description, without the project's About, so the task can be pasted into a fresh chat and worked on. Write each description for that reader, as plain text, so it stands on its own, using these lines:
+The user reads every description, and Copy task hands it to a fresh chat with the task's title, project, milestone and due date. Write it the way the user writes their own tasks: plain sentences, as short as it can be.
+
+- Say what the task is and what it is for, from what you understood, in your own words written like theirs. What is wrong now and what they want is often all it needs.
+- It can run longer when the user needs more to understand the task, or when the next session needs it as its prompt.
+- Never the process of making it: where the work reached, mocks, small decisions, or files. The next session finds the files itself; mocks and important attachments go in their notes (Notes, below); the rest stays in the conversation.
+- No labeled lines (Why:, Done when:, Where:), no wizard round codes (P1, E3), and no "in your words, from ..." quotes: they mean nothing to the user.
+
+Never invent steps, people, or criteria. One of the user's own tasks:
 
 ```
-<One or two sentences: what to do, and what it produces.>
-Why: <what this unlocks or fixes>
-Done when: <a checkable end state>
-Where: <the files, pages, links, tools, or people involved>
-Notes: <decisions already made, constraints, what not to do>
+currently when I receive a wizard round, I see done but I dont see answer. I think It should tell me how many questions it has and then I can answer it. the done comes later when I answer it. and this should apply to all panels.
 ```
 
-Keep only the lines the context can fill truthfully, and drop the rest. Never invent file names, steps, people, or criteria.
-
-A description written this way, for a made-up project:
+One written this way, for a made-up project:
 
 ```
-Write the one-page rules for Clan Cup: sign-up, bracket size, match windows, and no-shows.
-Why: scheduling cannot be sized until the rules are fixed.
-Done when: the rules page answers what happens when a clan misses its match window.
-Notes: brackets are 8 or 16 clans, single elimination.
+The server team can't size scheduling, and community can't announce, until the rules are fixed. Write them on one page: sign-up, bracket size, match windows, no-shows and ties. Brackets are 8 or 16 clans, single elimination.
 ```
 
 Start each task title with a verb, and keep it under about 80 characters.
@@ -98,7 +96,7 @@ A tasks file:
   "version": 1,
   "milestone": "Optional: a milestone the user named. The tool preselects it when a milestone by that name exists.",
   "tasks": [
-    { "text": "Start with a verb, under about 80 characters", "description": "The description lines above", "due": "Optional, YYYY-MM-DD", "shift": "Optional: create, think or errand" }
+    { "text": "Start with a verb, under about 80 characters", "description": "Plain sentences, as above", "due": "Optional, YYYY-MM-DD", "shift": "Optional: create, think or errand" }
   ]
 }
 ```
@@ -115,7 +113,7 @@ A plan:
     "description": "The About",
     "milestones": [
       { "name": "The outcome this group delivers", "tasks": [
-        { "text": "Start with a verb", "description": "The description lines above", "due": "Optional, YYYY-MM-DD", "shift": "Optional: create, think or errand", "done": false }
+        { "text": "Start with a verb", "description": "Plain sentences, as above", "due": "Optional, YYYY-MM-DD", "shift": "Optional: create, think or errand", "done": false }
       ] }
     ],
     "ideas": [{ "title": "A short title", "text": "What and why" }],
@@ -142,20 +140,22 @@ Every copy from the city (a task, a note, a milestone, a project's status, the s
 
 **What to send, only what you know.** The rule above holds here too.
 - `done`: a task the work finished. Only when it is really finished; the user approves it before it counts. For the task the copy named, it is what offers the user Tick it on your finish: an update without it says work is left.
-- `add-note`: a note worth keeping, only of the kinds under Notes, below, with its `kind`.
+- `add-note`: only the kinds under Notes, below, with its `kind`. Most updates send none.
 - `add-tasks`: work that is left, only what the user asked for or agreed to, or what they said is still to do. Each task has a description written as above.
-- `edit-description`: a task's description brought up to date, such as what is done and what is left. The user approves it first.
-- `add-link`: a real address of something made, such as a document or a pull request.
+- `edit-description`: only when what the task is changes, which is rare. Never to record what is done or left, decisions, or a round's answers: the task's history stays in the conversation. The user approves it first.
+- `add-link`: a document you made for the user to read, such as a plan or a design document. Never a folder, a mock (it goes in the Mocks note), or a file the user gave you.
 - `replace-plan`: a whole new plan, only when the user asked for one. The user approves it first.
 - `add-round`: a decision wizard round or a brainstorm for a task, when a copy from the city asks for one (below).
 
-**Notes.** Notes in the city are for the user to read, not a knowledge base. Keep each to a few lines: a numbered list first, then bullet points, never a block of text; only a plan may run longer, and even then the whole plan lives in the project's own files. Name its `kind`, and the city puts it in its place:
-- `status`: where a long piece of work stands. It goes in the task it is about: the note's `task`, else the update's. A task keeps one: send it again and the city brings it up to date.
-- `plan`: a plan, in its task, one per task, brought up to date the same way.
-- `decision`: a decision the user made with you, in its task, with their words where they gave them. A new note each time.
-- `how`: how something works, or where something is, with the user's notes. One per topic, by its title: send it again under the same title and the city brings it up to date.
+**Notes.** Notes are for the user to read, never for your own use, and the fewest is best: most tasks need none. The city is not a knowledge base. A task's history, its plan and where it stands stay in the conversation, where the user can check them. Keep each note to a few lines: a numbered list first, then bullet points, never a block of text. Only these kinds:
+- `decision`, titled "Important decisions": the very important decisions the user made with you that might get lost, in their words where they gave them. Not small decisions, and never a round's answers (they live in its task).
+- `mocks`, titled "Mocks": the mocks made for the task, one line each, with its file.
+- `attachments`, titled "Important attachments": files the user gave you that the task will need again, one line each, with where it is.
+- `how`: how something works or where something is, only when the user asks for one. It goes with the user's notes, one per topic by its title.
 
-With no task to name, a status, a plan or a decision goes with the user's notes. Never write a note on what a session did (your summary under the finish says it), on a wizard round's answers (they live in its task), or for a correction or a fact found. The city gives a status the sticky note, a plan the blueprint, a decision the idea bulb and how something works the book; send `icon` (`sticky`, `bulb`, `book` or `blueprint`) only when another fits better. The user can change it. The city never lets you change a note the user wrote.
+A decision, mocks and attachments go in the task they are about (the note's `task`, else the update's). A task keeps one of each: send it again and the city brings it up to date, so send the whole note, what it held and what is new. With no task to name, a note goes with the user's notes.
+
+Never send a status or a plan note. Never write a note on what a session did (your summary under the finish says it), on a round's answers, or for a correction or a fact found. The city gives a decision the idea bulb, mocks the blueprint, and attachments and how something works the book; send `icon` (`sticky`, `bulb`, `book` or `blueprint`) only when another fits better. The user can change it. The city never lets you change a note the user wrote.
 
 Adding tasks, notes, links and a round applies at once, with an Undo; ticking tasks, editing descriptions and replacing the plan wait on the building for the user to apply. Send one file per update, for one project.
 
@@ -174,8 +174,8 @@ In T3 Code, set `thread` to the T3 thread you run in: T3 starts you with its id 
   "summary": "One line: what this update is about",
   "changes": [
     { "do": "done", "task": "The task's title, exactly" },
-    { "do": "add-note", "kind": "status, plan, decision or how", "task": "Optional: the task it is about, exactly as in the summary", "title": "A short title", "text": "1. A few lines\n2. A numbered list, then bullets" },
-    { "do": "add-tasks", "milestone": "Optional: a milestone's name; a new name makes a new milestone", "tasks": [{ "text": "Start with a verb", "description": "The description lines above", "due": "Optional, YYYY-MM-DD", "shift": "Optional: create, think or errand" }] },
+    { "do": "add-note", "kind": "decision, mocks, attachments, or how when asked", "task": "Optional: the task it is about, exactly as in the summary", "title": "Important decisions, Mocks, or Important attachments", "text": "1. A few lines\n2. A numbered list, then bullets" },
+    { "do": "add-tasks", "milestone": "Optional: a milestone's name; a new name makes a new milestone", "tasks": [{ "text": "Start with a verb", "description": "Plain sentences, as above", "due": "Optional, YYYY-MM-DD", "shift": "Optional: create, think or errand" }] },
     { "do": "edit-description", "task": "The task's title, exactly", "description": "The whole new description" },
     { "do": "add-link", "label": "Short name", "url": "https://...", "icon": "doc, code, github, claude, chat, folder, or web" },
     { "do": "replace-plan", "plan": { "description": "The About", "milestones": [{ "name": "...", "tasks": [{ "text": "...", "description": "...", "shift": "..." }] }], "ideas": [], "links": [] } },

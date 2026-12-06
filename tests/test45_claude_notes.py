@@ -1,8 +1,11 @@
-"""Claude's notes (0.1.71, Claude's Notes, Rounds 1 and 2).
+"""Claude's notes (0.1.71, Claude's Notes, Rounds 1 and 2; 0.2.17, Claude's Attachments, Round 1).
 
-Claude names a note's kind and the city puts it in its place: where a piece of work stands, a plan and a decision in the
-task they are about, how something works with your notes; with no task, with your notes (K1, T1). A status, a plan and
-how something works stay one note, brought up to date; a decision is a new note each time (K2). Every note has an icon,
+Claude names a note's kind and the city puts it in its place: where a piece of work stands, a plan, a decision, a task's
+mocks and its important attachments in the task they are about, how something works with your notes; with no task, with
+your notes (K1, T1). In a task each kind is one note, brought up to date, the decisions too since 0.2.17; with your notes
+how something works is one per title, and a decision a new note each time (K2). Since 0.2.17 the skill's checker refuses
+a status and a plan, and warns of descriptions written the old way, an edit-description, and a link to a folder; the
+city still takes a status and a plan from an older skill. Every note has an icon,
 picked in its panel and changed any time, Claude's too, and Claude's carry its spark and By Claude (M1, I1). A note keeps
 its lines on its card (L1). A task's notes show under its description, open in the note panel with Back to the task, and
 you can add your own there (Y1); a task's copy and the city summary carry them. The skill's checker knows the kinds. The
@@ -16,13 +19,24 @@ def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
 
 # ---------- the skill's checker ----------
 CHECK = SKILLS / 'nullovation-city' / 'scripts' / 'check_plan.py'
-def check(changes):
+def check(changes, **top):
     f = pathlib.Path(tempfile.mkdtemp(dir=str(DATA))) / 'change.json'
-    f.write_text(json.dumps({'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'summary': 'Notes', 'changes': changes}), encoding='utf-8')
+    f.write_text(json.dumps({'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'summary': 'Notes', 'changes': changes, **top}), encoding='utf-8')
     r = subprocess.run([sys.executable, str(CHECK), str(f)], capture_output=True, timeout=60)
     return r.returncode, r.stdout.decode('utf-8', 'replace')
-rc, out = check([{'do': 'add-note', 'kind': 'status', 'task': 'Draw the beds on a grid', 'title': 'Beds', 'text': '1. Drawn\n2. Labels left'}])
-ok(f'the checker takes a note with its kind, task and a few lines ({rc})', rc == 0 and 'WARNING' not in out.upper())
+rc, out = check([{'do': 'add-note', 'kind': 'decision', 'task': 'Draw the beds on a grid', 'title': 'Important decisions', 'text': '1. 30 cm squares\n2. Paths 60 cm wide'}])
+ok(f'the checker takes a decision with its task and a few lines ({rc})', rc == 0 and 'WARNING' not in out.upper())
+rc, out = check([{'do': 'add-note', 'kind': 'mocks', 'title': 'Mocks', 'text': '1. beds-mock-round1.html: the grid'},
+                 {'do': 'add-note', 'kind': 'attachments', 'title': 'Important attachments', 'text': '1. soil-test.pdf: the soil test you gave'}], task='Draw the beds on a grid')
+ok(f'and mocks and important attachments in the update\'s task (0.2.17) ({rc})', rc == 0 and 'WARNING' not in out.upper())
+rc, out = check([{'do': 'add-note', 'kind': 'status', 'task': 'Draw the beds on a grid', 'title': 'Beds', 'text': '1. Drawn'}])
+ok(f'it refuses a status: the task\'s history stays in the conversation (0.2.17) ({rc})', rc == 1 and 'no longer sends a status note' in out)
+rc, out = check([{'do': 'add-note', 'kind': 'plan', 'task': 'Draw the beds on a grid', 'title': 'Beds', 'text': '1. Draw'}])
+ok(f'and a plan ({rc})', rc == 1 and 'no longer sends a plan note' in out)
+rc, out = check([{'do': 'add-note', 'kind': 'mocks', 'title': 'Mocks', 'text': '1. x'}])
+ok(f'mocks naming no task are warned about ({rc})', rc == 0 and 'names no task' in out)
+rc, out = check([{'do': 'add-note', 'kind': 'how', 'title': 'Where the plan file is', 'text': 'x'}])
+ok(f'and how something works, sent only when asked ({rc})', rc == 0 and 'only when the user asked' in out)
 rc, out = check([{'do': 'add-note', 'kind': 'diary', 'title': 'Beds', 'text': 'x'}])
 ok(f'and refuses a kind it does not know ({rc})', rc == 1 and '"kind"' in out)
 rc, out = check([{'do': 'add-note', 'kind': 'how', 'icon': 'map', 'title': 'Beds', 'text': 'x'}])
@@ -30,9 +44,16 @@ ok(f'and an icon it does not know ({rc})', rc == 1 and '"icon"' in out)
 rc, out = check([{'do': 'add-note', 'title': 'Beds', 'text': 'x'}])
 ok(f'a note with no kind is warned about ({rc})', rc == 0 and 'no "kind"' in out)
 rc, out = check([{'do': 'add-note', 'kind': 'decision', 'title': 'Beds', 'text': '\n'.join(f'line {i}' for i in range(12))}])
-ok(f'and a long one that is not a plan ({rc})', rc == 0 and 'over 8 lines' in out)
-rc, out = check([{'do': 'add-note', 'kind': 'plan', 'title': 'Beds', 'text': '\n'.join(f'step {i}' for i in range(12))}])
-ok(f'a plan may run longer ({rc})', rc == 0 and 'over 8 lines' not in out)
+ok(f'and a long one ({rc})', rc == 0 and 'over 8 lines' in out)
+OLD = 'Draw the beds.\nWhy: in your words, from Beds, Round 2 (row 3): "a grid" (K1, P2).\nWhere: src\\beds.js'
+rc, out = check([{'do': 'add-tasks', 'tasks': [{'text': 'Draw the beds', 'description': OLD}]}])
+ok(f'a description written the old way: labeled lines, round codes and files, each warned about (0.2.17) ({rc})', rc == 0 and 'labeled lines' in out and 'names K1, P2' in out and 'names files' in out)
+rc, out = check([{'do': 'add-tasks', 'tasks': [{'text': 'Draw the beds', 'description': 'The beds are only a list today. I want them drawn on a grid, so I can see where the paths go.'}]}])
+ok(f'and one in plain sentences, none ({rc})', rc == 0 and 'WARNING' not in out.upper())
+rc, out = check([{'do': 'edit-description', 'task': 'Draw the beds', 'description': 'Draw the beds and the paths on a grid.'}])
+ok(f'an edit-description is warned about: only for a change to what the task is ({rc})', rc == 0 and 'only for a change to what the task is' in out)
+rc, out = check([{'do': 'add-link', 'label': 'Beds art', 'url': 'D:\\Garden\\art'}, {'do': 'add-link', 'label': 'Beds plan', 'url': 'D:\\Garden\\docs\\plan.md'}])
+ok(f'a link to a folder is warned about, a document is not ({rc})', rc == 0 and out.count('looks like a folder') == 1 and 'change 1 (add-link)' in out)
 
 FAKE = (ROOT / 'tests' / 'test24_claude_work.py').read_text(encoding='utf-8').split('FAKE = """', 1)[1].split('"""', 1)[0]
 T1, T2 = 'Draw the beds on a grid', 'Save a plan as a file'
@@ -109,26 +130,45 @@ with sync_playwright() as p:
     ok(f'Undo in its toast puts it back as Claude left it, the new version ({n3})', len(n3) == 1 and n3[0]['id'] == n1[0]['id'] and n3[0]['title'] == 'Beds: where they stand now' and n3[0]['up'])
     close_say()
 
-    # a plan in its task, with the blueprint; a decision is a new note each time; the note's own task wins
+    # a plan in its task, with the blueprint (from an older skill); a decision in a task is one note, brought up to date
+    # (0.2.17); the note's own task wins
     send([{'do': 'add-note', 'kind': 'plan', 'title': 'Plan for the beds', 'text': '1. Draw\n2. Label'},
-          {'do': 'add-note', 'kind': 'decision', 'title': 'Grid of 30 cm', 'text': 'You chose 30 cm squares.'},
+          {'do': 'add-note', 'kind': 'decision', 'title': 'Important decisions', 'text': '1. 30 cm squares.'},
           {'do': 'add-note', 'kind': 'decision', 'task': T2, 'title': 'JSON files', 'text': 'Plans save as JSON.'}], task=T1)
-    send([{'do': 'add-note', 'kind': 'decision', 'title': 'Grid of 30 cm', 'text': 'Kept, after trying 25 cm.'}], task=T1)
+    dec0 = [x for x in tnotes(T1) if x['kind'] == 'decision']
+    send([{'do': 'add-note', 'kind': 'decision', 'title': 'Important decisions', 'text': '1. 30 cm squares, kept after trying 25 cm.\n2. Paths 60 cm wide.'}], task=T1)
     n4, n5 = tnotes(T1), tnotes(T2)
+    dec = [x for x in n4 if x['kind'] == 'decision']
     ok(f'a plan goes in its task with the blueprint ({[(x["kind"], x["icon"]) for x in n4]})', any(x['kind'] == 'plan' and x['icon'] == 'blueprint' for x in n4))
-    ok(f'a decision is a new note each time, with the bulb ({[x["title"] for x in n4 if x["kind"] == "decision"]})', len([x for x in n4 if x['kind'] == 'decision']) == 2 and all(x['icon'] == 'bulb' for x in n4 if x['kind'] == 'decision'))
+    ok(f'a decision in a task is one note, brought up to date, with the bulb (0.2.17) ({dec})', len(dec0) == 1 and len(dec) == 1 and dec[0]['id'] == dec0[0]['id'] and dec[0]['up']
+       and dec[0]['text'].startswith('1. 30 cm squares, kept') and dec[0]['icon'] == 'bulb')
     ok(f'a note naming its own task goes there ({n5})', len(n5) == 1 and n5[0]['title'] == 'JSON files')
+    close_say()
+
+    # a task's mocks and its important attachments: one note each in the task, the blueprint and the book (0.2.17)
+    send([{'do': 'add-note', 'kind': 'mocks', 'title': 'Mocks', 'text': '1. beds-mock-round1.html: the grid'},
+          {'do': 'add-note', 'kind': 'attachments', 'title': 'Important attachments', 'text': '1. soil-test.pdf: the soil test you gave'}], task=T1)
+    send([{'do': 'add-note', 'kind': 'mocks', 'title': 'Mocks', 'text': '1. beds-mock-round1.html: the grid\n2. beds-mock-round2.html: with paths'}], task=T1)
+    n6 = tnotes(T1)
+    mk, att = [x for x in n6 if x['kind'] == 'mocks'], [x for x in n6 if x['kind'] == 'attachments']
+    ok(f'mocks go in their task by Claude with the blueprint, one note brought up to date ({mk})', len(mk) == 1 and mk[0]['by'] == 'claude' and mk[0]['icon'] == 'blueprint'
+       and mk[0]['up'] and 'round2' in mk[0]['text'])
+    ok(f'and important attachments with the book ({att})', len(att) == 1 and att[0]['icon'] == 'book' and att[0]['title'] == 'Important attachments' and not att[0]['up'])
+    ok('neither in the project\'s Notes', not any(x['kind'] in ('mocks', 'attachments') for x in pnotes()))
     close_say()
 
     # how something works goes with your notes, one per title, brought up to date; no task, and no kind, with your notes
     send([{'do': 'add-note', 'kind': 'how', 'title': 'Where the plan file is', 'text': 'In the app folder.'}], task=T1)
     send([{'do': 'add-note', 'kind': 'how', 'title': 'Where the plan file is', 'text': 'In the app folder, under plans.'}], task=T1)
     send([{'do': 'add-note', 'kind': 'status', 'title': 'The app overall', 'text': '1. Beds done'}, {'do': 'add-note', 'title': 'Loose thought', 'text': 'x'}])
+    send([{'do': 'add-note', 'kind': 'decision', 'title': 'Idea: raised beds', 'text': 'Later.'}])
+    send([{'do': 'add-note', 'kind': 'decision', 'title': 'Idea: raised beds', 'text': 'Later, in spring.'}])
     pn = [x for x in pnotes() if x['by'] == 'claude']
     ok(f'how something works goes with your notes, with the book, one per title, brought up to date ({pn})', [x['title'] for x in pn if x['kind'] == 'how'] == ['Where the plan file is']
        and [x for x in pn if x['kind'] == 'how'][0]['icon'] == 'book' and [x for x in pn if x['kind'] == 'how'][0]['up'])
     ok('a status naming no task goes with your notes (T1), and a note of no kind too, with the sticky note', any(x['title'] == 'The app overall' and x['kind'] == 'status' for x in pn)
        and any(x['title'] == 'Loose thought' and x['kind'] is None and x['icon'] == 'sticky' for x in pn))
+    ok('a decision naming no task goes with your notes, a new note each time (K2)', len([x for x in pn if x['kind'] == 'decision' and x['title'] == 'Idea: raised beds']) == 2)
     close_say()
     js("() => { const s = JSON.parse(localStorage.getItem('nullovation-city:news')); s.items = []; localStorage.setItem('nullovation-city:news', JSON.stringify(s)); }")
 
@@ -144,8 +184,8 @@ with sync_playwright() as p:
     js(f"() => FullView.openTask('{gp}', getProject('{gp}').todos.find(t => t.text === '{T1}').id)"); pg.wait_for_timeout(500)
     tl = js("""() => { const s = document.querySelector('#pvSide .pv-tnotes'); return s && { after: !!(document.querySelector('#pvSide .pv-desc').compareDocumentPosition(s) & 4),
       rows: [...s.querySelectorAll('.pv-tnote')].map(r => [r.querySelector('.pv-tnote-t').textContent, r.classList.contains('by-claude'), !!r.querySelector('.note-ic svg')]), add: !!s.querySelector('#pvTaskAddNote') }; }""")
-    ok(f'the task panel lists its notes under the description, newest first, Claude\'s marked, with Add a note (Y1) ({tl})', tl and tl['after'] and tl['add'] and len(tl['rows']) == 4
-       and tl['rows'][0][0] == 'Grid of 30 cm' and all(r[1] and r[2] for r in tl['rows']))
+    ok(f'the task panel lists its notes under the description, newest first, Claude\'s marked, with Add a note (Y1) ({tl})', tl and tl['after'] and tl['add'] and len(tl['rows']) == 5
+       and tl['rows'][0][0] == 'Mocks' and all(r[1] and r[2] for r in tl['rows']))
     pg.screenshot(path=str(SH / '450-task-notes.png'), clip=pg.query_selector('#pvSide').bounding_box())
     up0 = js(f"() => getProject('{gp}').updatedAt")
     a1 = acts()
@@ -192,7 +232,7 @@ with sync_playwright() as p:
     pg.reload()
     pg.wait_for_function("() => typeof DB !== 'undefined' && DB.projects.length === 2", timeout=20000); pg.wait_for_timeout(500)
     kept = tnotes(T1)
-    ok(f'a task\'s notes, with their icons, kinds and authors, survive a reload ({len(kept)})', len(kept) == 4 and any(x['icon'] == 'book' and x['kind'] == 'status' and x['by'] == 'claude' for x in kept))
+    ok(f'a task\'s notes, with their icons, kinds and authors, survive a reload ({len(kept)})', len(kept) == 5 and any(x['icon'] == 'book' and x['kind'] == 'status' and x['by'] == 'claude' for x in kept))
 
     # a task turned into a note: its notes join Notes; Undo puts them back in the task
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(500)

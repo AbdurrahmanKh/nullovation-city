@@ -12,6 +12,23 @@ LIMITS = {'name': 120, 'description': 8000, 'milestone': 120, 'task': 500, 'task
 ICONS = {'doc', 'code', 'github', 'claude', 'chat', 'folder', 'web'}
 DASHES = {'\u2014': 'em dash', '\u2013': 'en dash'}
 STATUS_WORDS = ['currently', 'current work', 'right now', 'in progress', 'working on', 'next step', 'this week', 'upcoming', 'so far', 'at the moment', 'status']
+LABELED = re.compile(r'^\s*(Why|Done when|Where|Notes)\s*:', re.M | re.I)
+CODES = re.compile(r'(?<![A-Za-z0-9])[A-Z]{1,2}\d{1,2}[a-z]?(?![A-Za-z0-9])')
+FILES = re.compile(r'(?<![A-Za-z])[A-Za-z]:\\|(?:^|[\s(])[\w./\\-]+\.(?:js|py|html|css|md|json|cs|ts|txt|png|gif|jpg|psd|pdf)\b', re.I)
+
+
+def check_description(d, tw, warnings):
+    """A task's description is what the task is and what the user wants, in plain sentences like theirs: no labeled
+    lines, no round codes, no files, and never the process of making it."""
+    if LABELED.search(d):
+        warnings.append(f'{tw}: the description uses labeled lines (Why:, Done when:, Where:, Notes:); write plain sentences, as the user writes')
+    codes = sorted(set(CODES.findall(d)))
+    if codes:
+        warnings.append(f'{tw}: the description names {", ".join(codes)}; round codes mean nothing to the user, so say the decision in plain words or leave it out')
+    if FILES.search(d):
+        warnings.append(f'{tw}: the description names files; the next session finds them, and mocks and attachments go in their own notes')
+    if len(d) > 1500:
+        warnings.append(f'{tw}: the description runs {len(d)} characters; keep what the task is and what the user wants, and leave the process in the conversation')
 
 
 def main(path):
@@ -102,6 +119,7 @@ def main(path):
             else:
                 if len(d) > LIMITS['task_description']:
                     errors.append(f'{tw}: the description is over {LIMITS["task_description"]} characters')
+                check_description(d, tw, warnings)
             due = t.get('due')
             if due not in (None, ''):
                 try:
@@ -153,6 +171,8 @@ def check_task(t, tw, errors, warnings, seen, where):
         errors.append(f'{tw} has no description; every task needs one, even a short one')
     elif len(d) > LIMITS['task_description']:
         errors.append(f'{tw}: the description is over {LIMITS["task_description"]} characters')
+    else:
+        check_description(d, tw, warnings)
     due = t.get('due')
     if due not in (None, ''):
         try:
@@ -179,7 +199,8 @@ def check_tasks(data, errors, warnings):
 
 
 CHANGES = {'done', 'add-note', 'add-tasks', 'edit-description', 'add-link', 'replace-plan', 'add-round'}
-NOTE_KINDS = ['status', 'plan', 'decision', 'how']
+NOTE_KINDS = ['decision', 'mocks', 'attachments', 'how']     # what the skill sends
+OLD_KINDS = ['status', 'plan']                             # the city still reads them, from an older skill
 NOTE_ICONS = ['sticky', 'bulb', 'book', 'blueprint']
 
 
@@ -208,22 +229,33 @@ def check_change(data, errors, warnings):
             errors.append(f'{where} ({do}) needs "task": the task title, exactly as in the summary')
         if do == 'edit-description' and (not isinstance(c.get('description'), str) or not c['description'].strip()):
             errors.append(f'{where} (edit-description) needs the whole new "description"')
+        elif do == 'edit-description':
+            warnings.append(f'{where} (edit-description): only for a change to what the task is; progress, decisions and round answers never go in a description')
+            check_description(c['description'], where + ' (edit-description)', warnings)
         if do == 'add-note' and not (str(c.get('title') or '').strip() or str(c.get('text') or '').strip()):
             errors.append(f'{where} (add-note) is empty')
         if do == 'add-note':
-            if 'kind' in c and c['kind'] not in NOTE_KINDS:
+            if c.get('kind') in OLD_KINDS:
+                errors.append(f'{where} (add-note): the skill no longer sends a {c["kind"]} note; a task\'s history and Claude\'s plans stay in the conversation, and notes are for the user to read')
+            elif 'kind' in c and c['kind'] not in NOTE_KINDS:
                 errors.append(f'{where} (add-note): "kind" is one of {", ".join(NOTE_KINDS)}')
             elif 'kind' not in c:
-                warnings.append(f'{where} (add-note) names no "kind": the city keeps it with the user\'s notes as a new note. Name status, plan, decision or how.')
+                warnings.append(f'{where} (add-note) names no "kind": the city keeps it with the user\'s notes as a new note. Name decision, mocks, attachments or how.')
+            elif c['kind'] == 'how':
+                warnings.append(f'{where} (add-note): send how something works only when the user asked for it; the city is not a knowledge base')
+            elif not str(c.get('task') or data.get('task') or '').strip():
+                warnings.append(f'{where} (add-note): a {c["kind"]} note names no task, so it goes with the user\'s notes; it belongs in the task it is about')
             if 'icon' in c and c['icon'] not in NOTE_ICONS:
                 errors.append(f'{where} (add-note): "icon", when given, is one of {", ".join(NOTE_ICONS)}')
             if 'task' in c and (not isinstance(c['task'], str) or not c['task'].strip()):
                 errors.append(f'{where} (add-note): "task", when given, is the title of the task the note is about, exactly as in the summary')
             text = str(c.get('text') or '')
-            if c.get('kind') != 'plan' and len([x for x in text.splitlines() if x.strip()]) > 8:
+            if len([x for x in text.splitlines() if x.strip()]) > 8:
                 warnings.append(f'{where} (add-note) runs over 8 lines: a note is a few lines for the user to read; the rest belongs in the project\'s own files')
         if do == 'add-link' and (not isinstance(c.get('url'), str) or not c['url'].strip()):
             errors.append(f'{where} (add-link) has no url')
+        elif do == 'add-link' and not re.match(r'^[a-z][a-z0-9+.-]*://', c['url'].strip(), re.I) and not re.search(r'\.[A-Za-z0-9]{1,5}$', c['url'].strip()):
+            warnings.append(f'{where} (add-link) looks like a folder; a link is for a document made for the user to read')
         if do == 'add-tasks':
             tasks = c.get('tasks')
             if not isinstance(tasks, list) or not tasks:
