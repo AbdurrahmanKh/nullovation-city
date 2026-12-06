@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.19 (2026-12-06)
+
+Opening the city for the first time, the first fixes of Abdurrahman's task "Do a methodical UX inspection of the city, then fix it" in Nullovation City Hall, UX improvements, answered in City UX Inspection, Round 2 (journey J01). The report is in `art/out/ux-inspection/`.
+- **An empty first building (F1.8, his note: "I don't want Onboarding now, lets just keep the building empty"):** a new city's one building, Nullovation City on the city hall, starts empty, as a building planted with New project. It held the tool's first tasks ("Round 3: decide the block art loop", "Build the block art skill", "Make block art for each project", "Try the project view for a week") and an About on Rounds 1 and 2, which read as someone else's notes.
+- **The status card comes first (F1.1):** selecting a building, with a click, Q or E, or a row of Gus's report, minimizes the speech card that shows, Gus's, Proxima's or a leader's, and its pages wait in News. A row of Gus's report opened the building's card under his card, which hid its title, its leader's face and the start of every task on a laptop, and all but its last two lines on a phone.
+- **No alarm for an imported city (F1.2):** a backup imported counts as a load for Gus: its garbage came with it and did not climb, so his marks are set from its total and he says nothing. Importing a city with 200 pieces of garbage opened his card with "The city is filthy! This is unacceptable!" and the horn. An alarm still speaks when the garbage climbs afterwards.
+- **Proxima at once (F1.12):** her reports on an imported city wait in News as soon as the import ends; they came at her next check, up to a minute later, so the city looked as if she had nothing to say.
+- **No "null" (F1.4):** Reports on a new city says "The first report comes tomorrow." with nothing under it; the empty list printed as the word null.
+- Tests: test71 checks the empty first building and its status card, Reports on a new city, a backup with 300 pieces of garbage imported with no alarm and Proxima's reports in News at once, the 50 mark still speaking after, and a row of Gus's report and E each minimizing the speech card over the status card they open.
+
 ## 0.2.18 (2026-12-06)
 
 Claude's drones round a task's T3 mark fly at random and never jump, from Abdurrahman's task "Drones in task list are cut" in Nullovation City Hall, ArtCreation ("why not making them move randomly? if too heavy at least make them perfect loop and they don't start together."), picked from a mock of three ways ("B").

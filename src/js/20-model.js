@@ -378,23 +378,11 @@ function bubbleTodos(p, n = BUBBLE_TODOS, keep = null) {
   return { list: [...(pin ? [pin] : []), ...urgent, ...rest].slice(0, n), current: cur };
 }
 
+/* A new city's one building: Nullovation City on the city hall, empty, as a building planted with New project. Until
+   0.2.18 it held the tool's first tasks and About ("Round 3: decide the block art loop"), which taught a
+   first-timer nothing (UX inspection, F1.8: "lets just keep the building empty"). */
 function seedProjects() {
-  return [
-    blankProject({
-      name: 'Nullovation City',
-      plot: { u: 2, v: 2 },
-      generic: 'city-hall',
-      description: 'A personal project tracker drawn as a small isometric pixel city. Every project is one building: click it for a quick status bubble, or step inside for everything else.\n\n' +
-        'Round 1 locked the foundations: a local HTML file, isometric daytime pastels, separate decorated plots, and placeholder blocks until real art arrives. Round 2 made block art the focus.',
-      milestones: [{ id: 'm_seed_art', name: 'Block art', collapsed: false }, { id: 'm_seed_use', name: 'Move in', collapsed: false }],
-      todos: [
-        todo('Round 3: decide the block art loop', 'm_seed_art'),
-        todo('Build the block art skill', 'm_seed_art'),
-        todo('Make block art for each project', 'm_seed_art'),
-        todo('Try the project view for a week', 'm_seed_use'),
-      ],
-    }),
-  ];
+  return [blankProject({ name: 'Nullovation City', plot: { u: 2, v: 2 }, generic: 'city-hall' })];
 }
 
 /* A task's repeat as read from saved data: the repeat when whole, and waiting while its next date is still ahead. */

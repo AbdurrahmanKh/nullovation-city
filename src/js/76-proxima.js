@@ -315,10 +315,10 @@ const Proxima = (() => {
     });
     const l = holder();
     box.style.setProperty('--ld', l ? l.color : '#A39BBD');
-    box.replaceChildren(
+    box.replaceChildren(...[                                 // with no report yet, no list: null would print as "null" (F1.4)
       l ? h('div', { class: 'gus-head px-head' }, face(l), nameTag(l)) : h('div', { class: 'gus-head px-head px-none' }, h('span', { class: 'gus-name px-name' }, h('b', null, 'The reports'), h('span', null, 'No one holds them: they go unsaid.'))),
       h('p', { id: 'pxLine', class: 'gus-line px-line' }, lead ? proximaLineNodes(proximaReport(lead.kind, now).parts) : 'The first report comes tomorrow.'),
-      list.length ? h('ul', { id: 'pxReports', class: 'px-reports' }, rows) : null);
+      list.length ? h('ul', { id: 'pxReports', class: 'px-reports' }, rows) : null].filter(Boolean));
   }
   /* The Reports button wears a dot while a report waits unread. */
   function renderDot() {

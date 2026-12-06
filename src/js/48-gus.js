@@ -187,6 +187,15 @@ const Gus = (() => {
     render();
   }
 
+  /* A city loaded in place, a backup imported (UX inspection, F1.2): its garbage came with it and did not climb, so the
+     marks are set from its total, as on opening, and no alarm speaks for it. Called once the new projects are in, before
+     anything waits, so no change to the garbage in between can compare the new total with the old city's. */
+  function loaded() {
+    if (!started) return;
+    lastTotal = null; lastOnMap = null;
+    Garbage.refresh();                                       // its listeners run changed() at once, on the new total
+  }
+
   function init() {
     $('#gusSayClose').innerHTML = iconSvg('close', 12);
     $('#gusSayClose').addEventListener('click', heard);
@@ -208,6 +217,6 @@ const Gus = (() => {
     }
     setInterval(render, 60000);                                // a new day or a late task's new day, quietly
   }
-  return { init, render, report, reportLine, fixLine, fill, LINES, say, hush, heard, open, shows, holder, isSaying: () => saying, line: () => line, waiting: () => !!waiting, clean: () => clean,
+  return { init, loaded, render, report, reportLine, fixLine, fill, LINES, say, hush, heard, open, shows, holder, isSaying: () => saying, line: () => line, waiting: () => !!waiting, clean: () => clean,
     _test: { sayMs: ms => { sayMs = ms; }, days: () => ({ ...days }), forget: () => { days = {}; saveDays(); } } };
 })();

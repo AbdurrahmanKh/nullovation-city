@@ -108,8 +108,17 @@ const Bubble = (() => {
     enter.addEventListener('click', () => { if (openId) FullView.open(openId); });
   }
   function clearTicks() { for (const t of ticking.values()) clearTimeout(t); ticking.clear(); }
+  /* The status card and a speech card at the map's top left never share the map (UX inspection, F1.1): selecting a
+     building minimizes the one that speaks, Gus's, Proxima's or a leader's, its pages waiting in News. Until 0.2.18 a
+     click on a row of Gus's report opened the card under his, which hid its title and the start of every task. */
+  function minimizeSpeech() {
+    if (typeof Gus !== 'undefined' && Gus.isSaying()) Gus.hush();
+    if (typeof Proxima !== 'undefined' && Proxima.isSaying()) Proxima.hush();
+    if (typeof News !== 'undefined') News.hide();
+  }
   function open(id) {
     const was = openId;
+    minimizeSpeech();
     if (openId !== id) { shownIds = new Set(); clearTicks(); }
     openId = id;
     if (was && was !== id) News.release(was);               // the news the last card held, read

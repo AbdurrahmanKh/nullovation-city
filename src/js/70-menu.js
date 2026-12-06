@@ -218,6 +218,7 @@ const Menu = (() => {
     MapView.applyWorld();
     Traffic.reset();
     DB.projects = items.map(x => x.p);
+    if (typeof Gus !== 'undefined') Gus.loaded();           // the garbage came with the backup: no alarm for it (F1.2)
     let lost = await Leaders.restore(data.leaders);
     tidyLeaders();
     Leaders.seat();                              // a backup from before 0.2.15 gets Gus, Proxima and Quill as leaders
@@ -236,6 +237,7 @@ const Menu = (() => {
     persistNow();
     Light.update(); Settings.refresh();          // the city's settings came with it: Auto's hours, props, life
     MapView.frameAll(); MapView.invalidate(); refresh();
+    if (typeof Proxima !== 'undefined') Proxima.check();     // her reports on the imported city, now rather than in a minute (F1.12)
     const dropped = data.projects.length - items.length;
     let msg = 'Imported ' + items.length + (items.length === 1 ? ' project.' : ' projects.');
     if (dropped > 0) msg += ' ' + dropped + ' did not fit on the map.';
