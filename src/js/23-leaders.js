@@ -83,6 +83,7 @@ const LEADER_LINES = {
   added: 'Claude added {what}.',
   round: 'Claude attached a wizard round with {size} to {task}: {round}.',   // {size}: "4 questions", "17 cards" (0.2.16)
   waiting: 'Claude is waiting for you on {task}.',
+  answered: 'You answered Claude on {task}.',                                    // answered, until Claude moves on (UX inspection, F16.3)
   /* City as My Terminal (0.1.91), written at the build: an approval (L3, his i6 answer "take you to t3"), a message
      from the city taken (L3, card only), and a send held while T3 is closed (L3, its bubble carrying Open T3) */
   waiting_ok: 'Claude needs your OK on {task}.',
@@ -116,6 +117,7 @@ const CARD_LINES = {
   one_left: '{milestone} is one task from done: this one. Finish it and we throw a street party.',
   round: 'Claude attached a wizard round with {size} to this task: {round}.',
   waiting: 'Claude is waiting for you on this task.',
+  answered: 'You answered Claude on this task.',
   waiting_ok: 'Claude needs your OK on this task.',
   took: 'Claude took your message on this task. Started {ago}.',
   t3closed: 'T3 is closed, so your message for this task waits to be sent.',

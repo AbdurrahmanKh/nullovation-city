@@ -7,6 +7,7 @@ takes, so the wizard opens this round whatever it had open. Since 0.1.66, with t
 installed wizard app from any browser through a web+dwizard: link naming the round, or a tab, as Settings, Links says."""
 import base64, json, pathlib
 from urllib.parse import unquote
+import json
 from playwright.sync_api import sync_playwright
 from testkit import FILE, SHOTS, TEST_CITY, open_settings, write_desc, until
 
@@ -238,8 +239,8 @@ with sync_playwright() as p:
     ok('its head: a gray hat, Wizard round, and Waiting: 0 of 8 answered', hat('#pvSide .pv-round-head .hat') == 'open' and pg.text_content('#pvSide .pv-round-state') == 'Waiting: 0 of 8 answered'
        and pg.text_content('#pvSide .pv-round-lbl') == 'Wizard round')
     ok('its title and its file in wizard-rounds', pg.text_content('#pvSide .pv-round-title') == TITLE and pg.text_content('#pvSide .pv-round-file') == 'wizard-rounds\\2026-10-22-draw-the-beds-round1.json')
-    ok('Wizard it and Remove; no Mark answered with nothing answered, and no answers to show',
-       pg.text_content('#pvRoundWizard').strip() == 'Wizard it' and pg.is_visible('#pvRoundRemove') and pg.locator('#pvRoundMark').count() == 0 and pg.locator('#pvSide .pv-round-fold').count() == 0)
+    ok('Wizard it and Remove; no Mark answered with nothing answered, and Show the questions (0.3.6, UX inspection, F8.2)',
+       pg.text_content('#pvRoundWizard').strip() == 'Wizard it' and pg.is_visible('#pvRoundRemove') and pg.locator('#pvRoundMark').count() == 0 and pg.text_content('#pvSide .pv-round-fold').strip() == 'Show the questions')
     pg.screenshot(path=str(SHOTS / '371-card-waiting.png'), clip=pg.query_selector('#pvSide').bounding_box())
     ok('Undo takes it off again, and its line', undo() and not get(T1).get('round') and pg.locator('#pvSide .pv-round').count() == 0 and len(proj()['activity']) == len(before['activity']))
     drop('2026-10-22-draw-the-beds-round1.json', ROUND); quiet()
@@ -314,9 +315,11 @@ with sync_playwright() as p:
     pg.click('#pvTaskName'); pg.keyboard.press('End'); pg.keyboard.type(' typed, then undone'); pg.wait_for_timeout(100)
     drop('Draw the beds, Round 1-answers.json', answers(4)); quiet()
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
-    ok('Esc in the panel undoes the title typed, keeps the description, and keeps the round with the answers that came while it was open',
-       (get(T1) or {}).get('description') == 'Typed, and kept' and get(T1)['round']['a']['meta']['answered'] == 4, get(T1) and get(T1)['description'])
-    ok('the title went back, so the task is still found by it', get(T1) is not None)
+    T1b = T1 + ' typed, then undone'
+    ok('Esc in the panel keeps the title typed (since 0.3.15, UX inspection, X11) and the description, and keeps the round with the answers that came while it was open',
+       (get(T1b) or {}).get('description') == 'Typed, and kept' and get(T1b)['round']['a']['meta']['answered'] == 4, get(T1b) and get(T1b)['description'])
+    ev(f"() => {{ {task(T1b)}.text = {json.dumps(T1)}; }}")
+    ok('the title set back, the task is found by it again', get(T1) is not None)
     ev(f"() => {{ {task(T1)}.description = ''; }}")
     quiet()
 
@@ -387,7 +390,7 @@ with sync_playwright() as p:
     row = ev(TILES)
     ok(f'Think has the same tiles: T3, Chat, Cowork, Code, Terminal and Copy ({[r[:2] for r in row]})', [r[0] for r in row] == ['chat', 'cowork', 'code', 'terminal', 'copy']
        and ev("() => document.querySelector('.oc-panel .oc-tile').dataset.kind") == 't3')
-    ok('Code and Terminal wait for a folder link there too', row[2][1] == 'SPAN' and row[3][1] == 'SPAN' and row[0][1] == 'A' and row[1][1] == 'A')
+    ok('Code and Terminal wait for a folder link there too, greyed buttons that say why (0.3.4)', row[2][1] == 'BUTTON' and row[3][1] == 'BUTTON' and row[0][1] == 'A' and row[1][1] == 'A')
     ok('Think has the brainstorm box, unticked', pg.is_visible('#ocBrainstorm') and not pg.is_checked('#ocBrainstorm'))
     chat_q = unquote(row[0][2].split('q=', 1)[1].split('&')[0])
     ok('its Chat sends the task asking for a round, the answers so far written in (C1)', chat_q.endswith(ev("() => ROUND_LINE")) and '- B1, Bed layout:' in chat_q and chat_q.startswith('# Task: ' + T1))
@@ -481,8 +484,9 @@ with sync_playwright() as p:
        and opened()[-1][0].startswith('web+dwizard:open/') and opened()[-1][1:] == ['', ''])
     ok(f'the link names the round by its file and title, short enough for the system ({len(opened()[-1][0])} characters)',
        unref(opened()[-1][0]) == {'file': '2026-10-22-draw-the-beds-round1.json', 'title': TITLE} and len(opened()[-1][0]) < 2000)
-    ok(f'the first time saying to give the app that folder ({said()})',
-       said() == 'Opening ' + TITLE + " in your wizard app. The first time, give the app the Claude folder's wizard-rounds folder, and rounds open there by themselves.")
+    ok(f'the first time saying to give the app that folder, by its folder name, staying until closed (0.3.6, F8.16) ({said()})',
+       said().startswith('Opening ' + TITLE + ' in your wizard app. The first time, give the app the wizard-rounds folder inside ') and said().endswith(', and rounds open there by themselves.')
+       and 'the Claude folder' not in said() and pg.locator('#toast .toast-close').count() == 1)
     ok('with Open in a tab, which opens the hosted wizard carrying the round', undo() and sent()[0] == 'https://abdurrahmankh.github.io/decision-wizard/'
        and opened()[-1][1:] == ['_blank', 'noopener'] and sent()[1]['round']['config']['title'] == TITLE and len(opened()) == n0 + 2)
     quiet()

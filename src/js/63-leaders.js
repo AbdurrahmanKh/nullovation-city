@@ -208,7 +208,9 @@ const Leaders = (() => {
   /* The list, with the editor closed and the focus on the leader just edited when there is one, else on the panel. */
   function showList(focusId = null) {
     closeEditor();
-    if (!isOpen()) open();
+    if (fromPick) { fromPick = false; close(false); const f = $('#pvLeaderFace, #pvLeader'); if (f) f.focus({ preventScroll: true }); return; }
+    /* on a narrow window the drawer comes back on the list, as the editor covered the map (UX inspection, F10.2) */
+    if (!isOpen()) open(); else if (narrowScreen()) Menu.toggleDrawer(true);
     renderSection();
     const t = focusId && $(`.ld-tile[data-id="${focusId}"]`, $('#ldList'));
     (t || $('#leadersPanel')).focus({ preventScroll: true });
@@ -313,8 +315,11 @@ const Leaders = (() => {
   }
 
   /* ---------- the leader panel: add one, or edit one (changes apply at once) ---------- */
-  function create({ assign = null, onAdded = null } = {}) { form(blankLeader(), { isNew: true, assign, onAdded }); }
-  function edit(id) { const l = getLeader(id); if (l) form(l, { isNew: false }); }
+  /* fromPick: opened from Pick a leader, which closes for it; the editor closing then brings the side bar back to the
+     lists, as it was, rather than the Leaders grid, which showed the same faces as the picker (UX inspection, F10.3) */
+  let fromPick = false;
+  function create({ assign = null, onAdded = null, fromPick: fp = false } = {}) { fromPick = fp; form(blankLeader(), { isNew: true, assign, onAdded }); }
+  function edit(id, { fromPick: fp = false } = {}) { const l = getLeader(id); fromPick = fp; if (l) form(l, { isNew: false }); }
   function form(l, { isNew, assign = null, onAdded = null }) {
     if (hushVoice) { hushVoice(); hushVoice = null; }       // another leader's Hear it stops
     if (voiceHooks && voiceHooks.lost) voiceHooks.lost();   // another leader's voice not saved, offered in a toast
@@ -818,7 +823,10 @@ const Leaders = (() => {
         leadsBox,
         voiceBox),
       foot);
-    name.focus({ preventScroll: true }); if (isNew) name.select();
+    /* on a touch screen an existing leader opens with the focus on the editor, so no keyboard comes up over it for
+       someone who came to look; Name takes it for a new leader (UX inspection, F10.19) */
+    if (isNew || !touchScreen()) { name.focus({ preventScroll: true }); if (isNew) name.select(); }
+    else tabInto($('#ldView'));
   }
 
   /* ---------- picking a building's leader, beside the project view: the same grid of faces as the Leaders panel, the one
@@ -842,8 +850,8 @@ const Leaders = (() => {
       h('p', { class: 'note' }, 'Who leads ' + p.name + '. A leader can lead several buildings.'),
       h('div', { class: 'ld-opts ld-grid', role: 'group', 'aria-label': 'Leaders' }, opt(null), ...DB.leaders.map(opt)),
       h('div', { class: 'inline ld-pick-btns' },
-        h('button', { id: 'ldPickNew', class: 'btn', type: 'button', onclick: () => create({ assign: p, onAdded: () => after() }) }, iconEl('plus', 14), 'New leader'),
-        p.leader ? h('button', { class: 'btn btn-quiet', type: 'button', onclick: () => edit(p.leader) }, iconEl('pencil', 14), 'Edit ' + leaderName(leaderOf(p))) : null));
+        h('button', { id: 'ldPickNew', class: 'btn', type: 'button', onclick: () => { FullView.closeLeaderPick(); create({ assign: p, onAdded: () => after(), fromPick: true }); } }, iconEl('plus', 14), 'New leader'),
+        p.leader ? h('button', { id: 'ldPickEdit', class: 'btn btn-quiet', type: 'button', onclick: () => { FullView.closeLeaderPick(); edit(p.leader, { fromPick: true }); } }, iconEl('pencil', 14), 'Edit ' + leaderName(leaderOf(p))) : null));
   }
 
   /* ---------- where a leader shows ---------- */

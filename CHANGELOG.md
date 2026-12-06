@@ -1,5 +1,155 @@
 # Changelog
 
+## 0.3.16 (2026-12-06)
+
+Across the city: where things sit and what they say, from the city's UX inspection (Across the city, City UX Inspection, Round 2, A1).
+- **Toasts over the bar (X7):** a toast sits over the map's bar, not on its Traffic and Bubbles; it covered them for 6 seconds after an import or an add.
+- **Enter inside the window (X9):** the status card's Enter stays over the map's bar and inside the window wherever the door is; it fell under the bar on a fresh city's first click, and below the window at 4x.
+- **A phone's words (X14):** on a touch screen the planting banner says "tap a free plot", Particles "Tap one to see it." and Add to shortcuts "(hold the building)", where they said click, point and right-click; one rule swaps them, as the keys' words already were (`byHand` in `00-util.js`).
+- **The grays (X17):** the version under the logo, "Just now." on a page of Claude's and All tasks' counts read at 4.5 to 1 or more; they were see-through or muted on a lighter chip. Disabled buttons (Shrink at the smallest map, a voice's Save before a change) stay dimmed, as contrast rules leave them.
+- **One name, Claude (X20):** the button that hands something to Claude says Claude everywhere, as the task panel's has since General UX; What is next, a milestone, a note and the status's said Open in Claude.
+- **The map back in the middle (X21):** stepping out of a building glides it back to the middle of the map; the city stayed pushed aside, half the screen empty.
+- Tests: test84 checks Enter and a toast over the bar, the phone's banner, the version's gray, the button's name and the building back in the middle; test10 the icon button's name.
+
+## 0.3.15 (2026-12-06)
+
+Across the city: Esc and Undo, from the city's UX inspection (Across the city, City UX Inspection, Round 2, A1).
+- **Esc keeps the title (X11):** in the task panel Esc keeps the title as written, as it keeps the description since 0.2.3, and undoes the rest; the knowledge file left it open, "Whether Esc should keep the title too ... is his to say", and Fix said it. The panel's note says "Esc keeps the title and the description and undoes the rest since it opened."
+- **Put back (X10):** Esc's toast, "Task changes undone, all but the title.", has Put back, which puts back what Esc undid and opens the task again.
+- **Nothing to undo, nothing said (X16):** Esc on a task with nothing changed closes quietly; "Task changes undone." came after every Esc, a send to T3 included.
+- **Esc keeps a note (X12):** Esc closes a note as Done does, keeping what was written; it threw a new note away and put an edited one back.
+- **Delete task and Delete note, with Undo (X13):** "Task deleted." and "Note deleted." have Undo, which puts the task or the note back in its place, as a deleted link comes back.
+- Tests: test84 checks Esc keeping the title, Put back, Esc with nothing changed, Esc keeping a new note, and both deletes' Undo; test52 and test47 expect the panel's new note and toasts.
+
+## 0.3.14 (2026-12-06)
+
+Across the city: the keyboard, from the city's UX inspection (Across the city, City UX Inspection, Round 2, A1, and journeys J06 and J12), built on shared pieces (his notes: "I hope you'll do a nice UI structure, not a super complicated if statement" and "these fixes needs to be structured").
+- **Tab stays inside a popup (X4):** the building picker, a round's popup, a report, Load plan or tasks, the City Council and Open in Claude keep Tab going round inside them, as the Confirm dialog does, and give the focus back to what opened them; Tab walked out into the page behind, often under the dim. One piece does it for each (`trapTab` in `00-util.js`).
+- **The arrow keys in a list (F6.7, F12.9):** the T3 agent list moves with the arrows, Up and Down in a column and Left and Right between Model and Effort, and so does the link icon picker; one piece moves the focus the way the arrow points (`arrowKeys`, with planting's and the wheel's `toward`).
+- **Esc closes the open list first (F6.8, F12.9):** in Open in Claude, Esc with the agent list, the folders or the thread's menu open closes that list, the focus back on its line, and a second Esc closes the panel; in the link icon picker, Esc goes back to the icon button. Esc closed the whole panel, and the picker dropped the focus.
+- **The dashed ring everywhere (X5):** every control wears the city's dashed focus ring from the keyboard; many showed the focus only as a lighter background or an underline, like a hover.
+- Tests: test84 checks Tab in a report and in Open in Claude, the ring on a face, and the icon picker's arrows and Esc; test53 the agent list's arrows and Esc.
+
+## 0.3.13 (2026-12-06)
+
+Talking to a leader, from the city's UX inspection (journey J16, City UX Inspection, Round 2).
+- **Ctrl+Enter and Queue answer a question (F16.1):** while Claude asks, Ctrl+Enter and Queue answer it with what is typed, as Enter does; they sent it as Claude's next turn, which could not come before the question was answered.
+- **You answered (F16.3):** once a question is answered, the page says "You answered Claude on this task." and is News, not Your Answer, until the watcher or the hooks say Claude moved on; it said Claude was waiting for you over "Answered: Loam. Waiting for Claude."
+- **Left and Right flip the pages (F16.6):** on either page arrow of the leaders' card, as the arrows are drawn.
+- Tests: test83 checks Left and Right on the card's arrows; test59 checks Ctrl+Enter answering and the answered page's head and type.
+
+## 0.3.12 (2026-12-06)
+
+Archive and delete, from the city's UX inspection (journey J15, City UX Inspection, Round 2).
+- **Restore stays (F15.2):** Restore in an archived task's panel counts as done when pressed: Esc after it closes the panel and leaves the task restored, Restore's toast keeping its Undo; Esc undid everything since the panel opened, the restore too, and the task went back to the archive.
+- **For good, and what the archive loses (F15.3):** deleting a milestone says "Its 13 tasks go with it, 8 of them in the archive. This cannot be undone.", and asks for a milestone of archived tasks only too; deleting a project says "This cannot be undone: export it first from the more menu if you might want it back."
+- **Archived tasks readable (F15.8):** in a milestone's view they are dimmed less, set apart by the archive's icon and the strike; they read at 2.71 to 1.
+- Tests: test83 checks Esc after Restore, both questions and the archived rows.
+
+## 0.3.11 (2026-12-06)
+
+Loading a plan or tasks, from the city's UX inspection (journey J14, City UX Inspection, Round 2).
+- **A plan can be undone (F14.1):** the toast after a plan loads has Undo, which puts the old plan back as it was, with what its tasks carried: descriptions written by hand, a wizard round and its answers, the pin, the ticks and the repeats. Undo after what Claude added, and after tasks added, use the same copy of the project (`snapProject` in `20-model.js`).
+- **Only what goes is counted (F14.2):** the plan's question counts the milestones and tasks that go, not those in the archive, and adds "Its archive (35 tasks) stays."
+- **Tasks added: Open and Undo (F14.3):** "2 tasks added to Launch." with Open, which opens the first of them, and Undo, as + Task's toast has.
+- **No second milestone of one name (F14.7):** the milestone pick leaves out "A new milestone: Launch" when Launch is there.
+- Tests: test82 checks the question's counts, the plan's Undo bringing back a description and the pin, the milestone pick, and the tasks' Open and Undo.
+
+## 0.3.10 (2026-12-06)
+
+The shortcut wheel, from the city's UX inspection (journey J13, City UX Inspection, Round 2).
+- **The arrows go the way they point (F13.2):** each arrow picks the shortcut that lies its way round the ring, from the one picked or from the middle; they stepped through the list in order, so Down from the top went to the right. Planting's aim and the wheel share one rule for it (`toward` in `00-util.js`).
+- Tests: test81 checks Up, Down, and Left or Right on a wheel of five; test23 Up then Right.
+
+## 0.3.9 (2026-12-06)
+
+Notes and links, from the city's UX inspection (journey J12, City UX Inspection, Round 2). The link icon picker's arrow keys and Esc (F12.9) come with the city's shared keyboard fixes.
+- **A folder link that cannot open copies its path (F12.1):** on the page served over the web, as GitHub Pages and the installed app serve it, a folder link with File Explorer links off copies its path and says "Path copied. To open folders in File Explorer, turn it on in Settings, Links.", in the project view and on the wheel; its tooltip says so. The browser blocked it, and nothing happened.
+- **Add link in view (F12.4):** the form scrolls into view when Add link opens it, Add and Cancel with it, as Ctrl+V's does.
+- **A bad address told under it (F12.5):** "That address cannot be opened..." shows under the address, where the same address twice is told, not in a toast over the field; typing again clears it.
+- **No name for what is no address (F12.6):** the label field offers no name ("plaza%20notes") for words that cannot be opened.
+- Tests: test81 checks the folder link on a page served over the web, the form in view, the line under the address and the label's suggestion.
+
+## 0.3.8 (2026-12-06)
+
+Setting up the city: the bar, Edit City and Settings, from the city's UX inspection (journey J11, City UX Inspection, Round 2). The fixes that change how Settings looks (its tabs' names, the picked choice as a dropdown, Saving's order, the tab row, the notes, Traffic on a phone) wait for their mocks.
+- **Edit City on a phone (F11.2):** Edit City on a narrow window closes the menu, so its bar, Done and arrows show over the map, and Done brings the menu back on Settings; the menu stayed open over them.
+- **Import names what goes, and keeps a copy (F11.3):** the question says "This replaces your 19 projects, 11 leaders, the map and the city's settings with the backup's 18 projects. A copy of this city downloads first, so you can bring it back.", and a backup of the city downloads before it is replaced, as Sync keeps one; it named the projects only, with no way back.
+- **Plain words (F11.8):** the sliders say "1x, normal", "0.5x, fewer" or "2x, more"; Deal again is "Shuffle where props stand"; Saver says "Saver: smoother on battery"; rest days speak of "a building's pace".
+- **On a computer (F11.11):** where the browser has no file picker, "Keeping a data file works in Chrome and Edge on a computer. Here, use Export backup.", and the same for daily backups; a phone in Chrome read that it works in Chrome.
+- **Reset to defaults, with Undo (F11.12):** "Life is back to its defaults." with Undo, which puts the tab back as it was; it acted at once and said nothing.
+- **Traffic off greys out what only shows with it (F11.17):** Who is out, How many and Crowds, as Street props greys out its parts.
+- **Sound says what unlocks it (F11.18):** "Pick All sounds to set how often." and, under the volumes, "Pick Events only or All sounds to set these." or "Pick All sounds to set City sounds."
+- **The zoom's ends (F11.19):** the plus greys out at the closest zoom and the minus at the farthest.
+- **The drop-ups say they open a list (F11.20):** Bubbles, Time of day and Sound carry aria-haspopup and aria-expanded, closed at first.
+- **The data file's folder (F11.23):** "Type where it is so its full path shows here"; "Add its folder" read like a second folder to save to.
+- Tests: test80 checks the drop-ups, the zoom's ends, the sliders' words, Traffic off, Reset to defaults and its Undo, Saver, Shuffle, rest days, Sound's lines, the import's question and its copy, the lines with no file picker, and Edit City on a phone; test21 and test10 expect the new words.
+
+## 0.3.7 (2026-12-06)
+
+Meeting a building's leader, the weekly report and the status brief, from the city's UX inspection (journey J10, City UX Inspection, Round 2).
+- **Back to the list on a phone (F10.2):** Done, the editor's x or Esc on a narrow window bring the drawer back on the Leaders list, the focus on the face just edited, as the knowledge file said; they left you on the bare map.
+- **One grid at a time (F10.3):** Pick a leader closes when its Edit or New leader opens the editor, and the editor closing brings the side bar back to its lists; the picker stayed open behind the editor and the side bar turned into the Leaders grid too, so the same faces showed twice.
+- **The quiet week's totals named (F10.7):** the Buildings table keeps its column names over the totals when every building is quiet, and the totals read "All buildings: 0 finished, 0 added, 5 overdue" to a screen reader; they showed as "0 0 5".
+- **That week (F10.8):** a report on a week or month that is over says "that week" or "that month" (Nothing finished or added, Planted, a milestone moved); the streak says "Today: no streak." It said "this week" and "None now." on any week.
+- **Her usual, whole (F10.9):** her usual is a whole number, "under your usual 52", as is Reports' "about 16 a week"; tasks come whole.
+- **No keyboard over a leader on a phone (F10.19):** on a touch screen an existing leader opens with the focus on the editor, not in Name, so no keyboard comes up over Leads, Voice and Done; a new leader still starts in Name.
+- **The brief's words (F10.12):** "0 of 1 task done", "no tasks yet" for an empty project, and Updated always in days ("Updated 60 days ago."), where some buildings said "Updated on 30 Sept".
+- Tests: test79 checks Edit from the picker and the lists after, the quiet week's column names and words, that week and today's streak, the brief's lines, a phone's editor focus and Done back on the list; test30 expects her whole usual and "that week"; test34 the picker closed for the editor.
+
+## 0.3.6 (2026-12-06)
+
+Answering a round attached to a task, from the city's UX inspection (journey J08, City UX Inspection, Round 2).
+- **Undo can be undone (F8.1):** the toast after Undo on what Claude added has its own Undo, which puts it all back as it was, a round with the answers already in, and says "Put back the wizard round, <round>."; taken back after its answers came, the answers lived only in the file.
+- **Show the questions (F8.2):** a round's card shows its popup from the start, as Show the questions, turning into Show the answers once answers come; with no answer yet, what a round asks could be read only on Quill's page or in the wizard.
+- **No caret (F8.10):** Show the questions and Show the answers lose the caret, which read as a fold that opens in place; they open a popup.
+- **A finger's height (F8.13):** on a touch screen the round's buttons and the leaders' card's small buttons are 30 px tall, as the shift pick is; they were 24, Remove a slip from Mark answered.
+- **The file's name whole (F8.15):** the card's file line wraps rather than ending in "...", so the name to look for in the folder shows whole, on a phone too.
+- **Which folder (F8.16):** Wizard it's first-time hint names the folder the city knows, "the wizard-rounds folder inside Claude-Hooks", and stays until closed, with a close button; it said "the Claude folder" and went after about 7 seconds. A toast can now stay until closed.
+- Tests: test78 checks Show the questions and its popup, no caret, the file line whole, Undo's own Undo bringing the round back with its answers, and 30 px buttons on a phone; test37 expects Show the questions and the new hint, and the greyed tiles as buttons (0.3.4).
+
+## 0.3.5 (2026-12-06)
+
+Reviewing an update from Claude, from the city's UX inspection (journey J07, City UX Inspection, Round 2).
+- **The wheel scrolls a full card (F7.1):** the wheel over any card on the map with more than fits scrolls it, the leaders' card included, and the card shows a thin bar; the wheel zoomed the map behind the leaders' card, so on a laptop Claude's last message, Check T3 and the reply box under its edge could not be reached with a mouse. One rule now covers the status card, Gus's report and the leaders' card (`scrollerOf` in `00-util.js`).
+- **Undo says what it took back (F7.7):** "Took back the wizard round, Stack, Round 1.", "Took back the note, <title>.", or more by their counts, "Took back 2 tasks and 1 link from Garden planner."; it said "Took back what Claude added" when the round's own Undo took the round alone, and the note stayed.
+- Tests: test77 checks the wheel scrolling a leaders' card taller than its room and leaving the zoom, the wheel over the map still zooming, and Undo's words for a round, a note and several things.
+
+## 0.3.4 (2026-12-06)
+
+Taking a task to Claude and T3, from the city's UX inspection (journey J06, City UX Inspection, Round 2). The arrow keys and Esc in the T3 agent list and the thread's menu (F6.7, F6.8) come with the city's shared keyboard fixes, later in this run.
+- **Open T3 keeps the send (F6.1):** with T3 closed, Open T3 on the held send's page keeps the page, so Send it is there once T3 has started; Send it, a new send for the task or the page's x take it away. Open T3 read the page and dropped it from News, so Send it could no longer be reached.
+- **The greyed T3 tile says why (F6.5):** it takes the focus and a tap, and says under the tiles what its tooltip says on hover, such as "T3 sends go through the Claude folder: connect it in Settings, Links, and let the city write there."; a screen reader hears it as the tile's description. Keyboard and touch never saw the reason.
+- **What T3 is (F6.12):** the T3 tile's tooltip starts "T3 Code, the app that runs Claude threads:".
+- Tests: test76 checks the greyed tile as a button, its reason shown on focus and on a click, and its description; test56 checks Open T3 keeping the page with Send it; test53 and test55 the tooltip's new start.
+
+## 0.3.3 (2026-12-06)
+
+Editing a task, from the city's UX inspection (journey J05, City UX Inspection, Round 2).
+- **The row stays where it was (F5.2, his note: "if its a standard fix do it"):** opening a task keeps the row that opened it where it was in the project view. On a laptop the task panel narrows the view to one column, which stacked the About, the leader card and What is next over the tasks and pushed the row hundreds of pixels below the window; on a wide screen nothing moved, so nothing changes there.
+- **Weekly says when it starts (F5.5):** a repeat that gives a task with no date its first one says so under its days: "Starts today, Sun 6 Dec." The date it sets is as before (Recurring tasks, R2); the building may turn red for it, and nothing said so.
+- Tests: test75 checks the row in place after the panel opens on a laptop, the line under the weekdays with today's date, the line staying while the panel is open, and none on a task opened again or one with a date of its own.
+
+## 0.3.2 (2026-12-06)
+
+Adding a task and ticking it done, from the city's UX inspection (journey J04, City UX Inspection, Round 2).
+- **A finished milestone is not one task from done (F4.1):** the tick that finishes a milestone takes "<milestone> is one task from done" off the status card and the leader card that hold it at once. News no longer true left News, but a card kept what it had read until it closed, so the card said "Finish it" while the street party played. A card's news is now checked as News is (`trueNow` in `77-news.js`).
+- **A half typed task is kept (F4.5):** the line over the map closed by a click elsewhere, or a phone's back, keeps what was typed, and T, + Task or Enter opens it again on it; Esc clears it, and adding uses it up. A click on the map threw away a line full of marks.
+- **Tab goes into a card opened with Q or E (F4.8):** the card takes the focus, so the next Tab is its first control; Enter with the card focused still opens the line on its building. The focus stayed where it was, 44 Tabs from the card's first task in his city.
+- **On a phone, the card over the bubble (F4.9):** a building tapped minimizes the leader's bubble over its status card, as 0.2.19 does on any screen.
+- Tests: test74 checks the line taken off the card and the leader card at the last tick, the draft kept by a click on the map and opened by T and + Task, Esc clearing it, an add using it up, a line closed unchanged keeping none, Q and E then Tab, Enter on the focused card, and a building selected on a phone minimizing the bubble.
+
+## 0.3.1 (2026-12-06)
+
+Starting a project and planting it, from the city's UX inspection (journey J03, City UX Inspection, Round 2).
+- **Planting from the keyboard (F3.1):** while planting, an arrow key moves the aim to the nearest free plot that way on screen, the first press to the free plot nearest the middle of the view, and Enter plants where it aims; the map glides to keep the aim in view. The banner adds "or pick one with the arrow keys and Enter", on a computer. Until now only a click or a tap on a plot planted, so the journey could not be finished from the keyboard.
+- **Closing the picker goes back one step (F3.3):** Esc, the picker's x or a click outside it comes back to the name step, the name still in it and the focus there. It went all the way back, and New project opened empty.
+- **One name per building (F3.8, his note: "don't allow planting it. it has to be a different name."):** Next refuses a name a building in the city already has, in any case, saying under the field "<name> is already in the city. Give it another name."
+- **Next with no name says so (F3.9):** "Give it a name first." under the field; Next did nothing and said nothing. Typing brings back the line.
+- **Download's tooltip (F3.13):** "Download the building"; it promised a GIF, and still art saves as a PNG, as its toast says.
+- **The upload errors' words (F3.14):** "Your art needs to be a PNG, or a GIF for a live building." and "This image is 600 px wide. Building art is 256 px wide (128 works too): export it at its own pixel size."; they spoke of blocks, a word the panel never uses.
+- Tests: test73 checks the hint line for no name and a name already in the city, Esc and the x in the picker coming back to the name, planting with the arrow keys and Enter, Enter with no aim, Esc still cancelling, Download's tooltip and both upload errors.
+
 ## 0.3.0 (2026-12-06)
 
 The minor goes to 0.3.0 at Abdurrahman's word, for the leaders' workflow built since 0.2.0 ("we should have been since we fixed the leader's workflow"). Finding a project's building, from his task "Do a methodical UX inspection of the city, then fix it" in Nullovation City Hall, UX improvements, answered in City UX Inspection, Round 2 (journey J02).

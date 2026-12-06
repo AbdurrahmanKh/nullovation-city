@@ -197,28 +197,14 @@ const News = (() => {
           if (lv && t && (prev === 0 || (lv === 2 && prev === 1) || (lv === 3) !== (prev === 3))) { raise(p, BEHIND_MOMENT[lv], { task: t.text }, { level: lv, tid: t.id }, 'behind:' + p.id); moved = true; }
           st.lvl[p.id].l = lv;
         }
-        /* news that is no longer true goes: back on pace, nothing due today any more, a milestone no longer one task
-           from done, last week's news in a new week. Since 0.2.13 due today and the week follow their task: ticked,
-           the next one due, or the next task (Round 4, r5), takes its place; the week with no task left goes. */
-        const due = dueToday(p, today), next = newsTask(p);
-        st.items = st.items.filter(it => {
-          if (it.pid !== p.id) return true;
-          let keep = true;
-          if (it.moment.startsWith('behind')) keep = lv > 0 && (lv === 3) === (it.ref.level === 3);
-          else if (it.moment === 'due' || it.moment === 'due_many') {
-            keep = it.ref.day === today && due.length > 0;
-            if (keep && (it.ref.tid !== due[0].id || it.v.n !== due.length)) {
-              it.moment = due.length > 1 ? 'due_many' : 'due'; it.v = { ...it.v, task: due[0].text, n: due.length }; it.ref.tid = due[0].id; moved = true;
-            }
-          } else if (it.moment === 'one_left') keep = oneLeft(p, it.ref.mid) != null;
-          else if (it.moment === 'week' || it.moment === 'week_quiet') {
-            keep = it.ref.week === wk;
-            const t = keep ? taskFor(p, it) : null;
-            if (keep && (!t || !isOpenTask(t))) { if (next) { it.v = { ...it.v, task: next.text }; it.ref.tid = next.id; moved = true; } else keep = false; }
-          }
-          if (!keep) gone.push(it);
-          return keep;
-        });
+        /* news that is no longer true goes, from News and from a card that holds it (UX inspection, F4.1: the tick
+           that finishes a milestone takes its one task from done off the open card at once, where it stayed until the
+           card closed) */
+        const c = { lv, today, wk, due: dueToday(p, today), next: newsTask(p), moved: false };
+        st.items = st.items.filter(it => it.pid !== p.id || trueNow(p, it, c) || (gone.push(it), false));
+        const hl = held.get(p.id);
+        if (hl) { const kept = hl.filter(it => trueNow(p, it, c)); if (kept.length !== hl.length) { held.set(p.id, kept); moved = true; } }
+        if (c.moved) moved = true;
       }
       /* due today: the day's first open, one per building */
       if (st.dueDay !== today) {
@@ -256,6 +242,28 @@ const News = (() => {
     });
     for (const it of gone) dropHeld(it.pid, it.id);
     if (moved) after();
+  }
+  /* Whether a building's news is still true: back on pace, nothing due today any more, a milestone no longer one task
+     from done and last week's news in a new week are not. Since 0.2.13 due today and the week follow their task:
+     ticked, the next one due, or the next task (Round 4, r5), takes its place (c.moved says so); the week with no task
+     left goes. c holds the building's level, today, the week, what is due and its next task. */
+  function trueNow(p, it, c) {
+    if (it.moment.startsWith('behind')) return c.lv > 0 && (c.lv === 3) === (it.ref.level === 3);
+    if (it.moment === 'due' || it.moment === 'due_many') {
+      if (it.ref.day !== c.today || !c.due.length) return false;
+      if (it.ref.tid !== c.due[0].id || it.v.n !== c.due.length) {
+        it.moment = c.due.length > 1 ? 'due_many' : 'due'; it.v = { ...it.v, task: c.due[0].text, n: c.due.length }; it.ref.tid = c.due[0].id; c.moved = true;
+      }
+      return true;
+    }
+    if (it.moment === 'one_left') return oneLeft(p, it.ref.mid) != null;
+    if (it.moment === 'week' || it.moment === 'week_quiet') {
+      if (it.ref.week !== c.wk) return false;
+      const t = taskFor(p, it);
+      if (!t || !isOpenTask(t)) { if (!c.next) return false; it.v = { ...it.v, task: c.next.text }; it.ref.tid = c.next.id; c.moved = true; }
+      return true;
+    }
+    return true;
   }
   function dueToday(p, today = ymd()) {
     const pin = pinnedTask(p);
@@ -1060,7 +1068,7 @@ const News = (() => {
       const inp = $('#ldReply-' + where), text = inp ? inp.value.trim() : '';
       if (!text) { if (inp) inp.focus(); return; }
       hold();
-      if (asking && mode !== 'queue') {
+      if (asking) {                                          // Ctrl+Enter and Queue answer too: the turn cannot end before it (F16.1)
         const req = w.asks[0], q = req.questions.find(x => !(picks.get(req.request) || {})[x.id]) || req.questions[0];
         picks.set(req.request, { ...(picks.get(req.request) || {}), [q.id]: q.multi ? [text] : text });
         if (!sendAnswers(p, w, req)) { redrawTalk(); }
@@ -1210,17 +1218,20 @@ const News = (() => {
     const named = s && !s.task && typeof ClaudeWork !== 'undefined' ? ClaudeWork.what(p, s) : v.task;
     const task = ownTask(named, s, reps), t = taskNamed(p, task) || (s && (s.task || s.ask) ? taskNamed(p, s.task || s.ask) : null);
     const w = watchedOf(p, s), asking = !!(w && w.asks && w.asks[0] && w.asks[0].questions && w.asks[0].questions.length);
+    /* once you answered, the page says so and is News, not Your Answer, until the watcher or the hooks say Claude
+       moved on (UX inspection, F16.3): it said Claude waits for you over "Answered: ... Waiting for Claude." */
+    const said = moment === 'waiting' && asking && answered.has(w.asks[0].request) ? 'answered' : moment;
     const vv = { ...v, task, ...(asking ? { asking: true } : {}) };
     const keys = [s ? sessKey(s) : '', it ? it.key : '', s && moment === 'finished' ? finKey(s) : '', s && moment === 'waiting' ? 'waiting:' + s.session + ':' + s.since : '',
       s && moment === 'failed' ? 'failed:' + s.session + ':' + s.since : ''];
-    const pg = mkPage(p, { keys, it, moment, type: newsType(moment, vv), t });
+    const pg = mkPage(p, { keys, it, moment, type: newsType(said, vv), t });
     pg.s = s; pg.isConv = true;
-    pg.view = where => convView(p, pg, { moment, v: vv, s, t, w, reps, it }, where);
+    pg.view = where => convView(p, pg, { moment, said, v: vv, s, t, w, reps, it }, where);
     return pg;
   }
-  function convView(p, pg, { moment, v, s, t, w, reps, it }, where) {
+  function convView(p, pg, { moment, said = moment, v, s, t, w, reps, it }, where) {
     const whole = where === 'view', at = s ? (moment === 'finished' ? s.at : s.since) : it ? it.at : Date.now();
-    const nodes = [...sayNodes(p, moment, { ...v, ago: relAgo(at) }, t, where, it), ...(moment === 'working' ? [] : [' ', whenEl(at)])];
+    const nodes = [...sayNodes(p, said, { ...v, ago: relAgo(at) }, t, where, it), ...(moment === 'working' ? [] : [' ', whenEl(at)])];
     const go = t3Go(p, t, s, w);
     if (moment === 'finished') {
       const more = [whole ? timesEl(s, reps) : null, ...reps.map(rep => wordsEl(rep.summary, whole))];
@@ -1453,6 +1464,9 @@ const News = (() => {
         acts: [...actsOf(p, it, pg, where), news ? null : t3Btn(p, pg, where, go)].filter(Boolean) };
     };
     if (it.moment === 'answers') pg.ask = roundWaits(p, t);   // Done still to press
+    /* a send held while T3 was closed is left while it is held: Open T3 keeps the page, so Send it is there once T3
+       has started; Send it, a new send for the task or its x take it away (UX inspection, F6.1) */
+    if (it.moment === 't3closed') pg.left = () => typeof T3 !== 'undefined' && !!T3.held(it.ref.held);
     /* a part of a joined page: its line, and its buttons but Check T3, which the page has once */
     pg.part = where => [partBox(pg.type, sayNodes(p, it.moment, it.v, t, where, it), actsOf(p, it, pg, where).filter(b => b.textContent !== 'Check T3'))];
     return pg;
@@ -1678,7 +1692,15 @@ const News = (() => {
     const pgBtn = (d, dot) => h('button', { id: say ? (d < 0 ? 'ldSayPrev' : 'ldSayNext') : 'ldFlip' + (d < 0 ? 'Prev' : 'Next') + '-' + where, class: 'icon-btn ld-flip-btn lc-pg' + (d > 0 ? ' next' : ''), type: 'button',
       disabled: say && (d < 0 ? i === 0 : i >= n - 1), 'aria-label': (d < 0 ? 'The page before' : 'The next page') + (dot ? ', one not seen yet' : ''), title: (d < 0 ? 'The page before' : 'The next page') + (dot ? ': one not seen yet' : ''),
       onclick: e => { e.stopPropagation(); go(d); } }, h('span', { class: 'lc-pg-ic', 'aria-hidden': 'true', html: iconSvg(d < 0 ? 'pgPrev' : 'pgNext', 5) }), dot ? h('i', { class: 'lc-dot', 'aria-hidden': 'true' }) : null);
-    const pager = n > 1 && go ? h('span', { class: 'ld-flip lc-pager', role: 'group', 'aria-label': 'Pages' }, pgBtn(-1, dots[0]), h('span', { id: say ? 'ldSayCount' : null, class: 'ld-flip-n lc-pgn' }, (i + 1) + ' / ' + n), pgBtn(1, dots[1])) : null;
+    /* Left and Right on either arrow flip the pages too, as the arrows are drawn (UX inspection, F16.6) */
+    const flipKey = e => {
+      const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0;
+      if (!d || !e.target.closest('.lc-pg')) return;
+      e.preventDefault(); e.stopPropagation();
+      const b = e.currentTarget.querySelector(d < 0 ? '.lc-pg:not(.next)' : '.lc-pg.next');
+      if (b && !b.disabled) b.click();
+    };
+    const pager = n > 1 && go ? h('span', { class: 'ld-flip lc-pager', role: 'group', 'aria-label': 'Pages', onkeydown: flipKey }, pgBtn(-1, dots[0]), h('span', { id: say ? 'ldSayCount' : null, class: 'ld-flip-n lc-pgn' }, (i + 1) + ' / ' + n), pgBtn(1, dots[1])) : null;
     const noX = !ty || (where === 'view' && pg.ask);
     const x = noX ? null : h('button', { id: say ? 'ldSayClose' : 'ldX-' + where, class: 'icon-btn lc-x', type: 'button',
       'aria-label': pg.ask ? 'Take it off here' : 'Take it away', title: pg.ask ? 'Take it off here: it waits on the leader card until you answer it' : 'Take it away',

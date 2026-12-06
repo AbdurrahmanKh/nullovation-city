@@ -750,6 +750,12 @@ function addTasks(p, tasks, target, { log = true } = {}) {
   return ms;
 }
 /* Replaces the description, milestones, and tasks; adds ideas as notes and new links; keeps everything else. */
+/* A copy of a project's parts, to put back with Undo (UX inspection, F8.1, F14.1 and F14.3): what Claude added, a plan
+   loaded and tasks added each take it before they change the project. */
+const PROJECT_PARTS = ['name', 'description', 'todos', 'notes', 'links', 'milestones', 'activity', 'pin', 'star'];
+const snapProject = p => JSON.parse(JSON.stringify(Object.fromEntries(PROJECT_PARTS.map(k => [k, p[k]]))));
+const restoreProject = (p, snap) => Object.assign(p, JSON.parse(JSON.stringify(snap)));
+
 function applyPlan(p, plan, now = Date.now()) {
   if (plan.name) p.name = plan.name;
   p.description = plan.description;

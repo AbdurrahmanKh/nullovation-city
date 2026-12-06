@@ -211,9 +211,9 @@ with sync_playwright() as p:
     right_click(gid)
     ok('it opens with no shortcut picked, so Enter steps inside', js("() => document.activeElement === document.querySelector('.wheel')"))
     at0 = js(f"() => MapView.anchors('{gid}')")
-    pg.keyboard.press('ArrowRight'); first = js("() => [...document.querySelectorAll('.wheel-item')].indexOf(document.activeElement)")
+    pg.keyboard.press('ArrowUp'); first = js("() => [...document.querySelectorAll('.wheel-item')].indexOf(document.activeElement)")
     pg.keyboard.press('ArrowRight'); second = js("() => [...document.querySelectorAll('.wheel-item')].indexOf(document.activeElement)")
-    ok(f'the arrow keys move between the shortcuts, from the first ({first}, {second})', first == 0 and second == 1)
+    ok(f'the arrow keys go the way they point: Up the top one, Right the next round to the right (0.3.9, UX inspection, F13.2) ({first}, {second})', first == 0 and second == 1)
     ok('and leave the map where it is', js(f"() => MapView.anchors('{gid}')") == at0)
     pg.keyboard.press('Escape')
 

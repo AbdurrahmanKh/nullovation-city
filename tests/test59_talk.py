@@ -190,6 +190,8 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
            and s[0]['request'] == 'req-1' and s[0]['answers'] == {'q1': 'Loam (Recommended)'}, s)
         ok('its link followed', ev("() => window.__opened.slice(-1)[0]") == 'nullovation-t3:send/' + s[0]['id'])
         ok('the card says it was answered, and waits for Claude', ev("() => (document.querySelector('#bubble .ld-asked') || {}).textContent") == 'Answered: Loam. Waiting for Claude.')
+        head = ev("() => [document.querySelector('#bubble').innerText.includes('You answered Claude on'), document.querySelector('#bubble').innerText.includes('Claude is waiting for you'), document.querySelector('#bubble').innerText.includes('Your Answer')]")
+        ok(f'its head says you answered, no longer that Claude waits for you, and it is News, not Your Answer (0.3.13, UX inspection, F16.3) ({head})', head == [True, False, False])
         answer_back({'ok': False, 'error': 'T3 did not take the answer: It broke.'})
         ok('an answer T3 did not take: said, and the choices come back', 'T3 did not take the answer' in ev("() => document.querySelector('#toast').textContent") and ev("() => !!document.querySelector('#bubble .ld-q-opt')"))
         clear_sends()
@@ -197,9 +199,9 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         pg.click('#ldReply-card'); pg.keyboard.type('Loam, but sand by the')
         ev("() => Bubble.refresh()"); pg.wait_for_timeout(100)
         ok('what is typed survives the card drawn again, the focus and caret kept', ev("() => [document.activeElement.id, document.activeElement.value, document.activeElement.selectionStart]") == ['ldReply-card', 'Loam, but sand by the', 21])
-        pg.keyboard.type(' path'); pg.keyboard.press('Enter'); pg.wait_for_timeout(300)
+        pg.keyboard.type(' path'); pg.keyboard.press('Control+Enter'); pg.wait_for_timeout(300)
         s = sends()
-        ok('Enter while Claude asks answers its question with what was typed (R3)', len(s) == 1 and s[0]['action'] == 'answer' and s[0]['answers'] == {'q1': 'Loam, but sand by the path'}, s)
+        ok('Enter, and since 0.3.13 Ctrl+Enter and Queue too (UX inspection, F16.1), while Claude asks answers its question with what was typed (R3)', len(s) == 1 and s[0]['action'] == 'answer' and s[0]['answers'] == {'q1': 'Loam, but sand by the path'}, s)
         answer_back({'ok': True, 'thread': 'cli:ask', 'env': 'env-1234', 'answered': True})
         ok('once T3 takes it, its leader says Claude was answered', 'Answered Claude on Pick the soil.' in ev("() => document.querySelector('#toast').textContent"))
         clear_sends()
@@ -229,6 +231,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         ev("() => MapView.deselect()"); pg.wait_for_timeout(200)
 
         # ---------- topics: arrows on the cards (i5's variant); pages since 0.1.96, the pager in the card's head ----------
+        ev("() => News.unanswer('req-1')")             # the question asked anew: answered pages are News since 0.3.13 (F16.3)
         ev(f"() => News.add(getProject('{gp}'), 'added', {{ what: 'a note, Bed layout' }})"); pg.wait_for_timeout(300)
         ev("() => { News.hide({ read: false }); }")
         ev(f"() => MapView.select('{gp}', {{ glide: false }})"); pg.wait_for_timeout(400)

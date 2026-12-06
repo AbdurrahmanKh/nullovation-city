@@ -51,7 +51,7 @@ with sync_playwright() as p:
     ok(f'E1 due tasks list the next 7 days, overdue first ({rows.count()})', rows.count() == 2 and 'overdue' in pg.text_content('#dueList .due-item >> nth=0 >> .due'))
     ok('SideBar Cleanup: each row has the Claude icon in place of the copy button',
        js("() => [...document.querySelectorAll('#dueList .due-item')].every(li => !li.querySelector('.due-copy') && li.querySelector('.due-claude.oc-icon svg'))")
-       and js("() => document.querySelector('#dueList .due-claude').getAttribute('aria-label')") == 'Open in Claude: Save a plan as a file')
+       and js("() => document.querySelector('#dueList .due-claude').getAttribute('aria-label')") == 'Claude: Save a plan as a file')
     pg.click('#dueList .due-item >> nth=0 >> .due-claude'); pg.wait_for_timeout(200)
     ok('it opens the Open in Claude panel, with Build it and Think, as a task\'s does', pg.is_visible('.oc-panel') and pg.is_visible('#ocTabBuild') and pg.is_visible('#ocTabThink')
        and js("() => [...document.querySelectorAll('.oc-panel .oc-tiles .oc-tile')].map(t => t.dataset.kind).join(',')") == 't3,chat,cowork,code,terminal,copy')   # T3's tile first since 0.1.87
@@ -126,7 +126,7 @@ with sync_playwright() as p:
     ok('D2 Settings, Saving, holds the data file, Export, Import and the saved line', all(pg.is_visible(s) for s in ('#fileBox', '#btnExport', '#btnImport', '#saveStatus')))
     pg.click('text=Keep a data file'); pg.wait_for_timeout(1200)
     ok('D2 the data file shows its name', pg.text_content('#fileBox .file-path .fp-name') == 'nullovation-city-data.json')
-    pg.click('#fileBox >> text=Add its folder'); pg.wait_for_timeout(100)
+    pg.click('#fileBox >> text=Type where it is'); pg.wait_for_timeout(100)
     pg.fill('#dataFolder', 'C:\\Users\\Abdurrahman\\Documents'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
     dir_ = pg.text_content('#fileBox .fp-dir')
     ok(f'D2 the typed folder shows in gray before the name ({dir_})', dir_ == 'C:\\Users\\Abdurrahman\\Documents\\' and

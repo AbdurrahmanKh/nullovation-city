@@ -142,7 +142,7 @@ with sync_playwright() as p:
     ok('and back into a note: the words survive the round trip', rn is not None and rn['text'] == 'They drain better and save the back.', rn)
     pg.fill('#pvNoteBody', 'Changed my mind'); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     rn2 = next((n for n in proj()['notes'] if rn and n['id'] == rn['id']), None)
-    ok('Esc in the note it became undoes only the typing since it opened: the note stays', rn2 is not None and rn2['text'] == 'They drain better and save the back.' and not pg.is_visible('#pvSide'), rn2)
+    ok('Esc in the note it became keeps the typing, as Done does (0.3.15, UX inspection, X12): the note stays', rn2 is not None and rn2['text'] == 'Changed my mind' and not pg.is_visible('#pvSide'), rn2)
     quiet()
 
     # a title too long for a note's: the note opens with it, the description after it

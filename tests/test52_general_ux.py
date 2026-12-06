@@ -251,8 +251,9 @@ with sync_playwright() as pw:
     # Esc still undoes everything since it opened
     open_task('Save a plan as a file')
     pg.click('#pvTaskName'); pg.keyboard.press('End'); pg.keyboard.type(' now'); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
-    ok('Esc undoes everything since the panel opened, a title being written too', task('Save a plan as a file') is not None and not ev("() => document.querySelector('#pvSide')"))
-    ok('with nothing but the title, its toast is as before', ev("() => document.querySelector('#toast').textContent").startswith('Task changes undone.'))
+    ok('Esc keeps a title being written, as it keeps the description (0.3.15, UX inspection, X11)', task('Save a plan as a file now') is not None and not ev("() => document.querySelector('#pvSide')"))
+    ok('with nothing but the title, its toast says so', ev("() => document.querySelector('#toast').textContent").startswith('Title kept.'))
+    ev(f"() => {{ getProject('{gp}').todos.find(t => t.text === 'Save a plan as a file now').text = 'Save a plan as a file'; }}")
 
     # Esc keeps the description (0.2.3, Abdurrahman's task "Esc no longer delete the description")
     toast_text = lambda: ev("() => document.querySelector('#toast').textContent")
@@ -260,19 +261,22 @@ with sync_playwright() as pw:
     desc0, due0 = task('Save a plan as a file')['description'], task('Save a plan as a file')['due']
     open_task('Save a plan as a file')
     ok('the panel\'s note says Esc keeps the description', ev("() => [...document.querySelectorAll('#pvSide .note')].pop().textContent")
-       == 'Saves as you type. The × closes it; Esc keeps the description and undoes the rest since it opened.')
+       == 'Saves as you type. The × closes it; Esc keeps the title and the description and undoes the rest since it opened.')
     pg.click('#pvTaskName'); pg.keyboard.press('End'); pg.keyboard.type(' now'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
     pg.click('#pvTaskDue'); pg.wait_for_timeout(200); pg.click('#pvDueList .pv-due-opt >> nth=0'); pg.wait_for_timeout(200)
     pg.click('#pvTaskDescView'); pg.wait_for_timeout(150); pg.keyboard.press('Control+End'); pg.keyboard.type(' Written in the panel, then Esc.')
     ok('the description is being written when Esc comes', active() == 'pvTaskDesc')
     upd0 = ev(f"() => getProject('{gp}').updatedAt"); pg.wait_for_timeout(20)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
-    t = task('Save a plan as a file')
+    t = task('Save a plan as a file now')                    # the title typed is kept since 0.3.15 (X11)
     ok('Esc in the description closes the panel, as before', not ev("() => document.querySelector('#pvSide')"))
     ok('and keeps the description as written', t is not None and t['description'] == desc0 + ' Written in the panel, then Esc.', t and t['description'])
-    ok('while the title and the due date go back', t is not None and t['due'] == due0 and task('Save a plan as a file now') is None, t and (t['text'], t['due']))
-    ok('its toast says so: "Task changes undone, all but the description."', toast_text().startswith('Task changes undone, all but the description.'), toast_text())
-    ok('the description kept is an edit: Activity\'s line and Updated', acts()[-1] == 'Edited task: Save a plan as a file' and ev(f"() => getProject('{gp}').updatedAt") > upd0, acts()[-1:])
+    t = task('Save a plan as a file now')
+    ok('while the due date goes back, and since 0.3.15 the title stays (X11)', t is not None and t['due'] == due0, t and (t['text'], t['due']))
+    ok('its toast says so, with Put back (X10): "Task changes undone, all but the title and description."', toast_text().startswith('Task changes undone, all but the title and description.') and 'Put back' in toast_text(), toast_text())
+    ev(f"() => {{ getProject('{gp}').todos.find(t => t.text === 'Save a plan as a file now').text = 'Save a plan as a file'; }}")
+    t = task('Save a plan as a file')
+    ok('the description kept is an edit: Activity\'s line and Updated', acts()[-1] == 'Edited task: Save a plan as a file now' and ev(f"() => getProject('{gp}').updatedAt") > upd0, acts()[-1:])
     ok('the row shows it has a description', ev(f"() => !!document.querySelector('.task[data-id=\"{t['id']}\"] .task-has-desc')"))
 
     open_task('Save a plan as a file')
@@ -287,7 +291,7 @@ with sync_playwright() as pw:
     n0 = len(acts())
     open_task('Save a plan as a file')
     ev("() => FullView.escape()"); pg.wait_for_timeout(300)
-    ok('opened and closed with Esc, nothing changed: no Activity line, the toast as before', len(acts()) == n0 and toast_text().startswith('Task changes undone.'))
+    ok('opened and closed with Esc, nothing changed: no Activity line, and since 0.3.15 no toast (X16)', len(acts()) == n0 and not toast_text().startswith('Task changes undone.'))
     ev(f"() => {{ getProject('{gp}').todos.find(t => t.text === 'Save a plan as a file').description = {json.dumps(desc0)}; }}")
 
     # a done task: Archive by the title; a waiting repeat: its line, no check

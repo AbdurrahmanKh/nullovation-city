@@ -25,6 +25,7 @@ const Wheel = (() => {
       const a = h('a', { class: 'btn wheel-item', role: 'menuitem', href: t.href, target: t.blank ? '_blank' : null, rel: t.blank ? 'noopener noreferrer' : null, title: t.title,
         'data-id': l.id, style: `--ax: ${clamp(0.5 - sx, 0, 1).toFixed(3)}; --ay: ${((1 + cy) / 2).toFixed(3)}` },
         iconEl(l.icon, 16), h('span', { class: 'wheel-label', dir: 'auto' }, t.name));
+      a.addEventListener('click', linkClick(t));                   // a folder the browser cannot open: its path copied (F12.1)
       a.addEventListener('click', () => setTimeout(close, 0));
       el.append(a);
     });
@@ -69,8 +70,15 @@ const Wheel = (() => {
       const i = items.indexOf(document.activeElement);
       if (e.key === 'Enter' && document.activeElement === el) { e.preventDefault(); e.stopPropagation(); step(p.id); return; }
       if (!items.length) return;
-      if (e.key === 'ArrowRight' || e.key === 'ArrowDown') { e.preventDefault(); items[(i + 1) % items.length].focus(); }
-      else if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') { e.preventDefault(); items[i < 0 ? items.length - 1 : (i - 1 + items.length) % items.length].focus(); }
+      /* each arrow picks the shortcut that lies its way round the ring, from the one picked or from the middle (UX
+         inspection, F13.2); they stepped through the list in order */
+      const d = ARROW_DIRS[e.key];
+      if (d) {
+        e.preventDefault();
+        const mid = c => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, c }; };
+        const from = i >= 0 ? mid(items[i]) : mid(el), q = toward(items.filter((c, k) => k !== i).map(mid), from, d);
+        if (q) q.c.focus();
+      }
       else if (e.key === 'Tab') close();
     });
     onOutside = e => { if (el && !el.contains(e.target)) close(); };

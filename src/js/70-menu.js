@@ -21,10 +21,14 @@ const Menu = (() => {
     });
 
     const btnNew = $('#btnNew'), wrap = $('#newWrap'), inp = $('#newName');
+    /* The line under the name: what to do, or what is wrong with Next (UX inspection, F3.8 and F3.9). */
+    const HINT = 'Name it, pick its building, then plant it on the map.';
+    const hint = (text = HINT, bad = false) => { const e = $('#newHint'); e.textContent = text; e.classList.toggle('bad', bad); };
     btnNew.addEventListener('click', () => {
       MapView.cancelMode();
-      $('#newBtns').hidden = true; wrap.hidden = false; inp.value = ''; inp.focus();
+      $('#newBtns').hidden = true; wrap.hidden = false; inp.value = ''; hint(); inp.focus();
     });
+    inp.addEventListener('input', () => hint());
     /* + Task, after + New project (The City on a Phone, Round 2, A2): the line over the map, on the PC too. On a phone it
        is Menu, then + Task: the drawer closes for the line, and the focus comes back to the Menu button after it. */
     $('#taskPlusIcon').innerHTML = iconSvg('plus', 14);
@@ -34,11 +38,14 @@ const Menu = (() => {
       if ($('#menu').classList.contains('open')) { closeDrawer(); $('#menuToggle').focus({ preventScroll: true }); }
       QuickAdd.open();
     });
+    /* Next: a name, and one no building in the city has (F3.8, his note: "don't allow planting it. it has to be a
+       different name."). The name step stays under the picker, so closing the picker comes back to it, the name still
+       in it and the focus there (F3.3); a pick hides it and plants. */
     const next = () => {
       const name = inp.value.trim();
-      if (!name) { inp.focus(); return; }
-      hideNew();
-      Picker.open({ name, onPick: id => MapView.startPlace(name, id).then(ok => { if (ok) closeDrawer(); }) });
+      if (!name) { hint('Give it a name first.', true); inp.focus(); return; }
+      if (DB.projects.some(p => norm(p.name) === norm(name))) { hint(name + ' is already in the city. Give it another name.', true); inp.focus(); return; }
+      Picker.open({ name, onPick: id => { hideNew(); MapView.startPlace(name, id).then(ok => { if (ok) closeDrawer(); }); } });
     };
     inp.addEventListener('keydown', e => {
       if (e.key === 'Enter') {
@@ -212,12 +219,17 @@ const Menu = (() => {
     setWorld(worldFrom(data));                   // a backup restores its own map, and the city's settings with it
     const items = sanitizeProjects(data.projects);
     setWorld(prevWorld);
+    /* what goes, named, and a copy of this city first, as Sync keeps one (UX inspection, F11.3): the question named the
+       projects only, and the leaders, the map and the city's settings went with no way back */
     const ok = await Confirm.ask({
-      title: 'Replace your projects?',
-      body: 'This replaces the ' + DB.projects.length + ' project' + (DB.projects.length === 1 ? '' : 's') + ' in this browser with the ' + items.length + ' in the backup.',
+      title: 'Replace your city?',
+      body: 'This replaces your ' + plural(DB.projects.length, 'project', 'projects') + ', ' + plural(DB.leaders.length, 'leader', 'leaders') + ', the map and the city’s settings with the backup’s '
+        + plural(items.length, 'project', 'projects') + '. A copy of this city downloads first, so you can bring it back.',
       confirm: 'Replace projects', danger: true,
     });
     if (!ok) return;
+    if (persistSoon.flush) persistSoon.flush();
+    downloadBlob(new Blob([JSON.stringify(await buildBackup(), null, 2)], { type: 'application/json' }), 'nullovation-city-backup-before-import-' + ymd() + '.json');
     FullView.close(); MapView.deselect(); MapView.cancelMode();
     for (const p of DB.projects) { await Store.deleteArt(p.id); Art.drop(p.id); MapView.dropCache(p.id); }
     await Leaders.dropAll();                     // the leaders go with the projects, and the backup brings its own

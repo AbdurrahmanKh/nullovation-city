@@ -316,9 +316,17 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         pg.click('.oc-agents [data-effort="high"]'); pg.wait_for_timeout(150)
         ok('picking High closes the list, the focus back on the line, which names both; the tile names the model only (N1)', not listed() and ev("() => document.activeElement.id") == 'ocAgentPick'
            and line() == 'T3 agent: Claude Sonnet 5.5, High>' and tiles()[0]['note'] == 'Sonnet 5.5', line())
-        ok('the tile\'s tooltip names the effort (N1)', 'A new T3 thread in ' + str(garden) + ', on Claude Sonnet 5.5 at High effort, with this sent at once' == tiles()[0]['title'], tiles()[0]['title'])
+        ok('the tile\'s tooltip names the effort (N1)', 'T3 Code, the app that runs Claude threads: a new T3 thread in ' + str(garden) + ', on Claude Sonnet 5.5 at High effort, with this sent at once' == tiles()[0]['title'], tiles()[0]['title'])
         ok('the building keeps its picks, in this browser', ev("() => JSON.parse(localStorage.getItem('nullovation-city:t3Agent'))") == {gp: 'claude-sonnet-5-5'}
            and ev("() => JSON.parse(localStorage.getItem('nullovation-city:t3Effort'))") == {gp: 'high'})
+        # the arrow keys and Esc in the list (0.3.14, UX inspection, F6.7, F6.8)
+        pg.click('#ocAgentPick'); pg.wait_for_timeout(150)
+        pg.focus('.oc-agents [data-agent]'); a0 = ev("() => document.activeElement.dataset.agent")
+        pg.keyboard.press('ArrowDown'); a1 = ev("() => document.activeElement.dataset.agent")
+        pg.keyboard.press('ArrowRight'); eff = ev("() => document.activeElement.dataset.effort || ''")
+        ok(f'F6.7 Down moves in the model column, Right to the effort column ({a0}, {a1}, {eff})', a1 and a1 != a0 and eff != '')
+        pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+        ok('F6.8 Esc closes the list first, the focus back on its line, the panel still open', ev("() => !!document.querySelector('.oc-panel')") and not listed() and ev("() => document.activeElement.id") == 'ocAgentPick')
         ev("() => OpenInClaude.close()"); open_task_panel()
         ok('opened again, the panel is still on Sonnet at High', tiles()[0]['note'] == 'Sonnet 5.5' and line() == 'T3 agent: Claude Sonnet 5.5, High>')
         pg.screenshot(path=str(SHOTS / '530-t3-panel.png'))

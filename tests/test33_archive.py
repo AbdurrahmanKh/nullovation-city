@@ -266,7 +266,7 @@ with sync_playwright() as p:
     lis = ev("() => [...document.querySelectorAll('.pv-ms-task')].map(l => [l.querySelector('.pv-ms-text').firstChild.textContent, l.classList.contains('archived'), !!l.querySelector('.pv-ms-arch svg')])")
     ok('E1 the milestone view lists its archived tasks dimmed, with the archive icon, under the rest',
        [x[1] for x in lis] == [False, False, True, True] and all(x[2] for x in lis if x[1]) and
-       ev("() => +getComputedStyle(document.querySelector('.pv-ms-task.archived')).opacity") < 0.7)
+       ev("() => +getComputedStyle(document.querySelector('.pv-ms-task.archived')).opacity") < 1)   # dimmed less since 0.3.12 (F15.8)
     ok('B2 its line still counts them', ev("() => document.querySelector('#pvSide .note').textContent").startswith('3 of 4 tasks done.'))
     ok('A1 it has Archive done tasks', pg.is_visible('#pvMsArchive'))
     pg.screenshot(path=str(SHOTS / '333-milestone-view.png'))

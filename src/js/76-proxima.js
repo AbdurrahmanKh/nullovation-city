@@ -155,7 +155,7 @@ function proximaUsual(kind, ticks, from) {
     const e = proximaStep(kind, s, 1);
     sum += ticks.filter(x => x.at >= s && x.at < e).length; k++;
   }
-  return k >= 2 ? Math.round(sum / k * 10) / 10 : null;
+  return k >= 2 ? Math.round(sum / k) : null;                // whole: tasks come whole (UX inspection, F10.9)
 }
 /* The milestone a building worked on in the period (B2): the one most of its tasks finished then went to, else, in a
    report that reaches today, its current one; with its count as it stood at the period's end and how far it moved. */
@@ -378,7 +378,7 @@ const Proxima = (() => {
   function streakSec(r) {
     const s = r.streak;
     return sec('Streak', h('p', { id: 'pxStreak' }, iconEl('flame', 14), ' ', s.n ? plural(s.n, 'day', 'days') + (s.n >= s.best.n ? ', the longest.' : ', ' + (s.best.n - s.n) + ' short of the longest, ' + plural(s.best.n, 'day', 'days') + '.')
-      : 'None now. The longest: ' + plural(s.best.n, 'day', 'days') + '.'));
+      : 'Today: no streak. The longest: ' + plural(s.best.n, 'day', 'days') + '.'));   // today's, in any period's report (F10.8)
   }
   function overdueSec(r, now) {
     return sec('Overdue', r.overdue.length ? list(r.overdue.map(x => taskRow(x, lateChip(x, now))), { id: 'pxOverdue' }) : h('p', { id: 'pxOverdue', class: 'px-none' }, 'Nothing overdue.'));
@@ -412,16 +412,17 @@ const Proxima = (() => {
   /* The table of buildings (B1): every building with something in the period, the most finished first, a row opening
      on what it finished (A1); the quiet ones, with nothing in it, folded into one line under them (0.1.84). */
   function table(r, now) {
-    const unit = r.kind === 'weekly' ? 'week' : 'month', lateCol = r.per.latest;
+    /* a report on a period over speaks of that week or month, not this one (UX inspection, F10.8) */
+    const unit = (r.per.live ? 'this ' : 'that ') + (r.kind === 'weekly' ? 'week' : 'month'), lateCol = r.per.latest;
     const cls = 'px-bgrid' + (lateCol ? ' with-late' : '');
     const head = h('div', { class: cls + ' px-bhead', 'aria-hidden': 'true' }, h('span', null, 'Building'), h('span', { class: 'px-num' }, 'Finished'), h('span', { class: 'px-num' }, 'Added'),
       lateCol ? h('span', { class: 'px-num' }, 'Overdue') : null, h('span', null, 'Milestone'));
-    const mileCell = x => x.mile ? h('span', { class: 'px-mile', dir: 'auto', title: x.mile.m.name + ': ' + x.mile.done + ' of ' + x.mile.total + ' done' + (x.mile.moved ? ', ' + x.mile.moved + ' this ' + unit : '') },
+    const mileCell = x => x.mile ? h('span', { class: 'px-mile', dir: 'auto', title: x.mile.m.name + ': ' + x.mile.done + ' of ' + x.mile.total + ' done' + (x.mile.moved ? ', ' + x.mile.moved + ' ' + unit : '') },
       h('span', { class: 'px-mile-name' }, x.mile.m.name), h('span', { class: 'px-mile-n' }, x.mile.done + ' of ' + x.mile.total), x.mile.moved ? h('b', { class: 'px-mile-up' }, '+' + x.mile.moved) : null) : h('span', { class: 'px-mile px-none' }, '');
     const active = r.rows.filter(x => !x.idle), idle = r.rows.filter(x => x.idle);
     const rows = active.map(x => {
       const id = x.p.id, opens = !!(x.done.length || x.ms.length || x.notes.length || x.worked || x.planted), on = opens && openRows.has(id);
-      const sub = [x.quiet, x.planted ? 'Planted this ' + unit : null, x.notes.length ? plural(x.notes.length, 'note', 'notes') : null, x.worked ? plural(x.worked, 'I worked! check-in', 'I worked! check-ins') : null].filter(Boolean).join(' · ');
+      const sub = [x.quiet, x.planted ? 'Planted ' + unit : null, x.notes.length ? plural(x.notes.length, 'note', 'notes') : null, x.worked ? plural(x.worked, 'I worked! check-in', 'I worked! check-ins') : null].filter(Boolean).join(' · ');
       const cells = [
         h('span', { class: 'px-bname' }, opens ? h('span', { class: 'px-caret', 'aria-hidden': 'true', html: iconSvg('caretR', 8) }) : h('span', { class: 'px-caret' }), thumb(x.p),
           h('span', { class: 'px-bname-body' }, h('span', { class: 'px-bname-top' }, h('span', { class: 'px-bname-text', dir: 'auto' }, x.p.name), News.reportFace(x.p, 20)),
@@ -436,15 +437,16 @@ const Proxima = (() => {
     });
     if (idle.length) rows.push(quietLine(idle, unit));
     const t = r.totals;
-    const foot = h('div', { class: cls + ' px-bfoot' }, h('span', null, 'All buildings'), h('b', { class: 'px-num' }, String(t.n)), h('b', { class: 'px-num' }, String(t.added)),
+    const foot = h('div', { class: cls + ' px-bfoot', role: 'group', 'aria-label': 'All buildings: ' + t.n + ' finished, ' + t.added + ' added' + (lateCol ? ', ' + t.late + ' overdue' : '') }, h('span', null, 'All buildings'), h('b', { class: 'px-num' }, String(t.n)), h('b', { class: 'px-num' }, String(t.added)),
       lateCol ? h('b', { class: 'px-num' + (t.late ? ' late' : '') }, String(t.late)) : null, h('span', null, ''));
-    return h('section', { class: 'px-sec px-buildings' }, h('h4', null, 'Buildings'), active.length ? head : null, h('ul', { id: 'pxBuildings', class: 'px-blist' }, rows), foot);
+    /* the column names stay over the totals when every building is quiet, so "0 0 5" says what it counts (F10.7) */
+    return h('section', { class: 'px-sec px-buildings' }, h('h4', null, 'Buildings'), head, h('ul', { id: 'pxBuildings', class: 'px-blist' }, rows), foot);
   }
   /* The quiet buildings in one line, folded: opened, each with how long it has been quiet, its overdue tasks, and in a
      report that reaches today its next task; its name shows it on the map. */
   function quietLine(idle, unit) {
     const late = idle.reduce((s, x) => s + x.late, 0);
-    const sub = 'Nothing finished or added this ' + unit + (late ? ' · ' + plural(late, 'overdue task', 'overdue tasks') : '');
+    const sub = 'Nothing finished or added ' + unit + (late ? ' · ' + plural(late, 'overdue task', 'overdue tasks') : '');
     return h('li', { class: 'px-bitem px-qitem' + (openQuiet ? ' open' : '') },
       h('button', { class: 'px-qrow', type: 'button', 'data-k': 'quiet', 'aria-expanded': String(openQuiet), title: openQuiet ? 'Fold them' : 'Show them',
         onclick: () => { openQuiet = !openQuiet; draw(); } },
@@ -471,7 +473,7 @@ const Proxima = (() => {
         nOpen ? list(x.notes.map(n => h('li', null, h('span', { class: 'recap-day' }, day(n.at)),
           h('button', { class: 'px-link', type: 'button', dir: 'auto', onclick: () => { Panel.close(); FullView.openNote(x.p.id, n.id); } }, (n.title || '').trim() || n.text.replace(/\s+/g, ' ').trim().slice(0, 80) || 'Untitled note'))), { class: 'px-list px-notes' }) : null) : null,
       x.worked ? h('p', { class: 'px-dline' }, 'I worked!: ' + plural(x.worked, 'check-in', 'check-ins') + '.') : null,
-      x.planted ? h('p', { class: 'px-dline' }, 'Planted this ' + (r.kind === 'weekly' ? 'week' : 'month') + '.') : null,
+      x.planted ? h('p', { class: 'px-dline' }, 'Planted ' + (r.per.live ? 'this ' : 'that ') + (r.kind === 'weekly' ? 'week' : 'month') + '.') : null,
       h('button', { class: 'btn btn-quiet btn-small px-go', type: 'button', onclick: goP(x.p) }, 'Show it on the map'));
   }
   function periodBody(r, now) {

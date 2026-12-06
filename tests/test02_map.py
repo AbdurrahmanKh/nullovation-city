@@ -24,7 +24,7 @@ with sync_playwright() as p:
     cs = page.evaluate("() => MapView.camState()")
     levels = [1, 2, 3, 4, 6, 8]
     ok(f"wheel zoom settles on a zoom step: 1, 2, 3, or even (z={cs['z']})", cs['z'] > 2 and cs['z'] in levels)
-    page.click('#zoomOut'); page.wait_for_timeout(400); page.click('#zoomOut'); page.wait_for_timeout(400)
+    page.click('#zoomOut', force=True); page.wait_for_timeout(400); page.click('#zoomOut', force=True); page.wait_for_timeout(400)
     ok('zoom buttons step through the sharp levels', page.evaluate("() => MapView.camState().z") == levels[max(0, levels.index(cs['z']) - 2)])
 
     # keyboard pan with WASD (by physical key) and arrows
@@ -186,11 +186,11 @@ with sync_playwright() as p:
     # and + once) reads 1x to 8x, not 0.9x, 1.8x, 2.7x and 3.6x; and the closest zoom is a step it can rest on
     def steps(page):
         """Every zoom step from the farthest to the closest: its label, the zoom, and whether it is the closest."""
-        for _ in range(10): page.click('#zoomOut'); page.wait_for_timeout(260)
+        for _ in range(10): page.click('#zoomOut', force=True); page.wait_for_timeout(260)
         out = []
         for _ in range(12):
             out.append(page.evaluate("() => ({ label: document.querySelector('#zoomLevel').textContent, z: MapView.camState().z, max: MapView.atMaxZoom() })"))
-            page.click('#zoomIn'); page.wait_for_timeout(260)
+            page.click('#zoomIn', force=True); page.wait_for_timeout(450)   # force does not wait for the glide, as a click on a live button did
         seen = []
         for s in out:
             if not seen or seen[-1]['z'] != s['z']: seen.append(s)

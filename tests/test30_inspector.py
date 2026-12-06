@@ -86,7 +86,7 @@ with sync_playwright() as p:
         totals: r.totals, repeats: (r.repeats || []).map(x => [x.t.text, x.k]), yday: r.yday, ydayIn: (r.ydayIn || []).map(p => p.name), has: Object.keys(r) }}; }}""")
     w, m, d = R('weekly'), R('monthly'), R('daily')
     ok(f'weekly: tasks finished, the week before, and her usual: the average of the weeks before since the city started ({w["n"]}, {w["before"]}, {w["usual"]})',
-       (w['n'], w['before'], w['usual']) == (7, 3, 0.8))
+       (w['n'], w['before'], w['usual']) == (7, 3, 1))   # whole since 0.3.7 (UX inspection, F10.9)
     ok('A1 every building shows, the most finished first', [x['name'] for x in w['rows']] == ['Garden planner', 'Nullovation City'] and [x['n'] for x in w['rows']] == [4, 3])
     gp, nc = w['rows']
     ok('0.1.84 a building with something in the week is not quiet', not gp['idle'] and not nc['idle'])
@@ -104,10 +104,10 @@ with sync_playwright() as p:
        w['due'] == ['Nullovation City:Try the project view for a week', 'Garden planner:Draw the beds on a grid', 'Garden planner:Water the beds'])
     ok('B2 each building\'s next task, the one its status card puts first', w['next'] == ['Garden planner:Save a plan as a file', 'Nullovation City:Try the project view for a week'])
     WOPEN = ('Copy that, week logged: 7 tasks landed.', 'Weekly report inbound! 7 tasks landed.')
-    WREST = " That's 4 more than the week before, and above your usual 0.8! 2 added against them: 5 more out than in! Flight plan: 3 due this week, 1 overdue."
+    WREST = " That's 4 more than the week before, and above your usual 1! 2 added against them: 5 more out than in! Flight plan: 3 due this week, 1 overdue."
     ok(f'B1 her weekly line: what landed, against the week before and her usual, what came in, and the flight plan ({w["line"]})',
        any(w['line'] == o + WREST for o in WOPEN))
-    ok('her line\'s numbers are tokens', [x['t'] for x in w['parts'] if isinstance(x, dict)] == ['7 tasks', '4 more', '0.8', '2 added', '5', '3 due', '1 overdue'])
+    ok('her line\'s numbers are tokens', [x['t'] for x in w['parts'] if isinstance(x, dict)] == ['7 tasks', '4 more', '1', '2 added', '5', '3 due', '1 overdue'])
     ok('the same report always gets the same line', all(R('weekly')['line'] == w['line'] for _ in range(3)))
     ok('the labels: the day, the week, the month', (d['label'], w['label'], m['label']) == ('Mon 19 Oct', '10 Oct to 16 Oct', 'September'))
     # the monthly report: September
@@ -132,8 +132,8 @@ with sync_playwright() as p:
     live = R('weekly', 'weekStartOf(' + MON + ')')
     ok(f'the week so far: no comparison yet, but the flight plan ({live["line"]})', live['n'] == 1 and live['line'] == 'This week so far: 1 task landed. Flight plan: 3 due this week, 1 overdue.')
     old = R('weekly', 'new Date(2026, 9, 5).getTime()')
-    ok(f'an older week: its own numbers, and nothing about today ({old["line"]})', (old['n'], old['before'], old['usual']) == (3, 1, 0.6) and old['overdue'] == [] and old['due'] == [] and old['next'] == []
-       and old['line'].endswith(" That's 2 more than the week before, and above your usual 0.6!") and all(x['late'] == 0 for x in old['rows']))
+    ok(f'an older week: its own numbers, and nothing about today ({old["line"]})', (old['n'], old['before'], old['usual']) == (3, 1, 1) and old['overdue'] == [] and old['due'] == [] and old['next'] == []
+       and old['line'].endswith(" That's 2 more than the week before, and above your usual 1!") and all(x['late'] == 0 for x in old['rows']))
     q = R('weekly', 'null', 'new Date(2026, 7, 17, 12).getTime()')
     ok(f'a quiet week ({q["line"]})', q['n'] == 0 and q['line'] == 'Quiet week: no tasks landed. Flight plan: clear for the rest of the week!'
        and [x['quiet'] for x in q['rows']] == ['No task finished yet', 'No task finished yet'] and all(x['idle'] for x in q['rows']))
@@ -241,7 +241,7 @@ with sync_playwright() as p:
     rb = ev("() => DB.projects.find(p => p.name === 'Recipe box').id")
     ok('0.1.84 a quiet building has no row of zeros: one line under the rows, folded, counts them and their overdue tasks',
        pg.locator(f'#pxBuildings .px-brow[data-id="{rb}"]').count() == 0 and pg.text_content('.px-qrow .px-qname') == '1 quiet building'
-       and pg.text_content('.px-qrow .px-bsub') == 'Nothing finished or added this week · 1 overdue task' and pg.get_attribute('.px-qrow', 'aria-expanded') == 'false'
+       and pg.text_content('.px-qrow .px-bsub') == 'Nothing finished or added that week · 1 overdue task'   # the week just ended: that week (0.3.7, F10.8) and pg.get_attribute('.px-qrow', 'aria-expanded') == 'false'
        and pg.locator('#pxQuiet').count() == 0 and ev("() => document.querySelector('#pxBuildings').lastElementChild.classList.contains('px-qitem')"))
     ok('0.1.84 its next task is not in Next up', 'Sort the recipes' not in pg.text_content('#pxNext') and pg.locator('#pxNext li').count() == 2)
     pg.click('.px-qrow'); pg.wait_for_timeout(200)

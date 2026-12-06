@@ -25,8 +25,68 @@ function h(tag, attrs, ...kids) {
   return e;
 }
 
+/* The nearest box that scrolls, el itself or round it, with more than fits (UX inspection, F5.2 and F7.1), or null. */
+function scrollerOf(el) {
+  for (let e = el; e && e !== document.body; e = e.parentElement) {
+    const o = getComputedStyle(e).overflowY;
+    if ((o === 'auto' || o === 'scroll') && e.scrollHeight > e.clientHeight) return e;
+  }
+  return null;
+}
+
+/* The point nearest that way on screen (UX inspection, F3.1 and F13.2): from {x, y}, among points [{ x, y }], the one
+   in direction d ('l', 'r', 'u' or 'd') with the least distance along plus twice the distance across; null with none.
+   Planting's aim and the shortcut wheel's arrows use it. */
+const ARROW_DIRS = { ArrowLeft: 'l', ArrowRight: 'r', ArrowUp: 'u', ArrowDown: 'd' };
+function toward(points, from, d) {
+  const [dx, dy] = { l: [-1, 0], r: [1, 0], u: [0, -1], d: [0, 1] }[d];
+  let best = null, bk = Infinity;
+  for (const pt of points) {
+    const along = (pt.x - from.x) * dx + (pt.y - from.y) * dy, across = Math.abs((pt.x - from.x) * dy - (pt.y - from.y) * dx);
+    if (along <= 1) continue;                                // only what lies that way
+    const k = along + 2 * across;
+    if (k < bk) { bk = k; best = pt; }
+  }
+  return best;
+}
+
+/* The city's shared keyboard pieces (UX inspection, X4, F6.7 and F12.9). A popup keeps Tab going round inside it, as
+   Confirm's does; a list or a grid of choices moves with the arrow keys the way they point (`toward`). */
+const TABBABLE = 'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
+function trapTab(el) {
+  el.addEventListener('keydown', e => {
+    if (e.key !== 'Tab') return;
+    const f = [...el.querySelectorAll(TABBABLE)].filter(x => !x.disabled && x.offsetParent !== null);
+    if (!f.length) return;
+    const i = f.indexOf(document.activeElement);
+    if (e.shiftKey ? i <= 0 : (i < 0 || i === f.length - 1)) { e.preventDefault(); (e.shiftKey ? f[f.length - 1] : f[0]).focus(); }
+  });
+}
+function arrowKeys(box, sel) {
+  box.addEventListener('keydown', e => {
+    const d = ARROW_DIRS[e.key];
+    if (!d || e.altKey || e.ctrlKey || e.metaKey) return;
+    const items = [...box.querySelectorAll(sel)].filter(x => x.offsetParent !== null), i = items.indexOf(document.activeElement);
+    if (i < 0) return;
+    e.preventDefault(); e.stopPropagation();
+    const mid = c => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, c }; };
+    const q = toward(items.filter(c => c !== items[i]).map(mid), mid(items[i]), d);
+    if (q) q.c.focus();
+  });
+}
+
+/* The next Tab stop (UX inspection, F4.8): a card opened from the keyboard away from the focus takes the focus itself,
+   its box focused without a scroll, so the next Tab is its first control rather than whatever follows the old focus. */
+function tabInto(el) {
+  if (!el) return;
+  if (!el.hasAttribute('tabindex')) el.tabIndex = -1;
+  el.focus({ preventScroll: true });
+}
+
 /* Words about a key a phone has not got, such as Esc (0.1.74): the stylesheet hides them on a touch screen. */
 const kbOnly = text => h('span', { class: 'kb-only' }, text);
+/* Words for a mouse and for a finger, the one shown that fits the screen (UX inspection, X14). */
+const byHand = (mouse, touch) => [h('span', { class: 'mouse-only' }, mouse), h('span', { class: 'touch-only' }, touch)];
 
 const uid = (p = 'id') => p + '_' + Math.random().toString(36).slice(2, 8) + Date.now().toString(36).slice(-5);
 
@@ -173,16 +233,18 @@ const slug = s => (String(s || '').toLowerCase().replace(/[^a-z0-9\u0600-\u06ff]
    puts something before the words: a leader's face and name, when a leader says it (0.1.56). */
 const toast = (() => {
   let t = null;
-  return (msg, kind = '', action = null, { lead = null } = {}) => {
+  /* stay: it stays until closed, with a close button (UX inspection, F8.16, a hint read once) */
+  return (msg, kind = '', action = null, { lead = null, stay = false } = {}) => {
     const el = $('#toast'), acts = (Array.isArray(action) ? action : [action]).filter(Boolean);
     el.textContent = '';
     if (lead) el.append(lead, h('span', { class: 'toast-msg', dir: 'auto' }, msg));
     else el.textContent = msg;
     const hide = () => { clearTimeout(t); el.className = 'toast' + (kind ? ' ' + kind : ''); };
     for (const a of acts) el.append(lead ? '' : ' ', h('button', { class: 'toast-act', type: 'button', onclick: () => { hide(); a.run(); } }, a.label));
-    el.className = 'toast show' + (kind ? ' ' + kind : '') + (acts.length ? ' has-act' : '') + (lead ? ' has-lead' : '');
+    if (stay) el.append(' ', h('button', { class: 'icon-btn toast-close', type: 'button', 'aria-label': 'Close', title: 'Close', html: iconSvg('close', 12), onclick: hide }));
+    el.className = 'toast show' + (kind ? ' ' + kind : '') + (acts.length || stay ? ' has-act' : '') + (lead ? ' has-lead' : '');
     clearTimeout(t);
-    t = setTimeout(hide, kind === 'error' || acts.length ? 6000 : 3200);
+    if (!stay) t = setTimeout(hide, kind === 'error' || acts.length ? 6000 : 3200);
   };
 })();
 

@@ -74,7 +74,7 @@ const Backups = (() => {
     const box = $('#backupBox');
     if (!box) return;
     const name = dir ? dir.name : '', kids = [];
-    if (state === 'unsupported') kids.push(h('p', { class: 'save-status' }, 'Daily backups work in Chrome and Edge.'));
+    if (state === 'unsupported') kids.push(h('p', { class: 'save-status' }, 'Daily backups work in Chrome and Edge on a computer. Here, use Export backup.'));
     else if (state === 'off') {
       kids.push(h('button', { class: 'btn btn-small', type: 'button', onclick: choose }, 'Pick a backups folder'));
       kids.push(h('p', { class: 'save-status' }, 'One dated copy a day, the last 14 kept, so a mistake the data file saves at once can be undone.'));

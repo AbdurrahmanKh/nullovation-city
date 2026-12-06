@@ -269,6 +269,9 @@ const Bubble = (() => {
       else if (left - 12 - ew >= 8) { ex = left - 12 - ew; ey = clamp(ey, 8, low); }
       else ey = Math.min(bottom + 8, low);
     }
+    /* above the map's bar and inside the window, wherever the door is (UX inspection, X9): it fell under the bar on a
+       fresh city's first click, and below the window at 4x */
+    ex = clamp(ex, 8, Math.max(8, W - ew - 8)); ey = clamp(ey, 8, Math.max(8, low));
     enter.style.transform = `translate(${Math.round(ex)}px, ${Math.round(ey)}px)`;
   }
 
@@ -318,6 +321,7 @@ const Panel = (() => {
       bodyNodes);
     back = h('div', { class: 'backdrop' }, m);
     back.addEventListener('mousedown', e => { if (e.target === back) close(); });
+    trapTab(m);                                              // Tab goes round inside it, as Confirm's does (X4)
     document.body.append(back);
     m.focus();
   }

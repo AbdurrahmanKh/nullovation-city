@@ -175,7 +175,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
 
         # ---------- the first send starts a thread, and the task keeps it ----------
         open_task_panel()
-        ok('a task with no thread: the T3 tile starts one, on its agent, with no thread line', tile()['note'] == 'default' and 'A new T3 thread in' in tile()['title']
+        ok('a task with no thread: the T3 tile starts one, on its agent, with no thread line', tile()['note'] == 'default' and 'a new T3 thread in' in tile()['title']
            and not ev("() => !!document.querySelector('.oc-thread')") and ev("() => !!document.querySelector('#ocAgentPick')"), tile())
         ev("() => { window.__opened.length = 0; }")
         pg.click('.oc-panel .oc-tile[data-kind="t3"]'); pg.wait_for_timeout(300)
@@ -204,7 +204,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
 
         # ---------- Build it goes on in the task's thread ----------
         open_task_panel()
-        ok('with a thread, the T3 tile says its thread, and its tooltip where it lands', tile()['note'] == 'its thread' and tile()['title'].startswith("Into this task's T3 thread, " + task + " (T3's default agent, sent just now)"), tile())
+        ok('with a thread, the T3 tile says its thread, and its tooltip where it lands', tile()['note'] == 'its thread' and tile()['title'].startswith("T3 Code, the app that runs Claude threads: into this task's T3 thread, " + task + " (T3's default agent, sent just now)"), tile())
         line = ev("() => { const l = document.querySelector('.oc-thread'); return l ? l.textContent : ''; }")
         ok('a thread line names it and where it lands, with the more button, and no agent line', line == 'T3 thread: ' + task + "T3's default agent, sent just now"
            and ev("() => !!document.querySelector('#ocThreadMore')") and not ev("() => !!document.querySelector('#ocAgentPick')"), line)
@@ -235,7 +235,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         ok('the more button offers New thread, the focus on it', menu == ['New thread'] and ev("() => document.activeElement.id") == 'ocThreadSwap', menu)
         pg.screenshot(path=str(SHOTS / '552-t3-new-thread.png'))
         pg.click('#ocThreadSwap'); pg.wait_for_timeout(100)
-        ok('picked, the tile starts a new thread on the agent picked, the agent line back', tile()['note'] == 'default' and 'A new T3 thread in' in tile()['title']
+        ok('picked, the tile starts a new thread on the agent picked, the agent line back', tile()['note'] == 'default' and 'a new T3 thread in' in tile()['title']
            and ev("() => !!document.querySelector('#ocAgentPick')") and ev("() => document.querySelector('.oc-thread').textContent") == 'T3 thread: a new one', tile())
         pg.click('#ocThreadMore'); pg.wait_for_timeout(100)
         ok('and the more button can go back to its thread', ev("() => document.querySelector('#ocThreadSwap .oc-folder-name').textContent") == 'Continue its thread')

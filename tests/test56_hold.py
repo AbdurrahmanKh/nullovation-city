@@ -310,6 +310,10 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         ev("() => { window.__opened.length = 0; }")
         pg.click('#ldSay .btn:text-is("Open T3")'); pg.wait_for_timeout(100)
         ok('a task with no thread: Open T3 opens T3 on a new thread', ev("() => window.__opened.slice()") == ['t3code://new'], ev("() => window.__opened.slice()"))
+        pg.wait_for_timeout(300)
+        acts = ev("() => [...document.querySelectorAll('#ldSayActs .btn')].map(b => b.textContent)")
+        ok(f'Open T3 keeps the page, so Send it is there once T3 has started (0.3.4, UX inspection, F6.1) ({acts})',
+           says().startswith('T3 is closed, so your message for this task waits to be sent.') and acts == ['Open T3', 'Send it'] and ev("() => News.items().some(it => it.moment === 't3closed')"), acts)
         close_say(); ev("() => { FullView.close(); Bubble.close(); }"); pg.wait_for_timeout(1200); close_say()
         # held sends live while the page does
         pg.reload(); pg.wait_for_timeout(2000)

@@ -211,6 +211,10 @@ const ClaudeInbox = (() => {
     return { what, todos: p.todos.filter(t => !before.todos.has(t.id)).map(t => t.id), ms: p.milestones.filter(m => !before.ms.has(m.id)).map(m => m.id), ...added };
   }
   function undoNow(p, u) {
+    const said = tookBack(p, u);
+    /* the toast has its own Undo, which puts it all back as it was, a round with its answers (UX inspection, F8.1):
+       taken back after its answers came in, the answers lived only in the file */
+    const was = snapProject(p);
     const drop = new Set(u.todos), notes = new Set(u.notes), links = new Set(u.links);
     p.todos = p.todos.filter(t => !drop.has(t.id));
     p.notes = p.notes.filter(n => !notes.has(n.id));
@@ -229,7 +233,25 @@ const ClaudeInbox = (() => {
     p.milestones = p.milestones.filter(m => !u.ms.includes(m.id) || p.todos.some(t => t.milestoneId === m.id));
     window.changed(p);
     if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.render();
-    toast('Took back what Claude added to ' + p.name + '.');
+    toast(said, '', { label: 'Undo', run: () => {
+      restoreProject(p, was);
+      window.changed(p);
+      if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.render();
+      toast(said.replace(/^Took back/, 'Put back'));
+    } });
+  }
+  /* What an Undo took back, named (UX inspection, F7.7): one thing by its name ("Took back the wizard round, Stack,
+     Round 1."), more by their count; read before it goes. The round's own Undo takes the round alone, where the toast
+     said "what Claude added", and the note it added stayed. */
+  function tookBack(p, u) {
+    const tasks = (u.todos || []).map(id => p.todos.find(t => t.id === id)).filter(Boolean), notes = (u.notes || []).map(id => allNotes(p).find(n => n.id === id)).filter(Boolean);
+    const links = (u.links || []).map(id => p.links.find(l => l.id === id)).filter(Boolean), rounds = (u.rounds || []).map(r => p.todos.find(t => t.id === r.id)).filter(t => t && t.round);
+    const kinds = [[tasks, 'task', 'tasks', t => t.text], [notes, 'note', 'notes', n => n.title || 'its note'], [(u.updated || []), 'note brought up to date', 'notes brought up to date', w => (w.was && w.was.title) || 'a note'],
+      [links, 'link', 'links', l => l.label || l.url], [rounds, 'wizard round', 'wizard rounds', t => t.round.title]].filter(k => k[0].length);
+    if (kinds.length === 1 && kinds[0][0].length === 1) return 'Took back the ' + kinds[0][1] + ', ' + kinds[0][3](kinds[0][0][0]) + '.';
+    if (!kinds.length) return 'Took back what Claude added to ' + p.name + '.';
+    const parts = kinds.map(k => plural(k[0].length, k[1], k[2]));
+    return 'Took back ' + (parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts[parts.length - 1] : parts[0]) + ' from ' + p.name + '.';
   }
 
   /* ---------- what asks first ---------- */

@@ -115,14 +115,14 @@ const DataFile = (() => {
     const name = handle ? handle.name : '';
     const kids = [];
     if (state === 'unsupported') {
-      kids.push(h('p', { class: 'save-status' }, 'Keeping a data file works in Chrome and Edge.'));
+      kids.push(h('p', { class: 'save-status' }, 'Keeping a data file works in Chrome and Edge on a computer. Here, use Export backup.'));
     } else if (state === 'off') {
       kids.push(h('button', { class: 'btn', type: 'button', onclick: connect }, 'Keep a data file'));
       kids.push(h('p', { class: 'save-status' }, 'A JSON file on disk that updates on every change, so clearing the browser loses nothing.'));
     } else if (state === 'on') {
       kids.push(h('p', { class: 'save-status file-on' }, 'Also saving to this file' + (lastSaved ? ', ' + relAgo(lastSaved) : '') + ':'));
       kids.push(pathLine(name));
-      kids.push(h('p', { class: 'save-status' }, editingFolder ? null : h('button', { class: 'linkish', type: 'button', title: 'Browsers keep a file\u2019s full path private, so type its folder once and it shows here', onclick: () => { editingFolder = true; render(); const f = $('#dataFolder'); if (f) f.focus(); } }, folder() ? 'Change the folder' : 'Add its folder'),
+      kids.push(h('p', { class: 'save-status' }, editingFolder ? null : h('button', { class: 'linkish', type: 'button', title: 'Browsers keep a file\u2019s full path private, so type its folder once and it shows here', onclick: () => { editingFolder = true; render(); const f = $('#dataFolder'); if (f) f.focus(); } }, folder() ? 'Change the folder' : 'Type where it is'), folder() || editingFolder ? null : ' so its full path shows here',   // what it is for, on the line (UX inspection, F11.23)
         editingFolder ? null : ' \u00b7 ', h('button', { class: 'linkish', type: 'button', onclick: stop }, 'Stop')));
       if (editingFolder) kids.push(h('input', { id: 'dataFolder', class: 'field', type: 'text', dir: 'ltr', value: folder(), spellcheck: 'false', autocomplete: 'off',
         placeholder: 'For example: C:\\Users\\you\\Documents', 'aria-label': 'The data file\u2019s folder',

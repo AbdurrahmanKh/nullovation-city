@@ -83,13 +83,16 @@ const Rounds = (() => {
       try { hinted = localStorage.getItem(HINT_KEY) === '1'; localStorage.setItem(HINT_KEY, '1'); } catch (e) { /* say it each time */ }
       if (app) {
         follow(appLink(r), false);
-        toast('Opening ' + r.title + ' in your wizard app.' + (hinted ? '' : ' The first time, give the app the Claude folder\'s ' + ROUNDS_DIR + ' folder, and rounds open there by themselves.'),
-          '', { label: 'Open in a tab', run: () => openWizard(r) });
+        toast('Opening ' + r.title + ' in your wizard app.' + (hinted ? '' : ' The first time, give the app the ' + ROUNDS_DIR + ' folder ' + inFolder() + ', and rounds open there by themselves.'),
+          '', { label: 'Open in a tab', run: () => openWizard(r) }, { stay: !hinted });
         return;
       }
-      toast(hinted ? opening : opening + ' Give it the Claude folder\'s ' + ROUNDS_DIR + ' folder once, and your answers come back here as you go.');
+      toast(hinted ? opening : opening + ' Give it the ' + ROUNDS_DIR + ' folder ' + inFolder() + ' once, and your answers come back here as you go.', '', null, { stay: !hinted });
     })();
   }
+
+  /* Where the rounds' folder is, by the name the city knows it by (UX inspection, F8.16): "inside Claude-Hooks". */
+  function inFolder() { const d = typeof ClaudeWork !== 'undefined' && ClaudeWork.folder(); return d && d.name ? 'inside ' + d.name : 'inside the Claude folder'; }
 
   /* ---------- taking a file into a task ---------- */
   /* A round file attaches its round, replacing another (W6) or updating the same one by its title; an answers file
@@ -261,8 +264,10 @@ const Rounds = (() => {
     const st = roundState(t), hasAnswers = !!r.a || st.marked;
     const label = st.brainstorm ? 'Brainstorm, round ' + st.brainstorm : 'Wizard round';
     const el = h('section', { class: 'pv-round' + (st.done ? ' done' : '') + (st.brainstorm ? ' brainstorm' : ''), 'aria-label': label });
-    const fold = hasAnswers ? h('button', { class: 'pv-round-fold', type: 'button', 'aria-haspopup': 'dialog', title: 'Read the round with its answers',
-      onclick: () => view(p, t) }, h('span', { 'aria-hidden': 'true', html: iconSvg('caretR', 9) }), 'Show the answers') : null;
+    /* the popup from the start, Show the questions until answers come (F8.2), with no caret, which read as a fold that
+       opens in place (F8.10) */
+    const fold = h('button', { class: 'pv-round-fold', type: 'button', 'aria-haspopup': 'dialog', title: hasAnswers ? 'Read the round with its answers' : 'Read what the round asks',
+      onclick: () => view(p, t) }, hasAnswers ? 'Show the answers' : 'Show the questions');
     el.append(
       h('div', { class: 'pv-round-head' }, hatEl(t, 16), h('span', { class: 'pv-round-lbl' }, label), h('span', { class: 'pv-round-state' }, roundStateText(st))),
       h('p', { class: 'pv-round-title', dir: 'auto' }, r.title),

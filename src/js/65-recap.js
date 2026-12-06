@@ -19,7 +19,8 @@ function projectStatus(p, now = Date.now()) {
   const pr = progressOf(p);
   L.push('## ' + p.name);
   if (leaderLine(p)) L.push(leaderLine(p) + '.');
-  L.push('Progress: ' + pr.pct + '%' + (pr.manual ? ', set manually.' : ' (' + pr.done + ' of ' + pr.total + ' tasks done).'));
+  /* one task in the singular, and an empty project says so (UX inspection, F10.12) */
+  L.push('Progress: ' + pr.pct + '%' + (pr.manual ? ', set manually.' : pr.total ? ' (' + pr.done + ' of ' + plural(pr.total, 'task', 'tasks') + ' done).' : ' (no tasks yet).'));
   const nx = nextTask(p);
   if (nx) { const d = dueInfo(nx, now); L.push('Next task: ' + nx.text + (d ? ' (' + d.text.toLowerCase() + ')' : '') + '.'); }
   const dl = deadlineInfo(p.deadline, now); if (dl) L.push(dl.text + '.');
@@ -42,7 +43,8 @@ function projectStatus(p, now = Date.now()) {
   }
   const last = [...allNotes(p)].sort((a, b) => b.at - a.at)[0];
   if (last) L.push('Latest note (' + fmtDate(last.at) + '): ' + ((last.title || '').trim() ? last.title.trim() + '. ' : '') + last.text.replace(/\s+/g, ' ').slice(0, 300));
-  L.push('Updated ' + relAgo(p.updatedAt, now) + '.');
+  const ago = relAgo(p.updatedAt, now);                     // one way, in days, past 45 days too (F10.12)
+  L.push('Updated ' + (ago.startsWith('on ') ? daysBetween(p.updatedAt, now) + ' days ago' : ago) + '.');
   return L.join('\n');
 }
 function statusBrief(now = Date.now()) {

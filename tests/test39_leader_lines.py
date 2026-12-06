@@ -18,6 +18,7 @@ LINES = {
     'added': 'Claude added {what}.',
     'round': 'Claude attached a wizard round with {size} to {task}: {round}.',   # since 0.2.16 (Received Round, Round 1, B2): how many questions
     'waiting': 'Claude is waiting for you on {task}.',
+    'answered': 'You answered Claude on {task}.',
     'asks': 'Claude wants your OK first: {change}.',
     'failed': 'Claude stopped on an error while working on {task}.',
     'finished': 'Claude handed {task} back to you.',                         # since 0.1.69 (Leader Bubbles, Round 2, C1)
@@ -48,6 +49,7 @@ CARD = {
     'one_left': '{milestone} is one task from done: this one. Finish it and we throw a street party.',
     'round': 'Claude attached a wizard round with {size} to this task: {round}.',
     'waiting': 'Claude is waiting for you on this task.',
+    'answered': 'You answered Claude on this task.',
     'waiting_ok': 'Claude needs your OK on this task.',
     'took': 'Claude took your message on this task. Started {ago}.',
     't3closed': 'T3 is closed, so your message for this task waits to be sent.',

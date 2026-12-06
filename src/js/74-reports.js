@@ -171,7 +171,7 @@ const Reports = (() => {
     return [
       group('Tasks finished each week',
         h('p', { id: 'rpWeeksSum', class: 'rp-sum' }, 'This week so far: ', h('b', null, String(cur.n)), '. The last 12 weeks: ', h('b', null, String(total)),
-          total ? ', about ' + (Math.round(total / REPORT_WEEKS * 10) / 10) + ' a week.' : '.'),
+          total ? ', about ' + Math.round(total / REPORT_WEEKS) + ' a week.' : '.'),
         chart, axis,
         note('Weeks run Saturday to Friday. Pick a week to see it by project.')),
       group('By project',

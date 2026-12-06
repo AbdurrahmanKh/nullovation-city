@@ -257,8 +257,10 @@ with sync_playwright() as p:
     quiet(); pg.press('#ldRole', 'Enter'); pg.wait_for_timeout(500)
     ok(f'Enter in the name or the role adds it too ({toasted()})', toasted() == 'Added Proxima Pace, who leads Garden planner.' and not pg.is_visible('.ld-panel'))
     pid = ev("() => DB.leaders.find(l => l.name === 'Proxima Pace').id")
-    ok('it now leads the building, and the picker beside the view shows it pressed', lead(gp) == pid
-       and ev("() => [...document.querySelectorAll('#pvSide .ld-opt')].map(o => o.getAttribute('aria-pressed'))") == ['false', 'false', 'true'])
+    ok('it now leads the building; the picker closed for the editor (0.3.7, UX inspection, F10.3), and the side bar is back to its lists', lead(gp) == pid
+       and not ev("() => !!document.querySelector('#pvSide .ld-pick')") and ev("() => !document.querySelector('#sbLists').hidden"))
+    pg.click('#pvLeaderFace'); pg.wait_for_timeout(300)
+    ok('opened again, the picker shows it pressed', ev("() => [...document.querySelectorAll('#pvSide .ld-opt')].map(o => o.getAttribute('aria-pressed'))") == ['false', 'false', 'true'])
     silc = ev("""() => { const f = document.querySelector('#pvLeader .ld-face'); return { svg: !!f.querySelector('svg'), img: !!f.querySelector('img'),
         bg: getComputedStyle(f).backgroundColor, fill: f.querySelector('svg').getAttribute('fill') }; }""")
     ok(f'with no portrait, the card shows a silhouette on its signature color ({silc})', silc['svg'] and not silc['img'] and silc['bg'] == 'rgb(143, 208, 247)'

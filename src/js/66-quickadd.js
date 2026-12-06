@@ -294,9 +294,9 @@ const QuickAdd = (() => {
     if (stay) {
       input.value = r.project ? '/' + markWord(p.name) + ' ' : '';
       input.setSelectionRange(input.value.length, input.value.length);
-      info.stayValue = input.value;
+      info.stayValue = opened = input.value;
       sync();
-    } else close();
+    } else close(true, false);
     if (FullView.shows(p.id)) FullView.render();
     Sound.task('added', p);
     added(p, t, info);
@@ -345,7 +345,7 @@ const QuickAdd = (() => {
           if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeList(); return; }
           if (e.key === 'Enter' && current()) pick(current());        // Enter adds with the pick (P1)
         }
-        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); return; }
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(true, false); return; }   // Esc clears what was typed (F4.5)
         if (e.key !== 'Enter' || e.isComposing) return;
         e.preventDefault();
         add({ stay: e.shiftKey, open: e.ctrlKey || e.metaKey });
@@ -366,20 +366,26 @@ const QuickAdd = (() => {
   }
   /* Opens the line; `text` fills it in (Undo). With no project open or selected, it starts on the project last added
      to (I1, remember the last project). */
+  /* A line closed before it was added (a click elsewhere, a phone's back) keeps what was typed, and the next open
+     starts on it; Esc clears it, and adding uses it up (UX inspection, F4.5). A line that holds only what it opened
+     with is no draft. */
+  let draft = '', opened = '';
   function open({ text = null } = {}) {
     if (!box) build();
     if (!box.isConnected) { prevFocus = document.activeElement; $('#mapWrap').append(box); thumbs.clear(); }
     if (typeof Wheel !== 'undefined') Wheel.close();
-    let v = text != null ? text : '';
-    if (text == null && !target()) { const lp = lastProject(); if (lp) v = '/' + markWord(lp.name) + ' '; }
+    let v = text != null ? text : draft;
+    if (text == null && !draft && !target()) { const lp = lastProject(); if (lp) v = '/' + markWord(lp.name) + ' '; }
+    opened = text == null && !draft ? v : '';                 // a draft, or Undo's line, is kept if the line closes
     input.value = v;
     closeList();
     input.focus();
     input.setSelectionRange(v.length, v.length);
     sync(false);
   }
-  function close(refocus = true) {
+  function close(refocus = true, keep = true) {
     if (!box || !box.isConnected) return false;
+    draft = keep && input.value.trim() && input.value !== opened ? input.value : '';
     closeList();
     box.remove();
     if (lit !== null) { lit = null; MapView.light(null); }

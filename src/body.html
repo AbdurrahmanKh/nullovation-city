@@ -27,7 +27,7 @@
             <input id="newName" class="field" type="text" dir="auto" maxlength="80" placeholder="Project name" autocomplete="off">
             <button id="newNext" class="btn btn-accent btn-small" type="button">Next</button>
           </div>
-          <p class="hint" style="margin-top:6px">Name it, pick its building, then plant it on the map.</p>
+          <p id="newHint" class="hint" style="margin-top:6px" aria-live="polite">Name it, pick its building, then plant it on the map.</p>
         </div>
       </div>
 
@@ -113,7 +113,7 @@
               <label class="check set-row" data-set="bin"><input id="optBin" type="checkbox" class="cb"> Bins</label>
             </div>
             <div class="set-row set-slider" data-set="amount"><label class="lbl" for="optAmount">How many</label><input id="optAmount" type="range"><output id="optAmountOut" for="optAmount"></output></div>
-            <div class="set-row set-line" data-set="deal"><span class="note">Where they stand, by the same rules</span><button id="btnDeal" class="btn btn-small" type="button">Deal again</button></div>
+            <div class="set-row set-line" data-set="deal"><span class="note">Where they stand, by the same rules</span><button id="btnDeal" class="btn btn-small" type="button">Shuffle where props stand</button></div>
           </section>
         </div>
 
@@ -210,6 +210,7 @@
             <p class="note">A blip per letter as the leaders talk.</p>
             <div class="set-row set-slider" data-set="volMusic"><label class="lbl" for="optVolMusic">Music</label><input id="optVolMusic" type="range"><output id="optVolMusicOut" for="optVolMusic"></output></div>
             <p class="note">A street party's music and its cheer.</p>
+            <p id="volNote" class="note vol-note" hidden></p>
           </section>
         </div>
 
@@ -217,7 +218,7 @@
           <section class="set-group">
             <h3 class="set-h set-row" data-set="rest">Rest days</h3>
             <div id="optRest" class="set-days" role="group" aria-label="Rest days"></div>
-            <p class="note">Days that do not count for One task per N days or Work until finished. Due dates count every day.</p>
+            <p class="note">Days that do not count for a building's pace. Due dates count every day.</p>
           </section>
           <section class="set-group">
             <h3 class="set-h set-row" data-set="away">Away until</h3>
@@ -399,7 +400,7 @@
       </div>
     </div>
     <div id="banner" class="banner" role="status" hidden>
-      <span>Plant <b id="bannerName" dir="auto"></b>: aim at a free plot, then click.</span>
+      <span>Plant <b id="bannerName" dir="auto"></b>: <span class="mouse-only">aim at a free plot, then click</span><span class="touch-only">tap a free plot</span><span class="kb-only">, or pick one with the arrow keys and Enter</span>.</span>
       <button id="bannerCancel" class="btn btn-quiet" type="button">Cancel</button>
     </div>
     <div id="editBar" class="banner edit-bar" role="region" aria-label="Edit City" hidden>
@@ -416,9 +417,9 @@
     <div class="keyhint" aria-hidden="true"><kbd>Q</kbd><kbd>E</kbd><span>previous or next building</span></div>
     <div class="map-tools">
       <button id="btnTraffic" class="btn" type="button" title="Traffic"><span id="trafficIcon" aria-hidden="true"></span><span id="trafficLabel" class="mt-label">Traffic</span></button>
-      <button id="btnBubbles" class="btn" type="button" title="Urgency bubbles"><span id="bubblesIcon" aria-hidden="true"></span><span id="bubblesLabel" class="mt-label">Bubbles</span></button>
-      <button id="btnLight" class="btn" type="button" title="Day and night: Auto follows this computer's clock"><span id="lightIcon" aria-hidden="true"></span><span id="lightLabel" class="mt-label">Auto</span></button>
-      <button id="btnSound" class="btn btn-gear" type="button" title="Sound"><span id="soundIcon" aria-hidden="true"></span><span id="soundLabel" class="mt-label">All sounds</span></button>
+      <button id="btnBubbles" aria-haspopup="true" aria-expanded="false" class="btn" type="button" title="Urgency bubbles"><span id="bubblesIcon" aria-hidden="true"></span><span id="bubblesLabel" class="mt-label">Bubbles</span></button>
+      <button id="btnLight" aria-haspopup="true" aria-expanded="false" class="btn" type="button" title="Day and night: Auto follows this computer's clock"><span id="lightIcon" aria-hidden="true"></span><span id="lightLabel" class="mt-label">Auto</span></button>
+      <button id="btnSound" aria-haspopup="true" aria-expanded="false" class="btn btn-gear" type="button" title="Sound"><span id="soundIcon" aria-hidden="true"></span><span id="soundLabel" class="mt-label">All sounds</span></button>
       <button id="btnPostcard" class="btn" type="button" title="Save this view as a PNG"><span id="camIcon" aria-hidden="true"></span><span class="mt-label">Postcard</span></button>
       <div class="zoom" role="group" aria-label="Zoom">
         <button id="zoomOut" class="icon-btn" type="button" aria-label="Zoom out"></button>

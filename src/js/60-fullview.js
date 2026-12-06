@@ -41,12 +41,22 @@ function paragraphs(text) {
 function linkTarget(l) {
   const win = winPathOf(l.url);
   if (win) {
-    const inExplorer = explorerLinks();
-    return { win, href: inExplorer ? explorerHref(win) : fileUrlOf(win), blank: !inExplorer, name: l.label || suggestLabel(win) || win,
-      title: (inExplorer ? 'Opens in File Explorer: ' : 'Opens in the browser: ') + win };
+    const inExplorer = explorerLinks(), copies = !inExplorer && location.protocol !== 'file:';
+    return { win, href: inExplorer ? explorerHref(win) : fileUrlOf(win), blank: !inExplorer, copies, name: l.label || suggestLabel(win) || win,
+      title: (inExplorer ? 'Opens in File Explorer: ' : copies ? 'Copies the path: ' : 'Opens in the browser: ') + win };
   }
   const url = safeUrl(l.url);
   return { win: null, href: url, blank: true, name: l.label || suggestLabel(l.url) || l.url || 'Link', title: url || 'This address cannot be opened. Fix it with the pencil.' };
+}
+/* A folder link this browser cannot open (UX inspection, F12.1): a page served over the web may not open a file://
+   address, and a click did nothing and said nothing; with File Explorer links off, the click copies its path and says
+   how to open folders. The project view and the wheel both use it. */
+function linkClick(t) {
+  return e => {
+    if (!t.copies) return;
+    e.preventDefault();
+    copyText(t.win).then(ok => toast(ok ? 'Path copied. To open folders in File Explorer, turn it on in Settings, Links.' : 'The browser blocked copying. Try again.', ok ? '' : 'error'));
+  };
 }
 function dataUrlToBlob(url) {
   const [head, b64] = url.split(',');
@@ -120,6 +130,7 @@ const FullView = (() => {
     root.remove(); root = null; openId = null; editing = null;
     News.release(was);                                     // its leader card's news, read
     Bubble.refresh(); Bubble.position();
+    if (getProject(was) && App.selectedId === was) MapView.glideTo(was);   // back to the middle of the map, out of the strip beside the view (X21)
     MapView.invalidate();
     const enter = $('#enterBtn');
     if (typeof AllTasks !== 'undefined' && AllTasks.isOpen()) {   // back in All tasks, which the view covered (0.1.64)
@@ -254,7 +265,15 @@ const FullView = (() => {
     if (side) renderSide();
   }
   const addBtn = (label, id, fn) => h('button', { id, class: 'btn btn-quiet btn-small pv-add-btn', type: 'button', onclick: fn }, iconEl('plus', 14), label);
-  function openAdd(kind) { finishEdit(); adding = kind; render(); }
+  /* What deleting a milestone takes, its archived tasks named, and that it is for good (UX inspection, F15.3). */
+  function deleteMsWords(p, m, g) {
+    const all = p.todos.filter(t => t.milestoneId === m.id), arch = all.filter(t => t.archived).length, n = Math.max(all.length, g.todos.length);
+    return 'Its ' + plural(n, 'task goes', 'tasks go') + ' with it' + (arch ? ', ' + arch + ' of them in the archive' : '') + '. This cannot be undone.';
+  }
+  function openAdd(kind) {
+    finishEdit(); adding = kind; render();
+    const f = root && $(`[data-adding="${kind}"]`, root); if (f) f.scrollIntoView({ block: 'nearest' });   // its Add and Cancel in view, as Ctrl+V does (F12.4)
+  }
   function closeAdd() { adding = null; render(); }
 
   function topBar(p) {
@@ -290,7 +309,7 @@ const FullView = (() => {
         h('div', { class: 'pv-scene-tools' },
           h('button', { class: 'icon-btn', type: 'button', 'aria-pressed': String(!!p.flip), 'aria-label': 'Mirror the building', title: p.flip ? 'Mirrored. Click to flip it back' : 'Mirror the building',
             html: iconSvg('flip', 16), onclick: () => { p.flip = !p.flip; MapView.dropCache(p.id); logActivity(p, p.flip ? 'Mirrored the building' : 'Unmirrored the building'); changed(p); render(); } }),
-          h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Download the building', title: 'Download the building as a GIF', html: iconSvg('download', 16), onclick: () => downloadBuilding(p) }))),
+          h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Download the building', title: 'Download the building', html: iconSvg('download', 16), onclick: () => downloadBuilding(p) }))),
       h('div', { class: 'pv-urgency-row' },
         h('button', { id: 'pvUrgencyBtn', class: 'pv-urgency-btn', type: 'button', title: 'Urgency: what raises bubbles over this building', onclick: () => openSide('urgency') },
           iconEl('alert', 16), h('span', null, urgencyName(p))),
@@ -716,14 +735,18 @@ const FullView = (() => {
   }
 
   /* ---------- a task or a milestone, open in full beside the view ---------- */
-  let sideTask = null, taskSnap = null, sideMs = null, msSnap = null, sideTicked = false;
+  let sideTask = null, taskSnap = null, sideMs = null, msSnap = null, sideTicked = false, repeatStarted = null;
   function openTask(p, id, { write = false } = {}) {
     finishEdit(); adding = null;
     if (side) closeSide();
     const t = p.todos.find(x => x.id === id); if (!t) return;
-    sideTask = id; taskSnap = clone(t); sideTicked = false;
+    sideTask = id; taskSnap = clone(t); sideTicked = false; repeatStarted = null;
     writeAsk = write && !t.archived ? 'pvTaskDesc' : null;      // the line over the map's Ctrl+Enter: ready for a description
+    /* the row that opened the task stays where it was: the panel narrows the view to one column on a laptop, which
+       pushed the row far below the window (UX inspection, F5.2) */
+    const row = root && $(`li.task[data-id="${id}"]`, root), sc = row && scrollerOf(row), y0 = row ? row.getBoundingClientRect().top : 0;
     openSide('task');                                           // it may draw twice, as the view makes room beside it
+    if (row && sc) { const again = $(`li.task[data-id="${id}"]`, root); if (again) sc.scrollTop += again.getBoundingClientRect().top - y0; }
     const f = write && $('#pvTaskDesc', side);
     if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
     writeAsk = null;
@@ -745,32 +768,44 @@ const FullView = (() => {
   /* Esc in the task panel: everything since it opened goes back, but the description, which stays as written (0.2.3,
      Abdurrahman's task "Esc no longer delete the description"), and what lives beside the task's own edits: its round, its
      notes and its T3 threads, as pins stay. A description kept is an edit, as the x would have written it. */
-  const LEFT_BY_ESC = ['description', 'round', 'notes', 'threads'];
+  /* Esc keeps what you wrote by hand, the description (0.2.3) and since 0.3.15 the title too (UX inspection, X11, the
+     knowledge file's open question), and what came while the panel was open; it undoes the rest. */
+  const LEFT_BY_ESC = ['description', 'text', 'round', 'notes', 'threads'];
   function cancelTask() {
     const p = P(); if (!p || !sideTask) return;
     const i = p.todos.findIndex(x => x.id === sideTask);
-    let kept = false, rest = false;
+    let kept = [], rest = false;
+    const before = snapProject(p);                           // Put back, on Esc's toast (X10)
     if (i >= 0 && taskSnap) {
       const now = p.todos[i];
       const live = now.round, liveNotes = now.notes, liveThreads = now.threads;   // a round, a note or a T3 thread came, went or changed while open: Esc leaves it, as it leaves pins
       const wasTicked = T3.isTicked(now);
-      kept = (now.description || '') !== (taskSnap.description || '');
+      if ((now.text || '') !== (taskSnap.text || '')) kept.push('title');
+      if ((now.description || '') !== (taskSnap.description || '')) kept.push('description');
       rest = [...new Set([...Object.keys(now), ...Object.keys(taskSnap)])].some(k => !LEFT_BY_ESC.includes(k) && JSON.stringify(now[k]) !== JSON.stringify(taskSnap[k]));
       taskSnap.description = now.description || '';
+      taskSnap.text = now.text;
       p.todos[i] = taskSnap;
       if (live) taskSnap.round = live; else delete taskSnap.round;
       if (liveThreads) taskSnap.threads = liveThreads; else delete taskSnap.threads;
       if (liveNotes) taskSnap.notes = liveNotes; else delete taskSnap.notes;
       /* a tick undone with Esc undoes its T3 threads' settle too, and a reopen undone settles them again (0.1.98) */
       if (wasTicked !== T3.isTicked(taskSnap)) { if (wasTicked) T3.unticked(p, taskSnap); else T3.ticked(p, taskSnap); }
-      if (kept) logActivity(p, 'Edited task: ' + taskSnap.text);
+      if (kept.length) logActivity(p, 'Edited task: ' + taskSnap.text);
     }
-    changed(p, { touch: kept });
+    changed(p, { touch: kept.length > 0 });
+    const tid = sideTask;
     sideTask = null; taskSnap = null; sideTicked = false;
     side.remove(); side = null; sideMode = null;
     if (root.style.width) root.style.width = '';
     render(); Bubble.refresh();
-    toast(!kept ? 'Task changes undone.' : rest ? 'Task changes undone, all but the description.' : 'Description kept.');
+    /* nothing to undo: it closes quietly (X16); what it undid can be put back (X10) */
+    const words = kept.join(' and ');
+    if (!rest) { if (kept.length) toast(words[0].toUpperCase() + words.slice(1) + ' kept.'); return; }
+    toast('Task changes undone' + (kept.length ? ', all but the ' + words : '') + '.', '', { label: 'Put back', run: () => {
+      restoreProject(p, before); changed(p); render(); Bubble.refresh(); toast('Put back the task\u2019s changes.');
+      if (getProject(p.id) && p.todos.some(t => t.id === tid)) openTask(p, tid);
+    } });
   }
   /* The task panel (General UX, Round 1, and his edits on its mocks). The milestone; the title row: the Done check, the
      title read as text until clicked (T3, his note: "the field should look clickable but not as in input ... Only when
@@ -937,13 +972,14 @@ const FullView = (() => {
         h('button', { id: 'pvTaskToNote', class: 'btn btn-small btn-plain', type: 'button', title: 'Keep it as an idea in Notes: its title and description stay; its date, repeat and shift go',
           onclick: () => turnIntoNote(p, t.id) }, iconEl('doc', 14), 'Turn into a note'),
         deleteTaskBtn(p, t)),
-      h('p', { class: 'note' }, 'Saves as you type. The × closes it', kbOnly('; Esc keeps the description and undoes the rest since it opened'), '.'));
+      h('p', { class: 'note' }, 'Saves as you type. The × closes it', kbOnly('; Esc keeps the title and the description and undoes the rest since it opened'), '.'));
   }
   /* Delete task, plain and red under Turn into a note (his edit on the mocks). An archived task deleted from its panel
      goes back to the archive; the last task of a milestone in the archive takes the milestone with it, since nothing
      would show it again. */
   function deleteTaskBtn(p, t) {
     return h('button', { id: 'pvTaskDelete', class: 'btn btn-small btn-plain danger', type: 'button', onclick: () => {
+      const was = snapProject(p);                            // Undo puts it back in its place (X13), as a deleted link comes back
       const wasArchived = !!t.archived, ms = p.milestones.find(m => m.id === t.milestoneId);
       const lastOfArchived = ms && milestoneArchived(p, ms) && p.todos.filter(x => x.milestoneId === ms.id).length === 1;
       p.todos.splice(p.todos.indexOf(t), 1);
@@ -953,7 +989,7 @@ const FullView = (() => {
       sideTask = null; taskSnap = null;
       closeSide(); render(); Bubble.refresh();
       if (wasArchived) openArchive(p);
-      toast('Task deleted.');
+      toast('Task deleted.', '', { label: 'Undo', run: () => { restoreProject(p, was); changed(p); render(); Bubble.refresh(); toast('Task back: ' + t.text + '.'); } });
     } }, iconEl('bin', 14), 'Delete task');
   }
   /* An archived task (C2): the same panel, to read, with Restore, Open in Claude (Copy in it) and Delete task. */
@@ -966,7 +1002,13 @@ const FullView = (() => {
       h('p', { class: 'pv-arch-state' }, iconEl('archive', 14), 'In the archive. ' + tickedDay(t) + '.'),
       h('div', { class: 'pv-arch-actions' },
         h('button', { id: 'pvTaskRestore', class: 'btn btn-accent btn-small', type: 'button', title: 'Back to its milestone, done, for another 7 days',
-          onclick: () => { restoreByHand(p, t); const b = side && $('#pvTaskArchive', side); if (b) b.focus(); } }, 'Restore'),
+          onclick: () => {
+            restoreByHand(p, t);
+            /* Restore counts as done when it is pressed: Esc after it closes the panel and leaves the task restored, its
+               toast's Undo taking it back (UX inspection, F15.2); Esc undid it with everything since the panel opened */
+            if (taskSnap && sideTask === t.id) { taskSnap.archived = t.archived; taskSnap.archivedAt = t.archivedAt; taskSnap.archiveFrom = t.archiveFrom; taskSnap.done = t.done; taskSnap.doneAt = t.doneAt; }
+            const b = side && $('#pvTaskArchive', side); if (b) b.focus();
+          } }, 'Restore'),
         h('button', { id: 'pvTaskBackArch', class: 'btn btn-quiet btn-small', type: 'button', onclick: () => backToArchive() }, iconEl('back', 14), 'Back to the archive')),
       t.due ? h('p', { class: 'note' }, 'It was due ' + weekdayOf(t.due) + ' ' + fmtDate(parseYmd(t.due)) + '.') : null,
       t.round ? h('div', { class: 'pv-round-slot' }, Rounds.card(p, t, { readOnly: true })) : null,
@@ -1013,7 +1055,7 @@ const FullView = (() => {
     const kind = !r ? 'none' : r.every === 'day' ? (r.n === 1 ? 'daily' : 'days') : r.every;
     const set = (rep, focusSel) => {
       if (JSON.stringify(rep) === JSON.stringify(t.repeat || null)) return;          // also a change the redraw itself fires
-      if (rep) { t.repeat = rep; if (!t.due) t.due = firstRepeatDue(rep); }
+      if (rep) { t.repeat = rep; if (!t.due) { t.due = firstRepeatDue(rep); repeatStarted = t.id; } }
       else { delete t.repeat; setWaiting(t, false); }
       changed(p, { touch: false }); render(); Bubble.refresh();
       const b = side && $(focusSel || '#pvRepeat', side); if (b) b.focus();
@@ -1041,6 +1083,9 @@ const FullView = (() => {
       onclick: () => { const next = r.days.includes(d) ? r.days.filter(x => x !== d) : [...r.days, d]; if (next.length) set({ every: 'week', days: next.sort((a, b) => a - b) }, `.pv-repeat-days [data-day="${d}"]`); } }, WEEKDAYS[d]))) : null;
     return h('div', { class: 'pv-repeat' },
       h('div', { class: 'pv-repeat-row' }, ...row), days,
+      /* a repeat that gave a task with no date its first one says so (UX inspection, F5.5): the date it set is settled
+         (Recurring tasks, R2), so the line only tells you, as the building may turn red for it */
+      r && repeatStarted === t.id && t.due ? h('p', { id: 'pvRepeatStart', class: 'note pv-repeat-start' }, 'Starts ' + (t.due === ymd() ? 'today, ' : '') + weekdayOf(t.due) + ' ' + fmtDate(parseYmd(t.due)) + '.') : null,
       r ? h('p', { class: 'note pv-repeat-note' }, 'Ticked, it moves on to its next date and waits out of sight until then.'
         + (r.every === 'month' && r.day > 28 ? ' Months without the ' + ordinal(r.day) + ' use their last day.' : r.every === 'year' && r.month === 2 && r.day === 29 ? ' Other years use 28 February.' : '')) : null);
   }
@@ -1106,8 +1151,8 @@ const FullView = (() => {
             else { const b = side && ($('#pvMsCopy', side)); if (b) b.focus(); }
           } }, iconEl('archive', 14), 'Archive done tasks') : null,
         h('button', { class: 'btn btn-danger btn-small', type: 'button', onclick: async () => {
-          if (g.todos.length) {
-            const ok = await Confirm.ask({ title: ['Delete ', h('bdi', null, m.name), '?'], body: 'Its ' + plural(g.todos.length, 'task goes', 'tasks go') + ' with it.', confirm: 'Delete milestone', danger: true });
+          if (g.todos.length || p.todos.some(t => t.milestoneId === m.id)) {   // archived tasks go with it too: it asks (F15.3)
+            const ok = await Confirm.ask({ title: ['Delete ', h('bdi', null, m.name), '?'], body: deleteMsWords(p, m, g), confirm: 'Delete milestone', danger: true });
             if (!ok) return;
           }
           p.todos = p.todos.filter(t => t.milestoneId !== m.id);
@@ -1182,6 +1227,7 @@ const FullView = (() => {
       iconEl(l.icon, 24), h('span', { dir: 'auto' }, t.name));
     if (!t.href) a.addEventListener('click', e => e.preventDefault());
     if (!t.win) return a;
+    a.addEventListener('click', linkClick(t));
     const copy = h('button', { class: 'icon-btn link-copy', type: 'button', 'aria-label': 'Copy the path', title: 'Copy the path: ' + t.win, html: iconSvg('copy', 14),   // a folder or file on this PC: and a copy of its path
       onclick: async () => { if (await copyText(t.win)) toast('Path copied: ' + t.win); else toast('The browser blocked copying. Try again.', 'error'); } });
     return h('span', { class: 'link-local' }, a, copy);
@@ -1211,10 +1257,12 @@ const FullView = (() => {
       const setIcon = n => { icon = n; pick.innerHTML = iconSvg(n, 24); pick.setAttribute('aria-label', 'Icon: ' + ICON_NAMES[n] + '. Change it'); };
       const label = h('input', { class: 'field', type: 'text', dir: 'auto', placeholder: 'Label (optional)', 'aria-label': 'New link label', autocomplete: 'off' });
       const dupe = h('p', { class: 'note link-dupe', role: 'status', hidden: true });
+      const bad = h('p', { id: 'pvLinkBad', class: 'note link-bad', role: 'status', hidden: true });   // under the address, not a toast over it (F12.5)
       const addBtn = h('button', { class: 'btn btn-small btn-accent', type: 'button', onclick: () => add() }, 'Add');
       url.addEventListener('input', () => {
         if (!picked) setIcon(guessIcon(url.value));
-        suggestInto(label, url.value);
+        bad.hidden = true;
+        suggestInto(label, safeUrl(url.value.trim()) ? url.value : '');   // no name offered for words that are no address (F12.6)
         const key = addressKey(url.value), same = key && p.links.find(x => addressKey(x.url) === key);
         dupe.hidden = !same; addBtn.textContent = same ? 'Add anyway' : 'Add';
         if (same) dupe.textContent = 'This project already links this address, as ' + linkTarget(same).name + '.';
@@ -1226,7 +1274,7 @@ const FullView = (() => {
       const sc = h('input', { id: 'pvLinkShortcut', type: 'checkbox', class: 'cb', checked: true, onchange: e => { warn.hidden = !e.target.checked || p.links.filter(l => l.shortcut !== false).length < MAX_SHORTCUTS; } });
       const add = () => {
         const u = url.value.trim(); if (!u) { url.focus(); return; }
-        if (!safeUrl(u)) { toast('That address cannot be opened. Use https://, a folder path like C:\\Projects, or an app link like slack://.', 'error'); url.focus(); return; }
+        if (!safeUrl(u)) { bad.textContent = 'That address cannot be opened. Use https://, a folder path like C:\\Projects, or an app link like slack://.'; bad.hidden = false; url.focus(); return; }
         const l = { id: uid('l'), label: label.value.trim().slice(0, 120), url: u.slice(0, 2000), icon: picked ? icon : guessIcon(u), shortcut: sc.checked };
         p.links.push(l);
         logActivity(p, 'Added link: ' + (l.label || l.url));
@@ -1239,9 +1287,9 @@ const FullView = (() => {
       });
       box.append(h('div', { class: 'pv-add-link', 'data-adding': 'link' },
         h('div', { class: 'link-form' }, pick, h('div', { class: 'link-fields' },
-          h('label', { class: 'lbl', for: 'pvLinkUrl' }, 'Address'), url, dupe,
+          h('label', { class: 'lbl', for: 'pvLinkUrl' }, 'Address'), url, dupe, bad,
           h('label', { class: 'lbl', for: 'pvLinkLabel' }, 'Label'), label)),
-        h('label', { class: 'check link-sc' }, sc, 'Add to shortcuts', h('span', { class: 'note' }, ' (right-click the building)')),
+        h('label', { class: 'check link-sc' }, sc, 'Add to shortcuts', h('span', { class: 'note' }, ' (', ...byHand('right-click the building', 'hold the building'), ')')),
         warn,
         h('div', { class: 'inline link-actions' },
           addBtn,
@@ -1295,18 +1343,17 @@ const FullView = (() => {
     }
     sideNote = null; noteSnap = null; noteIn = null;
   }
-  /* Esc: a new note is dropped, an existing one goes back to how it was when it opened. */
+  /* Esc keeps what was written, as it keeps a task's description and the About since 0.2.3 (UX inspection, X12): it
+     closes the note as Done does, an empty one dropped, and undoes its icon. Until 0.3.14 it dropped a new note and put
+     an edited one back. */
   function cancelNote() {
     const p = P(); if (!p || !sideNote) return;
-    const list = notesOf(p), i = list.findIndex(x => x.id === sideNote), t = noteTaskOf(p);
-    if (i >= 0) { if (noteSnap) list[i] = noteSnap; else list.splice(i, 1); }
-    if (t && Array.isArray(t.notes) && !t.notes.length) delete t.notes;
-    changed(p, { touch: false });
-    sideNote = null; noteSnap = null; noteIn = null;
+    const t = noteTaskOf(p), n = notesOf(p).find(x => x.id === sideNote);
+    if (n && noteSnap && 'icon' in noteSnap) n.icon = noteSnap.icon;   // the rest it undoes: the icon, as the task panel undoes all but what you wrote
+    finishNote();
     side.remove(); side = null; sideMode = null;
     if (root.style.width) root.style.width = '';
     render();
-    toast('Note changes undone.');
     if (t && backToTask(p, t.id)) return;                 // a task's note: Esc goes back to its task
     const b = $('#pvAddNoteBtn', root); if (b) b.focus();
   }
@@ -1337,13 +1384,14 @@ const FullView = (() => {
         OpenInClaude.button({ id: 'pvNoteClaude', text: () => noteForClaude(p, n), copied: 'Note copied for Claude.', project: p })),
       h('div', { class: 'pv-note-foot' }, toTask,                        // as in the task panel: turn it on the left, delete on the right
         h('button', { id: 'pvNoteDelete', class: 'btn btn-danger btn-small', type: 'button', onclick: () => {
+          const was = snapProject(p);                        // Undo puts it back (X13)
           list.splice(list.indexOf(n), 1);
           if (t && !t.notes.length) delete t.notes;
           if (noteSnap) logActivity(p, 'Deleted a note' + (t ? ' in ' + t.text : ''));
           changed(p, { touch: false });
           sideNote = null; noteSnap = null; noteIn = null;
           closeSide(); render();
-          toast('Note deleted.');
+          toast('Note deleted.', '', { label: 'Undo', run: () => { restoreProject(p, was); changed(p, { touch: false }); render(); toast('Note back' + (n.title.trim() ? ': ' + n.title.trim() : '') + '.'); } });
           if (t) backToTask(p, t.id);
         } }, 'Delete note')),
       h('p', { class: 'note' }, (byClaude(n) ? [iconEl('claude', 12), ' '] : []).concat(noteWhen(n) + ' Saves as you type', kbOnly('; Esc undoes'), '.')));
@@ -1504,20 +1552,26 @@ const FullView = (() => {
       }
       try { plan = readPlan(data); } catch (x) { fail(x.message); return; }
       const nt = plan.milestones.reduce((n, m) => n + m.tasks.length, 0);
+      /* only what goes is counted: the archive stays (UX inspection, F14.2) */
+      const goT = p.todos.filter(t => !t.archived), inArch = p.todos.length - goT.length;
+      const goM = p.milestones.filter(m => !p.todos.some(t => t.milestoneId === m.id) || p.todos.some(t => t.milestoneId === m.id && !t.archived));
       const ok = await Confirm.ask({
         title: ['Replace the plan for ', h('bdi', null, p.name), '?'],
-        body: 'Its description, ' + plural(p.milestones.length, 'milestone', 'milestones') + ', and ' + plural(p.todos.length, 'task', 'tasks') + ' are replaced by the plan\u2019s ' +
+        body: 'Its description, ' + plural(goM.length, 'milestone', 'milestones') + ', and ' + plural(goT.length, 'task', 'tasks') + ' are replaced by the plan\u2019s ' +
           plural(plan.milestones.length, 'milestone', 'milestones') + ' and ' + plural(nt, 'task', 'tasks') + '.' +
           (plan.ideas.length ? ' ' + plural(plan.ideas.length, 'idea is', 'ideas are') + ' added to its notes.' : '') +
           (plan.name && plan.name !== p.name ? ' It is renamed to ' + plan.name + '.' : '') +
-          ' Its building, place, notes, links, urgency, and history stay.',
+          ' Its building, place, notes, links, urgency, and history stay.' + (inArch ? ' Its archive (' + plural(inArch, 'task', 'tasks') + ') stays.' : ''),
         confirm: 'Replace the plan', danger: true,
       });
       if (!ok) return;
       Panel.close();
+      const was = snapProject(p);                               // Undo puts the old plan back as it was (F14.1)
       const r = applyPlan(p, plan);
-      changed(p); render(); Bubble.refresh(); MapView.invalidate(); Menu.refresh();
-      toast('Plan loaded: ' + plural(r.milestones, 'milestone', 'milestones') + ', ' + plural(r.tasks, 'task', 'tasks') + (r.ideas ? ', ' + plural(r.ideas, 'idea', 'ideas') + ' in notes' : '') + '.');
+      const redraw = () => { changed(p); render(); Bubble.refresh(); MapView.invalidate(); Menu.refresh(); };
+      redraw();
+      toast('Plan loaded: ' + plural(r.milestones, 'milestone', 'milestones') + ', ' + plural(r.tasks, 'task', 'tasks') + (r.ideas ? ', ' + plural(r.ideas, 'idea', 'ideas') + ' in notes' : '') + '.', '',
+        { label: 'Undo', run: () => { restoreProject(p, was); redraw(); toast('The old plan is back.'); } });
     };
     /* A tasks file adds its tasks; you choose the milestone they go into. */
     const pickMilestone = pack => {
@@ -1528,12 +1582,18 @@ const FullView = (() => {
       const newName = pack.milestone || (p.milestones.length ? 'New milestone' : 'To do');
       const sel = h('select', { id: 'planMilestone', class: 'field', 'aria-label': 'Milestone for the new tasks' },
         p.milestones.map(m => h('option', { value: m.id, selected: m.id === def }, m.name)),
-        h('option', { value: 'new', selected: def === 'new' }, 'A new milestone: ' + newName));
+        match ? null : h('option', { value: 'new', selected: def === 'new' }, 'A new milestone: ' + newName));   // no second of the same name (F14.7)
+      /* the toast has Open and Undo, as + Task's has, and Open brings the first of them into view (F14.3) */
       const add = () => {
         Panel.close();
+        const was = snapProject(p), had = new Set(p.todos.map(t => t.id));
         const ms = addTasks(p, pack.tasks, sel.value === 'new' ? { name: newName } : { id: sel.value });
-        changed(p); render(); Bubble.refresh(); MapView.invalidate(); Menu.refresh();
-        toast(plural(pack.tasks.length, 'task', 'tasks') + ' added to ' + ms.name + '.');
+        const first = p.todos.find(t => !had.has(t.id));
+        const redraw = () => { changed(p); render(); Bubble.refresh(); MapView.invalidate(); Menu.refresh(); };
+        redraw();
+        toast(plural(pack.tasks.length, 'task', 'tasks') + ' added to ' + ms.name + '.', '', [
+          first ? { label: 'Open', run: () => { if (getProject(p.id) && p.todos.includes(first)) FullView.openTask(p.id, first.id); } } : null,
+          { label: 'Undo', run: () => { restoreProject(p, was); redraw(); toast('Took back the ' + plural(pack.tasks.length, 'task', 'tasks') + '.'); } }]);
       };
       Panel.open(['Add tasks to ', h('bdi', null, p.name)], [
         h('p', { class: 'recap-range' }, 'These are added to the milestone you pick. Nothing already in the project changes.'),
@@ -1552,8 +1612,26 @@ const FullView = (() => {
   }
 
   /* ---------- the second-level panel: the building, or the activity ---------- */
+  /* The control that opened the side panel, found again once the view is drawn anew: closing the panel gives it the
+     focus back, so the next Tab goes on from there rather than from the top of the side bar (UX inspection, X3). */
+  let opener = null;
+  function rememberOpener() {
+    const a = document.activeElement;
+    if (!a || a === document.body || (side && side.contains(a))) return;
+    const row = a.closest && a.closest('[data-id]');
+    opener = { el: a, id: a.id || '', row: row ? row.dataset.id : '', cls: a.classList && a.classList[0] ? a.classList[0] : '' };
+  }
+  function focusOpener() {
+    const o = opener; opener = null;
+    const a = document.activeElement;
+    if (!o || !root || (a && a !== document.body && document.contains(a))) return;
+    const back = (document.contains(o.el) && o.el) || (o.id && $('#' + o.id, root))
+      || (o.row && ($(`[data-id="${o.row}"] .${o.cls}`, root) || $(`[data-id="${o.row}"] button`, root)));
+    if (back) back.focus({ preventScroll: true });
+  }
   function openSide(mode) {
     closeMenu();
+    if (!side) rememberOpener();
     if (!side) {
       side = h('aside', { id: 'pvSide', class: 'pv-side', role: 'region', tabindex: '-1' });
       $('#mapWrap').append(side);
@@ -1637,6 +1715,7 @@ const FullView = (() => {
     side.remove(); side = null; sideMode = null;
     if (root && root.style.width) { root.style.width = ''; render(); }
     if (openId) MapView.glideBeside(openId, rightEdge());
+    setTimeout(focusOpener, 0);                              // after the caller draws the view again
   }
   function renderSide() {
     const p = P(); if (!p || !side) return;
@@ -1735,7 +1814,7 @@ const FullView = (() => {
       file);
     side.replaceChildren(head('Building'), own,
       h('h3', { class: 'pv-h' }, 'Particles'),                                  // what its ticks set off (Celebrations, T2)
-      h('p', { class: 'note' }, 'Every tick bursts round the building. Point at one to see it.'),
+      h('p', { class: 'note' }, 'Every tick bursts round the building. ', ...byHand('Point at one to see it.', 'Tap one to see it.')),
       Celebrate.picker(p, id => { const b = side.querySelector('.pv-particles'); if (b) for (const x of b.children) { const on = x.dataset.kind === id; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); } }),
       h('h3', { class: 'pv-h' }, 'Generic buildings'),
       Picker.grid({ current: p.art.has ? null : p.generic, onPick: id => pickGeneric(p, id), zoom: 1 }));
@@ -1853,6 +1932,8 @@ const FullView = (() => {
       LINK_ICONS.map(name => h('button', { type: 'button', title: ICON_NAMES[name], 'aria-label': ICON_NAMES[name], 'aria-pressed': String(name === current), html: iconSvg(name, 24),
         onclick: e => { e.stopPropagation(); closePopover(); onPick(name); } })));
     root.append(pop);
+    arrowKeys(pop, 'button');                                // the arrows move between the icons (F12.9)
+    pop.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closePopover(); anchor.focus(); } });   // Esc back to its button
     const rr = root.getBoundingClientRect(), ar = anchor.getBoundingClientRect();
     pop.style.left = Math.round(ar.left - rr.left + root.scrollLeft) + 'px';
     pop.style.top = Math.round(ar.bottom - rr.top + root.scrollTop + 8) + 'px';
@@ -1864,11 +1945,11 @@ const FullView = (() => {
 
   async function uploadArt(p, f) {
     const isGif = f.type === 'image/gif' || /\.gif$/i.test(f.name), isPng = f.type === 'image/png' || /\.png$/i.test(f.name);
-    if (!isGif && !isPng) { toast('Blocks take a PNG, or a GIF for a live building.', 'error'); return; }
+    if (!isGif && !isPng) { toast('Your art needs to be a PNG, or a GIF for a live building.', 'error'); return; }
     let url, info;
     try { url = await readAsDataURL(f); info = await Art.probe(url); }
     catch (e) { toast((e && e.message) || 'That image could not be read. Export it again and retry.', 'error'); return; }
-    if (info.w > Art.MAX_W) { toast('This image is ' + info.w + ' px wide. Blocks are 128 or 256 px wide: export it at its native pixel size.', 'error'); return; }
+    if (info.w > Art.MAX_W) { toast('This image is ' + info.w + ' px wide. Building art is 256 px wide (128 works too): export it at its own pixel size.', 'error'); return; }
     const kept = await Store.putArt(p.id, url);
     try { await Art.set(p.id, url); } catch (e) { toast('That image could not be read. Export it again and retry.', 'error'); return; }
     p.art.has = true;
@@ -1892,7 +1973,7 @@ const FullView = (() => {
   async function askDelete(p) {
     const ok = await Confirm.ask({
       title: ['Delete ', h('bdi', null, p.name), '?'],
-      body: 'Its building, tasks, links, and block art are removed from this browser. Export it first from the more menu if you might want it back.',
+      body: 'Its building, tasks, links, and block art are removed from this browser. This cannot be undone: export it first from the more menu if you might want it back.',
       confirm: 'Delete project', danger: true,
     });
     if (!ok) return;
@@ -1909,6 +1990,8 @@ const FullView = (() => {
     openTask: (pid, tid, o) => { open(pid); const p = getProject(pid); if (p) openTask(p, tid, o); },   // from the bubble: the view, with the task open beside it
     openNote: (pid, nid) => { open(pid); const p = getProject(pid); if (p) openNote(p, nid); },   // from a report (0.1.83): the view, with the note open beside it
     popoverOpen: () => !!pop, closePopover, refreshRounds, refreshThreads,
+    /* Pick a leader closes when its Edit or New leader opens the editor (UX inspection, F10.3) */
+    closeLeaderPick: () => { if (side && sideMode === 'leader') { closeSide(); render(); } },
     /* A task taken back out by the one-line add's Undo (0.1.56): its panel goes, with nothing written for it. */
     closeTaskOf: tid => {
       if (!side || sideMode !== 'task' || sideTask !== tid) return;

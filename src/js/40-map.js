@@ -945,6 +945,9 @@ const MapView = (() => {
        1.8x, 2.7x and 3.6x. Only a zoom on its way between two steps shows a tenth. */
     const v = Math.round(cam.z * 10) / 10;
     $('#zoomLevel').textContent = (Number.isInteger(v) ? v : v.toFixed(1)) + 'x';
+    /* at its end a zoom button greys out, as a press there does nothing (UX inspection, F11.19) */
+    const L = zoomLevels(), to = anim.zoom ? anim.zoom.to : cam.z;
+    $('#zoomIn').disabled = to >= L[L.length - 1] - 1e-6; $('#zoomOut').disabled = to <= L[0] + 1e-6;
   }
   function zoomAt(cssX, cssY, z) {
     z = clamp(z, zMin(), zMax());
@@ -1118,6 +1121,30 @@ const MapView = (() => {
     if (reducedMotion()) { plan(); return; }
     planting = { id: p.id, t0: performance.now(), dur: 450, then: plan };
     kick();
+  }
+  /* While planting, from the keyboard (UX inspection, F3.1): an arrow key moves the aim to the nearest free plot that
+     way on screen, the first press to the free plot nearest the middle of the view; Enter plants where it aims. The map
+     glides to keep the aim in view. */
+  function aim(d) {
+    const free = freePlots(); if (!free.length) return;
+    const pts = free.map(t => { const [X, Y] = plotTop(t.u, t.v), [x, y] = worldToCss(X, Y + 32); return { x, y, t }; });
+    const cur = mode.target && pts.find(q => q.t.u === mode.target.u && q.t.v === mode.target.v);
+    let best = null;
+    if (!mode.target || !d) {
+      const mx = vw / dpr / 2, my = vh / dpr / 2;
+      for (const q of pts) { const k = (q.x - mx) ** 2 + (q.y - my) ** 2; if (!best || k < best.k) best = { t: q.t, k }; }
+    } else {
+      const at = cur || (() => { const [X, Y] = plotTop(mode.target.u, mode.target.v), [x, y] = worldToCss(X, Y + 32); return { x, y }; })();
+      const q = toward(pts, at, d); best = q && { t: q.t };
+    }
+    if (!best) return;                                     // nothing further that way
+    mode.target = { u: best.t.u, v: best.t.v };
+    const [X, Y] = plotTop(best.t.u, best.t.v), [x, y] = worldToCss(X, Y + 32), m = 80;
+    if (x < m || x > vw / dpr - m || y < m || y > vh / dpr - m) {
+      if (reducedMotion()) { cam.x = X; cam.y = Y + 32; clampCam(); }
+      else { anim.glide = { fx: cam.x, fy: cam.y, tx: X, ty: Y + 32, t0: performance.now(), dur: 380 }; kick(); }
+    }
+    invalidate();
   }
   function endPlace() {
     mode = { name: 'idle' }; ghost = null;
@@ -1327,9 +1354,9 @@ const MapView = (() => {
   }
   function onWheel(e) {
     if (e.target.closest && e.target.closest('.lv1')) return;      // All tasks and a leader's editor scroll themselves (0.1.64)
-    /* a status card taller than the map, and a leader's bubble with more than fits, scroll themselves (0.1.95) */
-    const sc = e.target.closest && e.target.closest('#bubble.tall, .gus-say-body');
-    if (sc && sc.scrollHeight > sc.clientHeight + 1) return;
+    /* a card over the map with more than fits scrolls itself: a status card taller than the map (0.1.95), Gus's report,
+       and since 0.3.5 the leaders' card, whose reply box and Check T3 the wheel could not reach (UX inspection, F7.1) */
+    if (e.target !== canvas && scrollerOf(e.target)) return;
     if (FullView.isOpen()) {
       if (e.target.closest && e.target.closest('#pv, #pvSide')) return;   // the panels scroll themselves
       e.preventDefault();
@@ -1410,7 +1437,7 @@ const MapView = (() => {
     canvas.classList.remove('edit-grab', 'over-building');
     if (on) { buildArrows(); frameCity(); editUi(); }
     invalidate();
-    if (typeof Settings !== 'undefined') Settings.refresh();
+    if (typeof Settings !== 'undefined') Settings.editingChanged(on);
     return true;
   }
   /* Opening Edit City frames the whole map, its four arrow pairs included, between its bar and the map's buttons. */
@@ -1601,9 +1628,14 @@ const MapView = (() => {
     window.addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
       if (typing(e) || FullView.isOpen() || Confirm.isOpen() || Panel.isOpen()) return;
+      if (mode.name === 'place') {                           // planting from the keyboard (F3.1)
+        const d = keyDir(e);
+        if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) { if (mode.target) placeAt(mode.target); else aim(null); } return; }
+        if (d) { e.preventDefault(); aim(d); return; }
+      }
       if (e.code === 'KeyQ' || e.code === 'BracketLeft' || e.code === 'KeyE' || e.code === 'BracketRight') {
         e.preventDefault();
-        if (!e.repeat && mode.name === 'idle' && !editing) hop(e.code === 'KeyQ' || e.code === 'BracketLeft' ? -1 : 1);
+        if (!e.repeat && mode.name === 'idle' && !editing) { hop(e.code === 'KeyQ' || e.code === 'BracketLeft' ? -1 : 1); if (App.selectedId) tabInto($('#bubble')); }   // Tab goes into its card first (F4.8)
         return;
       }
       /* F opens the selected building's shortcut wheel, round the building, and closes it again */
@@ -1620,7 +1652,7 @@ const MapView = (() => {
          its building; F then Enter, or a double-click, steps inside from the map. */
       if (e.key === 'Enter') {
         const t = e.target;
-        if (e.repeat || e.shiftKey || (t && t !== document.body && t !== canvas) || mode.name !== 'idle' || editing) return;
+        if (e.repeat || e.shiftKey || (t && t !== document.body && t !== canvas && t.id !== 'bubble') || mode.name !== 'idle' || editing) return;
         e.preventDefault();
         const id = Wheel.owner();
         if (id) { Wheel.close(); FullView.open(id); } else QuickAdd.open();
@@ -1652,7 +1684,7 @@ const MapView = (() => {
   return {
     init, invalidate, frameAll, setCam, select, deselect, glideTo, startPlace, cancelMode, anchors, blockPreview, light, _lit: () => lightId,
     resizeWorld, outerRingEmpty, canResize, addLine, canLine, lineEmpty, hop, postcard, applyWorld, blockPng,
-    moving: () => mode.name === 'move', placing: () => mode.name === 'place', closeDrop: () => { const was = !!openDrop; closeDrop(); return was; }, dropUp,
+    moving: () => mode.name === 'move', placing: () => mode.name === 'place', _aim: () => (mode.target ? { ...mode.target } : null), closeDrop: () => { const was = !!openDrop; closeDrop(); return was; }, dropUp,
     genericPreview: (id, scale = 2) => livePreview({ id: '__pick_' + id, art: { has: false, includesPlot: false }, generic: id }, scale),
     previewScale, profileScene, glideBeside,
     bubbleMode: () => bubbleMode, bubbleAt: id => eachBubble(b => b.p.id === id && b.kind !== 'claude'), claudeBubbleAt: id => eachBubble(b => b.p.id === id && b.kind === 'claude'),

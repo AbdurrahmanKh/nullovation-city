@@ -124,10 +124,11 @@ const Settings = (() => {
     if (had != null) { const b = box.querySelector(`[data-value="${had}"]`); if (b) b.focus(); }
   };
   const DAYS = [[6, 'Sat'], [0, 'Sun'], [1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri']];   // weeks run Saturday to Friday
-  const MOTIONS = [{ value: 'full', label: 'Full' }, { value: 'saver', label: 'Saver', hint: 'At most 30 frames a second' }, { value: 'still', label: 'Still', hint: 'Nothing moves' }];
+  const MOTIONS = [{ value: 'full', label: 'Full' }, { value: 'saver', label: 'Saver', hint: 'Saver: smoother on battery, at most 30 frames a second' }, { value: 'still', label: 'Still', hint: 'Nothing moves' }];
   const SIZES = [{ value: 'screen', label: 'As on screen' }, { value: 'double', label: 'Doubled' }];
   const WIZARD_OPENS = [{ value: 'app', label: 'Wizard app', hint: 'The installed Decision Wizard app, from any browser' }, { value: 'tab', label: 'Browser tab', hint: 'A tab in this browser' }];
-  const times = v => (Math.round(v * 100) / 100) + 'x';
+  /* the sliders' value in words beside the number: Normal at today's counts (UX inspection, F11.8) */
+  const times = v => (Math.round(v * 100) / 100) + 'x' + (v === 1 ? ', normal' : v < 1 ? ', fewer' : ', more');
   const pct = v => Math.round(v * 100) + '%';
   const SOUND_NOTES = { all: 'Every sound the city makes.', events: "Tasks, alerts, voices and the street party; the city's own hum, street life and cleanup stay quiet.", off: 'The city makes no sound.' };
   const OFTEN_NOTES = {
@@ -248,7 +249,23 @@ const Settings = (() => {
     links: () => { DEFS.explorer.set(false); DEFS.wizard.set(''); DEFS.wizardOpen.set('app'); DEFS.tiles.set('both'); DEFS.t3Settle.set(true); },
     t3: () => { for (const k of ['t3Mark', 't3Task', 't3Drones', 't3Now']) DEFS[k].set(DEFS[k].def()); },
   };
-  function resetTab(id) { if (TAB_RESET[id]) { TAB_RESET[id](); refresh(); } }
+  /* Reset to defaults says what it did, with Undo, which puts the tab back as it was (UX inspection, F11.12): it acted
+     at once and said nothing, so a misclick lost hand-set hours, rest days or volumes. */
+  function resetTab(id) {
+    if (!TAB_RESET[id]) return;
+    const was = Object.entries(DEFS).filter(([, d]) => d.tab === id && d.get).map(([k, d]) => [k, d.get()]).filter(([, v]) => v !== undefined).map(([k, v]) => [k, JSON.parse(JSON.stringify(v))]);
+    TAB_RESET[id](); refresh();
+    const name = (TABS.find(t => t.id === id) || {}).label || 'The tab';
+    toast(name + ' is back to its defaults.', '', { label: 'Undo', run: () => { for (const [k, v] of was) DEFS[k].set(v); refresh(); toast(name + ' is as it was.'); } });
+  }
+  /* Edit City on a narrow window (UX inspection, F11.2): the drawer closes, so its bar and arrows show over the map,
+     and comes back on Settings after Done; it stayed open over them. */
+  let editFromDrawer = false;
+  function editingChanged(on) {
+    if (on && narrowScreen() && $('#menu').classList.contains('open')) { editFromDrawer = true; Menu.closeDrawer(); }
+    else if (!on && editFromDrawer) { editFromDrawer = false; if (isOpen()) Menu.toggleDrawer(true); }
+    refresh();
+  }
 
   /* Puts every control in step with the values, and the dots on what differs from its default. */
   function refresh() {
@@ -262,7 +279,10 @@ const Settings = (() => {
     $('#optAmount').value = c.amount; $('#optAmountOut').textContent = times(c.amount); $('#optAmount').disabled = !c.props;
     $('#btnDeal').disabled = !c.props;
     $('#optTraffic').checked = Traffic.isOn();
-    for (const k of ['cars', 'buses', 'drones', 'cyclists', 'walkers']) $('#opt' + k[0].toUpperCase() + k.slice(1)).checked = c[k];
+    /* Traffic off greys out what only shows with it, as Street props does its parts (UX inspection, F11.17) */
+    const moving = Traffic.isOn();
+    for (const k of ['cars', 'buses', 'drones', 'cyclists', 'walkers']) { const el = $('#opt' + k[0].toUpperCase() + k.slice(1)); el.checked = c[k]; el.disabled = !moving; }
+    for (const id of ['optStreet', 'optWalk', 'optCrowds']) $('#' + id).disabled = !moving;
     $('#optStreet').value = c.street; $('#optStreetOut').textContent = times(c.street);
     $('#optWalk').value = c.walk; $('#optWalkOut').textContent = times(c.walk);
     $('#optCrowds').value = c.crowd;
@@ -271,7 +291,7 @@ const Settings = (() => {
     if (document.activeElement !== $('#optDay')) $('#optDay').value = c.day;
     choiceRow($('#optBubbles'), MapView.bubbleOptions(), MapView.bubbleMode(), v => set('bubbles', v));
     choiceRow($('#optMotion'), MOTIONS, Motion.mode(), v => set('motion', v));
-    $('#motionNote').textContent = { full: 'Everything moves.', saver: 'Drawn at most 30 times a second.', still: 'Nothing moves: no traffic, and every building and park on its first frame.' }[Motion.mode()]
+    $('#motionNote').textContent = { full: 'Everything moves.', saver: 'Saver: smoother on battery, drawn at most 30 times a second.', still: 'Nothing moves: no traffic, and every building and park on its first frame.' }[Motion.mode()]
       + (Motion.dflt() === 'still' ? ' This computer asks for reduced motion, so Still is the default.' : '');
     $('#optCaption').checked = MapView.card().caption;
     $('#optGarbage').checked = Garbage.isOn();
@@ -282,7 +302,9 @@ const Settings = (() => {
     $('#soundNote').textContent = SOUND_NOTES[Sound.mode()];
     choiceRow($('#optOften'), Sound.OFTEN_OPTIONS, Sound.often(), v => set('often', v));
     for (const b of $$('#optOften .set-choice')) b.disabled = Sound.mode() !== 'all';   // the city's own sounds only, which Events only leaves out
-    $('#oftenNote').textContent = OFTEN_NOTES[Sound.often()];
+    $('#oftenNote').textContent = Sound.mode() !== 'all' ? 'Pick All sounds to set how often.' : OFTEN_NOTES[Sound.often()];   // what unlocks it (F11.18)
+    $('#volNote').hidden = Sound.mode() === 'all';
+    $('#volNote').textContent = Sound.mode() === 'off' ? 'Pick Events only or All sounds to set these.' : 'Pick All sounds to set City sounds.';
     for (const [id, g] of [['optVolCity', 'city'], ['optVolAlerts', 'alerts'], ['optVolVoices', 'voices'], ['optVolMusic', 'music']]) {
       if (document.activeElement !== $('#' + id)) $('#' + id).value = Sound.vol(g);
       $('#' + id + 'Out').textContent = pct(Sound.vol(g));
@@ -347,5 +369,5 @@ const Settings = (() => {
     return { render, used, LIMIT };
   })();
 
-  return { init, open, close, toggle, isOpen, refresh, showTab, tab: () => ui.tab, resetTab, set, changed: changedFromDefault, storageUsed: () => StorageUse.used() };
+  return { init, open, close, toggle, isOpen, refresh, editingChanged, showTab, tab: () => ui.tab, resetTab, set, changed: changedFromDefault, storageUsed: () => StorageUse.used() };
 })();

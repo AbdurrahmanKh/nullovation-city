@@ -87,13 +87,17 @@ const OpenInClaude = (() => {
 
     function tile(kind, label, icon, { note = '', ok = true, title = '', off = '' } = {}) {
       const kids = [h('span', { class: 'ic', html: iconSvg(icon, 18) }), h('span', { class: 'oc-tile-label' }, label), note ? h('span', { class: 'oc-tile-note' }, note) : null];
-      if (!ok) return h('span', { class: 'oc-tile off', 'aria-disabled': 'true', 'data-kind': kind, title: off }, kids);
+      /* a greyed tile takes the focus and a tap, and says why under the tiles, as its tooltip does on hover, so the
+         keyboard and a finger learn it too (UX inspection, F6.5) */
+      if (!ok) return h('button', { class: 'oc-tile off', type: 'button', 'aria-disabled': 'true', 'aria-describedby': 'ocWhy', 'data-kind': kind, title: off,
+        onfocus: () => why(off), onclick: () => why(off) }, kids);
       if (kind === 'copy') return h('button', { class: 'oc-tile', type: 'button', 'data-kind': kind, title, onclick: () => copyNow() }, kids);
       if (kind === 't3') return h('button', { class: 'oc-tile', type: 'button', 'data-kind': kind, title, onclick: () => sendNow() }, kids);
       const text = textFor(kind);
       return h('a', { class: 'oc-tile', href: href(kind, text, st.folder, kind === 'cowork' ? files() : []), 'data-kind': kind, title,
         onclick: () => { hand(text, kind); setTimeout(close, 0); } }, kids);
     }
+    function why(text) { st.why = text; const e = $('#ocWhy', panel); if (e) { e.textContent = text + '.'; e.hidden = false; } }
     async function copyNow() {
       const ok = await copyText(textFor(undefined));
       const said = st.tab === 'think' ? (st.brainstorm ? 'Copied: asking Claude for a brainstorm on this task.' : 'Copied: asking Claude for a wizard round on this task.') : (opts.copied || 'Copied for Claude.');
@@ -140,8 +144,8 @@ const OpenInClaude = (() => {
       const on = goesOn(), asks = st.tab !== 'think' ? 'with this sent at once' : (st.brainstorm ? 'asking for a brainstorm' : 'asking for a wizard round') + ' on this task, sent at once';
       const row = [
         withT3 ? tile('t3', 'T3', 't3', { note: on ? 'its thread' : agent.short, ok: !t3why, off: t3why, title: on
-          ? "Into this task's T3 thread, " + (st.thread.title || 'its thread') + ' (' + T3.whereOf(p, opts.task, st.thread) + '), ' + asks
-          : 'A new T3 thread in ' + f + ', on ' + agent.label + (effort ? ' at ' + effort.label + ' effort' : '') + ', ' + asks }) : null,
+          ? "T3 Code, the app that runs Claude threads: into this task's T3 thread, " + (st.thread.title || 'its thread') + ' (' + T3.whereOf(p, opts.task, st.thread) + '), ' + asks
+          : 'T3 Code, the app that runs Claude threads: a new T3 thread in ' + f + ', on ' + agent.label + (effort ? ' at ' + effort.label + ' effort' : '') + ', ' + asks }) : null,
         withClaude ? tile('chat', 'Chat', 'chat', { note: 'no folder', title: 'A new Claude chat ' + what() }) : null,
         withClaude ? tile('cowork', 'Cowork', 'cowork', { title: 'A new Cowork task ' + what() + (f ? ', in ' + f : '') }) : null,
         withClaude ? tile('code', 'Code', 'code', { ok: !!f, off: need, title: 'A new Claude Code session in ' + f + ', ' + what() }) : null,
@@ -150,6 +154,7 @@ const OpenInClaude = (() => {
         opts.copyFirst ? null : tile('copy', 'Copy', 'copy', { title: 'Copies it, to paste anywhere' })].filter(Boolean);
       panel.classList.toggle('oc-six', row.length > 5);
       kids.push(h('div', { class: 'oc-tiles' + (opts.copyFirst && row.length === 4 ? ' four' : ''), style: 'grid-template-columns: repeat(' + row.length + ', 1fr)' }, row));
+      kids.push(h('p', { id: 'ocWhy', class: 'note oc-why', role: 'status', hidden: !st.why }, st.why ? st.why + '.' : ''));
       const line = h('div', { class: 'oc-folder' });
       const needs = [withT3 ? 'T3' : '', withClaude ? 'Code' : '', withClaude ? 'Terminal' : ''].filter(Boolean);
       if (!f) line.append(h('span', { class: 'oc-folder-none' }, p ? 'No folder link: ' + needs.join(', ').replace(/, ([^,]*)$/, ' and $1') + (needs.length > 1 ? ' need one.' : ' needs one.')
@@ -218,7 +223,16 @@ const OpenInClaude = (() => {
     owner = btn; btn.setAttribute('aria-expanded', 'true');
     const first = $('.oc-tab.on', panel) || $('.oc-tile:not(.off)', panel);
     if (first) first.focus();
+    trapTab(panel);                                          // Tab goes round inside it (X4)
+    arrowKeys(panel, '.oc-folders .oc-folder-opt');          // the agent and folder lists move with the arrows (F6.7)
     panel.addEventListener('keydown', e => {
+      /* Esc closes the open list first, the focus back on its line; a second Esc closes the panel (F6.8) */
+      if (e.key === 'Escape' && (st.agents || st.more || st.listing)) {
+        e.preventDefault(); e.stopPropagation();
+        const at = st.agents ? '#ocAgentPick' : st.more ? '#ocThreadMore' : '#ocFolderPick';
+        st.agents = false; st.more = false; st.listing = false; render(); const b = $(at, panel); if (b) b.focus();
+        return;
+      }
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
       const row = $$(document.activeElement && document.activeElement.classList.contains('oc-tab') ? '.oc-tab' : '.oc-tile:not(.off)', panel), i = row.indexOf(document.activeElement);
       if (i < 0) return;
@@ -250,9 +264,9 @@ const OpenInClaude = (() => {
     const title = opts.think ? 'Opens this in Claude, or copies it: build it, or think it through with a wizard round first' : 'Opens this in Claude, filled in and ready to send, or copies it';
     const btn = opts.icon
       ? h('button', { id: opts.id, class: 'icon-btn oc-btn oc-icon' + (opts.cls ? ' ' + opts.cls : ''), type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
-          'aria-label': 'Open in Claude' + (opts.name ? ': ' + opts.name : ''), title: opts.title || title, html: iconSvg('claude', opts.iconSize || 14) })
+          'aria-label': 'Claude' + (opts.name ? ': ' + opts.name : ''), title: opts.title || title, html: iconSvg('claude', opts.iconSize || 14) })
       : h('button', { id: opts.id, class: 'btn oc-btn' + (opts.small === false ? '' : ' btn-small') + (opts.quiet ? ' btn-quiet' : '') + (opts.cls ? ' ' + opts.cls : ''), type: 'button', 'aria-haspopup': 'dialog', 'aria-expanded': 'false',
-          title: opts.title || title }, iconEl('claude', 14, opts.accent), opts.label || 'Open in Claude');
+          title: opts.title || title }, iconEl('claude', 14, opts.accent), opts.label || 'Claude');   // one name, as the task panel's (General UX; UX inspection, X20)
     btn.addEventListener('click', e => { e.stopPropagation(); if (owner === btn) close(); else open(btn, opts); });
     return btn;
   }

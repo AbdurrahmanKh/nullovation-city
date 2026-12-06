@@ -66,7 +66,7 @@ with sync_playwright() as p:
     ok('it shows as a card', 'A week in' in pg.text_content('[data-sec="notes"] .pv-note-grid'))
     pg.click('[data-sec="notes"] .pv-note-card >> text=A week in'); pg.wait_for_timeout(200)
     pg.fill('#pvNoteBody', 'Changed my mind'); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
-    ok('Esc in an open note puts it back as it was', any(n['text'] == 'Tried the side panel for a week.' for n in proj()['notes']) and not pg.is_visible('#pvSide'))
+    ok('Esc in an open note keeps what was written, as Done does (0.3.15, UX inspection, X12)', any(n['text'] == 'Changed my mind' for n in proj()['notes']) and not pg.is_visible('#pvSide'))
     pg.click('#pvAddNoteBtn'); pg.wait_for_timeout(200); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     ok('Esc on a new note drops it', len([n for n in proj()['notes'] if not n['title'] and not n['text']]) == 0)
     pg.click('#pvAddLinkBtn'); pg.wait_for_timeout(100)
