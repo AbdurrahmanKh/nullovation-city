@@ -9,7 +9,7 @@ Nothing moves while Motion is Still, on a ticked task, or once the thread stops;
 it."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -84,6 +84,45 @@ with sync_playwright() as p:
     bb = li.bounding_box()
     pg.screenshot(path=str(SH / '660-t3-work-default.png'), clip={'x': bb['x'] - 40, 'y': bb['y'] - 60, 'width': bb['width'] + 80, 'height': bb['height'] + 120})
 
+    # ---------- Claude's drones at random, and in step when drawn again (0.2.18, "Drones in task list are cut") ----------
+    # where each drone shows once the frame is drawn, from the mark's middle, as the screen has it
+    POS = """async (where) => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      const m = document.querySelector(where + ' .t3-open.working'); if (!m) return null;
+      const r = m.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2;
+      return [...m.querySelectorAll('.t3-drone')].map(d => { const q = d.getBoundingClientRect(); return [Math.round(q.x + 7 - cx), Math.round(q.y + 5 - cy)]; }); }"""
+    CREW = "(p) => T3._crew().drones.filter(d => d.key.startsWith(p + ':') && d.shown)"
+    def flight(where, redraw, n=40):
+        """Samples the drones about every 100 ms for n samples, the city drawing them again every fifth: how far they
+        went between two frames, the spots they flew to, how far from the mark, and how many drawings were new."""
+        prev, big, spots, xs, ys, fresh, legs0 = None, 0, [set(), set()], [], [], 0, js("() => T3._crew().legs")
+        for k in range(n):
+            if k % 5 == 4:
+                js(f"() => {{ for (const d of document.querySelectorAll('{where} .t3-open.working .t3-drone')) d.__was = 1; }}")
+                js(redraw)
+                fresh += js(f"() => [...document.querySelectorAll('{where} .t3-open.working .t3-drone')].every(d => !d.__was)") is True
+            p = js(POS, where) or []
+            if prev and len(prev) == len(p) == 2:
+                for a, c in zip(prev, p): big = max(big, abs(a[0] - c[0]), abs(a[1] - c[1]))
+            for i, q in enumerate(p[:2]): spots[i].add(tuple(q)); xs.append(q[0]); ys.append(q[1])
+            prev = p
+            pg.wait_for_timeout(70)
+        return {'big': big, 'spots': [len(s) for s in spots], 'x': (min(xs), max(xs)) if xs else None, 'y': (min(ys), max(ys)) if ys else None,
+                'fresh': fresh, 'legs': js("() => T3._crew().legs") - legs0}
+    STEP = """(where) => document.getAnimations().filter(a => a.animationName && /^(t3-|claude-pulse$)/.test(a.animationName) && a.effect.target.closest(where))
+      .map(a => [a.animationName, a.startTime])"""
+    crew0 = js(CREW, 'pv')
+    ok(f'two drones, each on a leg of its own, never in step ({[(d["kind"], round(d["ends"])) for d in crew0]})',
+       len(crew0) == 2 and all(d['flying'] for d in crew0) and abs(crew0[0]['ends'] - crew0[1]['ends']) > 1, crew0)
+    f = flight('#pv', "() => FullView.refreshThreads()")
+    ok(f'they fly at random round the mark, from spot to spot ({f["spots"]} spots, x {f["x"]}, y {f["y"]})',
+       min(f['spots']) >= 4 and -59 <= f['x'][0] and f['x'][1] <= 19 and -15 <= f['y'][0] and f['y'][1] <= 3, f)
+    ok(f'the city draws the mark again {f["fresh"]} times, and each drone picks up where it was: {f["big"]} px at most between two frames',
+       f['fresh'] == 8 and f['big'] <= 8, f)
+    ok(f'the page wakes once a leg, about once a second a drone ({f["legs"]} legs in about 4 seconds)', 2 <= f['legs'] <= 20, f)
+    st = js(STEP, '#pv li.task.t3-working')
+    ok(f'the stripes, the blink and the rotors keep the page\'s clock, so a row drawn again carries on ({st})',
+       {'t3-stripes', 'claude-pulse', 't3-fr1', 't3-fr2'} <= {s[0] for s in st} and all(s[1] == 0 for s in st), st)
+
     # ---------- Settings, T3 ----------
     open_settings(pg, 't3')
     st = js("""() => ({ tabs: [...document.querySelectorAll('#setTabs .set-tab')].map(b => b.dataset.tab),
@@ -152,7 +191,13 @@ with sync_playwright() as p:
     ok('the waiting one stays still there', (row(PLAN, '#allTasks') or {}).get('cls') == [])
     at = pg.query_selector('#allTasks li.at-row.t3-working').bounding_box()
     pg.screenshot(path=str(SH / '666-t3-all-tasks.png'), clip={'x': at['x'] - 30, 'y': at['y'] - 30, 'width': at['width'] + 60, 'height': at['height'] + 60})
+    f = flight("#allTasks", "() => AllTasks.render()", 25)              # drawn whole, as when what it shows changes
+    ok(f'All tasks draws every row again, and the drones carry on there too, to the mark\'s right ({f["big"]} px at most, x {f["x"]})',
+       f['fresh'] == 5 and f['big'] <= 8 and -19 <= f['x'][0] and f['x'][1] <= 59, f)
+    st = js(STEP, '#allTasks li.at-row.t3-working')
+    ok(f'and the row\'s stripes and the orbit keep the page\'s clock ({st})', {'t3-stripes', 't3-orbit'} <= {s[0] for s in st} and all(s[1] == 0 for s in st), st)
     js("() => AllTasks.close()"); pg.wait_for_timeout(300)
+    ok('All tasks closed: its drones land at the end of their leg', until(pg, lambda: not any(d['flying'] for d in js("() => T3._crew().drones.filter(d => d.key.startsWith('at:'))")), 6000))
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(600)              # All tasks closed the project view
 
     # ---------- the thread stops, and comes back ----------
@@ -167,8 +212,14 @@ with sync_playwright() as p:
     r = row(BEDS)
     ok(f'Motion on Still: the row and its mark hold still, the drones and the orbit put away ({r and (r["rowAnim"], r["fxShown"], r["dronesShown"])})',
        r and r['rowAnim'] == 'none' and r['markAnim'] == 'none' and r['fxShown'] == 'none' and r['dronesShown'] == 'none' and 't3-working' in r['cls'], r)
+    ok('and its drones stop at the end of their leg', until(pg, lambda: not any(d['flying'] for d in js(CREW, 'pv')), 6000), js(CREW, 'pv'))
     js("() => { Motion.set('full'); }"); pg.wait_for_timeout(200)
     ok('Full again: it moves', (row(BEDS) or {}).get('rowAnim') == 't3-stripes')
+    ok('and its drones fly on', until(pg, lambda: [d['flying'] for d in js(CREW, 'pv')] == [True, True], 3000), js(CREW, 'pv'))
+    pg.emulate_media(reduced_motion='reduce')
+    ok('with the system\'s reduced motion, the drones stop too', until(pg, lambda: not any(d['flying'] for d in js(CREW, 'pv')), 6000), js(CREW, 'pv'))
+    pg.emulate_media(reduced_motion='no-preference')
+    ok('and fly on without it', until(pg, lambda: [d['flying'] for d in js(CREW, 'pv')] == [True, True], 3000), js(CREW, 'pv'))
 
     # ---------- a ticked task stays still ----------
     js(f"() => [...document.querySelectorAll('#pv .ms-list li.task')].find(li => li.querySelector('.task-title').textContent === {json.dumps(BEDS)}).querySelector('.cb').click()"); pg.wait_for_timeout(500)

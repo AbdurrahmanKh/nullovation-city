@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.2.18 (2026-12-06)
+
+Claude's drones round a task's T3 mark fly at random and never jump, from Abdurrahman's task "Drones in task list are cut" in Nullovation City Hall, ArtCreation ("why not making them move randomly? if too heavy at least make them perfect loop and they don't start together."), picked from a mock of three ways ("B").
+- **The cut:** while Claude works, the city draws a task's mark again each time Claude's hooks or T3 report, every 1 to 3 seconds, and All tasks draws every row again when what it shows changes. Each drawing started the drones' loops over, so both jumped back to the start of their loop at the same moment, up to 22 px.
+- **At random, as on the map:** each drone flies to a random spot round the mark, 20 to 30 px a second, a pixel a step, hovers there for 0.4 to 1.5 seconds with a bob of a pixel, and flies on, as Claude's drones work round a building on the map. They fly where the loops flew: from 58 px before the mark to 18 px after it, and 13 px over it to 2 px under it, to its right in All tasks. The two start at their own spots and times, so they never move together.
+- **Light:** the browser flies each leg itself, and the page wakes once a leg to pick the next, about twice a second for both drones, against the map's 20 drawings a second.
+- **Drawn again, carrying on:** a drone is kept by where it shows (a building's tasks, Working now, All tasks, the sample in Settings) and its task, so a mark drawn again picks up where each drone was. What moves in CSS (Work stripes, Runner, Pulse line, Blink, Orbit, Ping, Shine, the typing dots, Swap and the rotors) keeps the page's clock, so a row or a mark drawn again carries on where the last one was, and every task Claude works on moves in step.
+- **Resting:** a drone out of view, on Still or with the system's reduced motion stops at the end of its leg, and flies on from there once it shows again.
+- Tests: test66 checks the two drones on legs of their own, flying from spot to spot within their area, a mark drawn again 8 times with the drones moving at most a few pixels between two frames, the legs a second, the row's and the mark's animations on the page's clock, All tasks drawn whole with its drones to the mark's right, and the drones stopping out of view, on Still and with reduced motion, and flying on after.
+
 ## 0.2.17 (2026-12-06)
 
 Fewer things from Claude, and tasks written the way Abdurrahman writes, from his task "Set better rules for what Claude attaches to the city" in Nullovation City Hall, UX improvements ("I need a task for Claude attachments, currently I believe its creating a lot of unnecessary things, it needs better rules"), designed in Claude's Attachments, Round 1. The city skill goes to 0.1.4.

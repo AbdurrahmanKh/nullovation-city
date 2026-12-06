@@ -93,12 +93,101 @@ const T3 = (() => {
   function dressRow(li, p, t) {
     const on = isWorking(p, t);
     li.classList.remove(...ROW_CLASSES);
-    if (on) li.classList.add('t3-working', 't3t-' + look().task);
+    if (on) { li.classList.add('t3-working', 't3t-' + look().task); inStep(); }
     return on;
   }
+  /* ---------- in step, and Claude's drones at random (0.2.18, his task "Drones in task list are cut") ----------
+     While Claude works, the city draws a task's mark again each time Claude's hooks or T3 report, every 1 to 3 seconds,
+     and All tasks draws every row again. Until 0.2.17 each drawing started what moves over, so both drones jumped back
+     to the start of their loops at the same moment. Now what moves in CSS keeps the page's clock (each animation starts
+     at its origin), so a row or a mark drawn again carries on where the last one was. The drones fly at random, as
+     Claude's crew do round a building on the map: each to a spot round the mark, a hover with a bob of a pixel, then on
+     (picked from a mock, "B"). The browser flies each leg itself; the page wakes once a leg, about once a second a
+     drone. A drone is kept by where it shows (a building's tasks, Working now, All tasks, the sample) and its task, so
+     one drawn again picks up where it was. Out of view, on Still or with the system's reduced motion, a drone stops at
+     the end of its leg, and flies on once it shows again. */
+  const IN_STEP = /^(t3-|claude-pulse$)/;
+  let stepAsk = 0;
+  function inStep() {
+    if (stepAsk) return;
+    stepAsk = requestAnimationFrame(() => {               // before the frame is drawn, so a mark drawn again shows in place
+      stepAsk = 0;
+      for (const a of document.getAnimations()) {
+        if (typeof CSSAnimation === 'undefined' || !(a instanceof CSSAnimation) || a.startTime === 0 || !IN_STEP.test(a.animationName)) continue;
+        const el = a.effect && a.effect.target;
+        if (el && el.closest && el.closest('.t3-open.working, .t3-working')) a.startTime = 0;
+      }
+      for (const box of document.querySelectorAll('.t3-open.working .t3-drones')) launch(box);
+      prune();
+    });
+  }
+  /* What starts later, as a tab of Settings shown, or Still turned off, falls in step, and its drones fly on. */
+  document.addEventListener('animationstart', e => { if (IN_STEP.test(e.animationName)) inStep(); }, true);
+  const AREA = { x0: -58, x1: 18, y0: -13, y1: 2 };       // round the mark, in px from its middle: where its loops flew until 0.2.17
+  const crew = new Map();                                 // a drone by where it shows, its task and which: { x, y, leg, el, anim, at }
+  let legs = 0;                                           // the legs begun, for the tests
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  const tr = (x, y) => `translate(${x}px, ${y}px)`;
+  const flies = el => !!(el && el.isConnected && !reducedMotion() && (el.checkVisibility ? el.checkVisibility() : el.offsetParent !== null));
+  const placeOf = box => box.closest('#allTasks') ? 'at' : box.closest('.pv-now') ? 'now' : box.closest('.t3-sample') ? 'sample' : 'pv';
+  function launch(box) {
+    const btn = box.closest('.t3-open'), where = placeOf(box) + ':' + ((btn && btn.dataset.task) || '');
+    box.querySelectorAll('.t3-drone').forEach((el, i) => {
+      let d = crew.get(where + ':' + i);
+      if (d && d.el === el && d.anim) return;             // flying already
+      if (!d) { d = { x: Math.round(rnd(AREA.x0, AREA.x1)), y: Math.round(rnd(AREA.y0, AREA.y1)), leg: null, el: null, anim: null, at: 0 }; crew.set(where + ':' + i, d); }
+      if (d.anim && d.el !== el) { d.anim.onfinish = null; d.anim.cancel(); d.anim = null; }   // the last drawing's flight
+      d.el = el; d.at = performance.now();
+      if (!flies(el)) { el.style.transform = tr(...posOf(d)); return; }
+      if (d.leg) fly(d); else nextLeg(d, true);
+    });
+  }
+  function posOf(d) {                                     // where it is now on its leg
+    const L = d.leg;
+    if (!L || L.kind !== 'fly') return [d.x, d.y];
+    const k = Math.min(1, Math.floor(Math.max(0, performance.now() - L.t0) / L.dur * L.steps) / L.steps);
+    return [Math.round(L.fx + (L.tx - L.fx) * k), Math.round(L.fy + (L.ty - L.fy) * k)];
+  }
+  function spot(d) {                                      // a spot round the mark, 14 px away at least
+    for (let n = 0; n < 20; n++) {
+      const x = Math.round(rnd(AREA.x0, AREA.x1)), y = Math.round(rnd(AREA.y0, AREA.y1));
+      if (Math.hypot(x - d.x, y - d.y) >= 14) return [x, y];
+    }
+    return [AREA.x0 + AREA.x1 - d.x, d.y];
+  }
+  function nextLeg(d, first = false) {
+    const L = d.leg;
+    if (L) { d.x = L.tx; d.y = L.ty; }
+    d.anim = null;
+    if (!flies(d.el)) { if (d.el) d.el.style.transform = tr(d.x, d.y); return; }   // waits where it is, until it shows
+    legs++;
+    const now = performance.now();
+    if (first || !L || L.kind === 'fly') d.leg = { kind: 'hold', fx: d.x, fy: d.y, tx: d.x, ty: d.y, t0: now, dur: first ? rnd(0, 1500) : rnd(400, 1500) };
+    else {
+      const [tx, ty] = spot(d), dist = Math.hypot(tx - d.x, ty - d.y);
+      d.leg = { kind: 'fly', fx: d.x, fy: d.y, tx, ty, t0: now, dur: dist / rnd(20, 30) * 1000, steps: Math.max(1, Math.round(dist)) };   // 20 to 30 px a second, a pixel a step
+    }
+    fly(d);
+  }
+  function fly(d) {
+    const L = d.leg;
+    if (d.anim) { d.anim.onfinish = null; d.anim.cancel(); }
+    const kf = L.kind === 'fly' ? [{ transform: tr(L.fx, L.fy) }, { transform: tr(L.tx, L.ty) }]
+      : [{ transform: tr(L.fx, L.fy), easing: 'steps(1, end)' }, { transform: tr(L.fx, L.fy - 1), offset: 0.3, easing: 'steps(1, end)' }, { transform: tr(L.fx, L.fy), offset: 0.65 }, { transform: tr(L.fx, L.fy) }];
+    const a = d.el.animate(kf, { duration: L.dur, easing: L.kind === 'fly' ? `steps(${L.steps}, end)` : 'linear', fill: 'forwards' });
+    a.currentTime = Math.min(L.dur, performance.now() - L.t0);   // a drone drawn again picks up where its leg is
+    a.onfinish = () => { if (d.anim === a) nextLeg(d); };
+    d.anim = a;
+  }
+  function prune() {                                      // drones whose row has been gone a minute
+    const t = performance.now();
+    for (const [k, d] of crew) if (!(d.el && d.el.isConnected) && t - d.at > 60e3) { if (d.anim) { d.anim.onfinish = null; d.anim.cancel(); } crew.delete(k); }
+  }
+  const crewNow = () => [...crew].map(([k, d]) => ({ key: k, x: d.x, y: d.y, kind: d.leg && d.leg.kind, ends: d.leg ? d.leg.t0 + d.leg.dur : 0, flying: !!d.anim, shown: !!(d.el && d.el.isConnected) }));
   /* Settings, T3: a task row as the picks make it, which moves as the real ones do. */
   function sample() {
     const L = look();
+    inStep();
     return h('ul', { class: 'tasks t3-sample', 'aria-hidden': 'true' },
       h('li', { class: 'task t3-working t3t-' + L.task },
         h('input', { type: 'checkbox', class: 'cb', tabindex: '-1', disabled: true }),
@@ -352,6 +441,7 @@ const T3 = (() => {
     const th = latest(t);
     if (!th || !th.env) return null;
     const st = stateOf(p, t), L = isWorking(p, t) ? look() : null;   // moving while Claude works on it (0.2.9)
+    if (L) inStep();                                                 // in step with the mark it replaces (0.2.18)
     return h('button', { class: 'icon-btn t3-open' + (st ? ' ' + (st === 'approval' ? 'waiting' : st) : '') + (L ? ' t3m-' + L.mark : '') + (cls ? ' ' + cls : ''), type: 'button', 'data-task': t.id, 'aria-label': 'Open in T3: ' + t.text,
       title: openTitle(p, t, th), html: L ? workingMark(L) : iconSvg('t3', 12),
       onclick: e => { e.stopPropagation(); openThread(th); } });
@@ -752,5 +842,6 @@ const T3 = (() => {
     settles, setSettles, ticked, unticked, isTicked,  // ticking a task settles its T3 threads (0.1.98)
     fromUpdate, link, unlink, keepers, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
     MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, dressRow, sample,   // T3 at work (0.2.9)
+    _crew: () => ({ legs, drones: crewNow() }),                              // Claude's drones round the mark, for the tests (0.2.18)
     _test: { times: (take, run) => { TAKE_MS = take; RUN_MS = run; }, warned: v => { orgWarned = !!v; } } };
 })();

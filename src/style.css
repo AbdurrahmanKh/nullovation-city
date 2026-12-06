@@ -2006,10 +2006,7 @@ li.task .t3-open { margin-inline-start: 2px; }
 .t3-drone .f2 { opacity: 0; animation: t3-fr2 .2s steps(1, end) infinite; }
 @keyframes t3-fr1 { 0% { opacity: 1; } 50% { opacity: 0; } }
 @keyframes t3-fr2 { 0% { opacity: 0; } 50% { opacity: 1; } }
-.t3-drone.d1 { animation: t3-fly1 7s steps(40, end) infinite; }
-.t3-drone.d2 { animation: t3-fly2 8.5s steps(48, end) infinite; }
-@keyframes t3-fly1 { 0% { transform: translate(-46px, -9px); } 14% { transform: translate(-44px, -11px); } 30% { transform: translate(-14px, -12px); } 44% { transform: translate(-12px, -10px); } 62% { transform: translate(14px, -6px); } 78% { transform: translate(-22px, 2px); } 100% { transform: translate(-46px, -9px); } }
-@keyframes t3-fly2 { 0% { transform: translate(18px, 1px); } 18% { transform: translate(-6px, -13px); } 34% { transform: translate(-8px, -11px); } 56% { transform: translate(-58px, -4px); } 70% { transform: translate(-56px, -2px); } 100% { transform: translate(18px, 1px); } }
+/* where they fly is the script's since 0.2.18: at random round the mark, one leg at a time (inStep and launch in 67-t3.js) */
 /* the whole task */
 li.task.t3-working, li.at-row.t3-working { position: relative; }
 li.at-row.t3-working { padding: 3px 6px 7px; margin: -3px -6px -7px; }
