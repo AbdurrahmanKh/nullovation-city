@@ -230,6 +230,7 @@ const Rounds = (() => {
     const was = t.round; if (!was) return;
     delete t.round;
     changed(p, { touch: false }); refresh(p);
+    if (lostFocus()) focusFirst(document, '#pvSide #pvTaskDescView');   // where the card was, not the page (X3, F8.7)
     toast('Took ' + was.title + ' off this task. Its file stays in the folder.', '', { label: 'Undo', run: () => putBack(p, t, was) });
   }
   /* Everything showing a round, redrawn: the panel's card and the rows (the status card and the side bar redraw on any

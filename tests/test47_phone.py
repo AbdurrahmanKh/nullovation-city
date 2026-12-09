@@ -246,6 +246,7 @@ with sync_playwright() as p:
     ev("() => FullView.close()"); pg.wait_for_timeout(300)
 
     # L2: the speech bubbles' face is 64 px on a phone, the words beside it
+    ev("() => MapView.deselect()")                                    # no status card open: a bubble waits for one since 0.3.20 (L1)
     ev("() => Gus.say('The city is getting dirty! We should do something about it.')"); pg.wait_for_timeout(400)
     sq = ev("""() => { const b = document.querySelector('#gusSay'), f = b.querySelector('.ld-face').getBoundingClientRect(), t = b.querySelector('.lc-wn').getBoundingClientRect();
         return { face: Math.round(f.width), beside: t.left >= f.right }; }""")
@@ -377,8 +378,11 @@ with sync_playwright() as p:
     bar = pg.evaluate(BAR)
     ok(f'on a small phone the bar fits too, inside 360 px ({bar})', all(x['l'] >= 0 and x['r'] <= 360 for x in bar))
     pg.evaluate("() => QuickAdd.open()"); pg.wait_for_timeout(200)
-    rows = pg.evaluate("() => ['.qa-keys', '.qa-shifts'].map(s => { const e = document.querySelector(s), r = e.getBoundingClientRect(); return { r: r.right, rows: Math.round(r.height / 30) }; })")
-    ok(f'the mark keys and the three-part pick fit a small phone, a row each ({rows})', all(x['r'] <= 360 and x['rows'] == 1 for x in rows))
+    # the four mark keys in one row, and since 0.3.17 Add under them at the right, as its mock drew it (F4.14)
+    rows = pg.evaluate("""() => [[...document.querySelectorAll('.qa-key')], [...document.querySelectorAll('.qa-shifts .sp-b')]].map(l => ({
+      r: Math.max(...l.map(e => e.getBoundingClientRect().right)), rows: new Set(l.map(e => Math.round(e.getBoundingClientRect().top))).size }))""")
+    add = pg.evaluate("() => { const a = document.querySelector('#qaAdd').getBoundingClientRect(), k = document.querySelector('.qa-key').getBoundingClientRect(); return { r: a.right, under: a.top > k.bottom }; }")
+    ok(f'the mark keys and the three-part pick fit a small phone, a row each, Add under the keys ({rows}, {add})', all(x['r'] <= 360 and x['rows'] == 1 for x in rows) and add['r'] <= 360 and add['under'])
     b.close()
 
     # ---------- a phone on its side, 844 by 390 ----------

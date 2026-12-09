@@ -143,17 +143,17 @@ with sync_playwright() as p:
     expect = {'Orbit': ('t3m-orbit', 'fxAnim', 't3-orbit'), 'Ping': ('t3m-ping', 'fxAnim', 't3-ping'), 'Shine': ('t3m-shine', 'fxAnim', 't3-shine'),
               'Typing dots': ('t3m-dots', 'dots', 3), 'Swap': ('t3m-swap', 'btnAnim', 't3-swap'), 'Blink': ('t3m-blink', 'markAnim', 'claude-pulse')}
     for label, (cls, key, want) in expect.items():
-        pg.click(f'#optT3Mark .set-choice:has-text("{label}")'); pg.wait_for_timeout(250)
+        pg.click('#optT3Mark .set-dd'); pg.click(f'#optT3Mark .set-choice:has-text("{label}")'); pg.wait_for_timeout(250)
         r = row(BEDS)
         ok(f'{label}: the row\'s mark moves so at once ({r and (r["mark"], r[key])})', r and cls in r['mark'] and r[key] == want, r)
         if label == 'Shine':
             m = pg.query_selector('#pv li.t3-working .t3-open').bounding_box()
             pg.wait_for_timeout(900)
             pg.screenshot(path=str(SH / '662-t3-mark-shine.png'), clip={'x': m['x'] - 70, 'y': m['y'] - 20, 'width': 120, 'height': 60})
-    pg.click('#optT3Mark .set-choice:has-text("Orbit")'); pg.wait_for_timeout(200)
+    pg.click('#optT3Mark .set-dd'); pg.click('#optT3Mark .set-choice:has-text("Orbit")'); pg.wait_for_timeout(200)
     ok('a pick off the default puts the dot on its row and the tab', js("() => document.querySelector('[data-set=\"t3Mark\"]').classList.contains('changed') && document.querySelector('#setTabs [data-tab=\"t3\"]').classList.contains('changed')"))
     for label, cls, key, want in [('Runner', 't3t-runner', 'before', 't3-run'), ('Pulse line', 't3t-pulse', 'after', 't3-pulse'), ('Work stripes', 't3t-stripes', 'rowAnim', 't3-stripes')]:
-        pg.click(f'#optT3Task .set-choice:has-text("{label}")'); pg.wait_for_timeout(250)
+        pg.click('#optT3Task .set-dd'); pg.click(f'#optT3Task .set-choice:has-text("{label}")'); pg.wait_for_timeout(250)
         r = row(BEDS)
         ok(f'{label}: the whole task moves so at once ({r and (r["cls"], r[key])})', r and r['cls'] == ['t3-working', cls] and r[key] == want, r)
         smp = js("() => [...document.querySelector('#t3Sample li.task').classList].join(' ')")

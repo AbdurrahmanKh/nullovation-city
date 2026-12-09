@@ -4,7 +4,7 @@ travel with the city in the data file and backups, and which stay on this comput
 import datetime, io, json, pathlib
 from PIL import Image
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SH, DATA, TEST_CITY, fixture, open_settings, close_settings
+from testkit import FILE, SH, DATA, TEST_CITY, fixture, open_settings, close_settings, choose
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -126,7 +126,7 @@ with sync_playwright() as p:
        [at(19, 0), at(20, 15), at(21, 0), at(6, 15), at(7, 0)] == [0, 0.5, 1, 0.5, 0])
     # Still: nothing moves
     js("() => { Traffic.setOn(true); MapView.syncBar(); }")
-    pg.click('#optMotion [data-value="still"]'); pg.wait_for_timeout(300)
+    choose(pg, '#optMotion', 'still'); pg.wait_for_timeout(300)
     idx = js("() => { const a = Art.get('g:city-hall'); return [0, 777, 1555, 4321].map(t => Art.indexAt(a, t)); }")
     ok(f'Still: every building on its first frame ({idx}), and no traffic, whatever the button says', idx == [0, 0, 0, 0] and js("() => !Traffic.active() && Traffic.isOn()"))
     n0 = js("() => MapView._paints()"); pg.wait_for_timeout(1200); n1 = js("() => MapView._paints()")
@@ -137,11 +137,11 @@ with sync_playwright() as p:
         pg.focus('#map'); a = js("() => MapView._paints()")
         pg.keyboard.down('ArrowRight'); pg.wait_for_timeout(1000); pg.keyboard.up('ArrowRight')
         return js("() => MapView._paints()") - a
-    pg.click('#optMotion [data-value="full"]'); full = paints_while_panning()
-    pg.click('#optMotion [data-value="saver"]'); saver = paints_while_panning()
+    choose(pg, '#optMotion', 'full'); full = paints_while_panning()
+    choose(pg, '#optMotion', 'saver'); saver = paints_while_panning()
     if full < 45: print(f'NOTE this browser drew only {full} frames a second while panning at Full')
     ok(f'Saver draws at most 30 frames a second while panning ({saver} against {full} at Full)', saver <= 33 and (saver < full or full <= 33))
-    pg.click('#optMotion [data-value="full"]')
+    choose(pg, '#optMotion', 'full')
     # the postcard: caption on or off, as on screen or doubled
     js("() => MapView.setCam({ x: 0, y: 260, z: 2 })"); pg.wait_for_timeout(300)
     def card():
@@ -150,7 +150,7 @@ with sync_playwright() as p:
         return Image.open(io.BytesIO(pathlib.Path(dl.value.path()).read_bytes())).convert('RGB')
     size = js("() => { const r = document.querySelector('#map').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }")
     on = card()
-    pg.uncheck('#optCaption'); pg.click('#optCardSize [data-value="double"]'); pg.wait_for_timeout(150)
+    pg.uncheck('#optCaption'); choose(pg, '#optCardSize', 'double'); pg.wait_for_timeout(150)
     off2 = card()
     ok(f'by default a postcard is the view at screen size, with the caption ({on.size}, {on.getpixel((18, size[1] - 18))})', on.size == tuple(size) and on.getpixel((18, size[1] - 18)) == (34, 29, 51))
     ok(f'doubled, it is twice the size, and without the caption no box is drawn ({off2.size})', off2.size == (size[0] * 2, size[1] * 2) and off2.getpixel((36, size[1] * 2 - 36)) != (34, 29, 51))
@@ -270,7 +270,7 @@ with sync_playwright() as p:
     open_settings(pg, 'look')
     ok('when the system asks for reduced motion, Still is the default, and the note says why', pg.evaluate("() => [Motion.mode(), Motion.dflt()]") == ['still', 'still'] and 'reduced motion' in pg.text_content('#motionNote')
        and not pg.evaluate("() => document.querySelector('[data-set=\"motion\"]').classList.contains('changed')"))
-    pg.click('#optMotion [data-value="full"]'); pg.wait_for_timeout(100)
+    choose(pg, '#optMotion', 'full'); pg.wait_for_timeout(100)
     ok('choosing Full there keeps Full, with a dot', pg.evaluate("() => Motion.mode()") == 'full' and pg.evaluate("() => document.querySelector('[data-set=\"motion\"]').classList.contains('changed')"))
     b.close()
 print(errors or 'no console errors')

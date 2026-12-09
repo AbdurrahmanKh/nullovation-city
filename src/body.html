@@ -229,14 +229,6 @@
 
         <div class="set-page" data-tab="saving" role="tabpanel" hidden>
           <section class="set-group">
-            <h3 class="set-h">The app</h3>
-            <div id="appBox" class="file-box"></div>
-          </section>
-          <section class="set-group">
-            <h3 class="set-h">Sync</h3>
-            <div id="syncBox" class="file-box sync-box"></div>
-          </section>
-          <section class="set-group">
             <h3 class="set-h">The data file</h3>
             <div id="fileBox" class="file-box"></div>
             <p id="saveStatus" class="save-status">Saved in this browser.</p>
@@ -252,6 +244,14 @@
               <button id="btnImport" class="btn btn-small" type="button">Import backup</button>
             </div>
             <input id="fileImport" type="file" accept="application/json,.json" hidden>
+          </section>
+          <section class="set-group">
+            <h3 class="set-h">Sync</h3>
+            <div id="syncBox" class="file-box sync-box"></div>
+          </section>
+          <section class="set-group">
+            <h3 class="set-h">The app</h3>
+            <div id="appBox" class="file-box"></div>
           </section>
           <section class="set-group">
             <h3 class="set-h">Storage use</h3>
@@ -414,7 +414,7 @@
       </span>
       <button id="btnEditDone" class="btn btn-accent btn-small" type="button">Done</button>
     </div>
-    <div class="keyhint" aria-hidden="true"><kbd>Q</kbd><kbd>E</kbd><span>previous or next building</span></div>
+    <div class="keyhint" aria-hidden="true"><kbd>Q</kbd><kbd>E</kbd><span>previous or next</span><span class="kh-sep">·</span><kbd>?</kbd><span>all keys</span></div>
     <div class="map-tools">
       <button id="btnTraffic" class="btn" type="button" title="Traffic"><span id="trafficIcon" aria-hidden="true"></span><span id="trafficLabel" class="mt-label">Traffic</span></button>
       <button id="btnBubbles" aria-haspopup="true" aria-expanded="false" class="btn" type="button" title="Urgency bubbles"><span id="bubblesIcon" aria-hidden="true"></span><span id="bubblesLabel" class="mt-label">Bubbles</span></button>

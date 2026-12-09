@@ -152,6 +152,14 @@ def close_settings(pg):
         pg.click('#setBack'); pg.wait_for_timeout(150)
 
 
+def choose(pg, row, value):
+    """Picks a choice in one of Settings' rows, a dropdown since 0.3.18 (UX inspection, F11.4): opens it when it is
+    closed, then clicks the choice by its value."""
+    if pg.is_hidden(f'{row} .set-dd-list'):
+        pg.click(f'{row} .set-dd')
+    pg.click(f'{row} .set-choice[data-value="{value}"]')
+
+
 # The task panel since 0.1.86 (General UX, Round 1): no pink Done, its x closes it keeping what was typed; the title and
 # the description read as text until clicked; the due date a button with a list, its Pick a date the browser's calendar.
 SIDE_CLOSE = '#pvSide .pv-top button[aria-label^="Close"]'

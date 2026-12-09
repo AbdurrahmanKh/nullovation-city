@@ -68,7 +68,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     first = ev("() => document.querySelector('[data-tab=saving].set-page .set-h').textContent")
     local = ev("() => document.querySelector('#appBox').textContent")
     link = ev("() => { const a = document.querySelector('#appBox a'); return a && [a.href, a.target, a.rel]; }")
-    ok(f'Settings, Saving starts with The app ({first})', first == 'The app')
+    ok(f'Settings, Saving starts with the data file, The app after Sync (0.3.18, F11.5) ({first})', first == 'The data file')
     ok('a local copy says it cannot be installed, and links the hosted city', 'local copy of the page, so it cannot be installed' in local
        and link == ['https://abdurrahmankh.github.io/nullovation-city/', '_blank', 'noopener'], [local, link])
     pg.screenshot(path=str(SHOTS / '420-app-local.png'))

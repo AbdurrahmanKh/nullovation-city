@@ -10,6 +10,7 @@ const Wheel = (() => {
   const EDGE = 8;                                    // the wheel keeps this far inside the map
   let el = null, onOutside = null;
   function open(p, x, y) {
+    const before = placeOf();                       // where the focus was, for Tab to go back to (X3, F13.4)
     close();
     if (App.selectedId && !FullView.shows(App.selectedId)) MapView.deselect();   // the status bubble closes for the wheel
     const list = shortcutLinks(p).slice(0, MAX_SHORTCUTS), n = list.length;
@@ -67,19 +68,18 @@ const Wheel = (() => {
     el.style.top = Math.round(clamp(y, EDGE - minY, Math.max(EDGE - minY, H - EDGE - maxY))) + 'px';
     el.focus({ preventScroll: true });              // no shortcut picked yet, so Enter steps inside
     el.addEventListener('keydown', e => {
-      const i = items.indexOf(document.activeElement);
       if (e.key === 'Enter' && document.activeElement === el) { e.preventDefault(); e.stopPropagation(); step(p.id); return; }
-      if (!items.length) return;
-      /* each arrow picks the shortcut that lies its way round the ring, from the one picked or from the middle (UX
-         inspection, F13.2); they stepped through the list in order */
+      /* each arrow picks what lies its way round the ring, the shortcuts and Enter under them, from the one picked or
+         from the middle (UX inspection, F13.2, and F13.4: Enter too); they stepped through the list in order */
+      const all = [...items, enter], i = all.indexOf(document.activeElement);
       const d = ARROW_DIRS[e.key];
       if (d) {
         e.preventDefault();
         const mid = c => { const r = c.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2, c }; };
-        const from = i >= 0 ? mid(items[i]) : mid(el), q = toward(items.filter((c, k) => k !== i).map(mid), from, d);
+        const from = i >= 0 ? mid(all[i]) : mid(el), q = toward(all.filter((c, k) => k !== i).map(mid), from, d);
         if (q) q.c.focus();
       }
-      else if (e.key === 'Tab') close();
+      else if (e.key === 'Tab') { e.preventDefault(); close(); if (!backTo(before)) tabInto($('#map')); }   // back where it was, else the map (F13.4)
     });
     onOutside = e => { if (el && !el.contains(e.target)) close(); };
     setTimeout(() => { if (!el) return; document.addEventListener('pointerdown', onOutside, true); window.addEventListener('wheel', close, { passive: true }); window.addEventListener('resize', close); }, 0);

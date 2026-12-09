@@ -228,8 +228,22 @@ const Celebrate = (() => {
     return grid;
   }
 
+  /* A tick whose building is out of sight bursts round the control that ticked it (UX inspection, F4.2): the building's
+     own particles, in the page, flying out and fading in a second; none on Still. */
+  function burstAt(p, rect) {
+    if (!rect || (typeof Motion !== 'undefined' && Motion.still())) return;
+    const id = kindOf(p), n = defOf(id).frames.length, box = h('div', { class: 'tick-burst', 'aria-hidden': 'true' });
+    const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
+    for (let k = 0; k < 12; k++) {
+      const c = sprite(id, k % n).c, a = (k / 12) * 2 * Math.PI + 0.3, d = 24 + (k % 3) * 10, img = h('img', { src: c.toDataURL(), alt: '' });
+      img.style.cssText = `left:${cx}px;top:${cy}px;width:${c.width * 3}px;--dx:${Math.round(Math.cos(a) * d)}px;--dy:${Math.round(Math.sin(a) * d)}px`;
+      box.append(img);
+    }
+    document.body.append(box);
+    setTimeout(() => box.remove(), 1200);
+  }
   return {
-    ticked, burst, step, items, drawAir, picker, kindOf, colorsOf, sprite,
+    ticked, burst, burstAt, step, items, drawAir, picker, kindOf, colorsOf, sprite,
     busy: () => bursts.length > 0 || parties.size > 0,
     partyOf: id => { const pt = parties.get(id); return pt ? { mid: pt.mid, left: Math.max(0, pt.until - performance.now()) } : null; },
     _test: { partyMs: ms => { PARTY_MS = ms; },

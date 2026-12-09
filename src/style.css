@@ -53,8 +53,11 @@ button { cursor: pointer; }
 .btn:hover { background: #FBF0F6; }
 .btn:active { transform: translate(2px, 2px); box-shadow: var(--px-edge); }
 .btn svg { flex: none; }
-.btn-accent { background: var(--accent); color: #fff; }
-.btn-accent:hover { background: var(--accent-press); }
+/* The main buttons' pink is deeper than the city's, so their white words read at 4.85 to 1 (UX inspection, X1, picked
+   in Round 3, M3: "A deeper pink, white words"); the city's pink stays everywhere else. Until 0.3.18, #EE4C93 at 3.45. */
+:root { --accent-btn: #CC3478; --accent-btn-press: #B52B69; }
+.btn-accent { background: var(--accent-btn); color: #fff; }
+.btn-accent:hover { background: var(--accent-btn-press); }
 .btn-danger { color: var(--late); }
 .btn-danger:hover { background: #FDEAF0; }
 .btn-quiet { box-shadow: var(--px-edge); }
@@ -309,6 +312,7 @@ li > .task-mark.on, .task-mark:hover, .task-mark:focus-visible { opacity: 1; }
   font-size: 12.5px; color: var(--ink-soft); pointer-events: none;
 }
 .keyhint span { margin-left: 4px; }
+.keyhint .kh-sep { margin: 0 4px; opacity: .6; }
 kbd {
   display: inline-grid; place-items: center; min-width: 22px; height: 22px; padding: 0 5px;
   font: 600 13px/1 var(--f-pixel); color: var(--ink);
@@ -526,7 +530,7 @@ kbd {
 }
 body { background: var(--haze); }
 .btn:hover, .icon-btn:hover, .pick-card:hover { background: var(--hover); }
-.btn-accent:hover { background: var(--accent-press); }
+.btn-accent:hover { background: var(--accent-btn-press); }
 .btn-danger:hover { background: #3A1D2E; }
 .field { background: var(--field); border-color: var(--edge); color: var(--ink); }
 .field::placeholder { color: #7D7598; }
@@ -680,6 +684,11 @@ a.oc-tile:hover, a.oc-tile:focus-visible, button.oc-tile:hover, button.oc-tile:f
 .pv-own { display: grid; gap: 10px; margin-bottom: 18px; }
 .pv-side .pick-grid { grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
 .pv-side .pick-art { min-height: 70px; }
+.pick-art canvas { height: auto !important; }   /* a building keeps its shape when its card is narrower than it (F3.11) */
+.pv-h-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.pv-particles.folded .pick-particle:not(.on) { display: none; }
+.tick-burst img { position: fixed; z-index: 90; pointer-events: none; image-rendering: pixelated; transform: translate(-50%, -50%) scale(.6); animation: tick-burst 1s ease-out forwards; }
+@keyframes tick-burst { to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1); opacity: 0; } }
 .pv-side .pick-name { font-size: 13px; }
 .pv-side .pick-foot { font-size: 11.5px; }
 .pv-activity { display: grid; gap: 16px; }
@@ -847,6 +856,7 @@ select.field.pv-plain-select { width: auto; field-sizing: content; margin-left: 
 select.field.pv-plain-select.empty { color: var(--muted); }
 select.field.pv-plain-select:hover { background-color: var(--hover); }
 .pv-fields .pv-repeat { min-width: 0; }
+.pv-fields > :has(+ .pv-repeat) { align-self: start; padding-top: 7px; }   /* Repeat on its value's first line, the days under (F5.6) */
 .pv-desc-sec { display: grid; gap: 6px; }
 .pv-desc { display: block; width: 100%; min-height: 360px; margin: 0; padding: 9px 12px; background: var(--field); border: 2px solid var(--edge);
   font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.55; color: var(--ink); text-align: start;
@@ -925,6 +935,7 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 /* the mark keys, on a phone only (0.1.76, A1): each in its mark's color, a size for a finger; Pick a date's calendar
    lies over its row, unseen (A4) */
 .qa-keys { display: none; }
+.qa-add { margin-left: auto; min-height: 30px; padding: 0 14px; }
 .qa-key { height: 30px; padding: 0 9px; border: 0; cursor: pointer; font: 400 13px/1 var(--f-pixel); font-variant-ligatures: no-common-ligatures;
   background: transparent; box-shadow: inset 0 0 0 1px currentColor; }
 .qa-key:active { background: color-mix(in srgb, currentColor 22%, transparent); }
@@ -937,6 +948,11 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 .toast-who span { font-size: 12px; color: var(--muted); }
 .toast-msg { flex: 1 1 auto; min-width: 0; }
 .toast.has-lead .toast-act { margin-left: 2px; }
+.toast-act { white-space: nowrap; }
+@media (max-width: 760px) {
+  .toast.has-act:not(.has-lead) .toast-acts { display: flex; justify-content: flex-end; gap: 16px; margin-top: 6px; }
+  .toast.has-act:not(.has-lead) .toast-acts .toast-act { margin-left: 0; }
+}
 .toast-close { margin-left: 6px; width: 22px; height: 22px; padding: 0; vertical-align: middle; }   /* a hint that stays until closed (F8.16) */
 
 /* ---------- urgency ---------- */
@@ -1111,12 +1127,23 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 .set-help-btn { margin-left: auto; box-shadow: var(--px-edge); width: 26px; height: 26px; }
 .set-help-btn[aria-expanded="true"] { background: var(--hover); }
 .settings .help { padding: 10px 12px; border: 0; background: var(--field); box-shadow: var(--px-edge); margin: 2px; }
-.set-tabs { display: grid; grid-template-columns: repeat(8, 1fr); gap: 4px; }
-.set-tab { position: relative; display: grid; place-items: center; height: 36px; margin: 2px; padding: 0; background: var(--paper); border: 0; color: var(--ink-soft); box-shadow: var(--px-edge); cursor: pointer; }
+.set-tabs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }   /* two rows of four, each with its name (F11.1) */
+.set-tab { position: relative; display: grid; place-items: center; align-content: center; gap: 2px; min-height: 44px; margin: 2px; padding: 4px 2px; background: var(--paper); border: 0; color: var(--ink-soft); box-shadow: var(--px-edge); cursor: pointer; }
 .set-tab:hover { background: var(--hover); color: var(--ink); }
 .set-tab[aria-selected="true"] { background: var(--accent); color: #fff; --ic-o: #fff; }
 .set-tab .set-tab-ic { display: inline-flex; }
-.set-tab-name { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.set-tab-name { font-size: 10.5px; line-height: 1.1; white-space: nowrap; }   /* each tab's name under its icon (F11.1) */
+.set-top { position: sticky; top: -20px; z-index: 4; background: var(--panel); margin: -20px -20px 0; padding: 20px 20px 8px; box-shadow: 0 2px 0 0 var(--line); display: grid; gap: 10px; }   /* stays at the top, opaque (F11.6) */
+.set-more { display: inline-grid; place-items: center; width: 16px; height: 16px; margin-left: 2px; padding: 0; vertical-align: 1px; font: 600 10.5px/1 inherit; color: var(--ink-soft); background: var(--paper); border: 0; box-shadow: var(--px-edge); cursor: help; }
+.set-more[aria-expanded="true"] { color: var(--ink); background: var(--hover); }
+.set-dd { display: flex; align-items: center; gap: 8px; min-width: 170px; max-width: 100%; justify-content: flex-start; font-size: 13.5px; padding: 6px 10px 5px; }
+.set-dd-label { flex: 1; text-align: left; }
+.set-dd-ic { display: inline-flex; }
+.set-dd-caret { opacity: .8; }
+.set-choices { position: relative; }
+.set-dd-list { position: absolute; z-index: 6; left: 0; top: calc(100% + 4px); min-width: max(100%, 170px); display: grid; gap: 2px; padding: 4px; background: var(--paper); box-shadow: var(--px-edge), var(--px-drop-sm, 0 4px 0 0 rgba(0, 0, 0, .35)); }
+.set-dd-list .set-choice { justify-content: flex-start; width: 100%; box-shadow: none; background: none; transform: none; }
+.set-dd-list .set-choice[aria-pressed="true"] { background: var(--hover); box-shadow: inset 3px 0 0 var(--accent); transform: none; }
 .set-tab-title { margin: 2px 0 0; font: 400 16px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: var(--ink); }
 .set-dot { display: none; width: 6px; height: 6px; background: var(--accent); box-shadow: 0 0 0 1px #5A1030; }
 .changed > .set-dot { display: block; }
@@ -1165,6 +1192,8 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 /* A window too narrow for the bar's words: its icons only, as on a phone, so it never runs under the side bar; and the
    Q and E hint steps aside before the bar reaches it (0.1.78) */
 @media (max-width: 1180px) {
+  #btnTraffic { position: relative; }
+  #btnTraffic[aria-pressed="false"]::after { content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 2px; background: var(--late); transform: translate(-50%, -50%) rotate(-45deg); box-shadow: 0 0 0 1px #1A1628; }   /* off, crossed out, as Sound's speaker (F11.10) */
   .map-tools .mt-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .map-tools #lightIcon { margin-right: 0; }
 }
@@ -1277,7 +1306,7 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 }
 
 /* ---------- Reports (0.1.43): the side bar turns into them, as into Settings ---------- */
-.sb-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }   /* four buttons of one size, two by two (0.1.64) */
+.sb-foot { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; position: sticky; bottom: -16px; z-index: 3; margin-top: auto; padding: 10px 0 16px; background: var(--panel); box-shadow: 0 -2px 0 0 var(--line); }   /* four buttons two by two (0.1.64), kept in view at the foot while the lists scroll (F10.1) */
 .sb-foot .sb-settings { align-self: auto; justify-content: flex-start; min-width: 0; height: 36px; box-sizing: border-box; }
 .sb-foot .sb-settings > span { display: inline-flex; }
 .rp-tabs { grid-template-columns: repeat(2, 1fr); }
@@ -1734,7 +1763,7 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .news-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; }
 .news-face:hover .news-name, .news-face:focus-visible .news-name { color: var(--ink); }
 .news-badge { position: absolute; top: 0; right: 2px; min-width: 18px; height: 18px; padding: 0 4px; display: grid; place-items: center;
-  font: 400 12px/1 var(--f-pixel); color: #2B2542; background: var(--ld, #F29A74); box-shadow: 0 0 0 2px color-mix(in srgb, var(--ld, #F29A74) 40%, #000000); }
+  font: 400 12px/1 var(--f-pixel); color: #2B2542; background: var(--ld, #F29A74); box-shadow: 0 0 0 2px #1A1628; }   /* a dark outline, so it stands off gold and pink faces (X2, Round 3, M4) */
 .news-dismiss { position: absolute; top: 0; left: 0; width: 20px; height: 20px; padding: 0; background: var(--paper); box-shadow: var(--px-edge); color: var(--muted); opacity: 0; }
 .news-tile:hover .news-dismiss, .news-dismiss:focus-visible { opacity: 1; }
 .news-dismiss:hover, .news-dismiss:focus-visible { color: var(--ink); }
@@ -2232,3 +2261,9 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
    a lighter background or an underline, just like a hover. Fields keep their own edge; a box focused only to move the
    focus into it (tabindex -1) shows none. */
 :is(button, a[href], summary, [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px dashed var(--accent) !important; outline-offset: 2px !important; }
+
+/* Numbers read as numbers in the body font: the pixel font's 2 read as 8 and its 5 as S (UX inspection, X15): a card's
+   percent, the zoom, a slider's value, the report's counts and bars, the card's page count and News' badges. */
+.pct, .zoom output, .set-slider output, .ld-vslider output, .rp-bar b, .rp-n, .px-n, .px-num, .lc-pgn, .news-badge {
+  font-family: "Readex Pro", system-ui, sans-serif !important; font-weight: 600; letter-spacing: 0;
+}

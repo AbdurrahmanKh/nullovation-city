@@ -302,13 +302,13 @@ const FullView = (() => {
     const gen = p.generic ? GENERICS.find(g => g.id === p.generic) : null;
     const which = p.art.has ? 'your own art' : gen ? 'the ' + gen.name.toLowerCase() : 'a placeholder';
     return h('div', { class: 'pv-hero-pic' },
-      h('button', { class: 'pv-scene', type: 'button', 'aria-label': 'Building: ' + which + '. Change it', title: 'Change the building', onclick: () => openSide('building') },
+      h('button', { id: 'pvScene', class: 'pv-scene', type: 'button', 'aria-label': 'Building: ' + which + '. Change it', title: 'Change the building', onclick: () => openSide('building') },
         MapView.profileScene(p, 440, 280), h('span', { class: 'pv-scene-hint' }, 'Change building')),
       h('div', { class: 'pv-under' },
         h('p', { class: 'pv-stats' }, 'Founded ' + fmtDate(p.createdAt) + ' \u00b7 Updated ' + relAgo(p.updatedAt)),
         h('div', { class: 'pv-scene-tools' },
-          h('button', { class: 'icon-btn', type: 'button', 'aria-pressed': String(!!p.flip), 'aria-label': 'Mirror the building', title: p.flip ? 'Mirrored. Click to flip it back' : 'Mirror the building',
-            html: iconSvg('flip', 16), onclick: () => { p.flip = !p.flip; MapView.dropCache(p.id); logActivity(p, p.flip ? 'Mirrored the building' : 'Unmirrored the building'); changed(p); render(); } }),
+          h('button', { id: 'pvMirror', class: 'icon-btn', type: 'button', 'aria-pressed': String(!!p.flip), 'aria-label': 'Mirror the building', title: p.flip ? 'Mirrored. Click to flip it back' : 'Mirror the building',
+            html: iconSvg('flip', 16), onclick: () => inPlace(() => { p.flip = !p.flip; MapView.dropCache(p.id); logActivity(p, p.flip ? 'Mirrored the building' : 'Unmirrored the building'); changed(p); render(); }, root) }),
           h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Download the building', title: 'Download the building', html: iconSvg('download', 16), onclick: () => downloadBuilding(p) }))),
       h('div', { class: 'pv-urgency-row' },
         h('button', { id: 'pvUrgencyBtn', class: 'pv-urgency-btn', type: 'button', title: 'Urgency: what raises bubbles over this building', onclick: () => openSide('urgency') },
@@ -856,7 +856,7 @@ const FullView = (() => {
     /* the Done line is written when the panel closes, as for any task; a repeat ticked here moves on, and waits */
     const done = wait ? null : h('input', { id: 'pvTaskDone', type: 'checkbox', class: 'cb', checked: t.done, 'aria-label': 'Done', title: t.done ? 'Done. Click to reopen it' : 'Tick it off',
       onchange: e => {
-        if (e.target.checked) { tickTask(p, t, { log: false }); if (t.repeat) sideTicked = true; }
+        if (e.target.checked) { tickTask(p, t, { log: false }); if (t.repeat) sideTicked = true; if (!inSight(p)) Celebrate.burstAt(p, e.target.getBoundingClientRect()); }
         else untickTask(p, t, null, { log: false });
         changed(p, { touch: false }); render(); Bubble.refresh();
         const b = side && ($('#pvTaskDone', side) || $('#pvTaskDue', side)); if (b) b.focus();
@@ -1148,7 +1148,7 @@ const FullView = (() => {
           onclick: () => {
             archiveByHand(p, g.todos.filter(canArchive), m.name);
             if (milestoneArchived(p, m)) { sideMs = null; msSnap = null; closeSide(); root.focus({ preventScroll: true }); }
-            else { const b = side && ($('#pvMsCopy', side)); if (b) b.focus(); }
+            else focusFirst(side, '#pvMsClaude');
           } }, iconEl('archive', 14), 'Archive done tasks') : null,
         h('button', { class: 'btn btn-danger btn-small', type: 'button', onclick: async () => {
           if (g.todos.length || p.todos.some(t => t.milestoneId === m.id)) {   // archived tasks go with it too: it asks (F15.3)
@@ -1223,7 +1223,7 @@ const FullView = (() => {
   /* Links: open them in a click; Add link opens a small form only when asked for */
   function linkButton(l) {
     const t = linkTarget(l);
-    const a = h('a', { class: 'btn link-btn' + (t.href ? '' : ' bad'), href: t.href, target: t.blank ? '_blank' : null, rel: t.blank ? 'noopener noreferrer' : null, title: t.title },
+    const a = h('a', { class: 'btn link-btn' + (t.href ? '' : ' bad'), 'data-id': l.id, href: t.href, target: t.blank ? '_blank' : null, rel: t.blank ? 'noopener noreferrer' : null, title: t.title },
       iconEl(l.icon, 24), h('span', { dir: 'auto' }, t.name));
     if (!t.href) a.addEventListener('click', e => e.preventDefault());
     if (!t.win) return a;
@@ -1488,7 +1488,7 @@ const FullView = (() => {
   function openMenu(anchor) {
     closeMenu();
     const p = P();
-    const item = (label, fn, danger) => h('button', { class: 'pv-menu-item' + (danger ? ' danger' : ''), type: 'button', role: 'menuitem', onclick: () => { closeMenu(); fn(); } }, label);
+    const item = (label, fn, danger) => h('button', { class: 'pv-menu-item' + (danger ? ' danger' : ''), type: 'button', role: 'menuitem', onclick: () => { closeMenu(); const m = root && $('#pvMore', root); if (m) m.focus({ preventScroll: true }); fn(); } }, label);
     const inArchive = archivedTodos(p).length;
     menu = h('div', { class: 'pv-menu', role: 'menu', 'aria-label': 'More' },
       item(inArchive ? 'Archive (' + inArchive + ')' : 'Archive', () => openArchive(p)),
@@ -1612,23 +1612,21 @@ const FullView = (() => {
   }
 
   /* ---------- the second-level panel: the building, or the activity ---------- */
+  /* Whether the building shows on the map, clear of the panels docked on its left (F4.2). */
+  function inSight(p) {
+    const a = MapView.anchors(p.id), w = $('#mapWrap');
+    return !!a && !!w && a.topX > rightEdge() && a.topX < w.clientWidth && a.baseY > 0 && a.topY < w.clientHeight;
+  }
   /* The control that opened the side panel, found again once the view is drawn anew: closing the panel gives it the
      focus back, so the next Tab goes on from there rather than from the top of the side bar (UX inspection, X3). */
   let opener = null;
   function rememberOpener() {
     const a = document.activeElement;
     if (!a || a === document.body || (side && side.contains(a))) return;
-    const row = a.closest && a.closest('[data-id]');
-    opener = { el: a, id: a.id || '', row: row ? row.dataset.id : '', cls: a.classList && a.classList[0] ? a.classList[0] : '' };
+    opener = placeOf(a);
   }
-  function focusOpener() {
-    const o = opener; opener = null;
-    const a = document.activeElement;
-    if (!o || !root || (a && a !== document.body && document.contains(a))) return;
-    const back = (document.contains(o.el) && o.el) || (o.id && $('#' + o.id, root))
-      || (o.row && ($(`[data-id="${o.row}"] .${o.cls}`, root) || $(`[data-id="${o.row}"] button`, root)));
-    if (back) back.focus({ preventScroll: true });
-  }
+  /* after the caller draws the view again; a row gone (a task deleted or archived), the row after it, else before it */
+  function focusOpener() { const o = opener; opener = null; if (o && root) focusBack(o, root); }
   function openSide(mode) {
     closeMenu();
     if (!side) rememberOpener();
@@ -1715,7 +1713,7 @@ const FullView = (() => {
     side.remove(); side = null; sideMode = null;
     if (root && root.style.width) { root.style.width = ''; render(); }
     if (openId) MapView.glideBeside(openId, rightEdge());
-    setTimeout(focusOpener, 0);                              // after the caller draws the view again
+    focusOpener();
   }
   function renderSide() {
     const p = P(); if (!p || !side) return;
@@ -1746,7 +1744,7 @@ const FullView = (() => {
       return;
     }
     if (sideMode === 'leader') {                                            // who leads the building (0.1.51)
-      side.replaceChildren(head('Leader'), Leaders.pickList(p, () => render()));
+      side.replaceChildren(head('Leader'), Leaders.pickList(p, () => inPlace(render, side)));
       return;
     }
     if (sideMode === 'archive') {
@@ -1812,12 +1810,22 @@ const FullView = (() => {
         ? 'Your art is showing: ' + custom.w + ' by ' + custom.h + ' px' + (custom.animated ? ', ' + custom.count + ' frames' : ', still') + '. Picking a generic building below removes it.'
         : 'A transparent PNG, or a GIF for a live building, 256 px wide in the new standard (128 px works too).'),
       file);
-    side.replaceChildren(head('Building'), own,
-      h('h3', { class: 'pv-h' }, 'Particles'),                                  // what its ticks set off (Celebrations, T2)
+    /* Particles up top, folded to the one picked, Change opening every kind; then the buildings, then your own art
+       (UX inspection, F3.11, his note: "Keep Particles up top, but they are collapsed into the already picked one") */
+    const parts = Celebrate.picker(p, id => {
+      for (const x of parts.children) { const on = x.dataset.kind === id; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); }
+      fold(true);
+    });
+    const change = h('button', { id: 'pvPartsChange', class: 'btn btn-quiet btn-small', type: 'button', 'aria-expanded': 'false', onclick: () => fold(change.getAttribute('aria-expanded') === 'true') }, 'Change');
+    const fold = on => { parts.classList.toggle('folded', on); change.setAttribute('aria-expanded', String(!on)); change.textContent = on ? 'Change' : 'Done'; };
+    fold(true);
+    side.replaceChildren(head('Building'),
+      h('div', { class: 'pv-h-row' }, h('h3', { class: 'pv-h' }, 'Particles'), change),            // what its ticks set off (Celebrations, T2)
       h('p', { class: 'note' }, 'Every tick bursts round the building. ', ...byHand('Point at one to see it.', 'Tap one to see it.')),
-      Celebrate.picker(p, id => { const b = side.querySelector('.pv-particles'); if (b) for (const x of b.children) { const on = x.dataset.kind === id; x.classList.toggle('on', on); x.setAttribute('aria-pressed', String(on)); } }),
+      parts,
       h('h3', { class: 'pv-h' }, 'Generic buildings'),
-      Picker.grid({ current: p.art.has ? null : p.generic, onPick: id => pickGeneric(p, id), zoom: 1 }));
+      Picker.grid({ current: p.art.has ? null : p.generic, onPick: id => pickGeneric(p, id), zoom: 1 }),
+      own);
   }
   function dayLabel(at) {
     const d = new Date(at), t = new Date();
@@ -1830,7 +1838,7 @@ const FullView = (() => {
   const fmtTime = at => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   async function pickGeneric(p, id) {
-    const g = GENERICS.find(x => x.id === id);
+    const g = GENERICS.find(x => x.id === id), pl = placeOf();   // the focus stays on the building picked (X3, F3.7)
     if (p.art.has) {
       const ok = await Confirm.ask({ title: 'Switch to the ' + g.name.toLowerCase() + '?', body: 'Your uploaded art for this project is removed, and the generic building takes its place.', confirm: 'Switch building', danger: true });
       if (!ok) return;
@@ -1842,6 +1850,7 @@ const FullView = (() => {
     logActivity(p, 'Building: ' + g.name);
     changed(p);
     render();
+    if (lostFocus(side)) backTo(pl, side || root);
   }
   async function downloadBuilding(p) {
     let url = null;
@@ -1880,7 +1889,11 @@ const FullView = (() => {
       oninput: e => { l.url = e.target.value; suggestInto(label, l.url); changed(p); } });
     suggestInto(label, l.url); takeSuggestion(label);
     const del = h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Delete link', title: 'Delete link', html: iconSvg('close', 14),
-      onclick: () => { const i = p.links.indexOf(l); p.links.splice(i, 1); changed(p); rerender(); undoRemove(p, l, i); } });
+      onclick: () => {
+        const i = p.links.indexOf(l), next = p.links[i + 1] || p.links[i - 1];
+        p.links.splice(i, 1); changed(p); rerender(); undoRemove(p, l, i);
+        focusFirst(root, next && `.link-edit[data-id="${CSS.escape(next.id)}"] [aria-label="Delete link"]`, '[data-sec="links"] .pv-done');   // X3, F12.8
+      } });
     const sc = h('label', { class: 'check link-sc', title: 'Shows on the building\u2019s shortcut wheel' },
       h('input', { type: 'checkbox', class: 'cb', checked: l.shortcut !== false, 'aria-label': 'Shortcut: ' + (l.label || l.url),
         onchange: e => { l.shortcut = e.target.checked; changed(p, { touch: false }); rerender(); } }), 'Shortcut');
@@ -1895,7 +1908,7 @@ const FullView = (() => {
       p.links.splice(Math.min(i, p.links.length), 0, l);
       if (!(editing && editing.key === 'links' && openId === p.id)) logActivity(p, 'Added link: ' + (l.label || l.url));
       changed(p);
-      if (openId === p.id) render();
+      if (openId === p.id) { render(); focusFirst(root, `.link-edit[data-id="${CSS.escape(l.id)}"] [aria-label="Delete link"]`, `.links [data-id="${CSS.escape(l.id)}"]`); }
       toast('Link back: ' + linkTarget(l).name);
     } });
   }

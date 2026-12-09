@@ -1330,6 +1330,15 @@ const News = (() => {
       return { nodes: ['Claude wants your OK on ' + plural(list.length, 'change', 'changes') + '. ', when],
         more: [...sums, ...list.map(({ e, i }) => { const a = askOf(p, e, i, mine, pg, where); return partEl('ask ' + e.changes[i].do, a.text, a.acts); })].filter(Boolean), acts: [t3].filter(Boolean) };
     };
+    /* its head alone, for a joined page with no conversation: the changes go first among its parts, each in its red
+       box, before what Claude added (UX inspection, F7.2); they came last, as plain lines */
+    pg.viewHead = where => {
+      const list = opens(); if (!list.length) return pg.view(where);
+      const whole = where === 'view', alone = reps.length ? reps.filter(r => r.alone) : [null];
+      const first = list[0].e, when = whenEl(first.at || (reps[0] ? reps[0].at : Date.now()), 'Sent ');
+      return { nodes: [list.length === 1 ? 'Claude wants your OK first. ' : 'Claude wants your OK on ' + plural(list.length, 'change', 'changes') + '. ', when],
+        more: alone.map(r => wordsEl(r ? r.summary : first.summary, whole)).filter(Boolean), acts: [t3Btn(p, pg, where, t3GoFor(p, t, reps))].filter(Boolean) };
+    };
     /* a part of a joined page (0.2.13): each change on a line of its own, with its buttons */
     pg.part = where => { const mine = (pg.top && pg.top.t) || t; return opens().map(({ e, i }) => { const a = askOf(p, e, i, mine ? mine.text : '', pg, where); return partBox('approval', a.text, a.acts); }); };
     return pg;
@@ -1624,7 +1633,8 @@ const News = (() => {
     pg.ask = subs.some(x => x.ask);
     pg.left = () => subs.some(x => (x.left && x.left()) || x.isConv);
     pg.view = where => {
-      const v = base.view(where), parts = rest.flatMap(x => (x.part ? x.part(where) : []));
+      const head = !g.conv && base.viewHead && base.part ? base.viewHead(where) : null;   // no conversation: the asks boxed first (F7.2)
+      const v = head || base.view(where), parts = [...(head ? base.part(where) : []), ...rest.flatMap(x => (x.part ? x.part(where) : []))];
       if (!parts.length) return v;
       const more = v.more.slice();
       let at = 0;                                            // under Claude's words, the times and its thought, before its last message

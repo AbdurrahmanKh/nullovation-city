@@ -121,8 +121,14 @@
     if (history.state && history.state.nc === 'back') history.replaceState(null, '');   // one left by the page before a reload
     for (const ev of ['pointerup', 'keyup', 'click']) document.addEventListener(ev, () => setTimeout(guard, 0), true);
   })();
-  /* The comma key opens and closes Settings, unless you are typing or a dialog is open. */
+  /* The comma key opens and closes Settings, and since 0.3.17 the ? key opens it on the controls guide (F1.3), unless
+     you are typing or a dialog is open. */
   window.addEventListener('keydown', e => {
+    if (e.key === '?' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {
+      const t = e.target;
+      if ((t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || Confirm.isOpen() || Panel.isOpen()) return;
+      e.preventDefault(); Settings.openHelp(); return;
+    }
     if (e.key !== ',' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;

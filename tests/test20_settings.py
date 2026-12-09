@@ -2,7 +2,7 @@
 seven tabs (Sound since 0.1.78); today's controls in their new places; changes at once with no toast; dots, resets, and reopening where it
 was left. Saves a screenshot of every tab."""
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SH, TEST_CITY, open_settings, close_settings
+from testkit import FILE, SH, TEST_CITY, open_settings, close_settings, choose
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -84,12 +84,12 @@ with sync_playwright() as p:
     set_icons = js("() => [...document.querySelectorAll('#optLight .set-choice')].map(b => b.dataset.value).join()")
     ok(f'Time of day offers the bar\'s four choices ({set_icons})', set_icons == 'auto,day,dusk,night' and bar_icons == 'clock,sun,dusk,moon')
     quiet()
-    pg.click('#optLight [data-value="night"]'); pg.wait_for_timeout(200)
+    choose(pg, '#optLight', 'night'); pg.wait_for_timeout(200)
     ok('a choice in Settings applies at once and shows on the bar', js("() => Light.mode") == 'night' and pg.text_content('#lightLabel') == 'Night')
     ok('with no toast for the change', toasted() == '')
     pg.click('#btnLight'); pg.wait_for_timeout(150); pg.click('.dropup [data-value="day"]'); pg.wait_for_timeout(200)
     ok('a choice on the bar shows in Settings', pg.get_attribute('#optLight [data-value="day"]', 'aria-pressed') == 'true' and pg.get_attribute('#optLight [data-value="night"]', 'aria-pressed') == 'false')
-    pg.click('#optBubbles [data-value="red"]'); pg.wait_for_timeout(150)
+    choose(pg, '#optBubbles', 'red'); pg.wait_for_timeout(150)
     ok('Bubbles too, both ways', js("() => MapView.bubbleMode()") == 'red' and pg.text_content('#bubblesLabel') == 'Red only')
     pg.click('#btnBubbles'); pg.wait_for_timeout(150); pg.click('.dropup [data-value="all"]'); pg.wait_for_timeout(200)
     ok('and back from the bar', pg.get_attribute('#optBubbles [data-value="all"]', 'aria-pressed') == 'true')
@@ -100,13 +100,13 @@ with sync_playwright() as p:
     ok('both ways', pg.is_checked('#optTraffic'))
 
     # dots on what differs from its default, and on its tab (this pass keeps the city at Day for its screenshots)
-    open_settings(pg, 'look'); pg.click('#optLight [data-value="auto"]'); open_settings(pg, 'life')
+    open_settings(pg, 'look'); choose(pg, '#optLight', 'auto'); open_settings(pg, 'life')
     ok('with everything at its default, no dot shows and Reset all settings waits', js("() => document.querySelectorAll('#setBody .changed, #setTabs .changed').length") == 0 and pg.is_disabled('#btnResetAll'))
     quiet()
     pg.select_option('#optCrowds', 'large'); pg.wait_for_timeout(150)
     ok('changing the crowds applies at once, with no toast', js("() => DB.city.crowd") == 'large' and toasted() == '')
     ok('its row and the Life tab show a dot', js("() => document.querySelector('[data-set=\"crowd\"]').classList.contains('changed') && document.querySelector('.set-tab[data-tab=\"life\"]').classList.contains('changed')")
-       and pg.is_visible('[data-set="crowd"] > .set-dot') and pg.is_visible('.set-tab[data-tab="life"] > .set-dot'))
+       and not pg.locator('.set-dot').count())   # no dots since 0.3.18 (Round 3, D2)
     pg.select_option('#optCrowds', 'medium'); pg.wait_for_timeout(100)
     ok('back at its default, the dot goes', not js("() => document.querySelector('[data-set=\"crowd\"]').classList.contains('changed')"))
     # an action keeps its toast
@@ -119,7 +119,7 @@ with sync_playwright() as p:
     # Reset to defaults, per tab: only that tab's settings; never the projects or the map
     open_settings(pg, 'life')
     pg.uncheck('#optCars'); js("() => { const r = document.querySelector('#optStreet'); r.value = 1.5; r.dispatchEvent(new Event('input')); }"); pg.select_option('#optCrowds', 'small')
-    open_settings(pg, 'look'); pg.click('#optMotion [data-value="saver"]')
+    open_settings(pg, 'look'); choose(pg, '#optMotion', 'saver')
     before = js("() => [DB.projects.length, JSON.stringify(DB.world)]")
     open_settings(pg, 'life'); pg.click('#btnTabReset'); pg.wait_for_timeout(150)
     ok('Reset to defaults puts back the tab\'s settings', js("() => DB.city.cars && DB.city.street === 1 && DB.city.crowd === 'medium'") and not js("() => document.querySelector('.set-tab[data-tab=\"life\"]').classList.contains('changed')"))
@@ -161,7 +161,7 @@ with sync_playwright() as p:
     sheet = Image.new('RGB', (296 * len(TABS) + 10 * (len(TABS) - 1), 900), (18, 15, 31))
     for k, im in enumerate(crops): sheet.paste(im, (k * 306, 0))
     sheet.save(SH / '203-settings-all-tabs.png')
-    open_settings(pg, 'look'); pg.click('#optMotion [data-value="saver"]'); open_settings(pg, 'life'); pg.select_option('#optCrowds', 'large'); pg.wait_for_timeout(150)
+    open_settings(pg, 'look'); choose(pg, '#optMotion', 'saver'); open_settings(pg, 'life'); pg.select_option('#optCrowds', 'large'); pg.wait_for_timeout(150)
     pg.screenshot(path=str(SH / '201-settings-dots.png'), clip={'x': 0, 'y': 0, 'width': 300, 'height': 900})
     js("() => { Settings.resetTab('life'); Settings.resetTab('look'); Light.setMode('day'); MapView.syncBar(); }")
     b.close()

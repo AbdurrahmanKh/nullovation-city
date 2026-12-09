@@ -274,7 +274,7 @@ const MapView = (() => {
       selHi: ringCanvas(72, 36, 1, PAL.ringHi),
       hover: ringCanvas(70, 35, 1, PAL.ringHi),
       free: fillCanvas(64, 32, 'rgba(183, 165, 240, 0.16)'),
-      freeRing: ringCanvas(64, 32, 1, '#6B6388'),
+      freeRing: ringCanvas(64, 32, 1, 'rgba(255, 255, 255, 0.42)'),   // a very subtle white line round a free plot while planting (F3.4)
       target: fillCanvas(64, 32, PAL.target),
       targetRing: ringCanvas(66, 33, 1, PAL.ring),
     };
@@ -1193,9 +1193,10 @@ const MapView = (() => {
   function hover(x, y) {
     if (mode.name === 'place') {
       const t = plotNear(x, y);
-      const free = t && !projectAt(t.u, t.v) ? t : null;
+      const taken = t && projectAt(t.u, t.v), free = t && !taken ? t : null;
       if (!same(free, mode.target)) { mode.target = free; invalidate(); }
       canvas.classList.toggle('over-building', !!free);
+      if (taken) showTip('Taken by ' + taken.name, x, y); else hideTip();   // a taken plot says so (F3.4)
       return;
     }
     if (mode.name === 'move') return;

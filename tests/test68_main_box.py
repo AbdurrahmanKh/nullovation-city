@@ -178,6 +178,7 @@ with sync_playwright() as p:
        and 'asks' not in items() and bub() is None)
 
     # ---------- the x on a page with something waiting on you (r4) ----------
+    js("() => MapView.deselect()")                                    # no status card open: a bubble waits for one since 0.3.20 (L1)
     drop('2026-12-05-0940-garden.json', {'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'summary': 'A better description.', 'changes': [{'do': 'edit-description', 'task': T2, 'description': 'The cheap one.'}]})
     settle()
     js("() => document.querySelector('#ldSayClose') && document.querySelector('#ldSayClose').click()"); pg.wait_for_timeout(300)

@@ -83,6 +83,61 @@ function tabInto(el) {
   el.focus({ preventScroll: true });
 }
 
+/* The keyboard's place, kept after acting (UX inspection, X3: "Put the focus back on the control that opened the layer,
+   or on the next item after one goes"), one rule for every place:
+   - placeOf notes the control with the focus: itself, its id, its class with its row's data-id, the rows either side
+     of that row, and its label;
+   - backTo finds it again in what was drawn since, else the same control in the row after or before it, and scrolls
+     it into its box; lostFocus says the focus fell to the page (or to the box itself, which holds no place);
+   - inPlace draws again and keeps the place; focusBack does it once the caller has drawn, when the focus is lost;
+   - focusFirst gives the focus to the first of several controls found. */
+function placeOf(el = document.activeElement) {
+  if (!el || el === document.body || !el.closest) return null;
+  const row = el.closest('[data-id]');
+  const near = dir => { let s = row && row[dir]; while (s && !(s.dataset && s.dataset.id)) s = s[dir]; return s ? s.dataset.id : ''; };
+  return { el, id: el.id || '', cls: el.classList[0] || '', row: row ? row.dataset.id : null, self: row === el,
+    near: [near('nextElementSibling'), near('previousElementSibling')].filter(Boolean), label: el.getAttribute('aria-label') || '' };
+}
+function showIn(el) {
+  const s = scrollerOf(el.parentElement); if (!s) return;
+  const r = el.getBoundingClientRect(), b = s.getBoundingClientRect();
+  if (r.top < b.top) s.scrollTop -= b.top - r.top + 8;
+  else if (r.bottom > b.bottom) s.scrollTop += r.bottom - b.bottom + 8;
+}
+function settle(el) {
+  if (!el) return false;
+  el.focus({ preventScroll: true });
+  if (document.activeElement !== el) return false;          // hidden, or not a control
+  showIn(el);
+  return true;
+}
+function backTo(pl, within = document) {
+  if (!pl || !within) return null;
+  const esc = s => CSS.escape(s), cls = pl.cls ? '.' + esc(pl.cls) : '', q = s => within.querySelector(s);
+  const inRow = id => id == null ? null : pl.self ? q(`${cls}[data-id="${esc(id)}"]`)
+    : q(`[data-id="${esc(id)}"] ${cls || 'button'}`) || q(`[data-id="${esc(id)}"] button`);
+  const tries = [() => pl.el.isConnected && pl.el, () => pl.id && document.getElementById(pl.id), () => inRow(pl.row),
+    ...pl.near.map(id => () => inRow(id)), () => pl.label && q(`[aria-label="${esc(pl.label)}"]`)];
+  for (const f of tries) { const el = f(); if (el && settle(el)) return el; }
+  return null;
+}
+function lostFocus(within = document) {
+  const a = document.activeElement;
+  return !a || a === document.body || !a.isConnected || a === within;
+}
+function inPlace(draw, within = document) {
+  const pl = placeOf(), r = draw();
+  if (lostFocus(within)) backTo(pl, within);
+  return r;
+}
+function focusBack(pl, within = document) {
+  if (pl) setTimeout(() => { if (lostFocus(within)) backTo(pl, within); }, 0);
+}
+function focusFirst(within, ...sels) {
+  for (const s of sels) { const el = s && within && within.querySelector(s); if (el && settle(el)) return el; }
+  return null;
+}
+
 /* Words about a key a phone has not got, such as Esc (0.1.74): the stylesheet hides them on a touch screen. */
 const kbOnly = text => h('span', { class: 'kb-only' }, text);
 /* Words for a mouse and for a finger, the one shown that fits the screen (UX inspection, X14). */
@@ -240,8 +295,11 @@ const toast = (() => {
     if (lead) el.append(lead, h('span', { class: 'toast-msg', dir: 'auto' }, msg));
     else el.textContent = msg;
     const hide = () => { clearTimeout(t); el.className = 'toast' + (kind ? ' ' + kind : ''); };
-    for (const a of acts) el.append(lead ? '' : ' ', h('button', { class: 'toast-act', type: 'button', onclick: () => { hide(); a.run(); } }, a.label));
-    if (stay) el.append(' ', h('button', { class: 'icon-btn toast-close', type: 'button', 'aria-label': 'Close', title: 'Close', html: iconSvg('close', 12), onclick: hide }));
+    /* its buttons in a row of their own, each on one line; on a small screen the row goes under the words (UX inspection, X8) */
+    const row = h('span', { class: 'toast-acts' });
+    acts.forEach((a, i) => row.append(lead || !i ? '' : ' ', h('button', { class: 'toast-act', type: 'button', onclick: () => { hide(); a.run(); } }, a.label)));
+    if (stay) row.append(acts.length ? ' ' : '', h('button', { class: 'icon-btn toast-close', type: 'button', 'aria-label': 'Close', title: 'Close', html: iconSvg('close', 12), onclick: hide }));
+    if (acts.length || stay) el.append(lead ? '' : ' ', row);
     el.className = 'toast show' + (kind ? ' ' + kind : '') + (acts.length || stay ? ' has-act' : '') + (lead ? ' has-lead' : '');
     clearTimeout(t);
     if (!stay) t = setTimeout(hide, kind === 'error' || acts.length ? 6000 : 3200);

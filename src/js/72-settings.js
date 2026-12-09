@@ -77,7 +77,11 @@ const Settings = (() => {
   const writeUi = () => { try { localStorage.setItem(UI_KEY, JSON.stringify({ tab: ui.tab, scroll: ui.scroll })); } catch (e) { /* this visit only */ } };
   const saveUi = debounce(writeUi, 250);
   const isOpen = () => !$('#settings').hidden;
+  /* The control that opened Settings, the map's gear or the side bar's button, gets the focus back when it closes, in
+     view (UX inspection, X3, F11.13); the side bar's button when nothing outside had the focus. */
+  let opener = null;
   function open(tab) {
+    if (!isOpen()) { const a = document.activeElement; opener = a && !$('#settings').contains(a) ? placeOf(a) : null; }
     if (tab) ui.tab = tab;
     if (typeof Reports !== 'undefined') Reports.close(false);   // the three share the side bar; All tasks is on the map (0.1.64)
     if (typeof Leaders !== 'undefined') Leaders.close(false);
@@ -96,7 +100,8 @@ const Settings = (() => {
     $('#settings').hidden = true; Menu.listsBack();
     $('#menu').classList.remove('in-settings');
     saveUi();
-    if (refocus) $('#btnOpenSettings').focus({ preventScroll: true });
+    const o = opener; opener = null;
+    if (refocus && !backTo(o)) $('#btnOpenSettings').focus({ preventScroll: true });
     return true;
   }
   const toggle = () => { if (isOpen()) close(); else open(); };
@@ -115,14 +120,62 @@ const Settings = (() => {
   }
 
   /* ---------- the controls ---------- */
-  /* A row of choices drawn as the bar's buttons, the current one pressed. Redrawn on every refresh, it keeps the
-     keyboard's place. */
+  /* A row of choices as one dropdown (UX inspection, F11.4, his notes: "make it drop down", and on its mock "when there
+     are icons, show the icons in the drop down"): a button showing what is picked, with its icon, and under it, opened,
+     every choice with its icon, the picked one marked; the arrow keys move, Enter or a click picks, Esc or a click
+     elsewhere closes. Until 0.3.17 a row of the bar's buttons, the picked one barely set apart. Redrawn on every
+     refresh, it stays open while it was, and keeps the keyboard's place. */
+  const openRows = new Set();
   const choiceRow = (box, options, current, onPick) => {
-    const had = box.contains(document.activeElement) ? document.activeElement.dataset.value : null;
-    box.replaceChildren(...options.map(o => h('button', { class: 'btn set-choice', type: 'button', 'data-value': o.value, 'aria-pressed': String(same(o.value, current)), title: o.hint || o.label,
-      onclick: () => onPick(o.value) }, o.icon ? h('span', { 'aria-hidden': 'true', html: iconSvg(o.icon, 14) }) : null, h('span', null, o.label))));
-    if (had != null) { const b = box.querySelector(`[data-value="${had}"]`); if (b) b.focus(); }
+    const a = document.activeElement, had = box.contains(a) ? (a.classList.contains('set-dd') ? 'dd' : a.dataset.value) : null;
+    const id = box.id, cur = options.find(o => same(o.value, current)) || options[0];
+    const list = h('div', { class: 'set-dd-list', role: 'listbox', 'aria-label': box.getAttribute('aria-label') || '', hidden: !openRows.has(id) });
+    const dd = h('button', { class: 'btn set-dd', type: 'button', 'aria-haspopup': 'listbox', 'aria-expanded': String(openRows.has(id)), title: cur.hint || cur.label,
+      onclick: () => { if (openRows.has(id)) shut(false); else { openRows.add(id); list.hidden = false; dd.setAttribute('aria-expanded', 'true'); (list.querySelector('[aria-pressed="true"]') || list.querySelector('.set-choice')).focus(); } } },
+      cur.icon ? h('span', { class: 'set-dd-ic', 'aria-hidden': 'true', html: iconSvg(cur.icon, 14) }) : null, h('span', { class: 'set-dd-label' }, cur.label),
+      h('span', { class: 'set-dd-caret', 'aria-hidden': 'true' }, '\u25BE'));
+    const shut = refocus => { openRows.delete(id); list.hidden = true; dd.setAttribute('aria-expanded', 'false'); if (refocus) dd.focus(); };
+    list.append(...options.map(o => h('button', { class: 'btn set-choice', type: 'button', role: 'option', 'data-value': o.value, 'aria-pressed': String(same(o.value, current)),
+      'aria-selected': String(same(o.value, current)), title: o.hint || o.label, onclick: () => { shut(true); onPick(o.value); } },
+      o.icon ? h('span', { 'aria-hidden': 'true', html: iconSvg(o.icon, 14) }) : null, h('span', null, o.label))));
+    list.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); shut(true); } });
+    arrowKeys(list, '.set-choice');
+    box.replaceChildren(dd, list);
+    if (had === 'dd') dd.focus();
+    else if (had != null) { const b = list.querySelector(`[data-value="${had}"]`); if (b && !list.hidden) b.focus(); else dd.focus(); }
   };
+  /* a click outside an open dropdown closes it */
+  document.addEventListener('pointerdown', e => {
+    for (const id of [...openRows]) {
+      const box = document.getElementById(id); if (!box || box.contains(e.target)) continue;
+      openRows.delete(id); const l = box.querySelector('.set-dd-list'), d = box.querySelector('.set-dd');
+      if (l) l.hidden = true; if (d) d.setAttribute('aria-expanded', 'false');
+    }
+  }, true);
+  /* The short lines (F11.7), each by the start of its note; the whole note opens under the ? beside it. */
+  const NOTE_SHORT = [
+    ['Everything that moves.', 'Everything that moves on the streets.'],
+    ["Auto's hours.", 'When Auto turns to night and to day.'],
+    ['Litter round buildings', 'Litter round buildings left alone.'],
+    ['Overdue tasks, and the next task', 'Overdue and behind tasks, as ghosts round their blocks.'],
+    ['Bubbles that would open by themselves', 'News waits in News while it is on.'],
+    ["The city's 32 colors", 'The palette, for image tools.'],
+    ['Sound starts with your first click', 'Starts with your first click, tap or key.'],
+    ["For the city's own sounds", 'How often the street\u2019s sounds come.'],
+    ["The city's hum", 'The hum, the buildings at work and the street.'],
+    ['Claude Code finishing', 'Claude Code, the garbage\u2019s alarms and your tasks.'],
+    ['No yellow or red from urgency', 'No red or yellow until that day; due dates still count.'],
+    ['Opens C:', 'Tries a folder link.'],
+    ["Wizard it opens a task's round", 'Where Wizard it opens a task\u2019s round.'],
+    ['Leave it empty for the hosted wizard', 'Empty for the hosted wizard, or an address of your own.'],
+    ['A bubble over a building while Claude Code works', 'A bubble over a building while Claude Code works there.'],
+    ["Open in Claude's T3 tile", 'Open in Claude\u2019s T3 tile sends a task to T3 Code.'],
+    ['The T3 watcher settles them', 'Ticking a task settles its T3 threads.'],
+    ['The helper answers', 'Tries the T3 link.'],
+    ['While Claude works on a task in T3', 'A task Claude works on in T3 moves, as below.'],
+    ["Two of Claude's drones", 'Claude\u2019s drones round the T3 mark.'],
+    ['A Working now group', 'A Working now group at the top of a building\u2019s tasks.'],
+  ];
   const DAYS = [[6, 'Sat'], [0, 'Sun'], [1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri']];   // weeks run Saturday to Friday
   const MOTIONS = [{ value: 'full', label: 'Full' }, { value: 'saver', label: 'Saver', hint: 'Saver: smoother on battery, at most 30 frames a second' }, { value: 'still', label: 'Still', hint: 'Nothing moves' }];
   const SIZES = [{ value: 'screen', label: 'As on screen' }, { value: 'double', label: 'Doubled' }];
@@ -148,7 +201,7 @@ const Settings = (() => {
     $('#sbGearIcon').innerHTML = iconSvg('gear', 16);
     $('#sbGearIcon').style.display = 'inline-flex';
     $('#setTabs').replaceChildren(...TABS.map(t => h('button', { class: 'set-tab', type: 'button', role: 'tab', 'data-tab': t.id, 'aria-label': t.label, title: t.label,
-      onclick: () => showTab(t.id) }, h('span', { class: 'set-tab-ic', 'aria-hidden': 'true', html: iconSvg(t.icon, 18, t.accent) }), h('span', { class: 'set-tab-name' }, t.label), h('i', { class: 'set-dot', 'aria-hidden': 'true' }))));
+      onclick: () => showTab(t.id) }, h('span', { class: 'set-tab-ic', 'aria-hidden': 'true', html: iconSvg(t.icon, 18, t.accent) }), h('span', { class: 'set-tab-name' }, t.label))));
     $('#setTabs').addEventListener('keydown', e => {
       const k = TABS.findIndex(t => t.id === ui.tab);
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') {
@@ -158,14 +211,25 @@ const Settings = (() => {
       }
     });
     $('#setTabs').after(h('p', { id: 'setTabName', class: 'set-tab-title', 'aria-hidden': 'true' }));
+    /* Settings' head, its tabs and the tab's name stay at the top while a long tab scrolls, on the side bar's own
+       panel so nothing shows behind them (UX inspection, F11.6, his note: "I see scrolled elements behind it"); the
+       controls guide comes under them */
+    const top = h('div', { class: 'set-top' }), head = $('#settings .set-head');
+    head.before(top); top.append(head, $('#setTabs'), $('#setTabName'));
+    /* F11.7: one short line per setting, the rest behind a small ?, which opens it in place; a note that holds a
+       control (Get the setup) stays whole, so the control is never behind the ? */
+    for (const n of $$('#setBody .set-page .note')) {
+      const t = n.textContent.replace(/\s+/g, ' ').trim(), m = NOTE_SHORT.find(([k]) => t.startsWith(k));
+      if (!m || n.querySelector('button, a[href], input, select, textarea')) continue;
+      const full = h('span', { class: 'set-full', hidden: true }, ...n.childNodes), short = h('span', { class: 'set-short' }, m[1] + ' ');
+      const more = h('button', { class: 'set-more', type: 'button', 'aria-expanded': 'false', 'aria-label': 'More about this', title: t,
+        onclick: () => { const open = full.hidden; full.hidden = !open; short.hidden = open; more.setAttribute('aria-expanded', String(open)); } }, '?');
+      n.replaceChildren(short, full, more);
+    }
     for (const pg of $$('#setBody .set-page')) pg.setAttribute('aria-label', TABS.find(t => t.id === pg.dataset.tab).label);
-    for (const row of $$('#setBody [data-set]')) row.prepend(h('i', { class: 'set-dot', 'aria-hidden': 'true', title: 'Changed from its default' }));
     $('#setBack').addEventListener('click', close);
     $('#btnOpenSettings').addEventListener('click', () => open());
-    $('#setHelpBtn').addEventListener('click', () => {
-      const box = $('#setHelp'), show = box.hidden;
-      box.hidden = !show; $('#setHelpBtn').setAttribute('aria-expanded', String(show));
-    });
+    $('#setHelpBtn').addEventListener('click', () => showHelp(!!$('#setHelp').hidden));
     $('#menu').addEventListener('scroll', () => { if (isOpen()) { rememberScroll(); saveUi(); } }, { passive: true });
 
     /* City */
@@ -249,6 +313,14 @@ const Settings = (() => {
     links: () => { DEFS.explorer.set(false); DEFS.wizard.set(''); DEFS.wizardOpen.set('app'); DEFS.tiles.set('both'); DEFS.t3Settle.set(true); },
     t3: () => { for (const k of ['t3Mark', 't3Task', 't3Drones', 't3Now']) DEFS[k].set(DEFS[k].def()); },
   };
+  /* The controls guide, shown or hidden; the ? key opens Settings on it (UX inspection, F1.3: nothing on a first visit
+     pointed to it, and "? all keys" by the bar now does). */
+  function showHelp(show = true) {
+    const box = $('#setHelp'); if (!box) return;
+    box.hidden = !show; $('#setHelpBtn').setAttribute('aria-expanded', String(show));
+    if (show) { box.scrollIntoView({ block: 'start' }); $('#setHelpBtn').focus({ preventScroll: true }); }
+  }
+  function openHelp() { if (!isOpen()) open(); showHelp(true); }
   /* Reset to defaults says what it did, with Undo, which puts the tab back as it was (UX inspection, F11.12): it acted
      at once and said nothing, so a misclick lost hand-set hours, rest days or volumes. */
   function resetTab(id) {
@@ -301,7 +373,7 @@ const Settings = (() => {
     choiceRow($('#optSound'), Sound.OPTIONS, Sound.mode(), v => set('sound', v));
     $('#soundNote').textContent = SOUND_NOTES[Sound.mode()];
     choiceRow($('#optOften'), Sound.OFTEN_OPTIONS, Sound.often(), v => set('often', v));
-    for (const b of $$('#optOften .set-choice')) b.disabled = Sound.mode() !== 'all';   // the city's own sounds only, which Events only leaves out
+    for (const b of $$('#optOften .set-choice, #optOften .set-dd')) b.disabled = Sound.mode() !== 'all';   // the city's own sounds only, which Events only leaves out
     $('#oftenNote').textContent = Sound.mode() !== 'all' ? 'Pick All sounds to set how often.' : OFTEN_NOTES[Sound.often()];   // what unlocks it (F11.18)
     $('#volNote').hidden = Sound.mode() === 'all';
     $('#volNote').textContent = Sound.mode() === 'off' ? 'Pick Events only or All sounds to set these.' : 'Pick All sounds to set City sounds.';
@@ -369,5 +441,5 @@ const Settings = (() => {
     return { render, used, LIMIT };
   })();
 
-  return { init, open, close, toggle, isOpen, refresh, editingChanged, showTab, tab: () => ui.tab, resetTab, set, changed: changedFromDefault, storageUsed: () => StorageUse.used() };
+  return { init, open, close, toggle, isOpen, refresh, editingChanged, openHelp, showTab, tab: () => ui.tab, resetTab, set, changed: changedFromDefault, storageUsed: () => StorageUse.used() };
 })();

@@ -313,7 +313,7 @@ const Panel = (() => {
   let back = null, prevFocus = null;
   function open(titleText, bodyNodes, cls = '') {
     close();
-    prevFocus = document.activeElement;
+    prevFocus = placeOf();
     const m = h('div', { class: 'modal panel' + (cls ? ' ' + cls : ''), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pnTitle', tabindex: '-1' },
       h('header', { class: 'fv-head' },
         h('h2', { id: 'pnTitle', class: 'fv-title' }, titleText),
@@ -328,7 +328,9 @@ const Panel = (() => {
   function close() {
     if (!back) return;
     back.remove(); back = null;
-    if (prevFocus && document.contains(prevFocus)) prevFocus.focus();
+    const pl = prevFocus; prevFocus = null;
+    if (pl && pl.el.isConnected) pl.el.focus();
+    focusBack(pl);                                          // drawn again by the caller (Load plan or tasks): found again (X3)
   }
   return { open, close, isOpen: () => !!back };
 })();

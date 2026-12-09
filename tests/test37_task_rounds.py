@@ -9,7 +9,7 @@ import base64, json, pathlib
 from urllib.parse import unquote
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, open_settings, write_desc, until
+from testkit import FILE, SHOTS, TEST_CITY, open_settings, write_desc, until, choose
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -450,7 +450,7 @@ with sync_playwright() as p:
     open_settings(pg, 'links')
     pg.click('#btnTabReset'); pg.wait_for_timeout(150)
     ok('Reset to defaults goes back to the hosted wizard', pg.input_value('#optWizard') == '' and ev("() => wizardUrl()") == 'https://abdurrahmankh.github.io/decision-wizard/')
-    pg.click('#optWizardOpen [data-value="tab"]'); pg.wait_for_timeout(150)
+    choose(pg, '#optWizardOpen', 'tab'); pg.wait_for_timeout(150)
     ok('Browser tab is kept on this computer, with its dot', ev("() => localStorage.getItem('nullovation-city:wizardOpen')") == 'tab' and ev("() => wizardOpens()") == 'tab'
        and ev("() => document.querySelector('[data-set=\"wizardOpen\"]').classList.contains('changed')") and pg.get_attribute('#optWizardOpen [data-value="tab"]', 'aria-pressed') == 'true')
     pg.click('#btnTabReset'); pg.wait_for_timeout(150)

@@ -357,7 +357,9 @@ const QuickAdd = (() => {
       shiftPick('', toggleShift, { bcls: 'qa-shift' }));               // the three-part pick (Shifts UX, Round 1, A1)
     keys = h('div', { class: 'qa-keys', role: 'group', 'aria-label': 'Marks' },
       ...MARK_KEYS.map(([sign, name]) => h('button', { type: 'button', class: 'qa-key qa-m-' + KIND[sign], 'data-sign': sign, title: name + ': writes ' + sign,
-        onmousedown: e => e.preventDefault(), onclick: () => keyMark(sign) }, name)));
+        onmousedown: e => e.preventDefault(), onclick: () => keyMark(sign) }, name)),
+      /* Add, as Enter does: with a phone's keyboard closed nothing else adds the task (UX inspection, F4.14) */
+      h('button', { id: 'qaAdd', type: 'button', class: 'btn btn-accent btn-small qa-add', onmousedown: e => e.preventDefault(), onclick: () => add() }, 'Add'));
     hint = h('p', { id: 'quickAddHint', class: 'add-hint quick-add-hint', 'aria-live': 'polite' });
     box = h('div', { id: 'quickAdd', class: 'quick-add', role: 'dialog', 'aria-label': 'Add a task' },
       h('div', { class: 'quick-add-head' }, h('span', { class: 'quick-add-title' }, iconEl('plus', 12), 'Add a task'),

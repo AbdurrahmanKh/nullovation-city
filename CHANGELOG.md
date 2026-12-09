@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.3.20 (2026-12-07)
+
+The status brief, a bubble over a status card, and the keyboard's place, from the city's UX inspection (City UX Inspection, Round 3, D1 and L1, and the rest of X3 from Round 2).
+- **The status brief opens with a summary (D1, his note: "What is starred and what is pinned too"):** Copy status brief starts with the red and yellow buildings and why, what is overdue, what is due this week, the starred task and the pinned ones; then the projects, the red first, then the yellow, then the rest, the most to do and the soonest due first; the finished ones, every task done, in one line at the end. It listed every project in map order and said nothing of which were red or yellow.
+- **A bubble waits while a status card is open (L1):** a leader's news or Gus's word that would open by itself waits in News while a building's status card is open, as it waits for a panel, and opens when the card closes; it opened over the card.
+- **The keyboard keeps its place (X3):** after acting or closing, the focus goes back to the control that opened the layer, or to the next item after one goes. Mirror and a generic building picked keep it; the Building panel closed gives it back to the picture; a leader picked keeps it on its face; a deleted link moves it to the next link's x, and its Undo to the link that came back; Archive done tasks to Claude in the milestone's view; Delete task to the row that took its place; a round's Remove to the description; the wheel's arrows reach Enter, and Tab goes back to the map; Settings closed goes back to the gear or the side bar button that opened it; a pick in the project's more menu leaves it on More, so what it opened gives it back there. The focus fell to the page, and the next Tab started at the top of the side bar. One shared piece does it everywhere (`placeOf`, `backTo`, `inPlace`, `focusBack` and `focusFirst` in `00-util.js`).
+- **A note with a control stays whole:** Settings' short lines (0.3.18) put Get the setup, for Claude Code at work and for T3's link type, behind the ?; a note that holds a control now stays whole.
+- Tests: test87 checks the brief, the held bubble and each place the focus goes back to; test86 the setup's note kept whole. The passes that pick a choice in Settings open its dropdown first, with one shared helper (`choose` in `tests/testkit.py`), and the older passes expect Saving's new order, Particles folded, the bubble held over a card and Enter among the wheel's arrows.
+
+## 0.3.19 (2026-12-07)
+
+Across the city: the looks picked from the mocks (City UX Inspection, Round 3, M1, M3 and M4).
+- **A deeper pink for the main buttons (X1, M3: "A deeper pink, white words"):** the pink buttons are #CC3478, their white words at 4.85 to 1; on the city's pink, #EE4C93, they read at 3.45. The city's pink stays everywhere else.
+- **A dark outline round News' badges (X2, M4):** a badge stands off a gold or pink face; its outline was a darker shade of the face's own color.
+- **A toast's buttons in a row of their own (X8):** each on one line, and on a phone under the words, at the right. "Task added" squeezed its words into a column with Open over them.
+- **Numbers in the body font (X15):** a card's percent, the zoom, a slider's value, the report's counts and bars, Proxima's numbers, the card's page count and News' badges; the pixel font's 2 read as 8 and its 5 as S.
+- Tests: test88 checks the pink and its contrast, the outline, the toast's row on a computer and a phone, and the numbers' font.
+
+## 0.3.18 (2026-12-07)
+
+The side bar and Settings, picked from the mocks (City UX Inspection, Round 3, M1, M2 and D2).
+- **The side bar's foot in view (F10.1):** All tasks, Leaders, Reports and Settings stay at the foot of the side bar however long its lists; they were under the lists, off the screen on a laptop.
+- **Settings' tabs in two rows of four (F11.1, M2):** each tab with its name under its icon.
+- **A choice as a dropdown (F11.4, his note in Round 2: "make it drop down", reworked: "when there are icons, show the icons in the drop down"):** each row of choices is one dropdown showing the pick with its icon; open, every choice with its icon and the picked one marked. The arrows and Enter pick, Esc closes it and leaves Settings open, and a click elsewhere closes it.
+- **Saving's order (F11.5):** the data file, Daily backups and Backup first, then Sync, the app and storage.
+- **Settings' head stays (F11.6, reworked: "not like this, I see scrolled elements behind it"):** its head, tabs and tab name stay at the top as the page scrolls, on an opaque panel with nothing showing through.
+- **One short line a setting (F11.7):** each note is one short line, the rest behind a ?, which opens it in place, the whole in its tooltip.
+- **Traffic off crossed out (F11.10):** where the bar shows icons only, Traffic off wears a cross over its car.
+- **No dots (D2: "Remove the dots"):** no pink dots on Settings' tabs or settings; Reset to defaults stays, with its Undo. His note in Round 2: "honestly the dots reads as "unsaved" to me."
+- Tests: test86; test20, test49 and test66 read the dropdowns and expect no dots.
+
+## 0.3.17 (2026-12-07)
+
+The map and the panels, picked from the mocks (City UX Inspection, Round 3, M1).
+- **? for all keys (F1.3):** the hint by the bar says "Q E previous or next · ? all keys", and ? opens Settings on the controls guide.
+- **Free plots while planting (F3.4, reworked: "just a very subtle white line around"):** each free plot wears a subtle white line; over a taken plot a tip says whose it is, "Taken by Garden planner".
+- **The Building panel (F3.11, reworked: "Keep Particles up top, but they are collapsed into the already picked one. building pictures are squeezed. that is wrong."):** Particles up top, folded to the one picked, Change opening every kind and a pick folding it again; then the generic buildings, their pictures in their own shape; then your own art.
+- **A burst round the Done check (F4.2):** a tick in the task panel while the building is out of sight bursts its particles round the Done check.
+- **Add on a phone (F4.14, "but only on the phone"):** on a touch screen the line over the map's mark keys end with Add.
+- **Repeat on Weekly's line (F5.6):** the Repeat label beside Weekly, the weekday buttons under them.
+- **An update's asks first (F7.2):** an update on its own that asks and adds puts what it asks first, each in its red box, before what it added, as a turn of a session does; they came last, as plain lines.
+- Tests: test85; test60 checks the asks first.
+
 ## 0.3.16 (2026-12-06)
 
 Across the city: where things sit and what they say, from the city's UX inspection (Across the city, City UX Inspection, Round 2, A1).

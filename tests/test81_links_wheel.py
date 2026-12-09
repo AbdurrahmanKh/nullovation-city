@@ -64,9 +64,10 @@ with sync_playwright() as p:
     pg.keyboard.press('ArrowUp'); top = cur()
     ok(f'F13.2 Up from nothing picks the one at the top ({top})', top == min(items, key=lambda i: i[2])[0])
     pg.keyboard.press('ArrowDown'); down = cur()
-    lower = [i for i in items if i[0] != top]
-    ok(f'Down picks one below it, not the next in the list ({down})', down in [i[0] for i in lower] and next(i for i in items if i[0] == down)[2] > next(i for i in items if i[0] == top)[2])
-    here = next(i for i in items if i[0] == down)
+    enter = ev("() => { const e = document.querySelector('.wheel-enter'), r = e.getBoundingClientRect(); return [e.textContent, Math.round(r.left + r.width / 2), Math.round(r.top + r.height / 2)]; }")
+    every = items + [enter]                                           # Enter is among what the arrows reach since 0.3.20 (F13.4)
+    ok(f'Down picks what lies below it, a shortcut or Enter under them, not the next in the list ({down})', down in [i[0] for i in every if i[0] != top] and next(i for i in every if i[0] == down)[2] > next(i for i in items if i[0] == top)[2])
+    here = next(i for i in every if i[0] == down)
     pg.keyboard.press('ArrowLeft' if here[1] > items[0][1] else 'ArrowRight'); side = cur()
     ok(f'Left or Right picks the one that way ({side})', side != down)
     pg.screenshot(path=str(SHOTS / '811-wheel-arrows.png'))

@@ -121,6 +121,7 @@ with sync_playwright() as p:
 
     # ---------- the picker in the Building panel (T2) ----------
     pg.click('#pv .pv-scene'); pg.wait_for_timeout(400)
+    pg.click('#pvPartsChange'); pg.wait_for_timeout(200)              # folded to the one picked since 0.3.17 (F3.11): Change opens every kind
     tiles = pg.locator('.pv-particles .pick-particle')
     ok('the Building panel has Particles, with a tile per kind in order', tiles.count() == 12 and
        [tiles.nth(k).get_attribute('data-kind') for k in range(12)] == [k for k, _ in KINDS] and pg.locator('.pv-side h3', has_text='Particles').count() == 1)

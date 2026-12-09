@@ -259,7 +259,7 @@ with sync_playwright() as p:
         const l = blankLeader({ name: 'Mira Fern', role: 'Head gardener' }); DB.leaders.push(l); await Leaders.keep(l.id, face); l.portrait = true; p.leader = l.id;
         persistNow(); }""", [data_url('test-still.png'), data_url('test-block.png')])
     open_settings(A, 'saving')
-    ok('Settings, Saving has Sync after The app', ev("() => [...document.querySelectorAll('[data-tab=saving].set-page .set-h')].map(x => x.textContent).slice(0, 3).join(',')") == 'The app,Sync,The data file')
+    ok('Settings, Saving has Sync after the data file and the backups, The app after it (0.3.18, F11.5)', ev("() => [...document.querySelectorAll('[data-tab=saving].set-page .set-h')].map(x => x.textContent).slice(0, 5).join(',')") == 'The data file,Daily backups,Backup,Sync,The app')
     box = A.text_content('#syncBox')
     ok('off, it says what sync does, with the repository, the token and Connect', 'Keep this city the same on your PC and your phone, through a private GitHub repository.' in box
        and A.input_value('#syncRepo') == 'AbdurrahmanKh/nullovation-city-data' and A.get_attribute('#syncToken', 'type') == 'password' and A.is_visible('#btnSyncConnect'), box)

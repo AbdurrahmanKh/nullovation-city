@@ -186,6 +186,16 @@ with sync_playwright() as p:
     ok(f'one written after that run ended is said on its own ({[(r["sid"], r["alone"]) for r in rep][-1:]})', rep[-1]['alone'] and rep[-1]['sid'] == '')
     close_say(); js("() => window.__cf.delete('m2.json')"); settle()
 
+    # ---------- an update on its own that asks and adds: the asks first, boxed (0.3.17, UX inspection, F7.2) ----------
+    js("() => News._test.forget()")
+    drop('2026-11-25-0920-garden.json', {**UPD1, 'summary': 'Alone, asking and adding.', 'changes': [{'do': 'edit-description', 'task': T2, 'description': 'New words for it.'}, {'do': 'add-note', 'task': T2, 'title': 'Alone note', 'text': 'z'}], 'task': T2}, ago_min=0)
+    settle(); close_say(); settle(300); open_card()
+    c = card() or {'lines': []}
+    line = next((x for x in c['lines'] if x.get('lparts')), None)
+    types = [q[2] for q in line['lparts']] if line else []
+    ok(f'an update on its own puts what it asks first, in its red box, before what it added, as a turn of a session does ({types})', types[:1] == ['approval'] and 'attach' in types)
+    shut(); js("() => window.__cf.delete('2026-11-25-0920-garden.json')"); settle()
+
     # ---------- a session with no task and no update: its prompt, in quotes ----------
     js("() => { News._test.forget(); News._test.flat(true); }")    # what the earlier updates still ask waits as topics of its own
     js(S('m3', 'done', GARDEN, ask=ASK, reply='Fixed.'))

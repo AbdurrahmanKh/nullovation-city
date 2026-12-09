@@ -7,7 +7,7 @@ nothing is ever sent to a real T3; then the city with a Claude folder held in me
 wrote and its answer put back, as the folder on disk would carry it."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY
+from testkit import FILE, ROOT, SHOTS, TEST_CITY, choose
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -436,12 +436,12 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         ev("() => Settings.open('links')"); pg.wait_for_timeout(200)
         sec = ev("() => { const h = [...document.querySelectorAll('#setBody .set-h')].find(e => e.textContent === 'T3 Code'); return h ? h.closest('.set-group').textContent : ''; }")
         ok('Settings, Links has a T3 Code section', 'starts a T3 Code thread' in sec and 'Get the setup' in sec and 'Test T3 link' in sec)
-        ok('its pick: T3 and Claude, T3 only, Claude only, the first pressed, with no dot', ev("() => [...document.querySelectorAll('#optTiles button')].map(b => b.textContent + ':' + b.getAttribute('aria-pressed'))")
+        ok('its pick: T3 and Claude, T3 only, Claude only, the first pressed, not marked changed', ev("() => [...document.querySelectorAll('#optTiles .set-choice')].map(b => b.textContent + ':' + b.getAttribute('aria-pressed'))")
            == ['T3 and Claude:true', 'T3 only:false', 'Claude only:false'] and not ev("() => document.querySelector('[data-set=\"tiles\"]').classList.contains('changed')"))
         ev("() => document.querySelector('#optTiles').scrollIntoView({ block: 'center' })"); pg.wait_for_timeout(100)
         pg.screenshot(path=str(SHOTS / '533-t3-settings.png'), clip={'x': 0, 'y': 0, 'width': 300, 'height': 900})
-        pg.click('#optTiles [data-value="t3"]'); pg.wait_for_timeout(100)
-        ok('T3 only: a dot, on the tab too, and its note', ev("() => document.querySelector('[data-set=\"tiles\"]').classList.contains('changed') && document.querySelector('.set-tab[data-tab=\"links\"]').classList.contains('changed')")
+        choose(pg, '#optTiles', 't3'); pg.wait_for_timeout(100)
+        ok('T3 only: marked changed, on the tab too, for Reset to defaults, and its note', ev("() => document.querySelector('[data-set=\"tiles\"]').classList.contains('changed') && document.querySelector('.set-tab[data-tab=\"links\"]').classList.contains('changed')")
            and 'Claude app\'s tiles are off' in ev("() => document.querySelector('#tilesNote').textContent"))
         ok('kept in this browser', ev("() => localStorage.getItem('nullovation-city:openTiles')") == 't3')
         ev("() => Settings.close()"); open_task_panel()
@@ -451,7 +451,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         pg.click('#btnBriefClaude'); pg.wait_for_timeout(200)
         ok('the status brief on T3 only: Copy first, then T3', ev("() => [...document.querySelectorAll('.oc-panel .oc-tile')].map(e => e.dataset.kind)") == ['copy', 't3'])
         ev("() => OpenInClaude.close()")
-        ev("() => Settings.open('links')"); pg.click('#optTiles [data-value="claude"]'); ev("() => Settings.close()")
+        ev("() => Settings.open('links')"); choose(pg, '#optTiles', 'claude'); ev("() => Settings.close()")
         open_task_panel()
         ok('with Claude only, the panel is as before T3: Chat, Cowork, Code, Terminal and Copy', [t['kind'] for t in tiles()] == ['chat', 'cowork', 'code', 'terminal', 'copy'] and not ev("() => !!document.querySelector('#ocAgentPick')"))
         ev("() => { OpenInClaude.close(); FullView.close(); }")

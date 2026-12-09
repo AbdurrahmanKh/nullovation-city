@@ -47,12 +47,46 @@ function projectStatus(p, now = Date.now()) {
   L.push('Updated ' + (ago.startsWith('on ') ? daysBetween(p.updatedAt, now) + ' days ago' : ago) + '.');
   return L.join('\n');
 }
+/* Copy status brief (UX inspection, F10.11, picked in Round 3, D1: "A summary, then the most urgent", his note: "What is
+   starred and what is pinned too"): a summary first, the red and yellow buildings with why, what is overdue and what
+   is due this week (the side bar's next 7 days), the starred task and the pinned ones; then each project, the red
+   first, then the yellow, then the rest, the most to do and the soonest due first; the finished ones, every task done,
+   in one line at the end. Until 0.3.19 every project in map order, and nothing on which were red or yellow. */
 function statusBrief(now = Date.now()) {
   const L = [];
   L.push('# Nullovation City status, ' + new Date(now).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' }));
   L.push(plural(DB.projects.length, 'project', 'projects') + '.');
-  const ordered = [...DB.projects].sort((a, b) => (a.plot.u + a.plot.v) - (b.plot.u + b.plot.v) || (a.plot.u - a.plot.v) - (b.plot.u - b.plot.v));
-  for (const p of ordered) { L.push(''); L.push(projectStatus(p, now)); }
+  const rows = DB.projects.map(p => {
+    const open = openTasks(p, now), dated = open.map(t => ({ p, t, d: dueInfo(t, now) })).filter(x => x.d);
+    return { p, u: urgencyOf(p, now), dated, soon: Math.min(Infinity, ...dated.map(x => x.d.diff)),
+      finished: progressOf(p).total > 0 && !open.length && !waitingTasks(p, now).length };
+  });
+  const RANK = { red: 0, yellow: 1 }, rank = r => (r.u.color in RANK ? RANK[r.u.color] : 2);
+  const byMap = (a, b) => (a.p.plot.u + a.p.plot.v) - (b.p.plot.u + b.p.plot.v) || (a.p.plot.u - a.p.plot.v) - (b.p.plot.u - b.p.plot.v);
+  const live = rows.filter(r => !r.finished).sort((a, b) => rank(a) - rank(b) || b.u.count - a.u.count || a.soon - b.soon || byMap(a, b));
+  const finished = rows.filter(r => r.finished).sort(byMap);
+  const MAX = 15;
+  const list = (title, items, line, none) => {
+    if (!items.length) { if (none) L.push(none); return; }
+    L.push(title + ':');
+    for (const x of items.slice(0, MAX)) L.push('- ' + line(x));
+    if (items.length > MAX) L.push('- and ' + (items.length - MAX) + ' more');
+  };
+  const why = r => r.p.name + ': ' + r.u.reasons.join('; ') + '.';
+  const where = x => x.t.text + ', in ' + x.p.name + ' (' + x.d.text.charAt(0).toLowerCase() + x.d.text.slice(1) + ')';   // "due Wed 10 Dec"
+  L.push('', '## Summary');
+  const red = live.filter(r => r.u.color === 'red'), yellow = live.filter(r => r.u.color === 'yellow');
+  if (!red.length && !yellow.length) L.push('No building is red or yellow.');
+  list('Red', red, why);
+  list('Yellow', yellow, why);
+  const dated = rows.flatMap(r => r.dated).sort((a, b) => a.d.diff - b.d.diff || a.p.name.localeCompare(b.p.name));
+  list('Overdue', dated.filter(x => x.d.diff < 0), where, 'Nothing overdue.');
+  list('Due this week', dated.filter(x => x.d.diff >= 0 && x.d.diff <= 6), where, 'Nothing due this week.');
+  const star = starredTask();
+  L.push(star ? 'Starred: ' + star.t.text + ', in ' + star.p.name + '.' : 'No task wears the star.');
+  list('Pinned', live.map(r => ({ p: r.p, t: pinnedTask(r.p) })).filter(x => x.t), x => x.t.text + ', in ' + x.p.name, 'No task is pinned.');
+  for (const r of live) { L.push(''); L.push(projectStatus(r.p, now)); }
+  if (finished.length) L.push('', 'Finished, every task done: ' + finished.map(r => r.p.name).join(', ') + '.');
   L.push('', REPORT_LINE);
   return L.join('\n');
 }
