@@ -464,11 +464,16 @@ function sanitizeProjects(raw) {
         const u = r.urgency && typeof r.urgency === 'object' ? r.urgency : {};
         const num = x => typeof x === 'number' && isFinite(x) ? x : null;
         const done = (Array.isArray(r.todos) ? r.todos : []).map(t => t && typeof t.doneAt === 'number' ? t.doneAt : 0);
+        /* asleep (Building Sleep, Round 1): until a day, or '' until you wake it; a day that came is a wake */
+        const until = u.sleep && typeof u.sleep === 'object' ? (parseYmd(u.sleep.until) != null ? u.sleep.until : '') : null;
+        const came = until ? parseYmd(until) <= startOfDay(now) : false, woke = Math.max(num(u.woke) ?? -Infinity, came ? parseYmd(until) : -Infinity);
         return {
           system: ['none', 'finish', 'pace'].includes(u.system) ? u.system : 'none',
           days: clamp(Math.round(num(u.days) || 1), 1, 30),
           lastWorked: num(u.lastWorked) ?? (done.length && Math.max(...done) > 0 ? Math.max(...done) : null),
           pickedAt: num(u.pickedAt),
+          ...(until != null && !came ? { sleep: { until } } : {}),
+          ...(isFinite(woke) ? { woke } : {}),
         };
       })(),
       activity: (Array.isArray(r.activity) ? r.activity : []).filter(e => e && typeof e.at === 'number' && typeof e.text === 'string')
@@ -628,11 +633,35 @@ function urgencyName(p) {
 /* Work, for urgency, is ticking a task done or pressing I worked!. */
 function markWorked(p, now = Date.now()) { p.urgency.lastWorked = now; }
 function iWorked(p) { markWorked(p); logActivity(p, 'I worked!'); }
+/* A building asleep (Building Sleep, Round 1): its urgency system waits, as every system waits while you are away,
+   until the day picked, or until you wake it when no day was; due dates still count. From its wake its system counts
+   afresh: a whole period, or a day under Work until finished. u.sleep is { until } while it sleeps ('' until you wake
+   it), and u.woke the last wake, the day its date came or the moment you woke it. */
+const sleepDay = p => { const s = p.urgency && p.urgency.sleep; return s ? parseYmd(s.until) ?? Infinity : null; };   // Infinity: until you wake it
+const asleep = (p, now = Date.now()) => { const d = sleepDay(p); return d != null && startOfDay(now) < d && p.urgency.system !== 'none'; };
+function wokeAt(p, now = Date.now()) {
+  const d = sleepDay(p), came = d != null && isFinite(d) && startOfDay(now) >= d ? d : -Infinity;
+  const w = Math.max(p.urgency.woke ?? -Infinity, came);
+  return isFinite(w) ? w : null;
+}
+/* "until Fri 18 Dec", or "until you wake it" */
+const sleepUntil = p => p.urgency.sleep.until ? 'until ' + weekdayOf(p.urgency.sleep.until) + ' ' + fmtDate(parseYmd(p.urgency.sleep.until)) : 'until you wake it';
+function sleepBuilding(p, until) {
+  p.urgency.sleep = { until: parseYmd(until) != null ? until : '' };
+  logActivity(p, 'Asleep ' + sleepUntil(p));
+}
+function wakeBuilding(p, now = Date.now()) {
+  delete p.urgency.sleep; p.urgency.woke = now;
+  logActivity(p, 'Woke up');
+}
+/* What keeps a building's urgency system quiet: you away, or it asleep. */
+const systemQuiet = (p, now = Date.now()) => awayNow(now) || asleep(p, now);
 /* The time an urgency system counts between two moments: rest days (the city's setting) do not count, nor does any
-   time before the day you come back from being away. Due dates are not counted here: they count every day. */
-function countedMs(from, to) {
-  const c = DB.city || {}, back = parseYmd(c.away), rest = new Set(c.rest || []);
-  const a = Math.max(from, back != null ? back : -Infinity);
+   time before the day you come back from being away, or before the building last woke. Due dates are not counted
+   here: they count every day. */
+function countedMs(from, to, p = null) {
+  const c = DB.city || {}, back = parseYmd(c.away), rest = new Set(c.rest || []), woke = p ? wokeAt(p, to) : null;
+  const a = Math.max(from, back != null ? back : -Infinity, woke != null ? woke : -Infinity);
   if (!(to > a)) return 0;
   if (!isFinite(a)) return Infinity;
   if (!rest.size) return to - a;
@@ -656,6 +685,13 @@ function noteAway(next, now = Date.now()) {
 }
 /* Away: until that day no urgency system turns a building yellow or red. */
 const awayNow = (now = Date.now()) => { const back = DB.city ? parseYmd(DB.city.away) : null; return back != null && startOfDay(now) < back; };
+/* How long a pace building has gone without work, in counted time: from its last finished task, else from when its
+   pace was picked, with a period already owed; once it woke after either, from its wake, a whole period afresh. */
+function paceGone(p, now = Date.now()) {
+  const u = p.urgency, N = Math.max(1, u.days || 1) * DAY, start = u.pickedAt || now, woke = wokeAt(p, now);
+  const worked = !!u.lastWorked && u.lastWorked >= start, fresh = worked || (woke != null && woke > start);
+  return { N, fresh, gone: fresh ? countedMs(worked ? u.lastWorked : start, now, p) : countedMs(start, now, p) + N };
+}
 /* What floats over a building: red or yellow, how many distinct things need you, and why.
    Red: open tasks with less than 2 days left or overdue, or a system gone red. Yellow: a system waiting. */
 function urgencyOf(p, now = Date.now()) {
@@ -664,20 +700,18 @@ function urgencyOf(p, now = Date.now()) {
   const u = p.urgency || { system: 'none' };
   let sys = null, why = '';
   const span = d => d === 1 ? '24 hours' : d + ' days';
-  const away = awayNow(now), rested = DB.city && DB.city.rest && DB.city.rest.length ? ', not counting rest days' : '';
-  if (away) { /* systems wait until the day you come back; due dates still count */ }
+  const rested = DB.city && DB.city.rest && DB.city.rest.length ? ', not counting rest days' : '';
+  if (systemQuiet(p, now)) { /* systems wait until the day you come back, or the building wakes; due dates still count */ }
   else if (u.system === 'finish' && open.length) {
-    const fresh = countedMs(u.lastWorked || -Infinity, now) < 24 * HOUR;
+    const fresh = countedMs(u.lastWorked || -Infinity, now, p) < 24 * HOUR;
     sys = fresh ? 'yellow' : 'red';
     why = (fresh ? 'A task was finished in the last 24 hours' : 'No task finished in the last 24 hours') + rested + '; ' + plural(open.length, 'task', 'tasks') + ' left to finish';
   } else if (u.system === 'pace') {
-    const N = Math.max(1, u.days || 1) * DAY, start = u.pickedAt || now;
-    const worked = u.lastWorked && u.lastWorked >= start;
-    const gone = worked ? countedMs(u.lastWorked, now) : countedMs(start, now) + N;
+    const { N, fresh, gone } = paceGone(p, now);
     if (gone >= N) {
       sys = gone >= 2 * N ? 'red' : 'yellow';
-      why = worked ? 'No task finished in the last ' + span(gone >= 2 * N ? 2 * u.days : u.days) : 'No task finished since ' + urgencyName(p).toLowerCase() + ' was set';
-      if (!worked && sys === 'red') why += ', ' + span(u.days) + ' ago';
+      why = fresh ? 'No task finished in the last ' + span(gone >= 2 * N ? 2 * u.days : u.days) : 'No task finished since ' + urgencyName(p).toLowerCase() + ' was set';
+      if (!fresh && sys === 'red') why += ', ' + span(u.days) + ' ago';
       why += rested;
     }
   }

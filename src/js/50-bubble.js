@@ -223,7 +223,7 @@ const Bubble = (() => {
     kids.push(metaRow(p));
     kids.push(h('div', { class: 'b-actions' },
       h('button', { class: 'btn btn-quiet btn-small b-status', type: 'button', title: 'Copies this project\u2019s full status for a Claude chat', onclick: () => copyProjectStatus(p) }, iconEl('copy', 14), 'Copy status'),
-      p.urgency.system !== 'none' ? h('button', { class: 'btn btn-small b-worked', type: 'button', title: 'Counts as finishing a task, for ' + urgencyName(p), onclick: () => {
+      p.urgency.system !== 'none' && !asleep(p) ? h('button', { class: 'btn btn-small b-worked', type: 'button', title: 'Counts as finishing a task, for ' + urgencyName(p), onclick: () => {
         iWorked(p); changed(p); render(false); position(); FullView.render();
         toast('Checked in. ' + (p.urgency.system === 'finish' ? 'Work until finished stays yellow for 24 hours.' : 'No bubble until ' + (p.urgency.days === 1 ? 'tomorrow at this time.' : p.urgency.days + ' days from now.')));
       } }, 'I worked!') : null));

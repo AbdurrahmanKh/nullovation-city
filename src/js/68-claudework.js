@@ -361,7 +361,7 @@ const ClaudeWork = (() => {
         const l = leaderOf(p);
         return { name: p.name, description: p.description || '', deadline: p.deadline || null, folders: pl.folders,
           leader: l ? { name: leaderName(l), role: l.role || '' } : null,                                     // who leads it (0.1.51, L3)
-          urgency: { system: urgencyName(p), state: u.color || 'calm', reasons: u.reasons },
+          urgency: { system: urgencyName(p), state: u.color || 'calm', reasons: u.reasons, ...(asleep(p, now) ? { asleep: sleepUntil(p) } : {}) },
           next: next ? next.text : null,
           milestones: groupsOf(p).filter(g => !(g.ms && milestoneArchived(p, g.ms))).map(g => ({ name: g.ms ? g.ms.name : 'No milestone',   // the archive stays out (A3)
             open: g.todos.filter(t => isOpenTask(t, now)).map(t => ({ task: t.text, description: t.description || '', due: t.due || null, ...(t.repeat ? { repeat: repeatText(t.repeat) } : {}), ...(t.shift ? { shift: shiftName(t.shift) } : {}),

@@ -312,9 +312,28 @@ const FullView = (() => {
           h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Download the building', title: 'Download the building', html: iconSvg('download', 16), onclick: () => downloadBuilding(p) }))),
       h('div', { class: 'pv-urgency-row' },
         h('button', { id: 'pvUrgencyBtn', class: 'pv-urgency-btn', type: 'button', title: 'Urgency: what raises bubbles over this building', onclick: () => openSide('urgency') },
-          iconEl('alert', 16), h('span', null, urgencyName(p))),
-        p.urgency.system !== 'none' ? h('button', { id: 'pvWorked', class: 'btn btn-small', type: 'button', title: 'Counts as finishing a task, for ' + urgencyName(p), onclick: () => workedNow(p) }, 'I worked!') : null),
+          iconEl('alert', 16), h('span', null, urgencyName(p)), asleep(p) ? h('span', { class: 'pv-asleep' }, 'Asleep ' + sleepUntil(p)) : null),
+        p.urgency.system !== 'none' && !asleep(p) ? h('button', { id: 'pvWorked', class: 'btn btn-small', type: 'button', title: 'Counts as finishing a task, for ' + urgencyName(p), onclick: () => workedNow(p) }, 'I worked!') : null),
       Leaders.card(p, () => openSide('leader')));                           // the leader card, beside the About (0.1.51)
+  }
+  /* Sleep, in the Urgency panel and nowhere else (Building Sleep, Round 1): a day it wakes, or none to sleep until you
+     wake it. Asleep, the day can change, cleared it sleeps until woken, and Wake up ends it now. */
+  function sleepGroup(p, sleeping) {
+    const today = ymd(), field = h('input', { id: 'pvSleepDate', class: 'field', type: 'date', min: ymd(startOfDay(Date.now()) + DAY + HOUR),
+      value: sleeping ? p.urgency.sleep.until : '', 'aria-label': sleeping ? 'Asleep until' : 'Sleep until' });
+    const day = () => parseYmd(field.value) != null ? field.value : '';
+    const apply = (fn, next) => { fn(); changed(p); render(); Bubble.refresh(); MapView.invalidate(); focusFirst(side, next); };
+    const sleep = () => {
+      if (day() && day() <= today) { toast('Pick a day after today, or none.'); field.value = sleeping ? p.urgency.sleep.until : ''; return; }
+      apply(() => sleepBuilding(p, day()), sleeping ? '#pvSleepDate' : '#pvWake');
+    };
+    if (sleeping) field.addEventListener('change', sleep);
+    return h('section', { class: 'urg-sleep' }, h('h3', { class: 'urg-h' }, 'Sleep'),
+      h('div', { class: 'urg-sleep-line' }, field, sleeping
+        ? h('button', { id: 'pvWake', class: 'btn btn-small', type: 'button', onclick: () => apply(() => wakeBuilding(p), '#pvSleep') }, 'Wake up')
+        : h('button', { id: 'pvSleep', class: 'btn btn-small', type: 'button', onclick: sleep }, 'Sleep')),
+      h('p', { class: 'note' }, sleeping ? 'Change the day it wakes, or clear it to sleep until you wake it.'
+        : 'No yellow or red from ' + urgencyName(p) + ' while it sleeps; due dates still count. With no day, it sleeps until you wake it.'));
   }
   function workedNow(p) {
     iWorked(p); changed(p); render(); Bubble.refresh();
@@ -1768,18 +1787,22 @@ const FullView = (() => {
         h('input', { id: 'pvUrgDays', class: 'field num', type: 'number', min: '1', max: '30', value: String(u.days), 'aria-label': 'Days between tasks',
           onchange: e => { const v = clamp(parseInt(e.target.value, 10) || 1, 1, 30); u.days = v; e.target.value = v; logActivity(p, 'Urgency: ' + urgencyName(p)); changed(p); render(); Bubble.refresh(); } }),
         u.days === 1 ? ' day' : ' days') : null;
-      side.replaceChildren(h('div', { class: 'pv-top' }, h('h2', { class: 'pv-title small' }, 'Urgency'),
+      const sleeping = asleep(p);
+      side.replaceChildren(...[h('div', { class: 'pv-top' }, h('h2', { class: 'pv-title small' }, 'Urgency'),
         h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close urgency', title: 'Close', html: iconSvg('close', 18), onclick: () => { closeSide(); root.focus({ preventScroll: true }); } })),
         h('p', { class: 'urg-why ' + (urg.color || 'calm') }, h('span', { class: 'b-urg-dot', 'aria-hidden': 'true' }),
-          urg.color ? (urg.color === 'red' ? 'Red: ' : 'Yellow: ') + urg.reasons.join('. ') + '.' : 'No bubble right now.' + (u.system === 'none' ? ' Due dates still raise red bubbles: any task with less than 2 days left.' : '')),
+          urg.color ? (urg.color === 'red' ? 'Red: ' : 'Yellow: ') + urg.reasons.join('. ') + '.'
+            : sleeping ? 'Asleep ' + sleepUntil(p) + ': no yellow or red from ' + urgencyName(p) + ' until it wakes. Due dates still count.'
+            : 'No bubble right now.' + (u.system === 'none' ? ' Due dates still raise red bubbles: any task with less than 2 days left.' : '')),
         h('div', { class: 'urg-opts', role: 'radiogroup', 'aria-label': 'Urgency system' },
           opt('none', 'None', 'Only due dates raise bubbles: any open task with less than 2 days left, or overdue, turns the building red.'),
           opt('finish', 'Work until finished', 'A bubble stays until every task is finished, showing how many are left. Red when no task was finished in the last 24 hours, yellow once you finish one or press I worked!.'),
           opt('pace', 'One task per day or more', 'A bubble when no task was finished in the period: yellow after one period, red after two. Finishing a task, or I worked!, clears it until the period passes again.', days)),
-        u.system !== 'none' ? h('div', { class: 'inline urg-worked' },
+        u.system !== 'none' && !sleeping ? h('div', { class: 'inline urg-worked' },
           h('button', { class: 'btn btn-accent', type: 'button', onclick: () => workedNow(p) }, 'I worked!'),
           h('span', { class: 'note' }, 'Counts as finishing a task.')) : null,
-        h('p', { class: 'note urg-last' }, u.lastWorked ? 'Last worked ' + relAgo(u.lastWorked) + ', from a finished task or I worked!.' : 'No finished task or I worked! yet.'));
+        h('p', { class: 'note urg-last' }, u.lastWorked ? 'Last worked ' + relAgo(u.lastWorked) + ', from a finished task or I worked!.' : 'No finished task or I worked! yet.'),
+        u.system !== 'none' ? sleepGroup(p, sleeping) : null].filter(Boolean));   // a part left out leaves nothing; it wrote "null" (0.3.21)
       return;
     }
     if (sideMode === 'activity') {

@@ -24,12 +24,11 @@ const Garbage = (() => {
     const u = p.urgency || {}, urg = urgencyOf(p, now);
     if (!urg.system) return 0;
     if (u.system === 'pace') {
-      const N = Math.max(1, u.days || 1) * DAY, start = u.pickedAt || now, worked = u.lastWorked && u.lastWorked >= start;
-      const gone = worked ? countedMs(u.lastWorked, now) : countedMs(start, now) + N, m = Math.floor(gone / N);
+      const { N, gone } = paceGone(p, now), m = Math.floor(gone / N);
       return urg.system === 'yellow' ? 5 : 10 * Math.max(1, isFinite(m) ? m - 1 : 1);
     }
     if (u.system === 'finish' && urg.system === 'red') {
-      const gone = countedMs(u.lastWorked || u.pickedAt || p.createdAt || now, now);
+      const gone = countedMs(u.lastWorked || u.pickedAt || p.createdAt || now, now, p);
       return 10 * Math.max(1, isFinite(gone) ? Math.floor(gone / DAY) : 1);
     }
     return 0;

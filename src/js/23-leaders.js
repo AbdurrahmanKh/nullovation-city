@@ -225,7 +225,7 @@ function leaderGreeting(p, now = Date.now(), card = false) {
   const count = typeof taskTicks === 'function' ? taskTicks([p], now).filter(e => e.day === today).length : 0;
   const u = urgencyOf(p, now), sys = (p.urgency || {}).system;
   const moment = count ? 'greet_done'
-    : sys === 'pace' && !awayNow(now) ? (u.system === 'red' ? 'greet_behind_more' : u.system === 'yellow' ? 'greet_behind' : 'greet_on')
+    : sys === 'pace' && !systemQuiet(p, now) ? (u.system === 'red' ? 'greet_behind_more' : u.system === 'yellow' ? 'greet_behind' : 'greet_on')
     : sys === 'finish' && u.system === 'red' ? 'greet_day' : 'greet';
   return leaderSay(moment, { task: t.text, togo, count: countWord(count) }, card);
 }

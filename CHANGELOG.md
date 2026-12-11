@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.21 (2026-12-09)
+
+A building can sleep, so it stops asking for pace (Building Sleep, Round 1; his note in Leaders Main Box, Round 2: "putting a building to sleep so it won't do that, especially the weekly, we reached a point every week so many buildings will ask for pace").
+- **Sleep, in the building's Urgency (S2: only there):** under the systems, a day field and Sleep. With a day it sleeps until that day; with none, until you wake it (S1). Asleep, the field changes the day it wakes, cleared it sleeps until woken, and Wake up ends it now. A day not after today is refused. Activity records "Asleep until Sat 12 Dec", "Asleep until you wake it" and "Woke up".
+- **What sleep quiets:** its urgency system, One task per N days or Work until finished, as away quiets every system: no yellow or red from it, no Behind its pace, no garbage from it, no ghost for it, and the leader's greeting drops "behind". Due dates still count: a task due tomorrow is still red. With None there is nothing to put to sleep.
+- **Waking counts afresh:** from the day its date comes, or the moment you wake it, its system starts over: a whole period under One task per N days, a day under Work until finished. So a building never asks for pace the moment it wakes; a weekly one asks a week later at the earliest.
+- **A small Zzz on the map (S3):** a periwinkle bubble with a small z and a big Z rising beside it in turn, both on Still, beside any red bubble for a due date. No bubbles hides it.
+- **Where it shows inside:** the Urgency button under the picture says "Asleep until Sat 12 Dec", the panel's line says so, and I worked! steps away while it sleeps, there and on the status card. Claude's city summary gives a sleeping building's `asleep`.
+- **No stray "null" in the Urgency panel:** a part the panel left out, I worked! under None, wrote "null" under the systems.
+- Tests: test89 checks sleep, waking by hand and by its day, the counting afresh, due dates still counting, the Zzz and its frames, the data read back, and that Sleep is nowhere but the Urgency panel.
+
 ## 0.3.20 (2026-12-07)
 
 The status brief, a bubble over a status card, and the keyboard's place, from the city's UX inspection (City UX Inspection, Round 3, D1 and L1, and the rest of X3 from Round 2).

@@ -707,6 +707,7 @@ const MapView = (() => {
     done: { edge: '#0F4D3C', fill: '#3CC795', hi: '#A4F0D2', ink: '#FFFFFF' },        // Claude Code finished: your turn
     failed: { edge: '#3E3656', fill: '#9C93B8', hi: '#D6D0E6', ink: '#FFFFFF' },      // Claude Code stopped on an error
     star: { edge: '#2E1A5C', fill: '#6E46C9', hi: '#A98BEE', ink: '#FFD23F' },        // the city's starred task: a gold star on purple (Star and What is next, A1)
+    sleep: { edge: '#1C2A66', fill: '#6A82DC', hi: '#A8B8F4', ink: '#FFFFFF' },       // a building asleep: white Zs on periwinkle (Building Sleep, Round 1)
   };
   const STAR = ['0001000', '0011100', '1111111', '0111110', '0011100', '0110110', '0100010'];
   /* Hovering a building (Tasks, Round 2, M1 to M3): after a short rest, its open tasks as a white bubble, and the
@@ -754,6 +755,9 @@ const MapView = (() => {
   const SPARK = [['0001000', '0101010', '0011100', '1111111', '0011100', '0101010', '0001000'],
     ['1000001', '0101010', '0011100', '0111110', '0011100', '0101010', '1000001']];
   const TICK = ['00001', '00011', '10110', '11100', '01000'], CROSS = ['10001', '01010', '00100', '01010', '10001'];
+  /* A building asleep (Building Sleep, Round 1): a small z, then a big Z rising beside it, in turn; both on Still. */
+  const ZZZ = [['0000000000', '0000000000', '0000000000', '1111000000', '0010000000', '0100000000', '1111000000'],
+    ['0000011111', '0000000010', '0000000100', '1111001000', '0010011111', '0100000000', '1111000000']];
   const idHash = id => { let x = 0; for (const c of id) x = (x * 31 + c.charCodeAt(0)) | 0; return Math.abs(x); };
   /* A building's bubbles: just above its top, bobbing a pixel, slowly, out of step with its neighbours. The urgency
      bubble (or the open tasks), then Claude Code's beside it, the pair centred over the building. */
@@ -765,6 +769,10 @@ const MapView = (() => {
     } else if (bubbleMode !== 'none') {
       const urg = urgencyOf(p, wall);
       if (urg.color && !(bubbleMode === 'red' && urg.color !== 'red')) out.push({ kind: 'urgency', color: urg.color, count: urg.count, text: urg.count <= 1 ? '!' : String(Math.min(urg.count, 99)) });
+    }
+    if (bubbleMode !== 'none' && asleep(p, wall)) {
+      const frame = Motion.still() ? 1 : Math.floor(t / 900) % 2;
+      out.push({ kind: 'sleep', color: 'sleep', count: 0, icon: ZZZ[frame], text: '', frame });
     }
     if (bubbleMode !== 'none' && openTaskById(p, p.star)) out.push({ kind: 'star', color: 'star', count: 0, icon: STAR, text: '' });
     const cs = bubbleMode !== 'none' && typeof ClaudeWork !== 'undefined' ? ClaudeWork.mapStatus(p) : null;
@@ -1689,7 +1697,7 @@ const MapView = (() => {
     genericPreview: (id, scale = 2) => livePreview({ id: '__pick_' + id, art: { has: false, includesPlot: false }, generic: id }, scale),
     previewScale, profileScene, glideBeside,
     bubbleMode: () => bubbleMode, bubbleAt: id => eachBubble(b => b.p.id === id && b.kind !== 'claude'), claudeBubbleAt: id => eachBubble(b => b.p.id === id && b.kind === 'claude'),
-    _bubblesOf: id => { const out = []; eachBubble(b => { if (b.p.id === id) out.push({ kind: b.kind, color: b.color, text: b.text, x: b.x, y: b.y - b.bob, w: b.w }); }); return out; },   // for the tests
+    _bubblesOf: id => { const out = []; eachBubble(b => { if (b.p.id === id) out.push({ kind: b.kind, color: b.color, text: b.text, x: b.x, y: b.y - b.bob, w: b.w, frame: b.frame || 0 }); }); return out; },   // for the tests
     crossMark, layout: () => displayLayout(), tileToWorld, drawHalf,
     props: () => propPlan(), propsDrawn: () => lastProps,
     _depthOrder: sprites => depthSort([], sprites),                // for the tests: figures among themselves, back to front

@@ -1009,6 +1009,12 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 .urg-days .num { width: 64px; }
 .urg-worked { margin-top: 16px; gap: 10px; }
 .urg-last { margin-top: 10px; }
+.urg-sleep { display: grid; gap: 8px; margin-top: 18px; padding-top: 14px; border-top: 2px solid var(--line); }
+.urg-h { margin: 0; font: 400 15px/1.2 var(--f-pixel); color: var(--ink); }
+.urg-sleep .note { margin: 0; }
+.urg-sleep-line { display: flex; align-items: center; gap: 8px; }
+.urg-sleep-line .field { flex: 1; min-width: 0; }
+.pv-asleep { padding-left: 10px; border-left: 2px solid rgba(255, 255, 255, .25); font: 600 12px/1.2 var(--f-body); color: #C4D0FF; }
 .urg-count { margin-left: 8px; font-weight: 600; }
 .urg-red { color: #FF8FB0; }
 .urg-yel { color: #FFE38A; }
