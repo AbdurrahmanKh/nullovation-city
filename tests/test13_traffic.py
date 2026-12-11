@@ -154,9 +154,11 @@ with sync_playwright() as p:
     kid, run = rows(look(), 'kid1', False), rows(look(), 'run0', False)
     ok(f'a kid is a pixel shorter ({len(kid)} rows against {len(front)})', len(kid) == 5 and len(front) == 6)
     ok('runners spread their arms and legs', 'k' in run[2] + run[3] and run[4] != front[4])
+    js("() => ArtStyle.setStyle('old')")                 # the old sprites, 5 px wide; test90 checks the new art's (0.3.22)
     sides = js(f"""() => {{ const px = c => {{ const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; return x => d[(4 * c.width + x) * 4 + 3]; }};
       const r = px(Traffic._sprite({look(item='tote')}, 0, false, false)), l = px(Traffic._sprite({look(item='tote')}, 0, false, true)); return [r(4), r(0), l(0), l(4)]; }}""")
     ok(f'walking left mirrors the sprite: the tote swaps sides ({sides})', sides == [255, 0, 255, 0])
+    js("() => ArtStyle.setStyle('new')")
     share = js("""() => { const n = 4000, c = { long: 0, dress: 0, dressShort: 0, pack: 0, tote: 0, cap: 0, phone: 0, none: 0 };
       for (let k = 0; k < n; k++) { const l = Traffic._look(); if (l.long) c.long++; if (l.dress) c.dress++; if (l.dress && !l.long) c.dressShort++; c[l.item || 'none']++; }
       for (const k in c) c[k] /= n; return c; }""")
@@ -177,16 +179,19 @@ with sync_playwright() as p:
     sp = js("() => { const st = Traffic._state(), w = st.people.filter(q => !q.run).map(q => q.sp), r = st.riders.map(q => q.sp); return [Math.min(...r), Math.max(...r), Math.min(...w), Math.max(...w)]; }")
     ok(f'the two cyclists ride the sidewalks at about three times walking speed ({sp[0]:.2f} to {sp[1]:.2f} against {sp[2]:.2f} to {sp[3]:.2f} tiles a second)',
        len(r0) == 2 and all(b_ > a for a, b_ in zip(r0, r1)) and 0.6 <= sp[0] and sp[1] <= 0.9 and 0.2 <= sp[2] and sp[3] <= 0.34)
+    js("() => ArtStyle.setStyle('old')")
     glow = js(f"""() => {{ const was = Light.mode; Light.setMode('night');
       const c = Traffic._sprite({look(item='phone')}, 0, false, false), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
       const at = (x, y) => Array.from(d.slice((y * c.width + x) * 4, (y * c.width + x) * 4 + 3)); const out = {{ glow: at(4, 4), shirt: at(2, 3) }};
       Light.setMode(was); return out; }}""")
     ok(f"by night a phone keeps its glow while the shirt darkens ({glow})", glow['glow'] == [63, 224, 240] and glow['shirt'] != [244, 163, 195])
+    js("() => ArtStyle.setStyle('new')")
     pg.screenshot(path=str(SH / 'people-variety.png'))
     # a bigger city gets more of everything
     js("() => MapView.resizeWorld(1)"); pg.wait_for_timeout(800)
     st = js("() => Traffic.stats()"); n = js("() => WORLD.NU === WORLD.NV ? WORLD.NU : 0")
     base = round(20 * n * n / 25)
-    ok(f'growing the map to {n} by {n} scales the traffic, the crowds staying under the ceiling of 150 ({st})', n == 7 and st['cars'] + st['buses'] + st['drones'] == round(16 * n * n / 25) and st['people'] - st['extras'] == base and st['people'] <= 150 and st['bikes'] == round(2 * n * n / 25))
+    few = max(1, round(2 * n * n / 25))                # the buses, and the delivery drones in the old art; the new art's two Flutters stay two (0.3.22)
+    ok(f'growing the map to {n} by {n} scales the traffic, the crowds staying under the ceiling of 150 ({st})', n == 7 and st['cars'] + st['buses'] + few == round(16 * n * n / 25) and st['drones'] == 2 and st['people'] - st['extras'] == base and st['people'] <= 150 and st['bikes'] == round(2 * n * n / 25))
     b.close()
 print(errors or 'no console errors')

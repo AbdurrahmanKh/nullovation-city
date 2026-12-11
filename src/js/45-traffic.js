@@ -13,6 +13,7 @@ const Traffic = (() => {
   const pickW = list => { let s = 0; for (const x of list) s += x[1]; let r = R() * s; for (const x of list) if ((r -= x[1]) < 0) return x[0]; return list.length ? list[list.length - 1][0] : null; };
   let NU = 0, NV = 0, wkey = '', ready = false, cars = [], people = [], riders = [], drones = [], busy = new Map(), weights = new Map(), seats = new Map();
   let last = 0, lastDraw = 0, lastW = 0;
+  ArtStyle.onChange(() => { ready = false; });                     // another art style: the street starts afresh, with its drones and their jobs
   const S = () => WORLD.S, PITCH = () => WORLD.PITCH;
   const roadC = r => r * WORLD.PITCH + WORLD.GAP / 2;          // a road's centre line, in tiles
   const lotA0 = u => WORLD.MARGIN + u * WORLD.PITCH;           // a lot's first tile
@@ -212,7 +213,8 @@ const Traffic = (() => {
   const riderCount = () => DB.city.cyclists ? Math.round(2 * area() * DB.city.walk) : 0;
   function vehicleCounts() {
     const c = DB.city, m = c.street, few = Math.max(1, Math.round(2 * area() * m));
-    return { cars: c.cars ? Math.max(0, Math.round(16 * area() * m) - 2 * few) : 0, buses: c.buses ? few : 0, drones: c.drones ? few : 0 };
+    /* with the new art, the two Flutters deliver whatever the map's size ("we have two, that's more than enough") */
+    return { cars: c.cars ? Math.max(0, Math.round(16 * area() * m) - 2 * few) : 0, buses: c.buses ? few : 0, drones: c.drones ? (ArtStyle.isNew() ? 2 : few) : 0 };
   }
   function blockPick() {
     const list = [];
@@ -374,6 +376,7 @@ const Traffic = (() => {
   function updateDrones(dt) {
     for (const d of drones) {
       d.spin += dt;
+      if (d.job) { jobStep(d, dt); continue; }
       if (d.hold > 0) { d.hold -= dt; continue; }
       const [ti, tj] = d.to, di = ti - d.i, dj = tj - d.j, dist = Math.hypot(di, dj);
       const step = d.sp * dt;
@@ -534,6 +537,256 @@ const Traffic = (() => {
     if (pdrones.some(d => d.gone)) pdrones = pdrones.filter(d => !d.gone);
   }
 
+  /* ---------- the drones' jobs, with the new art (0.3.22; ArtStyle.isNew) ----------
+     Flutter: the two delivery drones wander between the buildings you are busy with, carrying nothing, until they get
+     a job: a ticked task to ship off the map, or a repeat to bring back on its date. A job goes to the nearest free one;
+     with both busy nothing happens, and nothing waits ("if busy no need to queue work. nothing will happen. let them
+     wander around until they get a command."). Their trips off the map are short: off the nearest edge, out of sight
+     for 0.6 seconds, and back ("they don't go for long when they are shipping something out").
+     Visor: Claude's crew show how Claude is doing: working round the building, waiting for you (still, in a row along
+     its front, gold eyes), finished (mint eyes, one loop round it, home) or stopped on an error (gray crosses; they sink,
+     sputter and smoke, then limp home). Crew still on the way when Claude finishes or stops keep coming, and do it there.
+     Copter: Claude's update lands: an envelope lowered on its line onto the roof. The street party's six are Copters.
+     The city never waits for a drone: a bubble, a count or a building changes the moment it happens, and the drones
+     follow it ("I'd like to see the bubble immediatly updating and not waiting for the drones to finish their animation").
+     A job's spot is its building's roof, at its right shoulder (MapView.roofOf): a parcel at the door hid behind the
+     building in front of it, and the bubbles cover the roof's middle. */
+  let jdrones = [], jitems = [], waitSeen = null, lastJ = -1e9;
+  const JCRUISE = 56, JFAST = 4, JOUT = 5;
+  const jobsOn = p => on && ready && ArtStyle.isNew() && !Motion.still() && !!p && !!p.plot;   // the street running, so the map is up
+  function roofSpot(p) {
+    const [ci, cj] = plotMid(p.plot.u, p.plot.v), r = MapView.roofOf(p);
+    const toW = MapView.tileToWorld, hw = toW(1, 0)[0] - toW(0, 0)[0], k = r.dx / (2 * hw);   // along the screen, at the same depth
+    return { at: [ci + k, cj - k], roof: r.h };
+  }
+  const mapSize = () => [WORLD.MARGIN * 2 + NU * WORLD.PITCH - WORLD.GAP, WORLD.MARGIN * 2 + NV * WORLD.PITCH - WORLD.GAP];
+  function nearEdge(i, j) {                                     // just past the map's nearest edge: a short trip out
+    const [TI, TJ] = mapSize();
+    return [[[-3, j], i], [[TI + 3, j], TI - i], [[i, -3], j], [[i, TJ + 3], TJ - j]].sort((a, b) => a[1] - b[1])[0][0];
+  }
+  function viaEdge(d, spot) {                                   // the point past an edge that makes the shortest trip out and back to the spot
+    const [TI, TJ] = mapSize(), out = [];
+    for (const [a, b] of [[d.i, d.j], spot]) out.push([-3, b], [TI + 3, b], [a, -3], [a, TJ + 3]);
+    const trip = ([x, y]) => Math.hypot(x - d.i, y - d.j) + Math.hypot(x - spot[0], y - spot[1]);
+    return out.sort((A, B) => trip(A) - trip(B))[0];
+  }
+  function towards(d, ti, tj, sp, dt) {                         // true once there
+    const di = ti - d.i, dj = tj - d.j, dist = Math.hypot(di, dj), step = sp * dt;
+    if (dist <= step) { d.i = ti; d.j = tj; return true; }
+    d.i += di / dist * step; d.j += dj / dist * step; return false;
+  }
+  function altTo(d, a, rate, dt) { const s = rate * dt; if (Math.abs(a - d.alt) <= s) { d.alt = a; return true; } d.alt += Math.sign(a - d.alt) * s; return false; }
+  const phase = (J, ph) => { J.ph = ph; J.t = 0; };
+  /* where a load hangs: the altitude that sets a drone's load on the roof, from a drawing of it holding still */
+  const probes = new Map();
+  function probe(v, kind, o) {
+    const k = v + kind + JSON.stringify(o);
+    if (!probes.has(k)) probes.set(k, ArtStyle.drone(v, kind, null, 0, 0, 0, true, h => h, o));
+    return probes.get(k);
+  }
+  const lowAlt = () => { const p = probe('flutter', 'delivery', { cargo: 'parcel' }); return (p.held.y + p.held.h) / 2 - 3.5; };
+  const cordTo = alt => { const p = probe('copter', 'claude', { cargo: 'envelope', cord: 1 }); return Math.max(1, Math.round(2 * (alt + 3.5) - (p.held.y + p.held.h) + 1)); };
+
+  /* ---- Flutter ---- */
+  const freeFlutter = (i, j) => drones.filter(d => !d.job).sort((a, b) => Math.hypot(a.i - i, a.j - j) - Math.hypot(b.i - i, b.j - j))[0] || null;
+  function jShip(p) {                                           // a ticked task: a parcel on its roof, flown off the map
+    if (!jobsOn(p)) return false;
+    const R0 = roofSpot(p), spot = R0.at, d = freeFlutter(...spot);
+    if (!d) return false;                                       // both busy: nothing happens
+    const item = { kind: 'parcel', i: spot[0], j: spot[1], e: R0.roof, t: 0, life: Infinity };
+    jitems.push(item);
+    d.job = { kind: 'ship', spot, roof: R0.roof, item, ph: 'go', t: 0 }; d.hold = 0;
+    return true;
+  }
+  function jBack(p) {                                           // a repeat comes back: fetched from off the map, set down on its roof
+    if (!jobsOn(p)) return false;
+    const R0 = roofSpot(p), spot = R0.at, d = freeFlutter(...spot);
+    if (!d) return false;
+    d.job = { kind: 'back', spot, roof: R0.roof, edge: viaEdge(d, spot), ph: 'out', t: 0, away: 0.6 }; d.hold = 0;
+    return true;
+  }
+  function endJob(d) { d.job = null; d.cargo = 'none'; d.hidden = false; d.to = droneTarget(); d.hold = 0; d.sp = 0.7 + R() * 0.3; }
+  function jobStep(d, dt) {
+    const J = d.job;
+    J.t += dt;
+    const high = Math.max(JCRUISE, J.roof + 22);
+    if (J.ph === 'go') { d.to = J.spot; altTo(d, high, 30, dt); if (towards(d, ...J.spot, JFAST, dt)) phase(J, 'down'); }
+    else if (J.ph === 'down') { d.to = null; if (altTo(d, J.roof + lowAlt(), 40, dt)) phase(J, J.kind === 'ship' ? 'grab' : 'drop'); }
+    else if (J.ph === 'grab') { if (J.t > 0.35) { J.item.gone = true; d.cargo = 'parcel'; phase(J, 'up'); } }
+    else if (J.ph === 'drop') { if (J.t > 0.35) { d.cargo = 'none'; jitems.push({ kind: 'parcel', i: J.spot[0], j: J.spot[1], e: J.roof, t: 0, life: 3.5, spark: true }); phase(J, 'up'); } }
+    else if (J.ph === 'up') { if (altTo(d, high, 40, dt)) { if (J.kind === 'ship') { J.edge = nearEdge(d.i, d.j); J.away = 0.6; phase(J, 'out'); } else endJob(d); } }
+    else if (J.ph === 'out') { d.to = J.edge; altTo(d, Math.max(72, high), 20, dt); if (towards(d, ...J.edge, JOUT, dt)) { d.hidden = true; phase(J, 'away'); } }
+    else if (J.ph === 'away') {                                 // a moment off the map
+      if (J.t >= J.away) { d.hidden = false; if (J.kind === 'ship') { d.cargo = 'none'; J.home = droneTarget(); phase(J, 'home'); } else { d.cargo = 'parcel'; phase(J, 'go'); } }
+    }
+    else if (J.ph === 'home') { d.to = J.home; altTo(d, 64, 20, dt); if (towards(d, ...J.home, JOUT, dt)) { endJob(d); d.hold = 1 + R() * 2; } }   // straight back in
+  }
+  /* a repeat comes back on its date: it waited, and now it is open again. Returns how many Flutters it sent. */
+  function repeatsBack() {
+    const now = Date.now(), today = startOfDay(now), cur = new Map();
+    let sent = 0;
+    for (const p of DB.projects) for (const t of p.todos) if (isWaiting(t, now)) cur.set(t.id, p);
+    if (waitSeen) for (const [id, p] of waitSeen) {
+      if (cur.has(id)) continue;
+      const t = p.todos.find(x => x.id === id);
+      if (t && !t.done && t.waiting && parseYmd(t.due) <= today && jBack(p)) sent++;
+    }
+    waitSeen = cur;
+    return sent;
+  }
+
+  /* ---- Visor: Claude's crew ---- */
+  function plotMoods() {
+    const out = new Map();
+    if (!DB.city.drones || typeof ClaudeWork === 'undefined') return out;
+    for (const [k, p] of MapView.layout()) {
+      const s = ClaudeWork.statusOf(p, true); if (!s) continue;
+      const ss = s.sessions || [];
+      const m = ss.some(x => x.state === 'working') ? 'work' : ss.some(x => x.state === 'waiting') ? 'ask' : s.state === 'done' ? 'done' : s.state === 'failed' ? 'fail' : null;
+      if (m) out.set(k, m);
+    }
+    return out;
+  }
+  function askSpot(d) {                                         // in a row along the building's front, facing you
+    const [ci, cj] = plotMid(d.u, d.v), a = Math.PI / 4 + (d.slot - (CREW - 1) / 2) * 0.3;
+    return [ci + Math.cos(a) * 1.9, cj + Math.sin(a) * 1.9];
+  }
+  function goHome(d, sp) { d.leaving = true; d.to = mapEdge(); d.sp = sp; d.altTo = 120 + Math.round(R() * 16); d.hold = 0; }
+  function setMood(d, m) {
+    d.mood = m;
+    if (m === 'work') { d.hold = R() * 0.6; d.to = aroundPlot(d.u, d.v); d.sp = 0.6 + R() * 0.4; d.altTo = 30 + Math.round(R() * 60); }
+    else if (m === 'ask') { d.hold = 0; d.to = askSpot(d); d.sp = 1; d.altTo = 40 + (d.slot % 2) * 8; }
+    else if (m === 'done') { const [ci, cj] = plotMid(d.u, d.v); d.ang = Math.atan2(d.j - cj, d.i - ci); d.r = Math.min(2.4, Math.max(1.3, Math.hypot(d.i - ci, d.j - cj))); d.w = 2.2; d.loop = Math.PI * 2; d.hold = 0; d.altTo = 36 + (d.slot % 3) * 8; }
+    else if (m === 'fail') { d.to = [d.i, d.j]; d.hold = 3.4 + d.slot * 0.25; d.altTo = Math.max(12, d.alt - 16); }
+  }
+  function crewMoods(t) {                                       // once a second: crews in, their moods, home
+    if (t - lastCrew < 1000) return;
+    lastCrew = t;
+    const moods = plotMoods();
+    for (const d of cdrones) {
+      if (d.leaving || d.mood === 'done' || d.mood === 'fail') continue;   // finishing: they go by themselves
+      const m = moods.get(d.plot);
+      if ((m === 'done' || m === 'fail') && !d.there) { d.next = m; continue; }   // still on the way in: they come anyway, and finish once there
+      d.next = null;
+      if (m) { if (m !== d.mood) setMood(d, m); }
+      else goHome(d, 3 + R() * 0.6);
+    }
+    for (const [k, m] of moods) {
+      if (m !== 'work' && m !== 'ask') continue;
+      const [u, v] = k.split(',').map(Number), have = cdrones.filter(d => d.plot === k && !d.leaving && (d.mood === 'work' || d.mood === 'ask'));
+      const taken = new Set(have.map(d => d.slot));
+      for (let s = 0; s < CREW && have.length < CREW; s++) {
+        if (taken.has(s)) continue;
+        const [i, j] = mapEdge(), alt = 120 + Math.round(R() * 16);
+        const d = { plot: k, u, v, i, j, alt, altTo: alt, sp: 3 + R() * 0.6, hold: R() * 1.5, spin: R() * 5, leaving: false, there: false, slot: s, mood: m };
+        d.to = m === 'ask' ? askSpot(d) : aroundPlot(u, v);
+        cdrones.push(d); have.push(d);
+      }
+    }
+  }
+  function updateCrewMoods(dt) {
+    for (const d of cdrones) {
+      d.spin += dt;
+      d.alt += (d.altTo - d.alt) * Math.min(1, dt * 1.2);
+      if (d.leaving) { if (towards(d, ...d.to, d.sp, dt)) d.gone = true; continue; }
+      if (d.mood === 'done') {                                  // one loop round the building, then home
+        const [ci, cj] = plotMid(d.u, d.v), s = d.w * dt;
+        d.ang += s; d.loop -= s; d.r += (2 - d.r) * Math.min(1, dt * 2);
+        d.i = ci + Math.cos(d.ang) * d.r; d.j = cj + Math.sin(d.ang) * d.r;
+        if (d.loop <= 0) goHome(d, 3 + R() * 0.6);
+        continue;
+      }
+      if (d.mood === 'fail') { d.hold -= dt; if (d.hold <= 0) goHome(d, 1.4); continue; }   // they limp home
+      if (d.hold > 0) { d.hold -= dt; continue; }
+      if (!towards(d, ...d.to, d.sp, dt)) continue;
+      if (!d.there) {
+        d.there = true;
+        if (d.next) { setMood(d, d.next); d.next = null; continue; }   // Claude finished or stopped while they flew in
+        if (d.mood === 'work') { d.sp = 0.6 + R() * 0.4; d.altTo = 30 + Math.round(R() * 60); } else d.sp = 1;
+      }
+      if (d.mood === 'ask') { d.hold = 1e9; continue; }         // still, facing you, until you answer
+      d.altTo = Math.max(24, Math.min(96, d.altTo + Math.round((R() - 0.5) * 24)));
+      d.hold = 0.4 + R() * 1.1; d.to = aroundPlot(d.u, d.v);
+    }
+    if (cdrones.some(d => d.gone)) cdrones = cdrones.filter(d => !d.gone);
+  }
+
+  /* ---- Copter: Claude's update lands ---- */
+  function jMail(p) {
+    if (!jobsOn(p) || !DB.city.drones) return false;
+    const R0 = roofSpot(p), spot = R0.at, [i, j] = nearEdge(...spot);
+    jdrones.push({ i, j, spot, roof: R0.roof, alt: Math.max(96, R0.roof + 40), spin: R() * 5, ph: 'in', t: 0, cargo: 'envelope', cord: 1, swing: 0 });
+    return true;
+  }
+  function copterStep(c, dt) {                                  // in, settle, lower the envelope on its line, reel it in, and off
+    c.spin += dt; c.t += dt;
+    const hover = c.roof + 30;
+    if (c.ph === 'in') { c.to = c.spot; altTo(c, hover, 40, dt); if (towards(c, ...c.spot, 3.4, dt)) { c.to = null; phase(c, 'settle'); } }
+    else if (c.ph === 'settle') { c.swing = [1, 0, -1, 0][Math.floor(c.t / 0.15) % 4]; if (altTo(c, hover, 40, dt) && c.t > 0.6) { c.swing = 0; phase(c, 'lower'); } }
+    else if (c.ph === 'lower') {
+      const full = cordTo(c.alt - c.roof); c.cord = 1 + Math.round((full - 1) * Math.min(1, c.t / 1));
+      if (c.t >= 1.1) { c.cargo = 'none'; c.reel = full; jitems.push({ kind: 'envelope', i: c.spot[0], j: c.spot[1], e: c.roof, t: 0, life: 4 }); phase(c, 'reel'); }
+    }
+    else if (c.ph === 'reel') { c.reel = Math.max(0, cordTo(c.alt - c.roof) * (1 - c.t / 0.5)); if (c.t >= 0.5) { c.reel = 0; c.edge = nearEdge(c.i, c.j); phase(c, 'up'); } }
+    else if (c.ph === 'up') { if (altTo(c, Math.max(72, c.roof + 40), 50, dt)) phase(c, 'out'); }
+    else if (c.ph === 'out') { c.to = c.edge; if (towards(c, ...c.edge, 3.6, dt)) c.gone = true; }
+  }
+  function updateJobs(dt, now) {
+    for (const c of jdrones) copterStep(c, dt);
+    if (jdrones.some(c => c.gone)) jdrones = jdrones.filter(c => !c.gone);
+    for (const it of jitems) it.t += dt;
+    if (jitems.some(it => it.gone || it.t > it.life + 0.6)) jitems = jitems.filter(it => !it.gone && it.t <= it.life + 0.6);
+    if (now - lastJ > 4000) { lastJ = now; repeatsBack(); }
+  }
+  /* ---- the new art's drones, parcels and envelopes ---- */
+  const half = v => Math.round(v * 2) / 2;
+  function sparkle(g, x, y, k) {                                // a four point star, growing then shrinking with k from 0 to 1
+    const n = k < 0.5 ? 1 + Math.round(k * 4) : 3 - Math.round((k - 0.5) * 4);
+    g.fillStyle = '#FFFFFF'; g.fillRect(x, y, 0.5, 0.5);
+    for (let s = 1; s <= n; s++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.fillStyle = s === n ? '#FFE38A' : '#FFF6D0'; g.fillRect(x + dx * s / 2, y + dy * s / 2, 0.5, 0.5); }
+  }
+  function drawGroundNew(g) {                                   // drone shadows, under everything else
+    const toW = MapView.tileToWorld;
+    g.fillStyle = 'rgba(43, 37, 66, 0.22)';
+    for (const d of drones.concat(cdrones, pdrones, jdrones)) {
+      if (d.hidden) continue;
+      const [x, y] = toW(d.i, d.j); g.fillRect(Math.round(x) - 2, Math.round(y), 5, 1); g.fillRect(Math.round(x) - 1, Math.round(y) + 1, 3, 1);
+    }
+  }
+  function drawAirNew(g) {                                      // the jobs' parcels and envelopes, then the drones, over everything
+    const toW = MapView.tileToWorld, now = performance.now();
+    for (const it of jitems) {
+      const [x, y0] = toW(it.i, it.j), y = y0 - (it.e || 0), img = ArtStyle.item(it.kind), pr = it.kind === 'parcel' ? probe('flutter', 'delivery', { cargo: 'parcel' }) : probe('copter', 'claude', { cargo: 'envelope', cord: 1 }),
+        left = half(x) + 0.5 - pr.width / 4 + (pr.held.x - 1) / 2, a = it.life === Infinity ? Math.min(1, it.t / 0.3) : Math.min(1, it.t / 0.2, Math.max(0, (it.life + 0.6 - it.t) / 0.6));
+      g.globalAlpha = a; g.drawImage(img, left, half(y) - img.height / 2, img.width / 2, img.height / 2); g.globalAlpha = 1;
+      if (it.spark && it.t < 0.8) sparkle(g, half(x) + 3, half(y) - img.height / 2 - 1, it.t / 0.8);
+    }
+    for (const d of drones) {
+      if (d.hidden) continue;
+      const J = d.job, still = J ? ['down', 'grab', 'drop', 'up'].includes(J.ph) : d.hold > 0;
+      const [x, y] = toW(d.i, d.j), bob = !J && d.hold > 0 ? half(Math.sin(d.spin * 1.7)) : 0;
+      ArtStyle.drawDrone(g, 'delivery', d.spin, x, y - d.alt + bob, null, still ? 0 : ArtStyle.lean(d), still, { cargo: d.cargo || 'none' });
+    }
+    for (const d of cdrones) {
+      const [x, y] = toW(d.i, d.j), m = d.mood || 'work', hover = d.hold > 0 && d.there && !d.leaving;
+      const bob = hover && m !== 'fail' ? half(Math.sin(d.spin * 2.1)) : 0;
+      const jx = m === 'fail' && !d.leaving && Math.floor(now / 700) % 2 === 0 ? [0, 0.5, 0, -0.5, 0.5, 0][Math.floor(now / 120) % 6] : 0;   // it sputters
+      ArtStyle.drawDrone(g, 'claude', d.spin, x + jx, y - half(d.alt) + bob, null, ArtStyle.lean(d), hover, { mood: m });
+    }
+    for (const d of pdrones) {
+      const [x, y] = toW(d.i, d.j);
+      ArtStyle.drawDrone(g, 'party', d.spin, x, y - half(d.alt), d.color, ArtStyle.lean(d), false);
+    }
+    for (const c of jdrones) {
+      const [x, y] = toW(c.i, c.j), still = !c.to, Y = y - half(c.alt);
+      ArtStyle.drawDrone(g, 'claude', c.spin, x, Y, null, still ? 0 : ArtStyle.lean(c), still, { v: 'copter', cargo: c.cargo, cord: c.cord, swing: c.swing, sparks: false });
+      if (c.reel > 0) {                                         // the line reeled back in
+        const p = probe('copter', 'claude', { cargo: 'envelope', cord: 1 }), x0 = half(x) + 0.5 - p.width / 4 + p.mid / 2, y0 = half(Y) - 3.5 + (p.held.y - 1) / 2;
+        g.fillStyle = ArtStyle.tone('#5A5073'); g.fillRect(x0, y0, 0.5, half(c.reel / 2));
+      }
+    }
+  }
+
   /* ---------- the art: drawn in code, in the city palette, by day and by night ---------- */
   const CAR_COLORS = ['#F4A3C3', '#7FD6CE', '#B7A5F0', '#FFE38A', '#9CC7F3', '#FFFFFF', '#F29A74'];
   const HAIR = ['#2B2542', '#6E5446', '#FFE38A', '#9C7C6B'], SKIN = ['#FFB797', '#9C7C6B', '#F4D2B8'];
@@ -588,7 +841,7 @@ const Traffic = (() => {
     }
     g.fillStyle = tone('#2B2542');                                // wheels
     for (const t of type === 'bus' ? [-0.4, 0.4] : [-0.17, 0.17]) { const [x, y] = along ? P(t, 0.17, 0) : P(0.17, t, 0); g.fillRect(Math.round(x), Math.round(y) - 1, 1, 1); }
-    return { c: outline(c, tone('#5A5073')), ox, oy };
+    return { c: ArtStyle.anchor(outline(c, tone('#5A5073')), ox, oy, 1), ox, oy };
   }
   /* People are 5 px wide and 6 tall (kids 5), drawn facing right; walking left mirrors them. Walking toward you the face
      shows under the hair; walking away the head is all hair. A look adds at most one item. */
@@ -638,17 +891,17 @@ const Traffic = (() => {
     const col = { H: tone(HAIR[look.hair]), k: tone(SKIN[look.skin]), s: tone(SHIRTS[look.shirt]), p: tone(PANTS[look.pants]),
       C: tone(CAPS[look.cap || 0]), c: tone(PACK), t: tone(TOTE), f: GLOW };                 // the glow keeps its color by night
     const rows = personRows(look, frame, back);
-    return paint(flip ? flipRows(rows) : rows, col, 5, 8, frame === 'sit' ? 1 : 7 - rows.length);
+    return ArtStyle.anchor(paint(flip ? flipRows(rows) : rows, col, 5, 8, frame === 'sit' ? 1 : 7 - rows.length), 2, 7, 1);
   }
   function dog(color, frame, flip) {
     const rows = DOG[frame];
-    return paint(flip ? flipRows(rows) : rows, { g: tone(DOGS[color]) }, 4, 3, 0);
+    return ArtStyle.anchor(paint(flip ? flipRows(rows) : rows, { g: tone(DOGS[color]) }, 4, 3, 0), 2, 3, 1);
   }
   function bike(look, frame, back, flip) {
     const rows = BIKE[frame].map((row, y) => back && y === 1 ? '..H....' : row);
     const col = { H: tone(HAIR[look.hair]), k: tone(SKIN[look.skin]), s: tone(SHIRTS[look.shirt]), p: tone(PANTS[look.pants]),
       b: tone(BIKES[look.frame]), w: tone(WHEEL) };
-    return paint(flip ? flipRows(rows) : rows, col, 7, 8, 1);
+    return ArtStyle.anchor(paint(flip ? flipRows(rows) : rows, col, 7, 8, 1), 3, 7, 1);
   }
   function drone(frame, worker, color = null) {                 // a delivery drone with its parcel, one of Claude's (coral, with a warm light), or a party drone in a color
     const [c, g] = mkCanvas(9, 8);
@@ -661,7 +914,7 @@ const Traffic = (() => {
     return c;
   }
   function artSet() {
-    const k = Math.round(Light.t * 20) + '';
+    const k = Math.round(Light.t * 20) + ArtStyle.style();
     if (k === artKey && art) return art;
     artKey = k;
     const veh = {};
@@ -675,9 +928,11 @@ const Traffic = (() => {
   const cached = (key, make) => { const A = artSet(); if (!A.people.has(key)) A.people.set(key, make()); return A.people.get(key); };
   const partyDroneArt = (color, frame) => { const A = artSet(), k = color + frame; if (!A.party.has(k)) A.party.set(k, drone(frame, true, color)); return A.party.get(k); };
   const lookKey = l => [l.hair, l.skin, l.shirt, l.pants, +l.long, +l.dress, l.item || '', l.cap || 0, l.frame || 0].join('.');
-  const personArt = (look, frame, back, flip) => cached('p' + lookKey(look) + '.' + frame + '.' + (+back) + (+flip), () => person(look, frame, back, flip));
-  const dogArt = (color, frame, flip) => cached('d' + color + '.' + frame + '.' + (+flip), () => dog(color, frame, flip));
-  const bikeArt = (look, frame, back, flip) => cached('b' + lookKey(look) + '.' + frame + '.' + (+back) + (+flip), () => bike(look, frame, back, flip));
+  /* each in the art style picked (Art): the old sprites above, or the new ones in the buildings' style */
+  const PALETTE = { HAIR, SKIN, SHIRTS, PANTS, CAPS, PACK, TOTE, GLOW, BIKES };
+  const personArt = (look, frame, back, flip) => cached('p' + lookKey(look) + '.' + frame + '.' + (+back) + (+flip), () => ArtStyle.isNew() ? ArtStyle.person(look, frame, back, flip, PALETTE) : person(look, frame, back, flip));
+  const dogArt = (color, frame, flip) => cached('d' + color + '.' + frame + '.' + (+flip), () => ArtStyle.isNew() ? ArtStyle.dog(DOGS[color], frame, flip) : dog(color, frame, flip));
+  const bikeArt = (look, frame, back, flip) => cached('b' + lookKey(look) + '.' + frame + '.' + (+back) + (+flip), () => ArtStyle.isNew() ? ArtStyle.bike(look, frame, back, flip, PALETTE) : bike(look, frame, back, flip));
   /* Which way someone moves, in tiles: round the loop, or along a path. Toward you is +i or +j; to the right is +i or -j. */
   const LOOP = [[1, 0], [0, 1], [-1, 0], [0, -1]];
   function heading(q) {
@@ -692,7 +947,7 @@ const Traffic = (() => {
 
   /* ---------- the map asks for these ---------- */
   function items() {
-    const out = [], A = artSet(), toW = MapView.tileToWorld, beatNow = performance.now();
+    const out = [], A = artSet(), toW = MapView.tileToWorld, beatNow = performance.now(), fine = ArtStyle.isNew();
     const dark = Light.t;                                          // 0 by day, 1 at night
     for (const c of cars) {
       const [i, j] = carPos(c), [x, y] = toW(i, j), a = A.veh[(c.type === 'bus' ? 'bus' : 'car' + c.color) + c.h];
@@ -704,8 +959,8 @@ const Traffic = (() => {
           g.fillStyle = `rgba(255, 236, 170, ${0.28 * k})`;
           g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(pl[0], pl[1]); g.lineTo(pr[0], pr[1]); g.closePath(); g.fill();
         }
-        g.drawImage(a.c, Math.round(x) - a.ox, Math.round(y) - a.oy);
-        if (dark > 0.3) {
+        ArtStyle.put(g, fine ? ArtStyle.car(c, CAR_COLORS) : a.c, x, y);
+        if (dark > 0.3 && !fine) {                                 // the new cars carry their own lamps
           const [rx, ry] = [-hb, ha], w = c.type === 'bus' ? 0.1 : 0.08;
           const end = toward ? half : -half, col = toward ? '#FFF2B8' : '#EE4C93';
           g.fillStyle = col;
@@ -716,23 +971,23 @@ const Traffic = (() => {
         }
       } });
     }
-    const shadow = (g, x, y, w) => { g.fillStyle = 'rgba(43, 37, 66, 0.28)'; g.fillRect(Math.round(x) - (w >> 1), Math.round(y), w, 1); };
+    const shadow = fine ? ArtStyle.shadow : (g, x, y, w) => { g.fillStyle = 'rgba(43, 37, 66, 0.28)'; g.fillRect(Math.round(x) - (w >> 1), Math.round(y), w, 1); };
     for (const q of people) {
       const at = here(q);
       if (!at) continue;
       const moving = q.mode === 'walk' || q.mode === 'path', n = Math.floor(q.walked / 0.16) % 2;
       const beat = q.mode === 'dance' ? Math.floor(beatNow / 250 + q.ph * 4) : 0;    // dancing: arms up, one arm out, up, the other, a hop on each up
-      const [bi, bj] = at, frame = q.mode === 'sit' ? 'sit' : q.mode === 'dance' ? ['up', 'talkL', 'up', 'talkR'][beat % 4]
-        : moving ? (q.run ? 'run' + n : n) : q.talk === 1 ? 'talkL' : q.talk === 2 ? 'talkR' : 0;
+      const [bi, bj] = at, frame = q.mode === 'sit' ? 'sit' : q.mode === 'dance' ? (fine ? ArtStyle.danceFrame(beatNow, q.ph) : ['up', 'talkL', 'up', 'talkR'][beat % 4])
+        : moving ? (q.run ? 'run' + n : fine ? ArtStyle.walkFrame(q.walked) : n) : q.talk === 1 ? 'talkL' : q.talk === 2 ? 'talkR' : 0;
       const hd = q.mode === 'sit' ? null : heading(q);
       const { back, flip } = q.mode === 'dance' ? { back: q.danceBack, flip: Math.floor(beat / 4 + q.ph * 2) % 2 === 1 } : facing(hd);
       const [i, j] = q.mode === 'sit' ? [bi, bj] : [bi + q.lat, bj - q.lat];
-      const [x, y] = toW(i, j), img = personArt(q.look, frame, back, flip), lift = q.mode === 'sit' ? 3 : q.mode === 'dance' && beat % 2 === 0 ? 1 : 0;
+      const [x, y] = toW(i, j), img = personArt(q.look, frame, back, flip), lift = q.mode === 'sit' ? 3 : q.mode === 'dance' && !fine && beat % 2 === 0 ? 1 : 0;   // the new dance hops in its frames
       const alpha = () => Math.max(0, Math.min(1, q.alpha));
       out.push({ i, j, key: i + j, box: { x0: x - 3, x1: x + 3, y0: y - 9, y1: y + 2 }, draw: g => {
         g.globalAlpha = alpha();
         if (q.mode !== 'sit') shadow(g, x, y, 3);
-        g.drawImage(img, Math.round(x) - 2, Math.round(y) - 7 - lift);
+        ArtStyle.put(g, img, x, y - lift);
         g.globalAlpha = 1;
       } });
       if (q.buddy && hd) {                                         // a kid or a dog, a step to the walker's right
@@ -742,7 +997,7 @@ const Traffic = (() => {
         out.push({ i: bi2, j: bj2, key: bi2 + bj2, box: { x0: x2 - 3, x1: x2 + 3, y0: y2 - 8, y1: y2 + 2 }, draw: g => {
           g.globalAlpha = alpha();
           shadow(g, x2, y2, kid ? 3 : 4);
-          g.drawImage(bimg, Math.round(x2) - 2, Math.round(y2) - (kid ? 7 : 3));
+          ArtStyle.put(g, bimg, x2, y2);
           g.globalAlpha = 1;
         } });
       }
@@ -754,17 +1009,17 @@ const Traffic = (() => {
       const img = bikeArt(q.look, Math.floor(q.walked / 0.25) % 2, back, flip);
       out.push({ i, j, key: i + j, box: { x0: x - 4, x1: x + 4, y0: y - 9, y1: y + 2 }, draw: g => {
         shadow(g, x, y, 5);
-        g.drawImage(img, Math.round(x) - 3, Math.round(y) - 7);
+        ArtStyle.put(g, img, x, y);
       } });
     }
     return out;
   }
-  function drawGround(g) {                                      // drone shadows, under everything else
+  function drawGroundOld(g) {                                   // drone shadows, under everything else
     const toW = MapView.tileToWorld;
     g.fillStyle = 'rgba(43, 37, 66, 0.22)';
     for (const d of drones.concat(cdrones, pdrones)) { const [x, y] = toW(d.i, d.j); g.fillRect(Math.round(x) - 2, Math.round(y), 5, 1); g.fillRect(Math.round(x) - 1, Math.round(y) + 1, 3, 1); }
   }
-  function drawAir(g) {                                         // drones, over everything
+  function drawAirOld(g) {                                      // drones, over everything
     const A = artSet(), toW = MapView.tileToWorld;
     for (const d of drones) {
       const [x, y] = toW(d.i, d.j), bob = d.hold > 0 ? Math.round(Math.sin(d.spin * 1.7)) : 0;
@@ -786,7 +1041,7 @@ const Traffic = (() => {
     cars = [];
     for (let k = 0; k < n.cars; k++) { const c = spawnCar('car'); if (c) cars.push(c); }
     for (let k = 0; k < n.buses; k++) { const c = spawnCar('bus'); if (c) cars.push(c); }
-    cdrones = []; lastCrew = -1e9; parties = new Map(); pdrones = [];
+    cdrones = []; lastCrew = -1e9; parties = new Map(); pdrones = []; jdrones = []; jitems = []; waitSeen = null;
     drones = Array.from({ length: n.drones }, () => { const [i, j] = droneTarget(); return { i, j, to: droneTarget(), alt: 64 + Math.round(R() * 16), sp: 0.7 + R() * 0.3, hold: 0, spin: R() * 5 }; });
     people = [];
     while (people.length < baseCount()) people.push(spawnPerson());
@@ -806,25 +1061,31 @@ const Traffic = (() => {
     if (t - lastW > 5000) { refreshWeights(); lastW = t; }
     /* The map wakes only when something is due (0.2.14), about 20 times a second for the street, so the time since the
        last step is walked in steps of a screen frame at most, as a 60 Hz screen stepped it. */
-    const n = Math.max(1, Math.ceil(dt / STEP_MAX)), h = dt / n;
+    const n = Math.max(1, Math.ceil(dt / STEP_MAX)), h = dt / n, fine = ArtStyle.isNew();   // the new art brings the drones' jobs and the crew's moods
     for (let k = 1; k <= n; k++) {
       const tk = t - (n - k) * h * 1000;
-      updateCars(h, tk); updatePeople(h, tk); updateRiders(h, tk); updateDrones(h); updateCrew(h); updateParties(h, tk);
+      updateCars(h, tk); updatePeople(h, tk); updateRiders(h, tk); updateDrones(h);
+      if (fine) { updateCrewMoods(h); updateJobs(h, tk); } else updateCrew(h);
+      updateParties(h, tk);
     }
-    crew(t);
+    if (fine) crewMoods(t); else crew(t);
     if (beatOf(t) !== beatOf(lastDraw)) { lastDraw = t; return true; }      // drawn on the city's beat
     return false;
   }
   const STEP_MAX = 0.0175;
   return {
     /* Still: nothing moves, whatever the button says */
-    active: () => on && !Motion.still(), isOn: () => on, step, nextIn: toBeat, items, drawGround, drawAir, reset, party,
+    active: () => on && !Motion.still(), isOn: () => on, step, nextIn: toBeat, items, reset, party,
+    drawGround: g => (ArtStyle.isNew() ? drawGroundNew : drawGroundOld)(g), drawAir: g => (ArtStyle.isNew() ? drawAirNew : drawAirOld)(g),
+    /* a task ticked: a free Flutter ships it; Claude's update landed: a Copter brings it (new art only) */
+    ticked: p => jShip(p), mail: p => jMail(p),
     setOn: v => { on = !!v; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { /* this visit only */ } last = 0; },
     stats: () => ({ cars: cars.filter(c => c.type === 'car').length, buses: cars.filter(c => c.type === 'bus').length, drones: drones.length, crew: cdrones.filter(d => !d.leaving).length, people: people.length, extras: people.filter(q => q.home).length, bikes: riders.length }),
     busyness: p => busyness(p),
     crowd: () => DB.city.crowd,
     setCrowd: v => { if (!(v in CROWD_PER)) return; DB.city.crowd = v; persistSoon(); lastBalance = 0; },
-    _state: () => ({ cars, people, riders, drones, cdrones, busy, parties, pdrones }),
+    _state: () => ({ cars, people, riders, drones, cdrones, busy, parties, pdrones, jdrones, jitems }),
+    _repeats: () => repeatsBack(),
     _curbs: (u, v) => [...curbsOf(u, v)],
     /* for the tests: a look, and the sprite rows and canvases the map draws */
     _look: () => newLook(), _rows: (look, frame, back) => personRows(look, frame, back),

@@ -23,6 +23,8 @@ const Settings = (() => {
     cars: { tab: 'life', ...city('cars') }, buses: { tab: 'life', ...city('buses') }, drones: { tab: 'life', ...city('drones') },
     cyclists: { tab: 'life', ...city('cyclists') }, walkers: { tab: 'life', ...city('walkers') },
     street: { tab: 'life', ...city('street') }, walk: { tab: 'life', ...city('walk') }, crowd: { tab: 'life', ...city('crowd') },
+    /* the art style (0.3.22): the buildings' style for what moves and the streets, or the old one, kept on this computer */
+    art: { tab: 'look', get: () => ArtStyle.style(), def: () => 'new', set: v => { ArtStyle.setStyle(v); MapView.invalidate(); MapView.kick(); } },
     light: { tab: 'look', get: () => Light.mode, def: () => 'auto', set: v => { Light.setMode(v); MapView.syncBar(); } },
     hours: { tab: 'look', get: () => [DB.city.night, DB.city.day], def: () => [CITY_DEFAULTS.night, CITY_DEFAULTS.day], set: v => { setCity('night', v[0]); setCity('day', v[1]); } },
     bubbles: { tab: 'look', get: () => MapView.bubbleMode(), def: () => 'all', set: v => { MapView.setBubbleMode(v); MapView.syncBar(); } },
@@ -155,6 +157,7 @@ const Settings = (() => {
   /* The short lines (F11.7), each by the start of its note; the whole note opens under the ? beside it. */
   const NOTE_SHORT = [
     ['Everything that moves.', 'Everything that moves on the streets.'],
+    ['New draws the people', 'What moves, and the streets, in the buildings\u2019 style.'],
     ["Auto's hours.", 'When Auto turns to night and to day.'],
     ['Litter round buildings', 'Litter round buildings left alone.'],
     ['Overdue tasks, and the next task', 'Overdue and behind tasks, as ghosts round their blocks.'],
@@ -307,7 +310,7 @@ const Settings = (() => {
   const TAB_RESET = {
     city: () => { for (const k of PROPS_KEYS) DEFS[k].set(DEFS[k].def()); },
     life: () => { DEFS.traffic.set(true); for (const k of LIFE) DEFS[k].set(DEFS[k].def()); },
-    look: () => { for (const k of ['light', 'hours', 'bubbles', 'garbage', 'ghosts', 'quiet', 'caption', 'cardSize']) DEFS[k].set(DEFS[k].def()); Motion.set(null); MapView.invalidate(); MapView.kick(); },
+    look: () => { for (const k of ['art', 'light', 'hours', 'bubbles', 'garbage', 'ghosts', 'quiet', 'caption', 'cardSize']) DEFS[k].set(DEFS[k].def()); Motion.set(null); MapView.invalidate(); MapView.kick(); },
     sound: () => { for (const k of ['sound', 'often', 'volCity', 'volAlerts', 'volVoices', 'volMusic']) DEFS[k].set(DEFS[k].def()); },
     projects: () => { DEFS.rest.set([]); DEFS.away.set(''); },
     links: () => { DEFS.explorer.set(false); DEFS.wizard.set(''); DEFS.wizardOpen.set('app'); DEFS.tiles.set('both'); DEFS.t3Settle.set(true); },
@@ -358,6 +361,7 @@ const Settings = (() => {
     $('#optStreet').value = c.street; $('#optStreetOut').textContent = times(c.street);
     $('#optWalk').value = c.walk; $('#optWalkOut').textContent = times(c.walk);
     $('#optCrowds').value = c.crowd;
+    choiceRow($('#optArt'), ArtStyle.OPTIONS, ArtStyle.style(), v => set('art', v));
     choiceRow($('#optLight'), MapView.lightOptions(), Light.mode, v => set('light', v));
     if (document.activeElement !== $('#optNight')) $('#optNight').value = c.night;
     if (document.activeElement !== $('#optDay')) $('#optDay').value = c.day;

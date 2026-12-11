@@ -89,6 +89,7 @@ const ClaudeInbox = (() => {
     if (now.length) undo = applyNow(p, now, str(data.summary, 300), str(data.task, 500));
     if (later.length) await put(await sub(dir, 'inbox/pending'), name, JSON.stringify({ app: 'nullovation-city', kind: 'change', version: 1, project: p.name, summary: str(data.summary, 300), changes: later, received: Date.now() }, null, 1));
     await move(inbox, name, await sub(dir, 'inbox/done'), text);
+    if (typeof Traffic !== 'undefined') Traffic.mail(p);              // a Copter brings it, with the new art (0.3.22)
     /* Its leader says it, in place of the toast (Leader UX, T1): one report, under the finish of the task it reports on
        (A1, 0.1.68). The task is the one the update names, else the one a tick, a description or a round is for. */
     const named = c => (c && (c.do === 'done' || c.do === 'edit-description' || c.do === 'add-round') ? str(c.task, 500) : '');

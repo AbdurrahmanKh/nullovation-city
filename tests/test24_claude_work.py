@@ -527,8 +527,10 @@ with sync_playwright() as p:
     ok('with drones off in the city\'s settings, they head home', crew()['mine'] == 0 and crew()['leaving'] == 6)
     js("() => { DB.city.drones = true; }"); until(pg, lambda: crew()['mine'] == 6, 8000)
     ok('and back on, six come again', crew()['mine'] == 6)
-    js("() => window.__cf.delete('a1.json')"); settle(); until(pg, lambda: crew()['mine'] == 0 and js("() => Traffic.stats().crew") == 0, 8000)
-    ok('when the session stops working, they fly off the map', crew()['mine'] == 0 and js("() => Traffic.stats().crew") == 0)
+    # with the new art (0.3.22) the building still shows a finish, so those still flying in come anyway, loop round it
+    # once and go: the city never waits for them, and they never turn back
+    js("() => window.__cf.delete('a1.json')"); settle(); until(pg, lambda: crew()['mine'] == 0 and js("() => Traffic.stats().crew") == 0, 25000)
+    ok('when the session stops working, they finish there and fly off the map', crew()['mine'] == 0 and js("() => Traffic.stats().crew") == 0)
     js("() => { for (const d of Traffic._state().cdrones) { d.i = d.to[0]; d.j = d.to[1]; d.hold = 0; } }"); until(pg, lambda: crew()['n'] == 0, 8000)
     ok('and are gone once off it', crew()['n'] == 0)
     js("() => { Traffic.setOn(false); MapView.invalidate(); }")

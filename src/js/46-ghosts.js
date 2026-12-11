@@ -205,7 +205,7 @@ const Ghosts = (() => {
     return at;
   }
   function floatOf(g, now) {
-    const bob = Motion.still() ? 0 : Math.round(Math.sin(now / 520 + g.ph));
+    const bob = Motion.still() ? 0 : ArtStyle.snap(Math.sin(now / 520 + g.ph));   // half a map pixel with the new art
     return 2 + bob + (g.lift || 0);
   }
   const shownNow = () => on && !Motion.still() && !MapView.editing();
@@ -224,9 +224,12 @@ const Ghosts = (() => {
         const al = Math.max(0, Math.min(1, g.alpha));
         ctx.globalAlpha = 0.2 * al;                       // a faint shadow under it
         ctx.fillStyle = '#2B2542'; ctx.fillRect(Math.round(x) - 2, Math.round(y), 5, 1);
-        ctx.globalAlpha = 0.45 * (1 - night) * al; ctx.drawImage(a.ringD, X, Y);
-        ctx.globalAlpha = 0.3 * night * al; ctx.drawImage(a.ringG, X, Y);
-        ctx.globalAlpha = al; ctx.drawImage(a.body, X, Y);
+        if (ArtStyle.isNew()) ArtStyle.drawGhost(ctx, g, x, y, fl, now, night, al, ex, ey, hem);   // the glow ghost: its halo breathes
+        else {
+          ctx.globalAlpha = 0.45 * (1 - night) * al; ctx.drawImage(a.ringD, X, Y);
+          ctx.globalAlpha = 0.3 * night * al; ctx.drawImage(a.ringG, X, Y);
+          ctx.globalAlpha = al; ctx.drawImage(a.body, X, Y);
+        }
         ctx.globalAlpha = 1;
       } });
     }

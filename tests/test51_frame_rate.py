@@ -98,6 +98,9 @@ with sync_playwright() as p:
     ok('and on again draws them once more', js(f"() => Garbage._test.layers('{hall}')") >= 2)
 
     # ---------- 3x: the whole frame at 4x, shrunk onto the screen in one go ----------
+    # the staging, against the old way, in the old art style: its ground is whole map pixels, where the new art's, like
+    # the buildings, is half a map pixel, which no zoom of 3 can draw crisp (0.3.22)
+    js("() => ArtStyle.setStyle('old')")
     force(lab, 0); force(hall, 400); pg.wait_for_timeout(300)
     cam(3)
     n = count()
@@ -125,6 +128,7 @@ with sync_playwright() as p:
         return same / total
     on_grid, off_grid = uniform(round(tx) % 3, round(ty) % 3), uniform((round(tx) + 1) % 3, (round(ty) + 1) % 3)
     ok(f'the ground stays crisp at 3x: {on_grid:.0%} of its squares one color on the map\'s grid, {off_grid:.0%} off it', on_grid > 0.6 and on_grid > off_grid + 0.2)
+    js("() => ArtStyle.setStyle('new')")
 
     # what follows the real camera still does: a click lands on the building drawn there, the hover's line sits under it
     a = js(f"() => MapView.anchors('{hall}')")

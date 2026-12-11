@@ -420,7 +420,7 @@ const Garbage = (() => {
     box(bin[0], bin[1], -W - 0.001, W + 0.001, 6, 8, { left: tone('#F2C75C'), right: tone(shade('#F2C75C', 0.2)), top: null });   // a gold band
     box(cab[0], cab[1], -W + 0.01, W - 0.01, 3, 9.5, set('#7FD6CE'));                                                       // the cab
     box(cab[0] + (plus ? 0.04 : 0), cab[1] - (plus ? 0 : 0.04), -W + 0.005, W - 0.005, 6.5, 9, { left: tone('#9CC7F3'), right: tone('#6FA5DE'), top: null });
-    const out = { c: outline(c, tone('#5A5073')), ox, oy };
+    const out = { c: ArtStyle.anchor(outline(c, tone('#5A5073')), ox, oy + 1, 1), ox, oy };   // drawn a map pixel above where it stands
     g.fillStyle = '#3FE0F0';                                         // the hover pads glow under it, by day and by night
     for (const t of [-0.3, 0.3]) for (const s of [-0.12, 0.12]) { const [x, y] = along ? P(t, s, 1) : P(s, t, 1); g.fillRect(Math.round(x), Math.round(y), 1, 1); }
     A.truck[h] = out;
@@ -547,14 +547,14 @@ const Garbage = (() => {
       if (j.phase === 'gone') continue;
       const [i, jj] = j.r.at(j.s), [x, y] = toW(i, jj), tk = truck(j.r.h);
       const dir = Math.sign(j.r.s1 - j.r.s0), fadeIn = clamp((j.s - j.r.s0) * dir / 1.2, 0, 1), fadeOut = clamp((j.r.s1 - j.s) * dir / 1.2, 0, 1);
-      const alpha = Math.min(fadeIn, fadeOut), bob = Math.round(Math.sin(t / 380 + j.t0));
+      const alpha = Math.min(fadeIn, fadeOut), bob = ArtStyle.snap(Math.sin(t / 380 + j.t0)), fine = ArtStyle.isNew();
       out.push({ i, j: jj, key: i + jj, box: { x0: x - 26, x1: x + 26, y0: y - 26, y1: y + 18 }, draw: g => {
         g.globalAlpha = alpha;
         g.fillStyle = 'rgba(43, 37, 66, 0.26)';                          // its shadow on the road, two pixels below it
         const sh = j.r.h[0] === 'i' ? [[-0.4, -0.12], [0.4, -0.12], [0.4, 0.12], [-0.4, 0.12]] : [[-0.12, -0.4], [0.12, -0.4], [0.12, 0.4], [-0.12, 0.4]];
         g.beginPath(); sh.forEach(([a, b], k) => { const [px, py] = toW(i + a, jj + b); k ? g.lineTo(px, py) : g.moveTo(px, py); }); g.closePath(); g.fill();
-        g.drawImage(tk.c, Math.round(x) - tk.ox, Math.round(y) - tk.oy - 1 + bob);
-        if (Light.t > 0.3) lamps(g, j, i, jj);
+        ArtStyle.put(g, fine ? ArtStyle.truck(j.r.h, t) : tk.c, x, y + bob);
+        if (Light.t > 0.3 && !fine) lamps(g, j, i, jj);          // the new truck carries its own lamps
         g.globalAlpha = 1;
       } });
       if (j.phase === 'crew') for (const c of j.crew) {
@@ -565,9 +565,9 @@ const Garbage = (() => {
         else { frame = Math.floor(t / 220 + c.k * 2) % 2 ? 'talkL' : 'talkR'; back = c.k === 1; flip = Math.floor(t / 900 + c.k) % 2 === 1; }
         const img = Traffic._sprite(look, frame, back, flip);
         out.push({ i: ci, j: cj, key: ci + cj, box: { x0: cx - 4, x1: cx + 4, y0: cy - 9, y1: cy + 2 }, draw: g => {
-          g.fillStyle = 'rgba(43, 37, 66, 0.28)'; g.fillRect(Math.round(cx) - 1, Math.round(cy), 3, 1);
-          g.drawImage(img, Math.round(cx) - 2, Math.round(cy) - 7);
-          if (working) broom(g, Math.round(cx), Math.round(cy), t, c.k);
+          if (ArtStyle.isNew()) ArtStyle.shadow(g, cx, cy, 3); else { g.fillStyle = 'rgba(43, 37, 66, 0.28)'; g.fillRect(Math.round(cx) - 1, Math.round(cy), 3, 1); }
+          ArtStyle.put(g, img, cx, cy);
+          if (working) (ArtStyle.isNew() ? ArtStyle.broom : broom)(g, Math.round(cx), Math.round(cy), t, c.k, tone);
         } });
       }
     }

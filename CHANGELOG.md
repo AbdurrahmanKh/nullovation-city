@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.22 (2026-12-11)
+
+What moves in the city, and its streets, in the buildings' art style, and the drones take on jobs (his task "make the entire city uses the buildings art style", from mock rounds 1 to 6), with the old style kept in Settings ("I want to keep the option to go back to the old art style whenever I want").
+- **People, kids, dogs, cyclists and the garbage crew:** drawn at the buildings' pixel size, half a map pixel, lit from the top left with a soft outline: today's simple shapes, finer, with a 4-frame walk and a 6-frame dance ("A soft, more frames is the best one. the people look abstract enough but more livley."). A light shirt or blond hair darkens at night instead of glowing like a lamp.
+- **Cars, the bus and the garbage truck:** wheels, a skirt, a beltline, glass with a glint and their own lamps; a turn signal blinks toward the street a car turns into; the bus opens its door at its stop; the truck has a turning beacon, and its loader's mouth shows when it drives away. They bob half a map pixel.
+- **Drones:** the Flutter delivers (today's shape, its rotors sweeping over four frames), the Visor is Claude's crew (a little robot whose eyes look the way it flies), and the Copter flies in for an occasion; the street party's six are Copters. Each leans into its flight and bobs when it hovers.
+- **Ghosts:** today's sheet with a glow in its color round it, a halo that breathes, by day and at night ("do the glow ghosts").
+- **The streets:** the same streets at twice the resolution, with one-pixel lines, finer grain and a dark line at the curb's foot.
+- **Two Flutters deliver:** two, whatever the map's size ("we have two, that's more than enough"). They wander between the buildings you are busy with, carrying nothing, until they get a job. A tick sends the nearest free one to take the parcel off the building's roof and ship it off the map; a repeat whose date came sends one to fetch its parcel and set it on the roof with a sparkle. Their trips off the map are short: out of sight for 0.6 seconds, then straight back. With both busy nothing happens and nothing waits ("if busy no need to queue work. nothing will happen.").
+- **Claude's crew show how Claude is doing:** working round the building; waiting for you, still in a row along its front, gold eyes that blink; finished, mint happy eyes and one loop round it, then home; stopped on an error, gray crosses, sinking, sputtering and smoking, then limping home. Crew still flying in when Claude finishes or stops keep coming and do it there.
+- **Claude's update lands:** a coral Copter flies in and lowers an envelope on its line onto the building's roof, reels the line in and flies off.
+- **The city never waits for a drone:** a bubble, a count or a building changes the moment it happens, and the drones follow it ("I'd like to see the bubble immediatly updating and not waiting for the drones to finish their animation").
+- **Art style, in Settings, Look:** New, the default, or Old, kept on this computer. Old draws everything as before 0.3.22, and its drones take on no jobs. Switching redraws the streets and starts the street afresh.
+- Tests: test90 checks the new sprites and their anchors, the walk and the dance, the two Flutters shipping, wandering and bringing a repeat back, nothing waiting when both are busy, the Copter's envelope, the crew's moods, the setting, its dot, a reload and Reset to defaults, and the old style drawing as before.
+
 ## 0.3.21 (2026-12-09)
 
 A building can sleep, so it stops asking for pace (Building Sleep, Round 1; his note in Leaders Main Box, Round 2: "putting a building to sleep so it won't do that, especially the weekly, we reached a point every week so many buildings will ask for pace").

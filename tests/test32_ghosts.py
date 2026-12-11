@@ -189,7 +189,8 @@ with sync_playwright() as p:
     night_px = pixels(EDGE_RED, clip)
     pg.screenshot(path=str(SHOTS / '321-ghost-night.png'), clip=clip)
     ev("() => Light.setMode('day')"); pg.wait_for_timeout(300)
-    ok(f'drawn on the map in its glowing red ({day_px} px at 4x)', day_px > 200)
+    # the new art's edge is a building pixel wide, half a map pixel: about half the old ghost's red (0.3.22)
+    ok(f'drawn on the map in its glowing red ({day_px} px at 4x)', day_px > 100)
     ok(f'and the same red at night, the glow keeping its color ({night_px} px)', night_px > 100)
 
     # ---------- the hover and the card (X1, C4) ----------
@@ -270,7 +271,7 @@ with sync_playwright() as p:
     ev("() => Ghosts._test.reset()"); pg.wait_for_timeout(1300)
     hold(t1, p=(W['S'] + 0.3) * 1.5); pg.wait_for_timeout(250)
     ev("() => Traffic.setOn(false)"); pg.wait_for_timeout(400)
-    ok('Traffic off leaves them', len(ev("() => Ghosts.items()")) == 1 and pixels(EDGE_RED, clip) > 200)
+    ok('Traffic off leaves them', len(ev("() => Ghosts.items()")) == 1 and pixels(EDGE_RED, clip) > 100)
     ev("() => Traffic.setOn(true)")
     ok('so does No bubbles', ev("() => MapView.bubbleMode()") == 'none' and len(ev("() => Ghosts.items()")) == 1)
     pg.click('#btnOpenSettings'); pg.click('#setTabs [data-tab="look"]'); pg.wait_for_timeout(200)

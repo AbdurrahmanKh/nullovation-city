@@ -15,6 +15,7 @@ const MapView = (() => {
     layers = renderPlotLayers(); barePlot = renderBarePlot(); worldCanvas = buildWorld();
     invalidate();
   });
+  ArtStyle.onChange(() => { if (!layers) return; worldCanvas = buildWorld(); invalidate(); });   // the streets in the other style
   const bcache = new Map();
   let ghost = null;            // the project being aimed while planting
   let planting = null;         // { id, t0, dur, then }: a freshly planted block solidifying
@@ -116,20 +117,23 @@ const MapView = (() => {
   /* ---------- static art ---------- */
   /* The ground: a street grid. Every lot is a block wrapped in sidewalks, the gaps between lots
      are two-lane streets, a ring road runs round the city, and empty lots are grass. Every detail is dealt by the
-     city's plot or tile, never by its place on the grid, so it stays put when a line or a ring is added. */
+     city's plot or tile, never by its place on the grid, so it stays put when a line or a ring is added.
+     With the new art (ArtStyle, 0.3.22) it is drawn at twice the resolution, the buildings' pixel size, with one-pixel
+     lines, more and finer grain, and a dark line at the curb's foot: K is its pixels per map pixel, kept on it as k. */
   function buildWorld() {
-    const w = WX1 - WX0, hgt = WY1 - WY0 + 2;
-    const [c, g] = mkCanvas(w, hgt);
+    const w = WX1 - WX0, hgt = WY1 - WY0 + 2, K = ArtStyle.isNew() ? 2 : 1;
+    const [c, g] = mkCanvas(w * K, hgt * K);
+    c.k = K;
     const ox = -WX0;
-    const pt = (i, j) => { const [x, y] = tileToWorld(i, j); return [ox + x, y]; };
+    const pt = (i, j) => { const [x, y] = tileToWorld(i, j); return [K * (ox + x), K * y]; };
     const Q = (i0, j0, i1, j1, col) => fillPoly(g, [pt(i0, j0), pt(i1, j0), pt(i1, j1), pt(i0, j1)], col);
-    const left = [0, TJ * HH], bottom = [ox + (TI - TJ) * HW, (TI + TJ) * HH], right = [w, TI * HH];
-    fillPoly(g, [left, bottom, [bottom[0], bottom[1] + SLAB], [left[0], left[1] + SLAB]], worldColor('slabL'));
-    fillPoly(g, [bottom, right, [right[0], right[1] + SLAB], [bottom[0], bottom[1] + SLAB]], worldColor('slabR'));
+    const left = [0, K * TJ * HH], bottom = [K * (ox + (TI - TJ) * HW), K * (TI + TJ) * HH], right = [K * w, K * TI * HH];
+    fillPoly(g, [left, bottom, [bottom[0], bottom[1] + K * SLAB], [left[0], left[1] + K * SLAB]], worldColor('slabL'));
+    fillPoly(g, [bottom, right, [right[0], right[1] + K * SLAB], [bottom[0], bottom[1] + K * SLAB]], worldColor('slabR'));
     g.fillStyle = worldColor('strata');
-    const stepsL = (TI * HW) / 2, stepsR = (TJ * HW) / 2;
-    for (let k = 0; k < stepsL; k++) g.fillRect(2 * k, left[1] + 6 + k, 2, 1);
-    for (let k = 0; k < stepsR; k++) g.fillRect(bottom[0] + 2 * k, bottom[1] + 5 - k, 2, 1);
+    const stepsL = K * (TI * HW) / 2, stepsR = K * (TJ * HW) / 2;
+    for (let k = 0; k < stepsL; k++) g.fillRect(2 * k, left[1] + 6 * K + k, 2, 1);
+    for (let k = 0; k < stepsR; k++) g.fillRect(bottom[0] + 2 * k, bottom[1] + 5 * K - k, 2, 1);
 
     /* lots and roads along each axis: i runs over u, j over v */
     const axis = (n, span) => {
@@ -142,14 +146,15 @@ const MapView = (() => {
       return { lots, roads };
     };
     const I = axis(NU, TI), J = axis(NV, TJ);
-    const SW = 0.3, PX = 1 / 16;               // sidewalk width, and one pixel in tile units
+    const SW = 0.3, PX = 1 / (16 * K), MP = 1 / 16;   // sidewalk width, one pixel and one map pixel in tile units
+    const DOTS = K === 2 ? { grain: 22, grass: 160 } : { grain: 9, grass: 70 };   // finer pixels, more of them
     const C = k => worldColor(k);
     Q(0, 0, TI, TJ, C('road'));                           // asphalt everywhere, then everything on top of it
     const px = (i, j, col) => { const [x, y] = pt(i, j); g.fillStyle = col; g.fillRect(Math.round(x), Math.round(y), 1, 1); };
     const ellipse = (ci, cj, r, col, n = 20) => fillPoly(g, Array.from({ length: n }, (_, k) => pt(ci + r * Math.cos(k / n * 2 * Math.PI), cj + r * Math.sin(k / n * 2 * Math.PI))), col);
     for (let i = 0; i < TI; i++) for (let j = 0; j < TJ; j++) {        // a faint grain, dealt by the city's tile
       const r = seed(i + OU * PITCH, j + OV * PITCH, 5);
-      for (let n = 0; n < 9; n++) px(i + r(), j + r(), r() < 0.6 ? C('roadDk') : C('roadLt'));
+      for (let n = 0; n < DOTS.grain; n++) px(i + r(), j + r(), r() < 0.6 ? C('roadDk') : C('roadLt'));
     }
     for (const along of [true, false]) {        // a street segment: along i (j across the road) or along j
       const lotsA = along ? I.lots : J.lots, roadsA = along ? J.roads : I.roads;
@@ -166,7 +171,7 @@ const MapView = (() => {
           /* wear: a repaired patch, a crack, a manhole, a drain at the curb */
           if (r() < 0.4) {
             const len = 0.35 + r() * 0.5, w = 0.14 + r() * 0.16, a = l0 + 0.5 + r() * (l1 - l0 - 1 - len), c = in0 + 0.04 + r() * (in1 - in0 - w - 0.08);
-            q(a, a + len, c, c + w, C('patchEdge')); q(a + PX, a + len - PX, c + PX, c + w - PX, C('patch'));
+            q(a, a + len, c, c + w, C('patchEdge')); q(a + MP, a + len - MP, c + MP, c + w - MP, C('patch'));
           }
           if (r() < 0.35) {
             let [ci, cj] = P(l0 + 0.6 + r() * (l1 - l0 - 1.2), in0 + 0.1 + r() * (in1 - in0 - 0.2));
@@ -191,7 +196,7 @@ const MapView = (() => {
           const kind = outer ? 'double' : own;
           if (kind === 'dash' || kind === 'arrows') {
             const { step, len, phase } = dashes;
-            for (let k = l0 + 0.62 + phase; k < l1 - 0.62; k += step) q(k, Math.min(k + len, l1 - 0.62), mid - PX / 2, mid + PX / 2, C('dash'));
+            for (let k = l0 + 0.62 + phase; k < l1 - 0.62; k += step) q(k, Math.min(k + len, l1 - 0.62), mid - MP / 2, mid + MP / 2, C('dash'));
           } else if (kind === 'double') {
             q(l0 + 0.5, l1 - 0.5, mid - PX * 1.5, mid - PX / 2, C('dash'));
             q(l0 + 0.5, l1 - 0.5, mid + PX / 2, mid + PX * 1.5, C('dash'));
@@ -221,6 +226,7 @@ const MapView = (() => {
               for (let k = l0 + 0.5 + r() * 0.3; k < l1 - 0.5; k += 0.35 + r() * 0.4) px(...P(k, (v0 + v1) / 2), C('vergeDk'));
             }
             q(l0, l1, roadSide === s1 ? s1 - PX : s0, roadSide === s1 ? s1 : s0 + PX, C('curb'));   // the curb edge facing the road
+            if (K === 2) q(l0, l1, roadSide === s1 ? s1 : s0 - PX, roadSide === s1 ? s1 + PX : s0, C('roadDk'));   // and its foot in the road
           }
           /* each end: a crosswalk, a stop line, or nothing */
           for (const [end, e] of [[l0 + 0.06, 0], [l1 - 0.4, 1]]) {
@@ -257,7 +263,7 @@ const MapView = (() => {
     I.lots.forEach(([a0, a1], u) => J.lots.forEach(([b0, b1], v) => {   // empty lots are grass until a building is planted
       const rnd = seed(u + OU, v + OV, 99);
       Q(a0, b0, a1, b1, Light.mixHex('#D4F2DE', '#1D302C'));
-      for (let n = 0; n < 70; n++) {
+      for (let n = 0; n < DOTS.grass; n++) {
         const [x, y] = pt(a0 + 0.1 + rnd() * (a1 - a0 - 0.2), b0 + 0.1 + rnd() * (b1 - b0 - 0.2));
         g.fillStyle = rnd() < 0.8 ? Light.mixHex('#A9E2BE', '#26423A') : Light.mixHex('#FFFFFF', '#2F5046');
         g.fillRect(Math.round(x), Math.round(y), 1, 1);
@@ -454,6 +460,32 @@ const MapView = (() => {
     flat.set(id, out);
     return out;
   }
+  /* Where a drone sets a load down on a building (0.3.22): the right shoulder of its roof, clear of the bubbles over
+     its middle. Returns { h, dx }: how high the roof stands there over the plot's middle, and how far right, in map
+     pixels. Read from the building's own picture: the roof's level is where most of its middle tops out (not a spire),
+     and its span the columns round the middle within 8 map pixels of that level; the spot is 78% of the way across. */
+  const roofs = new Map();
+  function roofOf(p) {
+    const c = composed(p), hit = roofs.get(p.id);
+    if (hit && hit.key === c.key) return hit.r;
+    let h = 40, dx = 0;
+    try {
+      const cv = c.canvas, w = cv.width, ht = cv.height, d = cv.getContext('2d').getImageData(0, 0, w, ht).data, mid = -c.ox * c.scale, tops = [];
+      const top = x => { for (let y = 0; y < ht; y++) if (d[(y * w + x) * 4 + 3] > 200) return y; return ht; };
+      const m0 = Math.max(0, Math.round(mid - w * 0.2)), m1 = Math.min(w - 1, Math.round(mid + w * 0.2)), slack = 8 * c.scale;
+      for (let x = m0; x <= m1; x++) tops.push(top(x));
+      const level = tops.slice().sort((A, B) => A - B)[Math.floor(tops.length * 0.35)];
+      let a = Math.round(mid), b = Math.round(mid);
+      while (a > m0 && top(a - 1) <= level + slack) a--;
+      while (b < m1 && top(b + 1) <= level + slack) b++;
+      const x = Math.round(a + (b - a) * 0.78);
+      dx = (x - mid) / c.scale;
+      const [, Y] = plotTop(p.plot.u, p.plot.v), [, my] = tileToWorld(MARGIN + p.plot.u * PITCH + S / 2, MARGIN + p.plot.v * PITCH + S / 2);
+      h = Math.max(6, my - (Y + c.oy + Math.min(top(x), level + slack) / c.scale));
+    } catch (e) { /* the picture could not be read: a middling height */ }
+    roofs.set(p.id, { key: c.key, r: { h, dx } });
+    return { h, dx };
+  }
   /* Canvas pixels per map pixel for previews: two screen pixels per map pixel, sharp on any screen. */
   const previewScale = () => Math.max(2, Math.round(2 * (window.devicePixelRatio || 1)));
   /* A preview canvas that keeps playing, and follows day and night, while it is on the page. */
@@ -565,7 +597,7 @@ const MapView = (() => {
     ctx.fillRect(0, 0, vw, vh);
     ctx.setTransform(z, 0, 0, z, tx, ty);
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(worldCanvas, WX0, WY0);
+    ctx.drawImage(worldCanvas, WX0, WY0, worldCanvas.width / worldCanvas.k, worldCanvas.height / worldCanvas.k);
     const lay = displayLayout();
     const slots = mode.name === 'place' || mode.name === 'move';
     const T = mode.target;
@@ -1704,7 +1736,7 @@ const MapView = (() => {
     lotInfo: (u, v) => (typeof LOTS !== 'undefined' && LOTS.length ? { id: LOTS[lotIndex(u, v)].id, flip: lotFlip(u, v) } : null),
     /* for the tests: a fingerprint of the ground's pixels in a box round a plot, in world pixels from its top corner */
     _groundHash: (u, v, x0, y0, w, hh) => {
-      const [X, Y] = plotTop(u, v), d = worldCanvas.getContext('2d').getImageData(Math.round(X + x0 - WX0), Math.round(Y + y0 - WY0), w, hh).data;
+      const [X, Y] = plotTop(u, v), k = worldCanvas.k, d = worldCanvas.getContext('2d').getImageData(Math.round((X + x0 - WX0) * k), Math.round((Y + y0 - WY0) * k), w * k, hh * k).data;
       let x = 2166136261; for (let k = 0; k < d.length; k++) x = Math.imul(x ^ d[k], 16777619);
       return x >>> 0;
     },
@@ -1715,8 +1747,8 @@ const MapView = (() => {
       c.className = 'thumb';
       return c;
     },
-    artFor,
-    dropCache: id => { bcache.delete(id); flat.delete(id); },
+    artFor, roofOf,
+    dropCache: id => { bcache.delete(id); flat.delete(id); roofs.delete(id); },
     plotCss: (u, v) => { const [X, Y] = plotTop(u, v); return worldToCss(X, Y + 32); },
     worldCss: (wx, wy) => worldToCss(wx, wy), cssWorld: (cx, cy) => cssToWorld(cx, cy),
     camState: () => ({ x: cam.x, y: cam.y, z: cam.z, dpr }), atMaxZoom: () => cam.z >= zMax() - 1e-6,
