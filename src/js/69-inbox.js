@@ -169,16 +169,18 @@ const ClaudeInbox = (() => {
         const title = str(c.title, 200), text = str(c.text, 8000);
         if (!title && !text) continue;
         /* Claude's Notes (0.1.71): a note of any kind but how something works goes in the task it is about, the note's
-           own task or the update's, and with your notes when it names none here (K1, T1); how something works, and a note
-           of no kind, go with your notes. In a task, each kind is one note, brought up to date, the important decisions
-           too since 0.2.17 (Claude's Attachments, Round 1: "I'll allow one note of very important decisions"); with your
-           notes, one per kind and title, but a decision is a new note each time (K2). Claude only ever changes a note of
-           its own. Its icon is the one it sends, else its kind's. */
+           own task or the update's (K1, T1); how something works, and a note of no kind, go with your notes. In a task,
+           each kind is one note, brought up to date, the important decisions too since 0.2.17 (Claude's Attachments,
+           Round 1: "I'll allow one note of very important decisions"). A task's own kinds (TASK_KINDS) naming no task
+           here are left out, as a round is (0.3.24: "mocks go as notes on the tasks not as notes outside of the task");
+           a status or a plan naming none goes with your notes, one per kind and title. Claude only ever changes a note
+           of its own. Its icon is the one it sends, else its kind's. */
         const kind = NOTE_KINDS.includes(c.kind) ? c.kind : '';
         const named = str(c.task, 500) || task;
         const t = kind && kind !== 'how' && named ? taskNamed(p, named) || taskNamed(p, named, false) : null;
+        if (!t && TASK_KINDS.includes(kind)) continue;
         const list = t ? (t.notes || (t.notes = [])) : p.notes;
-        const same = kind && (t || kind !== 'decision') ? list.find(n => byClaude(n) && n.kind === kind && (t || keyOf(n.title) === keyOf(title))) : null;
+        const same = kind ? list.find(n => byClaude(n) && n.kind === kind && (t || keyOf(n.title) === keyOf(title))) : null;
         if (same) {
           added.updated.push({ id: same.id, was: JSON.parse(JSON.stringify(same)) });
           Object.assign(same, { title, text, updatedAt: Date.now() });

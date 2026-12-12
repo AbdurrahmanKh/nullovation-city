@@ -2,8 +2,8 @@
 name: nullovation-city
 description: For Nullovation City, the user's pixel-city project tracker. Writes tasks or a whole plan as a JSON file the tool loads with Load plan or tasks, sends an update straight into the city's inbox from Claude Code, or designs a project's building as three concepts with image and animation prompts. Use it whenever the user says "create nullovation tasks", "nullovation tasks", "add this to nullovation", "update the city", or "nullovation-city"; when a copy from the city ends with "When you finish, send Nullovation City an update"; asks to build, plan, set up, or restructure a project for their city; pastes a project export (app "nullovation-city", kind "project") or a builder card; or asks for a building, block, or block art for a project, a redesign, or describes the building they want, even without naming the skill. Not for changes to the city tool's own code, Asana tasks (create-asana-task), or to-do lists not meant for the city.
 metadata:
-  version: "0.1.4"
-compatibility: Needs Nullovation City 0.1.36 or later for updates through the inbox, 0.1.53 for a task's shift, 0.1.55 for wizard rounds, 0.1.68 for an update to name its task, 0.1.71 for notes in a task, their kinds and icons, 0.2.10 for an update to name its T3 thread, 0.2.17 for mocks and attachments notes and one decisions note per task
+  version: "0.1.5"
+compatibility: Needs Nullovation City 0.1.36 or later for updates through the inbox, 0.1.53 for a task's shift, 0.1.55 for wizard rounds, 0.1.68 for an update to name its task, 0.1.71 for notes in a task, their kinds and icons, 0.2.10 for an update to name its T3 thread, 0.2.17 for mocks and attachments notes and one decisions note per task, 0.3.24 for a task's notes never landing with the user's notes
 ---
 
 # Nullovation City
@@ -148,12 +148,12 @@ Every copy from the city (a task, a note, a milestone, a project's status, the s
 - `add-round`: a decision wizard round or a brainstorm for a task, when a copy from the city asks for one (below).
 
 **Notes.** Notes are for the user to read, never for your own use, and the fewest is best: most tasks need none. The city is not a knowledge base. A task's history, its plan and where it stands stay in the conversation, where the user can check them. Keep each note to a few lines: a numbered list first, then bullet points, never a block of text. Only these kinds:
-- `decision`, titled "Important decisions": the very important decisions the user made with you that might get lost, in their words where they gave them. Not small decisions, and never a round's answers (they live in its task).
-- `mocks`, titled "Mocks": the mocks made for the task, one line each, with its file.
+- `decision`, titled "Important decisions": one note holding every very important decision the user made with you on the task that might get lost, in their words where they gave them. Not small decisions, and never a round's answers (they live in its task).
+- `mocks`, titled "Mocks": one note listing every mock made for the task, the earlier rounds too, one line each, with its file.
 - `attachments`, titled "Important attachments": files the user gave you that the task will need again, one line each, with where it is.
 - `how`: how something works or where something is, only when the user asks for one. It goes with the user's notes, one per topic by its title.
 
-A decision, mocks and attachments go in the task they are about (the note's `task`, else the update's). A task keeps one of each: send it again and the city brings it up to date, so send the whole note, what it held and what is new. With no task to name, a note goes with the user's notes.
+A decision, mocks and attachments go only in the task they are about (the note's `task`, else the update's), never with the user's notes: with no task in the summary to name, send none, and the city leaves out one naming a task it does not have. A task keeps one of each, never a second: to add a decision or a mock, send the note again with its title and kind, and the city brings it up to date. So send the whole note, every line it held and what is new; an open task's notes are in the summary, under the task. One note of a kind per task in an update.
 
 Never send a status or a plan note. Never write a note on what a session did (your summary under the finish says it), on a round's answers, or for a correction or a fact found. The city gives a decision the idea bulb, mocks the blueprint, and attachments and how something works the book; send `icon` (`sticky`, `bulb`, `book` or `blueprint`) only when another fits better. The user can change it. The city never lets you change a note the user wrote.
 
@@ -174,7 +174,7 @@ In T3 Code, set `thread` to the T3 thread you run in: T3 starts you with its id 
   "summary": "One line: what this update is about",
   "changes": [
     { "do": "done", "task": "The task's title, exactly" },
-    { "do": "add-note", "kind": "decision, mocks, attachments, or how when asked", "task": "Optional: the task it is about, exactly as in the summary", "title": "Important decisions, Mocks, or Important attachments", "text": "1. A few lines\n2. A numbered list, then bullets" },
+    { "do": "add-note", "kind": "decision, mocks, attachments, or how when asked", "task": "The task it is about, exactly as in the summary, else the update's task; none for how", "title": "Important decisions, Mocks, or Important attachments", "text": "1. A few lines\n2. A numbered list, then bullets" },
     { "do": "add-tasks", "milestone": "Optional: a milestone's name; a new name makes a new milestone", "tasks": [{ "text": "Start with a verb", "description": "Plain sentences, as above", "due": "Optional, YYYY-MM-DD", "shift": "Optional: create, think or errand" }] },
     { "do": "edit-description", "task": "The task's title, exactly", "description": "The whole new description" },
     { "do": "add-link", "label": "Short name", "url": "https://...", "icon": "doc, code, github, claude, chat, folder, or web" },

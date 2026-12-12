@@ -249,13 +249,18 @@ function ensureMilestones(p) {
    0.2.17 a task's mocks (mocks) and its important attachments (attachments). Claude keeps all but how something works
    in the task they are about, how something works with your notes. In a task each kind is one note, brought up to
    date, the important decisions too since 0.2.17 (Claude's Attachments, Round 1); with your notes how something works,
-   a status, a plan, mocks and attachments are one note per title, and a decision is a new note each time (K1, K2).
-   Since 0.2.17 the skill sends only decisions, mocks, attachments, and how something works when you ask; a status and
-   a plan from an older skill still land as before. */
+   a status and a plan are one note per title (K1, K2). Since 0.2.17 the skill sends only decisions, mocks,
+   attachments, and how something works when you ask; a status and a plan from an older skill still land as before.
+   Since 0.3.24 (his task "Don't create bunch of Important decisions notes. its one note, you edit it to have all the
+   decisions", with "mocks go as notes on the tasks not as notes outside of the task") a task's own kinds, the
+   important decisions, its mocks and its important attachments, live only in their task: one naming no task here is
+   left out, never put with your notes, where a decision was a new note each time. */
 const NOTE_ICONS = ['sticky', 'bulb', 'book', 'blueprint'];
 const NOTE_ICON_NAMES = { sticky: 'Sticky note', bulb: 'Idea bulb', book: 'Book', blueprint: 'Blueprint' };
 const NOTE_KINDS = ['status', 'plan', 'decision', 'how', 'mocks', 'attachments'];
+const TASK_KINDS = ['decision', 'mocks', 'attachments'];      // a task's own: only ever in their task, one each (0.3.24)
 const KIND_ICON = { status: 'sticky', plan: 'blueprint', decision: 'bulb', how: 'book', mocks: 'blueprint', attachments: 'book' };     // the icon Claude gives each kind; changed any time
+const KIND_TITLE = { decision: 'Important decisions', mocks: 'Mocks', attachments: 'Important attachments' };   // the title the skill gives each
 const isNote = n => !!n && typeof n.text === 'string' && typeof n.at === 'number';
 function readNote(n) {
   return { id: typeof n.id === 'string' && n.id ? n.id.slice(0, 60) : uid('n'), title: typeof n.title === 'string' ? n.title.slice(0, 200) : '', text: n.text.slice(0, 8000), at: n.at,
@@ -264,6 +269,27 @@ function readNote(n) {
 }
 const noteIcon = n => (n && NOTE_ICONS.includes(n.icon) ? n.icon : 'sticky');
 const byClaude = n => !!n && n.by === 'claude';
+/* A task keeps one note of Claude's of each kind (0.3.24). Read back, a task holding several comes back with one: its
+   decisions until 0.2.17 were a new note each time, and a city that had not loaded 0.2.17 yet went on making them. Of
+   copies under one title the one brought up to date last stays, since each was sent whole; notes under different
+   titles are joined into it under its kind's title, the oldest first, each under its own title, so nothing in them
+   is lost. */
+function oneOfEachKind(notes) {
+  const last = n => n.updatedAt || n.at, drop = new Set(), byKind = new Map();
+  for (const n of notes) if (byClaude(n) && n.kind) byKind.set(n.kind, [...(byKind.get(n.kind) || []), n]);
+  for (const [kind, ns] of byKind) {
+    if (ns.length < 2) continue;
+    const latest = new Map();                                     // each title's copy brought up to date last
+    for (const n of ns) { const k = n.title.trim().toLowerCase(), had = latest.get(k); if (!had || last(n) > last(had)) latest.set(k, n); }
+    const kept = [...latest.values()].sort((a, b) => a.at - b.at), one = kept.reduce((a, b) => (last(b) > last(a) ? b : a));
+    if (kept.length > 1) {
+      const title = KIND_TITLE[kind] || one.title, head = n => (n.title.trim() === title ? '' : n.title.trim());
+      Object.assign(one, { title, at: kept[0].at, updatedAt: last(one), text: kept.map(n => [head(n), n.text.trim()].filter(Boolean).join('\n')).join('\n\n').slice(0, 8000) });
+    }
+    for (const n of ns) if (n !== one) drop.add(n);
+  }
+  return drop.size ? notes.filter(n => !drop.has(n)) : notes;
+}
 /* Every note of a project: its Notes, and those inside its tasks. */
 const allNotes = p => [...p.notes, ...p.todos.flatMap(t => (Array.isArray(t.notes) ? t.notes : []))];
 /* The task a note is in, or null for one in the project's Notes. */
@@ -445,7 +471,7 @@ function sanitizeProjects(raw) {
         done: !!t.done, doneAt: typeof t.doneAt === 'number' ? t.doneAt : null,
         due: parseYmd(t.due) != null ? t.due : '', milestoneId: typeof t.milestoneId === 'string' ? t.milestoneId : null,
         ...readRepeat(t), ...readArchive(t), ...(shiftOf(t.shift) ? { shift: t.shift } : {}), ...readRound(t), ...readThreads(t),
-        ...(Array.isArray(t.notes) && t.notes.some(isNote) ? { notes: t.notes.filter(isNote).map(readNote) } : {}),      // its notes (0.1.71)
+        ...(Array.isArray(t.notes) && t.notes.some(isNote) ? { notes: oneOfEachKind(t.notes.filter(isNote).map(readNote)) } : {}),      // its notes (0.1.71), Claude's one of each kind (0.3.24)
       })),
       milestones: (Array.isArray(r.milestones) ? r.milestones : []).filter(m => m && typeof m.name === 'string').map(m => ({
         id: typeof m.id === 'string' && m.id ? m.id : uid('m'), name: m.name.slice(0, 120) || 'Untitled milestone', collapsed: !!m.collapsed, ...(m.archiveCollapsed === true ? { archiveCollapsed: true } : {}),

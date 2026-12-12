@@ -200,6 +200,7 @@ def check_tasks(data, errors, warnings):
 
 CHANGES = {'done', 'add-note', 'add-tasks', 'edit-description', 'add-link', 'replace-plan', 'add-round'}
 NOTE_KINDS = ['decision', 'mocks', 'attachments', 'how']     # what the skill sends
+TASK_KINDS = {'decision': 'Important decisions', 'mocks': 'Mocks', 'attachments': 'Important attachments'}   # a task's own, one each, by title
 OLD_KINDS = ['status', 'plan']                             # the city still reads them, from an older skill
 NOTE_ICONS = ['sticky', 'bulb', 'book', 'blueprint']
 
@@ -217,7 +218,7 @@ def check_change(data, errors, warnings):
     if not isinstance(changes, list) or not changes:
         errors.append('a change needs a non-empty "changes" list')
         changes = []
-    kinds, seen = [], {}
+    kinds, seen, task_notes = [], {}, {}
     for i, c in enumerate(changes):
         where = f'change {i + 1}'
         if not isinstance(c, dict) or c.get('do') not in CHANGES:
@@ -239,12 +240,20 @@ def check_change(data, errors, warnings):
                 errors.append(f'{where} (add-note): the skill no longer sends a {c["kind"]} note; a task\'s history and Claude\'s plans stay in the conversation, and notes are for the user to read')
             elif 'kind' in c and c['kind'] not in NOTE_KINDS:
                 errors.append(f'{where} (add-note): "kind" is one of {", ".join(NOTE_KINDS)}')
+            elif 'kind' not in c and str(c.get('title') or '').strip().lower() in [t.lower() for t in TASK_KINDS.values()]:
+                kind = next(k for k, t in TASK_KINDS.items() if t.lower() == str(c['title']).strip().lower())
+                errors.append(f'{where} (add-note) is titled {c["title"].strip()} with no "kind": the city would keep it with the user\'s notes as a new note each time. Send "kind": "{kind}" and its task.')
             elif 'kind' not in c:
                 warnings.append(f'{where} (add-note) names no "kind": the city keeps it with the user\'s notes as a new note. Name decision, mocks, attachments or how.')
             elif c['kind'] == 'how':
                 warnings.append(f'{where} (add-note): send how something works only when the user asked for it; the city is not a knowledge base')
             elif not str(c.get('task') or data.get('task') or '').strip():
-                warnings.append(f'{where} (add-note): a {c["kind"]} note names no task, so it goes with the user\'s notes; it belongs in the task it is about')
+                errors.append(f'{where} (add-note): a {c["kind"]} note names no task. It goes on the task it is about, never with the user\'s notes, and the city leaves it out: name the task, exactly as in the summary, or send none')
+            else:
+                key = (str(c.get('task') or data.get('task')).strip().lower(), c['kind'])
+                if key in task_notes:
+                    errors.append(f'{where} (add-note): a second {c["kind"]} note for the same task as {task_notes[key]}. A task keeps one {c["kind"]} note: send one, with every line it held and what is new')
+                task_notes[key] = where
             if 'icon' in c and c['icon'] not in NOTE_ICONS:
                 errors.append(f'{where} (add-note): "icon", when given, is one of {", ".join(NOTE_ICONS)}')
             if 'task' in c and (not isinstance(c['task'], str) or not c['task'].strip()):

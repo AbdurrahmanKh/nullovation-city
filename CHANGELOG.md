@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.3.24 (2026-12-12)
+
+One note of each kind, on its task (his task "Don't create bunch of Important decisions notes. its one note, you edit it to have all the decisions.", with "mocks go as notes on the tasks not as notes outside of the task"). The city skill goes to 0.1.5.
+- **A task's notes never land in your Notes:** Claude's Important decisions, Mocks and Important attachments go only in their task; one naming no task in the city is left out, as a round is. With no task, a decision was a new note in your Notes each time, and Mocks went there too.
+- **Old copies become one note:** a task read back holding several of Claude's notes of one kind keeps one: of copies under one title, the one brought up to date last, since each was sent whole; notes under other titles are joined into it, oldest first, each under its title, so nothing is lost. A city that had not loaded 0.2.17 yet made a new decision note in a task each time.
+- **The skill (0.1.5):** one Important decisions note holds every decision on a task, and one Mocks note every mock, the earlier rounds too; to add to one, it sends the whole note again. Its checker refuses a decision, mocks or attachments note naming no task, two of one kind for one task in one update, and a note titled Important decisions, Mocks or Important attachments with no kind.
+- Tests: test45 checks the checker's new refusals, a decision, mocks and attachments naming no task left out of your Notes, and a task read back with four decision notes and two Mocks keeping one of each.
+
 ## 0.3.23 (2026-12-12)
 
 Sync and the app, set up in place (his task "Do more UI inspection: Sync and Install the app", from Sync and App UX Inspection, Rounds 2 and 3).

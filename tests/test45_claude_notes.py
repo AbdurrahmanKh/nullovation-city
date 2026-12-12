@@ -1,9 +1,12 @@
-"""Claude's notes (0.1.71, Claude's Notes, Rounds 1 and 2; 0.2.17, Claude's Attachments, Round 1).
+"""Claude's notes (0.1.71, Claude's Notes, Rounds 1 and 2; 0.2.17, Claude's Attachments, Round 1; 0.3.24).
 
 Claude names a note's kind and the city puts it in its place: where a piece of work stands, a plan, a decision, a task's
-mocks and its important attachments in the task they are about, how something works with your notes; with no task, with
-your notes (K1, T1). In a task each kind is one note, brought up to date, the decisions too since 0.2.17; with your notes
-how something works is one per title, and a decision a new note each time (K2). Since 0.2.17 the skill's checker refuses
+mocks and its important attachments in the task they are about, how something works with your notes; a status or a plan
+with no task, with your notes (K1, T1). In a task each kind is one note, brought up to date, the decisions too since
+0.2.17; with your notes how something works is one per title (K2). Since 0.3.24 a decision, mocks and attachments naming
+no task here are left out, never with your notes, and a task read back with several of Claude's notes of one kind keeps
+one, the copies' newest with the other titles joined in; the checker refuses such a note naming no task, two of one kind
+for one task in one update, and a note titled as a kind with no kind. Since 0.2.17 the skill's checker refuses
 a status and a plan, and warns of descriptions written the old way, an edit-description, and a link to a folder; the
 city still takes a status and a plan from an older skill. Every note has an icon,
 picked in its panel and changed any time, Claude's too, and Claude's carry its spark and By Claude (M1, I1). A note keeps
@@ -34,7 +37,15 @@ ok(f'it refuses a status: the task\'s history stays in the conversation (0.2.17)
 rc, out = check([{'do': 'add-note', 'kind': 'plan', 'task': 'Draw the beds on a grid', 'title': 'Beds', 'text': '1. Draw'}])
 ok(f'and a plan ({rc})', rc == 1 and 'no longer sends a plan note' in out)
 rc, out = check([{'do': 'add-note', 'kind': 'mocks', 'title': 'Mocks', 'text': '1. x'}])
-ok(f'mocks naming no task are warned about ({rc})', rc == 0 and 'names no task' in out)
+ok(f'mocks naming no task are refused: they go on their task, never with the user\'s notes (0.3.24) ({rc})', rc == 1 and 'names no task' in out)
+rc, out = check([{'do': 'add-note', 'kind': 'decision', 'title': 'Important decisions', 'text': '1. x'},
+                 {'do': 'add-note', 'kind': 'decision', 'title': 'Important decisions', 'text': '2. y'}], task='Draw the beds on a grid')
+ok(f'and two decision notes for one task in one update: one note holds them all (0.3.24) ({rc})', rc == 1 and 'one decision note' in out)
+rc, out = check([{'do': 'add-note', 'kind': 'decision', 'task': 'Save a plan as a file', 'title': 'Important decisions', 'text': '1. x'},
+                 {'do': 'add-note', 'kind': 'decision', 'title': 'Important decisions', 'text': '1. y'}], task='Draw the beds on a grid')
+ok(f'one for each of two tasks is fine ({rc})', rc == 0)
+rc, out = check([{'do': 'add-note', 'title': 'Mocks', 'text': '1. x'}], task='Draw the beds on a grid')
+ok(f'a note titled Mocks with no kind is refused: it would be a new note with the user\'s notes (0.3.24) ({rc})', rc == 1 and '"kind": "mocks"' in out)
 rc, out = check([{'do': 'add-note', 'kind': 'how', 'title': 'Where the plan file is', 'text': 'x'}])
 ok(f'and how something works, sent only when asked ({rc})', rc == 0 and 'only when the user asked' in out)
 rc, out = check([{'do': 'add-note', 'kind': 'diary', 'title': 'Beds', 'text': 'x'}])
@@ -43,7 +54,7 @@ rc, out = check([{'do': 'add-note', 'kind': 'how', 'icon': 'map', 'title': 'Beds
 ok(f'and an icon it does not know ({rc})', rc == 1 and '"icon"' in out)
 rc, out = check([{'do': 'add-note', 'title': 'Beds', 'text': 'x'}])
 ok(f'a note with no kind is warned about ({rc})', rc == 0 and 'no "kind"' in out)
-rc, out = check([{'do': 'add-note', 'kind': 'decision', 'title': 'Beds', 'text': '\n'.join(f'line {i}' for i in range(12))}])
+rc, out = check([{'do': 'add-note', 'kind': 'decision', 'title': 'Beds', 'text': '\n'.join(f'line {i}' for i in range(12))}], task='Draw the beds on a grid')
 ok(f'and a long one ({rc})', rc == 0 and 'over 8 lines' in out)
 OLD = 'Draw the beds.\nWhy: in your words, from Beds, Round 2 (row 3): "a grid" (K1, P2).\nWhere: src\\beds.js'
 rc, out = check([{'do': 'add-tasks', 'tasks': [{'text': 'Draw the beds', 'description': OLD}]}])
@@ -162,14 +173,32 @@ with sync_playwright() as p:
     send([{'do': 'add-note', 'kind': 'how', 'title': 'Where the plan file is', 'text': 'In the app folder, under plans.'}], task=T1)
     send([{'do': 'add-note', 'kind': 'status', 'title': 'The app overall', 'text': '1. Beds done'}, {'do': 'add-note', 'title': 'Loose thought', 'text': 'x'}])
     send([{'do': 'add-note', 'kind': 'decision', 'title': 'Idea: raised beds', 'text': 'Later.'}])
-    send([{'do': 'add-note', 'kind': 'decision', 'title': 'Idea: raised beds', 'text': 'Later, in spring.'}])
+    send([{'do': 'add-note', 'kind': 'decision', 'title': 'Idea: raised beds', 'text': 'Later, in spring.'},
+          {'do': 'add-note', 'kind': 'mocks', 'title': 'Mocks', 'text': '1. beds-mock-round1.html'},
+          {'do': 'add-note', 'kind': 'attachments', 'task': 'No such task', 'title': 'Important attachments', 'text': '1. soil.pdf'}])
     pn = [x for x in pnotes() if x['by'] == 'claude']
     ok(f'how something works goes with your notes, with the book, one per title, brought up to date ({pn})', [x['title'] for x in pn if x['kind'] == 'how'] == ['Where the plan file is']
        and [x for x in pn if x['kind'] == 'how'][0]['icon'] == 'book' and [x for x in pn if x['kind'] == 'how'][0]['up'])
     ok('a status naming no task goes with your notes (T1), and a note of no kind too, with the sticky note', any(x['title'] == 'The app overall' and x['kind'] == 'status' for x in pn)
        and any(x['title'] == 'Loose thought' and x['kind'] is None and x['icon'] == 'sticky' for x in pn))
-    ok('a decision naming no task goes with your notes, a new note each time (K2)', len([x for x in pn if x['kind'] == 'decision' and x['title'] == 'Idea: raised beds']) == 2)
+    ok(f'a decision, mocks and attachments naming no task here are left out, never with your notes (0.3.24) ({[x["title"] for x in pn]})',
+       not any(x['kind'] in ('decision', 'mocks', 'attachments') for x in pn) and len([x for x in tnotes(T1) if x['kind'] == 'attachments']) == 1)
     close_say()
+
+    # a task read back with several of Claude's notes of one kind keeps one (0.3.24): of copies under one title the one
+    # brought up to date last; another title joined into it, the oldest first; your own note and another kind stay
+    tidy = js("""() => { const c = (title, text, at, kind, up) => ({ id: 'n' + at, title, text, at, by: 'claude', kind, ...(up ? { updatedAt: up } : {}) });
+      const notes = [{ id: 'mine', title: 'Mine', text: 'x', at: 50 },
+        c('Important decisions', '1. A\\n2. B\\n3. C', 500, 'decision', 5000), c('Important decisions', '1. A', 1000, 'decision'), c('JSON files', 'Plans save as JSON.', 1500, 'decision'),
+        c('Important decisions', '1. A\\n2. B', 2000, 'decision'), c('Mocks', '1. r1', 1000, 'mocks'), c('Mocks', '1. r1\\n2. r2', 3000, 'mocks'), c('Beds', '1. Drawn', 900, 'status')];
+      const t = sanitizeProjects([{ name: 'Tidy', todos: [{ text: 'T', notes }] }])[0].p.todos[0];
+      return t.notes.map(n => ({ id: n.id, title: n.title, text: n.text, at: n.at, up: n.updatedAt || 0, kind: n.kind || '' })); }""")
+    dec = [x for x in tidy if x['kind'] == 'decision']
+    ok(f'a task read back with four decision notes keeps one, the copy brought up to date last, the other title joined in, nothing lost ({dec})',
+       len(dec) == 1 and dec[0]['id'] == 'n500' and dec[0]['title'] == 'Important decisions' and dec[0]['text'] == '1. A\n2. B\n3. C\n\nJSON files\nPlans save as JSON.'
+       and dec[0]['at'] == 500 and dec[0]['up'] == 5000)
+    ok(f'two copies of Mocks keep the newest, and your note and a status stay ({[(x["title"], x["id"]) for x in tidy]})', [(x['title'], x['id']) for x in tidy] == [('Mine', 'mine'), ('Important decisions', 'n500'), ('Mocks', 'n3000'), ('Beds', 'n900')]
+       and [x for x in tidy if x['kind'] == 'mocks'][0]['text'] == '1. r1\n2. r2')
     js("() => { const s = JSON.parse(localStorage.getItem('nullovation-city:news')); s.items = []; localStorage.setItem('nullovation-city:news', JSON.stringify(s)); }")
 
     # ---------- the project view: the cards, the task's notes, the icon, your own note ----------
