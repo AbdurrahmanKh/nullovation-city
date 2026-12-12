@@ -73,7 +73,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
         self.send_header('Access-Control-Expose-Headers', 'ETag')
     def do_OPTIONS(self):
         self.send_response(204); self.cors()
-        self.send_header('Access-Control-Allow-Methods', 'GET, POST, PATCH, OPTIONS')
+        self.send_header('Access-Control-Allow-Methods', 'GET, POST, PATCH, PUT, OPTIONS')
         self.send_header('Access-Control-Allow-Headers', 'Authorization, Content-Type, If-None-Match, Accept')
         self.send_header('Access-Control-Allow-Private-Network', 'true')
         self.send_header('Access-Control-Max-Age', '600')
@@ -91,6 +91,7 @@ class Handler(http.server.BaseHTTPRequestHandler):
     def do_GET(self): self.route('GET')
     def do_POST(self): self.route('POST')
     def do_PATCH(self): self.route('PATCH')
+    def do_PUT(self): self.route('PUT')
     def route(self, method):
         n = int(self.headers.get('Content-Length') or 0)
         raw = self.rfile.read(n) if n else b''
@@ -109,6 +110,13 @@ class Handler(http.server.BaseHTTPRequestHandler):
             if rest == '' and method == 'GET':
                 return self.reply(200, {'full_name': 'me/city-data', 'private': gh.private, 'default_branch': 'main', 'permissions': {'admin': True, 'push': True, 'pull': True}})
             if method != 'GET' and role != 'rw': return self.reply(403, {'message': 'Resource not accessible by personal access token'})
+            if rest.startswith('/contents/') and method == 'PUT':                # the Contents API, which writes into an empty repository too
+                path = rest[len('/contents/'):]
+                t = dict(gh.objs[gh.objs[gh.ref][1]['tree']][1]) if gh.ref else {}
+                if path in t and not body.get('sha'): return self.reply(422, {'message': '"sha" wasn\'t supplied.'})
+                t[path] = gh.blob(base64.b64decode(body['content']))
+                gh.ref = gh.commit(gh.tree(t), [gh.ref] if gh.ref else [], body.get('message', ''))
+                return self.reply(201, {'content': {'path': path}, 'commit': {'sha': gh.ref}})
             if gh.ref is None: return self.reply(409, {'message': 'Git Repository is empty.'})
             if rest == '/git/ref/heads/main' and method == 'GET':
                 sha = gh.lag.pop(tok, None) or gh.ref                       # a read that lags behind a write, once
@@ -259,35 +267,59 @@ with sync_playwright() as p:
         const l = blankLeader({ name: 'Mira Fern', role: 'Head gardener' }); DB.leaders.push(l); await Leaders.keep(l.id, face); l.portrait = true; p.leader = l.id;
         persistNow(); }""", [data_url('test-still.png'), data_url('test-block.png')])
     open_settings(A, 'saving')
-    ok('Settings, Saving has Sync after the data file and the backups, The app after it (0.3.18, F11.5)', ev("() => [...document.querySelectorAll('[data-tab=saving].set-page .set-h')].map(x => x.textContent).slice(0, 5).join(',')") == 'The data file,Daily backups,Backup,Sync,The app')
+    ok('Settings, Saving has The app after the data file and the backups, then Sync (0.3.18, F11.5; 0.3.23, M9)', ev("() => [...document.querySelectorAll('[data-tab=saving].set-page .set-h')].map(x => x.textContent).slice(0, 5).join(',')") == 'The data file,Daily backups,Backup,The app,Sync')
     box = A.text_content('#syncBox')
-    ok('off, it says what sync does, with the repository, the token and Connect', 'Keep this city the same on your PC and your phone, through a private GitHub repository.' in box
-       and A.input_value('#syncRepo') == 'AbdurrahmanKh/nullovation-city-data' and A.get_attribute('#syncToken', 'type') == 'password' and A.is_visible('#btnSyncConnect'), box)
-    A.click('#btnSyncHow')
-    ok('How to set it up unfolds the three steps', A.locator('.sync-steps li').count() == 3 and 'Fine-grained tokens' in A.text_content('.sync-steps'))
+    ok('off, setting up is three numbered steps in place: the repository, the token for this PC, then Connect (K1: A)',
+       A.locator('#syncBox .sync-plan > .sync-step').count() == 3 and A.text_content('.sync-step:nth-child(1) .sync-sh') == 'A private repository'
+       and A.text_content('.sync-step:nth-child(2) .sync-sh') == 'A token for this PC' and A.is_visible('.sync-step:nth-child(3) #btnSyncConnect')
+       and A.input_value('#syncRepo') == 'AbdurrahmanKh/nullovation-city-data' and A.get_attribute('#syncToken', 'type') == 'password'
+       and A.locator('.sync-step:nth-child(1) #syncRepo').count() == 1 and A.locator('.sync-step:nth-child(2) #syncToken').count() == 1, box)
+    hrefs = ev("() => ['#syncGhRepo', '#syncGhToken'].map(s => { const a = document.querySelector(s); return [a.textContent, a.href, a.target, a.rel]; })")
+    tok_q = dict(urllib.parse.parse_qsl(urllib.parse.urlparse(hrefs[1][1]).query))
+    ok('each step has a button to GitHub\'s own page, filled in: New repository named and Private; a new token with Contents write, for a year (M2)',
+       hrefs[0][0].startswith('Make it on GitHub') and hrefs[0][1].startswith('https://github.com/new?name=nullovation-city-data&visibility=private')
+       and hrefs[1][1].startswith('https://github.com/settings/personal-access-tokens/new?') and tok_q.get('contents') == 'write' and tok_q.get('expires_in') == '366'
+       and tok_q.get('name', '').startswith('Nullovation City, PC, ') and all(x[2:] == ['_blank', 'noopener'] for x in hrefs), [hrefs, tok_q])
+    shown = lambda: ev("() => [...document.querySelectorAll('#syncBox [data-ex=sync]')].map(p => !p.hidden)")
+    ok('what only explains is behind the ?, closed at first (H3 to H7); what to do on GitHub stays shown (H8)', len(shown()) == 5 and not any(shown())
+       and A.is_visible('text=Under Only select repositories, pick the repository; then Generate token, and copy it.'), shown())
+    q = '.set-hrow:has(.set-h:text-is("Sync")) .ex-btn'
+    ok('the ? sits by Sync\'s heading, named, the way Settings\' notes have it', A.get_attribute(q, 'aria-label') == 'About Sync' and A.get_attribute(q, 'aria-expanded') == 'false'
+       and 'set-more' in A.get_attribute(q, 'class'))
+    A.click(q)
+    ok('the ? opens them in place, and says so', all(shown()) and A.get_attribute(q, 'aria-expanded') == 'true'
+       and A.is_visible('text=Keep this city the same on your PC and your phone, through a private GitHub repository.'))
     A.screenshot(path=str(SH / '460-sync-off.png'))
+    A.click(q)
+    ok('and closes them again', not any(shown()) and A.get_attribute(q, 'aria-expanded') == 'false')
     def connect(pg, repo, token):
         pg.fill('#syncRepo', repo); pg.fill('#syncToken', token); pg.click('#btnSyncConnect')
         pg.wait_for_function("() => Sync.state() !== 'connecting' && !document.querySelector('#syncBox').textContent.includes('Connecting')", timeout=15000)
         pg.wait_for_timeout(200)
     def said(pg): return pg.text_content('#syncMsg') if pg.locator('#syncMsg').count() else ''
+    step_of = lambda pg: pg.evaluate("() => { const m = document.querySelector('#syncMsg'), s = m && m.closest('.sync-step'); return s ? [...s.parentElement.children].indexOf(s) + 1 : 0; }")
+    bad = lambda pg: pg.evaluate("() => [...document.querySelectorAll('#syncBox .sync-field.bad .field')].map(f => [f.id, f.getAttribute('aria-invalid')])")
     connect(A, 'me/city-data', 'nope')
-    ok('a wrong token is refused, saying so', said(A) == 'GitHub refused the token. Check it was copied whole.', said(A))
+    ok('a wrong token is refused at its step, its field outlined, and the focus goes to it (M3)', said(A) == 'GitHub refused this token. Copy it again from GitHub, whole: it starts with github_pat_.'
+       and step_of(A) == 2 and bad(A) == [['syncToken', 'true']] and ev("() => document.activeElement.id") == 'syncToken', [said(A), step_of(A), bad(A)])
+    A.screenshot(path=str(SH / '465-sync-wrong-token.png'))
     connect(A, 'me/other', 'tok-pc')
-    ok('a repository the token does not reach is named', said(A).startswith('GitHub finds no me/other for this token.'), said(A))
+    ok('a repository the token does not reach is named at the repository\'s step', said(A).startswith('GitHub finds no me/other for this token.') and step_of(A) == 1
+       and bad(A) == [['syncRepo', 'true']], [said(A), step_of(A)])
     gh.private = False
     connect(A, 'me/city-data', 'tok-pc')
-    ok('a public repository is refused', said(A).startswith('me/city-data is public.'), said(A))
+    ok('a public repository is refused, at its step', said(A).startswith('me/city-data is public.') and step_of(A) == 1, said(A))
     gh.private = True
-    connect(A, 'me/city-data', 'tok-pc')
-    ok('an empty repository is named, with what to do', said(A) == 'me/city-data is empty. On GitHub, add a README to it, then connect again.', said(A))
-    gh.readme()
     connect(A, 'me/city-data', 'tok-ro')
-    ok('a token that can only read is named', said(A) == 'The token can only read. Give it Contents: Read and write, then paste it again.', said(A))
+    ok('an empty repository and a token that can only read: the token is named, at its step', said(A) == 'The token can only read. Give it Contents: Read and write, then paste it again.'
+       and step_of(A) == 2 and gh.ref is None, said(A))
     ok('none of the refused tries kept the token', ev("() => localStorage.getItem('nullovation-city:sync')") is None)
-    readme = gh.ref
     connect(A, 'me/city-data', 'tok-pc')
     ok('the first city starts the shared copy, with a toast', A.text_content('#toast') == 'Synced. This city started the shared copy in me/city-data.', A.text_content('#toast'))
+    ok('the focus goes to Pause sync, in the place of Connect (f3)', ev("() => document.activeElement.id") == 'btnSyncPause', ev("() => document.activeElement.id"))
+    readme = gh.objs[gh.ref][1]['parents'][0]
+    ok('an empty repository is no trouble: Connect wrote its first file itself, the README (f1)', gh.objs[readme][1]['parents'] == []
+       and gh.objs[readme][1]['message'] == 'Nullovation City: start the shared copy', gh.objs[readme][1]['message'])
     files = gh.files()
     ok('the shared copy: city.json, a file per project, each picture once by fingerprint, and the README rewritten',
        sorted(files) == sorted(['README.md', 'city.json', 'projects/' + gp + '.json', 'projects/' + ev("() => DB.projects.find(p => p.name === 'Nullovation City').id") + '.json',
@@ -301,7 +333,8 @@ with sync_playwright() as p:
     ok('pictures go as their own bytes', files['art/' + sha256('test-still.png') + '.png'] == open(fixture('test-still.png'), 'rb').read())
     ok('one commit on top of the README\'s, named for the version', gh.objs[gh.ref][1]['parents'] == [readme] and gh.objs[gh.ref][1]['message'].startswith('City ' + VERSION + ': the first copy'), gh.objs[gh.ref][1]['message'])
     box = A.text_content('#syncBox')
-    ok('on, it says where and when it checked, with Pause sync and Disconnect', box.startswith('Synced with me/city-data.') and 'Pause sync' in box and 'Disconnect' in box, box)
+    ok('on, it says where and when it checked, with Pause sync and Disconnect, and no ? with nothing behind it', box.startswith('Synced with me/city-data.') and 'Pause sync' in box and 'Disconnect' in box
+       and A.locator('.set-hrow:has(.set-h:text-is("Sync")) .ex-btn').count() == 0, box)
     A.screenshot(path=str(SH / '461-sync-on.png'))
     store = ev("() => localStorage.getItem('nullovation-city:v1')")
     backup = ev("async () => JSON.stringify(await buildBackup())")
@@ -320,8 +353,18 @@ with sync_playwright() as p:
     open_settings(B, 'saving')
     B.fill('#syncRepo', 'me/city-data'); B.fill('#syncToken', 'tok-phone'); B.click('#btnSyncConnect')
     B.wait_for_selector('#cfTitle', timeout=10000)
-    ok('another city asks before taking the shared copy, saying a backup comes first', B.text_content('#cfTitle') == 'Take the shared city?'
-       and 'with 2 projects. A backup of this city downloads first.' in B.text_content('#cfBody'), B.text_content('#cfBody'))
+    n_lead = len(gh.json('city.json')['leaders'])
+    ask = (f"This replaces this PC's city, 2 projects, with the shared city's 2 projects, {n_lead} leader{'' if n_lead == 1 else 's'}, the map and the city's settings. "
+           "A copy of this PC's city downloads first, so you can bring it back.")
+    ok('another city asks before taking the shared copy, naming both cities, what goes, and the copy that brings it back (M4)', B.text_content('#cfTitle') == 'Take the shared city?'
+       and B.text_content('#cfBody') == ask, B.text_content('#cfBody'))
+    B.click('.confirm-actions .btn:not(.btn-accent)')
+    B.wait_for_function("() => !document.querySelector('#cfTitle') && !!document.querySelector('#syncMsg')", timeout=5000); B.wait_for_timeout(100)
+    ok('Cancel says it did not connect, and the focus goes back to Connect (f2, f3)', said(B) == 'Not connected: this city stays as it is.'
+       and evb("() => document.activeElement.id") == 'btnSyncConnect' and evb("() => localStorage.getItem('nullovation-city:sync')") is None
+       and B.input_value('#syncToken') == 'tok-phone', [said(B), evb("() => document.activeElement.id")])
+    B.click('#btnSyncConnect')
+    B.wait_for_selector('#cfTitle', timeout=10000)
     with B.expect_download() as dl:
         B.click('.confirm-actions .btn-accent')
     d = dl.value
@@ -408,8 +451,10 @@ with sync_playwright() as p:
     ctxB.set_offline(True)
     evb(f"() => {{ const p = getProject('{gp}'); p.todos[1].description = 'Written offline'; changed(p); }}")
     ev(f"() => {{ const p = getProject('{gp}'); p.todos[2].description = 'Written on the PC'; changed(p); }}")
-    ok('offline, the phone keeps its change and says, after a while, that it waits for the network',
-       wait(B, "() => !document.querySelector('#syncAlert').hidden && document.querySelector('#syncAlert').textContent === 'Sync is waiting for the network.'", 8000))
+    ok('offline, the phone keeps its change and says, after a while, that it waits for the network, and that the changes go once it is back (M6)',
+       wait(B, "() => !document.querySelector('#syncAlert').hidden && document.querySelector('#syncAlert').textContent === 'Sync is waiting for the network. Your changes go once it is back.'", 8000))
+    wb = evb("() => { Sync.render(true); return document.querySelector('#syncBox').textContent; }")
+    ok('and Saving says it waits, not Synced (M6)', wb.startswith('Sync with me/city-data is waiting for the network. Your changes stay here and go once it is back.') and 'Synced' not in wb, wb)
     B.screenshot(path=str(SH / '463-sync-waiting.png'))
     ctxB.set_offline(False)
     both = f"() => {{ const t = getProject('{gp}').todos; return t[1].description === 'Written offline' && t[2].description === 'Written on the PC'; }}"
@@ -478,10 +523,15 @@ with sync_playwright() as p:
     # ---------- a token refused, and a new one ----------
     with gh.lock: gh.tokens.pop('tok-phone')
     evb(f"() => {{ const p = getProject('{gp}'); p.todos[0].description = 'After the new token'; changed(p); }}")
-    ok('a token GitHub refuses stops sync, saying to paste a new one', wait(B, "() => document.querySelector('#syncAlert').textContent.startsWith('Sync stopped: GitHub refused the token. Paste a new one.')"), B.text_content('#syncAlert'))
+    ok('a token GitHub refuses stops sync, saying it may have expired, with Paste a new one (M8)',
+       wait(B, "() => document.querySelector('#syncAlert').textContent === 'Sync stopped: GitHub refused the token, which may have expired. Paste a new one'"), B.text_content('#syncAlert'))
     with gh.lock: gh.tokens['tok-phone-2'] = 'rw'
     B.click('#syncAlert .linkish'); B.wait_for_timeout(200)
-    ok('Paste it opens Sync in Settings, at the new token\'s field', evb("() => document.activeElement && document.activeElement.id === 'syncNewToken'"))
+    ok('Paste a new one opens Sync in Settings, at the new token\'s field', evb("() => document.activeElement && document.activeElement.id === 'syncNewToken'"))
+    nt = evb("() => [document.querySelector('#syncBox .save-status.bad').textContent, (document.querySelector('#syncGhNewToken') || {}).href || '']")
+    ok('Saving says why, with a button for a new token on GitHub, filled in (M8)', nt[0] == 'Sync stopped: GitHub refused the token. It may have expired: a token stops on the day it was made to.'
+       and 'personal-access-tokens/new?' in nt[1] and 'contents=write' in nt[1], nt)
+    B.screenshot(path=str(SH / '466-sync-token-refused.png'))
     B.fill('#syncNewToken', 'tok-phone-2'); B.click('#btnSyncToken')
     ok('with the new token, sync goes on and sends what waited', wait(A, f"() => getProject('{gp}').todos[0].description === 'After the new token'")
        and 'tok-phone-2' in evb("() => localStorage.getItem('nullovation-city:sync')"))
@@ -489,8 +539,14 @@ with sync_playwright() as p:
 
     # ---------- Pause and Disconnect ----------
     open_settings(A, 'saving')
-    A.click('#syncBox .linkish:has-text("Pause sync")')
-    ok('paused, the city says so under the logo, with Resume', A.text_content('#syncAlert') == 'Sync is paused. Resume' and 'is paused: this city neither sends nor receives.' in A.text_content('#syncBox'))
+    A.click('#btnSyncPause')
+    ok('paused, the city says so under the logo, with Resume, in a calm line, not red (M7)', A.text_content('#syncAlert') == 'Sync is paused. Resume' and 'is paused: this city neither sends nor receives.' in A.text_content('#syncBox')
+       and 'calm' in A.get_attribute('#syncAlert', 'class') and ev("() => getComputedStyle(document.querySelector('#syncAlert')).backgroundColor") != 'rgb(58, 20, 38)')
+    ok('Pause leaves the focus on Resume sync, in its place (f3)', ev("() => document.activeElement.id") == 'btnSyncResume', ev("() => document.activeElement.id"))
+    A.screenshot(path=str(SH / '467-sync-paused.png'))
+    A.click('#btnSyncResume')
+    ok('Resume sync leaves it on Pause sync (f3)', ev("() => document.activeElement.id") == 'btnSyncPause' and not A.get_attribute('#syncAlert', 'class').count('calm'), ev("() => document.activeElement.id"))
+    A.click('#btnSyncPause')
     reqs = gh.count('tok-pc')
     evb(f"() => {{ const p = getProject('{gp}'); p.todos[1].text = 'While the PC was paused'; changed(p); }}")
     B.wait_for_timeout(2500)
@@ -500,11 +556,21 @@ with sync_playwright() as p:
     close_settings(A)
     names = sorted(evb("() => DB.projects.map(p => p.name)"))
     open_settings(B, 'saving')
-    B.click('#syncBox .linkish:has-text("Disconnect")')
+    B.click('#btnSyncDisconnect')
     wait(B, "() => document.querySelector('#toast').textContent.startsWith('Sync is off.')", 5000)
-    gone = [evb("() => localStorage.getItem('nullovation-city:sync')"), sorted(evb("() => DB.projects.map(p => p.name)")), B.text_content('#toast')]
-    ok('Disconnect forgets the token and leaves the city as it is', gone == [None, names, 'Sync is off. This city stays as it is, and the repository keeps its copy.'], [gone, names])
-    ok('and it is off again, ready to connect', B.is_visible('#btnSyncConnect') and evb("async () => !(await Store.getSync('base'))"))
+    gone = [evb("() => localStorage.getItem('nullovation-city:sync')"), sorted(evb("() => DB.projects.map(p => p.name)")), B.text_content('#toast .toast-act')]
+    ok('Disconnect forgets the token and leaves the city as it is, with Undo (f4)', gone == [None, names, 'Undo']
+       and B.text_content('#toast').startswith('Sync is off. This city stays as it is, and the repository keeps its copy.'), [gone, names])
+    ok('the focus goes to Connect, in the place of Disconnect (f3)', evb("() => document.activeElement.id") == 'btnSyncConnect', evb("() => document.activeElement.id"))
+    B.click('#toast .toast-act')
+    ok('Undo connects again with the same token and the same base, with no question', wait(B, "() => Sync.state() === 'on' && !!document.querySelector('#btnSyncPause')")
+       and 'tok-phone-2' in (evb("() => localStorage.getItem('nullovation-city:sync')") or '') and evb("async () => !!(await Store.getSync('base'))")
+       and B.locator('#cfTitle').count() == 0 and B.text_content('#toast') == 'Sync is on again with me/city-data.', B.text_content('#toast'))
+    evb(f"() => {{ const p = getProject('{gp}'); p.todos[1].text = 'After the Undo'; changed(p); }}")
+    ok('and sync goes on: a change after it reaches the PC', wait(A, f"() => getProject('{gp}').todos[1].text === 'After the Undo'"))
+    B.click('#btnSyncDisconnect')
+    wait(B, "() => document.querySelector('#toast').textContent.startsWith('Sync is off.')", 5000)
+    ok('and it is off again, ready to connect', B.is_visible('#btnSyncConnect') and evb("async () => !(await Store.getSync('base'))") and evb("() => localStorage.getItem('nullovation-city:sync')") is None)
     exported = evb("async () => JSON.stringify(await buildBackup())")
     ok('no token anywhere it must not be: not in either city, a backup, or the shared copy',
        all(t not in exported for t in ('tok-phone', 'tok-pc')) and all(t.encode() not in b''.join(gh.files().values()) for t in ('tok-phone', 'tok-pc'))

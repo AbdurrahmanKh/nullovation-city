@@ -428,7 +428,7 @@ const Sync = (() => {
   const isWriter = () => { const w = writer(); return !!w && w.id === TAB; };
 
   /* ---------- the state, and running ---------- */
-  let state = 'off', problem = '', newer = '', msg = '', lastChecked = 0, netSince = 0, netKind = '', checkedRepo = false;
+  let state = 'off', problem = '', newer = '', msg = null, lastChecked = 0, netSince = 0, netKind = '', checkedRepo = false;
   let running = false, again = false, deferred = false, hold = false, sentAt = 0, sendTimer = null, lastEtag = '', lastHead = '';
   let newerHead = '';                                  // the commit a newer city wrote, not read again until another comes
   let gen = 1, cleanGen = 0, sends = 0, refusals = 0, receives = 0;   // gen counts this city's changes; cleanGen, the last one the shared copy has
@@ -514,39 +514,67 @@ const Sync = (() => {
   let lastLoop = Date.now();
   function loop() { setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - lastLoop >= T.check) { lastLoop = Date.now(); if (cfg()) run(); } }, 250); }
 
+  /* ---------- GitHub's own pages, filled in (Sync and App UX Inspection, M2) ----------
+     The repository opens New repository, named and set to Private; the token opens a new fine-grained token, named for
+     this device, with Contents: Read and write, for a year. GitHub leaves the repository to pick, and Generate token. */
+  const GH_NEW_REPO = 'https://github.com/new?' + new URLSearchParams({ name: REPO_DEFAULT.split('/')[1], visibility: 'private', description: 'Nullovation City\'s shared copy' });
+  const deviceWord = () => (AppInstall.onPhone() ? 'phone' : 'PC');
+  const thisDevice = () => 'this ' + deviceWord();
+  const ghNewToken = () => 'https://github.com/settings/personal-access-tokens/new?' + new URLSearchParams({ name: 'Nullovation City, ' + deviceWord() + ', ' + ymd(),
+    description: 'Sync for Nullovation City on ' + thisDevice() + '.', expires_in: '366', contents: 'write' });
+  const ghLink = (id, url, label) => h('a', { id, class: 'btn btn-small sync-gh', href: url, target: '_blank', rel: 'noopener' }, label, h('span', { 'aria-hidden': 'true' }, '↗'));
+  const b64Text = s => { let bin = ''; for (const x of new TextEncoder().encode(s)) bin += String.fromCharCode(x); return btoa(bin); };
+
+  /* The focus after Connect, Pause, Resume, Disconnect and Cancel (F1, f3): where it fell to the page, on the control
+     that takes its place, through the city's shared piece (X3) */
+  function focusTo(...sels) { setTimeout(() => { if (lostFocus()) focusFirst($('#syncBox'), ...sels); }, 0); }
+
   /* ---------- connecting ---------- */
+  /* A mistake shows at the step it is about, its field outlined (M3): 'repo', 'token' or 'connect'. */
+  const say = (text, at, info = false) => { msg = { text, at, info }; };
+  function failAt(text, at) { const e = new Error(text); e.at = at; return e; }
   async function connect() {
     const repo = (($('#syncRepo') || {}).value || '').trim().replace(/^https?:\/\/github\.com\//i, '').replace(/\.git$/, '').replace(/\/+$/, '');
     const token = (($('#syncToken') || {}).value || '').trim();
-    msg = '';
-    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { msg = 'Write the repository as its owner and name, such as ' + REPO_DEFAULT + '.'; render(); return; }
-    if (!token) { msg = 'Paste the token for this device.'; render(); return; }
+    msg = null;
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repo)) { say('Write the repository as its owner and name, such as ' + REPO_DEFAULT + '.', 'repo'); render(); focusTo('#syncRepo'); return; }
+    if (!token) { say('Paste the token for ' + thisDevice() + '.', 'token'); render(); focusTo('#syncToken'); return; }
     const c = { repo, token, branch: 'main', paused: false, at: 0, ...(testApi ? { api: testApi } : {}) };
+    const UNREACHED = 'GitHub could not be reached. Try again.', READONLY = 'The token can only read. Give it Contents: Read and write, then paste it again.';
     state = 'connecting'; render();
     try {
       let r;
       try { r = (await gh(c, 'GET', repoPath(c))).data; }
       catch (e) {
-        throw new Error(e.kind === 'token' ? 'GitHub refused the token. Check it was copied whole.'
-          : e.kind === 'missing' || e.kind === 'readonly' ? 'GitHub finds no ' + repo + ' for this token. Check the name, and that the token lists the repository.'
-          : 'GitHub could not be reached. Try again.');
+        throw e.kind === 'token' ? failAt('GitHub refused this token. Copy it again from GitHub, whole: it starts with github_pat_.', 'token')
+          : e.kind === 'missing' || e.kind === 'readonly' ? failAt('GitHub finds no ' + repo + ' for this token. Check the name, and that the token lists the repository.', 'repo')
+          : failAt(UNREACHED, 'connect');
       }
-      if (r.private !== true) throw new Error(repo + ' is public. The city holds every project, note, link and folder path, so sync needs a private repository.');
+      if (r.private !== true) throw failAt(repo + ' is public. The city holds every project, note, link and folder path, so sync needs a private repository.', 'repo');
       c.branch = r.default_branch || 'main';
       let hd;
       try { hd = await head(c, true); }
-      catch (e) { throw new Error(e.kind === 'empty' || e.kind === 'missing' ? repo + ' is empty. On GitHub, add a README to it, then connect again.' : 'GitHub could not be reached. Try again.'); }
+      catch (e) {
+        if (e.kind !== 'empty' && e.kind !== 'missing') throw failAt(UNREACHED, 'connect');
+        /* An empty repository (f1): Connect writes its first file itself, the README, which GitHub's New repository
+           link cannot tick for you. It is the one write the Contents API makes; every later send is a commit. */
+        try { await gh(c, 'PUT', repoPath(c) + '/contents/README.md', { message: 'Nullovation City: start the shared copy', content: b64Text(README) }); }
+        catch (e2) { throw e2.kind === 'readonly' || e2.kind === 'missing' ? failAt(READONLY, 'token') : failAt(UNREACHED, 'connect'); }
+        try { hd = await head(c, true); } catch (e2) { throw failAt(UNREACHED, 'connect'); }
+      }
       try { await gh(c, 'POST', repoPath(c) + '/git/blobs', { content: '', encoding: 'utf-8' }); }
-      catch (e) { throw new Error(e.kind === 'readonly' || e.kind === 'missing' ? 'The token can only read. Give it Contents: Read and write, then paste it again.' : 'GitHub could not be reached. Try again.'); }
+      catch (e) { throw e.kind === 'readonly' || e.kind === 'missing' ? failAt(READONLY, 'token') : failAt(UNREACHED, 'connect'); }
       let copy;
       try { copy = await readCopy(c, hd, null); }
-      catch (e) { throw new Error(e.kind === 'newer' ? 'The shared copy is from a newer city (' + e.wrote + '). Reload to update, then connect.' : e.kind === 'broken' ? 'The repository holds something other than a city.' : 'GitHub could not be reached. Try again.'); }
+      catch (e) { throw failAt(e.kind === 'newer' ? 'The shared copy is from a newer city (' + e.wrote + '). Reload to update, then connect.' : e.kind === 'broken' ? 'The repository holds something other than a city.' : UNREACHED, 'connect'); }
       if (copy.form) {
-        const n = Object.keys(copy.form.projects).length;
+        const n = Object.keys(copy.form.projects).length, who = thisDevice() + '\'s city';
         state = 'off'; render();
+        /* both cities named, and what goes, as Import backup asks (M4) */
         const yes = await Confirm.ask({ title: 'Take the shared city?', confirm: 'Take the shared city',
-          body: 'This city is replaced by the one in ' + repo + ', with ' + plural(n, 'project', 'projects') + '. A backup of this city downloads first.' });
-        if (!yes) return;
+          body: 'This replaces ' + who + ', ' + plural(DB.projects.length, 'project', 'projects') + ', with the shared city\'s ' + plural(n, 'project', 'projects') + ', '
+            + plural((copy.form.leaders || []).length, 'leader', 'leaders') + ', the map and the city\'s settings. A copy of ' + who + ' downloads first, so you can bring it back.' });
+        if (!yes) { say('Not connected: this city stays as it is.', 'connect', true); render(); focusTo('#btnSyncConnect'); return; }   // f2
         state = 'connecting'; render();
         persistSoon.flush();
         const backup = await buildBackup();
@@ -567,46 +595,86 @@ const Sync = (() => {
         toast('Synced. This city started the shared copy in ' + repo + '.');
       }
       problem = ''; netSince = 0; checkedRepo = true; lastChecked = Date.now();
-      state = 'on'; tokenField = false; render();
+      state = 'on'; render(); focusTo('#btnSyncPause');
     } catch (e) {
       setCfg(null); base = null; state = 'off';
-      msg = e.kind ? 'GitHub could not be reached. Try again.' : e.message || 'Sync could not connect.';
-      render();
+      if (e.at) say(e.message, e.at); else { if (!e.kind) console.warn('Sync:', e); say('GitHub could not be reached. Try again.', 'connect'); }
+      render(); focusTo(msg.at === 'repo' ? '#syncRepo' : msg.at === 'token' ? '#syncToken' : '#btnSyncConnect');
     }
   }
   function useToken() {
     const t = (($('#syncNewToken') || {}).value || '').trim();
     if (!t) return;
     editCfg(c => { c.token = t; });
-    problem = ''; tokenField = false; checkedRepo = false; lastEtag = '';
-    render(); run();
+    problem = ''; checkedRepo = false; lastEtag = '';
+    render(); focusTo('#btnSyncPause'); run();
   }
   function pause(on) {
     editCfg(c => { c.paused = on; });
     state = on ? 'paused' : 'on';
-    render();
+    render(); focusTo(on ? '#btnSyncResume' : '#btnSyncPause');
     if (!on) run();
   }
+  /* Disconnect forgets the token and the base, with Undo on its toast while it shows (f4): GitHub shows a token only
+     when it is made, so a Disconnect by mistake would mean making a new one. */
   async function disconnect() {
+    const was = cfg(), kept = await Store.getSync('base');
     setCfg(null);
     if (isWriter()) { try { localStorage.removeItem(WRITER_KEY); } catch (e) { /* ignore */ } }
-    base = null; problem = ''; netSince = 0; state = 'off'; checkedRepo = false; lastEtag = ''; lastHead = ''; old.clear();
+    base = null; problem = ''; netSince = 0; state = 'off'; checkedRepo = false; lastEtag = ''; lastHead = ''; old.clear(); msg = null;
     await Store.dropSync('base');
-    render();
-    toast('Sync is off. This city stays as it is, and the repository keeps its copy.');
+    render(); focusTo('#btnSyncConnect');
+    toast('Sync is off. This city stays as it is, and the repository keeps its copy.', '', was && { label: 'Undo', run: async () => {
+      if (cfg()) return;                                   // connected again meanwhile
+      if (kept) await Store.putSync('base', kept);
+      setCfg(was); base = null; state = 'on';
+      render(); focusTo('#btnSyncPause'); run();
+      toast('Sync is on again with ' + was.repo + '.');
+    } });
   }
 
   /* ---------- in Settings, Saving, and under the logo ---------- */
-  let howOpen = false, tokenField = false, lastSig = '';
+  let lastSig = '';
   const waiting = () => !!netSince && Date.now() - netSince > T.offline;
-  function render() {
+  /* Setting up, in place (Sync and App UX Inspection, K1: A): three numbered steps, each field under its step, each
+     with a button to GitHub's own page (M2), a mistake at its step (M3); on an iPhone, connect inside the app (M11);
+     what only explains behind the ? (Round 3, H3 to H7), what you must do on GitHub kept shown (H8). */
+  function setupKids(shown) {
+    const keepRepo = ($('#syncRepo') || {}).value, keepTok = ($('#syncToken') || {}).value;
+    const ex = text => Explain.line('sync', text);
+    const m = msg && msg.text ? msg : null, at = where => (m && m.at === where ? m : null);
+    const said = x => x && h('p', { id: 'syncMsg', class: 'save-status' + (x.info ? '' : ' bad'), role: x.info ? 'status' : 'alert' }, x.text);
+    const field = (id, label, value, ph, bad, more = {}) => h('label', { class: 'set-field sync-field' + (bad ? ' bad' : '') }, h('span', null, label),
+      h('input', { id, class: 'field', type: id === 'syncToken' ? 'password' : 'text', dir: 'ltr', value, autocomplete: 'off', spellcheck: 'false', placeholder: ph,
+        'aria-invalid': bad ? 'true' : null, 'aria-describedby': bad ? 'syncMsg' : null, ...more }));
+    const step = (n, ...kids) => h('li', { class: 'sync-step' }, h('span', { class: 'sync-num', 'aria-hidden': 'true' }, String(n)), h('div', { class: 'sync-sbody' }, ...kids));
+    const kids = [];
+    if (AppInstall.device() === 'iphone' && !AppInstall.standalone())
+      kids.push(h('p', { class: 'sync-note' }, 'On an iPhone, install the app first (The app, above) and connect Sync inside it: the app keeps a city of its own, apart from Safari\'s.'));
+    kids.push(ex('Keep this city the same on your PC and your phone, through a private GitHub repository.'));
+    kids.push(h('ol', { class: 'sync-plan', 'aria-label': 'Setting up Sync' },
+      step(1, h('b', { class: 'sync-sh' }, 'A private repository'), ghLink('syncGhRepo', GH_NEW_REPO, 'Make it on GitHub'),
+        ex('Opens GitHub\'s New repository, named and set to Private. Have one already? Write its name.'),
+        field('syncRepo', 'Repository', keepRepo != null ? keepRepo : REPO_DEFAULT, 'owner/repository', !!at('repo')), said(at('repo'))),
+      step(2, h('b', { class: 'sync-sh' }, 'A token for ' + thisDevice()), ghLink('syncGhToken', ghNewToken(), 'Make it on GitHub'),
+        ex('Opens GitHub\'s new token, filled in.'),
+        h('p', { class: 'save-status' }, 'Under Only select repositories, pick the repository; then Generate token, and copy it.'),
+        field('syncToken', 'Token', keepTok || '', 'github_pat_...', !!at('token'), { onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); connect(); } } }), said(at('token'))),
+      step(3, shown === 'connecting' ? h('p', { class: 'save-status' }, 'Connecting to GitHub...')
+        : h('button', { id: 'btnSyncConnect', class: 'btn btn-small', type: 'button', onclick: connect }, 'Connect'),
+        said(at('connect')),
+        ex('The first city to connect starts the shared copy. Every other city saves a backup of itself, then takes it.'))));
+    kids.push(ex('The token stays in this browser: never in the data file, a backup or an export.'));
+    return kids;
+  }
+  function render(force = false) {
     const box = $('#syncBox'), alertEl = $('#syncAlert');
     const c = cfg(), repo = c ? c.repo : '';
     const shown = c && c.paused ? 'paused' : c && problem ? 'stopped' : c ? (state === 'standby' ? 'standby' : 'on') : state === 'connecting' ? 'connecting' : 'off';
     const b = t => h('b', { dir: 'ltr' }, t);
-    const link = (label, fn) => h('button', { class: 'linkish', type: 'button', onclick: fn }, label);
+    const link = (label, fn, id) => h('button', { id, class: 'linkish', type: 'button', onclick: fn }, label);
     const sep = ' · ';
-    const problemLine = () => problem === 'token' ? 'Sync stopped: GitHub refused the token. Paste a new one.'
+    const problemLine = () => problem === 'token' ? 'Sync stopped: GitHub refused the token. It may have expired: a token stops on the day it was made to.'
       : problem === 'readonly' ? 'Sync stopped: the token can only read. Give it Contents: Read and write, then paste it again.'
       : problem === 'missing' ? 'Sync stopped: GitHub finds no ' + repo + ' for this token.'
       : problem === 'public' ? 'Sync stopped: ' + repo + ' is public now. Make it private again on GitHub, then reload.'
@@ -614,62 +682,54 @@ const Sync = (() => {
       : problem === 'empty' || problem === 'broken' ? 'Sync stopped: the shared copy in ' + repo + ' cannot be read.' : 'Sync stopped.';
     const tokenFix = problem === 'token' || problem === 'readonly';
     /* drawn again only when what it says changed, so the keyboard keeps its place in it */
-    const sig = [shown, repo, problem, newer, msg, howOpen, deferred, waiting(), netKind, lastChecked ? relAgo(lastChecked) : ''].join('|');
-    if (box && sig !== lastSig && !(box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && shown !== 'connecting')) {
+    const sig = [shown, repo, problem, newer, msg ? msg.at + ':' + msg.text : '', deferred, waiting(), netKind, lastChecked ? relAgo(lastChecked) : ''].join('|');
+    if (box && (force || sig !== lastSig) && !(box.contains(document.activeElement) && document.activeElement.tagName === 'INPUT' && shown !== 'connecting')) {
       lastSig = sig;
       const kids = [];
-      const keepRepo = ($('#syncRepo') || {}).value, keepTok = ($('#syncToken') || {}).value;
-      if (shown === 'off' || shown === 'connecting') {
-        kids.push(h('p', { class: 'save-status' }, 'Keep this city the same on your PC and your phone, through a private GitHub repository.'));
-        kids.push(h('label', { class: 'set-field sync-field' }, h('span', null, 'Repository'),
-          h('input', { id: 'syncRepo', class: 'field', type: 'text', dir: 'ltr', value: keepRepo != null ? keepRepo : REPO_DEFAULT, autocomplete: 'off', spellcheck: 'false', placeholder: 'owner/repository' })));
-        kids.push(h('label', { class: 'set-field sync-field' }, h('span', null, 'Token for this device'),
-          h('input', { id: 'syncToken', class: 'field', type: 'password', dir: 'ltr', value: keepTok || '', autocomplete: 'off', spellcheck: 'false', placeholder: 'github_pat_...',
-            onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); connect(); } } })));
-        kids.push(shown === 'connecting' ? h('p', { class: 'save-status' }, 'Connecting to GitHub...')
-          : h('button', { id: 'btnSyncConnect', class: 'btn btn-small', type: 'button', onclick: connect }, 'Connect'));
-        if (msg) kids.push(h('p', { id: 'syncMsg', class: 'save-status bad', role: 'alert' }, msg));
-        kids.push(h('p', { class: 'save-status' }, 'The token stays in this browser: never in the data file, a backup or an export. ',
-          h('button', { id: 'btnSyncHow', class: 'linkish', type: 'button', 'aria-expanded': String(howOpen), onclick: () => { howOpen = !howOpen; render(); } }, 'How to set it up')));
-        if (howOpen) kids.push(h('ol', { class: 'sync-steps' },
-          h('li', null, 'On github.com, make a new repository: Private, with Add a README ticked.'),
-          h('li', null, 'Make a token for this device: Settings, Developer settings, Personal access tokens, Fine-grained tokens. Only select repositories: this one. Permissions: Contents, Read and write.'),
-          h('li', null, 'Paste both here and connect, the PC\'s city first: it starts the shared copy. Every other city saves a backup of itself, then takes it.')));
-      } else if (shown === 'on') {
-        kids.push(h('p', { class: 'save-status file-on' }, 'Synced with ', b(repo), '. ', waiting() ? (netKind === 'network' ? 'Sync is waiting for the network.' : 'GitHub cannot be reached right now; it keeps trying.')
-          : lastChecked ? 'Checked ' + relAgo(lastChecked) + '.' : 'Checking...'));
+      const controls = (...l) => h('p', { class: 'save-status' }, ...l.flatMap((x, i) => (i ? [sep, x] : [x])));
+      if (shown === 'off' || shown === 'connecting') kids.push(...setupKids(shown));
+      else if (shown === 'on') {
+        /* GitHub out of reach: it waits, not Synced (M6) */
+        if (waiting()) kids.push(h('p', { class: 'save-status' }, 'Sync with ', b(repo), netKind === 'network' ? ' is waiting for the network. Your changes stay here and go once it is back.'
+          : ' is waiting: GitHub cannot be reached right now. Your changes stay here and go once it can.'));
+        else kids.push(h('p', { class: 'save-status file-on' }, 'Synced with ', b(repo), '. ', lastChecked ? 'Checked ' + relAgo(lastChecked) + '.' : 'Checking...'));
         if (deferred) kids.push(h('p', { class: 'save-status' }, 'A change from another city waits until you leave the field you are typing in.'));
-        kids.push(h('p', { class: 'save-status' }, link('Pause sync', () => pause(true)), sep, link('Disconnect', disconnect)));
+        kids.push(controls(link('Pause sync', () => pause(true), 'btnSyncPause'), link('Disconnect', disconnect, 'btnSyncDisconnect')));
       } else if (shown === 'standby') {
         kids.push(h('p', { class: 'save-status' }, 'Another tab of this city syncs with ', b(repo), '. This tab takes over as soon as you use it.'));
-        kids.push(h('p', { class: 'save-status' }, link('Pause sync', () => pause(true)), sep, link('Disconnect', disconnect)));
+        kids.push(controls(link('Pause sync', () => pause(true), 'btnSyncPause'), link('Disconnect', disconnect, 'btnSyncDisconnect')));
       } else if (shown === 'paused') {
         kids.push(h('p', { class: 'save-status' }, 'Sync with ', b(repo), ' is paused: this city neither sends nor receives.'));
-        kids.push(h('p', { class: 'save-status' }, link('Resume sync', () => pause(false)), sep, link('Disconnect', disconnect)));
+        kids.push(controls(link('Resume sync', () => pause(false), 'btnSyncResume'), link('Disconnect', disconnect, 'btnSyncDisconnect')));
       } else {
         kids.push(h('p', { class: 'save-status bad' }, problemLine()));
         if (tokenFix) {
-          kids.push(h('label', { class: 'set-field sync-field' }, h('span', null, 'New token for this device'),
+          /* a refused token most likely expired: a button for a new one on GitHub (M8) */
+          if (problem === 'token') kids.push(ghLink('syncGhNewToken', ghNewToken(), 'Make a new token on GitHub'));
+          kids.push(h('label', { class: 'set-field sync-field' }, h('span', null, 'New token for ' + thisDevice()),
             h('input', { id: 'syncNewToken', class: 'field', type: 'password', dir: 'ltr', autocomplete: 'off', spellcheck: 'false', placeholder: 'github_pat_...',
               onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); useToken(); } } })));
           kids.push(h('button', { id: 'btnSyncToken', class: 'btn btn-small', type: 'button', onclick: useToken }, 'Use this token'));
         }
         if (problem === 'newer' || problem === 'public') kids.push(h('button', { class: 'btn btn-small', type: 'button', onclick: () => location.reload() }, 'Reload'));
-        kids.push(h('p', { class: 'save-status' }, link('Disconnect', disconnect)));
+        kids.push(controls(link('Disconnect', disconnect, 'btnSyncDisconnect')));
       }
       box.replaceChildren(...kids);
+      Explain.mark(box, 'sync', 'Sync');
     }
     if (alertEl) {
       const kids = [];
       if (shown === 'stopped') {
-        kids.push(h('span', null, problemLine(), ' '));
-        if (tokenFix) kids.push(link('Paste it', () => { Settings.open('saving'); const f = $('#syncNewToken'); if (f) f.focus(); }));
+        kids.push(h('span', null, problem === 'token' ? 'Sync stopped: GitHub refused the token, which may have expired. ' : problemLine() + ' '));
+        if (tokenFix) kids.push(link(problem === 'token' ? 'Paste a new one' : 'Paste it', () => { Settings.open('saving'); const f = $('#syncNewToken'); if (f) f.focus(); }));
         else if (problem === 'newer' || problem === 'public') kids.push(link('Reload', () => location.reload()));
         else kids.push(link('Settings', () => Settings.open('saving')));
       } else if (shown === 'paused') kids.push(h('span', null, 'Sync is paused. '), link('Resume', () => pause(false)));
-      else if (shown === 'on' && waiting()) kids.push(h('span', null, netKind === 'network' ? 'Sync is waiting for the network.' : 'Sync cannot reach GitHub right now. It keeps trying.'));
+      else if (shown === 'on' && waiting()) kids.push(h('span', null, netKind === 'network' ? 'Sync is waiting for the network. Your changes go once it is back.'
+        : 'Sync is waiting for GitHub. Your changes go once it can be reached.'));
       alertEl.replaceChildren(...kids);
       alertEl.hidden = !kids.length;
+      alertEl.classList.toggle('calm', shown === 'paused');   // a pause you chose is not trouble (M7)
     }
   }
 

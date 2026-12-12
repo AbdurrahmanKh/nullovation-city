@@ -33,23 +33,49 @@ const AppInstall = (() => {
     } catch (err) { back(); }
   }
 
+  /* Which browser this is, for the steps that fit it (Sync and App UX Inspection, M10): an iPhone or iPad, Android,
+     Firefox on a computer (which cannot install), Safari on a Mac, or any other browser on a computer. */
+  let testDevice = '';
+  function device() {
+    if (testDevice) return testDevice;
+    const ua = navigator.userAgent || '';
+    if (/iPhone|iPad|iPod/.test(ua) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)) return 'iphone';
+    if (/Android/.test(ua)) return 'android';
+    if (/Firefox\//.test(ua)) return 'firefox';
+    if (/Macintosh/.test(ua) && /Safari\//.test(ua) && !/Chrome\/|Chromium\/|Edg\//.test(ua)) return 'mac-safari';
+    return 'pc';
+  }
+  const onPhone = () => device() === 'iphone' || device() === 'android';
+  const OFFLINE = 'The app opens offline, and loads the newest version whenever you\'re online.';
+
+  /* Each browser's own way in, with what only explains behind the ? (Round 3: H1, H2) */
   function render() {
     const box = $('#appBox');
     if (!box) return;
-    const kids = [];
+    const kids = [], d = device(), ex = text => Explain.line('app', text);
     if (standalone()) {
       kids.push(h('p', { class: 'save-status file-on' }, 'You\'re in the installed app.'));
-      kids.push(h('p', { class: 'save-status' }, 'It opens offline, and loads the newest version whenever you\'re online.'));
+      kids.push(ex('It opens offline, and loads the newest version whenever you\'re online.'));
     } else if (!hosted()) {
       kids.push(h('p', { class: 'save-status' }, 'This is a local copy of the page, so it cannot be installed. The hosted city can: ',
         h('a', { class: 'linkish', href: HOSTED, target: '_blank', rel: 'noopener' }, 'abdurrahmankh.github.io/nullovation-city'), '.'));
     } else if (offer) {
       kids.push(h('button', { id: 'btnInstall', class: 'btn btn-small', type: 'button', onclick: install }, 'Install the app'));
-      kids.push(h('p', { class: 'save-status' }, 'Its own window and icon. It opens offline, and loads the newest version whenever you\'re online. Installed from this browser, it opens this same city.'));
+      kids.push(ex(d === 'android' ? 'Its own icon on your home screen. It opens this same city, offline too. Or Chrome\'s menu, then Add to Home screen.'
+        : 'Its own window and icon, ' + (/Windows/.test(navigator.userAgent || '') ? 'from the Start menu' : 'with your other apps') + '. It opens this same city, offline too.'));
+    } else if (d === 'iphone') {
+      kids.push(h('ol', { class: 'sync-steps' }, h('li', null, 'Tap Share at the foot of Safari.'), h('li', null, 'Tap Add to Home Screen, then Add.')));
+      kids.push(h('p', { class: 'save-status' }, 'Then open the city from your home screen.'));
+    } else if (d === 'firefox') {
+      kids.push(h('p', { class: 'save-status' }, 'Firefox cannot install it. Open the city in Chrome or Edge and install it there: it starts a city of its own in that browser, which Sync can fill.'));
     } else {
-      kids.push(h('p', { class: 'save-status' }, 'Your browser\'s menu may offer Install app, or Add to Home screen on a phone; once it is installed, the menu offers to open it. The app opens offline, and loads the newest version whenever you\'re online.'));
+      kids.push(h('p', { class: 'save-status' }, d === 'android' ? 'Chrome\'s menu offers Install app, or Add to Home screen; once it is installed, the menu offers to open it.'
+        : d === 'mac-safari' ? 'Safari\'s File menu, then Add to Dock.'
+        : 'Your browser\'s menu may offer Install app; once it is installed, the menu offers to open it.'));
+      kids.push(ex(OFFLINE));
     }
     box.replaceChildren(...kids);
+    Explain.mark(box, 'app', 'the app');
   }
 
   function init() {
@@ -57,5 +83,6 @@ const AppInstall = (() => {
     try { window.matchMedia('(display-mode: standalone)').addEventListener('change', render); } catch (e) {}
   }
 
-  return { init, render, hosted, standalone };
+  return { init, render, hosted, standalone, device, onPhone,
+    _test: { device: d => { testDevice = d || ''; render(); if (typeof Sync !== 'undefined') Sync.render(true); } } };
 })();

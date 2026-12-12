@@ -138,6 +138,30 @@ function focusFirst(within, ...sels) {
   return null;
 }
 
+/* Explanations behind a ? (Sync and App UX Inspection, Round 3, H1): the gray lines of a Settings section that only
+   explain sit behind a ? beside its heading, closed at first and opening in place, the ? of Settings' notes (F11.7).
+   line() makes one such line; mark() puts the ? in the section's heading row while the box holds a line, and takes
+   it away when it holds none. Open or closed is kept while the page stays open, so a box drawn again keeps it. */
+const Explain = (() => {
+  const open = new Set();
+  const line = (sec, ...kids) => h('p', { class: 'save-status ex-line', 'data-ex': sec, hidden: !open.has(sec) }, ...kids);
+  function set(sec, on) {
+    if (on) open.add(sec); else open.delete(sec);
+    for (const el of $$(`[data-ex="${sec}"]`)) el.hidden = !on;
+    for (const b of $$(`.ex-btn[data-sec="${sec}"]`)) b.setAttribute('aria-expanded', String(on));
+  }
+  function mark(box, sec, name) {
+    const row = box && box.parentElement && box.parentElement.querySelector('.set-hrow');
+    if (!row) return;
+    let b = row.querySelector('.ex-btn');
+    if (!box.querySelector(`[data-ex="${sec}"]`)) { if (b) b.remove(); return; }
+    if (!b) row.append(b = h('button', { class: 'set-more ex-btn', type: 'button', 'data-sec': sec, 'aria-label': 'About ' + name, title: 'About ' + name,
+      onclick: () => set(sec, !open.has(sec)) }, '?'));
+    b.setAttribute('aria-expanded', String(open.has(sec)));
+  }
+  return { line, mark, isOpen: sec => open.has(sec) };
+})();
+
 /* Words about a key a phone has not got, such as Esc (0.1.74): the stylesheet hides them on a touch screen. */
 const kbOnly = text => h('span', { class: 'kb-only' }, text);
 /* Words for a mouse and for a finger, the one shown that fits the screen (UX inspection, X14). */

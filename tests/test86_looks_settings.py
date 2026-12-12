@@ -71,8 +71,8 @@ with sync_playwright() as p:
 
     # F11.5: Saving's order
     ev("() => { document.querySelector('#menu').scrollTop = 0; Settings.showTab('saving'); }"); pg.wait_for_timeout(200)
-    order = ev("() => [...document.querySelectorAll('.set-page[data-tab=saving] > section > h3')].map(h => h.textContent)")
-    ok(f'F11.5 Saving: the data file, Daily backups and Backup first, then Sync and the app ({order})', order[:5] == ['The data file', 'Daily backups', 'Backup', 'Sync', 'The app'])
+    order = ev("() => [...document.querySelectorAll('.set-page[data-tab=saving] > section h3.set-h')].map(h => h.textContent)")
+    ok(f'F11.5 Saving: the data file, Daily backups and Backup first, then the app and Sync (0.3.23, M9) ({order})', order[:5] == ['The data file', 'Daily backups', 'Backup', 'The app', 'Sync'])
     ctx.close()
 
     # ---------- F11.10: Traffic off on a phone ----------

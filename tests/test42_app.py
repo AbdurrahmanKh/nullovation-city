@@ -65,10 +65,11 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     ok('opened from a file, the page adds no manifest and registers no worker (a file cannot have one)', ev("""async () => !document.querySelector('link[rel=manifest]')
         && !AppInstall.hosted() && (!navigator.serviceWorker || (await navigator.serviceWorker.getRegistrations().catch(() => [])).length === 0)"""))
     ev("() => Settings.open()"); ev("() => Settings.showTab('saving')"); pg.wait_for_timeout(300)
-    first = ev("() => document.querySelector('[data-tab=saving].set-page .set-h').textContent")
+    heads = ev("() => [...document.querySelectorAll('[data-tab=saving].set-page .set-h')].map(x => x.textContent)")
     local = ev("() => document.querySelector('#appBox').textContent")
     link = ev("() => { const a = document.querySelector('#appBox a'); return a && [a.href, a.target, a.rel]; }")
-    ok(f'Settings, Saving starts with the data file, The app after Sync (0.3.18, F11.5) ({first})', first == 'The data file')
+    ok(f'Settings, Saving starts with the data file (0.3.18, F11.5), The app before Sync, in the order you set them up (0.3.23, M9) ({heads})',
+       heads[0] == 'The data file' and heads.index('The app') + 1 == heads.index('Sync'))
     ok('a local copy says it cannot be installed, and links the hosted city', 'local copy of the page, so it cannot be installed' in local
        and link == ['https://abdurrahmankh.github.io/nullovation-city/', '_blank', 'noopener'], [local, link])
     pg.screenshot(path=str(SHOTS / '420-app-local.png'))
@@ -125,14 +126,35 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     ev("() => Settings.open()"); ev("() => Settings.showTab('saving')"); pg.wait_for_timeout(300)
     menu = ev("() => document.querySelector('#appBox').textContent")
     ok('with no offer from the browser, it points to the browser\'s menu', 'Your browser\'s menu may offer Install app' in menu and not ev("() => !!document.querySelector('#btnInstall')"), menu)
+    # the steps for the browser in use (M10), and on an iPhone, Sync connected inside the app (M11)
+    def as_device(d):
+        ev("d => AppInstall._test.device(d)", d)
+        return ev("""() => ({ app: document.querySelector('#appBox').textContent, steps: [...document.querySelectorAll('#appBox li')].map(l => l.textContent),
+            q: !!document.querySelector('#appBox').parentElement.querySelector('.ex-btn'),
+            note: (document.querySelector('#syncBox .sync-note') || {}).textContent || '' })""")
+    ip = as_device('iphone')
+    ok('on an iPhone, the steps through Share, and nothing behind a ?', ip['steps'] == ['Tap Share at the foot of Safari.', 'Tap Add to Home Screen, then Add.']
+       and 'Then open the city from your home screen.' in ip['app'] and not ip['q'], ip)
+    ok('and Sync says to install the app first and connect inside it, its city apart from Safari\'s (M11)',
+       ip['note'] == 'On an iPhone, install the app first (The app, above) and connect Sync inside it: the app keeps a city of its own, apart from Safari\'s.', ip['note'])
+    pg.screenshot(path=str(SHOTS / '422-app-iphone.png'))
+    an = as_device('android')
+    ok('on Android with no offer, Chrome\'s menu, with how the app works behind the ?', an['app'].startswith('Chrome\'s menu offers Install app, or Add to Home screen') and an['q'] and not an['note'], an)
+    ff = as_device('firefox')
+    ok('in Firefox on a computer, it says Firefox cannot install it, and where to', ff['app'].startswith('Firefox cannot install it. Open the city in Chrome or Edge') and not ff['q'], ff)
+    as_device('')
     offer = """(outcome) => { const e = new Event('beforeinstallprompt', { cancelable: true });
         e.prompt = () => { window.ncPrompted = (window.ncPrompted || 0) + 1; return Promise.resolve(); };
         e.userChoice = Promise.resolve({ outcome }); window.dispatchEvent(e); return e.defaultPrevented; }"""
     ok('the browser\'s install offer is kept for the button, not shown by itself', ev(offer, 'dismissed'))
-    btn = ev("() => { const b = document.querySelector('#btnInstall'); return b && [b.textContent, document.querySelector('#appBox p').textContent]; }")
-    ok('Install the app shows, with what the app does and that it opens this same city', btn and btn[0] == 'Install the app'
-       and 'opens offline' in btn[1] and 'it opens this same city' in btn[1], btn)
+    btn = ev("""() => { const b = document.querySelector('#btnInstall'), p = document.querySelector('#appBox [data-ex=app]'), q = document.querySelector('#appBox').parentElement.querySelector('.ex-btn');
+        return b && [b.textContent, p && p.textContent, p && p.hidden, q && q.getAttribute('aria-label')]; }""")
+    ok('Install the app shows; what the app is and that it opens this same city sit behind the ? by its heading (H1)', btn and btn[0] == 'Install the app'
+       and 'Its own window and icon' in btn[1] and 'It opens this same city, offline too.' in btn[1] and btn[2] is True and btn[3] == 'About the app', btn)
+    pg.click('.ex-btn[data-sec=app]')
+    ok('the ? opens it in place', ev("() => !document.querySelector('#appBox [data-ex=app]').hidden"))
     pg.screenshot(path=str(SHOTS / '421-app-install.png'))
+    pg.click('.ex-btn[data-sec=app]')
     pg.click('#btnInstall'); pg.wait_for_timeout(300)
     ok('a click asks the browser, and a no keeps the button for later', ev("() => window.ncPrompted") == 1 and ev("() => !!document.querySelector('#btnInstall')"))
     ev(offer, 'accepted'); pg.click('#btnInstall'); pg.wait_for_timeout(300)

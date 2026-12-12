@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.3.23 (2026-12-12)
+
+Sync and the app, set up in place (his task "Do more UI inspection: Sync and Install the app", from Sync and App UX Inspection, Rounds 2 and 3).
+- **The app before Sync:** Settings, Saving goes the data file, Daily backups, Backup, The app, then Sync, the order you set them up in (M9).
+- **Setting up Sync in three steps, in place:** a private repository, a token for this PC or phone, then Connect, each field under its step (K1: A), in place of the fields first and How to set it up folded under Connect.
+- **Buttons to GitHub's own pages, filled in:** Make it on GitHub opens New repository named nullovation-city-data and set to Private, or a new token with Contents: Read and write, for a year, named for the device. You pick the repository and press Generate token (M2).
+- **A mistake at its step:** the line under the field it is about, the field outlined, the focus on it (M3).
+- **An empty repository is no trouble:** Connect writes the README itself, where it used to ask you to add one on GitHub (f1).
+- **Take the shared city? names both cities:** what this device's city holds, what the shared city brings, and that a copy of this one downloads first, so you can bring it back (M4). Cancel says "Not connected: this city stays as it is." (f2).
+- **The keyboard keeps its place:** Connect, Pause, Resume, Disconnect, Use this token and Cancel leave the focus on the control in their place, not the page (f3).
+- **Disconnect has Undo:** while its toast shows, Undo puts the token back, with no new trip to GitHub (f4).
+- **GitHub out of reach says it waits:** "Sync with <repo> is waiting ... Your changes stay here and go once it can.", not Synced, and under the logo "Your changes go once it can be reached." (M6).
+- **A pause is calm:** "Sync is paused. Resume" under the logo in a muted line, not the red of trouble (M7).
+- **A refused token says it may have expired:** with Make a new token on GitHub, filled in, and Paste a new one under the logo (M8).
+- **The app's steps for the browser in use:** Install the app where the browser offers it; on an iPhone, Share then Add to Home Screen; in Firefox on a computer, that it cannot install, and where to; on Android, Chrome's menu (M10). On an iPhone, Sync says to install the app first and connect inside it, since the app keeps a city of its own (M11).
+- **Explanations behind a ?:** the gray lines that only explain sit behind a ? by the heading of The app and of Sync, closed at first and opening in place, like Settings' notes; what you must do on GitHub, statuses, warnings and mistakes stay shown (Round 3).
+- Tests: test46 checks the steps, the GitHub links, the ?, each mistake at its step, the empty repository, the question and Cancel, the focus after each action, the waiting line, the calm pause, the refused token and Disconnect's Undo; test42 the order and each browser's steps.
+
 ## 0.3.22 (2026-12-11)
 
 What moves in the city, and its streets, in the buildings' art style, and the drones take on jobs (his task "make the entire city uses the buildings art style", from mock rounds 1 to 6), with the old style kept in Settings ("I want to keep the option to go back to the old art style whenever I want").

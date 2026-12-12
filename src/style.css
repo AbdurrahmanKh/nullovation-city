@@ -181,6 +181,18 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 30px; 
 .sync-box .sync-field { align-self: stretch; }
 .sync-box .sync-field .field { width: 100%; font-size: 13px; }
 .sync-steps { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 12.5px; color: var(--muted); }
+/* Sync and the app, set up in place (Sync and App UX Inspection, Rounds 2 and 3) */
+.set-hrow { display: flex; align-items: center; gap: 6px; }
+.set-hrow .ex-btn { margin-left: auto; }
+.sync-note { margin: 0; padding: 6px 8px; font-size: 12.5px; color: var(--ink); background: var(--paper); }
+.sync-plan { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; align-self: stretch; }
+.sync-step { display: grid; grid-template-columns: 22px minmax(0, 1fr); gap: 8px; align-items: start; }
+.sync-num { width: 22px; height: 22px; display: grid; place-items: center; font: 500 13px/1 var(--f-pixel); color: #fff; background: var(--accent-btn); }
+.sync-sbody { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.sync-sbody .sync-field { align-self: stretch; }
+.sync-sh { font-weight: 600; font-size: 13.5px; color: var(--ink); }
+a.sync-gh { color: var(--ink); text-decoration: none; display: inline-flex; gap: 6px; align-items: center; }
+.sync-field.bad .field { border-color: var(--late); box-shadow: 0 0 0 1px var(--late); }
 
 .help { margin: 0; padding: 12px 0 0; border-top: 2px solid var(--line); }
 .help h2 { margin: 0 0 6px; font: 500 14px/1 var(--f-pixel); color: var(--ink-soft); }
@@ -1057,6 +1069,7 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 .sb-alerts { display: grid; gap: 6px; margin-top: 10px; }
 .save-alert { margin: 0; padding: 8px 10px; font-size: 13px; line-height: 1.4; color: #FFC2D6; background: #3A1426; box-shadow: 0 0 0 2px #7A1E47; }
 .save-alert[hidden] { display: none; }
+.save-alert.calm { color: var(--muted); background: var(--paper); box-shadow: 0 0 0 2px var(--line); }   /* a pause you chose, not trouble (M7) */
 .sb-fold { margin-top: 10px; }
 .sb-fold > summary { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; list-style: none; font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: var(--ink-soft); }
 .sb-fold > summary::-webkit-details-marker { display: none; }
