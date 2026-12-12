@@ -197,8 +197,8 @@ const ClaudeInbox = (() => {
         /* a wizard round for a task (0.1.55, W1): it replaces any round the task had (W6) */
         const t = taskNamed(p, c.task) || taskNamed(p, c.task, false), got = c._got;
         if (!t || !got) continue;
-        const was = t.round ? JSON.parse(JSON.stringify(t.round)) : null;
-        t.round = makeRound(got.w, got.file);
+        const was = giveRound(t, makeRound(got.w, got.file));    // and answers Needs a round (0.3.25)
+        if (was.round) was.round = JSON.parse(JSON.stringify(was.round));
         /* wizard rounds appear in Activity (Leader Bubbles, Round 2, C2), the one line Claude still writes there; Undo
            takes it back out */
         logActivity(p, 'Claude attached a wizard round to ' + t.text + ': ' + t.round.title);
@@ -231,7 +231,7 @@ const ClaudeInbox = (() => {
     for (const r of u.rounds || []) {
       const k = r.line && Array.isArray(p.activity) ? p.activity.indexOf(r.line) : -1;
       if (k >= 0) p.activity.splice(k, 1);                      // its line goes with it
-      const t = p.todos.find(x => x.id === r.id); if (!t) continue; if (r.was) t.round = r.was; else delete t.round;
+      const t = p.todos.find(x => x.id === r.id); if (!t) continue; takeBack(t, r.was);
     }
     p.milestones = p.milestones.filter(m => !u.ms.includes(m.id) || p.todos.some(t => t.milestoneId === m.id));
     window.changed(p);

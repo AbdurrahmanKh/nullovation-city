@@ -42,7 +42,7 @@ with sync_playwright() as p:
     ev(f"""() => {{ const p = getProject('{gp}'), t = p.todos.find(t => !t.done);
       t.round = {{ title: 'Stack, Round 1', file: 'stack-round1.json', at: Date.now() }};
       p.notes.push({{ id: 'n_kept', title: 'Where the stack stands', text: 'A note Claude added.', at: Date.now() }});
-      ClaudeInbox.undo(p, {{ todos: [], notes: [], links: [], updated: [], rounds: [{{ id: t.id, was: null, line: null }}], ms: [] }}); }}""")
+      ClaudeInbox.undo(p, {{ todos: [], notes: [], links: [], updated: [], rounds: [{{ id: t.id, was: {{ round: null, need: false }}, line: null }}], ms: [] }}); }}""")
     pg.wait_for_timeout(200)
     ok(f'F7.7 Undo on a round names the round it took back ({toast()})', toast() == 'Took back the wizard round, Stack, Round 1.')
     ok('and the note stays', ev(f"() => getProject('{gp}').notes.some(n => n.id === 'n_kept')"))

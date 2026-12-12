@@ -275,6 +275,6 @@ const OpenInClaude = (() => {
      round's file. The project view, Due this week and All tasks share it. */
   const forTask = (p, t) => ({ text: kind => taskForClaude(p, t, Date.now(), { kind }), copied: 'Task copied for Claude.', project: p, name: t.text, task: t,
     think: isOpenTask(t) ? (kind, o = {}) => taskForClaude(p, t, Date.now(), { kind, ask: o.brainstorm ? 'brainstorm' : true }) : null, files: () => Rounds.files(t),
-    thinkFirst: () => t.shift === 'think' });
+    thinkFirst: () => t.shift === 'think' || needsRound(t) });   // a task that needs a round starts on Think (0.3.25, B3)
   return { button, forTask, go, places, close, isOpen: () => !!panel };
 })();

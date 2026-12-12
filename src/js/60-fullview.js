@@ -789,7 +789,7 @@ const FullView = (() => {
      notes and its T3 threads, as pins stay. A description kept is an edit, as the x would have written it. */
   /* Esc keeps what you wrote by hand, the description (0.2.3) and since 0.3.15 the title too (UX inspection, X11, the
      knowledge file's open question), and what came while the panel was open; it undoes the rest. */
-  const LEFT_BY_ESC = ['description', 'text', 'round', 'notes', 'threads'];
+  const LEFT_BY_ESC = ['description', 'text', 'round', 'needRound', 'notes', 'threads'];   // Needs a round stays, as pins do (0.3.25)
   function cancelTask() {
     const p = P(); if (!p || !sideTask) return;
     const i = p.todos.findIndex(x => x.id === sideTask);
@@ -806,6 +806,7 @@ const FullView = (() => {
       taskSnap.text = now.text;
       p.todos[i] = taskSnap;
       if (live) taskSnap.round = live; else delete taskSnap.round;
+      setNeedRound(taskSnap, now.needRound === true);
       if (liveThreads) taskSnap.threads = liveThreads; else delete taskSnap.threads;
       if (liveNotes) taskSnap.notes = liveNotes; else delete taskSnap.notes;
       /* a tick undone with Esc undoes its T3 threads' settle too, and a reopen undone settles them again (0.1.98) */
@@ -899,13 +900,18 @@ const FullView = (() => {
     };
     const title = writing('pvTaskTitle') ? titleEdit() : titleRead();
 
-    /* Pin as next and Star for the city by the title, as icons (X3); a done task has Archive there */
+    /* Pin as next and Star for the city by the title, as icons (X3), and since 0.3.25 Needs a round, the wizard's hat
+       as an outline (Needs a Wizard Round, A1a and L1), while the task has no round or its round is answered (B2); a
+       done task has Archive there */
+    const pixelMark = kind => on => iconSvg(kind, 16, on ? undefined : 'transparent');
     const markBtns = isOpenTask(t) ? [
-      ['pin', isPinned(p, t), 'Pin as next', 'Comes first in What is next and the status card', on => setPin(p, t, on)],
-      ['star', isStarred(p, t), 'Star for the city', 'The one task the whole city shows with a star, over its building; starring pins it too', on => setStar(p, t, on)],
-    ].map(([kind, on, name, tip, set]) => h('button', { class: 'icon-btn pv-mark' + (on ? ' on' : ''), type: 'button', 'data-mark': kind, 'data-task': t.id,
-      'aria-pressed': String(on), 'aria-label': name, title: (on ? (kind === 'pin' ? 'Pinned' : 'Starred') + '. ' : name + ': ') + tip + (on ? '. Click to take it off.' : ''),
-      html: iconSvg(kind, 16, on ? undefined : 'transparent'),
+      ['pin', isPinned(p, t), 'Pin as next', 'Pinned', 'Comes first in What is next and the status card', on => setPin(p, t, on), pixelMark('pin')],
+      ['star', isStarred(p, t), 'Star for the city', 'Starred', 'The one task the whole city shows with a star, over its building; starring pins it too', on => setStar(p, t, on), pixelMark('star')],
+      ...(canNeedRound(t) ? [['need', needsRound(t), 'Needs a round', 'Needs a round', 'It asks Claude for a wizard round before any work, and Open in Claude starts on Think',
+        on => { setNeedRound(t, on); changed(p, { touch: false }); }, () => hatSvg(16)]] : []),       // a mark, not work
+    ].map(([kind, on, name, onName, tip, set, svg]) => h('button', { class: 'icon-btn pv-mark pv-' + kind + (on ? ' on' : ''), type: 'button', 'data-mark': kind, 'data-task': t.id,
+      'aria-pressed': String(on), 'aria-label': name, title: (on ? onName + '. ' : name + ': ') + tip + (on ? '. Click to take it off.' : ''),
+      html: svg(on),
       onclick: () => { set(!on); render(); const b = side && $(`[data-mark="${kind}"]`, side); if (b) b.focus(); } }))
       : canArchive(t) ? [h('button', { id: 'pvTaskArchive', class: 'icon-btn pv-mark', type: 'button', 'aria-label': 'Archive', title: 'Archive it now. Done tasks go there by themselves 7 days after their tick',
           html: iconSvg('archive', 16), onclick: () => { closeSide(); archiveByHand(p, [t]); root.focus({ preventScroll: true }); } })] : [];

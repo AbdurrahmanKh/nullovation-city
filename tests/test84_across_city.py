@@ -51,7 +51,7 @@ with sync_playwright() as p:
     ev("() => FullView.escape()"); pg.wait_for_timeout(300)
     ok(f'X16 opened and closed with Esc, nothing changed: nothing is said ({words()!r})', 'undone' not in words())
     ev(f"() => FullView.openTask('{gp}', '{tid}')"); pg.wait_for_timeout(400)
-    pg.click('#pvTaskName'); pg.keyboard.press('End'); pg.keyboard.type(' twice')
+    pg.click('#pvTaskName'); pg.keyboard.press('Control+End'); pg.keyboard.type(' twice')
     ev(f"() => {{ const t = getProject('{gp}').todos.find(t => t.id === '{tid}'); t.due = ymd(new Date(Date.now() + 2 * 86400000)); }}")
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     t1 = task(tid)

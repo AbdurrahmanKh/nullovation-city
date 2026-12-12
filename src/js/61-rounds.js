@@ -105,7 +105,7 @@ const Rounds = (() => {
         if (answersFit(w.answers, w.round)) r.a = w.answers;
         return 'updated';
       }
-      t.round = makeRound(w, file);
+      giveRound(t, makeRound(w, file));                       // a new round answers Needs a round (0.3.25)
       return 'new';
     }
     const named = String(w.answers.meta.wizard_title || '').trim();
@@ -124,11 +124,11 @@ const Rounds = (() => {
     let w = null;
     try { w = readWizardFile(JSON.parse(await file.text())); } catch (e) { w = null; }
     if (!w) { toast(file.name + ' is not a decision wizard round or its answers.', 'error'); return false; }
-    const was = t.round ? clone(t.round) : null, oldTitle = was && was.title;
+    const was = { round: t.round ? clone(t.round) : null, need: t.needRound === true }, oldTitle = was.round && was.round.title;
     const res = take(t, w, file.name);
     if (res.startsWith('!')) { toast(res.slice(1), 'error'); return false; }
     const lines = [], log = text => { logActivity(p, text); lines.push(p.activity[p.activity.length - 1]); };
-    const brought = !!t.round.a && JSON.stringify(t.round.a) !== JSON.stringify(res === 'new' ? null : was && was.a);
+    const brought = !!t.round.a && JSON.stringify(t.round.a) !== JSON.stringify(res === 'new' ? null : was.round && was.round.a);
     if (res === 'new') log('Attached a wizard round to ' + t.text + ': ' + t.round.title);
     else if (res === 'updated' && !brought) log('Updated the wizard round of ' + t.text + ': ' + t.round.title);
     if (brought) log(answersLine(t.round.title, roundState(t)));
@@ -146,8 +146,9 @@ const Rounds = (() => {
     } });
     return true;
   }
+  /* was: the round and the mark as they were (giveRound) */
   function putBack(p, t, was) {
-    if (was) t.round = was; else delete t.round;
+    takeBack(t, was);
     changed(p, { touch: false });
     refresh(p);
   }
@@ -227,11 +228,12 @@ const Rounds = (() => {
     toast('Marked answered: ' + (st.brainstorm ? plural(st.skipped, 'card', 'cards') : plural(st.skipped, 'question', 'questions')) + ' skipped.', '', { label: 'Undo', run: () => { r.marked = false; changed(p, { touch: false }); refresh(p); } });
   }
   function remove(p, t) {
-    const was = t.round; if (!was) return;
+    if (!t.round) return;
+    const was = { round: t.round, need: t.needRound === true };
     delete t.round;
     changed(p, { touch: false }); refresh(p);
     if (lostFocus()) focusFirst(document, '#pvSide #pvTaskDescView');   // where the card was, not the page (X3, F8.7)
-    toast('Took ' + was.title + ' off this task. Its file stays in the folder.', '', { label: 'Undo', run: () => putBack(p, t, was) });
+    toast('Took ' + was.round.title + ' off this task. Its file stays in the folder.', '', { label: 'Undo', run: () => putBack(p, t, was) });
   }
   /* Everything showing a round, redrawn: the panel's card and the rows (the status card and the side bar redraw on any
      change already). */
@@ -241,20 +243,26 @@ const Rounds = (() => {
   const hatTitle = st => (st.brainstorm ? (st.done ? 'Brainstorm answered. Click to open it in your wizard' : 'Brainstorm: ' + st.answered + ' of ' + st.total + ' cards seen. Click to answer it in your wizard')
     : st.done ? 'Wizard round answered. Click to open it in your wizard' : 'Wizard round: ' + st.answered + ' of ' + st.total + ' answered. Click to answer it in your wizard');
   const kindOf = st => (st.brainstorm ? 'Brainstorm' : 'Wizard round');
-  /* The hat on a task's row: gray until the round is answered, teal after (A2, H1); a click is Wizard it (X1). */
+  /* The hat on a task's row: gray until the round is answered, teal after (A2, H1); a click is Wizard it (X1). A task
+     that needs a round wears the outline, a mark with nothing to open (0.3.25, L1). */
+  const NEED_TITLE = 'Needs a round';
   function hatButton(p, t, cls = '') {
-    if (!wearsHat(t)) return null;
+    const kind = hatOf(t);
+    if (!kind) return null;
+    if (kind === 'need') return h('span', { class: 'round-hat hat-need' + (cls ? ' ' + cls : ''), role: 'img', 'data-task': t.id, 'aria-label': NEED_TITLE + ': ' + t.text, title: NEED_TITLE, html: hatSvg(14) });
     const st = roundState(t);
-    return h('button', { class: 'icon-btn round-hat ' + (st.done ? 'hat-done' : 'hat-open') + (cls ? ' ' + cls : ''), type: 'button', 'data-task': t.id,
+    return h('button', { class: 'icon-btn round-hat ' + HAT_CLASS[kind] + (cls ? ' ' + cls : ''), type: 'button', 'data-task': t.id,
       'aria-label': (st.done ? kindOf(st) + ' answered, for ' : kindOf(st) + ', ' + st.answered + ' of ' + st.total + (st.brainstorm ? ' cards seen, for ' : ' answered, for ')) + t.text + '. Open it in your wizard',
       title: hatTitle(st), html: hatSvg(14), onclick: e => { e.stopPropagation(); wizard(p, t); } });
   }
-  /* What is next's chip, beside Pinned and Starred: the count while open, Answered after. */
+  /* What is next's chip, beside Pinned and Starred: the count while open, Answered after; Needs a round (C2). */
   function chip(p, t) {
-    if (!wearsHat(t)) return null;
+    const kind = hatOf(t);
+    if (!kind) return null;
+    if (kind === 'need') return h('span', { id: 'pvNextRound', class: 'round-chip need', title: NEED_TITLE }, hatSpan('need', 12), NEED_TITLE);
     const st = roundState(t);
     return h('button', { id: 'pvNextRound', class: 'round-chip', type: 'button', title: hatTitle(st), onclick: () => wizard(p, t) },
-      h('span', { class: 'hat ' + (st.done ? 'hat-done' : 'hat-open'), 'aria-hidden': 'true', html: hatSvg(12) }), st.done ? 'Answered' : st.answered + ' of ' + st.total);
+      hatSpan(kind, 12), st.done ? 'Answered' : st.answered + ' of ' + st.total);
   }
   /* The card in the task panel, under Pin and Star (P1): the state, the title, the file, Wizard it, Mark answered,
      Remove, and Show the answers, which opens the round in its popup since 0.1.69 (it unfolded them in place until

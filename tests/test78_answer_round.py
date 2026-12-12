@@ -43,7 +43,7 @@ with sync_playwright() as p:
     setup(pg, True); pg.wait_for_timeout(400)
     ok('with an answer in: Show the answers', ev("() => document.querySelector('#pvSide .pv-round-fold').textContent.trim()") == 'Show the answers')
     ev(f"""() => {{ const p = getProject('{pid}'), t = p.todos.find(t => t.id === '{tid}');
-      ClaudeInbox.undo(p, {{ todos: [], notes: [], links: [], updated: [], rounds: [{{ id: t.id, was: null, line: null }}], ms: [] }}); }}""")
+      ClaudeInbox.undo(p, {{ todos: [], notes: [], links: [], updated: [], rounds: [{{ id: t.id, was: {{ round: null, need: false }}, line: null }}], ms: [] }}); }}""")
     pg.wait_for_timeout(300)
     t = ev("() => [document.querySelector('#toast').textContent, [...document.querySelectorAll('#toast .toast-act')].map(b => b.textContent)]")
     ok(f'Undo takes the round off, its toast with an Undo of its own ({t})', t == ['Took back the wizard round, Block art loop, Round 1. Undo', ['Undo']]

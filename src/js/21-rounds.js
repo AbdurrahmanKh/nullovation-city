@@ -236,10 +236,39 @@ function roundForClaude(t, { inline = false } = {}) {
    answered. */
 const HAT_PATHS = '<path d="M5.2 17.2 10.4 4.1c.4-1 1.4-1.6 2.4-1.3 1.4.4 2.9 1.6 4.6 3.9.3.4-.2.9-.6.6-1.1-.8-2.2-1.2-3.2-1.1l3.3 11z"/><path d="M1.8 18.6c0-1.4 4.5-2.6 10.2-2.6s10.2 1.2 10.2 2.6S17.7 21 12 21 1.8 20 1.8 18.6z"/>';
 const hatSvg = size => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" aria-hidden="true" focusable="false">${HAT_PATHS}</svg>`;
+const HAT_CLASS = { open: 'hat-open', done: 'hat-done', need: 'hat-need' };
+const hatSpan = (kind, size = 14) => h('span', { class: 'hat ' + HAT_CLASS[kind], 'aria-hidden': 'true', html: hatSvg(size) });
+/* The round's own hat, as its card and popup show it, whatever the task's mark. */
 function hatEl(t, size = 14) {
   const st = roundState(t);
-  if (!st) return null;
-  return h('span', { class: 'hat ' + (st.done ? 'hat-done' : 'hat-open'), 'aria-hidden': 'true', html: hatSvg(size) });
+  return st ? hatSpan(st.done ? 'done' : 'open', size) : null;
 }
-/* A hat shows on an open task only: a ticked, waiting or archived task keeps its round, and wears none. */
-const wearsHat = t => !!(t && t.round && isOpenTask(t));
+
+/* ---------- Needs a round (0.3.25) ---------- */
+/* His task "Third state: need decision round" (Nullovation City Hall, DecisionWizardExperience), designed in Needs a
+   Wizard Round, Rounds 1 and 2: a task marked by hand as needing a wizard round before any work, with no round yet
+   or with its round answered (B2), so the attack can send it to Claude for its round. Its hat is the outline (L1).
+   The mark goes when a new round arrives, and a round waiting for your answers takes its place. */
+const canNeedRound = t => !!(t && isOpenTask(t) && (!t.round || roundState(t).done));
+const needsRound = t => !!(t && t.needRound === true && canNeedRound(t));
+function setNeedRound(t, on) { if (on) t.needRound = true; else delete t.needRound; }
+/* A new round answers the mark (W6, B2); what it replaced, the round and the mark, comes back with Undo. */
+function giveRound(t, round) {
+  const was = { round: t.round || null, need: t.needRound === true };
+  t.round = round; delete t.needRound;
+  return was;
+}
+function takeBack(t, was) {
+  if (was.round) t.round = was.round; else delete t.round;
+  setNeedRound(t, was.need);
+}
+/* For Claude: a line in a task's copy and the milestone's (B1: always a wizard round). */
+const needWords = t => (needsRound(t) ? (t.round ? 'Needs its next wizard round before any work.' : 'Needs a wizard round before any work.') : '');
+
+/* What a task's rows wear: the outline while it needs a round, else its round's gray or teal. A hat shows on an open
+   task only: a ticked, waiting or archived task keeps its round, and wears none. */
+function hatOf(t) {
+  if (!t || !isOpenTask(t)) return '';
+  if (needsRound(t)) return 'need';
+  return t.round ? (roundState(t).done ? 'done' : 'open') : '';
+}

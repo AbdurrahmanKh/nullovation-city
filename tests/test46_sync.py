@@ -8,7 +8,7 @@ with a panel open and waiting while typing, offline and back, the version guard,
 a second tab following, and no token anywhere it must not be. The passes never reach the real GitHub."""
 import base64, hashlib, http.server, json, re, threading, time, urllib.parse
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SH, TEST_CITY_NO_COUNCIL as TEST_CITY, VERSION, fixture, open_settings, close_settings   # its own leaders only (0.2.15)
+from testkit import FILE, SH, TEST_CITY_NO_COUNCIL as TEST_CITY, VERSION, fixture, open_settings, close_settings, until   # its own leaders only (0.2.15)
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:1500] + ')'))
@@ -545,6 +545,7 @@ with sync_playwright() as p:
     ok('Pause leaves the focus on Resume sync, in its place (f3)', ev("() => document.activeElement.id") == 'btnSyncResume', ev("() => document.activeElement.id"))
     A.screenshot(path=str(SH / '467-sync-paused.png'))
     A.click('#btnSyncResume')
+    until(A, lambda: 'calm' not in (A.get_attribute('#syncAlert', 'class') or ''))      # the alert clears a moment after the click
     ok('Resume sync leaves it on Pause sync (f3)', ev("() => document.activeElement.id") == 'btnSyncPause' and not A.get_attribute('#syncAlert', 'class').count('calm'), ev("() => document.activeElement.id"))
     A.click('#btnSyncPause')
     reqs = gh.count('tok-pc')

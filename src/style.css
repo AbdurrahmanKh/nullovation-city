@@ -1935,6 +1935,13 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .hat-done { color: #2DB5A9; }
 .hover-task .hat-open { color: #8A83A3; }
 .hover-task .hat-done { color: #1E9A8F; }
+/* Needs a round (0.3.25, L1): the hat as an outline, in a round's waiting gray; a mark, not a button */
+.hat-need, .hover-task .hat-need, .pv-need.on { color: #8A83A3; }
+.hat-need svg path, .pv-need svg path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
+.pv-need { color: var(--ink-soft); }
+.round-hat.hat-need, .round-chip.need { cursor: default; }
+.round-hat.hat-need:hover { background: none; }
+.round-chip.need:hover { color: var(--ink-soft); background: rgba(0, 0, 0, .18); }
 .round-hat { flex: none; width: 22px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .round-hat:hover, .round-hat:focus-visible { background: var(--hover); }
 li.task .round-hat { margin-inline-start: 2px; }

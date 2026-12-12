@@ -145,7 +145,7 @@ with sync_playwright() as pw:
     ok('the title reads as text, in the pixel font, as big as before', ev("() => document.querySelector('#pvTaskName').tagName") == 'BUTTON'
        and ev("() => document.querySelector('#pvTaskName').textContent") == 'Draw the beds on a grid' and style('#pvTaskName', 'fontSize') == '20px')
     marks = ev("() => [...document.querySelectorAll('#pvSide .pv-task-marks .pv-mark')].map(b => [b.dataset.mark, b.textContent.trim(), b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])")
-    ok(f'Pin and Star are icons with no words, named for a screen reader ({marks})', marks == [['pin', '', 'Pin as next', 'false'], ['star', '', 'Star for the city', 'false']])
+    ok(f'Pin, Star and, since 0.3.25, Needs a round are icons with no words, named for a screen reader ({marks})', marks == [['pin', '', 'Pin as next', 'false'], ['star', '', 'Star for the city', 'false'], ['need', '', 'Needs a round', 'false']])
     pg.click('#pvSide [data-mark="pin"]'); pg.wait_for_timeout(300)
     ok('Pin pins it, pressed, the focus kept', ev(f"() => getProject('{gp}').pin") == tid('Draw the beds on a grid')
        and ev("() => document.querySelector('#pvSide [data-mark=\"pin\"]').getAttribute('aria-pressed')") == 'true' and ev("() => document.activeElement.dataset.mark") == 'pin')
@@ -226,7 +226,7 @@ with sync_playwright() as pw:
     tb = box('#pvTaskTitle')
     ok(f'a click on the title writes it in place, in a box of the same size, so nothing under it moves ({round(nb["h"])} and {round(tb["h"])} px)',
        active() == 'pvTaskTitle' and abs(tb['y'] - nb['y']) < 1 and abs(tb['h'] - nb['h']) < 1.5 and abs(tb['w'] - nb['w']) < 1.5)
-    pg.keyboard.press('End'); pg.keyboard.type(' and paths')
+    pg.keyboard.press('Control+End'); pg.keyboard.type(' and paths')
     ok('the list follows as it is typed', ev(f"() => document.querySelector('li.task[data-id=\"{tid('Draw the beds on a grid and paths')}\"] .task-title').textContent") == 'Draw the beds on a grid and paths')
     pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
     ok('Enter ends it: no new line, the title read as text, the focus on it', active() == 'pvTaskName' and ev("() => document.querySelector('#pvTaskName').textContent") == 'Draw the beds on a grid and paths')
@@ -250,7 +250,7 @@ with sync_playwright() as pw:
 
     # Esc still undoes everything since it opened
     open_task('Save a plan as a file')
-    pg.click('#pvTaskName'); pg.keyboard.press('End'); pg.keyboard.type(' now'); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    pg.click('#pvTaskName'); pg.keyboard.press('Control+End'); pg.keyboard.type(' now'); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     ok('Esc keeps a title being written, as it keeps the description (0.3.15, UX inspection, X11)', task('Save a plan as a file now') is not None and not ev("() => document.querySelector('#pvSide')"))
     ok('with nothing but the title, its toast says so', ev("() => document.querySelector('#toast').textContent").startswith('Title kept.'))
     ev(f"() => {{ getProject('{gp}').todos.find(t => t.text === 'Save a plan as a file now').text = 'Save a plan as a file'; }}")
@@ -262,7 +262,7 @@ with sync_playwright() as pw:
     open_task('Save a plan as a file')
     ok('the panel\'s note says Esc keeps the description', ev("() => [...document.querySelectorAll('#pvSide .note')].pop().textContent")
        == 'Saves as you type. The × closes it; Esc keeps the title and the description and undoes the rest since it opened.')
-    pg.click('#pvTaskName'); pg.keyboard.press('End'); pg.keyboard.type(' now'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    pg.click('#pvTaskName'); pg.keyboard.press('Control+End'); pg.keyboard.type(' now'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
     pg.click('#pvTaskDue'); pg.wait_for_timeout(200); pg.click('#pvDueList .pv-due-opt >> nth=0'); pg.wait_for_timeout(200)
     pg.click('#pvTaskDescView'); pg.wait_for_timeout(150); pg.keyboard.press('Control+End'); pg.keyboard.type(' Written in the panel, then Esc.')
     ok('the description is being written when Esc comes', active() == 'pvTaskDesc')

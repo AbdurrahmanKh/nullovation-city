@@ -330,6 +330,7 @@ function taskForClaude(p, t, now = Date.now(), { kind = '', ask = false } = {}) 
   if (t.repeat) L.push('Repeats: ' + repeatText(t.repeat));
   if (t.shift) L.push('Shift: ' + shiftName(t.shift));
   L.push('State: ' + (t.done ? (t.archived ? 'done, in the archive' : 'done') : isWaiting(t, now) ? 'ticked; it comes back ' + backWhen(t, now) : 'open'));
+  if (needWords(t)) L.push(needWords(t));                     // Needs a round (0.3.25)
   L.push('');
   L.push('## Description');
   L.push((t.description || '').trim() || 'No description yet.');
@@ -365,6 +366,7 @@ function milestoneForClaude(p, m, now = Date.now()) {
     if (t.repeat) L.push('Repeats: ' + repeatText(t.repeat));
     if (t.shift) L.push('Shift: ' + shiftName(t.shift));
     if (t.round) L.push((isBrainstorm(t.round) ? 'Brainstorm: ' : 'Wizard round: ') + t.round.title + ' (' + roundWords(roundState(t)).replace(/^./, c => c.toLowerCase()) + ')');
+    if (needWords(t)) L.push(needWords(t));
     L.push((t.description || '').trim() || 'No description yet.');
   }
   if (waiting.length) { L.push('', '## Repeats waiting for their next date'); for (const t of waiting) L.push('- ' + t.text + ' (' + repeatText(t.repeat).toLowerCase() + ', back ' + backWhen(t, now) + ')'); }
@@ -470,7 +472,7 @@ function sanitizeProjects(raw) {
         id: typeof t.id === 'string' && t.id ? t.id : uid('t'), text: t.text.slice(0, 500), description: typeof t.description === 'string' ? t.description.slice(0, 8000) : '',
         done: !!t.done, doneAt: typeof t.doneAt === 'number' ? t.doneAt : null,
         due: parseYmd(t.due) != null ? t.due : '', milestoneId: typeof t.milestoneId === 'string' ? t.milestoneId : null,
-        ...readRepeat(t), ...readArchive(t), ...(shiftOf(t.shift) ? { shift: t.shift } : {}), ...readRound(t), ...readThreads(t),
+        ...readRepeat(t), ...readArchive(t), ...(shiftOf(t.shift) ? { shift: t.shift } : {}), ...readRound(t), ...(t.needRound === true ? { needRound: true } : {}), ...readThreads(t),
         ...(Array.isArray(t.notes) && t.notes.some(isNote) ? { notes: oneOfEachKind(t.notes.filter(isNote).map(readNote)) } : {}),      // its notes (0.1.71), Claude's one of each kind (0.3.24)
       })),
       milestones: (Array.isArray(r.milestones) ? r.milestones : []).filter(m => m && typeof m.name === 'string').map(m => ({

@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.3.25 (2026-12-12)
+
+Needs a round (his task "Third state: need decision round", from Needs a Wizard Round, Rounds 1 and 2).
+- **Mark a task as needing a wizard round:** the wizard's hat by the task panel's title, after Pin as next and Star for the city, pressed to mark it and again to take the mark off. It shows while the task has no round, or its round is answered, so its next round can be asked for. A mark, not work, and Esc leaves it.
+- **The hat as an outline:** a marked task's rows in the project view, the status card and All tasks, and the hover's next task line, wear the wizard's hat drawn empty, in a waiting round's gray; What is next says Needs a round.
+- **Open in Claude starts on Think** for a marked task.
+- **Claude knows:** Copy task and a milestone's copy say the task needs a wizard round before any work, and the city summary gives it `needsRound`.
+- **A new round takes the mark off:** dropped on the task or sent by Claude; Undo brings the mark back with the round it replaced. Remove leaves the mark.
+- Tests: test91 checks the mark, its looks in every place, the copies, the summary, Think, and a new round, Remove and their Undos.
+
 ## 0.3.24 (2026-12-12)
 
 One note of each kind, on its task (his task "Don't create bunch of Important decisions notes. its one note, you edit it to have all the decisions.", with "mocks go as notes on the tasks not as notes outside of the task"). The city skill goes to 0.1.5.
