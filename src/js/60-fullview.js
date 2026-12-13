@@ -1860,6 +1860,7 @@ const FullView = (() => {
       h('div', { class: 'pv-h-row' }, h('h3', { class: 'pv-h' }, 'Particles'), change),            // what its ticks set off (Celebrations, T2)
       h('p', { class: 'note' }, 'Every tick bursts round the building. ', ...byHand('Point at one to see it.', 'Tap one to see it.')),
       parts,
+      Marquee.panel(p),                                                                         // its marquee sign (Marquee Signs, Round 1)
       h('h3', { class: 'pv-h' }, 'Generic buildings'),
       Picker.grid({ current: p.art.has ? null : p.generic, onPick: id => pickGeneric(p, id), zoom: 1 }),
       own);

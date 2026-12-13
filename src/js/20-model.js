@@ -487,6 +487,7 @@ function sanitizeProjects(raw) {
       generic: typeof GENERIC_IDS !== 'undefined' && GENERIC_IDS.has(r.generic) ? r.generic : null,
       flip: !!r.flip,
       particles: PARTICLE_IDS.includes(r.particles) ? r.particles : 'stars',
+      ...(typeof Marquee !== 'undefined' && Marquee.read(r.sign) ? { sign: Marquee.read(r.sign) } : {}),   // its marquee sign, what differs from a new one (0.3.27)
       leader: typeof r.leader === 'string' ? r.leader.slice(0, 60) : '',      // a leader's id (0.1.51); tidyLeaders lets go of one not in the city
       urgency: (() => {
         const u = r.urgency && typeof r.urgency === 'object' ? r.urgency : {};

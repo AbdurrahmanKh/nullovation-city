@@ -702,6 +702,21 @@ a.oc-tile:hover, a.oc-tile:focus-visible, button.oc-tile:hover, button.oc-tile:f
 .pick-art canvas { height: auto !important; }   /* a building keeps its shape when its card is narrower than it (F3.11) */
 .pv-h-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .pv-particles.folded .pick-particle:not(.on) { display: none; }
+/* A building's marquee sign, in its Building panel (0.3.27): its block of the city to drag it on, then its words and picks */
+.sg { display: grid; gap: 10px; margin: 18px 0; }
+.sg-head { gap: 6px; }
+.sg-edit { display: grid; gap: 10px; }
+.sg-edit:empty { display: none; }
+.sg-scene { justify-self: start; max-width: 100%; cursor: grab; touch-action: none; box-shadow: var(--px-edge); }
+.sg-scene.dragging { cursor: grabbing; }
+.sg-scene canvas { display: block; max-width: 100%; height: auto !important; image-rendering: pixelated; }
+.sg-row { display: grid; grid-template-columns: 52px 1fr; align-items: center; gap: 8px; }
+.sg-label { font-size: 13px; color: var(--muted); }
+.sg-opts { display: flex; flex-wrap: wrap; gap: 4px; }
+.sg-opt { font-size: 12.5px; padding: 6px 9px 5px; margin: 2px; }
+.sg-opt[aria-pressed="true"] { background: #2F6B56; color: #fff; transform: translate(2px, 2px); box-shadow: var(--px-edge); }
+#pvSignWords { text-transform: uppercase; }
+.sg-back { justify-self: start; }
 .tick-burst img { position: fixed; z-index: 90; pointer-events: none; image-rendering: pixelated; transform: translate(-50%, -50%) scale(.6); animation: tick-burst 1s ease-out forwards; }
 @keyframes tick-burst { to { transform: translate(calc(-50% + var(--dx)), calc(-50% + var(--dy))) scale(1); opacity: 0; } }
 .pv-side .pick-name { font-size: 13px; }

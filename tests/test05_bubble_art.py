@@ -96,7 +96,7 @@ with sync_playwright() as p:
     page.click('.pv-scene'); page.wait_for_timeout(300)
     page.set_input_files('#pvSide input[type=file]', fixture('test-still.png')); page.wait_for_timeout(700)
     ok('still PNG stored as one frame', page.evaluate(f"() => {{ const a = Art.get('{wz}'); return !!a && !a.animated && a.count === 1 && a.w === 170; }}"))
-    page.check('#pvSide .check .cb'); page.wait_for_timeout(200)
+    page.check('#pvSide .pv-own .check .cb'); page.wait_for_timeout(200)
     ok('"brings its own plot" switches the mode', page.evaluate(f"() => DB.projects.find(x => x.id === '{wz}').art.includesPlot === true"))
 
     # a leader note, then the builder card

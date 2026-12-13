@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.27 (2026-12-13)
+
+Marquee signs (his task "Build the Marquee system", from Marquee Signs, Round 1).
+- **A sign on every building:** a marquee in the city's 2:1 slant, drawn in code at the buildings' pixel size: a frame, a dark panel, the words in a pixel font, and bulbs round its edge chasing day and night (S1, L1). Every building has one unless its sign is turned off (S4), the generic buildings and the building site too.
+- **Its building's colors (S3):** the frame is the building's lead color, the panel a deep shade of it, the words its second color made bright, the bulbs the color of its lit windows, read from its own picture. At night the words and the lit bulbs keep their color and the rest darkens with the city.
+- **Its words (S2):** the words you write, A to Z, 0 to 9 and a few marks, up to 20; until then the project's name, cut at a word (S2a).
+- **In the Building panel, under Particles:** Show a sign, and Change opening its block of the city up close, where you drag the sign into place, or move it with the arrow keys (P2); its words; Side, Left or Right; Sits, Wall, Sticking out, Roof or Posts, to try each before picking one (P1); Size, Small or Big; and Put it back, to its first spot. Changing a sign is not work.
+- **It mirrors with its building:** mirroring a building turns its sign to the other side and spot, its words still reading left to right.
+- **A click on a sign** selects its building. Still holds the bulbs. The old art style keeps the signs (R1); a sleeping building's sign stays as it is (L2).
+- Tests: test92 checks the sign on every building, its words, colors, chase, night, the four ways it sits, a click on it, the Building panel's Sign, mirroring, turning it off, reading a city back, a reload and the old art style.
+
 ## 0.3.26 (2026-12-13)
 
 Needs a round in the round's spot (his task "Think more about how to Wizard the task. Remove it from Open in Claude and make a dedicated wizard button", from Wizard Button, Rounds 1 and 2).

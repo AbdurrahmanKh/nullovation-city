@@ -405,6 +405,18 @@ const MapView = (() => {
     drawArt(a, x, y, c.width / 2, c.height / 2, 0);
   }
   function drawRing(r, X, Y) { ctx.drawImage(r.canvas, X - r.cx, Y + 32 - r.cy); }
+  /* A building's marquee sign (0.3.27, Marquee in 41-marquee.js): where it lands in world space, at half size like the
+     buildings, its anchor on its spot from the plot's middle. Drawn with its block, after it, so the block's depth sort
+     holds it too. */
+  function signAt(p, u, v, lift = 0) {
+    if (typeof Marquee === 'undefined' || !Marquee.on(p)) return null;
+    const o = Marquee.of(p), r = Marquee.render(p), [X, Y] = plotTop(u, v);
+    return { r, x: X + o.at[0] - r.rx / 2, y: Y + 32 + o.at[1] - r.ry / 2 - lift, w: r.w / 2, h: r.h / 2 };
+  }
+  function drawSign(p, u, v, lift = 0) {
+    const s = signAt(p, u, v, lift);
+    if (s) drawHalf(s.r.frames[Marquee.frameAt(performance.now())], s.x, s.y);
+  }
   /* The props on screen, as figures for the depth sort: each stands on the middle of its bottom row, at half size like
      the buildings, and a mirrored one turns round that point. People walk through them, in front or behind by depth. */
   function propItems() {
@@ -486,6 +498,22 @@ const MapView = (() => {
     roofs.set(p.id, { key: c.key, r: { h, dx } });
     return { h, dx };
   }
+  /* How high a building's picture stands at a column dx map pixels right of its plot's middle, as seen: over the plot's
+     middle, in map pixels; for a marquee sign's first spot on a wall (0.3.27). */
+  const tops = new Map();
+  function topAt(p, dx) {
+    const c = composed(p);
+    let hit = tops.get(p.id);
+    if (!hit || hit.key !== c.key) tops.set(p.id, hit = { key: c.key, at: new Map() });
+    if (hit.at.has(dx)) return hit.at.get(dx);
+    let h = 40;
+    try {
+      const cv = c.canvas, x = clamp(Math.round(-c.ox * c.scale + dx * c.scale), 0, cv.width - 1), d = cv.getContext('2d').getImageData(x, 0, 1, cv.height).data;
+      for (let y = 0; y < cv.height; y++) if (d[y * 4 + 3] > 200) { h = Math.max(0, 32 - c.oy - y / c.scale); break; }
+    } catch (e) { /* the picture could not be read: a middling height */ }
+    hit.at.set(dx, h);
+    return h;
+  }
   /* Canvas pixels per map pixel for previews: two screen pixels per map pixel, sharp on any screen. */
   const previewScale = () => Math.max(2, Math.round(2 * (window.devicePixelRatio || 1)));
   /* A preview canvas that keeps playing, and follows day and night, while it is on the page. */
@@ -519,10 +547,18 @@ const MapView = (() => {
     let minY = Math.floor(Math.min(g0.top, g0.plotY)) - 16, maxY = Math.ceil(g0.base) + 22;
     const need = Math.ceil(minCssH / 2) - (maxY - minY);           // a short building gets more street around it
     if (need > 0) { minY -= Math.ceil(need / 2); maxY += Math.floor(need / 2); }
-    const worldH = maxY - minY;
+    return liveScene(sc, 2, worldW, maxY - minY, g0.X, (minY + maxY) / 2);
+  }
+  /* A marquee sign's own scene, in its Building panel (0.3.27): closer, 4 screen pixels a map pixel, round a point. */
+  function signScene(p, cssW, cssH, at) {
+    const k = 4, sc = Math.max(k, Math.round(k * (window.devicePixelRatio || 1))), u = p.plot ? p.plot.u : 0, v = p.plot ? p.plot.v : 0, [X, Y] = plotTop(u, v);
+    return liveScene(sc, k, Math.round(cssW / k), Math.round(cssH / k), X + at[0], Y + 32 + at[1]);
+  }
+  /* The map's own drawing pointed at a small canvas round (cx, cy), worldW by worldH map pixels, sc canvas pixels and
+     k screen pixels a map pixel, drawn again every 110 ms while it is on the page. */
+  function liveScene(sc, k, worldW, worldH, cx, cy) {
     const [cv, gc] = mkCanvas(worldW * sc, worldH * sc);
-    cv.style.width = worldW * 2 + 'px'; cv.style.height = worldH * 2 + 'px';
-    const cx = g0.X, cy = (minY + maxY) / 2;
+    cv.style.width = worldW * k + 'px'; cv.style.height = worldH * k + 'px';
     const shot = () => {
       const saved = { ctx, vw, vh, x: cam.x, y: cam.y, z: cam.z, clean, noBubbles };
       ctx = gc; vw = cv.width; vh = cv.height; cam.x = cx; cam.y = cy; cam.z = sc; clean = true; noBubbles = true;
@@ -612,7 +648,7 @@ const MapView = (() => {
       const [X, Y] = plotTop(u, v), p = lay.get(u + ',' + v);
       const a0 = MARGIN + u * PITCH, b0 = MARGIN + v * PITCH;
       plots.push({ plot: true, u, v, a0, a1: a0 + S, b0, b1: b0 + S, key: a0 + b0 + S,
-        box: { x0: X - 64, x1: X + 64, y0: p ? blockGeom(p, u, v).top : Y - 30, y1: Y + 66 } });
+        box: { x0: X - 64, x1: X + 64, y0: p ? Math.min(blockGeom(p, u, v).top, (signAt(p, u, v) || { y: Infinity }).y) : Y - 30, y1: Y + 66 } });
     }
     const party = typeof Celebrate !== 'undefined';               // a street party's lights, sorted with the figures
     const haunt = typeof Ghosts !== 'undefined';               // ghost tasks creeping round their blocks, sorted with the figures
@@ -653,11 +689,11 @@ const MapView = (() => {
     if (planting && planting.id === p.id && !clean) {
       const e = easeOut(clamp((performance.now() - planting.t0) / planting.dur, 0, 1));
       const c = composed(p);
-      ctx.globalAlpha = 0.42 + 0.58 * e; drawFlat(c, X + c.ox, Y + c.oy - Math.round((1 - e) * 7)); ctx.globalAlpha = 1;
-    } else if (clean || matchesFilter(p)) drawBlock(blockGeom(p, u, v, lift));
+      ctx.globalAlpha = 0.42 + 0.58 * e; drawFlat(c, X + c.ox, Y + c.oy - Math.round((1 - e) * 7)); drawSign(p, u, v, Math.round((1 - e) * 7)); ctx.globalAlpha = 1;
+    } else if (clean || matchesFilter(p)) { drawBlock(blockGeom(p, u, v, lift)); drawSign(p, u, v, lift); }
     else {
       const c = composed(p);
-      ctx.globalAlpha = 0.3; drawFlat(c, X + c.ox, Y + c.oy - lift); ctx.globalAlpha = 1;
+      ctx.globalAlpha = 0.3; drawFlat(c, X + c.ox, Y + c.oy - lift); drawSign(p, u, v, lift); ctx.globalAlpha = 1;
     }
 
   }
@@ -959,8 +995,13 @@ const MapView = (() => {
     playing = 0;
     if (!still) {
       const hx = vw / (2 * cam.z), hy = vh / (2 * cam.z), lay = displayLayout();
+      let chase = false;                                   // a marquee sign in view: its bulbs step on the beat
       for (let u = 0; u < NU; u++) for (let v = 0; v < NV; v++) {
         const p = lay.get(u + ',' + v), a = p ? artFor(p).art : lotScene(u, v);
+        if (!chase && p && typeof Marquee !== 'undefined' && Marquee.on(p)) {
+          const [X, Y] = plotTop(u, v);
+          chase = !(X + 64 < cam.x - hx || X - 64 > cam.x + hx || Y + 72 < cam.y - hy || Y - 150 > cam.y + hy);
+        }
         if (!a || !a.animated) continue;
         const [X, Y] = plotTop(u, v);
         if (X + 64 < cam.x - hx || X - 64 > cam.x + hx || Y + 66 < cam.y - hy || Y + 56 - a.h * (PLOT.W / a.w) > cam.y + hy) continue;
@@ -969,13 +1010,18 @@ const MapView = (() => {
         if (animIdx.get(key) !== i) { animIdx.set(key, i); dirty = true; }
         due(onBeat(t + Art.nextIn(a, t)) - t);
       }
+      if (chase) {
+        const i = Marquee.frameAt(t);
+        if (i !== signStep) { signStep = i; dirty = true; }
+        due(onBeat(t + Marquee.nextIn(t)) - t);
+      }
     }
     if (dirty && Motion.saver() && t - lastPaint < 32) due(32 - (t - lastPaint));   // Saver: drawn once 32 ms have passed
     else if (dirty) { paint(); dirty = false; lastPaint = t; paints++; Bubble.position(); if (editing) placeArrows(); }
     frames++;
     if (more) kick(); else if (wait < Infinity) wakeIn(wait); else lastT = 0;
   }
-  let frames = 0, playing = 0;                                            // how often the loop woke, for the tests
+  let frames = 0, playing = 0, signStep = -1;                             // how often the loop woke, for the tests; the bulbs' last step
   let lastPaint = 0, paints = 0;
 
   /* ---------- camera ---------- */
@@ -1095,13 +1141,19 @@ const MapView = (() => {
     const a = g.art, lx = Math.floor((wx - g.dx) / g.s), ly = Math.floor((wy - g.dy) / g.s);
     return lx >= 0 && ly >= 0 && lx < a.w && ly < a.h && a.mask[ly * a.w + lx] === 1;
   }
+  function hitSign(p, u, v, wx, wy) {
+    const s = signAt(p, u, v);
+    if (!s || wx < s.x || wy < s.y || wx >= s.x + s.w || wy >= s.y + s.h) return false;
+    const c = s.r.frames[0], lx = Math.floor((wx - s.x) * 2), ly = Math.floor((wy - s.y) * 2);
+    try { return c.getContext('2d').getImageData(lx, ly, 1, 1).data[3] > 0; } catch (e) { return true; }
+  }
   function hitProject(cx, cy) {
     const [wx, wy] = cssToWorld(cx, cy);
     const onBubble = eachBubble(b => wx >= b.x - 1 && wx <= b.x + b.w + 1 && wy >= b.y - 1 && wy <= b.y + b.h + 3);
     if (onBubble) return onBubble.p;
     const list = [...displayLayout().entries()].map(([k, p]) => { const [u, v] = k.split(',').map(Number); return { p, u, v }; });
     list.sort((a, b) => (b.u + b.v) - (a.u + a.v));
-    for (const { p, u, v } of list) if (hitGeom(blockGeom(p, u, v), wx, wy)) return p;
+    for (const { p, u, v } of list) if (hitGeom(blockGeom(p, u, v), wx, wy) || hitSign(p, u, v, wx, wy)) return p;
     return null;
   }
   /* Forgiving: the gap around a plot still counts as that plot. */
@@ -1727,7 +1779,7 @@ const MapView = (() => {
     resizeWorld, outerRingEmpty, canResize, addLine, canLine, lineEmpty, hop, postcard, applyWorld, blockPng,
     moving: () => mode.name === 'move', placing: () => mode.name === 'place', _aim: () => (mode.target ? { ...mode.target } : null), closeDrop: () => { const was = !!openDrop; closeDrop(); return was; }, dropUp,
     genericPreview: (id, scale = 2) => livePreview({ id: '__pick_' + id, art: { has: false, includesPlot: false }, generic: id }, scale),
-    previewScale, profileScene, glideBeside,
+    previewScale, profileScene, signScene, glideBeside,
     bubbleMode: () => bubbleMode, bubbleAt: id => eachBubble(b => b.p.id === id && b.kind !== 'claude'), claudeBubbleAt: id => eachBubble(b => b.p.id === id && b.kind === 'claude'),
     _bubblesOf: id => { const out = []; eachBubble(b => { if (b.p.id === id) out.push({ kind: b.kind, color: b.color, text: b.text, x: b.x, y: b.y - b.bob, w: b.w, frame: b.frame || 0 }); }); return out; },   // for the tests
     crossMark, layout: () => displayLayout(), tileToWorld, drawHalf,
@@ -1747,8 +1799,8 @@ const MapView = (() => {
       c.className = 'thumb';
       return c;
     },
-    artFor, roofOf,
-    dropCache: id => { bcache.delete(id); flat.delete(id); roofs.delete(id); },
+    artFor, roofOf, topAt, _signAt: (p, u, v) => signAt(p, u, v),
+    dropCache: id => { bcache.delete(id); flat.delete(id); roofs.delete(id); tops.delete(id); },
     plotCss: (u, v) => { const [X, Y] = plotTop(u, v); return worldToCss(X, Y + 32); },
     worldCss: (wx, wy) => worldToCss(wx, wy), cssWorld: (cx, cy) => cssToWorld(cx, cy),
     camState: () => ({ x: cam.x, y: cam.y, z: cam.z, dpr }), atMaxZoom: () => cam.z >= zMax() - 1e-6,
