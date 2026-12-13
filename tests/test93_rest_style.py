@@ -94,12 +94,14 @@ with sync_playwright() as p:
 
     # ---------- the parks and generic buildings ----------
     keys = ev("() => Object.keys(ART_NEW).sort()")
-    ok(f'the four parks and three generic buildings are drawn anew ({keys})', keys == ['g:kiosk', 'g:workshop', 'g:worksite', 'lot:garden', 'lot:park', 'lot:plaza', 'lot:pond'])
-    wait("() => Art.get('g:kiosk') && Art.get('lot:pond')")
+    ok(f'the four parks and ten generic buildings are drawn anew ({keys})', keys == ['g:data-tower', 'g:greenhouse-dome', 'g:habitat-pod', 'g:hangar', 'g:home', 'g:kiosk', 'g:power-station', 'g:research-lab',
+       'g:workshop', 'g:worksite', 'lot:garden', 'lot:park', 'lot:plaza', 'lot:pond'])
+    wait("() => Object.keys(ART_NEW).every(k => Art.get(k))")
     ok('with the new art the city shows their new drawings', ev("() => Object.keys(ART_NEW).every(k => Art.get(k) && Art.get(k).url === ART_NEW[k])"))
-    ok('the other parks and buildings keep theirs', ev("() => Art.get('g:hangar').url === GENERICS.find(g => g.id === 'hangar').url && Art.get('lot:playground').url === LOTS.find(l => l.id === 'playground').url"))
-    sizes = ev("() => ['kiosk', 'worksite', 'workshop'].map(id => { const a = Art.get('g:' + id); return [a.w + a.trimmed.left + a.trimmed.right, a.h + a.trimmed.top + a.trimmed.bottom]; })")
-    ok(f'each keeps its canvas ({sizes})', sizes == [[256, 133], [256, 239], [256, 164]])
+    ok('the other parks and buildings keep theirs', ev("() => Art.get('g:city-hall').url === GENERICS.find(g => g.id === 'city-hall').url && Art.get('lot:playground').url === LOTS.find(l => l.id === 'playground').url"))
+    sizes = ev("() => Object.keys(ART_NEW).filter(k => k.startsWith('g:')).sort().map(k => { const a = Art.get(k); return [a.w + a.trimmed.left + a.trimmed.right, a.h + a.trimmed.top + a.trimmed.bottom]; })")
+    ok(f'each keeps its canvas ({sizes})', sizes == [[256, 314], [256, 137], [256, 136], [256, 146], [256, 142], [256, 133], [256, 164], [256, 164], [256, 164], [256, 239]])
+    ok("the comms spire keeps today's drawing for now", ev("() => !ART_NEW['g:comms-spire'] && Art.get('g:comms-spire').url === GENERICS.find(g => g.id === 'comms-spire').url"))
 
     pg.mouse.move(700, 450)
     ev(f"() => {{ const p = {P}; MapView.select(p.id); MapView.setBubbleMode('all'); Celebrate.burst(p); }}"); pg.wait_for_timeout(500)

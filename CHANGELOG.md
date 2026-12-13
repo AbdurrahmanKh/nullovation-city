@@ -1,5 +1,19 @@
 # Changelog
 
+## 0.3.29 (2026-12-13)
+
+Seven more generic buildings in the buildings' art style (Rest of the City Art, Round 2, from his note on round 1: "I think we have more buildings?"), shown with the new art style, today's kept for Old.
+- **Home:** pink clapboard on a stone footing, a rose shingle roof with a lit attic window, flower boxes, a lit fanlight and porch lamp, chimney smoke, the tree stirring, and a small hover mower gliding along the lawn; 40 frames in place of 5, the same loop.
+- **Hangar:** the vault shaded round its curve with ribs, the skylight in white frames, the bay door's cyan light spilling out, the tug's beacon, a windsock.
+- **Research lab:** corners shading into blue-lilac, ribbon windows in sky-blue frames, a double glass door, the ticker on brackets, the AC's fan turning and the dish sweeping round.
+- **Habitat pod:** banded panels with a riveted belt, a ribbed dome, ringed portholes, an airlock with a keypad, a turning pink and cyan hologram globe, a breather pipe puffing vapor.
+- **Data tower:** curtain-wall glass with offices lit inside, a crown of chasing lights, a lit lobby, a window cleaner's cradle riding up and down the face.
+- **Greenhouse dome:** lit struts over a dense bed of plants, grow lamps, a lit vestibule, a gardening robot that stops to water, a sprinkler, mist from a vent, a bubbler in the pool.
+- **Power station:** fins and a gold band with a lightning mark, a control-room window, the cage still turning round an orb shaded as a ball with bands swirling inside, arcs and a rippling pool.
+- **The comms spire** keeps today's drawing until its rework is approved.
+- **Slimmer GIFs:** `art/slim_gifs.py` tries a third way, its own GIF writer: each frame only the rectangle that changed, a frame clearing its rectangle once shown where the next turns pixels see-through, in the smallest palette that holds them. Every result still has to decode exactly in the city's decoder.
+- Tests: test93 checks the ten generic buildings drawn anew, their canvases, and the comms spire kept.
+
 ## 0.3.28 (2026-12-13)
 
 The rest of the city in the buildings' art style (his task "Bring the rest of the city into the buildings' art style", from Rest of the City Art, Round 1, every row "Take the new look"), drawn in code, with the old kept in Settings, Look, Art style.

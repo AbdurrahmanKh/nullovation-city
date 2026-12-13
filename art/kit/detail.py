@@ -366,3 +366,80 @@ def fixed_save(name, cv, frames, delays, out_dir, height, disposal=2):
     assert not (stack[:, :top] > 0).any(), (name, 'art above the agreed height')
     assert (stack[:, top] > 0).any(), (name, 'art does not reach the agreed height')
     return kit.save(name, cv, frames, delays, out_dir, disposal=disposal)
+
+
+# ---------------- added for the home, hangar, research lab and habitat pod ----------------
+def upright(L, cv, foot, z0, z1, fn, samples=4000, ztop=None):
+    """An upright wall on any convex footprint (plot tiles, counter-clockwise seen from above), painted per pixel:
+    fn(a, b, z, na, nb, x, y) gives a color or None, with (na, nb) the wall's outward normal there. Each screen column
+    shows the wall's front-most point, as kit.prism finds it. ztop(a, b), when given, is the wall's top height there."""
+    P = cv.P
+    pts = foot + [foot[0]]
+    segs, total = [], 0.0
+    for i in range(len(foot)):
+        (a0, b0), (a1, b1) = pts[i], pts[i + 1]
+        ln = math.hypot(a1 - a0, b1 - b0)
+        segs.append((a0, b0, a1, b1, total, ln))
+        total += ln
+    cols = {}
+    for k in range(samples):
+        s = total * k / samples
+        for (a0, b0, a1, b1, s0, ln) in segs:
+            if ln and s0 <= s < s0 + ln:
+                t = (s - s0) / ln
+                a, b = a0 + (a1 - a0) * t, b0 + (b1 - b0) * t
+                na, nb = (b1 - b0) / ln, -(a1 - a0) / ln
+                if na + nb > 0:
+                    xi = int(math.floor(P(a, b)[0]))
+                    if xi not in cols or a + b > cols[xi][0]:
+                        cols[xi] = (a + b, a, b, na, nb)
+                break
+    for xi, (_, a, b, na, nb) in cols.items():
+        _, ybase = P(a, b)
+        zt = ztop(a, b) if ztop else z1
+        for y in range(int(math.floor(ybase - zt)), int(math.floor(ybase - z0))):
+            z = ybase - (y + 0.5)
+            c = fn(a, b, z, na, nb, xi, y)
+            if c:
+                L.px(xi, y, c)
+
+
+def pane(u, z, u0, u1, z0, z1, frame, on=False, lit=True, cross=True, fw=0.035, warm=('litC', 'butter', 'gold')):
+    """A framed window, u along the face left to right on screen, z up. frame: (its light side, its dark side, the
+    mullions). Glass with a diagonal streak of reflection, the head shading its top; lit warm when `on`, a brighter
+    streak and a darker foot, so it reads as a room at night. None outside the window."""
+    if not (u0 <= u < u1 and z0 <= z < z1):
+        return None
+    if u < u0 + fw or z >= z1 - 1:
+        return frame[0]
+    if u >= u1 - fw or z < z0 + 1:
+        return frame[1]
+    m = (u0 + u1) / 2
+    if cross and (abs(u - m) < 0.017 or abs(z - (z0 + z1) / 2) < 0.5):
+        return frame[2]
+    t = (u - u0) / (u1 - u0) * 12 - (z - z0)
+    if on:
+        if z < z0 + 2.5:
+            return warm[2]
+        return warm[0] if -3 < t < 0 else warm[1]
+    if z >= z1 - 2.5:
+        return 'g5' if lit else 'g7'
+    if -4 < t < -1:
+        return 'g0' if lit else 'g3'
+    if -6 < t < -5:
+        return 'g1' if lit else 'g4'
+    return 'g3' if lit else 'g5'
+
+
+def lit_ramp(t, cols, x, y):
+    """A ramp from lit (t = 0) to shaded (t = 1) with a checker dither at each step, as kit.ramp, but the dither only
+    in a thin band at each boundary, so faces stay calm."""
+    t = min(max(t, 0.0), 0.9999) * (len(cols) - 1)
+    i = int(t)
+    f = t - i
+    if i + 1 < len(cols) and 0.42 < f < 0.58 and (x + y) % 2 == 0:
+        return cols[i + 1]
+    if i + 1 < len(cols) and f >= 0.58:
+        return cols[i + 1]
+    return cols[i]
+

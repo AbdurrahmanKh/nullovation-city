@@ -1,6 +1,6 @@
 import datetime, json, pathlib
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, open_settings, close_settings, until
 
 errors = []
 def attach(page):
@@ -190,7 +190,10 @@ with sync_playwright() as p:
         out = []
         for _ in range(12):
             out.append(page.evaluate("() => ({ label: document.querySelector('#zoomLevel').textContent, z: MapView.camState().z, max: MapView.atMaxZoom() })"))
-            page.click('#zoomIn', force=True); page.wait_for_timeout(450)   # force does not wait for the glide, as a click on a live button did
+            z0 = out[-1]['z']
+            page.click('#zoomIn', force=True)   # force does not wait for the glide, as a click on a live button did
+            if not out[-1]['max']:              # each step lands before the next click: a new zoom, the same twice running
+                until(page, lambda: page.evaluate("() => new Promise(r => { const a = MapView.camState().z; setTimeout(() => r(a !== z0 && MapView.camState().z === a && /^\d+x$/.test(document.querySelector('#zoomLevel').textContent)), 150); })".replace('z0', repr(z0))), 4000)
         seen = []
         for s in out:
             if not seen or seen[-1]['z'] != s['z']: seen.append(s)
@@ -200,7 +203,8 @@ with sync_playwright() as p:
         ctx = b.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=dpr)
         ctx.add_init_script(TEST_CITY)
         page = ctx.new_page(); attach(page)
-        page.goto(FILE); page.wait_for_timeout(600)
+        page.goto(FILE)
+        until(page, lambda: page.evaluate("() => typeof ART_NEW !== 'undefined' && [...GENERICS.map(g => 'g:' + g.id), ...LOTS.map(l => 'lot:' + l.id)].every(k => Art.get(k))"), 15000)   # the city's art decoded, so the clicks meet a quiet page
         s = steps(page)
         ok(f'a screen at {round(dpr * 100)}%: the zoom steps {[x["z"] for x in s]}', [x['z'] for x in s] == want)
         ok(f'and each reads as a whole number, the screen pixels a building pixel takes ({[x["label"] for x in s]})', [x['label'] for x in s] == [f'{z}x' for z in want])
