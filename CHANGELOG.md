@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.28 (2026-12-13)
+
+The rest of the city in the buildings' art style (his task "Bring the rest of the city into the buildings' art style", from Rest of the City Art, Round 1, every row "Take the new look"), drawn in code, with the old kept in Settings, Look, Art style.
+- **Colored icons (I1, Colored):** every small icon in the panels and the bar keeps its shape, in its own colors from the city's palette, lit from the top left, with a darker rim: the sun gold, the moon lavender, the folder butter, a doc white with lavender lines. Signs (arrows, plus, close, the dots) keep the text's color, lit and shaded, and so does an icon on a colored button with an accent of its own (Open in Claude's white spark, Enter's door). Switching the art style draws every icon on the page again in place.
+- **Party particles:** every kind finer, at the buildings' pixel size, lit, with a soft outline, twinkling out as a small four point star, on the same flight. The Building panel's tiles and a tick's burst round its control show them too.
+- **Party lights:** poles with a cap and a foot, a fine wire, and bulbs with a glint that chase as before; at night each bulb glows.
+- **Bubbles:** the same size, colors and place: rounder corners, a light top edge and a shade at the foot, a finer number with its shadow, and Claude's spark, the tick, the cross, the star and the Zs at twice the detail, bobbing in half map pixels.
+- **Rings:** a picked building's ring is a thinner pink rim, lit on its top left, with a soft pink glow inside; a pointed building's white line is half as thick.
+- **Headlight beams:** bands of light on the road, brightest near the car and dotted at the far end, in place of the smooth see-through wedge.
+- **Shadows:** under people, kids, dogs, riders, the crew and the garbage truck, a shade of the ground they stand on, cast half a map pixel right as the light falls; a drone's smaller and fainter the higher it flies; a ghost's shrinking as it floats up, and at night a pool of its own glow.
+- **Claude's drones on a task in T3:** the Visor, Claude's crew on the map, its rotors over four frames and its eyes looking the way it flies, in place of the small drone.
+- **The four parks drawn anew (P1):** each keeping its design, with grass in clumps and tufts, shrubs and trees lit with short shadows, something moving and a light at night. Garden: raised stone beds in the old rows, flowers leaning in gusts, the pink shed with a lit window, a blossom tree, a sprinkler. Park: the gravel path, trees swaying, a picnic blanket, a small robot mower. Plaza: a tiered fountain with a glowing orb on its jet, planters, pigeons. Pond: a stone rim, lily pads, cattails, ducks and ducklings, a koi, a heron, fireflies.
+- **The kiosk, worksite and workshop drawn anew (G1):** each keeping its design, size and plot. Kiosk: teal as its lead color, a lit counter, a mug that steams, a lamp with bunting, a hover scooter. Worksite: concrete with texture, a half poured top floor, scaffold with planks, a mint safety net, a floodlight; the crane as before. Workshop: metal panels, framed windows, a welder sparking in the bay, a skylight, a turning fan, solar panels, a crate on the hook.
+- Tests: test93 checks the particles, the lights, a bubble, the rings, a beam, the shadows, the drones on a task, the icons, the new parks and generics and their canvases, the Building panel's tiles, and Old bringing everything back in place, then New again.
+
 ## 0.3.27 (2026-12-13)
 
 Marquee signs (his task "Build the Marquee system", from Marquee Signs, Round 1).

@@ -81,7 +81,8 @@ const T3 = (() => {
     rows.forEach((r, y) => { for (let x = 0; x < r.length;) { const c = r[x]; if (!fill[c]) { x++; continue; } let x2 = x; while (x2 < r.length && r[x2] === c) x2++; out += `<rect x="${x}" y="${y}" width="${x2 - x}" height="1" fill="${fill[c]}"/>`; x = x2; } });
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${rows[0].length} ${rows.length}" width="${rows[0].length * scale}" height="${rows.length * scale}" shape-rendering="crispEdges" aria-hidden="true" focusable="false">${out}</svg>`;
   }
-  const droneHtml = k => `<span class="t3-drone ${k}"><span class="f1">${pixSvg(DRONE[0], DRONE_FILL, 2)}</span><span class="f2">${pixSvg(DRONE[1], DRONE_FILL, 2)}</span></span>`;
+  /* with the new art (0.3.28), Claude's crew as the map draws them, the Visor: rotors over four frames, its eyes looking the way it flies */
+  const droneHtml = k => ArtMore.more() ? (ArtMore.visorCss(), `<span class="t3-drone vis ${k}" data-lean="0"></span>`) : `<span class="t3-drone ${k}"><span class="f1">${pixSvg(DRONE[0], DRONE_FILL, 2)}</span><span class="f2">${pixSvg(DRONE[1], DRONE_FILL, 2)}</span></span>`;
   /* The mark while Claude works: the icon, its 3 in a color Swap can trade, what the picked way moves, the drones. */
   const workingMark = L => '<span class="t3-ic">' + iconSvg('t3', 12, 'var(--t3-three, var(--accent))') + '</span><span class="t3-fx"></span>'
     + (L.mark === 'dots' ? '<span class="t3-dots"><i></i><i></i><i></i></span>' : '')
@@ -174,6 +175,7 @@ const T3 = (() => {
     if (d.anim) { d.anim.onfinish = null; d.anim.cancel(); }
     const kf = L.kind === 'fly' ? [{ transform: tr(L.fx, L.fy) }, { transform: tr(L.tx, L.ty) }]
       : [{ transform: tr(L.fx, L.fy), easing: 'steps(1, end)' }, { transform: tr(L.fx, L.fy - 1), offset: 0.3, easing: 'steps(1, end)' }, { transform: tr(L.fx, L.fy), offset: 0.65 }, { transform: tr(L.fx, L.fy) }];
+    if (d.el.classList.contains('vis')) d.el.dataset.lean = L.kind === 'fly' ? String(Math.sign(L.tx - L.fx)) : '0';
     const a = d.el.animate(kf, { duration: L.dur, easing: L.kind === 'fly' ? `steps(${L.steps}, end)` : 'linear', fill: 'forwards' });
     a.currentTime = Math.min(L.dur, performance.now() - L.t0);   // a drone drawn again picks up where its leg is
     a.onfinish = () => { if (d.anim === a) nextLeg(d); };

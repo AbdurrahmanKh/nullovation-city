@@ -35,7 +35,7 @@ PASSES = ['test02_map', 'test04_seed_data', 'test05_bubble_art', 'test06_generic
           'test54_claude_background', 'test55_t3_threads', 'test56_hold', 'test57_thoughts', 'test58_watcher',
           'test59_talk', 'test60_one_report', 'test61_one_card', 'test62_check_t3', 'test63_settle', 'test64_night',
           'test65_round_done', 'test66_t3_at_work', 'test67_t3_link', 'test68_main_box',
-          'test69_light_city', 'test70_council', 'test71_first_visit', 'test72_find_building', 'test73_plant', 'test74_add_tick', 'test75_edit_task', 'test76_claude_t3', 'test77_review_update', 'test78_answer_round', 'test79_leaders_reports', 'test80_settings', 'test81_links_wheel', 'test82_load_plan_ux', 'test83_archive_talk', 'test84_across_city', 'test85_looks_map', 'test86_looks_settings', 'test87_brief_hold_focus', 'test88_looks_across', 'test89_building_sleep', 'test90_art_style', 'test91_need_round', 'test92_marquee']
+          'test69_light_city', 'test70_council', 'test71_first_visit', 'test72_find_building', 'test73_plant', 'test74_add_tick', 'test75_edit_task', 'test76_claude_t3', 'test77_review_update', 'test78_answer_round', 'test79_leaders_reports', 'test80_settings', 'test81_links_wheel', 'test82_load_plan_ux', 'test83_archive_talk', 'test84_across_city', 'test85_looks_map', 'test86_looks_settings', 'test87_brief_hold_focus', 'test88_looks_across', 'test89_building_sleep', 'test90_art_style', 'test91_need_round', 'test92_marquee', 'test93_rest_style']
 # Passes that cannot share the machine, run alone after the rest. None at 0.2.12: test13 (cars against seconds) and
 # test49 (sounds in windows of seconds), which measure time as it passes, held up beside eight others.
 SOLO = []
@@ -52,6 +52,7 @@ CORE_DIRS = ('src/fonts/',)                                      # the type ever
 # The passes for files no pass's code names, by path, or by folder when it ends with a slash. For a module, added to
 # the passes found for it.
 COVERS = [
+    ('src/js/34-artmore.js', (90, 93)),                                  # the rest of the city in the new art: drawn by every map pass
     ('src/js/41-marquee.js', (6, 7, 64, 92)),                           # the signs: drawn on the map, in the Building panel, at night
     ('src/js/69-inbox.js', (24, 37, 43, 44, 45, 60, 61, 62, 65, 67, 68)),   # they write change files into the inbox
     ('src/VERSION', (14, 15, 16, 17)),                                   # the version under the logo, the changelog

@@ -225,12 +225,10 @@ const ArtStyle = (() => {
     p(3 + sx, -3, o); p(4 + sx, -3, gs); p(5 + sx, -3, gd); p(6 + sx, -3, gs); p(7 + sx, -3, o);
     p(4 + sx, -2, o); p(5 + sx, -2, o); p(6 + sx, -2, o);
   }
-  function shadow(g, x, y, w) {                          // a soft oval under the feet, in building pixels
-    g.fillStyle = 'rgba(43, 37, 66, 0.30)';
-    const X = Math.round(x * 2) / 2, Y = Math.round(y * 2) / 2;
-    g.fillRect(X - w / 2 - 0.5, Y, w + 1, 0.5);
-    g.fillRect(X - w / 2, Y + 0.5, w, 0.5);
-  }
+  /* the shadow under the feet: a shade of the ground they stand on, on the buildings' pixels, cast half a map pixel
+     right as the light falls, its ends softer (0.3.28, Rest of the City Art, Round 1); until 0.3.27 a see-through
+     dark oval */
+  function shadow(g, x, y, w) { ArtMore.shadow(g, x, y, w); }
 
   /* ---------- cars, the bus and the garbage truck ----------
      The map's tile is 32 by 16 building pixels across; a vehicle is drawn round its middle on the road, every part far

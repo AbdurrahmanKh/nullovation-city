@@ -121,7 +121,7 @@ with sync_playwright() as p:
     ok(f'the page wakes once a leg, about once a second a drone ({f["legs"]} legs in about 4 seconds)', 2 <= f['legs'] <= 20, f)
     st = js(STEP, '#pv li.task.t3-working')
     ok(f'the stripes, the blink and the rotors keep the page\'s clock, so a row drawn again carries on ({st})',
-       {'t3-stripes', 'claude-pulse', 't3-fr1', 't3-fr2'} <= {s[0] for s in st} and all(s[1] == 0 for s in st), st)
+       {'t3-stripes', 'claude-pulse', 't3-vis-rot'} <= {s[0] for s in st} and all(s[1] == 0 for s in st), st)
 
     # ---------- Settings, T3 ----------
     open_settings(pg, 't3')

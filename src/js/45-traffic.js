@@ -745,12 +745,11 @@ const Traffic = (() => {
     g.fillStyle = '#FFFFFF'; g.fillRect(x, y, 0.5, 0.5);
     for (let s = 1; s <= n; s++) for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { g.fillStyle = s === n ? '#FFE38A' : '#FFF6D0'; g.fillRect(x + dx * s / 2, y + dy * s / 2, 0.5, 0.5); }
   }
-  function drawGroundNew(g) {                                   // drone shadows, under everything else
+  function drawGroundNew(g) {                                   // drone shadows, under everything else: smaller and fainter the higher it flies (0.3.28)
     const toW = MapView.tileToWorld;
-    g.fillStyle = 'rgba(43, 37, 66, 0.22)';
     for (const d of drones.concat(cdrones, pdrones, jdrones)) {
       if (d.hidden) continue;
-      const [x, y] = toW(d.i, d.j); g.fillRect(Math.round(x) - 2, Math.round(y), 5, 1); g.fillRect(Math.round(x) - 1, Math.round(y) + 1, 3, 1);
+      const [x, y] = toW(d.i, d.j); ArtMore.droneShadow(g, x, y, d.alt || 0);
     }
   }
   function drawAirNew(g) {                                      // the jobs' parcels and envelopes, then the drones, over everything
@@ -956,8 +955,11 @@ const Traffic = (() => {
         if (dark > 0.3) {                                          // the beam on the road ahead
           const [rx, ry] = [-hb, ha], k = Math.min(1, (dark - 0.3) / 0.4);
           const p0 = toW(i + ha * half, j + hb * half), pl = toW(i + ha * (half + 0.9) + rx * 0.28, j + hb * (half + 0.9) + ry * 0.28), pr = toW(i + ha * (half + 0.9) - rx * 0.28, j + hb * (half + 0.9) - ry * 0.28);
-          g.fillStyle = `rgba(255, 236, 170, ${0.28 * k})`;
-          g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(pl[0], pl[1]); g.lineTo(pr[0], pr[1]); g.closePath(); g.fill();
+          if (fine) ArtMore.drawBeam(g, x, y, [p0, pl, pr].map(([a, b]) => [a - x, b - y]), k);   // bands of light on the buildings' pixels (0.3.28)
+          else {
+            g.fillStyle = `rgba(255, 236, 170, ${0.28 * k})`;
+            g.beginPath(); g.moveTo(p0[0], p0[1]); g.lineTo(pl[0], pl[1]); g.lineTo(pr[0], pr[1]); g.closePath(); g.fill();
+          }
         }
         ArtStyle.put(g, fine ? ArtStyle.car(c, CAR_COLORS) : a.c, x, y);
         if (dark > 0.3 && !fine) {                                 // the new cars carry their own lamps

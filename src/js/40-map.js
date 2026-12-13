@@ -404,7 +404,10 @@ const MapView = (() => {
     if (!a) { a = { w: c.width, h: c.height, base: c, frames: [] }; halfArt.set(c, a); }
     drawArt(a, x, y, c.width / 2, c.height / 2, 0);
   }
-  function drawRing(r, X, Y) { ctx.drawImage(r.canvas, X - r.cx, Y + 32 - r.cy); }
+  function drawRing(r, X, Y) {
+    if (r.half) ctx.drawImage(r.canvas, X - r.cx, Y + 32 - r.cy, r.canvas.width / 2, r.canvas.height / 2);   // drawn at the buildings' pixels (0.3.28)
+    else ctx.drawImage(r.canvas, X - r.cx, Y + 32 - r.cy);
+  }
   /* A building's marquee sign (0.3.27, Marquee in 41-marquee.js): where it lands in world space, at half size like the
      buildings, its anchor on its spot from the plot's middle. Drawn with its block, after it, so the block's depth sort
      holds it too. */
@@ -683,8 +686,8 @@ const MapView = (() => {
     const carried = mode.name === 'move' && p.id === mode.id;
     if (clean) { /* postcard: no selection marks */ }
     else if (carried) { drawRing(rings.target, X, Y); drawRing(rings.targetRing, X, Y); }
-    else if (p.id === App.selectedId && mode.name !== 'move') { drawRing(rings.selHi, X, Y); drawRing(rings.sel, X, Y); }
-    else if ((p.id === hoverId || p.id === lightId) && !slots) drawRing(rings.hover, X, Y);
+    else if (p.id === App.selectedId && mode.name !== 'move') { if (ArtMore.more()) drawRing(ArtMore.rings().sel, X, Y); else { drawRing(rings.selHi, X, Y); drawRing(rings.sel, X, Y); } }
+    else if ((p.id === hoverId || p.id === lightId) && !slots) drawRing(ArtMore.more() ? ArtMore.rings().hover : rings.hover, X, Y);
     const lift = carried ? 6 : 0;
     if (planting && planting.id === p.id && !clean) {
       const e = easeOut(clamp((performance.now() - planting.t0) / planting.dur, 0, 1));
@@ -854,7 +857,8 @@ const MapView = (() => {
     const hov = hoverAllowed(p.id);
     if (!out.length && !hov) return out;
     const g = blockGeom(p, u, v), hh = 11, k = idHash(p.id);
-    const bob = Motion.still() ? 0 : Math.round(Math.sin(t / (1500 + (k % 420)) + (k % 628) / 100));
+    const bob = Motion.still() ? 0 : (ArtMore.more() ? v => Math.round(v * 2) / 2 : Math.round)(   // in half map pixels with the new art
+      Math.sin(t / (1500 + (k % 420)) + (k % 628) / 100));
     const size = b => {
       b.tw = b.text ? [...b.text].reduce((w, ch) => w + GLYPH[ch][0].length, 0) + b.text.length - 1 : 0;
       const iw = b.icon ? b.icon[0].length : 0;
@@ -890,6 +894,7 @@ const MapView = (() => {
   }
   function drawUrgency() { ctx.imageSmoothingEnabled = false; eachBubble(drawBubble); }
   function drawBubble(b) {
+    if (ArtMore.more()) { ArtMore.drawBubble(ctx, b, BUB[b.color]); return; }   // rounder and lit, a finer number (0.3.28)
     const c = BUB[b.color], { x, y, w } = b, hh = b.h, tx = x + Math.floor(w / 2);
     ctx.fillStyle = c.edge;
     ctx.fillRect(x + 1, y, w - 2, hh); ctx.fillRect(x, y + 1, w, hh - 2);      // the outline, corners rounded off

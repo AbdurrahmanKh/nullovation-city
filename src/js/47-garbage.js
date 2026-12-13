@@ -550,9 +550,12 @@ const Garbage = (() => {
       const alpha = Math.min(fadeIn, fadeOut), bob = ArtStyle.snap(Math.sin(t / 380 + j.t0)), fine = ArtStyle.isNew();
       out.push({ i, j: jj, key: i + jj, box: { x0: x - 26, x1: x + 26, y0: y - 26, y1: y + 18 }, draw: g => {
         g.globalAlpha = alpha;
-        g.fillStyle = 'rgba(43, 37, 66, 0.26)';                          // its shadow on the road, two pixels below it
-        const sh = j.r.h[0] === 'i' ? [[-0.4, -0.12], [0.4, -0.12], [0.4, 0.12], [-0.4, 0.12]] : [[-0.12, -0.4], [0.12, -0.4], [0.12, 0.4], [-0.12, 0.4]];
-        g.beginPath(); sh.forEach(([a, b], k) => { const [px, py] = toW(i + a, jj + b); k ? g.lineTo(px, py) : g.moveTo(px, py); }); g.closePath(); g.fill();
+        if (fine) ArtMore.truckShadow(g, x, y);                          // a shade of the road under it (0.3.28)
+        else {
+          g.fillStyle = 'rgba(43, 37, 66, 0.26)';                          // its shadow on the road, two pixels below it
+          const sh = j.r.h[0] === 'i' ? [[-0.4, -0.12], [0.4, -0.12], [0.4, 0.12], [-0.4, 0.12]] : [[-0.12, -0.4], [0.12, -0.4], [0.12, 0.4], [-0.12, 0.4]];
+          g.beginPath(); sh.forEach(([a, b], k) => { const [px, py] = toW(i + a, jj + b); k ? g.lineTo(px, py) : g.moveTo(px, py); }); g.closePath(); g.fill();
+        }
         ArtStyle.put(g, fine ? ArtStyle.truck(j.r.h, t) : tk.c, x, y + bob);
         if (Light.t > 0.3 && !fine) lamps(g, j, i, jj);          // the new truck carries its own lamps
         g.globalAlpha = 1;

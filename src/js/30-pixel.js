@@ -575,6 +575,10 @@ Object.assign(ICONS, {
 const ICON_ACCENT = { claude: '#D97757', star: '#FFD23F', pin: '#E0356F', flame: '#FF8A3D', sticky: '#FFE58A', bulb: '#FFD27A', book: '#7FD6CE', blueprint: '#4A86D6' };   // Claude's spark keeps its own orange; the star gold (Star and What is next, A2); the pin coral; the streak's flame orange
 function iconSvg(name, size = 24, accent = ICON_ACCENT[name] || 'var(--accent)') {
   const rows = ICONS[name]; if (!rows) return '';
+  const tag = ` data-ic="${name}" data-acc="${accent}"`;           // so a change of art style draws it again in place
+  /* colored with the new art (0.3.28); an accent of its own puts it on a colored button, where it keeps the text's
+     color with that accent (Open in Claude's white spark, Enter's pink door) */
+  if (typeof ArtMore !== 'undefined' && ArtMore.more()) return ArtMore.iconSvg(name, rows, size, accent, tag, accent !== (ICON_ACCENT[name] || 'var(--accent)'));
   const w = rows[0].length, ht = rows.length;
   let out = '';
   rows.forEach((r, y) => {
@@ -588,7 +592,7 @@ function iconSvg(name, size = 24, accent = ICON_ACCENT[name] || 'var(--accent)')
       x = x2;
     }
   });
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${ht}" width="${size}" height="${Math.round(size * ht / w)}" shape-rendering="crispEdges" aria-hidden="true" focusable="false">${out}</svg>`;
+  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${ht}" width="${size}" height="${Math.round(size * ht / w)}" shape-rendering="crispEdges" aria-hidden="true" focusable="false"${tag}>${out}</svg>`;
 }
 function iconEl(name, size, accent) { const s = h('span', { class: 'ic', 'aria-hidden': 'true' }); s.style.display = 'inline-flex'; s.innerHTML = iconSvg(name, size, accent); return s; }
 

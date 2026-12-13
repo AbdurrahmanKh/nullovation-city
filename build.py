@@ -58,6 +58,17 @@ for l in lots:
     data = base64.b64encode((art_out / ('lot-' + l['id'] + '.gif')).read_bytes()).decode()
     gen.append("  { id: %s, url: 'data:image/gif;base64,%s' }," % (json.dumps(l['id']), data))
 gen.append('];')
+# The new art style's drawings of generic buildings and parks (0.3.28): <id>-new.gif beside each one redrawn, swapped
+# in while the style is New (ArtMore.artUrl), today's kept for Old.
+gen.append("/* The new art style's drawings of the generic buildings and parks, by their art store's key. */")
+gen.append('const ART_NEW = {')
+for f in sorted(art_out.glob('*-new.gif')):
+    stem = f.stem[:-len('-new')]
+    key = 'lot:' + stem[len('lot-'):] if stem.startswith('lot-') else 'g:' + stem
+    if not (key[4:] in [l['id'] for l in lots] if key.startswith('lot:') else key[2:] in [m['id'] for m in meta]):
+        sys.exit('src/buildings/%s: no generic building or park %s to be the new drawing of' % (f.name, stem))
+    gen.append("  %s: 'data:image/gif;base64,%s'," % (json.dumps(key), base64.b64encode(f.read_bytes()).decode()))
+gen.append('};')
 props = json.loads((art_out / 'props.json').read_text(encoding='utf-8'))
 gen.append('/* Street props: a front and a back each, at double detail like the buildings. faces: the street the front faces as')
 gen.append('   drawn, south-east or south-west; the back faces the opposite street, the same diagonal turned around. */')

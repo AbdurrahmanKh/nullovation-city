@@ -80,6 +80,7 @@ const Celebrate = (() => {
   const ease = u => 1 - Math.pow(1 - u, 3);                       // close to that burst's cubic-bezier(.2, .7, .3, 1)
   /* One burst at time now, round the point ox, oy, in map pixels; scale shrinks it for the picker's tiles. */
   function drawBurst(g, id, b, ox, oy, now, scale = 1) {
+    if (ArtMore.more()) return ArtMore.drawBurst(g, id, b, ox, oy, now, scale, BURST_MS);   // finer and lit, with the new art (0.3.28)
     const d = defOf(id);
     for (const q of b.parts) {
       const u = (now - b.t0 - q.delay) / BURST_MS;
@@ -153,6 +154,7 @@ const Celebrate = (() => {
   }
   function drawString(g, A, B, now, n) {
     const toW = MapView.tileToWorld, [xa, ya] = toW(...A), [xb, yb] = toW(...B);
+    if (ArtMore.more()) return ArtMore.drawString(g, xa, ya, xb, yb, now, n, POLE, SAG);   // poles with a cap and a foot, bulbs that glow at night (0.3.28)
     g.fillStyle = tone('#5A5073');
     for (const [x, y] of [[xa, ya], [xb, yb]]) g.fillRect(Math.round(x), Math.round(y) - POLE, 1, POLE);
     g.fillStyle = tone('#D6CEE2');
@@ -200,7 +202,7 @@ const Celebrate = (() => {
     const still = () => {                                          // at rest: three of them, as if mid-burst
       g.setTransform(sc, 0, 0, sc, 0, 0); g.imageSmoothingEnabled = false; g.clearRect(0, 0, W, H);
       const d = defOf(id);
-      [[12, 13, 0], [27, 10, 1], [20, 21, 2]].forEach(([x, y, k]) => { const s = sprite(id, k % d.frames.length); g.drawImage(s.c, Math.round(x - s.w / 2), Math.round(y - s.h / 2)); });
+      [[12, 13, 0], [27, 10, 1], [20, 21, 2]].forEach(([x, y, k]) => { if (ArtMore.more()) { ArtStyle.put(g, ArtMore.sprite(id, id === 'confetti' ? k * 3 : k % ArtMore.nFrames(id)), x, y); return; } const s = sprite(id, k % d.frames.length); g.drawImage(s.c, Math.round(x - s.w / 2), Math.round(y - s.h / 2)); });
     };
     const paint = () => {
       if (!c.isConnected) { stop(); return; }
@@ -235,8 +237,8 @@ const Celebrate = (() => {
     const id = kindOf(p), n = defOf(id).frames.length, box = h('div', { class: 'tick-burst', 'aria-hidden': 'true' });
     const cx = rect.left + rect.width / 2, cy = rect.top + rect.height / 2;
     for (let k = 0; k < 12; k++) {
-      const c = sprite(id, k % n).c, a = (k / 12) * 2 * Math.PI + 0.3, d = 24 + (k % 3) * 10, img = h('img', { src: c.toDataURL(), alt: '' });
-      img.style.cssText = `left:${cx}px;top:${cy}px;width:${c.width * 3}px;--dx:${Math.round(Math.cos(a) * d)}px;--dy:${Math.round(Math.sin(a) * d)}px`;
+      const fine = ArtMore.more(), c = fine ? ArtMore.sprite(id, k % ArtMore.nFrames(id)) : sprite(id, k % n).c, a = (k / 12) * 2 * Math.PI + 0.3, d = 24 + (k % 3) * 10, img = h('img', { src: c.toDataURL(), alt: '' });
+      img.style.cssText = `left:${cx}px;top:${cy}px;width:${c.width * (fine ? 1.5 : 3)}px;--dx:${Math.round(Math.cos(a) * d)}px;--dy:${Math.round(Math.sin(a) * d)}px`;
       box.append(img);
     }
     document.body.append(box);

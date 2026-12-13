@@ -43,7 +43,7 @@
     const jobs = [...GENERICS.map(g => ['g:' + g.id, g.url]), ...LOTS.map(l => ['lot:' + l.id, l.url]),
       ...PROPS.flatMap(p => [['prop:' + p.id + ':front', p.front], ['prop:' + p.id + ':back', p.back]])];
     for (const [key, url] of jobs) {
-      try { await Art.set(key, url); } catch (e) {}
+      try { await Art.set(key, ArtMore.artUrl(key, url)); } catch (e) {}   // a park or generic redrawn for the new art (0.3.28)
       await new Promise(r => setTimeout(r, 0));
     }
     Menu.refresh();                                        // the side bar's tiny buildings, now with their real art
