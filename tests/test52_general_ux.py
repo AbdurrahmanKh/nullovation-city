@@ -145,7 +145,7 @@ with sync_playwright() as pw:
     ok('the title reads as text, in the pixel font, as big as before', ev("() => document.querySelector('#pvTaskName').tagName") == 'BUTTON'
        and ev("() => document.querySelector('#pvTaskName').textContent") == 'Draw the beds on a grid' and style('#pvTaskName', 'fontSize') == '20px')
     marks = ev("() => [...document.querySelectorAll('#pvSide .pv-task-marks .pv-mark')].map(b => [b.dataset.mark, b.textContent.trim(), b.getAttribute('aria-label'), b.getAttribute('aria-pressed')])")
-    ok(f'Pin, Star and, since 0.3.25, Needs a round are icons with no words, named for a screen reader ({marks})', marks == [['pin', '', 'Pin as next', 'false'], ['star', '', 'Star for the city', 'false'], ['need', '', 'Needs a round', 'false']])
+    ok(f'Pin and Star are icons with no words, named for a screen reader; Needs a round sits in the round spot since 0.3.26 ({marks})', marks == [['pin', '', 'Pin as next', 'false'], ['star', '', 'Star for the city', 'false']])
     pg.click('#pvSide [data-mark="pin"]'); pg.wait_for_timeout(300)
     ok('Pin pins it, pressed, the focus kept', ev(f"() => getProject('{gp}').pin") == tid('Draw the beds on a grid')
        and ev("() => document.querySelector('#pvSide [data-mark=\"pin\"]').getAttribute('aria-pressed')") == 'true' and ev("() => document.activeElement.dataset.mark") == 'pin')

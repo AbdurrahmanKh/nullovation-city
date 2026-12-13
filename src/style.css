@@ -661,8 +661,11 @@ kbd { background: var(--paper); border-color: var(--edge); box-shadow: 0 2px 0 0
 .oc-tab.on { background: var(--accent); color: #fff; }
 .oc-tab:focus-visible { outline: 2px dashed var(--accent); outline-offset: 2px; }
 .oc-tab.on:focus-visible { outline-color: #fff; outline-offset: -4px; }
-.oc-brain { display: flex; align-items: center; gap: 8px; color: var(--ink); cursor: pointer; }
-.oc-brain input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+.oc-brain, .pv-need-row { display: flex; align-items: center; gap: 8px; color: var(--ink); cursor: pointer; }
+.oc-brain input, .pv-need-row input { accent-color: var(--accent); width: 16px; height: 16px; margin: 0; }
+/* Needs a round, a box in the round's spot of a task's panel (0.3.26), as wide as its words */
+.pv-need-row { justify-self: start; }
+.pv-need-row .hat-need { display: inline-flex; }
 .oc-tiles { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
 .oc-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 64px; padding: 7px 2px 6px; font: inherit; font-size: 12px; line-height: 1.2;
   color: var(--ink); text-decoration: none; background: #2A2440; border: 0; box-shadow: inset 0 0 0 1px #3A3354; cursor: pointer; }
@@ -1936,9 +1939,8 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .hover-task .hat-open { color: #8A83A3; }
 .hover-task .hat-done { color: #1E9A8F; }
 /* Needs a round (0.3.25, L1): the hat as an outline, in a round's waiting gray; a mark, not a button */
-.hat-need, .hover-task .hat-need, .pv-need.on { color: #8A83A3; }
-.hat-need svg path, .pv-need svg path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
-.pv-need { color: var(--ink-soft); }
+.hat-need, .hover-task .hat-need { color: #8A83A3; }
+.hat-need svg path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
 .round-hat.hat-need, .round-chip.need { cursor: default; }
 .round-hat.hat-need:hover { background: none; }
 .round-chip.need:hover { color: var(--ink-soft); background: rgba(0, 0, 0, .18); }

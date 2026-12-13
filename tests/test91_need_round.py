@@ -1,6 +1,7 @@
 """Needs a round (0.3.25): his task "Third state: need decision round", designed in Needs a Wizard Round, Rounds 1 and 2.
-A task is marked by hand as needing a wizard round, with no round yet or with its round answered (B2), by a hat by its
-title in the task panel (A1a). Its rows, the hover and What is next wear the hat as a gray outline (L1), the chip saying
+A task is marked by hand as needing a wizard round, with no round yet or with its round answered (B2), by a box to tick
+in the task panel's round spot, under its round's card (since 0.3.26, Wizard Button, Round 2, B1; a hat by its title,
+A1a, in 0.3.25). Its rows, the hover and What is next wear the hat as a gray outline (L1), the chip saying
 Needs a round (C2); Open in Claude starts on Think (B3); the copies and the summary say it; a new round, dropped or sent
 by Claude, takes the mark off, and Undo brings it back. Esc in the panel leaves it, as it leaves pins."""
 import json
@@ -59,7 +60,8 @@ with sync_playwright() as p:
     proj = lambda: ev(f"() => JSON.parse(JSON.stringify(getProject('{gp}')))")
     quiet = lambda: ev("() => { const t = document.querySelector('#toast'); t.className = 'toast'; t.textContent = ''; document.querySelectorAll('#gusSay, #pxSay').forEach(e => e.hidden = true); }")
     undo = lambda: ev("() => { const b = document.querySelector('#toast.show .toast-act'); if (!b) return false; b.click(); return true; }")
-    mark = "#pvSide [data-mark='need']"
+    mark = '#pvSide #pvTaskNeed'
+    checked = lambda: ev("() => { const b = document.querySelector('#pvSide #pvTaskNeed'); return b ? b.checked : null; }")
     def open_task(text):
         ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(450); quiet()
         pg.click(f'li.task[data-id="{tid(text)}"] .task-title'); pg.wait_for_timeout(300); quiet()
@@ -70,23 +72,25 @@ with sync_playwright() as p:
           side.dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true })); }""", [name, json.dumps(data)])
         pg.wait_for_timeout(300)
 
-    # ---------- the mark in the task panel (A1a) ----------
+    # ---------- the mark in the task panel: a box in the round's spot (0.3.26, Wizard Button, Round 2, B1) ----------
     open_task(T1)
     marks = ev("() => [...document.querySelectorAll('#pvSide .pv-mark')].map(b => b.dataset.mark)")
-    ok(f'the task panel has the hat by the title, after Pin as next and Star for the city ({marks})', marks == ['pin', 'star', 'need'])
-    ok('not pressed at first, with its name and what it does', pg.get_attribute(mark, 'aria-pressed') == 'false' and pg.get_attribute(mark, 'aria-label') == 'Needs a round'
-       and pg.get_attribute(mark, 'title') == 'Needs a round: It asks Claude for a wizard round before any work, and Open in Claude starts on Think')
+    ok(f'the title row keeps Pin as next and Star for the city, and no hat ({marks})', marks == ['pin', 'star'])
+    ok("the box sits in the round's spot, under Shift", ev("() => !!document.querySelector('#pvSide .pv-round-slot > label.pv-need-row #pvTaskNeed')")
+       and ev("() => { const f = document.querySelector('#pvSide .pv-fields').getBoundingClientRect(), b = document.querySelector('#pvSide .pv-need-row').getBoundingClientRect(); return b.top >= f.bottom; }"))
+    ok('not ticked at first, its words Needs a round, with what it does', checked() is False and pg.text_content('#pvSide .pv-need-row').strip() == 'Needs a round'
+       and pg.get_attribute('#pvSide .pv-need-row', 'title') == 'It asks Claude for a wizard round before any work, and Open in Claude starts on Think')
     u0, a0 = proj()['updatedAt'], len(proj()['activity'])
     pg.click(mark); pg.wait_for_timeout(200)
-    ok('a click marks the task, pressed, the focus kept on it', get(T1).get('needRound') is True and pg.get_attribute(mark, 'aria-pressed') == 'true'
-       and ev("() => document.activeElement && document.activeElement.dataset.mark") == 'need'
-       and pg.get_attribute(mark, 'title') == 'Needs a round. It asks Claude for a wizard round before any work, and Open in Claude starts on Think. Click to take it off.')
+    ok('a click marks the task, ticked, the focus kept on it', get(T1).get('needRound') is True and checked() is True
+       and ev("() => document.activeElement && document.activeElement.id") == 'pvTaskNeed')
     ok('a mark, not work: Updated stays and Activity writes nothing', proj()['updatedAt'] == u0 and len(proj()['activity']) == a0)
-    ok('the hat is an outline in both states: no fill (L1)', ev("() => [...document.querySelectorAll('#pvSide .pv-need svg path')].every(p => getComputedStyle(p).fill === 'none' && getComputedStyle(p).stroke !== 'none')"))
+    ok('the hat by its words is an outline in the waiting gray (L1)', ev("() => { const e = document.querySelector('#pvSide .pv-need-row .hat-need'); return getComputedStyle(e).color === 'rgb(138, 131, 163)' && [...e.querySelectorAll('path')].every(p => getComputedStyle(p).fill === 'none' && getComputedStyle(p).stroke !== 'none'); }"))
     pg.screenshot(path=str(SHOTS / '910-panel-marked.png'), clip=pg.query_selector('#pvSide').bounding_box())
-    pg.click(mark); pg.wait_for_timeout(150)
-    ok('a second click takes it off', 'needRound' not in get(T1) and pg.get_attribute(mark, 'aria-pressed') == 'false')
-    pg.click(mark); pg.wait_for_timeout(150)
+    pg.click('#pvSide .pv-need-row'); pg.wait_for_timeout(150)
+    ok('a click on its words takes it off', 'needRound' not in get(T1) and checked() is False)
+    pg.keyboard.press('Space'); pg.wait_for_timeout(150)
+    ok('Space on the box marks it again', get(T1).get('needRound') is True and checked() is True)
 
     # Esc leaves it, as it leaves pins
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
@@ -140,11 +144,13 @@ with sync_playwright() as p:
     ok('dropped again with its answers, the round is answered and the mark gone', get(T1)['round']['a'] and 'needRound' not in get(T1))
 
     # ---------- an answered round can be marked for its next one (B2) ----------
-    ok('the mark shows again once the round is answered', pg.locator(mark).count() == 1 and pg.get_attribute(mark, 'aria-pressed') == 'false')
+    ok('the mark shows again once the round is answered, under its card', pg.locator(mark).count() == 1 and checked() is False
+       and ev("() => { const s = document.querySelector('#pvSide .pv-round-slot'); return s.firstElementChild.classList.contains('pv-round') && s.lastElementChild.classList.contains('pv-need-row'); }"))
     ok('the row wears the teal hat until then', ev(f"() => document.querySelector('{row}').classList.contains('hat-done')"))
     pg.click(mark); pg.wait_for_timeout(200)
     ok('marked, the row wears the outline in place of the teal', ev(f"() => document.querySelector('{row}').classList.contains('hat-need')"))
     ok("the round's card keeps its own teal hat", ev("() => !!document.querySelector('#pvSide .pv-round-head .hat-done')"))
+    pg.screenshot(path=str(SHOTS / '913-panel-answered-marked.png'), clip=pg.query_selector('#pvSide').bounding_box())
     copy = ev(f"() => taskForClaude(getProject('{gp}'), {task(T1)})").split('\n')
     ok('Copy task asks for its next round, with the answers after', 'Needs its next wizard round before any work.' in copy and any(l.startswith('## Wizard round: Draw the beds, Round 1') for l in copy))
     pg.click('#pvRoundRemove'); pg.wait_for_timeout(200)

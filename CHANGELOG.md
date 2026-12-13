@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.26 (2026-12-13)
+
+Needs a round in the round's spot (his task "Think more about how to Wizard the task. Remove it from Open in Claude and make a dedicated wizard button", from Wizard Button, Rounds 1 and 2).
+- **A box to tick, Needs a round:** in the task panel under Shift, where a task's wizard round shows, under the round's card once the task has one; the wizard's hat as an outline before its words. It does what the hat by the title did, which is gone from the title row: Pin as next and Star for the city stay there.
+- **Claude's panel keeps Build it and Think,** as before (Round 2, A1).
+- Tests: test91 checks the box, its place under Shift and under an answered round's card, its looks, the mouse and Space; test52 the title row's two marks.
+
 ## 0.3.25 (2026-12-12)
 
 Needs a round (his task "Third state: need decision round", from Needs a Wizard Round, Rounds 1 and 2).

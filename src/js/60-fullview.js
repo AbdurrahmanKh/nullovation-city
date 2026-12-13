@@ -900,15 +900,12 @@ const FullView = (() => {
     };
     const title = writing('pvTaskTitle') ? titleEdit() : titleRead();
 
-    /* Pin as next and Star for the city by the title, as icons (X3), and since 0.3.25 Needs a round, the wizard's hat
-       as an outline (Needs a Wizard Round, A1a and L1), while the task has no round or its round is answered (B2); a
-       done task has Archive there */
+    /* Pin as next and Star for the city by the title, as icons (X3); a done task has Archive there. Needs a round sat
+       here in 0.3.25; since 0.3.26 it is a box in the round's spot (needBox, below). */
     const pixelMark = kind => on => iconSvg(kind, 16, on ? undefined : 'transparent');
     const markBtns = isOpenTask(t) ? [
       ['pin', isPinned(p, t), 'Pin as next', 'Pinned', 'Comes first in What is next and the status card', on => setPin(p, t, on), pixelMark('pin')],
       ['star', isStarred(p, t), 'Star for the city', 'Starred', 'The one task the whole city shows with a star, over its building; starring pins it too', on => setStar(p, t, on), pixelMark('star')],
-      ...(canNeedRound(t) ? [['need', needsRound(t), 'Needs a round', 'Needs a round', 'It asks Claude for a wizard round before any work, and Open in Claude starts on Think',
-        on => { setNeedRound(t, on); changed(p, { touch: false }); }, () => hatSvg(16)]] : []),       // a mark, not work
     ].map(([kind, on, name, onName, tip, set, svg]) => h('button', { class: 'icon-btn pv-mark pv-' + kind + (on ? ' on' : ''), type: 'button', 'data-mark': kind, 'data-task': t.id,
       'aria-pressed': String(on), 'aria-label': name, title: (on ? onName + '. ' : name + ': ') + tip + (on ? '. Click to take it off.' : ''),
       html: svg(on),
@@ -988,7 +985,7 @@ const FullView = (() => {
         h('span', { class: 'pv-flbl', 'aria-hidden': 'true' }, 'Due'), due,
         t.done ? null : h('span', { class: 'pv-flbl', 'aria-hidden': 'true' }, 'Repeat'), t.done ? null : repeatEditor(p, t),
         h('span', { class: 'pv-flbl', 'aria-hidden': 'true' }, 'Shift'), shiftEditor(p, t)),
-      h('div', { class: 'pv-round-slot' }, Rounds.card(p, t)),                 // its wizard round (0.1.55, P1)
+      h('div', { class: 'pv-round-slot' }, ...roundSlot(p, t)),                // its wizard round (0.1.55, P1), and Needs a round (0.3.26)
       h('div', { class: 'pv-desc-sec' }, h('span', { class: 'lbl' }, 'Description'), desc),
       taskNotes(p, t),
       h('div', { class: 'pv-t3-slot' }, T3.taskList(p, t)),                     // its T3 threads, each saying where it lands (0.1.90)
@@ -1701,13 +1698,24 @@ const FullView = (() => {
   }
   /* Open in Claude on a task: Build it, Think, Copy, and the round's file for Cowork (OpenInClaude.forTask). */
   const taskClaude = (p, t) => OpenInClaude.forTask(p, t);
+  /* The round's spot in a task's panel: its round's card, then Needs a round (0.3.25), a box to tick since 0.3.26 (Wizard
+     Button, Round 2, B1: "In the round's spot"; by the title until then), on an open task with no round or with its
+     round answered (Needs a Wizard Round, B2). A mark, not work: Updated and Activity stay; Esc leaves it. */
+  function needBox(p, t) {
+    if (!isOpenTask(t) || !canNeedRound(t)) return null;
+    return h('label', { class: 'pv-need-row', title: 'It asks Claude for a wizard round before any work, and Open in Claude starts on Think' },
+      h('input', { id: 'pvTaskNeed', type: 'checkbox', checked: needsRound(t),
+        onchange: e => { setNeedRound(t, e.target.checked); changed(p, { touch: false }); render(); const b = side && $('#pvTaskNeed', side); if (b) b.focus(); } }),
+      h('span', { class: 'hat-need', 'aria-hidden': 'true', html: hatSvg(16) }), 'Needs a round');
+  }
+  const roundSlot = (p, t) => [Rounds.card(p, t, { readOnly: !!t.archived }), needBox(p, t)].filter(Boolean);
   /* A round came, changed or went: its card and its hats, redrawn in place, so a description being typed keeps its place. */
   function refreshRounds() {
     const p = P(); if (!p || !root) return;
     const typing = document.activeElement && side && side.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
     if (!typing) { render(); return; }
     const t = sideMode === 'task' && p.todos.find(x => x.id === sideTask), slot = side && $('.pv-round-slot', side);
-    if (t && slot) slot.replaceChildren(...[Rounds.card(p, t, { readOnly: !!t.archived })].filter(Boolean));
+    if (t && slot) slot.replaceChildren(...roundSlot(p, t));
     for (const b of $$('li.task .round-hat', root)) { const x = p.todos.find(y => y.id === b.dataset.task), nu = x && Rounds.hatButton(p, x, 'row-round'); if (nu) b.replaceWith(nu); else b.remove(); }
     refreshThreads();
   }
