@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.30 (2026-12-14)
+
+The comms spire in the buildings' art style, the last of the generic buildings drawn in code, shown with the new art style, today's kept for Old.
+- **Comms spire:** built the way the Decision Wizard's spire stands: a slender faceted needle with two seams, flaring out in a curve at its foot onto a tier with a dark recessed band, a slim ring at each band with gold lights at its ends, small lights running up the seams and warm slits. From the top band up, the needle and the antenna ring, its spokes and tips turning, as before; the banded drum with its door, the shed with its panning dish, the beacons blinking up the needle and the broadcast ripple on the same lot.
+- Tests: test93 checks the eleven generic buildings drawn anew and their canvases, and every one going back to today's drawing with Old and coming back with New.
+
 ## 0.3.29 (2026-12-13)
 
 Seven more generic buildings in the buildings' art style (Rest of the City Art, Round 2, from his note on round 1: "I think we have more buildings?"), shown with the new art style, today's kept for Old.

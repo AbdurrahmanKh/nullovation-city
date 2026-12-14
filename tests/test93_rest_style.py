@@ -1,6 +1,7 @@
 """The rest of the city in the buildings' art style (0.3.28, Rest of the City Art, Round 1): the party particles and
 lights, the map's bubbles and rings, the headlight beams, the shadows, Claude's drones on a task, the interface's icons
-(colored), and the four parks and three generic buildings drawn anew, all with the new art style; Old, in Settings,
+(colored), and the four parks and the code-drawn generic buildings drawn anew (three at 0.3.28, seven at 0.3.29, the
+comms spire at 0.3.30), all with the new art style; Old, in Settings,
 Look, brings back today's, the icons and the parks and buildings swapped in place."""
 from playwright.sync_api import sync_playwright
 from testkit import FILE, SHOTS, TEST_CITY, SAMPLE, until
@@ -94,14 +95,13 @@ with sync_playwright() as p:
 
     # ---------- the parks and generic buildings ----------
     keys = ev("() => Object.keys(ART_NEW).sort()")
-    ok(f'the four parks and ten generic buildings are drawn anew ({keys})', keys == ['g:data-tower', 'g:greenhouse-dome', 'g:habitat-pod', 'g:hangar', 'g:home', 'g:kiosk', 'g:power-station', 'g:research-lab',
+    ok(f'the four parks and eleven generic buildings are drawn anew ({keys})', keys == ['g:comms-spire', 'g:data-tower', 'g:greenhouse-dome', 'g:habitat-pod', 'g:hangar', 'g:home', 'g:kiosk', 'g:power-station', 'g:research-lab',
        'g:workshop', 'g:worksite', 'lot:garden', 'lot:park', 'lot:plaza', 'lot:pond'])
     wait("() => Object.keys(ART_NEW).every(k => Art.get(k))")
     ok('with the new art the city shows their new drawings', ev("() => Object.keys(ART_NEW).every(k => Art.get(k) && Art.get(k).url === ART_NEW[k])"))
     ok('the other parks and buildings keep theirs', ev("() => Art.get('g:city-hall').url === GENERICS.find(g => g.id === 'city-hall').url && Art.get('lot:playground').url === LOTS.find(l => l.id === 'playground').url"))
     sizes = ev("() => Object.keys(ART_NEW).filter(k => k.startsWith('g:')).sort().map(k => { const a = Art.get(k); return [a.w + a.trimmed.left + a.trimmed.right, a.h + a.trimmed.top + a.trimmed.bottom]; })")
-    ok(f'each keeps its canvas ({sizes})', sizes == [[256, 314], [256, 137], [256, 136], [256, 146], [256, 142], [256, 133], [256, 164], [256, 164], [256, 164], [256, 239]])
-    ok("the comms spire keeps today's drawing for now", ev("() => !ART_NEW['g:comms-spire'] && Art.get('g:comms-spire').url === GENERICS.find(g => g.id === 'comms-spire').url"))
+    ok(f'each keeps its canvas ({sizes})', sizes == [[256, 329], [256, 314], [256, 137], [256, 136], [256, 146], [256, 142], [256, 133], [256, 164], [256, 164], [256, 164], [256, 239]])
 
     pg.mouse.move(700, 450)
     ev(f"() => {{ const p = {P}; MapView.select(p.id); MapView.setBubbleMode('all'); Celebrate.burst(p); }}"); pg.wait_for_timeout(500)
@@ -123,12 +123,13 @@ with sync_playwright() as p:
     ok('with Old nothing of it is drawn', not ev('ArtMore.more()'))
     ok('the icons on the page are drawn again in place, in one color', ev("() => { const s = document.querySelectorAll('#t93Icons svg'); return s.length === 2 && [...s].every(x => x.innerHTML.includes('currentColor')) && s[0].getAttribute('width') === '20' && s[1].getAttribute('width') === '16'; }"))
     ok('Claude\'s drones on a task are today\'s again', 'class="f1"' in ev("() => T3.sample().innerHTML"))
-    ok('the parks and generic buildings go back to today\'s drawings', wait("() => Art.get('g:kiosk').url === GENERICS.find(g => g.id === 'kiosk').url && Art.get('lot:garden').url === LOTS.find(l => l.id === 'garden').url", 5000))
+    today = "k => { const [kind, id] = k.split(':'); return Art.get(k).url === (kind === 'g' ? GENERICS : LOTS).find(x => x.id === id).url; }"
+    ok('the parks and generic buildings go back to today\'s drawings, every one', wait(f"() => Object.keys(ART_NEW).every({today})", 5000))
     pg.wait_for_timeout(400)
     pg.screenshot(path=str(SHOTS / 'test93_old.png'))
     ev("() => { ArtStyle.setStyle('new'); MapView.invalidate(); }"); pg.wait_for_timeout(300)
     ok('back to New, the icons are colored again in place', ev("() => [...document.querySelectorAll('#t93Icons svg')].every(x => !x.innerHTML.includes('currentColor'))"))
-    ok('and the new drawings come back', wait("() => Art.get('g:kiosk').url === ART_NEW['g:kiosk']", 5000))
+    ok('and the new drawings come back, every one', wait("() => Object.keys(ART_NEW).every(k => Art.get(k).url === ART_NEW[k])", 5000))
 
     ok('no console errors', not errors, errors[:5])
     b.close()
