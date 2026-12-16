@@ -7,6 +7,7 @@
     DB = { app: 'nullovation-city', version: 3, world: worldState(), city: sanitizeCity(saved.city, oldCrowd), leaders: sanitizeLeaders(saved.leaders), projects: sanitizeProjects(saved.projects).map(x => x.p) };
     tidyLeaders();
     Leaders.seat();                                        // Gus, Proxima and Quill seated as leaders, once (0.2.15)
+    makeAllCopies();                                       // every copy a schedule owes, the days the city was closed too (0.3.31)
     archiveDueTasks();                                     // done tasks past their 7 days go to the archive (A2a, D1)
     logOverdue();                                          // a task gone overdue, a line in Activity (0.1.69)
     Store.save(DB);
@@ -140,16 +141,18 @@
   window.addEventListener('pagehide', () => persistSoon.flush());
 
   /* Keeps "updated" times and the light current while the page stays open. On a new day, repeats due that day come
-     back and done tasks past their 7 days go to the archive, so the project view redraws too, unless something in it
-     is being typed. */
+     back, schedules make their copies and done tasks past their 7 days go to the archive, so the project view redraws
+     too, unless something in it is being typed. */
   let today = ymd();
+  const typing = () => { const a = document.activeElement; return !!(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))); };
   setInterval(() => {
     Light.update(); MapView.invalidate(); Bubble.refresh(); Menu.refresh(); Backups.tick();
+    const made = makeAllCopies();                          // a schedule's copy on its day (0.3.31), a Flutter bringing it to the roof
+    for (const p of new Set(made.map(x => x.p))) { changed(p, { touch: false }); Traffic.copied(p); }
     if (logOverdue()) persistSoon();                       // within a minute of a task going overdue, or a date set in the past
-    if (ymd() === today) return;
+    if (ymd() === today) { if (made.length && FullView.isOpen() && !typing()) FullView.render(); return; }
     today = ymd();
     if (archiveDueTasks()) { persistSoon(); Menu.refresh(); }
-    const a = document.activeElement;
-    if (FullView.isOpen() && !(a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)))) FullView.render();
+    if (FullView.isOpen() && !typing()) FullView.render();
   }, 60000);
 })();

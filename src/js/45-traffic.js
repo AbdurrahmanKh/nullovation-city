@@ -1088,6 +1088,7 @@ const Traffic = (() => {
     setCrowd: v => { if (!(v in CROWD_PER)) return; DB.city.crowd = v; persistSoon(); lastBalance = 0; },
     _state: () => ({ cars, people, riders, drones, cdrones, busy, parties, pdrones, jdrones, jitems }),
     _repeats: () => repeatsBack(),
+    copied: p => jBack(p),                                      // a schedule's new copy is fetched to its roof, as a repeat coming back (0.3.31)
     _curbs: (u, v) => [...curbsOf(u, v)],
     /* for the tests: a look, and the sprite rows and canvases the map draws */
     _look: () => newLook(), _rows: (look, frame, back) => personRows(look, frame, back),

@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.3.31 (2026-12-16)
+
+Two kinds of repeat (his task "Two type of recurring tasks", from Two Kinds of Repeat, Rounds 1 and 2): a repeat can make a new copy of its task on every date, done or not, so a repeat missed 10 times is 10 tasks. Today's kind, one task that moves on when ticked, is as it was.
+- **The box:** A new copy on every date, under Repeat in the task panel once a repeat is picked, with a line saying what each kind does.
+- **The schedule:** ticked, the task becomes its schedule, keeping its notes, wizard round and threads: dimmed in its place in its milestone with "Next copy Mon 21 Dec", its panel saying "Copies itself every 14 days. Next copy Mon 21 Dec.", where its Due moves the next copy. It is never open or counted: a milestone's numbers and a project's progress count its copies only.
+- **The copies:** on each date, a plain task with its title, description and shift, due that day, just before the schedule, oldest first. Every date counts by the calendar, a closed city making every copy it missed when it opens, and once a minute while open, a Flutter bringing each new one to the roof. A late copy is a late task: the red bubble, the overdue count, the ghosts and its own garbage.
+- **Esc and stopping:** Esc in the panel takes back the box and the copies it made; unticking the box makes a repeat of today's kind again; the copies already made stay.
+- **Synced cities** make each copy once: its id is its schedule's and its date.
+- **For Claude:** Copy task, a milestone's copy, the project's status and the city summary say a task is a schedule and when its next copy comes.
+- Tests: test94 checks the model, the box and the schedule's panel, the copies, Esc, the counts, the garbage, the status card and the line over the map.
+
 ## 0.3.30 (2026-12-14)
 
 The comms spire in the buildings' art style, the last of the generic buildings drawn in code, shown with the new art style, today's kept for Old.

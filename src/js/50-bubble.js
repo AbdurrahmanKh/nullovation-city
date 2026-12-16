@@ -212,7 +212,7 @@ const Bubble = (() => {
       kids.push(ul);
     } else {
       kids.push(h('p', { class: 'b-empty' }, !p.todos.length ? 'No tasks yet. Add one with + Task, or enter the building.' : waiting.length
-        ? 'Nothing open now. ' + (waiting.length === 1 ? waiting[0].text + ' comes back ' + backWhen(waiting[0]) + '.' : plural(waiting.length, 'repeat comes', 'repeats come') + ' back from ' + backWhen(waiting[0]) + '.')
+        ? 'Nothing open now. ' + (waiting.length === 1 ? backLine(waiting[0]) : plural(waiting.length, 'repeat comes', 'repeats come') + ' back from ' + backWhen(waiting[0]) + '.')
         : 'All tasks are done.'));
     }
     shownIds = new Set(visible.map(t => t.id));

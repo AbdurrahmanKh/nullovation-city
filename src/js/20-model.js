@@ -111,7 +111,7 @@ function freePlots() {
 }
 
 function progressOf(p) {
-  const total = p.todos.length;
+  const total = countedTasks(p.todos).length;                 // a schedule is not a task to finish; its copies are (0.3.31)
   const done = p.todos.filter(t => t.done).length;
   const auto = total ? Math.round((done / total) * 100) : 0;
   const manual = typeof p.progressOverride === 'number';
@@ -324,12 +324,12 @@ function taskForClaude(p, t, now = Date.now(), { kind = '', ask = false } = {}) 
   L.push('# Task: ' + t.text);
   L.push('Project: ' + p.name);
   if (leaderLine(p)) L.push(leaderLine(p));
-  if (ms) L.push('Milestone: ' + ms.name + ' (' + g.todos.filter(x => x.done).length + '/' + g.todos.length + ' done)');
+  if (ms) L.push('Milestone: ' + ms.name + ' (' + g.todos.filter(x => x.done).length + '/' + countedTasks(g.todos).length + ' done)');
   const d = dueInfo(t, now);
   L.push('Due: ' + (d ? d.text : 'no date'));
   if (t.repeat) L.push('Repeats: ' + repeatText(t.repeat));
   if (t.shift) L.push('Shift: ' + shiftName(t.shift));
-  L.push('State: ' + (t.done ? (t.archived ? 'done, in the archive' : 'done') : isWaiting(t, now) ? 'ticked; it comes back ' + backWhen(t, now) : 'open'));
+  L.push('State: ' + (t.done ? (t.archived ? 'done, in the archive' : 'done') : isSchedule(t) ? 'a schedule: a new copy of it comes on every date, done or not; the next ' + backWhen(t, now) : isWaiting(t, now) ? 'ticked; it comes back ' + backWhen(t, now) : 'open'));
   if (needWords(t)) L.push(needWords(t));                     // Needs a round (0.3.25)
   L.push('');
   L.push('## Description');
@@ -369,7 +369,7 @@ function milestoneForClaude(p, m, now = Date.now()) {
     if (needWords(t)) L.push(needWords(t));
     L.push((t.description || '').trim() || 'No description yet.');
   }
-  if (waiting.length) { L.push('', '## Repeats waiting for their next date'); for (const t of waiting) L.push('- ' + t.text + ' (' + repeatText(t.repeat).toLowerCase() + ', back ' + backWhen(t, now) + ')'); }
+  if (waiting.length) { L.push('', '## Repeats waiting for their next date'); for (const t of waiting) L.push('- ' + t.text + ' (' + waitWords(t, now) + ')'); }
   const shown = done.filter(t => !t.archived);                        // archived work stays out of the copy (A3)
   if (shown.length) { L.push('', '## Done'); for (const t of shown) L.push('- ' + t.text); }
   L.push('', REPORT_LINE);

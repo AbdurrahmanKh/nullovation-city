@@ -374,7 +374,7 @@ const FullView = (() => {
     const box = h('div', { class: 'pv-next' + (starred ? ' starred' : '') }, h('div', { class: 'pv-next-head' }, h('span', { class: 'pv-next-lbl' }, 'What is next'), marks));
     if (!t) {
       const w = waitingTasks(p)[0];
-      box.append(h('p', { class: 'fv-empty' }, w ? 'Nothing open now. ' + w.text + ' comes back ' + backWhen(w) + '.'
+      box.append(h('p', { class: 'fv-empty' }, w ? 'Nothing open now. ' + backLine(w)
         : p.milestones.length ? 'Every task is done. Add a task to a milestone to plan what comes next.' : 'No milestones yet. Add one under Tasks to plan what is next.'));
       return box;
     }
@@ -395,7 +395,7 @@ const FullView = (() => {
     if (others) box.append(h('p', { class: 'pv-late-note' }, '! ' + plural(others, 'other task is', 'other tasks are') + ' overdue'));
     return box;
   }
-  const countText = g => '(' + g.todos.filter(t => t.done).length + '/' + g.todos.length + ')';
+  const countText = g => '(' + g.todos.filter(t => t.done).length + '/' + countedTasks(g.todos).length + ')';   // a schedule counts none (0.3.31)
   function secHead(title, key, extra) {
     const ed = editing && editing.key === key;
     return h('div', { class: 'pv-sec-head' }, h('h3', { class: 'pv-h' }, title),
@@ -498,7 +498,8 @@ const FullView = (() => {
     const wait = isWaiting(t);
     const li = h('li', { class: 'task' + (t.done ? ' done' : '') + (wait ? ' waiting' : '') + (sideMode === 'task' && sideTask === t.id ? ' on' : ''), 'data-id': t.id });
     const cb = wait
-      ? h('span', { class: 'task-wait', role: 'img', 'aria-label': repeatText(t.repeat) + ', ticked', title: repeatText(t.repeat) + '. Ticked: it comes back ' + backWhen(t) + '.', html: iconSvg('repeat', 14) })
+      ? h('span', { class: 'task-wait', role: 'img', 'aria-label': repeatText(t.repeat) + (isSchedule(t) ? ', makes copies' : ', ticked'),
+          title: repeatText(t.repeat) + (isSchedule(t) ? '. A new copy on every date; the next ' + backWhen(t) + '.' : '. Ticked: it comes back ' + backWhen(t) + '.'), html: iconSvg('repeat', 14) })
       : h('input', { type: 'checkbox', class: 'cb', checked: t.done, 'aria-label': 'Done: ' + t.text, onchange: e => {
       if (e.target.checked) { const was = tickTask(p, t); if (t.repeat) repeatToast(p, t, was); }      // a repeat moves on (R4)
       else untickTask(p, t);
@@ -533,7 +534,7 @@ const FullView = (() => {
      works on in T3 here, each still in its milestone too. Its rows tick and open their task, and do not drag. */
   function nowBlock(p) {
     if (!T3.look().now) return null;
-    const ts = p.todos.filter(t => T3.isWorking(p, t));
+    const ts = p.todos.filter(t => isOpenTask(t) && T3.isWorking(p, t));   // a schedule Claude works on keeps its threads but has no tick (0.3.31)
     if (!ts.length) return null;
     const head = h('div', { class: 'pv-now-head' }, iconEl('t3', 12), h('span', null, 'Working now'), h('span', { class: 'ms-count' }, '(' + ts.length + ')'));
     return h('div', { class: 'pv-now' }, head, h('ul', { class: 'tasks pv-now-list' }, ts.map(t => nowRow(p, t))));
@@ -755,11 +756,12 @@ const FullView = (() => {
 
   /* ---------- a task or a milestone, open in full beside the view ---------- */
   let sideTask = null, taskSnap = null, sideMs = null, msSnap = null, sideTicked = false, repeatStarted = null;
+  let sideCopies = [];                                          // copies a schedule made while its panel is open: Esc takes them back (0.3.31)
   function openTask(p, id, { write = false } = {}) {
     finishEdit(); adding = null;
     if (side) closeSide();
     const t = p.todos.find(x => x.id === id); if (!t) return;
-    sideTask = id; taskSnap = clone(t); sideTicked = false; repeatStarted = null;
+    sideTask = id; taskSnap = clone(t); sideTicked = false; repeatStarted = null; sideCopies = [];
     writeAsk = write && !t.archived ? 'pvTaskDesc' : null;      // the line over the map's Ctrl+Enter: ready for a description
     /* the row that opened the task stays where it was: the panel narrows the view to one column on a laptop, which
        pushed the row far below the window (UX inspection, F5.2) */
@@ -812,7 +814,9 @@ const FullView = (() => {
       /* a tick undone with Esc undoes its T3 threads' settle too, and a reopen undone settles them again (0.1.98) */
       if (wasTicked !== T3.isTicked(taskSnap)) { if (wasTicked) T3.unticked(p, taskSnap); else T3.ticked(p, taskSnap); }
       if (kept.length) logActivity(p, 'Edited task: ' + taskSnap.text);
+      if (sideCopies.length) { p.todos = p.todos.filter(x => !sideCopies.includes(x.id)); rest = true; }   // the copies it made go with it
     }
+    sideCopies = [];
     changed(p, { touch: kept.length > 0 });
     const tid = sideTask;
     sideTask = null; taskSnap = null; sideTicked = false;
@@ -915,8 +919,9 @@ const FullView = (() => {
 
     /* Due: the date in the city's words, its list, and a small x once there is a date */
     const setDue = v => {
-      const w = isWaiting(t);
+      const w = isWaiting(t) && !isSchedule(t);
       t.due = parseYmd(v) != null ? v : ''; setWaiting(t, w && !!t.due);
+      if (isSchedule(t)) sideCopies.push(...makeCopies(p, t).map(c => c.id));   // a schedule moved to a day come makes its copies
       closeDue(false); changed(p, { touch: false }); render(); Bubble.refresh();
       const b = side && $('#pvTaskDue', side); if (b) b.focus();
     };
@@ -948,12 +953,12 @@ const FullView = (() => {
     const d = wait || t.done ? null : dueInfo(t), late = !!d && d.diff < 0;
     const dueBtn = h('button', { id: 'pvTaskDue', class: 'pv-val' + (t.due ? '' : ' empty') + (late ? ' late' : '') + (dueOpen ? ' open' : ''), type: 'button',
       'aria-haspopup': 'listbox', 'aria-expanded': String(dueOpen), 'aria-label': 'Due: ' + (t.due ? dueWords(t.due) : 'no date'),
-      title: wait ? 'The day it comes back. A nearer one brings it back sooner' : 'Pick the due date',
+      title: isSchedule(t) ? 'The day of the next copy' : wait ? 'The day it comes back. A nearer one brings it back sooner' : 'Pick the due date',
       onclick: () => (dueOpen ? closeDue(false) : openDue(null)),
       onkeydown: e => { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); openDue(e.key === 'ArrowDown' ? 0 : -1); } } },
       t.due ? dueWords(t.due) : 'No date', t.due ? null : h('span', { class: 'pv-chev', 'aria-hidden': 'true', html: iconSvg('down', 12) }));
     const due = h('span', { class: 'pv-due' }, dueBtn,
-      t.due ? h('button', { id: 'pvTaskDueClear', class: 'icon-btn pv-val-x', type: 'button', 'aria-label': 'No date', title: 'Take the due date off', html: iconSvg('close', 12), onclick: () => setDue('') }) : null,
+      t.due && !isSchedule(t) ? h('button', { id: 'pvTaskDueClear', class: 'icon-btn pv-val-x', type: 'button', 'aria-label': 'No date', title: 'Take the due date off', html: iconSvg('close', 12), onclick: () => setDue('') }) : null,
       late ? h('span', { class: 'due late' }, '! ' + d.text) : null,
       dueOpen ? dueList() : null);
 
@@ -980,7 +985,9 @@ const FullView = (() => {
     return h('div', { class: 'pv-note-ed pv-task-ed' },
       h('p', { class: 'pv-task-ms' }, h('span', { class: 'ms-flag', html: iconSvg('flag', 14) }), ms ? ms.name : ''),
       h('div', { class: 'pv-task-head' }, done, title, markBtns.length ? h('span', { class: 'pv-task-marks' }, ...markBtns) : null),
-      wait ? h('p', { class: 'pv-task-back', title: 'Esc undoes the tick; a nearer due date brings it back sooner' }, iconEl('repeat', 14), 'Ticked. ' + backText(t) + ', due that day.') : null,
+      isSchedule(t) ? h('p', { class: 'pv-task-back', title: 'A new copy of it comes on every date, done or not. Due moves the next one' }, iconEl('repeat', 14),
+          'Copies itself ' + repeatText(t.repeat).toLowerCase() + '. Next copy ' + backWhen(t) + '.')
+        : wait ? h('p', { class: 'pv-task-back', title: 'Esc undoes the tick; a nearer due date brings it back sooner' }, iconEl('repeat', 14), 'Ticked. ' + backText(t) + ', due that day.') : null,
       h('div', { class: 'pv-fields' },
         h('span', { class: 'pv-flbl', 'aria-hidden': 'true' }, 'Due'), due,
         t.done ? null : h('span', { class: 'pv-flbl', 'aria-hidden': 'true' }, 'Repeat'), t.done ? null : repeatEditor(p, t),
@@ -1076,6 +1083,7 @@ const FullView = (() => {
     const r = t.repeat || null;
     const kind = !r ? 'none' : r.every === 'day' ? (r.n === 1 ? 'daily' : 'days') : r.every;
     const set = (rep, focusSel) => {
+      if (rep && r && r.copies) rep = Object.assign({}, rep, { copies: true });     // a schedule changed stays one
       if (JSON.stringify(rep) === JSON.stringify(t.repeat || null)) return;          // also a change the redraw itself fires
       if (rep) { t.repeat = rep; if (!t.due) { t.due = firstRepeatDue(rep); repeatStarted = t.id; } }
       else { delete t.repeat; setWaiting(t, false); }
@@ -1108,7 +1116,12 @@ const FullView = (() => {
       /* a repeat that gave a task with no date its first one says so (UX inspection, F5.5): the date it set is settled
          (Recurring tasks, R2), so the line only tells you, as the building may turn red for it */
       r && repeatStarted === t.id && t.due ? h('p', { id: 'pvRepeatStart', class: 'note pv-repeat-start' }, 'Starts ' + (t.due === ymd() ? 'today, ' : '') + weekdayOf(t.due) + ' ' + fmtDate(parseYmd(t.due)) + '.') : null,
-      r ? h('p', { class: 'note pv-repeat-note' }, 'Ticked, it moves on to its next date and waits out of sight until then.'
+      /* the second kind (Two Kinds of Repeat, A1): a box under Repeat, only once a repeat is picked */
+      r ? h('label', { class: 'pv-need-row pv-copies-row', title: 'Ticked: a new copy of this task comes on every date, done or not, and this task becomes its schedule' },
+        h('input', { id: 'pvRepeatCopies', type: 'checkbox', checked: !!r.copies,
+          onchange: e => { sideCopies.push(...setCopies(p, t, e.target.checked).map(c => c.id)); changed(p, { touch: false }); render(); Bubble.refresh(); const b = side && $('#pvRepeatCopies', side); if (b) b.focus(); } }),
+        'A new copy on every date') : null,
+      r ? h('p', { class: 'note pv-repeat-note' }, (r.copies ? 'A new copy comes on every date, done or not. Miss it 3 times and you see 3 tasks.' : 'Ticked, it moves on to its next date and waits out of sight until then.')
         + (r.every === 'month' && r.day > 28 ? ' Months without the ' + ordinal(r.day) + ' use their last day.' : r.every === 'year' && r.month === 2 && r.day === 29 ? ' Other years use 28 February.' : '')) : null);
   }
   function openMilestone(p, id) {

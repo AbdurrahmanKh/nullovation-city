@@ -9,7 +9,8 @@
    go away. after 7 days it will get re-added"). `waiting` marks it; only Activity's Done line records each tick.
    The next date is by schedule (R3): weekdays, monthly dates and years keep their rhythm, the first such date after
    the later of today and its due date, so a late tick skips what was missed; every day and every N days count from
-   the day of the tick. A repeat not ticked by its date stays one overdue task until it is. */
+   the day of the tick. A repeat not ticked by its date stays one overdue task until it is.
+   Since 0.3.31 a repeat can make copies instead (`copies: true`, Two Kinds of Repeat, below). */
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const WEEK_ORDER = [6, 0, 1, 2, 3, 4, 5];                      // the city's weeks run Saturday to Friday
@@ -18,8 +19,13 @@ const daysInMonth = (y, m) => new Date(y, m + 1, 0).getDate();  // m from 0; Dat
 const dateOn = (y, m, d) => { const x = new Date(y, m, 1); return new Date(x.getFullYear(), x.getMonth(), Math.min(d, daysInMonth(x.getFullYear(), x.getMonth()))).getTime(); };
 const plusDays = (ts, n) => { const d = new Date(ts); return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n).getTime(); };
 
-/* A repeat read from saved data, a backup or a plan: kept only when whole. */
+/* A repeat read from saved data, a backup or a plan: kept only when whole, with whether it makes copies. */
 function sanitizeRepeat(r) {
+  const s = readSchedule(r);
+  if (s && r.copies === true) s.copies = true;
+  return s;
+}
+function readSchedule(r) {
   if (!r || typeof r !== 'object') return null;
   const int = (x, a, b) => (Number.isInteger(x) && x >= a && x <= b ? x : null);
   if (r.every === 'day') return { every: 'day', n: int(r.n, 1, 365) || 1 };
@@ -65,8 +71,9 @@ function nextRepeatDue(t, now = Date.now()) {
   return ymd(repeatOnOrAfter(r, plusDays(Math.max(today, due == null ? today : due), 1)));
 }
 
-/* A ticked repeat waiting for its next date: out of every list, count and bubble until then. */
-const isWaiting = (t, now = Date.now()) => !t.done && !!t.repeat && !!t.waiting && parseYmd(t.due) > startOfDay(now);
+/* A ticked repeat waiting for its next date: out of every list, count and bubble until then. A schedule that makes
+   copies always waits, for its next copy (below). */
+const isWaiting = (t, now = Date.now()) => !t.done && !!t.repeat && (t.repeat.copies === true || (!!t.waiting && parseYmd(t.due) > startOfDay(now)));
 /* Open: not done and not waiting. Everything that shows or counts open tasks asks this. */
 const isOpenTask = (t, now = Date.now()) => !t.done && !isWaiting(t, now);
 const openTasks = (p, now = Date.now()) => p.todos.filter(t => isOpenTask(t, now));
@@ -77,18 +84,25 @@ function dueWords(due, now = Date.now()) {
   const d = dueInfo({ due }, now);
   return !d ? '' : d.diff > 1 ? 'Due ' + weekdayOf(due) + ' ' + fmtDate(parseYmd(due)) : d.text;
 }
-/* "tomorrow" or "Mon 26 Oct": when a waiting repeat comes back. */
+/* "tomorrow" or "Mon 26 Oct": when a waiting repeat comes back, or a schedule makes its next copy. */
 function backWhen(t, now = Date.now()) {
   const n = daysBetween(now, parseYmd(t.due));
   return n === 1 ? 'tomorrow' : weekdayOf(t.due) + ' ' + fmtDate(parseYmd(t.due));
 }
-const backText = (t, now) => 'Back ' + backWhen(t, now);
+const backText = (t, now) => (isSchedule(t) ? 'Next copy ' : 'Back ') + backWhen(t, now);
+/* "Water the beds comes back Fri 23 Oct." or "Write the review: next copy Mon 21 Dec.": a waiting task in a line. */
+const backLine = (t, now) => t.text + (isSchedule(t) ? ': next copy ' : ' comes back ') + backWhen(t, now) + '.';
+/* "every 7 days, back Mon 26 Oct", or "every 14 days, a new copy on every date, next Mon 21 Dec": for Claude's copies. */
+const waitWords = (t, now) => repeatText(t.repeat).toLowerCase() + (isSchedule(t) ? ', a new copy on every date, next ' : ', back ') + backWhen(t, now);
+/* The tasks a milestone's and a project's numbers count: a schedule is none, its copies are (Round 1 mock: "(0/3)"). */
+const countedTasks = list => list.filter(t => !isSchedule(t));
 
 /* Ticking a task off, wherever it is ticked: done, or for a repeat, on to its next date and out of sight until then.
    Either way it is work for urgency, and one Done line in Activity (log: false leaves the line to the caller).
    Returns what the task was, for untickTask. */
 function tickTask(p, t, { now = Date.now(), log = true } = {}) {
   const was = { done: t.done, doneAt: t.doneAt, due: t.due, waiting: !!t.waiting };
+  if (isSchedule(t)) return was;                                    // a schedule is never ticked; its copies are (0.3.31)
   if (t.repeat) { t.due = nextRepeatDue(t, now); setWaiting(t, true); }
   else { t.done = true; t.doneAt = now; }
   markWorked(p, now);
@@ -114,6 +128,67 @@ function repeatToast(p, t, was, lead = null) {
     untickTask(p, t, was); changed(p);
     if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.render();
   } }, { lead });
+}
+
+/* ---------- Two Kinds of Repeat (0.3.31, Rounds 1 and 2) ----------
+   Abdurrahman's task "Two type of recurring tasks": "I need a task that copy itself an a schedule: if you miss it 10
+   times you will see 10 tasks." A repeat with `copies: true` is a schedule: the task it is on dims into its place
+   (Round 2, A2: the schedule keeps the task's notes, round and threads), never open and never ticked, its due date the
+   next copy's. On each date of it, done or not, a new copy comes: a plain task with its title, description and shift,
+   due that day, just before the schedule in its milestone. It copies by the calendar, never from a tick, and a city
+   closed for days makes every copy it missed when it opens. A copy's id is the schedule's and its date, so two synced
+   cities make it once. Picked with the box under Repeat in the task's panel, once a repeat is picked (Round 1, A1);
+   the line over the map has no mark for it (C1). */
+const isSchedule = t => !!t && !t.done && !!t.repeat && t.repeat.copies === true;
+/* The date after a copy's, by the calendar: every N days from the copy's date, the rest on their days after it. */
+function nextCopyDue(r, due) {
+  const d = parseYmd(due);
+  if (d == null) return due;
+  return ymd(r.every === 'day' ? plusDays(d, r.n) : repeatOnOrAfter(r, plusDays(d, 1)));
+}
+/* One copy of a schedule, for a date, just before it in its milestone; none when that copy is there already. */
+function copyFor(p, s, due) {
+  const id = s.id + '-' + due;
+  if (p.todos.some(t => t.id === id)) return null;
+  const c = Object.assign(todo(s.text, s.milestoneId), { id, due, description: s.description || '' });
+  if (s.shift) c.shift = s.shift;
+  const i = p.todos.indexOf(s);
+  p.todos.splice(i < 0 ? p.todos.length : i, 0, c);
+  return c;
+}
+/* Every copy a schedule owes up to today; its due date moves on past today. Returns the copies made. */
+function makeCopies(p, s, now = Date.now()) {
+  const out = [];
+  if (!isSchedule(s) || s.archived) return out;
+  const today = startOfDay(now);
+  let d = parseYmd(s.due);
+  if (d == null) { s.due = firstRepeatDue(s.repeat, now); d = parseYmd(s.due); }
+  while (d <= today) {
+    const c = copyFor(p, s, ymd(d));
+    if (c) out.push(c);
+    const next = parseYmd(nextCopyDue(s.repeat, ymd(d)));
+    if (next == null || next <= d) break;                     // a date that does not move on ends it, never loops
+    d = next;
+  }
+  s.due = ymd(d);
+  return out;
+}
+/* Every schedule in the city: on start-up and once a minute. Returns [{ p, t }] for each copy made. */
+function makeAllCopies(now = Date.now()) {
+  const out = [];
+  for (const p of DB.projects) for (const s of p.todos.filter(isSchedule)) for (const t of makeCopies(p, s, now)) out.push({ p, t });
+  return out;
+}
+/* The box under Repeat: on, the task becomes its schedule and makes the copies its date owes at once; off, it is a
+   repeat of today's kind again, due on its next date, the copies staying. Returns the copies made. */
+function setCopies(p, t, on, now = Date.now()) {
+  if (!t.repeat) return [];
+  const r = Object.assign({}, t.repeat);
+  setWaiting(t, false);
+  if (!on) { delete r.copies; t.repeat = r; return []; }
+  r.copies = true; t.repeat = r;
+  if (!t.due) t.due = firstRepeatDue(r, now);
+  return makeCopies(p, t, now);
 }
 
 /* ---------- the one-line add (O1, O2) ----------

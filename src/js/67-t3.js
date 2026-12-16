@@ -309,7 +309,7 @@ const T3 = (() => {
      unsettles only the threads its tick settled. Not on a phone, which has no Claude folder. */
   const organizing = new Map();                       // thread id -> 'settle' or 'unsettle', until written
   let orgT = 0, orgWarned = false;
-  const isTicked = t => !!(t && (t.done || (typeof isWaiting === 'function' && isWaiting(t))));
+  const isTicked = t => !!(t && (t.done || (typeof isWaiting === 'function' && isWaiting(t) && !isSchedule(t))));   // a schedule is never ticked (0.3.31)
   function organizeTask(p, t, settle) {
     if (!settles() || !t || !Array.isArray(t.threads) || !t.threads.length || typeof ClaudeWork === 'undefined' || !ClaudeWork.folder()) return;
     const now = Date.now();
