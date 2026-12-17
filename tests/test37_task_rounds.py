@@ -530,6 +530,14 @@ with sync_playwright() as p:
     pg.click('#pvLeader .lc:has(.ld-line[data-moment="round"]) .lc-tline .ld-task'); pg.wait_for_timeout(400)
     ok("the task's title in the card's line opens the task: no Open since 0.2.0", ev("() => !!document.querySelector('#pvSide .pv-desc')"))
     ok('and takes nothing away: the answers\' page stays until Done or its x (0.2.13, Leaders Main Box, Round 4, r3), in News too since 0.3.32', len(vpages('round')) == 1 and ev("() => News.items().filter(it => it.moment === 'answers').length") == 1)
+    # the wizard saving the round again with the same answers, only its time new: nothing is said (0.3.33)
+    r0 = ev(f"() => News._test.state().raised['answers:{tid(T1)}'] || 0")
+    again = answers(8, with_round=True); again['meta']['exported_at'] = '2026-10-22T19:30:00.000Z'
+    ev(f"() => window.__subput('wizard-rounds/2026-10-22-draw-the-beds-round1.json', {json.dumps(again)})")
+    read_now(); pg.wait_for_timeout(4600)                 # past the 4 s Quill waits before he speaks
+    r1 = ev(f"() => News._test.state().raised['answers:{tid(T1)}'] || 0")
+    ok(f'saved again with the same answers, the round takes its new file quietly: no answers news, its time unchanged (0.3.33) ({r0}, {r1})',
+       r0 and r1 == r0 and get(T1)['round']['a']['meta']['exported_at'] == '2026-10-22T19:30:00.000Z')
     ev("() => document.activeElement && document.activeElement.blur()")
     ok('the answers coming in are not work: Updated stays', proj()['updatedAt'] == u0)
     quiet()

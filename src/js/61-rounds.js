@@ -177,11 +177,14 @@ const Rounds = (() => {
         try { w = readWizardFile(JSON.parse(await f.text())); } catch (e) { continue; }   // half written: its next stamp
         if (!w || !w.answers || (w.round && roundTitleOf(w.round) !== r.title) || !answersFit(w.answers, r.q)) continue;
         if (JSON.stringify(w.answers) === JSON.stringify(r.a || null)) continue;
+        /* the wizard saving the round again with the same answers (its time in the file's meta) is taken quietly
+           (0.3.33): until 0.3.32 it was said as answers coming in, and a message closed came back */
+        const fresh = JSON.stringify(w.answers.answers) !== JSON.stringify((r.a && r.a.answers) || null);
         r.a = w.answers;
         if (w.round) r.q = w.round;
         changed(p, { touch: false });
         moved = true;
-        announce(p, t);
+        if (fresh) announce(p, t);
       }
     } catch (e) { /* the folder went: the Claude folder's own state says so */ }
     busy = false;

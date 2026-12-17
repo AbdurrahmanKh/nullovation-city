@@ -137,6 +137,8 @@ const News = (() => {
   /* ---------- raising news ---------- */
   function raise(p, moment, v, ref = {}, key = null) {
     if (!p || !LEADER_LINES[moment]) return null;
+    /* a round Done Answering closed says nothing more (0.3.33): neither its answers again nor the round sent again */
+    if (ROUND_MOMENTS.has(moment)) { const t = taskFor(p, { ref, v }); if (roundDone(t) && !(v && v.round && v.round !== t.round.title)) return null; }
     const now = Date.now(), it = { id: uid('nw'), key: key || moment + ':' + p.id + ':' + now, pid: p.id, moment, v, ref, at: now, popped: false };
     /* a round's answers are one message, its count brought up to date in place (One Leader Card, Round 1, T1: "only 7
        out of 14 should be updated"), still unread if it was */
@@ -254,7 +256,9 @@ const News = (() => {
       }
       for (const [k, at] of Object.entries(st.raised)) if (now - at > KEEP_RAISED) delete st.raised[k];
       for (const [k, at] of Object.entries(st.hidden)) if (now - at > KEEP_RAISED) delete st.hidden[k];
-      for (const [k, at] of Object.entries(st.rdone)) if (now - at > KEEP_RAISED) delete st.rdone[k];
+      /* a round's Done is kept while its task holds that round (0.3.33), so its messages never come back */
+      const rounds = new Set(DB.projects.flatMap(p => p.todos.filter(t => t.round).map(rdKey)));
+      for (const k of Object.keys(st.rdone)) if (!rounds.has(k)) delete st.rdone[k];
       keepReports(now);
       for (const id of Object.keys(st.lvl)) if (!getProject(id)) delete st.lvl[id];
       if (st.items.length !== n0) moved = true;
@@ -997,8 +1001,11 @@ const News = (() => {
      once the first answer is in, never on a round just received, and a click with questions still open counts them
      as skipped, as Mark answered does (A2a), so the hat turns teal. */
   const rdKey = t => t.id + '\n' + (t.round ? t.round.title : '');
-  /* done until new answers come in after it: then Done Answering is there again, to tell Claude about them */
-  const roundDone = t => { const at = t && t.round ? st.rdone[rdKey(t)] : 0; return !!at && !((st.raised['answers:' + t.id] || 0) > at); };
+  /* Done Answering closes its round's messages for good (0.3.33, his note: "I want the done answering to remove it.
+     like I closed it, if I answer another round it should appear again, but for that round specifically if I clicked
+     done answering it should go away"): answers saved into the same round again bring nothing back, and only another
+     round on the task speaks. From 0.2.16 to 0.3.32 answers coming in after Done brought it back, Done Answering and all. */
+  const roundDone = t => !!(t && t.round && st.rdone[rdKey(t)]);
   function doneBtn(p, pg, where, t, go) {
     if (!go || !go.th || !t || !t.round || t.archived || T3.isTicked(t) || T3.why() || roundDone(t)) return null;
     const rs = roundState(t);

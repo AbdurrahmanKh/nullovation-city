@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.3.33 (2026-12-17)
+
+Done Answering closes its round (his note on the round's message: "I want the done answering to remove it. like I closed it, if I answer another round it should appear again, but for that round specifically if I clicked done answering it should go away").
+- **For good:** once Done Answering is pressed for a round, its messages never come back for that round; answers saved into it again bring nothing, and only another round on the task speaks. Until 0.3.32 answers coming in after Done brought the page back, Done Answering and all.
+- **A round saved again:** the wizard saving a round's file with the same answers, only its time new, is taken quietly; until 0.3.32 it was said as answers coming in.
+- Tests: test65 checks a closed round staying closed and another round speaking; test37 a round saved again with the same answers.
+
 ## 0.3.32 (2026-12-17)
 
 Messages stay until addressed (his task "Messages stay until addressed", from Messages Stay, Round 1): a leader's message no longer leaves News because a card showed it, and nothing goes on a clock or a reload.
