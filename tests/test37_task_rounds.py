@@ -520,7 +520,7 @@ with sync_playwright() as p:
     card = [(x['by'], x['type'], x['says'], x['btns']) for x in vpages('round')]
     ok(f'once they stop arriving, Quill says so in place of the toast: with the project view open, on its card, where Proxima speaks for a building with no leader, a Decision Wizard page (X1, Leader UX T1; 0.1.69; 0.1.96), the round page itself counting them since 0.2.16 ({card})',
        card == [('Quill', 'wizard', 'Claude attached a wizard round with 8 questions to this task: ' + TITLE + '. Your answers are in: 8 of 8.', ['Open in wizard', 'Read', 'Check T3'])] and said() == '')
-    ok('the card read it, as the status card does: nothing waits in News', ev("() => News.items().filter(it => it.moment === 'answers').length") == 0)
+    ok('the card shows it, and it still waits in News until Done Answering or its x (0.3.32, Messages Stay: seeing is not acting)', ev("() => News.items().filter(it => it.moment === 'answers').length") == 1)
     act_lines = ev("() => getProject(DB.projects.find(p => p.name === 'Garden planner').id).activity.filter(e => e.text.startsWith('Answers in for')).map(e => e.text)")
     ok(f'and each time they come in, a line in Activity (0.1.69, C2) ({act_lines})', act_lines[-1:] == ['Answers in for ' + TITLE + ': 8 of 8'])
     pg.screenshot(path=str(SHOTS / '381-answers-in.png'))
@@ -529,7 +529,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     pg.click('#pvLeader .lc:has(.ld-line[data-moment="round"]) .lc-tline .ld-task'); pg.wait_for_timeout(400)
     ok("the task's title in the card's line opens the task: no Open since 0.2.0", ev("() => !!document.querySelector('#pvSide .pv-desc')"))
-    ok('and takes nothing away: the answers\' page stays until Done or its x (0.2.13, Leaders Main Box, Round 4, r3)', len(vpages('round')) == 1 and ev("() => News.items().filter(it => it.moment === 'answers').length") == 0)
+    ok('and takes nothing away: the answers\' page stays until Done or its x (0.2.13, Leaders Main Box, Round 4, r3), in News too since 0.3.32', len(vpages('round')) == 1 and ev("() => News.items().filter(it => it.moment === 'answers').length") == 1)
     ev("() => document.activeElement && document.activeElement.blur()")
     ok('the answers coming in are not work: Updated stays', proj()['updatedAt'] == u0)
     quiet()

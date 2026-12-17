@@ -278,6 +278,9 @@ const Proxima = (() => {
   let state = (() => { try { const v = JSON.parse(localStorage.getItem(KEY)); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } })();
   if (!state.read || typeof state.read !== 'object') state.read = {};
   if (!state.spoke || typeof state.spoke !== 'object') state.spoke = {};
+  /* the street parties still to hear (0.3.32, Messages Stay, Round 1: nothing goes on a reload); until 0.3.31 they
+     waited only while the page stayed open */
+  if (!Array.isArray(state.parties)) state.parties = [];
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* this visit only */ } };
   let queue = [], saying = null, sayTimer = 0, waitTimer = 0, sayMs = SAY_MS, started = false;
 
@@ -576,6 +579,7 @@ const Proxima = (() => {
     const x = queue[i];
     if (x == null) return;
     if (typeof x === 'string') { state.spoke[x] = proximaReport(x).per.key; save(); }
+    else { state.parties = state.parties.filter(y => y.key !== x.key); save(); }
     queue.splice(i, 1);
     newsAgain();
   }
@@ -596,8 +600,10 @@ const Proxima = (() => {
   function announce(p, m, n) {
     if (!holder()) return;                                   // no one holds the reports: the party goes unsaid
     const line = proximaFill(proximaPick(PROXIMA_LINES.milestone, 'milestone:' + m.id), { milestone: m.name, project: p.name, n });
+    const party = { kind: 'milestone', key: m.id, pid: p.id, line };
     queue = queue.filter(x => typeof x === 'string' || x.key !== m.id);
-    queue.push({ kind: 'milestone', key: m.id, pid: p.id, line });
+    queue.push(party);
+    state.parties = [...state.parties.filter(y => y.key !== m.id), party]; save();
     newsAgain();
   }
   function goTo(pid) {
@@ -616,9 +622,13 @@ const Proxima = (() => {
     started = true;
     renderDot();
     check();
+    /* the parties not heard before the city closed wait again, after the reports; a building gone takes its own */
+    state.parties = state.parties.filter(x => x && x.key && getProject(x.pid)); save();
+    for (const x of state.parties) if (!queue.some(q => typeof q !== 'string' && q.key === x.key)) queue.push(x);
+    if (state.parties.length) newsAgain();
     setInterval(() => { refresh(); check(); }, 60000);        // a new day, week or month while the city stays open
   }
   return { init, refresh, renderCard, renderDot, yieldToGus, openReport, check, hush, announce, holder, open, isSaying: () => !!saying, saying: () => saying && saying.kind, report: proximaReport,
     busy: () => !!saying, waiting: () => (holder() ? queue.filter(x => typeof x === 'string' || getProject(x.pid)).length : 0), redraw: () => draw(),
-    _test: { sayMs: ms => { sayMs = ms; }, state: () => JSON.parse(JSON.stringify(state)), forget: () => { state = { read: {}, spoke: {} }; save(); queue = []; }, queue: () => [...queue] } };
+    _test: { sayMs: ms => { sayMs = ms; }, state: () => JSON.parse(JSON.stringify(state)), forget: () => { state = { read: {}, spoke: {}, parties: [] }; save(); queue = []; }, queue: () => [...queue] } };
 })();

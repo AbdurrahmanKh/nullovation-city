@@ -315,9 +315,11 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         ok(f'Open T3 keeps the page, so Send it is there once T3 has started (0.3.4, UX inspection, F6.1) ({acts})',
            says().startswith('T3 is closed, so your message for this task waits to be sent.') and acts == ['Open T3', 'Send it'] and ev("() => News.items().some(it => it.moment === 't3closed')"), acts)
         close_say(); ev("() => { FullView.close(); Bubble.close(); }"); pg.wait_for_timeout(1200); close_say()
-        # held sends live while the page does
+        # held sends are kept in this browser (0.3.32, Messages Stay: nothing goes on a reload); until 0.3.31 a reload lost them
         pg.reload(); pg.wait_for_timeout(2000)
-        ok('after a reload the held send is gone, and so is its news', not ev("() => News.items().some(it => it.moment === 't3closed')"))
+        kept = ev("""() => { const it = News.items().find(it => it.moment === 't3closed'), x = it && T3.held(it.ref.held);
+          return it && x ? { task: it.v.task, name: x.name, tid: x.tid, folder: !!x.folder } : null; }""")
+        ok(f'after a reload the held send is still there, and so is its news ({kept})', kept is not None and kept['task'] == task and kept['name'] == task and kept['tid'] == tid and kept['folder'], kept)
         b.close()
 finally:
     shutil.rmtree(work, ignore_errors=True)

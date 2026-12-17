@@ -182,7 +182,8 @@ with sync_playwright() as p:
     pg.click('#ldSay .ld-task'); settle(900)
     shown = ev("() => FullView.isOpen() && FullView.currentId() === '" + gp + "' ? (document.querySelector('#pvTaskName') || {}).textContent : null")
     ok(f'a click on the task opens it in its project, its panel beside the view ({shown})', shown == 'Save a plan as a file')
-    ok(f'going to the task closes the bubble, the leader card inside reading its page; the rest waits in News ({unread()})', say() is None and unread() == ['round:Nullovation City', 'added:Nullovation City'])
+    ok(f'going to the task closes the bubble; the leader card inside shows its page, which still waits in News, seeing is not acting (0.3.32, Messages Stay) ({unread()})',
+       say() is None and unread() == ['round:Garden planner', 'round:Nullovation City', 'added:Nullovation City'])
     pg.screenshot(path=str(SHOTS / '404-news-task-link.png'))
     ev("() => FullView.close()"); ev("() => MapView.deselect()"); settle(300)
     ev("() => { const s = JSON.parse(localStorage.getItem('nullovation-city:news')); s.items = []; localStorage.setItem('nullovation-city:news', JSON.stringify(s)); }")

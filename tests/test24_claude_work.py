@@ -347,9 +347,10 @@ with sync_playwright() as p:
     js(f"() => MapView.select('{nc}')"); pg.wait_for_timeout(800)
     fin = js("""() => [...document.querySelectorAll('#bubble .ld-line')].filter(l => ['working', 'waiting', 'failed', 'finished'].includes(l.dataset.moment))
       .map(l => [l.querySelector('.ld-says').textContent.trim(), (l.closest('.lc').querySelector('.lc-tline') || {}).textContent || ''])""")
-    ok(f'one page a session, the working one first, its task in its own line; no Tick it under any finish (0.1.96) ({fin})',
+    ok(f'one page a session, the working one first, its task in its own line; no Tick it under any finish (0.1.96); the finishes seen on the card before stay until acted on (0.3.32, Messages Stay) ({fin})',
        fin and fin[0] == ['Claude is working on this task. Started 2 minutes ago.', 'Try the project view for a week'] and ['Claude handed this task back to you. Just now.', 'Round 3: decide the block art loop'] in fin
-       and ['Claude handed A task the city does not have back to you. Just now.', ''] in fin and pg.locator('#bubble .b-claude-tick').count() == 0 and len(fin) <= 4)
+       and ['Claude handed A task the city does not have back to you. Just now.', ''] in fin and ['Claude handed Fix the bubble back to you. Just now.', ''] in fin
+       and ['Claude handed this task back to you. Just now.', 'Build the block art skill'] in fin and pg.locator('#bubble .b-claude-tick').count() == 0 and len(fin) == 6)
     js("() => MapView.deselect()"); pg.wait_for_timeout(200)
     for k in ('t1', 't2', 't3', 't4', 't5'):
         js(f"() => window.__cf.delete('{k}.json')")

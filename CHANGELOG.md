@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.3.32 (2026-12-17)
+
+Messages stay until addressed (his task "Messages stay until addressed", from Messages Stay, Round 1): a leader's message no longer leaves News because a card showed it, and nothing goes on a clock or a reload.
+- **Seeing is not acting:** a building's status card or its leader card showing a message marks it seen, so it dots no arrow and opens no bubble by itself after, and it waits in News until you act on it: a button that settles it, its x, or Dismiss on the leader's face. Until 0.3.31 a card showing a message took it out of News.
+- **The week's message** still goes once a card shows it, on its x, or when the next week's comes.
+- **Messages that stop being true** still go by themselves: behind its pace once back on pace, due today at the day's end or once nothing is due, one task from done once the milestone is finished or grows, an error once Claude works on the task again, and Proxima's reports once the next of their kind comes.
+- **Claude's finishes and errors** are messages even when their building's card was open as they came; until 0.3.31 a card open at the time kept them out of News.
+- **No clock:** "Claude added ..." and Claude's summary under a finish stay as long as their message does; until 0.3.31 they went 13 hours after they came, read or not.
+- **No reload:** a send held while T3 is closed, and a street party not heard yet, are kept in this browser and wait again after a reload; until 0.3.31 a reload lost them.
+- **A ticked task's page** kept by an ask still waiting ends once the ask is settled, and what it held leaves News with it, as on the tick.
+- Tests: test95 checks a message seen on the status card and the leader card, news shown as it came, the week's message, due today going once nothing is due, Claude's report past 13 hours and the street party after a reload; test56 the held send after a reload.
+
 ## 0.3.31 (2026-12-16)
 
 Two kinds of repeat (his task "Two type of recurring tasks", from Two Kinds of Repeat, Rounds 1 and 2): a repeat can make a new copy of its task on every date, done or not, so a repeat missed 10 times is 10 tasks. Today's kind, one task that moves on when ticked, is as it was.

@@ -13,6 +13,11 @@
      and leaves what it held waiting; one opened by a click stays until closed.
    - Reading (D1): an item is read once its bubble showed it and was closed, or Next went past it. Opening a
      building's status card reads its news too: the card says it, and keeps saying it while it stays open.
+     Since 0.3.32 (Messages Stay, Round 1, his task "Messages stay until addressed") seeing is no longer reading:
+     a message stays until you act on it (a button that settles it, its x, Dismiss on the face) or until it is no
+     longer true (G1, every row: "It goes by itself"). Only the week's goes once a card shows it (W1). Nothing goes
+     on a clock or a reload: what Claude sent stays while its message does, and a send held while T3 is closed and a
+     street party survive a reload. No message says when it goes (S1: "No, its line is enough").
    - Claude's reports (0.1.68, Claude's News on the Status Card, Round 1): an update Claude sends is one report, said
      under the finish of the task it reports on (A1): the finish, Claude's summary in its own words (C2), then a short
      line for each part with its own buttons, Read and Undo for what it added, Tick it, Apply and Dismiss for what it
@@ -68,6 +73,10 @@ function newsType(moment, v = {}) {
 }
 const NEWS_OPENS = new Set(['behind', 'behind_more', 'behind_day', 'due', 'due_many', 'round', 'waiting', 'asks', 'failed', 't3closed']);
 const NEWS_CLAUDE = new Set(['waiting', 'failed', 'finished', 'asks']);
+/* What a card showing a message does with it (0.3.32, Messages Stay, Round 1): the week's is read, as before (W1,
+   "Once I've seen it"); every other message is only marked seen and shown, so it stays in News until you act on it or
+   it is no longer true. */
+const NEWS_ON_SIGHT = new Set(['week', 'week_quiet']);
 /* How far behind a building is (M1): its pace one period behind (the bubble yellow), two or more (red), or a day
    without a tick under Work until finished (red). Work until finished's yellow is a fresh tick, not behind. */
 function behindLevel(p, now = Date.now()) {
@@ -82,8 +91,9 @@ const newsTask = p => nextTask(p) || openTasks(p)[0] || null;
 
 const News = (() => {
   const KEY = 'nullovation-city:news', SAY_MS = 14000, KEEP_RAISED = 21 * 86400e3;
-  /* A report lasts as long as a finish shows on the status card (12 hours); an update finds the finish of its task
-     within 10 minutes, and one that names no task the one finish of the last 2 minutes. */
+  /* A report no message holds lasts as long as a finish shows on the status card (12 hours); one a message holds, or
+     whose change still asks first, stays with it (0.3.32, Messages Stay: nothing goes on a clock). An update finds the
+     finish of its task within 10 minutes, and one that names no task the one finish of the last 2 minutes. */
   const REPORT_KEEP = 13 * 3600e3, FIN_NEAR = 10 * 60e3, FIN_JUST = 2 * 60e3;
   /* rdone (0.2.13): the rounds Done was pressed for, by task and round, so the round's part goes everywhere at once */
   const fresh = () => ({ items: [], raised: {}, lvl: {}, dueDay: '', week: '', reports: [], hidden: {}, rdone: {} });
@@ -140,6 +150,7 @@ const News = (() => {
   }
   const wasRaised = key => st.raised[key] != null;
   function after() {
+    endAllTicked();
     renderSection();
     Bubble.refresh();
     Leaders.redrawCard();
@@ -176,6 +187,14 @@ const News = (() => {
     return it;
   }
 
+  /* Claude's reports kept (0.3.32, Messages Stay): one a message holds, one whose change still asks first, and one
+     whose session still works on it stay, however old; the rest go once their finish's 12 hours are over. Until
+     0.3.31 every report went after 13 hours, taking "Claude added ..." and Claude's summary with it, read or not. */
+  function keepReports(now) {
+    const kept = new Set(st.items.flatMap(it => (it.ref ? [it.ref.report, ...(it.ref.reports || [])] : []).filter(Boolean)));
+    const asks = new Set(typeof ClaudeInbox !== 'undefined' ? ClaudeInbox.pending().map(e => e.name) : []);
+    st.reports = st.reports.filter(r => getProject(r.pid) && (kept.has(r.id) || (r.entry && asks.has(r.entry)) || (r.sid && !r.fin && !r.alone) || now - r.at < REPORT_KEEP));
+  }
   /* ---------- the moments the city sees for itself: behind, due today, the week, and stale news ---------- */
   function check(now = Date.now()) {
     if (!started) return;
@@ -185,7 +204,7 @@ const News = (() => {
       const today = ymd(now), wk = ymd(weekStartOf(now));
       const n0 = st.items.length;
       st.items = st.items.filter(it => getProject(it.pid));
-      st.reports = st.reports.filter(r => getProject(r.pid) && now - r.at < REPORT_KEEP);   // Claude's reports, gone with their finish's 12 hours
+      keepReports(now);                                     // Claude's reports: with their message, else gone with their finish's 12 hours
       for (const p of DB.projects) {
         /* behind its pace: on the change, and not when you picked the system or its days yourself */
         const lv = behindLevel(p, now), u = p.urgency || {}, cfg = [u.system, u.days, u.pickedAt].join(':'), old = st.lvl[p.id];
@@ -236,7 +255,7 @@ const News = (() => {
       for (const [k, at] of Object.entries(st.raised)) if (now - at > KEEP_RAISED) delete st.raised[k];
       for (const [k, at] of Object.entries(st.hidden)) if (now - at > KEEP_RAISED) delete st.hidden[k];
       for (const [k, at] of Object.entries(st.rdone)) if (now - at > KEEP_RAISED) delete st.rdone[k];
-      st.reports = st.reports.filter(r => getProject(r.pid) && now - r.at < REPORT_KEEP);
+      keepReports(now);
       for (const id of Object.keys(st.lvl)) if (!getProject(id)) delete st.lvl[id];
       if (st.items.length !== n0) moved = true;
     });
@@ -278,15 +297,25 @@ const News = (() => {
     const open = ts.filter(t => !t.done);
     return open.length === 1 ? { m, t: open[0] } : null;
   }
+  /* A tick ends a turn's page (0.2.13, Round 4, C1): what a page that went held is read, so News keeps nothing of it.
+     On the tick, and since 0.3.32 (Messages Stay) after a click on a page and whenever the news moves: a ticked task's
+     page kept by what still waited on you ends once that is settled, and until 0.3.31 its card had read the rest of it
+     already. Only Claude's news on a ticked task is looked at, so it costs nothing while there is none. */
+  function endTicked(p) {
+    const mine = shownOf(p.id).filter(it => CLAUDE_MOMENTS.has(it.moment) && isTicked(taskFor(p, it)));
+    if (!mine.length) return false;
+    const kept = new Set(sayPages(p, false).flatMap(pg => pg.items.map(it => it.id)));
+    const ids = mine.filter(it => !kept.has(it.id)).map(it => it.id);
+    if (ids.length) readIds(ids);
+    return ids.length > 0;
+  }
+  function endAllTicked() {
+    for (const pid of new Set(shown().filter(it => CLAUDE_MOMENTS.has(it.moment)).map(it => it.pid))) { const p = getProject(pid); if (p) endTicked(p); }
+  }
   /* A tick anywhere (tickTask): a milestone it leaves one task from done, once a day. */
   function ticked(p, t) {
     if (!started || !p || !t) return;
-    /* a tick ends a turn's page (0.2.13, Round 4, C1): what it held is read, so News keeps nothing of a page that went */
-    setTimeout(() => {
-      const kept = new Set(sayPages(p, false).flatMap(pg => pg.items.map(it => it.id)));
-      const ids = shownOf(p.id).filter(it => CLAUDE_MOMENTS.has(it.moment) && !kept.has(it.id) && (taskFor(p, it) === t || tkey(it.v && it.v.task) === tkey(t.text))).map(it => it.id);
-      if (ids.length) { readIds(ids); after(); }
-    }, 0);
+    setTimeout(() => { if (endTicked(p)) after(); }, 0);
     if (!t.milestoneId) return;
     const x = oneLeft(p, t.milestoneId);
     if (!x) return;
@@ -318,10 +347,10 @@ const News = (() => {
           if (s.state === 'waiting') {
             const key = 'waiting:' + s.session + ':' + s.since;
             if (!wasRaised(key)) { raise(p, 'waiting', { task, ...(s.wait ? { wait: s.wait } : {}) }, { session: s.session }, key); moved = true; }
-          } else if (s.state === 'failed' && !ClaudeWork.isSeen(s)) {
+          } else if (s.state === 'failed') {                   // seen on its card or not (0.3.32): seeing is not acting
             const key = 'failed:' + s.session + ':' + s.since;
             if (!wasRaised(key)) { raise(p, 'failed', { task }, { session: s.session }, key); moved = true; }
-          } else if (s.state === 'done' && !ClaudeWork.isSeen(s)) {
+          } else if (s.state === 'done') {
             /* every hand-back is news (0.2.13): one said before this turn finished is said again. Until 0.2.12 a
                conversation that handed the same task back twice with no update said only the first. */
             const key = finKey(s);
@@ -678,6 +707,16 @@ const News = (() => {
   function seenPg(pg) {
     const ids = new Set(itemsOf(pg).filter(it => !it.seen).map(it => it.id));
     if (ids.size) edit(() => { for (const x of st.items) if (ids.has(x.id)) x.seen = true; });
+  }
+  /* A page a card shows (0.3.32, Messages Stay, Round 1): the week's news on it is read (W1, "Once I've seen it"); the
+     rest is seen and counts as shown, so it neither dots nor opens the bubble by itself after, and waits in News until
+     you act on it or it is no longer true. Until 0.3.31 a card read all of it but a send held while T3 is closed,
+     which it leaves alone still. */
+  function sawPg(pg) {
+    const its = itemsOf(pg).filter(it => it.moment !== 't3closed');
+    readIds(its.filter(it => NEWS_ON_SIGHT.has(it.moment)).map(it => it.id));
+    const ids = new Set(its.filter(it => !NEWS_ON_SIGHT.has(it.moment) && (!it.seen || !it.popped)).map(it => it.id));
+    if (ids.size) edit(() => { for (const x of st.items) if (ids.has(x.id)) { x.seen = true; x.popped = true; } });
   }
   /* A face: every page its leader has, its news and its conversations with Claude on the buildings it leads (0.1.94,
      i5), each once; a leader at work opens it on that conversation. */
@@ -1114,6 +1153,7 @@ const News = (() => {
   function acted(p, pg, where, stay, snap) {
     const left = !!pg && stay && !!pg.left && pg.left();
     if (pg && !left) letGo(p, pg);
+    endTicked(p);                                            // a ticked task's page that nothing keeps any more ends (C1)
     if (where === 'say') { if (bub) movedOn(snap); return; }
     flipOn(p, where, snap);
     Bubble.refresh(); Leaders.redrawCard();
@@ -1663,7 +1703,7 @@ const News = (() => {
     if (!pages.length) { flipAt.delete(key); drawn.delete(key); return greetEl(p, where); }
     drawn.set(key, pages.map(pg => ({ gk: pg.gk, type: pg.type })));
     const again = () => (where === 'view' ? Leaders.redrawCard() : Bubble.refresh());
-    const readPg = pg => { if (where === 'card' && FullView.shows(p.id)) return; readIds(itemsOf(pg).filter(it => it.moment !== 't3closed').map(it => it.id)); };
+    const readPg = pg => { if (where === 'card' && FullView.shows(p.id)) return; sawPg(pg); };
     if (flat) { pages.forEach(readPg); return h('div', { class: 'lc-flat' }, ...pages.map(pg => pageEl(p, pg, where))); }
     const at = flipAt.get(key) || { k: '', i: 0 };
     let i = pages.findIndex(pg => pg.gk === at.k);

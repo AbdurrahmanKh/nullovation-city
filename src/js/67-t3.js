@@ -780,34 +780,53 @@ const T3 = (() => {
     watch();
   }
   /* ---------- a send held while T3 is closed (0.1.91, City as My Terminal, Round 1, L3) ---------- */
-  /* T3 runs only while its app is open. A send it could not take waits, kept while the page stays open, and its
-     building's leader says so in a bubble by itself, with Open T3 and Send it; it answers your own click, so it opens
-     at once where there is room, and a toast says it where there is not. Sent again, it goes as it would have. */
-  const heldSends = new Map();                        // id -> the send's own arguments
+  /* T3 runs only while its app is open. A send it could not take waits, and its building's leader says so in a bubble
+     by itself, with Open T3 and Send it; it answers your own click, so it opens at once where there is room, and a
+     toast says it where there is not. Sent again, it goes as it would have. Since 0.3.32 (Messages Stay, Round 1:
+     nothing goes on a reload) it is kept in this browser, by its building's and task's ids, so a reload keeps it and
+     its news; until 0.3.31 a reload lost the send and its news with it. */
+  const HELD_KEY = 'nullovation-city:t3Held';
+  const heldSends = (() => {                          // id -> the send, as it can be kept: { pid, tid, folder, text, title, agent, effort, thread, kind, name, key }
+    try { const v = JSON.parse(localStorage.getItem(HELD_KEY) || '{}'); return new Map(Object.entries(v && typeof v === 'object' ? v : {})); } catch (e) { return new Map(); }
+  })();
+  function keepHeld() {
+    try { if (heldSends.size) localStorage.setItem(HELD_KEY, JSON.stringify(Object.fromEntries(heldSends))); else localStorage.removeItem(HELD_KEY); } catch (e) { /* this visit only */ }
+  }
+  /* A kept send's arguments again, its building and task found by id, its agent and effort by theirs; none once its
+     building is gone. */
+  function argsOf(x) {
+    const p = x && getProject(x.pid);
+    if (!p) return null;
+    const task = x.tid ? p.todos.find(t => t.id === x.tid) || null : null;
+    const thread = x.thread && task ? threadsOf(task).find(w => w.id === x.thread.id) || x.thread : x.thread || null;
+    return { project: p, folder: x.folder, text: x.text, title: x.title, agent: AGENTS.find(a => a.id === x.agent) || agentOf(p),
+      effort: x.effort ? EFFORTS.find(e => e.id === x.effort) || null : null, task, thread, kind: x.kind };
+  }
   function holdSend(s) {
-    const hid = newId(), t = s.args.task, p = s.p;
-    heldSends.set(hid, { ...s.args, name: s.name });
+    const hid = newId(), a = s.args, t = a.task, p = s.p;
     const key = 't3closed:' + p.id + ':' + (t ? t.id : s.name);
-    for (const [k, v] of heldSends) if (k !== hid && v.key === key) heldSends.delete(k);   // the same send again replaces the one waiting
-    heldSends.get(hid).key = key;
+    for (const [k, v] of heldSends) if (v.key === key) heldSends.delete(k);   // the same send again replaces the one waiting
+    heldSends.set(hid, { pid: p.id, tid: t ? t.id : '', folder: a.folder, text: a.text, title: a.title, agent: a.agent ? a.agent.id : '', effort: a.effort ? a.effort.id : '',
+      thread: a.thread || null, kind: a.kind, name: s.name, key });
+    keepHeld();
     const it = typeof News !== 'undefined' ? News.add(p, 't3closed', { task: s.name }, { ref: { held: hid, tid: t ? t.id : '', direct: true }, key }) : null;
     setTimeout(() => {
       if (it && News.showing(it.id)) return;
       toast('T3 Code is not running, so ' + s.name + ' waits in News.', 'error', [{ label: 'Open T3', run: () => openApp(hid) }]);
     }, 150);
   }
-  const held = id => heldSends.get(id) || null;
+  /* A send waiting, while its building is there. */
+  const held = id => { const x = id ? heldSends.get(id) : null; return x && getProject(x.pid) ? x : null; };
   /* T3's window: the task's thread when it has one, else T3's own link for a new thread. Windows starts T3 for it. */
   function openApp(id) {
-    const x = held(id), th = x && x.task ? latest(x.task) : null;
+    const a = argsOf(held(id)), th = a && a.task ? latest(a.task) : null;
     follow(th && th.env ? threadHref(th.env, th.id) : 't3code://new');
   }
   function retry(id) {
-    const x = held(id);
-    if (!x) return false;
+    const a = argsOf(held(id));
     heldSends.delete(id);
-    const { name, key, ...args } = x;
-    return send(args);
+    keepHeld();
+    return a ? send(a) : false;
   }
   function said(s, a) {
     if (s.talk) { saidTalk(s, a); return; }
@@ -824,7 +843,9 @@ const T3 = (() => {
     if (noEffort) s.effort = '';
     if (s.ref) keepThread(s.ref, a, s);
     /* a send that went makes any held for the same task, or the same title, needless: they go, and their news with them */
-    for (const [k, v] of heldSends) if (v.task && s.args.task ? v.task.id === s.args.task.id : v.name === s.name) heldSends.delete(k);
+    let gone = false;
+    for (const [k, v] of heldSends) if (v.tid && s.args.task ? v.tid === s.args.task.id : v.name === s.name) { heldSends.delete(k); gone = true; }
+    if (gone) keepHeld();
     if (typeof News !== 'undefined') News.renderSection();
     const lead = s.p && typeof Leaders !== 'undefined' ? Leaders.toastLead(s.p) : null;
     const open = a.env && a.thread ? [{ label: 'Check T3', run: () => follow(threadHref(a.env, a.thread)) }] : [];        // Check T3, Round 1, M2: the name everywhere

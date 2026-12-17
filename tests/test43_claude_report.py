@@ -75,6 +75,7 @@ with sync_playwright() as p:
         lparts: [...b.querySelectorAll('#ldSayMore .lc-part')].map(x => [[...x.querySelector('.lc-part-text').childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join(''), [...x.querySelectorAll('button.btn')].map(y => y.textContent)]),
         acts: [...b.querySelectorAll('#ldSayActs button')].map(x => x.textContent), when: b.querySelectorAll('.b-claude-when').length }; }""")
     items = lambda pid: js(f"() => News.items().filter(it => it.pid === '{pid}').map(it => it.moment)")
+    fins = lambda pid: sorted(js(f"() => News.items().filter(it => it.pid === '{pid}' && it.moment === 'finished').map(it => it.v.task)"))   # the finishes waiting, by task
     close_say = lambda: js("() => { const c = document.querySelector('#ldSayClose'); if (!document.querySelector('#ldSay').hidden) c.click(); }")
     mini = lambda: js("() => { const c = document.querySelector('#ldSayMin'); if (!document.querySelector('#ldSay').hidden && c) c.click(); }")   # minimized, its pages wait in News (0.1.96)
     def face(name):
@@ -192,12 +193,14 @@ with sync_playwright() as p:
     s = say()
     ok(f'Claude asking to tick it off: Tick it on the conversation\'s page, Need Approval, opening by itself (B3; 0.2.13) ({s and (s["text"], s["lparts"])})', s and s['type'] == 'approval'
        and s['text'] == 'Claude handed this task back to you. Just now.' and s['where'] == 'Garden planner·Save a plan as a file'
-       and s['lparts'] == [['Tick this task off.', ['Tick it', 'No']], ['Added a note, Plan files.', ['Delete']]] and items(gp) == ['asks', 'added', 'finished'])
+       and s['lparts'] == [['Tick this task off.', ['Tick it', 'No']], ['Added a note, Plan files.', ['Delete']]] and sorted(items(gp)) == ['added', 'asks', 'finished', 'finished']
+       and fins(gp) == ['Draw the beds on a grid', 'Save a plan as a file'])   # the first finish, seen on its card, waits until acted on (0.3.32, Messages Stay)
     pg.click('#ldSay .b-claude-tick'); pg.wait_for_timeout(800)
     t = js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(t => t.text === 'Save a plan as a file'); return [t.done, p.activity.slice(-3).map(e => e.text)]; }}")
     ok(f'Tick it ticks it off as a tick does, said by its leader ({t})', t[0] is True and 'Done: Save a plan as a file' in t[1] and not any(x.startswith('Claude') for x in t[1])   # Claude writes nothing in Activity since 0.1.69
        and 'Ticked off: Save a plan as a file.' in pg.text_content('#toast') and 'Talal' in pg.text_content('#toast'))
-    ok(f'the tick ends the page: nothing on it waits on you, so it goes, the bubble closes, and nothing of it waits in News (Round 4, C1) ({items(gp)})', say() is None and items(gp) == [])
+    ok(f'the tick ends the page: nothing on it waits on you, so it goes, the bubble closes, and nothing of it waits in News (Round 4, C1); the first finish still waits, never acted on (0.3.32) ({fins(gp)})',
+       say() is None and items(gp) == ['finished'] and fins(gp) == ['Draw the beds on a grid'])
     close_say(); pg.wait_for_timeout(300)
 
     # ---------- B3, C2: a finish with no update, the start of its reply as plain words (no Tick it since 0.1.96) ----------
@@ -218,7 +221,8 @@ with sync_playwright() as p:
     settle()
     drop('2026-10-24-1520-garden.json', change('Publish the app', 'Store page written', [{'do': 'add-link', 'label': 'Store page', 'url': 'https://example.com/store'}]))
     settle()
-    ok(f'one naming another task than the session works on is said on its own: an Attachment page waiting in News, no bubble by itself (0.1.96) ({items(gp)})', say() is None and items(gp) == ['added'])
+    ok(f'one naming another task than the session works on is said on its own: an Attachment page waiting in News, no bubble by itself (0.1.96); the two finishes seen on their card still wait, their sessions gone (0.3.32) ({items(gp)}, {fins(gp)})',
+       say() is None and sorted(items(gp)) == ['added', 'finished', 'finished'] and fins(gp) == ['Draw the beds on a grid', 'Tune the watering reminders'])
     face('Talal')
     s = say()
     ok(f'its face opens it, with its summary, and Delete ({s and (s["text"], s["words"], s["acts"])})', s and s['type'] == 'attach' and s['text'] == 'Claude added a link, Store page. Sent just now.'
