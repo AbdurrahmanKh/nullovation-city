@@ -385,16 +385,19 @@ const T3 = (() => {
   /* The thread a session of Claude Code's runs in, for a session in T3 (its hooks name T3 as where it was started): the
      task's thread when the session is on a task that has one, else the one watched thread at work in the session's
      folder, or the one in it last busy near the session's last word; none when that is not plain (A2: threads started
-     in T3 itself belong to no task, but they show on their building, W2c). */
+     in T3 itself belong to no task, but they show on their building, W2c). Each pairing is remembered (keepPaired). */
   function sessionThread(p, s) {
+    const w = pairNow(p, s);
+    if (w) keepPaired(s, w);
+    return w;
+  }
+  function pairNow(p, s) {
     if (!s || !watchLive() || !watched.running) return null;
     if (s.thread) return watched.byId.get(s.thread) || null;             // its own, named by the hooks since 0.2.10: no guess
     const t = typeof ClaudeWork !== 'undefined' ? ClaudeWork.taskOf(p, s) : null, th = t && latest(t);
     if (th && watched.byId.has(th.id)) return watched.byId.get(th.id);
     if (s.entry && s.entry !== 't3-code') return null;
-    const k = typeof ClaudeWork !== 'undefined' ? ClaudeWork.pathKey(s.cwd) : '';
-    if (!k) return null;
-    const here = watched.threads.filter(x => ClaudeWork.pathKey(x.folder) === k);
+    const here = threadsHolding(s.cwd);
     const busy = here.filter(x => T3_STATE[x.status] === 'working' || T3_STATE[x.status] === 'waiting');
     if (s.state === 'working' || s.state === 'waiting') {
       /* two at work in one building: the one in the same state, waiting with waiting, else the one its title names */
@@ -407,6 +410,56 @@ const T3 = (() => {
     }
     const near = here.filter(x => Math.abs((x.updated || 0) - s.at) < 3 * 60e3);
     return near.length === 1 ? near[0] : null;
+  }
+  /* The threads the session may run in, by folder (his task "Check T3 from building quick view doesn't work"):
+     those in the deepest folder a watched thread runs in that is the session's own working folder or holds it. A thread
+     runs in the folder it started in, while the hooks give the folder Claude is in now, which moves when Claude goes
+     into a subfolder: his conversation in C:\WorkSpaces\FunMasters worked in FunMasters\FunMasters, so its threads were
+     looked for in that folder alone, none was found, and Check T3 on its page opened T3 Code itself. */
+  function threadsHolding(cwd) {
+    const k = typeof ClaudeWork !== 'undefined' ? ClaudeWork.pathKey(cwd) : '';
+    if (!k) return [];
+    let at = '', here = [];
+    for (const x of watched.threads) {
+      const f = ClaudeWork.pathKey(x.folder);
+      if (!f || !(k === f || k.startsWith(f.endsWith('\\') ? f : f + '\\')) || f.length < at.length) continue;
+      if (f.length > at.length) { at = f; here = []; }
+      here.push(x);
+    }
+    return here;
+  }
+  /* A session's thread once paired, kept in this browser (nullovation-city:t3Paired), so Check T3 still reaches
+     it once the watcher no longer lists it: the watcher lists the last day's threads, and a message stays until you act
+     on it (0.3.32). Kept 21 days, by the session. pairedOf also takes the thread the hooks name (0.2.10) when a task
+     keeps it, as the watcher no longer lists it either. */
+  const PAIRED_KEY = 'nullovation-city:t3Paired', PAIRED_KEEP = 21 * 864e5;
+  let paired = null;
+  function pairedAll() {
+    if (paired) return paired;
+    paired = {};
+    try {
+      const d = JSON.parse(localStorage.getItem(PAIRED_KEY) || '{}');
+      for (const [sid, v] of Object.entries(d && typeof d === 'object' ? d : {})) {
+        if (v && threadSlug(v.id) && threadSlug(v.env) && typeof v.at === 'number') paired[sid] = { id: v.id, env: v.env, title: typeof v.title === 'string' ? v.title.slice(0, 120) : '', at: v.at };
+      }
+    } catch (e) { /* none kept */ }
+    return paired;
+  }
+  function keepPaired(s, w) {
+    if (!s.session || !threadSlug(w.id) || !threadSlug(w.env)) return;
+    const all = pairedAll(), had = all[s.session], title = String(w.title || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (had && had.id === w.id && had.env === w.env && had.title === title) return;
+    const now = Date.now();
+    all[s.session] = { id: w.id, env: w.env, title, at: now };
+    for (const [sid, v] of Object.entries(all)) if (now - v.at > PAIRED_KEEP) delete all[sid];
+    try { localStorage.setItem(PAIRED_KEY, JSON.stringify(all)); } catch (e) { /* kept while the page stays open */ }
+  }
+  function pairedOf(s) {
+    if (!s) return null;
+    const kept = s.thread ? keptThread(s.thread) : null;
+    if (kept && kept.env) return kept;
+    const m = s.session ? pairedAll()[s.session] : null;
+    return m || null;
   }
   /* The latest message a watched thread holds, its text plain. */
   const lastOf = w => (w && w.last && typeof w.last.text === 'string' ? w.last.text : '');
@@ -920,7 +973,7 @@ const T3 = (() => {
 
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
     threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, commit, commitText,
-    watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, lastOf, T3_STATE,
+    watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, pairedOf, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     openNew: () => follow('t3code://new'),             // Check T3 with no thread to name: T3 Code itself (0.1.97, F1)
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)

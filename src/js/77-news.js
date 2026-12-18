@@ -983,6 +983,10 @@ const News = (() => {
       const st = T3.T3_STATE[w.status] || '';
       return { run: () => T3.openWatched(w), title: 'Opens its T3 thread' + (w.title ? ', ' + w.title : '') + (st ? ': ' + (w.approval ? 'waiting for your OK' : T3_SAID[st]) : '') + '.', th: w };
     }
+    /* the thread it was paired with, or the one its hooks name that a task keeps, once the watcher no longer lists it
+       (his task "Check T3 from building quick view doesn't work": a message stays until you act on it) */
+    const was = s ? T3.pairedOf(s) : null;
+    if (was) return { run: () => T3.openThread(was), title: 'Opens its T3 thread' + (was.title ? ', ' + was.title : '') + '.', th: was };
     if (T3.tiles() === 'claude') return null;
     return { run: () => T3.openNew(), title: 'Opens T3 Code: the city cannot tell which thread this is', bare: true };
   }

@@ -308,7 +308,8 @@ const ClaudeWork = (() => {
     const ask = String(s.ask || '').replace(/\s+/g, ' ').trim();
     const k = ask.toLowerCase(), t = ask && p && p.todos.find(x => !x.archived && x.text.trim().toLowerCase() === k);
     if (t) return t.text;
-    const w = p && typeof T3 !== 'undefined' ? T3.sessionThread(p, s) : null, title = w && w.title ? String(w.title).replace(/\s+/g, ' ').trim() : '';
+    /* its thread's title, the thread it was paired with too once the watcher no longer lists it, so its name stays */
+    const w = p && typeof T3 !== 'undefined' ? T3.sessionThread(p, s) || T3.pairedOf(s) : null, title = w && w.title ? String(w.title).replace(/\s+/g, ' ').trim() : '';
     if (title) return quoted(title);
     return ask ? quoted(ask) : 'a task';
   }

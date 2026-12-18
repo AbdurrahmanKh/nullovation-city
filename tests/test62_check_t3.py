@@ -275,5 +275,67 @@ with sync_playwright() as p:
     pg.click('#toast .toast-act'); pg.wait_for_timeout(200)
     ok('which opens that thread, to settle it by hand', opened() == ['t3code://threads/env-1234/cli%3At-9'])
 
+    # ---------- his task "Check T3 from building quick view doesn't work": a conversation that moved into a subfolder ----------
+    # A thread runs in the folder it started in; the hooks give the folder Claude is in now. His conversation in
+    # C:\WorkSpaces\FunMasters worked in FunMasters\FunMasters, named no task and no thread (hooks from before 0.2.10),
+    # and its page's Check T3 opened T3 Code itself, on the status card and the leader card, though a task kept it.
+    js("() => { for (const k of [...window.__cf.keys()]) window.__cf.delete(k); MapView.deselect(); }")
+    poll(400)
+    js(f"""() => {{ const p = getProject('{gp}'), t = p.todos.find(x => !x.done && x.text !== {json.dumps(beds)});
+      t.threads = [{{ id: 'cli:f-1', env: 'env-1234', agent: 'Opus 5.5', kind: 'linked', title: 'Needs rating needs changing', at: Date.now() - 864e5, last: Date.now() - 864e5 }}]; window.changed(p); }}""")
+    def watch(threads):
+        js("(ts) => { const now = Date.now(); window.__sub.set('t3/watch.json', { text: JSON.stringify({ app: 'nullovation-city', kind: 't3-watch', at: now, running: true, t3: '0.1.11', threads: ts.map(x => ({ ...x, updated: now - x.ago * 60000 })) }), t: now + (window.__ct++) }); }", threads)
+        js("() => T3.readWatch()"); pg.wait_for_timeout(500)
+    F1 = {'id': 'cli:f-1', 'env': 'env-1234', 'title': 'Needs rating needs changing', 'status': 'completed', 'folder': GARDEN, 'ago': 0, 'last': {'text': 'Fixed the exception.'}}
+    watch([F1, {'id': 'cli:f-0', 'env': 'env-1234', 'title': 'An older one', 'status': 'completed', 'folder': GARDEN, 'ago': 30}])
+    sub = GARDEN + '\\app\\src'
+    js(S('f9', 'done', 0, entry='t3-code', ask='I am getting an exception', reply='Fixed the exception.', cwd=sub))
+    poll(1500)
+    F9 = f"() => ClaudeWork.sessionsOf(getProject('{gp}')).find(s => s.session === 'f9')"
+    th = js(f"() => {{ const w = T3.sessionThread(getProject('{gp}'), ({F9})()); return w && w.id; }}")
+    ok(f'a session in a subfolder of its thread\'s folder is paired with that thread, the one busy near its last word ({th})', th == 'cli:f-1', th)
+    ok(f'so its finish is named by the thread\'s title ({js(K.replace("k1", "f9"))})', js(K.replace('k1', 'f9')) == '“Needs rating needs changing”')
+    js("() => News._test.flat(true)")
+    js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
+    fin = lambda root: js(f"""() => {{ const l = [...document.querySelectorAll('{root} .ld-line')].find(l => l.dataset.moment === 'finished' && l.textContent.includes('Needs rating needs changing'));
+      return l ? [...l.querySelectorAll('.ld-t3-link, .ld-t3')].map(a => a.title) : null; }}""")
+    def click_fin(root):
+        js(f"""() => {{ const l = [...document.querySelectorAll('{root} .ld-line')].find(l => l.dataset.moment === 'finished' && l.textContent.includes('Needs rating needs changing'));
+          const a = l && l.querySelector('.ld-t3-link, .ld-t3'); if (a) a.click(); }}""")
+        pg.wait_for_timeout(200)
+        return opened()
+    f = fin('#bubble')
+    ok(f'on the status card its Check T3 says it opens that thread ({f})', f and len(f) == 1 and f[0].startswith('Opens its T3 thread, Needs rating needs changing'), f)
+    opened()
+    ok('and opens it, where it opened T3 Code itself', click_fin('#bubble') == ['t3code://threads/env-1234/cli%3Af-1'])
+    js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
+    ok('on the leader card inside the building the same', click_fin('#pvLeader') == ['t3code://threads/env-1234/cli%3Af-1'])
+    js("() => FullView.close()"); pg.wait_for_timeout(300)
+    kept = js("() => JSON.parse(localStorage.getItem('nullovation-city:t3Paired') || '{}').f9")
+    ok(f'the pairing is kept in this browser ({kept})', kept and kept['id'] == 'cli:f-1' and kept['env'] == 'env-1234' and kept['title'] == 'Needs rating needs changing', kept)
+    # the watcher lists the last day's threads, while a message stays until you act on it (0.3.32)
+    watch([{'id': 'cli:z-1', 'env': 'env-1234', 'title': 'Elsewhere', 'status': 'completed', 'folder': 'C:\\Users\\me\\other', 'ago': 0}])
+    js("() => { Bubble.refresh(); Leaders.redrawCard(); }"); pg.wait_for_timeout(300)
+    f = fin('#bubble')
+    ok(f'once the watcher no longer lists the thread, Check T3 still says it opens it ({f})', f and f[0].startswith('Opens its T3 thread, Needs rating needs changing'), f)
+    opened()
+    ok('and opens it', click_fin('#bubble') == ['t3code://threads/env-1234/cli%3Af-1'])
+    ok(f'and the finish keeps its name ({js(K.replace("k1", "f9"))})', js(K.replace('k1', 'f9')) == '“Needs rating needs changing”')
+    # a folder whose name only starts the same does not hold it; the session's own folder comes before one above it
+    js(S('f8', 'done', 0, entry='t3-code', ask='tidy the gardenia', cwd=GARDEN + 'ia'))
+    js(S('f7', 'done', 0, entry='t3-code', ask='build the app', cwd=sub))
+    watch([F1, {'id': 'cli:f-2', 'env': 'env-1234', 'title': 'Build the app', 'status': 'completed', 'folder': sub, 'ago': 1}])
+    poll(1200)
+    pair = lambda sid: js(f"() => {{ const s = ClaudeWork.sessionsOf(getProject('{gp}')).find(x => x.session === '{sid}') || {{ session: '{sid}', cwd: {json.dumps(GARDEN + 'ia')}, entry: 't3-code', state: 'done', at: Date.now(), ask: 'tidy the gardenia' }}; const w = T3.sessionThread(getProject('{gp}'), s); return w && w.id; }}")
+    ok(f'a folder whose name only starts the same, C:\\Users\\me\\gardenia, is not held by C:\\Users\\me\\garden ({pair("f8")})', pair('f8') is None)
+    ok(f'a thread in the session\'s own folder comes before one in a folder above it ({pair("f7")})', pair('f7') == 'cli:f-2')
+    # a session whose hooks name its thread (0.2.10) that a task keeps, once the watcher no longer lists it
+    js(S('f6', 'done', 0, entry='t3-code', ask='what is left?', thread='cli:f-1'))
+    watch([])
+    poll(1200)
+    go = js(f"() => {{ const p = getProject('{gp}'), s = ClaudeWork.sessionsOf(p).find(x => x.session === 'f6'); const g = T3.pairedOf(s); return g && [g.id, g.env]; }}")
+    ok(f'a session whose hooks name its thread opens it through the task that keeps it, the watcher not listing it ({go})', go == ['cli:f-1', 'env-1234'], go)
+    js("() => { News._test.flat(false); MapView.deselect(); }"); pg.wait_for_timeout(300)
+
     ok('no console errors', not errors, errors[:3])
     b.close()

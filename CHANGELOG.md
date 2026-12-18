@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.8 (2026-12-19)
+
+Check T3 reaches the conversation (his task "Check T3 from building quick view doesn't work": "the thread is there I can go check the task and go to that thread").
+- **From a subfolder:** Check T3 on a conversation where Claude moved into a subfolder of its thread's folder opens that thread on the status card and the leader card, where it opened T3 Code itself. A session is paired with the threads of the deepest folder a watched thread runs in that holds its working folder, and its page is named by the thread.
+- **Kept:** the thread each session was paired with is kept in this browser for 21 days, so Check T3 and the conversation's name still reach it once the watcher stops listing it, as a message stays until you act on it.
+- **Through its task:** a session whose hooks name its thread finds it through the task that keeps it when the watcher no longer lists it.
+- Tests: test62 checks a conversation in a subfolder opening its thread and named by it, the pairing kept once the watcher stops listing it, and the thread found through its task.
+
 ## 1.0.7 (2026-12-19)
 
 Commit and push on Claude's page (his task "Allow Committing by adding commit and Push button", from Commit and Push Button, Round 1).
