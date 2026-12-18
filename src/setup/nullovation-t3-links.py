@@ -460,6 +460,22 @@ RUN_NAME = 'Nullovation City T3 watcher'
 ACTIVE = {'preparing', 'queued', 'starting', 'running', 'waiting'}
 
 
+def thread_status(t, pending=None):
+    """A thread's state as T3's own window shows it (his task "The Yellow T3 when its running test should look like its
+    working too": "its working and not to be interrupted"). T3 lists a thread as waiting both while it waits on you and
+    while Claude waits on a command it started in the background, such as the tests; its window says Working for the
+    second (read in T3 v0.1.11's code, 19 December 2026). It waits on you only while T3 holds a request for you, a
+    question or an approval: the read's pendingRequestCount, so an approval asked while the tests run still waits on
+    you. With no count read, a command still pending says Claude waits on it. Returns the status, and whether the
+    thread waits on its own run rather than on you (written as bgWait)."""
+    st = str(t.get('status') or 'idle')
+    if st != 'waiting':
+        return st, False
+    if pending is None:
+        pending = 0 if t.get('pendingBackgroundTasks') else None
+    return ('running', True) if pending == 0 else (st, False)
+
+
 def token_path():
     return local_dir() / 't3-watch-token.json'
 
@@ -1039,6 +1055,7 @@ class Watcher:
         self.folder, self.mcp, self.roots, self.rooted, self.last, self.wrote, self.beat = folder, None, {}, 0, {}, '', 0.0
         self.organize_error = ''
         self.all = {}                             # every Claude thread T3 listed at the last look, by id: an attack's threads (1.0.0)
+        self.pending = {}                         # how many requests wait for you, by thread, as last read
         self.checked = {}                         # folder -> (when, its state): the city's folder checks (1.0.0)
 
     def connect(self, rt):
@@ -1061,11 +1078,12 @@ class Watcher:
         return self.roots
 
     def latest(self, t):
-        """A thread's latest message, read again only when the thread changed."""
-        tid, stamp = t['threadId'], str(t.get('updatedAt')) + ':' + str(t.get('itemCount'))
+        """A thread's latest message, and how many of its requests wait for you (T3's pendingRequestCount, None when the
+        read gives none), read again only when the thread changed."""
+        tid, stamp = t['threadId'], str(t.get('updatedAt')) + ':' + str(t.get('itemCount')) + ':' + str(t.get('status'))
         had = self.last.get(tid)
         if had and had[0] == stamp:
-            return had[1]
+            return had[1], had[2]
         n = t.get('itemCount') if isinstance(t.get('itemCount'), int) else 0
         got = self.mcp.tool('t3_thread_read', {'threadId': tid, 'view': 'messages', 'limit': 4, 'maxCharsPerItem': LAST_MAX,
                                                **({'beforePosition': n + 1} if n else {})})
@@ -1075,8 +1093,12 @@ class Watcher:
         if mine:
             i = mine[-1]
             last = {'text': str(i['text'])[:LAST_MAX], 'more': bool(i.get('textTruncated')), 'at': iso_ms(i.get('updatedAt'))}
-        self.last[tid] = (stamp, last)
-        return last
+        th = got.get('thread') if isinstance(got, dict) else None
+        n = th.get('pendingRequestCount') if isinstance(th, dict) else None
+        pending = n if isinstance(n, int) and not isinstance(n, bool) else None
+        self.last[tid] = (stamp, last, pending)
+        self.pending[tid] = pending
+        return last, pending
 
     def asks(self, tid):
         """What a waiting thread asks: its questions with their choices; none listed means an approval, which T3's
@@ -1104,25 +1126,34 @@ class Watcher:
             if t.get('projectId') not in roots:
                 self.rooted = 0
                 roots = self.projects()
-            status, waits = str(t.get('status') or 'idle'), awaited(t)
-            if waits:
-                status = 'running'                # at work on its own command, not waiting on you
-            row = {'id': t['threadId'], 'env': env, 'title': str(t.get('title') or '')[:200], 'status': status, 'folder': roots.get(t.get('projectId'), ''),
+            row = {'id': t['threadId'], 'env': env, 'title': str(t.get('title') or '')[:200], 'status': str(t.get('status') or 'idle'), 'folder': roots.get(t.get('projectId'), ''),
                    'model': str(t.get('model') or ''), 'updated': iso_ms(t.get('updatedAt')), 'created': iso_ms(t.get('createdAt')),
                    'background': len(t.get('pendingBackgroundTasks') or []), 'settled': t.get('settled') is True}
-            if waits:
-                row['waits'] = waits
+            pending = None
             try:
-                row['last'] = self.latest(t)
-                if status == 'waiting':
-                    row['asks'] = self.asks(t['threadId'])
-                    row['approval'] = not row['asks']
+                row['last'], pending = self.latest(t)
+                if pending is not None:
+                    row['pending'] = pending
             except Exception as e:
                 watch_log('Reading ' + t['threadId'] + ': ' + str(e))
+            row['status'], bg = thread_status(t, pending)
+            if bg:                                    # Claude waits on its own command, the tests: at work, not waiting on you
+                row['bgWait'] = True
+                waits = awaited(t)
+                if waits:
+                    row['waits'] = waits              # Claude's words for it, said in the Attack panel
+            elif row['status'] == 'waiting':
+                try:
+                    row['asks'] = self.asks(t['threadId'])
+                    row['approval'] = not row['asks']
+                except Exception as e:
+                    watch_log('Reading ' + t['threadId'] + ': ' + str(e))
             out.append(row)
         alive = {r['id'] for r in out}
         for k in [k for k in self.last if k not in alive]:
             del self.last[k]
+        for k in [k for k in self.pending if k not in alive]:
+            del self.pending[k]
         return {'running': True, 't3': str(rt.get('serverVersion') or ''), 'threads': out}
 
     def write(self, data):
@@ -1195,11 +1226,14 @@ class Watcher:
         return d if d and isinstance(d.get('result'), str) else None
 
     def status(self, tid):
+        """An attack's thread as T3's window shows it: a task or the merge waiting on its own command is at work."""
         t = self.all.get(tid) if tid else None
-        return str(t.get('status') or '') if t else ''
+        return thread_status(t, self.pending.get(tid))[0] if t else ''
 
     def waits(self, tid):
-        return awaited(self.all.get(tid) if tid else None)
+        """Claude's words for the commands an attack's thread waits on, while it waits on them rather than on you."""
+        t = self.all.get(tid) if tid else None
+        return awaited(t) if t and thread_status(t, self.pending.get(tid))[1] else []
 
     def prompt(self, run, thread, message, title):
         """One of the watcher's own prompts into the merge thread, which it starts the first time, in the building's

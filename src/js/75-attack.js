@@ -180,10 +180,12 @@ const Attack = (() => {
   /* A thread T3 shows waiting while its turn waits on its own command in the background, such as the tests: at work,
      not waiting on you (his note: "it shows waiting on you while its running test ... I should know that it is running
      tests"). The watcher says so since this version, with what the command is (state background, its why); from a
-     watcher before it, a thread waiting with a command of its own pending and no question asked is read the same. */
+     watcher before it, a thread waiting with a command of its own pending and no question asked is read the same, as
+     T3 reads every watched thread (bgWait, his task "The Yellow T3 when its running test should look like its working
+     too"). */
   function ownWait(thread) {
     const w = thread ? T3.watchedThread(thread) : null;
-    return !!w && w.status === 'waiting' && w.background > 0 && !(Array.isArray(w.asks) && w.asks.length);
+    return !!(w && w.bgWait);
   }
   const ORD = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
   function stateOf(p, a, x, v) {

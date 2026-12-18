@@ -1136,7 +1136,9 @@ const News = (() => {
     return box;
   }
   function replyEl(p, w, where) {
-    if (!w || !w.env || w.approval) return null;
+    /* none while T3 waits for an approval, nor while Claude waits on a command it started (T3 While Tests Run, Round 1,
+       the reply box: "Leave as today") */
+    if (!w || !w.env || w.approval || w.bgWait) return null;
     const asking = w.asks && w.asks[0] && w.asks[0].questions && w.asks[0].questions.length && !answered.has(w.asks[0].request);
     const running = typeof T3 !== 'undefined' && T3.T3_STATE[w.status] === 'working';
     const send = mode => {

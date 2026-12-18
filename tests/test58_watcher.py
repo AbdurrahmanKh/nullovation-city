@@ -45,6 +45,7 @@ auth = lambda: json.loads(LOG.read_text()) if LOG.exists() else []
 # ---------- the fake T3 server: its agent tools at /mcp ----------
 now_iso = lambda ago=0: time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(time.time() - ago))
 srv = {'tokens': {'tok-1'}, 'calls': [], 'origins': 0, 'fail': None,
+       'pending': {'cli:ask': 1, 'cli:ok': 1}, 'nocount': False,      # the requests waiting for you, as a read counts them; an older T3 counts none
        'threads': [
            {'threadId': 'cli:run', 'title': 'Draw the beds on a grid', 'status': 'running', 'providerInstanceId': 'claudeAgent', 'model': 'claude-opus-5-5', 'projectId': 'p-g',
             'updatedAt': now_iso(5), 'createdAt': now_iso(600), 'itemCount': 7, 'pendingBackgroundTasks': [{'id': 'b1'}]},
@@ -59,7 +60,8 @@ srv = {'tokens': {'tok-1'}, 'calls': [], 'origins': 0, 'fail': None,
        ]}
 MSGS = {'cli:run': [('user_message', '# Task: Draw the beds on a grid'), ('assistant_message', 'Reading the grid.'), ('assistant_message', 'The beds are **drawn**, 4 by 6.')],
         'cli:ask': [('user_message', 'Pick the soil'), ('assistant_message', 'Two soils fit; asking which.')],
-        'cli:ok': [('user_message', 'Run the tests'), ('assistant_message', 'Running the full suite needs your OK.')]}
+        'cli:ok': [('user_message', 'Run the tests'), ('assistant_message', 'Running the full suite needs your OK.')],
+        'cli:bg': [('user_message', 'Draw the paths'), ('assistant_message', 'The full test run takes a few minutes; I will check back when it finishes.')]}
 
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
@@ -90,6 +92,7 @@ class H(http.server.BaseHTTPRequestHandler):
             items = MSGS.get(args['threadId'], [])
             end = min(args.get('beforePosition', len(items)) - 1, len(items))      # positions start at 1; read before that
             out = {'items': [{'type': t, 'text': x, 'textTruncated': False, 'updatedAt': now_iso()} for t, x in items[max(0, end - args.get('limit', 50)):end]]}
+            if not srv['nocount']: out['thread'] = {'threadId': args['threadId'], 'pendingRequestCount': srv['pending'].get(args['threadId'], 0)}
         elif name == 't3_pending_request':
             if args['action'] == 'list': out = {'requestIds': ['req-1'] if args['threadId'] == 'cli:ask' else []}
             else: out = {'requestId': 'req-1', 'questions': [{'id': 'q1', 'header': 'Soil', 'question': 'Which soil should the beds use?',
@@ -134,6 +137,23 @@ try:
        and ask['asks'][0]['questions'][0]['question'] == 'Which soil should the beds use?' and [o['label'] for o in ask['asks'][0]['questions'][0]['options']] == ['Loam (Recommended)', 'Sand'], ask)
     ok('a waiting thread with no question listed is an approval, which T3\'s tools leave out', w['threads'][2]['approval'] is True and not w['threads'][2]['asks'])
     ok('it never sends an Origin header', srv['origins'] == 0)
+    # Claude waiting on the tests it started: T3 lists it as waiting, its window says Working
+    bg = {'threadId': 'cli:bg', 'title': 'Draw the paths', 'status': 'waiting', 'providerInstanceId': 'claudeAgent', 'model': 'claude-opus-5-5', 'projectId': 'p-g',
+          'updatedAt': now_iso(20), 'createdAt': now_iso(800), 'itemCount': 2, 'pendingBackgroundTasks': [{'taskId': 'b9', 'kind': 'command', 'description': 'Run the full tests', 'awaited': True}]}
+    srv['threads'].append(bg); srv['calls'].clear()
+    look(); w = watch(); row = next((t for t in w['threads'] if t['id'] == 'cli:bg'), None)
+    ok('a thread waiting on the tests it started, nothing asked of you: written as running, waiting on its own command', row and row['status'] == 'running' and row.get('bgWait') is True
+       and row.get('pending') == 0 and 'approval' not in row and 'asks' not in row and row['background'] == 1, row)
+    ok('and T3 is not asked what it waits for', not [a for n, a in srv['calls'] if n == 't3_pending_request' and a['threadId'] == 'cli:bg'])
+    ok('a thread asking for an approval, which T3 counts, is still an approval', next(t for t in w['threads'] if t['id'] == 'cli:ok')['approval'] is True)
+    srv['pending']['cli:bg'] = 1
+    look(); row = next((t for t in watch()['threads'] if t['id'] == 'cli:bg'), None)
+    ok('one that also asks you something while its tests run waits on you', row and row['status'] == 'waiting' and row.get('approval') is True and not row.get('bgWait'), row)
+    del srv['pending']['cli:bg']; srv['nocount'] = True
+    look(); w = watch(); row = next((t for t in w['threads'] if t['id'] == 'cli:bg'), None)
+    ok('a T3 that counts no requests: a command still pending says Claude waits on it', row and row['status'] == 'running' and row.get('bgWait') is True and 'pending' not in row, row)
+    ok('and a waiting thread with none pending is read as before, an approval', next(t for t in w['threads'] if t['id'] == 'cli:ok')['approval'] is True)
+    srv['nocount'] = False; srv['threads'].remove(bg)
     a = auth()
     ok('its key: a read-only MCP client session for 30 days, labelled', a and a[0] == ['auth', 'session', 'issue', '--subject', 'mcp-client', '--scope', 'orchestration:read', '--ttl', '30d', '--label', 'Nullovation City watcher', '--json'], a)
     keyfile = local / 'Nullovation City' / 't3-watch-token.json'

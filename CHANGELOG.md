@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.9 (2026-12-19)
+
+A task running its tests is at work (his task "The Yellow T3 when its running test should look like its working too": "its working and not to be interrupted").
+- **T3 at work:** a task whose T3 thread waits on a command Claude started, such as the tests, moves as any task at work in the building and in All tasks, where its mark was gold and still; its thread in the task panel, the mark's tooltip and Check T3 say working, not waiting for your OK.
+- **The status card:** no reply box while Claude waits on its own command, as while T3 waits for an approval.
+- **The T3 watcher:** reads how many requests T3 holds for each thread with its latest message, so a thread waiting on its tests is written running, and one that asks a question or an approval while its tests run still waits on you; the Attack panel goes by the same count. Run the T3 setup again on each PC, in Settings, Links.
+- **A watcher from before:** the city reads a waiting thread with a command pending and no question as at work, until the T3 setup runs again.
+- Tests: test58 and test98 check the watcher's count, test59 the reply box, and test66 a task running its tests moving as at work, from a new watcher and an old one.
+
 ## 1.0.8 (2026-12-19)
 
 Check T3 reaches the conversation (his task "Check T3 from building quick view doesn't work": "the thread is there I can go check the task and go to that thread").

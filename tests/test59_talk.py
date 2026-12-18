@@ -230,6 +230,30 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         clear_sends()
         ev("() => MapView.deselect()"); pg.wait_for_timeout(200)
 
+        # ---------- Claude waiting on the tests it started: working, and no reply box (T3 While Tests Run, Round 1: "Leave as today") ----------
+        def card_now():
+            ev(f"() => MapView.select('{op}', {{ glide: false }})"); pg.wait_for_timeout(400)
+            got = ev("""() => { const c = document.querySelector('#bubble [title^="Opens its T3 thread"]');
+              return { reply: !!document.querySelector('#ldReply-card'), check: c ? c.title : null, line: (document.querySelector('#bubble .b-leader') || {}).textContent || '' }; }""")
+            ev("() => MapView.deselect()"); pg.wait_for_timeout(200)
+            return got
+        put('s-run.json', {**base, 'session': 's-run', 'state': 'background', 'until': now + 1800000, 'cwd': str(other), 'task': '', 'ask': 'Fix the roof'})
+        tests_wait = {**watch['threads'][1], 'status': 'waiting', 'background': 1, 'approval': True, 'asks': [], 'last': {'text': 'The full run takes a few minutes.', 'more': False, 'at': now}}
+        put('t3/watch.json', {**watch, 'at': int(time.time() * 1000), 'threads': [watch['threads'][0], tests_wait]})
+        ev("() => { T3.readWatch(); ClaudeWork.poll(); }"); pg.wait_for_timeout(1200)
+        c = card_now()
+        ok('a watcher from before, the thread waiting on its tests: working, not waiting for your OK, and no reply box', not c['reply'] and c['check'] and c['check'].endswith(': working.')
+           and 'Claude is working' in c['line'], c)
+        tests_run = {**watch['threads'][1], 'status': 'running', 'bgWait': True, 'pending': 0, 'background': 1, 'last': tests_wait['last']}
+        put('t3/watch.json', {**watch, 'at': int(time.time() * 1000), 'threads': [watch['threads'][0], tests_run]})
+        ev("() => T3.readWatch()"); pg.wait_for_timeout(800)
+        c = card_now()
+        ok('the watcher saying Claude waits on its own command: working, and no reply box', not c['reply'] and c['check'] and c['check'].endswith(': working.'), c)
+        put('s-run.json', {**base, 'session': 's-run', 'state': 'working', 'cwd': str(other), 'task': '', 'ask': 'Fix the roof'})
+        put('t3/watch.json', {**watch, 'at': int(time.time() * 1000)})
+        ev("() => { T3.readWatch(); ClaudeWork.poll(); }"); pg.wait_for_timeout(1200)
+        ok('its turn running again: the reply box is back', card_now()['reply'])
+
         # ---------- topics: arrows on the cards (i5's variant); pages since 0.1.96, the pager in the card's head ----------
         ev("() => News.unanswer('req-1')")             # the question asked anew: answered pages are News since 0.3.13 (F16.3)
         ev(f"() => News.add(getProject('{gp}'), 'added', {{ what: 'a note, Bed layout' }})"); pg.wait_for_timeout(300)

@@ -47,10 +47,11 @@ with sync_playwright() as p:
       p.todos.find(t => t.text === {json.dumps(BEDS)}).threads = [{{ id: 'cli:b-1', env: 'env-1234', agent: 'Opus 5.5', kind: 'build', title: {json.dumps(BEDS)}, at: Date.now() - 600000, last: Date.now() - 60000 }}];
       p.todos.find(t => t.text === {json.dumps(PLAN)}).threads = [{{ id: 'cli:p-1', env: 'env-1234', agent: 'Opus 5.5', kind: 'build', title: {json.dumps(PLAN)}, at: Date.now() - 900000, last: Date.now() - 120000 }}];
       window.changed(p); }}""")
-    def watch(beds='running', plan='waiting', age=0):
+    def watch(beds='running', plan='waiting', age=0, plan_extra=None):
         w = {'app': 'nullovation-city', 'kind': 't3-watch', 'at': 0, 'running': True, 't3': '0.1.11', 'threads': [
             {'id': 'cli:b-1', 'env': 'env-1234', 'title': BEDS, 'status': beds, 'folder': GARDEN, 'updated': 0, 'last': {'text': 'Drawing the grid.'}},
             {'id': 'cli:p-1', 'env': 'env-1234', 'title': PLAN, 'status': plan, 'folder': GARDEN, 'updated': 0, 'last': {'text': 'Which file name?'}}]}
+        if plan_extra: w['threads'][1].update(plan_extra)
         js("([d, age]) => { d.at = Date.now() - age; for (const t of d.threads) t.updated = d.at; window.__ct = (window.__ct || 0) + 1; window.__sub.set('t3/watch.json', { text: JSON.stringify(d), t: Date.now() + window.__ct }); }", [w, age])
         js("() => T3.readWatch()"); pg.wait_for_timeout(500)
     def row(name, where='#pv'):
@@ -79,6 +80,32 @@ with sync_playwright() as p:
     plain = row('Add plant icons')
     ok('a task with no thread is as it was', plain and plain['cls'] == [] and plain['mark'] is None, plain)
     ok('no Working now group by default', js("() => !document.querySelector('#pv .pv-now')"))
+
+    # ---------- Claude waiting on the tests it started is working (T3 While Tests Run, Round 1, "Build as drawn") ----------
+    def where(name):
+        js(f"() => FullView.openTask('{gp}', getProject('{gp}').todos.find(t => t.text === {json.dumps(name)}).id)"); pg.wait_for_timeout(400)
+        got = js("() => (document.querySelector('.t3-thread-where') || {}).textContent || null")
+        js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(400)
+        return got
+    for label, extra in (('a watcher from before: waiting, a command pending, no question', dict(plan='waiting', plan_extra={'background': 1, 'approval': True, 'asks': []})),
+                         ('the watcher saying Claude waits on its own command', dict(plan='running', plan_extra={'background': 1, 'bgWait': True, 'pending': 0}))):
+        watch(**extra)
+        r = row(PLAN)
+        ok(f'{label}: the task moves as any task at work, Work stripes, Blink and the drones ({r and (r["cls"], r["mark"], r["drones"])})',
+           r and r['cls'] == ['t3-working', 't3t-stripes'] and r['mark'] == ['working', 't3m-blink'] and r['drones'] == 2, r)
+        ok(f'{label}: its thread says working, not waiting for your OK', where(PLAN) == 'Opus 5.5, working', where(PLAN))
+    watch(plan='waiting', plan_extra={'background': 1, 'pending': 1, 'approval': True, 'asks': []})
+    w = row(PLAN)
+    ok(f'one that asks for your OK while its tests run stays gold and still ({w and (w["cls"], w["mark"])})', w and w['cls'] == [] and w['mark'] == ['waiting'] and w['drones'] == 0, w)
+    ok('and its thread says waiting for your OK', where(PLAN) == 'Opus 5.5, waiting for your OK', where(PLAN))
+    js("() => AllTasks.open()"); pg.wait_for_timeout(600)
+    watch(plan='waiting', plan_extra={'background': 1, 'approval': True, 'asks': []})
+    a = row(PLAN, '#allTasks')
+    ok(f'in All tasks too, the task waiting on its tests moves ({a and (a["cls"], a["mark"])})', a and a['cls'] == ['t3-working', 't3t-stripes'] and a['mark'] == ['working', 't3m-blink'] and a['drones'] == 2, a)
+    js("() => AllTasks.close()"); pg.wait_for_timeout(300)
+    watch()
+    js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
+    ok('back to waiting on you, the plan is still again', (row(PLAN) or {}).get('cls') == [])
     li = pg.query_selector('#pv li.task.t3-working')
     pg.wait_for_timeout(300)
     bb = li.bounding_box()

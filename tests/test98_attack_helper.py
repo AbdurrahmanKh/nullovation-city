@@ -72,6 +72,7 @@ t3_calls = lambda kind: [c for c in calls() if c['args'][:2] == ['thread', kind]
 now_iso = lambda: time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())
 status = {}                                               # thread id -> its status, as the test plays it
 bg = {}                                                   # thread id -> its pendingBackgroundTasks
+pend = {}                                                 # thread id -> its requests waiting for you, as a read counts them
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def reply(self, code, body=None, sse=False, headers=None):
@@ -93,6 +94,7 @@ class H(http.server.BaseHTTPRequestHandler):
         elif name == 't3_thread_list': out = {'threads': [{'threadId': k, 'title': k, 'status': v, 'providerInstanceId': 'claudeAgent', 'model': 'claude-opus-5-5', 'projectId': 'p-g',
                                                           'updatedAt': now_iso(), 'createdAt': now_iso(), 'itemCount': 0, 'pendingBackgroundTasks': bg.get(k, [])} for k, v in status.items()]}
         elif name == 't3_pending_request': out = {'requestIds': []}
+        elif name == 't3_thread_read': out = {'thread': {'threadId': args['threadId'], 'pendingRequestCount': pend.get(args['threadId'], 0)}, 'items': []}
         else: out = {'items': []}
         return self.reply(200, {'jsonrpc': '2.0', 'id': rid, 'result': {'content': [{'type': 'text', 'text': json.dumps(out)}]}})
 httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
@@ -201,21 +203,27 @@ try:
     ok('watch.json carries the attack: its building, folder, base, and every task working', v and v['project'] == 'Garden planner' and v['base'] == 'main' and v['env'] == 'env-1234'
        and [t['state'] for t in v['tasks']] == ['working', 'working', 'working'], v)
     ok('each task with its title, branch, kind and thread', task_view('t_save') and task_view('t_save')['kind'] == 'think' and task_view('t_save')['branch'] == TASKS[1]['branch'] and task_view('t_save')['thread'] == 'mcp:th-2')
-    status['mcp:th-2'] = 'waiting'
+    status['mcp:th-2'] = 'waiting'; pend['mcp:th-2'] = 1    # T3 holds a request for you: its question, or an approval
     look()
     ok('a thread waiting on you says so', task_view('t_save')['state'] == 'waiting')
+    pend.pop('mcp:th-2')
     # T3 shows a thread waiting while its turn waits on its own command in the background (his note: "it shows waiting on
-    # you while its running test")
+    # you while its running test"); T3's window says Working, and only a request T3 holds for you waits on you (his task
+    # "The Yellow T3 when its running test should look like its working too")
     bg['mcp:th-2'] = [{'taskId': 'b1', 'kind': 'command', 'description': 'Run the passes the change needs', 'awaited': True}]
     look()
     ok('a thread waiting on its own command runs in the background, saying what the command is', task_view('t_save')['state'] == 'background'
        and task_view('t_save').get('why') == 'Run the passes the change needs', task_view('t_save'))
     row = next((x for x in json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))['threads'] if x['id'] == 'mcp:th-2'), {})
-    ok('its thread is said running, with what it waits on, and no approval', row.get('status') == 'running' and row.get('waits') == ['Run the passes the change needs'] and not row.get('approval'), row)
+    ok('its thread is said running, with what it waits on, and no approval', row.get('status') == 'running' and row.get('waits') == ['Run the passes the change needs'] and not row.get('approval')
+       and row.get('bgWait') is True and row.get('pending') == 0, row)
+    pend['mcp:th-2'] = 1
+    look()
+    ok('one that also asks you something while its tests run waits on you', task_view('t_save')['state'] == 'waiting' and not task_view('t_save').get('why'), task_view('t_save'))
     bg['mcp:th-2'] = [{'taskId': 'b1', 'kind': 'command', 'description': 'A watch', 'awaited': False}]
     look()
-    ok('one it does not wait for leaves it waiting on you', task_view('t_save')['state'] == 'waiting' and not task_view('t_save').get('why'), task_view('t_save'))
-    bg.pop('mcp:th-2')
+    ok('one it does not wait for, a request held for you, leaves it waiting on you', task_view('t_save')['state'] == 'waiting' and not task_view('t_save').get('why'), task_view('t_save'))
+    bg.pop('mcp:th-2'); pend.pop('mcp:th-2')
     status['mcp:th-2'] = 'idle'; result('att1', 'task-t_save.json', {'result': 'waiting', 'why': 'Which file format?'})
     look()
     ok('a task that stopped to ask waits on you, with what it asks', task_view('t_save')['state'] == 'waiting' and task_view('t_save').get('why') == 'Which file format?', task_view('t_save'))

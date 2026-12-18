@@ -266,7 +266,7 @@ const T3 = (() => {
       let d = null;
       try { d = JSON.parse(await ClaudeWork.read(SUB + '/watch.json')); } catch (e) { d = null; }
       if (d && d.app === 'nullovation-city' && d.kind === 't3-watch' && typeof d.at === 'number') {
-        const threads = Array.isArray(d.threads) ? d.threads.filter(x => x && typeof x.id === 'string') : [];
+        const threads = Array.isArray(d.threads) ? d.threads.filter(x => x && typeof x.id === 'string').map(bgWaits) : [];
         /* an attack's state and the folder checks for its popup (1.0.0), from a watcher that runs attacks */
         const attacks = Array.isArray(d.attacks) ? d.attacks.filter(x => x && typeof x.id === 'string' && Array.isArray(x.tasks)) : [];
         const folders = d.folders && typeof d.folders === 'object' ? d.folders : null;
@@ -284,6 +284,16 @@ const T3 = (() => {
   setTimeout(readWatch, 1500);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) readWatch(); });
   const watchLive = () => !!watched && Date.now() - watched.at < WATCH_STALE;
+  /* Claude waiting on a command it started, the tests, is at work (his task "The Yellow T3 when its running test should
+     look like its working too": "its working and not to be interrupted"). T3 lists such a thread as waiting, as it
+     lists one waiting on you, and its own window says Working; the watcher tells them apart by T3's count of what
+     waits for you, and writes the first as running with bgWait. A watcher from before wrote no count (pending) and took
+     every waiting thread with no question for an approval: one with a command still pending is read as at work here
+     too, so the task's row, its thread's words and the Attack panel say so with it. */
+  function bgWaits(x) {
+    if (x.status !== 'waiting' || x.pending != null || !(x.background > 0) || (Array.isArray(x.asks) && x.asks.length)) return x;
+    return { ...x, status: 'running', approval: false, bgWait: true };
+  }
   const watchedThread = id => (id && watchLive() && watched.running ? watched.byId.get(id) || null : null);
   function watchMoved() {
     if (typeof ClaudeWork !== 'undefined' && ClaudeWork.replace) ClaudeWork.replace();   // a thread that stopped ends Claude at work (0.2.13)
