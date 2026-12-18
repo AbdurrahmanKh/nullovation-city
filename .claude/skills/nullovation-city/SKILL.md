@@ -2,7 +2,7 @@
 name: nullovation-city
 description: For Nullovation City, the user's pixel-city project tracker. Writes tasks or a whole plan as a JSON file the tool loads with Load plan or tasks, sends an update straight into the city's inbox from Claude Code, or designs a project's building as three concepts with image and animation prompts. Use it whenever the user says "create nullovation tasks", "nullovation tasks", "add this to nullovation", "update the city", or "nullovation-city"; when a copy from the city ends with "When you finish, send Nullovation City an update"; asks to build, plan, set up, or restructure a project for their city; pastes a project export (app "nullovation-city", kind "project") or a builder card; or asks for a building, block, or block art for a project, a redesign, or describes the building they want, even without naming the skill; and when a message says it is part of an attack. Not for changes to the city tool's own code, Asana tasks (create-asana-task), or to-do lists not meant for the city.
 metadata:
-  version: "0.1.6"
+  version: "0.1.7"
 compatibility: Needs Nullovation City 0.1.36 or later for updates through the inbox, 0.1.53 for a task's shift, 0.1.55 for wizard rounds, 0.1.68 for an update to name its task, 0.1.71 for notes in a task, their kinds and icons, 0.2.10 for an update to name its T3 thread, 0.2.17 for mocks and attachments notes and one decisions note per task, 0.3.24 for a task's notes never landing with the user's notes, 1.0.0 for an attack
 ---
 
@@ -132,7 +132,7 @@ python3 scripts/check_plan.py <the-file>
 
 ## Sending an update straight to the city
 
-Every copy from the city (a task, a note, a milestone, a project's status, the status brief) ends with "When you finish, send Nullovation City an update with the nullovation-city skill." When the work is finished, or the user asks you to update the city, write one change file into the city's inbox. The city picks it up within a few seconds.
+Every copy from the city (a task, a note, a milestone, a project's status, the status brief) ends with "When you finish, send Nullovation City an update with the nullovation-city skill." When the work is finished, or the user asks you to update the city, send one change file to the city's inbox. The city picks it up within a few seconds.
 
 **Find the city.** Read `~/.claude/nullovation-city.json` (on Windows, `%USERPROFILE%\.claude\nullovation-city.json`). It names `summary`, the city as it is now, and `inbox`, the folder to write to. If it is missing, look in `~/.claude/settings.json` for the hooks whose `args` hold `nullovation-city-status.py`: the folder is the fourth argument, the summary is `city/summary.json` in it, and the inbox is `inbox/` in it. If neither exists, or you cannot reach the user's files (as on claude.ai), write a tasks file or a plan as above instead, and say how to load it.
 
@@ -184,7 +184,13 @@ In T3 Code, set `thread` to the T3 thread you run in: T3 starts you with its id 
 }
 ```
 
-Leave out the changes you have nothing for. Name the file `<YYYY-MM-DD-HHMM>-<project>.json`, write it into the inbox folder (make the folder if it is missing), and check it with `python3 scripts/check_plan.py <the-file>` when Python is available. Then tell the user in one line what you sent, and that adding applied at once while ticks and edits wait on the building.
+Leave out the changes you have nothing for. Name the file `<YYYY-MM-DD-HHMM>-<project>.json` and write it anywhere but the inbox (a temporary folder will do), then send it with the checker, which puts it in the inbox only when it has no errors:
+
+```
+python3 scripts/check_plan.py --send <the-file>
+```
+
+It says SENT with where it went, or NOT SENT with the errors: fix them and send it again. Never write into the inbox yourself: the city takes a file there within a few seconds, before you can check it, and one it cannot read is put aside with an error the user sees. The usual mistake is a Windows path: JSON writes a backslash twice, `D:\\Storage\\...`. Only without Python, write the file straight into the inbox (make the folder if it is missing). Then tell the user in one line what you sent, and that adding applied at once while ticks and edits wait on the building.
 
 ## A wizard round or a brainstorm for a task
 

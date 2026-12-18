@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.3 (2026-12-18)
+
+Claude's updates reach the city only once checked (his report: "Claude sent a file the city could not read", seen "from time to time").
+- **Why it happened:** Claude wrote each update straight into the city's inbox and checked it after. The city takes a file there within 3 seconds, before the check ran, so an update with a Windows path written in single backslashes, which is not JSON, was put aside with the red toast; Claude saw the check fail and sent a fixed copy seconds later, so nothing was lost. Seven such files from 5 to 18 December.
+- **The city skill 0.1.7:** Claude writes an update anywhere but the inbox and sends it with `check_plan.py --send`, which puts it in the inbox only when it reads and has no errors, written whole first so the city never reads half of it. Without Python it writes straight into the inbox, as before.
+- **The checker:** says JSON writes a backslash twice when a Windows path breaks a file.
+- Tests: test43 checks --send: a checked update in the inbox under its name, a second numbered beside it, one with single backslashes, one with an error and a tasks file not sent, and the inbox found from the config or the hooks.
+
 ## 1.0.2 (2026-12-18)
 
 The Attack popup keeps its place (his report: "each time I change the folder from here the scrollable list of projects snaps to top").

@@ -5,8 +5,14 @@ Errors are things the user would notice or the tool would drop: fix all of them.
 Warnings are judgment calls: read them and fix what applies.
 
 Usage: python3 check_plan.py <tasks-plan-or-change.json>
+       python3 check_plan.py --send <change.json>
+
+With --send, an update with no errors goes into the city's inbox, and the file given is removed; with an error, nothing
+is sent. Write the update anywhere but the inbox, then send it this way: the city takes a file from its inbox within a
+few seconds, so one written there by hand is taken before it can be checked, and one it cannot read is put aside with
+an error the user sees.
 """
-import datetime, json, re, sys
+import datetime, json, os, pathlib, re, sys
 
 LIMITS = {'name': 120, 'description': 8000, 'milestone': 120, 'task': 500, 'task_description': 8000, 'idea_title': 200}
 ICONS = {'doc', 'code', 'github', 'claude', 'chat', 'folder', 'web'}
@@ -31,13 +37,92 @@ def check_description(d, tw, warnings):
         warnings.append(f'{tw}: the description runs {len(d)} characters; keep what the task is and what the user wants, and leave the process in the conversation')
 
 
-def main(path):
-    errors, warnings = [], []
+NOT_SENT = 'NOT SENT: fix the file, then send it again'
+
+
+def load(path):
     try:
-        data = json.load(open(path, encoding='utf-8'))
+        return json.load(open(path, encoding='utf-8'))
     except Exception as e:
-        print(f'ERROR: not valid JSON: {e}')
+        hint = ''
+        if 'escape' in str(e).lower():   # most often a Windows path written with single backslashes
+            hint = '; JSON writes a backslash twice, so a Windows path reads "D:\\\\Storage\\\\..." in the file'
+        print(f'ERROR: not valid JSON: {e}{hint}')
+        return None
+
+
+def inbox_folder():
+    """The city's inbox, found as the skill says: ~/.claude/nullovation-city.json, else the Claude Code at work hooks,
+    whose fourth argument is the city's folder."""
+    home = pathlib.Path.home() / '.claude'
+    try:
+        cfg = json.load(open(home / 'nullovation-city.json', encoding='utf-8'))
+        if cfg.get('inbox'):
+            return pathlib.Path(cfg['inbox'])
+        if cfg.get('folder'):
+            return pathlib.Path(cfg['folder']) / 'inbox'
+    except Exception:
+        pass
+    try:
+        settings = json.load(open(home / 'settings.json', encoding='utf-8'))
+        for groups in (settings.get('hooks') or {}).values():
+            for g in groups or []:
+                for h in g.get('hooks') or []:
+                    args = h.get('args') or []
+                    if len(args) >= 4 and 'nullovation-city-status' in str(args[0]):
+                        return pathlib.Path(args[3]) / 'inbox'
+    except Exception:
+        pass
+    return None
+
+
+def send(path, data):
+    """Puts a checked update into the inbox under its own name (a number after it when the inbox has one by that
+    name), written whole under another name first, so the city never reads half of it, then removes the file given."""
+    inbox = inbox_folder()
+    if inbox is None:
+        print('NOT SENT: the city\'s inbox was not found: no ~/.claude/nullovation-city.json and no Claude Code at work hooks')
         return 1
+    src = pathlib.Path(path).resolve()
+    inbox.mkdir(parents=True, exist_ok=True)
+    if src.parent == inbox.resolve():
+        print(f'WARNING: {src.name} was written in the inbox itself, so the city may have taken it before this check; write the next one elsewhere and send it with --send')
+        return 0
+    name, n = src.name, 2
+    while (inbox / name).exists():
+        name = f'{src.stem}-{n}{src.suffix}'
+        n += 1
+    part = inbox / (name + '.part')     # the city takes only .json files
+    with open(part, 'w', encoding='utf-8', newline='\n') as f:
+        json.dump(data, f, ensure_ascii=False, indent=2)
+        f.write('\n')
+    os.replace(part, inbox / name)
+    src.unlink()
+    print(f'SENT: {inbox / name}')
+    return 0
+
+
+def main(path, sending=False):
+    data = load(path)
+    if data is None:
+        if sending:
+            print(NOT_SENT)
+        return 1
+    if sending and not (isinstance(data, dict) and data.get('kind') == 'change'):
+        print('ERROR: only an update (kind "change") goes to the inbox; a tasks file or a plan is loaded in the city')
+        print(NOT_SENT)
+        return 1
+    rc = check(data)
+    if not sending:
+        return rc
+    if rc:
+        print(NOT_SENT)
+        return 1
+    return send(path, data)
+
+
+def check(data):
+    errors, warnings = [], []
 
     def walk(x, where):
         if isinstance(x, str):
@@ -300,7 +385,10 @@ def report(errors, warnings, summary):
 
 
 if __name__ == '__main__':
-    if len(sys.argv) != 2:
+    args = sys.argv[1:]
+    sending = '--send' in args
+    args = [a for a in args if a != '--send']
+    if len(args) != 1:
         print(__doc__)
         sys.exit(2)
-    sys.exit(main(sys.argv[1]))
+    sys.exit(main(args[0], sending))

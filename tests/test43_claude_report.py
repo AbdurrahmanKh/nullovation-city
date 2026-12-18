@@ -26,6 +26,48 @@ ok(f'check_plan.py takes an update naming its task ({rc})', rc == 0 and 'OK' in 
 rc, out = check({**base, 'task': 7})
 ok(f'and refuses a task that is not a title ({rc})', rc == 1 and '"task"' in out)
 
+# ---------- --send (skill 0.1.7): only a checked update reaches the inbox, so the city never takes one it cannot read ----------
+# Claude wrote updates straight into the inbox and checked them after; the city took a file with a Windows path in single
+# backslashes, not JSON, within its 3 seconds, and said "Claude sent a file the city could not read".
+def sending(home, text, name='2026-12-18-2259-garden-planner.json'):
+    draft = pathlib.Path(tempfile.mkdtemp(dir=str(DATA))) / name
+    draft.write_bytes(text.encode('utf-8'))
+    env = {**__import__('os').environ, 'USERPROFILE': str(home), 'HOME': str(home)}
+    r = subprocess.run([sys.executable, str(CHECK), '--send', str(draft)], capture_output=True, timeout=60, env=env)
+    return r.returncode, r.stdout.decode('utf-8', 'replace'), draft
+home = pathlib.Path(tempfile.mkdtemp(dir=str(DATA)))
+city = home / 'city folder'
+(home / '.claude').mkdir()
+(home / '.claude' / 'nullovation-city.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 'claude-folder', 'folder': str(city), 'inbox': str(city / 'inbox')}), encoding='utf-8')
+inbox = city / 'inbox'
+good = {**base, 'task': 'Draw the beds on a grid', 'changes': [{'do': 'add-note', 'kind': 'decision', 'task': 'Draw the beds on a grid', 'title': 'Important decisions', 'text': '1. Beds in D:\\Storage\\Garden\\beds.md'}]}
+rc, out, draft = sending(home, json.dumps(good, indent=2))
+sent = inbox / draft.name
+ok(f'--send puts a checked update in the inbox the config names, under its own name ({rc})', rc == 0 and 'SENT:' in out and sent.exists())
+ok('the file in the inbox is the update, its Windows path whole, and the file given is gone',
+   sent.exists() and json.loads(sent.read_text(encoding='utf-8')) == good and not draft.exists())
+ok('nothing half written is left in the inbox', not list(inbox.glob('*.part')))
+rc, out, draft = sending(home, json.dumps(good))
+ok(f'one sent again with the same name goes in beside it, numbered ({rc})', rc == 0 and (inbox / draft.name.replace('.json', '-2.json')).exists())
+before = sorted(x.name for x in inbox.iterdir())
+bad = json.dumps(good, indent=2).replace('\\\\', '\\')      # what Claude wrote: D:\Storage\... with single backslashes
+rc, out, draft = sending(home, bad)
+ok(f'an update that is not JSON, a Windows path in single backslashes, is not sent ({rc})', rc == 1 and 'NOT SENT' in out and sorted(x.name for x in inbox.iterdir()) == before)
+ok('and the checker says how a backslash is written, keeping the file to fix', 'backslash twice' in out and draft.exists())
+rc, out, draft = sending(home, json.dumps({**good, 'task': 7}))
+ok(f'an update with an error is not sent ({rc})', rc == 1 and 'NOT SENT' in out and '"task"' in out and sorted(x.name for x in inbox.iterdir()) == before and draft.exists())
+rc, out, draft = sending(home, json.dumps({'app': 'nullovation-city', 'kind': 'tasks', 'version': 1, 'milestone': 'Launch', 'tasks': [{'text': 'Draw the beds', 'description': 'On a grid.'}]}), 'garden-tasks.json')
+ok(f'a tasks file is not sent: it is loaded in the city ({rc})', rc == 1 and 'NOT SENT' in out and sorted(x.name for x in inbox.iterdir()) == before)
+(home / '.claude' / 'nullovation-city.json').unlink()
+(home / '.claude' / 'settings.json').write_text(json.dumps({'hooks': {'Stop': [{'hooks': [{'type': 'command', 'command': 'python', 'args': ['C:\\Users\\me\\.claude\\hooks\\nullovation-city-status.py', 'hook', 'done', str(city)]}]}]}}), encoding='utf-8')
+rc, out, draft = sending(home, json.dumps(good), '2026-12-18-2301-garden-planner.json')
+ok(f'with no config, it finds the inbox from the Claude Code at work hooks ({rc})', rc == 0 and (inbox / draft.name).exists())
+(home / '.claude' / 'settings.json').unlink()
+rc, out, draft = sending(home, json.dumps(good), '2026-12-18-2302-garden-planner.json')
+ok(f'with neither, it sends nothing and says the inbox was not found ({rc})', rc == 1 and 'not found' in out and draft.exists())
+skill = (SKILLS / 'nullovation-city' / 'SKILL.md').read_text(encoding='utf-8')
+ok('the skill sends an update with --send and never writes into the inbox itself', 'check_plan.py --send' in skill and 'Never write into the inbox yourself' in skill)
+
 FAKE = (ROOT / 'tests' / 'test24_claude_work.py').read_text(encoding='utf-8').split('FAKE = """', 1)[1].split('"""', 1)[0]
 def S(session, state, cwd, mins=0, **kw):
     """A session file as the hooks write it, last heard from mins minutes ago."""
