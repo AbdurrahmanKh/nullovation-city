@@ -1590,6 +1590,7 @@ const News = (() => {
     if (!pid) return;
     if (Bubble.openId() === pid || (typeof FullView !== 'undefined' && FullView.shows(pid))) return;
     held.delete(pid);
+    unfolded.delete(pid);                                    // its card closed: a long page folds again
   }
 
   /* ---------- a building's pages, put together (0.2.13, Leaders Main Box, Rounds 3 and 4) ---------- */
@@ -1672,6 +1673,26 @@ const News = (() => {
     const keep = pages.filter(pg => (where === 'view' && pg.ask) || !hiddenPg(pg));
     return keep.map((pg, i) => ({ pg, i })).sort((a, b) => rk(a.pg.type) - rk(b.pg.type) || a.i - b.i).map(x => x.pg);
   }
+  /* On the status card a page with many parts shows its first 2, the rest folded behind Show 4 more, which opens them
+     in place until the card closes (1.0.1, Enter Never on the Side, Round 1, L1: "it should not be this long anyway").
+     The parts that ask your OK come first, so the first 2 are most often what waits on you. The leader's bubble and the
+     leader card show every part. */
+  const CARD_PARTS = 2;
+  const unfolded = new Map();                                // a building's pages opened on its card, by group, while the card stays open
+  function foldParts(p, pg, where, parts) {
+    if (where !== 'card' || parts.length <= CARD_PARTS) return parts;
+    const open = !!unfolded.get(p.id)?.has(pg.gk);
+    const flip = e => {
+      e.stopPropagation();
+      const set = unfolded.get(p.id) || new Set();
+      if (open) set.delete(pg.gk); else set.add(pg.gk);
+      unfolded.set(p.id, set);
+      Bubble.refresh();                                      // drawn again, the focus stays on it by its id
+    };
+    const fold = h('button', { id: 'lcFold-card', class: 'lc-fold', type: 'button', 'aria-expanded': String(open), onclick: flip },
+      h('span', { class: 'lc-fold-ic', 'aria-hidden': 'true', html: iconSvg('caretR', 8) }), open ? 'Show fewer' : 'Show ' + (parts.length - CARD_PARTS) + ' more');
+    return [...(open ? parts : parts.slice(0, CARD_PARTS)), fold];
+  }
   /* A group as one page. One page alone is as it was. Several are Claude's page, or the most pressing one's, with the
      rest as parts under its words, each with its type's icon and its buttons, in the types' order (MG1b): its label is
      the most pressing part's; it waits on you when any part does; a round and your answers to it are one part. */
@@ -1699,7 +1720,7 @@ const News = (() => {
       const more = v.more.slice();
       let at = 0;                                            // under Claude's words, the times and its thought, before its last message
       more.forEach((el, i) => { if (el && el.classList && ['b-claude-said', 'lc-times', 'lc-thought'].some(c => el.classList.contains(c))) at = i + 1; });
-      more.splice(at, 0, h('div', { class: 'lc-parts' }, ...parts));
+      more.splice(at, 0, h('div', { class: 'lc-parts' }, ...foldParts(p, pg, where, parts)));
       return { ...v, more };
     };
     for (const x of subs) x.top = pg;

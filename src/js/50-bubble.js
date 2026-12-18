@@ -248,10 +248,12 @@ const Bubble = (() => {
     const a = MapView.anchors(openId); if (!a) return;
     const wrap = $('#mapWrap');
     const W = wrap.clientWidth;
-    /* a card taller than the map scrolls, its tail hidden, so its tasks and buttons stay in reach, over the map's
-       buttons at its foot (0.1.95) */
+    /* a card taller than the map scrolls, its tail hidden, so its tasks and buttons stay in reach (0.1.95); it stops
+       short of the map's buttons by Enter's height, so Enter always fits under it (1.0.1, Enter Never on the Side,
+       Round 1, E1) */
     const tools = $('.map-tools'), foot = tools && tools.offsetParent ? tools.offsetTop - 8 : wrap.clientHeight;
-    const room = Math.max(160, Math.min(wrap.clientHeight, foot) - topRoom() - 12), tall = el.scrollHeight > room;
+    const floor = Math.min(wrap.clientHeight, foot), ew = enter.offsetWidth, eh = enter.offsetHeight;
+    const room = Math.max(160, floor - topRoom() - 12 - eh - 8), tall = el.scrollHeight > room;
     el.classList.toggle('tall', tall);
     el.style.maxHeight = tall ? room + 'px' : '';
     const bw = el.offsetWidth, bh = el.offsetHeight;
@@ -259,19 +261,17 @@ const Bubble = (() => {
     const top = Math.max(topRoom(), a.topY - bh - 20);
     el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
     if (tail) tail.style.left = Math.round(clamp(a.topX - left, 24, bw - 24) - 12) + 'px';
-    /* Enter at the building's door; a card taller than the room over the building comes down over it, so Enter goes
-       under the card, or beside it with no room under, and never sits on the card's tasks (0.1.95) */
-    const ew = enter.offsetWidth, eh = enter.offsetHeight, low = Math.min(wrap.clientHeight, foot) - eh, bottom = top + bh + 12;
+    /* Enter at the building's door while the door is in the map and clear of the card; else right under the card, below
+       the door as far as the card's width allows (1.0.1, Enter Never on the Side, Round 1, E1: "the enter button should
+       not appear on the side"). Until 1.0.0 a card over the door put Enter beside it with no room under, and a door
+       below the window pushed it up onto the card's foot. */
     let ex = a.baseX - ew / 2, ey = a.baseY + 12;
-    if (ex < left + bw + 6 && ex + ew > left - 6 && ey < bottom + 6 && ey + eh > top - 6) {
-      if (bottom + 8 <= low) ey = bottom + 8;
-      else if (left + bw + 12 + ew <= W - 8) { ex = left + bw + 12; ey = clamp(ey, 8, low); }
-      else if (left - 12 - ew >= 8) { ex = left - 12 - ew; ey = clamp(ey, 8, low); }
-      else ey = Math.min(bottom + 8, low);
-    }
-    /* above the map's bar and inside the window, wherever the door is (UX inspection, X9): it fell under the bar on a
+    const onCard = ex < left + bw + 6 && ex + ew > left - 6 && ey < top + bh + 6 && ey + eh > top - 6;
+    const inMap = ex >= 8 && ex + ew <= W - 8 && ey >= 8 && ey + eh <= floor;
+    if (onCard || !inMap) { ex = clamp(ex, left, left + bw - ew); ey = top + bh + 8; }
+    /* inside the window and above the map's bar, wherever the card is (UX inspection, X9): it fell under the bar on a
        fresh city's first click, and below the window at 4x */
-    ex = clamp(ex, 8, Math.max(8, W - ew - 8)); ey = clamp(ey, 8, Math.max(8, low));
+    ex = clamp(ex, 8, Math.max(8, W - ew - 8)); ey = clamp(ey, 8, Math.max(8, floor - eh));
     enter.style.transform = `translate(${Math.round(ex)}px, ${Math.round(ey)}px)`;
   }
 

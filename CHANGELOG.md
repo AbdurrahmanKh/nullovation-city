@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.1 (2026-12-18)
+
+Enter never on the side (his task "The Enter Button should never appear on the side", from Enter Never on the Side, Round 1, its mock `art/out/mocks/enter-button-mock-round1.html`).
+- **Enter right under the card:** when a building's status card covers its door, or the door is out of the map, Enter sits right under the card, below the door as far as the card's width allows. A long card stops short of the map's buttons by Enter's height, so Enter always fits under it. Until 1.0.0 a long card put Enter beside it, and a door below the window pushed Enter up onto the card's foot.
+- **A long message folds on the card:** a leader's page with more than two parts shows its first 2 on the status card, the parts that ask your OK coming first, and Show 4 more opens the rest in place, Show fewer folding them again; it folds again when the card closes. Claude's six-part finish on a test building took the card from 1,263 px to 781 px. The leader's bubble and the leader card inside the building show every part, as before.
+- Tests: test60 checks Enter under a long card with the door under it and below the window, and the fold, its focus and its closing.
+
 ## 1.0.0 (2026-12-18)
 
 The Attack System (his task "The new attack system", from The New Attack System, Round 1, and the chat; the plan is `docs/attack-plan.md`). 1.0.0 at his word: "I want the city to be 1.0.0 after this".

@@ -85,8 +85,14 @@ with sync_playwright() as p:
     card = lambda: js(CARD)
     flat = lambda v: js(f"() => News._test.flat({'true' if v else 'false'})")
     line = lambda c, ty: next((x for x in (c or {'lines': []})['lines'] if x['type'] == ty), None)
-    def open_card():
+    def open_card(unfold=True):
+        """The building's status card; unfolded, every part of a long page shows, as the checks of its parts read them (1.0.1)."""
         js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(900)
+        if unfold:
+            js("() => { for (let i = 0; i < 10; i++) { const b = document.querySelector('#bubble .lc-fold[aria-expanded=\"false\"]'); if (!b) break; b.click(); } }")
+    FOLD = """() => { const f = document.querySelector('#bubble .lc-fold'), ps = [...document.querySelectorAll('#bubble .lc-part')];
+      return { text: f ? f.textContent : null, open: f ? f.getAttribute('aria-expanded') : null, last: !!f && f === f.parentElement.lastElementChild,
+        parts: ps.length, types: ps.map(x => x.dataset.t), focus: document.activeElement && document.activeElement.id }; }"""
     shut = lambda: (js("() => MapView.deselect()"), pg.wait_for_timeout(200))
 
     # ---------- a thread started in T3, at work with no task of the city's: its updates wait for its finish ----------
@@ -128,6 +134,23 @@ with sync_playwright() as p:
        and [p[2] for p in s['lparts']] == ['approval'] * 4 + ['wizard', 'attach'])
     pg.screenshot(path=str(SH / '600-one-report-bubble.png'), clip=pg.query_selector('#ldSay').bounding_box())
     close_say(); settle(300)
+    # ---------- the status card shows the first 2 parts of a long page, the rest folded (1.0.1, Enter Never on the Side, L1) ----------
+    open_card(unfold=False)
+    fd = js(FOLD)
+    ok(f'on the status card the page of 6 parts shows its first 2, the asks first, and Show 4 more after them ({fd})', fd['text'] == 'Show 4 more' and fd['open'] == 'false'
+       and fd['parts'] == 2 and fd['types'] == ['approval', 'approval'] and fd['last'])
+    pg.screenshot(path=str(SH / '604-folded-card.png'), clip=pg.query_selector('#bubble').bounding_box())
+    pg.focus('#lcFold-card'); pg.keyboard.press('Enter')
+    fd = js(FOLD)
+    ok(f'Show 4 more opens the other 4 in place, Show fewer at their end, the focus kept on it ({fd})', fd['text'] == 'Show fewer' and fd['open'] == 'true'
+       and fd['parts'] == 6 and fd['last'] and fd['focus'] == 'lcFold-card')
+    pg.keyboard.press('Enter')
+    fd = js(FOLD)
+    ok(f'Show fewer folds them again ({fd["text"]}, {fd["parts"]} parts)', fd['text'] == 'Show 4 more' and fd['parts'] == 2 and fd['focus'] == 'lcFold-card')
+    pg.keyboard.press('Enter'); shut()
+    open_card(unfold=False)
+    ok(f'opened, then the card closed and opened again: it is folded again ({js(FOLD)["parts"]} parts)', js(FOLD)['parts'] == 2)
+    shut()
     open_card()
     c = card()
     ok(f'the status card says the same page, alone ({c and (c["flip"], [x["says"] for x in c["lines"]])})', c and len(c['lines']) == 1 and c['flip'] == ''
@@ -154,7 +177,8 @@ with sync_playwright() as p:
     # ---------- the leader card in the project view says the same ----------
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
     v = js("() => { const l = document.querySelector('#pvLeader .ld-line'); return l && [l.querySelector('.ld-says').textContent, l.querySelectorAll('.lc-part').length, !!document.querySelector('#pvLeader .lc-pgn')]; }")
-    ok(f'the leader card in the project view says the same page ({v})', v == ['Claude handed this task back to you. Just now.', 6, False])
+    ok(f'the leader card in the project view says the same page, every part of it, nothing folded ({v})', v == ['Claude handed this task back to you. Just now.', 6, False]
+       and not js("() => !!document.querySelector('#pvLeader .lc-fold')"))
     js("() => FullView.close()"); pg.wait_for_timeout(300)
 
     # ---------- acting on a part keeps the rest ----------
@@ -219,7 +243,7 @@ with sync_playwright() as p:
     ok(f'the leader at work says the prompt in quotes too ({w})', w == 'Claude is working on \u201cmake the build faster\u201d. Started 2 minutes ago.')
     js("() => window.__cf.delete('m3.json')"); settle()
 
-    # ---------- a card taller than the map scrolls, and Enter never sits on it ----------
+    # ---------- a card taller than the map scrolls, and Enter goes right under it, never beside it or on it (1.0.1, E1) ----------
     js("() => { News._test.forget(); News._test.flat(false); }")
     js(S('m4', 'working', GARDEN, ask=ASK))
     settle()
@@ -233,6 +257,8 @@ with sync_playwright() as p:
     tall = js("""() => { const b = document.querySelector('#bubble'), r = b.getBoundingClientRect(), t = document.querySelector('.map-tools').getBoundingClientRect();
       return { tall: b.classList.contains('tall'), scrolls: b.scrollHeight > b.clientHeight, bottom: Math.round(r.bottom), tools: Math.round(t.top), tail: getComputedStyle(b.querySelector('.tail')).display }; }""")
     ok(f'in a short window the card scrolls, its foot over the map\'s buttons, its tail hidden ({tall})', tall['tall'] and tall['scrolls'] and tall['bottom'] <= tall['tools'] and tall['tail'] == 'none')
+    eh = js("() => document.querySelector('#enterBtn').offsetHeight")
+    ok(f'and it stops short of them by Enter\'s height, so Enter fits under it ({tall["bottom"]} + 8 + {eh} <= {tall["tools"]})', tall['bottom'] + 8 + eh <= tall['tools'])
     z0 = pg.text_content('#zoomLevel')
     box = pg.query_selector('#bubble').bounding_box()
     pg.mouse.move(box['x'] + box['width'] / 2, box['y'] + box['height'] / 2)
@@ -246,11 +272,20 @@ with sync_playwright() as p:
     js(f"""() => {{ const c = MapView.camState(), a = MapView.anchors('{gp}'), b = document.querySelector('#bubble').getBoundingClientRect(), w = document.querySelector('#mapWrap').getBoundingClientRect();
       MapView.setCam({{ x: c.x, y: c.y + (a.baseY - (b.top - w.top + b.height * 0.6)) / c.z, z: c.z }}); }}""")
     pg.wait_for_timeout(500); js("() => Bubble.position()"); pg.wait_for_timeout(100)
-    en = js(f"""() => {{ const e = document.querySelector('#enterBtn').getBoundingClientRect(), b = document.querySelector('#bubble').getBoundingClientRect(), a = MapView.anchors('{gp}'), w = document.querySelector('#mapWrap').getBoundingClientRect();
+    ENTER = f"""() => {{ const e = document.querySelector('#enterBtn').getBoundingClientRect(), b = document.querySelector('#bubble').getBoundingClientRect(), a = MapView.anchors('{gp}'), w = document.querySelector('#mapWrap').getBoundingClientRect(), t = document.querySelector('.map-tools').getBoundingClientRect();
       const under = a.baseY + w.top > b.top && a.baseY + w.top < b.bottom && a.baseX + w.left > b.left && a.baseX + w.left < b.right;
-      return {{ under, overlap: e.left < b.right && e.right > b.left && e.top < b.bottom && e.bottom > b.top, shown: getComputedStyle(document.querySelector('#enterBtn')).visibility !== 'hidden' }}; }}""")
-    ok(f'with the building\'s door under the card, Enter stands beside the card, never on it ({en})', en['under'] and en['shown'] and not en['overlap'])
-    pg.screenshot(path=str(SH / '603-enter-beside.png'))
+      return {{ under, below: a.baseY + w.top > w.bottom, overlap: e.left < b.right && e.right > b.left && e.top < b.bottom && e.bottom > b.top, shown: getComputedStyle(document.querySelector('#enterBtn')).visibility !== 'hidden',
+        gap: Math.round(e.top - b.bottom), within: e.left >= b.left - 1 && e.right <= b.right + 1, clear: e.bottom <= t.top }}; }}"""
+    en = js(ENTER)
+    ok(f'with the building\'s door under the card, Enter stands right under the card, never beside it or on it ({en})', en['under'] and en['shown'] and not en['overlap'] and 0 <= en['gap'] <= 12 and en['within'] and en['clear'])
+    pg.screenshot(path=str(SH / '603-enter-under.png'))
+    # the building's door below the window: until 1.0.0 Enter was pushed up onto the card's foot
+    js(f"""() => {{ const c = MapView.camState(), a = MapView.anchors('{gp}'), w = document.querySelector('#mapWrap');
+      MapView.setCam({{ x: c.x, y: c.y + (a.baseY - (w.clientHeight + 80)) / c.z, z: c.z }}); }}""")
+    pg.wait_for_timeout(500); js("() => Bubble.position()"); pg.wait_for_timeout(100)
+    en = js(ENTER)
+    ok(f'with the door below the window, Enter stands right under the card too, above the map\'s buttons ({en})', en['below'] and en['shown'] and not en['overlap'] and 0 <= en['gap'] <= 12 and en['within'] and en['clear'])
+    pg.screenshot(path=str(SH / '605-enter-door-below.png'))
     pg.click('#enterBtn'); pg.wait_for_timeout(500)
     ok('and still steps inside', js(f"() => FullView.shows('{gp}')") is True)
     js("() => FullView.close()"); pg.wait_for_timeout(300)
