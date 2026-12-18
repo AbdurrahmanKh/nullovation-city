@@ -24,7 +24,7 @@ function markButtons(p, t, cls = '', { chip = false } = {}) {
       e.stopPropagation();
       const scope = e.currentTarget.closest('[id]'), sid = scope ? scope.id : null;
       flip();
-      if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.render();
+      if (typeof FullView !== 'undefined' && FullView.live()) FullView.render();
       const place = cls ? '.' + cls.split(' ')[0] : '', back = sid && document.getElementById(sid);   // the same place: a task's row and What is next share a pin
       const b = back && ($(`[data-mark="${kind}"][data-task="${t.id}"]${place}`, back) || (place === '.next-mark' ? $(`[data-mark="${kind}"]${place}`, back) : null));   // What is next may show another task now
       if (b) b.focus();
@@ -47,14 +47,17 @@ function shiftHollow(p, t, pick, cls = '') {
 }
 /* The pick a hollow mark opens: "Give it a shift" over the three, under the mark (over it near the window's foot), its
    right edge on the mark's. The arrow keys move along it; Esc, a phone's back, a click elsewhere, scrolling or resizing
-   close it with nothing set, the focus back on the mark. */
+   close it with nothing set, the focus back on the mark. Opened from a shift's own mark (All tasks' full mark, since the
+   UX inspection's F9.5: "A shift given by mistake cannot be changed from the list"), it says "Change its shift", the one
+   it has filled and focused, a click on it taking it off, as in the task panel. */
 const ShiftPick = (() => {
   let pop = null, owner = null;
-  function open(btn, pick) {
+  function open(btn, pick, on = '') {
     close();
     owner = btn; btn.setAttribute('aria-expanded', 'true');
-    pop = h('div', { class: 'shift-pop', role: 'dialog', 'aria-label': 'Give it a shift' }, h('span', { class: 'lbl' }, 'Give it a shift'),
-      shiftPick('', id => { close(); pick(id); }, { label: 'Give it a shift' }));
+    const said = on ? 'Change its shift' : 'Give it a shift';
+    pop = h('div', { class: 'shift-pop', role: 'dialog', 'aria-label': said }, h('span', { class: 'lbl' }, said),
+      shiftPick(on, id => { close(); pick(id); }, { label: said }));
     pop.addEventListener('keydown', e => {
       const bs = $$('.sp-b', pop), i = bs.indexOf(document.activeElement);
       if (e.key === 'ArrowRight' || e.key === 'ArrowLeft') { e.preventDefault(); e.stopPropagation(); bs[(i + (e.key === 'ArrowRight' ? 1 : bs.length - 1)) % bs.length].focus(); }
@@ -64,7 +67,7 @@ const ShiftPick = (() => {
     pop.addEventListener('focusout', e => { const to = e.relatedTarget; if (pop && to && !pop.contains(to) && to !== owner) close(); });   // a click on its mark closes it itself
     document.body.append(pop);
     place();
-    $('.sp-b', pop).focus({ preventScroll: true });
+    ($('.sp-b.on', pop) || $('.sp-b', pop)).focus({ preventScroll: true });
     document.addEventListener('pointerdown', outside, true);
     window.addEventListener('scroll', onScroll, true); window.addEventListener('resize', onScroll);
   }
@@ -85,7 +88,7 @@ const ShiftPick = (() => {
     owner = null;
     return true;
   }
-  const toggle = (btn, pick) => { if (owner === btn) close(true); else open(btn, pick); };
+  const toggle = (btn, pick, on = '') => { if (owner === btn) close(true); else open(btn, pick, on); };
   return { toggle, close, isOpen: () => !!pop };
 })();
 function metaRow(p) {

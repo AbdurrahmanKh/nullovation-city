@@ -70,7 +70,7 @@ const T3 = (() => {
     const keep = {};
     for (const x of Object.keys(LOOK_DEF)) if (v[x] !== LOOK_DEF[x]) keep[x] = v[x];
     try { if (Object.keys(keep).length) localStorage.setItem(LOOK_KEY, JSON.stringify(keep)); else localStorage.removeItem(LOOK_KEY); } catch (e) { /* this visit only */ }
-    if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshThreads();
+    if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshThreads();
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
   }
   /* Claude's drone as the map draws it (drone() in 45-traffic.js), two rotor frames, at twice its size. */
@@ -287,7 +287,7 @@ const T3 = (() => {
   const watchedThread = id => (id && watchLive() && watched.running ? watched.byId.get(id) || null : null);
   function watchMoved() {
     if (typeof ClaudeWork !== 'undefined' && ClaudeWork.replace) ClaudeWork.replace();   // a thread that stopped ends Claude at work (0.2.13)
-    if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshThreads();
+    if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshThreads();
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
     if (typeof Bubble !== 'undefined') Bubble.refresh();
     if (typeof Leaders !== 'undefined') Leaders.redrawCard();
@@ -335,7 +335,7 @@ const T3 = (() => {
     for (const [id, d] of organizing) (d === 'settle' ? settle : unsettle).push(id);
     organizing.clear();
     if (!settle.length && !unsettle.length) return;
-    if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshThreads();   // its rows say it now
+    if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshThreads();   // its rows say it now
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
     const id = newId();
     try {
@@ -501,7 +501,7 @@ const T3 = (() => {
   }
   const sentFor = id => keepers(id).some(k => k.t.threads.some(x => x.id === id && THREAD_SENT.includes(x.kind)));
   function redrawList() {
-    if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshThreads();
+    if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshThreads();
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
   }
   /* Keeps a thread on a task, from what the watcher says of it (or its id alone): the record, or null when the task keeps
@@ -669,7 +669,7 @@ const T3 = (() => {
     else list.push({ id: String(a.thread), env: String(a.env || ''), agent: s.agent || '', ...(s.effort ? { effort: s.effort } : {}), kind: s.kind || 'build', title: s.title.slice(0, 120), at: now, last: now });
     t.threads = readThreads({ threads: list }).threads || [];
     changed(p, { touch: false });
-    if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshThreads();
+    if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshThreads();
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
   }
 

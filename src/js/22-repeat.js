@@ -126,7 +126,7 @@ function untickTask(p, t, was = null, { log = true } = {}) {
 function repeatToast(p, t, was, lead = null) {
   toast(t.text + ' comes back ' + backWhen(t) + '.', '', { label: 'Undo', run: () => {
     untickTask(p, t, was); changed(p);
-    if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.render();
+    if (typeof FullView !== 'undefined' && FullView.live()) FullView.render();
   } }, { lead });
 }
 

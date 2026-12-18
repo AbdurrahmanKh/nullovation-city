@@ -286,9 +286,9 @@ const Ghosts = (() => {
     const tick = h('button', { class: 'btn btn-accent btn-small gc-tick', type: 'button', onclick: () => {
       const was = tickTask(p, t);
       if (t.repeat) repeatToast(p, t, was);
-      else toast('Ticked off: ' + t.text + '.', '', { label: 'Undo', run: () => { untickTask(p, t, was); changed(p); if (FullView.isOpen()) FullView.render(); } });
+      else toast('Ticked off: ' + t.text + '.', '', { label: 'Undo', run: () => { untickTask(p, t, was); changed(p); if (FullView.live()) FullView.render(); } });
       changed(p);
-      if (FullView.isOpen()) FullView.render();
+      if (FullView.live()) FullView.render();
       closeCard();
     } }, iconEl('tick', 14), 'Tick');
     const enter = h('button', { class: 'btn btn-small gc-enter', type: 'button', onclick: () => { closeCard(); FullView.openTask(p.id, t.id); } }, iconEl('door', 14, '#FFC2DD'), 'Enter');

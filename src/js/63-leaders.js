@@ -807,6 +807,7 @@ const Leaders = (() => {
     renderSection();
     if (narrowScreen()) Menu.closeDrawer();
     $('#ldEditTitle').replaceChildren(...(isNew ? ['New leader'] : ['Leader: ', h('bdi', null, leaderName(l))]));
+    if (typeof FullView !== 'undefined') FullView.closeBeside();   // a task's panel beside All tasks goes, as the editor covers the list
     $('#ldView').hidden = false;
     $('#ldView').scrollTop = 0;
     /* The leader open at the top, Leads and Voice folding under it (Leaders View, Round 1, E1). The lines "One leader

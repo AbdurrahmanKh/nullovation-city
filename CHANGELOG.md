@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.4 (2026-12-19)
+
+All tasks reworked as a place to finish tasks (his task "Build the city-wide task list", from All Tasks, Round 4, and the UX inspection's findings in its scope).
+- **One column of buildings:** the day groups, No due date and the two columns are gone. Every open task sits under its building, dated or not: the red buildings first, then the yellow, then the rest by name, each building's tasks due soon or late first, so its first 3 are what its status card shows.
+- **A building dropdown:** in place of the tiles, a dropdown naming each building with its picture and count, with the keyboard and Esc; pointing at one lights it on the map.
+- **A task beside the list:** a task opens in its panel beside the list, with no project view; the list narrows beside it and its row is marked. Enter in the panel steps inside the building, and closing it puts the focus back on the task's row.
+- **Claude at work on a row:** a task a Claude Code session is on wears Claude's mark: the spark while it works, ? while it waits, a cross on an error, and a tick with Tick it once it hands the task back.
+- **A shift changed from the list:** a row's shift mark opens the three-part pick on it, to change it or take it off.
+- **Looks:** a focused row is lit as a row, the hollow mark stays on its milestone's line, a pressed chip's count is in its own ink, and the chips are a finger's height on a phone.
+- Tests: test35 checks the one column and its order, the dropdown, a task beside the list, Claude's mark on a row and the shift pick from a row.
+
 ## 1.0.3 (2026-12-18)
 
 Claude's updates reach the city only once checked (his report: "Claude sent a file the city could not read", seen "from time to time").

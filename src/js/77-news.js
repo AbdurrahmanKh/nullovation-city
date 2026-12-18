@@ -1465,7 +1465,7 @@ const News = (() => {
       if (t && !t.notes.length) delete t.notes;
       back = () => { const l = t ? (t.notes = t.notes || []) : p.notes; l.splice(Math.min(i, l.length), 0, n); };
     }
-    const redo = () => { window.changed(p); if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.render(); redrawTalk(); };
+    const redo = () => { window.changed(p); if (typeof FullView !== 'undefined' && FullView.live()) FullView.render(); redrawTalk(); };
     redo();
     toast('Deleted ' + name + '.', '', { label: 'Undo', run: () => { back(); redo(); } });
   }

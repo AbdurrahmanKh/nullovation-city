@@ -612,6 +612,10 @@ kbd { background: var(--paper); border-color: var(--edge); box-shadow: 0 2px 0 0
 .pv-title.small { font-size: 22px; }
 .pv-name-in { font: 400 22px/1.2 var(--f-pixel); }
 .pv-actions { display: flex; gap: 2px; flex: none; }
+/* a task's panel beside All tasks (All Tasks, Round 4, C1): its building under Task, and Enter, which steps inside */
+.pv-beside-head { display: grid; gap: 3px; min-width: 0; }
+.pv-beside-where { font-size: 12.5px; color: var(--ink-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pv-actions .pv-enter { align-self: center; margin-right: 6px; gap: 5px; }
 .pv-scene {
   position: relative; display: grid; place-items: center; width: 100%; padding: 0; margin: 0 auto;
   background: var(--field); border: 0; box-shadow: var(--px-edge); cursor: pointer; overflow: hidden;
@@ -1965,6 +1969,20 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .at-chip[class*="shift-"] .ic { color: var(--shift); }      /* each shift's icon in its color; No shift the hollow mark's */
 .at-chip:hover, .at-chip:focus-visible { background: var(--hover); outline: none; }
 .at-chip[aria-pressed="true"] { background: #3A2766; box-shadow: 0 0 0 2px #FFD23F, 0 0 0 4px #0A0812; }
+.at-chip[aria-pressed="true"] .n { color: var(--ink); }      /* a pressed count in the chip's own ink (F9.12) */
+@media (pointer: coarse) { .at-chip { height: 30px; } }     /* a finger's size on a phone, as the shift tags are (F9.12) */
+/* the building, picked from a dropdown (All Tasks, Round 4, B1) */
+.at-bld-pick { position: relative; justify-self: start; max-width: 100%; }
+.at-dd { min-width: 220px; }
+.at-dd .n, .at-opt .n { margin-left: auto; padding-left: 10px; font-size: 12px; color: var(--ink-soft); }
+.at-dd .set-dd-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.at-dd .n { margin-left: 0; }
+.at-pic { flex: none; display: inline-grid; place-items: end center; width: 22px; height: 22px; }
+.at-pic.all { place-items: center; }
+.at-pic canvas.thumb { width: 22px; height: auto; max-height: 22px; object-fit: contain; image-rendering: auto; }
+.at-dd-list { min-width: max(100%, 300px); max-height: min(60vh, 440px); overflow-y: auto; overscroll-behavior: contain; }
+.at-dd-list .at-opt { display: flex; align-items: center; gap: 8px; min-height: 30px; text-align: left; }
+.at-opt-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .at-tiles { display: flex; flex-wrap: wrap; gap: 6px; }
 .at-tile { position: relative; display: grid; place-items: end center; width: 40px; height: 40px; padding: 1px; margin: 2px; background: var(--field); border: 0; box-shadow: var(--px-edge);
   color: var(--ink); font: 400 12px/1 var(--f-pixel); cursor: pointer; }
@@ -1974,7 +1992,7 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .at-tile canvas.thumb { width: 36px; height: auto; max-height: 36px; object-fit: contain; image-rendering: auto; }
 .at-tile b { position: absolute; top: -6px; right: -6px; min-width: 16px; height: 16px; padding: 0 3px; display: grid; place-items: center;
   font: 400 11px/1 var(--f-pixel); color: var(--ink); background: var(--panel); box-shadow: 0 0 0 1px var(--edge); }
-.at-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); align-items: start; gap: 18px 32px; margin-top: 4px; }   /* dated, undated (0.1.64) */
+.at-list { display: grid; align-content: start; gap: 18px; margin-top: 4px; min-width: 0; }   /* one column of buildings (All Tasks, Round 4, B1); two until then */
 .at-col { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .at-gh { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: var(--ink); }
 .at-gh .n { font-size: 12px; color: var(--muted); }
@@ -1986,7 +2004,10 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .at-star { padding: 8px 10px 8px 8px; margin: 2px 4px; background: #3A2766; box-shadow: 0 0 0 2px #FFD23F, 0 0 0 4px #0A0812; }
 .at-star .at-gh { color: #FFD23F; }
 .at-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.at-row { display: flex; align-items: flex-start; gap: 6px; }
+.at-row { display: flex; align-items: flex-start; gap: 6px; padding: 3px 6px; margin: -3px -6px; }
+.at-row:hover { background: rgba(255, 255, 255, .035); }
+.at-row:has(:focus-visible) { background: var(--hover); }     /* a focused row shows as a row, not an underline alone (F9.7) */
+.at-row.on { background: var(--hover); box-shadow: inset 3px 0 0 var(--accent); }   /* its task's panel open beside the list */
 .at-row .cb { flex: none; margin-top: 2px; }
 .at-row.ticked .at-task { text-decoration: line-through; color: var(--muted); }
 .at-row .at-body { flex: 1; min-width: 0; display: grid; gap: 3px; }
@@ -1996,6 +2017,21 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .at-meta { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 12px; color: var(--muted); }
 .at-meta:empty { display: none; }
 .at-meta .due { margin: 0; font-size: 11.5px; }
+.at-where { flex: 1 1 0; min-width: 120px; }                 /* its words wrap beside the marks, never leaving one alone on a line (F9.10) */
+button.shift-mark.full { border: 0; cursor: pointer; }
+button.shift-mark.full:hover, button.shift-mark.full:focus-visible, button.shift-mark.full[aria-expanded="true"] { outline: 2px solid var(--ink); outline-offset: 1px; }
+/* Claude at work on a task (All Tasks, Round 4, C1), as the building's bubble shows it */
+.at-cw { flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; color: #FFE1D4; background: #5C2416; box-shadow: inset 0 0 0 1px #A8584A; }
+.at-cw svg { display: block; }
+.at-cw.working { animation: claude-pulse 1.3s steps(2, jump-none) infinite; }
+.at-cw.waiting { color: #FFE1D4; background: #A8584A; }
+.at-cw.done { color: #8EEBC6; background: #123F33; box-shadow: inset 0 0 0 1px #2C7A60; }
+.at-cw.failed { color: #D6D0E6; background: #3A3350; box-shadow: inset 0 0 0 1px #6A6386; }
+.at-cw-done { display: inline-flex; align-items: center; gap: 6px; }
+.at-tickit { min-height: 0; padding: 1px 7px; font-size: 12px; background: #123F33; color: #8EEBC6; }
+.at-tickit:hover, .at-tickit:focus-visible { background: #1A5444; }
+@media (prefers-reduced-motion: reduce) { .at-cw.working { animation: none; } }
+.m-still .at-cw.working { animation: none; }
 .at-row .task-mark { margin-top: -2px; }
 .at-claude { flex: none; width: 24px; height: 24px; padding: 0; margin-top: -2px; opacity: 0; }
 .at-row:hover .at-claude, .at-row:focus-within .at-claude { opacity: .75; }

@@ -319,6 +319,23 @@ const ClaudeWork = (() => {
     const key = s.task.trim().toLowerCase();
     return p.todos.find(t => isOpenTask(t) && t.text.trim().toLowerCase() === key) || null;
   }
+  /* The session at work on a task, for its row in All tasks (All Tasks, Round 4, C1, "Claude at work on its row": Now):
+     one a city copy started on it (taskOf), or one in a T3 thread the task keeps, named by its hooks or paired by the
+     watcher; the most pressing, as the building's bubble picks it: waiting, working, stopped, handed back. A finish
+     counts for its 12 hours, seen or not, as the status card shows it. */
+  function onTask(p, t) {
+    const kept = new Set((Array.isArray(t.threads) ? t.threads : []).map(x => x && x.id).filter(Boolean));
+    const mine = s => {
+      if (taskOf(p, s) === t) return true;
+      if (!kept.size) return false;
+      if (s.thread) return kept.has(s.thread);
+      const w = typeof T3 !== 'undefined' ? T3.sessionThread(p, s) : null;
+      return !!w && kept.has(w.id);
+    };
+    const ss = (byProject.get(p.id) || []).filter(s => RANK[s.state] && mine(s));
+    ss.sort((a, b) => RANK[b.state] - RANK[a.state] || b.at - a.at);
+    return ss[0] || null;
+  }
   /* Ticks it off as a tick in the project view does: done now (a repeat on to its next date), work for urgency, a
      line in Activity. Its toast is the building's leader's (0.1.63, Open in Claude Panel, D1), plain with no leader. */
   function tick(p, t) {
@@ -439,7 +456,7 @@ const ClaudeWork = (() => {
     if (typeof Bubble !== 'undefined') Bubble.refresh();
     if (typeof Leaders !== 'undefined') Leaders.redrawCard();   // the leader card says Claude at work too (0.1.69)
     /* a task's T3 mark and row, which move while Claude works on it, from the hooks when no watcher runs (0.2.9) */
-    if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshThreads();
+    if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshThreads();
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
   }
   function render() {
@@ -493,7 +510,7 @@ const ClaudeWork = (() => {
 
   /* The sessions placed again, when the T3 watcher says something new (0.2.13): a thread that stopped ends its work. */
   const replace = () => { if (place()) redraw(); };
-  return { init, poll, pollNow, render, redraw, replace, statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, taskOf, what, cityChanged, citySummary, writeSummary, waitingCount,
+  return { init, poll, pollNow, render, redraw, replace, statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, taskOf, onTask, what, cityChanged, citySummary, writeSummary, waitingCount,
     canWrite: () => canWrite, folder: () => (state === 'on' && canWrite ? dir : null), state: () => state,
     read: readFile, write: writeIn, remove: removeFile,
     sessions: () => [...files.values()].map(f => f.s).filter(Boolean), unplaced: () => unplaced, LASTS };

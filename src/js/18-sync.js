@@ -254,7 +254,7 @@ const Sync = (() => {
     if (persist) { applying = true; try { persistNow(); } finally { applying = false; } }
     MapView.invalidate(); Bubble.refresh(); Menu.refresh();
     if (leadersBefore !== canon(DB.leaders) && typeof Leaders !== 'undefined') Leaders.refreshAll();
-    if (FullView.isOpen()) FullView.render();
+    if (FullView.live()) FullView.render();
     return { gone, items };
   }
   /* A merged shared copy into this city: the database, then the pictures that came with it. */

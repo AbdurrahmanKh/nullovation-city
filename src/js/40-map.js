@@ -1451,7 +1451,7 @@ const MapView = (() => {
     lastAnchor = [mx, my];
   }
   function onWheel(e) {
-    if (e.target.closest && e.target.closest('.lv1')) return;      // All tasks and a leader's editor scroll themselves (0.1.64)
+    if (e.target.closest && e.target.closest('.lv1, #pvSide')) return;   // All tasks, a leader's editor and a task's panel beside All tasks scroll themselves (0.1.64)
     /* a card over the map with more than fits scrolls itself: a status card taller than the map (0.1.95), Gus's report,
        and since 0.3.5 the leaders' card, whose reply box and Check T3 the wheel could not reach (UX inspection, F7.1) */
     if (e.target !== canvas && scrollerOf(e.target)) return;
@@ -1725,7 +1725,7 @@ const MapView = (() => {
     $('#zoomOut').addEventListener('click', () => zoomStep(-1));
     window.addEventListener('keydown', e => {
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (typing(e) || FullView.isOpen() || Confirm.isOpen() || Panel.isOpen()) return;
+      if (typing(e) || FullView.live() || Confirm.isOpen() || Panel.isOpen()) return;
       if (mode.name === 'place') {                           // planting from the keyboard (F3.1)
         const d = keyDir(e);
         if (e.key === 'Enter') { e.preventDefault(); if (!e.repeat) { if (mode.target) placeAt(mode.target); else aim(null); } return; }

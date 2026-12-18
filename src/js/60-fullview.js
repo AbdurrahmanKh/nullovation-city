@@ -71,7 +71,7 @@ function dataUrlToBlob(url) {
    and a building glides into the open part of the map, right of it. */
 function panelEdge() {
   const wrap = $('#mapWrap'); if (!wrap) return 0;
-  let r = FullView.isOpen() ? FullView.rightEdge() : 0;
+  let r = FullView.live() ? FullView.rightEdge() : 0;     // the view, or a task's panel beside All tasks (All Tasks, Round 4)
   const left = wrap.getBoundingClientRect().left;
   for (const el of $$('#mapWrap > .lv1')) if (!el.hidden) r = Math.max(r, el.getBoundingClientRect().right - left);
   return r;
@@ -89,6 +89,11 @@ const FullView = (() => {
   let root = null, side = null, sideMode = null, menu = null, pop = null;
   let openId = null, lastFocus = null, allNotes = false;
   let editing = null;            // the one section open for editing: { key, snap }
+  /* A task opened from All tasks opens its panel beside the list, with no project view (All Tasks, Round 4, C1: "A
+     task opens beside the list"): openId names its project, root stays empty, and the panel docks beside All tasks.
+     besideFrom is the row that opened it, which takes the focus back once the panel goes; listPlace the same, kept
+     while Enter steps inside the building, for when the view closes back to All tasks. */
+  let beside = false, besideFrom = null, listPlace = null;
   const P = () => getProject(openId);
   const clone = x => JSON.parse(JSON.stringify(x));
   const SECTION_NAMES = { name: 'the name', about: 'About', todos: 'Todos', notes: 'Notes', links: 'Links' };
@@ -103,6 +108,8 @@ const FullView = (() => {
   /* ---------- open, close, Esc ---------- */
   function open(id, { section = null } = {}) {
     if (!getProject(id)) return;
+    if (!root) listPlace = beside ? besideFrom : null;
+    if (beside) { closeSide(); leaveBeside(false); }      // a task panel beside All tasks goes first: the view takes its place
     if (typeof Leaders !== 'undefined') Leaders.closeEditor(false);   // the view comes to the front: a leader's editor over it closes (0.1.64)
     if (root && openId !== id) { finishEdit(); closeMenu(); closeSide(); adding = null; }
     if (!root) {
@@ -122,7 +129,7 @@ const FullView = (() => {
     else root.focus({ preventScroll: true });
   }
   function close() {
-    if (!root) return;
+    if (!root) { closeBeside(); return; }
     finishEdit();
     persistSoon.flush();
     closePopover(); closeMenu(); closeSide(); OpenInClaude.close();
@@ -134,14 +141,16 @@ const FullView = (() => {
     MapView.invalidate();
     const enter = $('#enterBtn');
     if (typeof AllTasks !== 'undefined' && AllTasks.isOpen()) {   // back in All tasks, which the view covered (0.1.64)
-      const at = $('#allTasks');
-      (lastFocus && document.contains(lastFocus) && at.contains(lastFocus) ? lastFocus : at).focus({ preventScroll: true });
+      const at = $('#allTasks'), pl = listPlace;
+      listPlace = null;
+      if (lastFocus && document.contains(lastFocus) && at.contains(lastFocus)) lastFocus.focus({ preventScroll: true });
+      else if (!(pl && backTo(pl, at))) at.focus({ preventScroll: true });   // the row whose panel stepped inside
     } else if (enter && !enter.hidden && enter.offsetParent) enter.focus();
     else if (lastFocus && document.contains(lastFocus) && lastFocus.focus) lastFocus.focus();
   }
   /* Esc peels one layer at a time: a popover, the more menu, an open section (undone), the side panel, the view. */
   function escape() {
-    if (!root) return false;
+    if (!root && !side) return false;
     if (closeDue(true)) return true;
     if (pop) { closePopover(); return true; }
     if (menu) { closeMenu(); return true; }
@@ -150,14 +159,14 @@ const FullView = (() => {
     if (side && sideMode === 'note') { cancelNote(); return true; }
     if (side && sideMode === 'task') { if (backToArchive()) return true; cancelTask(); return true; }
     if (side && sideMode === 'milestone') { cancelMilestone(); return true; }
-    if (side) { closeSide(); root.focus({ preventScroll: true }); return true; }
+    if (side) { closeSide(); if (root) root.focus({ preventScroll: true }); return true; }
     close();
     return true;
   }
   /* A phone's back (0.1.75, G2): one layer at a time, as Esc, but keeping what was typed, as Done does: a section being
      edited, a task, a note or a milestone. A task's note goes back to its task, and an archived task to the archive. */
   function back() {
-    if (!root) return false;
+    if (!root && !side) return false;
     if (closeDue(true)) return true;
     if (pop) { closePopover(); return true; }
     if (menu) { closeMenu(); return true; }
@@ -167,7 +176,7 @@ const FullView = (() => {
     if (side) {
       const p = P(), ti = sideMode === 'note' ? noteIn : null;
       closeSide(); render();
-      if (!(ti && p && backToTask(p, ti))) root.focus({ preventScroll: true });
+      if (!(ti && p && backToTask(p, ti)) && root) root.focus({ preventScroll: true });
       return true;
     }
     close();
@@ -255,6 +264,7 @@ const FullView = (() => {
   let adding = null;             // which quick add is open: 'todo', 'link', or 'next'; nothing is open until asked for
   function render() {
     const p = P(); if (!p) { close(); return; }
+    if (!root) { if (side) renderSide(); return; }        // beside All tasks: the task panel alone
     closePopover();
     const top = root.scrollTop;
     root.replaceChildren(topBar(p),
@@ -820,15 +830,14 @@ const FullView = (() => {
     const tid = sideTask;
     sideTask = null; taskSnap = null; sideTicked = false;
     Desc.stop('side');
-    side.remove(); side = null; sideMode = null;
-    if (root.style.width) root.style.width = '';
+    dropSideEl();
     render(); Bubble.refresh();
     /* nothing to undo: it closes quietly (X16); what it undid can be put back (X10) */
     const words = kept.join(' and ');
     if (!rest) { if (kept.length) toast(words[0].toUpperCase() + words.slice(1) + ' kept.'); return; }
     toast('Task changes undone' + (kept.length ? ', all but the ' + words : '') + '.', '', { label: 'Put back', run: () => {
       restoreProject(p, before); changed(p); render(); Bubble.refresh(); toast('Put back the task\u2019s changes.');
-      if (getProject(p.id) && p.todos.some(t => t.id === tid)) openTask(p, tid);
+      if (getProject(p.id) && p.todos.some(t => t.id === tid)) reopenTask(p, tid);
     } });
   }
   /* The task panel (General UX, Round 1, and his edits on its mocks). The milestone; the title row: the Done check, the
@@ -895,7 +904,7 @@ const FullView = (() => {
           const v = e.target.value.replace(/[\r\n]+/g, ' ');
           if (v !== e.target.value) e.target.value = v;
           t.text = v; changed(p, { touch: false });
-          const b = $(`.task[data-id="${t.id}"] .task-title`, root); if (b) b.textContent = t.text;
+          const b = root && $(`.task[data-id="${t.id}"] .task-title`, root); if (b) b.textContent = t.text;
           grow(e.target);
         },
         onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); const b = side && $('#pvTaskName', side); if (b) b.focus(); } },
@@ -915,7 +924,7 @@ const FullView = (() => {
       html: svg(on),
       onclick: () => { set(!on); render(); const b = side && $(`[data-mark="${kind}"]`, side); if (b) b.focus(); } }))
       : canArchive(t) ? [h('button', { id: 'pvTaskArchive', class: 'icon-btn pv-mark', type: 'button', 'aria-label': 'Archive', title: 'Archive it now. Done tasks go there by themselves 7 days after their tick',
-          html: iconSvg('archive', 16), onclick: () => { closeSide(); archiveByHand(p, [t]); root.focus({ preventScroll: true }); } })] : [];
+          html: iconSvg('archive', 16), onclick: () => { closeSide(); archiveByHand(p, [t]); if (root) root.focus({ preventScroll: true }); } })] : [];
 
     /* Due: the date in the city's words, its list, and a small x once there is a date */
     const setDue = v => {
@@ -1132,8 +1141,7 @@ const FullView = (() => {
     if (i >= 0 && msSnap) p.milestones[i] = msSnap;
     changed(p, { touch: false });
     sideMs = null; msSnap = null;
-    side.remove(); side = null; sideMode = null;
-    if (root.style.width) root.style.width = '';
+    dropSideEl();
     render();
     toast('Milestone changes undone.');
   }
@@ -1371,11 +1379,10 @@ const FullView = (() => {
     const t = noteTaskOf(p), n = notesOf(p).find(x => x.id === sideNote);
     if (n && noteSnap && 'icon' in noteSnap) n.icon = noteSnap.icon;   // the rest it undoes: the icon, as the task panel undoes all but what you wrote
     finishNote();
-    side.remove(); side = null; sideMode = null;
-    if (root.style.width) root.style.width = '';
+    dropSideEl();
     render();
     if (t && backToTask(p, t.id)) return;                 // a task's note: Esc goes back to its task
-    const b = $('#pvAddNoteBtn', root); if (b) b.focus();
+    const b = root && $('#pvAddNoteBtn', root); if (b) b.focus();
   }
   function noteEditor(p) {
     const list = notesOf(p), n = list.find(x => x.id === sideNote), t = noteTaskOf(p);
@@ -1442,8 +1449,7 @@ const FullView = (() => {
   /* Undo puts back what the side panel showed, so the panel goes without closing as usual. */
   function dropSide() {
     sideTask = null; taskSnap = null; sideTicked = false; sideNote = null; noteSnap = null; sideMs = null; msSnap = null;
-    if (side) { side.remove(); side = null; sideMode = null; }
-    if (root && root.style.width) root.style.width = '';
+    if (side) dropSideEl();
   }
   function turnIntoNote(p, id) {
     closeSide();                                          // the task's Done and edit lines first, as for any close
@@ -1659,19 +1665,20 @@ const FullView = (() => {
     renderSide();
     placeSide();
     side.focus({ preventScroll: true });
-    MapView.glideBeside(openId, rightEdge());
+    if (root) MapView.glideBeside(openId, rightEdge());     // beside All tasks the map stays where it is, as a row's light leaves it
   }
   /* The side panel docks beside the view. Where both do not fit, the view narrows while the side panel
      is open, so nothing overlaps; on the smallest screens the side panel covers the view instead. */
   function placeSide() {
-    if (!side || !root) return;
+    const host = root || (beside ? $('#allTasks') : null);   // the view, or All tasks beside which a task opened
+    if (!side || !host) return;
     const W = $('#mapWrap').clientWidth, sw = side.offsetWidth, full = Math.min(880, W);
     let mw = full;
     if (full + sw + 2 > W) mw = W - sw - 2 >= 420 ? W - sw - 2 : full;
-    const was = root.offsetWidth;
-    root.style.width = mw === full ? '' : mw + 'px';
+    const was = host.offsetWidth;
+    host.style.width = mw === full ? '' : mw + 'px';
     side.style.left = (mw + sw + 2 <= W ? mw + 2 : Math.max(0, W - sw)) + 'px';
-    if (Math.abs(root.offsetWidth - was) > 1) render();    // the banner redraws at the new width
+    if (root && Math.abs(root.offsetWidth - was) > 1) render();    // the banner redraws at the new width
   }
   window.addEventListener('resize', () => placeSide());
   /* A round file from a chat, or its answers, dropped on a task's panel (W1, P2): the line lights up while a file is
@@ -1715,21 +1722,22 @@ const FullView = (() => {
   const roundSlot = (p, t) => [Rounds.card(p, t, { readOnly: !!t.archived }), needBox(p, t)].filter(Boolean);
   /* A round came, changed or went: its card and its hats, redrawn in place, so a description being typed keeps its place. */
   function refreshRounds() {
-    const p = P(); if (!p || !root) return;
+    const p = P(); if (!p || (!root && !side)) return;
     const typing = document.activeElement && side && side.contains(document.activeElement) && (document.activeElement.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
     if (!typing) { render(); return; }
     const t = sideMode === 'task' && p.todos.find(x => x.id === sideTask), slot = side && $('.pv-round-slot', side);
     if (t && slot) slot.replaceChildren(...roundSlot(p, t));
-    for (const b of $$('li.task .round-hat', root)) { const x = p.todos.find(y => y.id === b.dataset.task), nu = x && Rounds.hatButton(p, x, 'row-round'); if (nu) b.replaceWith(nu); else b.remove(); }
+    if (root) for (const b of $$('li.task .round-hat', root)) { const x = p.todos.find(y => y.id === b.dataset.task), nu = x && Rounds.hatButton(p, x, 'row-round'); if (nu) b.replaceWith(nu); else b.remove(); }
     refreshThreads();
   }
   /* A T3 thread kept on a task (0.1.90): its list in the panel, and the mark on each row, redrawn in place, so the focus
      stays where it is, on Claude after a send. */
   function refreshThreads() {
-    const p = P(); if (!p || !root) return;
+    const p = P(); if (!p || (!root && !side)) return;
     const t = (sideMode === 'task' && p.todos.find(x => x.id === sideTask)) || null, t3 = t && side && $('.pv-t3-slot', side);
     const finding = t3 && document.activeElement && document.activeElement.id === 'pvT3Find' && t3.contains(document.activeElement) && T3.picking(t.id);
     if (t3 && !finding) t3.replaceChildren(...[T3.taskList(p, t)].filter(Boolean));   // not under Link a thread's field while it is used (0.2.10)
+    if (!root) return;                                                      // beside All tasks: the panel alone
     for (const li of $$('li.task', root)) {
       if (li.classList.contains('pv-now-row')) continue;                     // Working now is drawn again below
       const x = p.todos.find(y => y.id === li.dataset.id), had = $('.t3-open', li), nu = x && T3.rowButton(p, x, 'row-t3');
@@ -1748,10 +1756,47 @@ const FullView = (() => {
     if (sideMode === 'task') finishTask();
     if (sideMode === 'milestone') finishMilestone();
     Desc.stop('side');                                       // a description being written ends with the panel
-    side.remove(); side = null; sideMode = null;
-    if (root && root.style.width) { root.style.width = ''; render(); }
+    const narrowed = !!(root && root.style.width);
+    dropSideEl();
+    if (narrowed) render();
+    if (beside) { opener = null; return; }                   // All tasks takes the focus back, once nothing opens in its place
     if (openId) MapView.glideBeside(openId, rightEdge());
     focusOpener();
+  }
+  /* The side panel taken away: the view or All tasks back to their width. Beside All tasks, once nothing opens in its
+     place in the same moment (a task's note, back to its task), the list is back on its own, the focus on the row. */
+  function dropSideEl() {
+    side.remove(); side = null; sideMode = null;
+    if (root && root.style.width) root.style.width = '';
+    if (beside) queueMicrotask(() => { if (beside && !side) leaveBeside(true); });
+  }
+  /* A task opened beside All tasks (All Tasks, Round 4, C1): the panel docks beside the list, which stays in view and
+     keeps its place. Another task's panel there finishes first, as in the view; the same task's just takes the focus. */
+  function openBeside(pid, tid) {
+    const p = getProject(pid); if (!p || !p.todos.some(t => t.id === tid)) return;
+    if (root) { open(pid); openTask(p, tid); return; }
+    if (beside && side && sideMode === 'task' && sideTask === tid && openId === pid) { side.focus({ preventScroll: true }); return; }
+    const from = placeOf();
+    if (side) { closeSide(); leaveBeside(false); }
+    if (typeof Leaders !== 'undefined') Leaders.closeEditor(false);
+    beside = true; openId = pid; besideFrom = from;
+    openTask(p, tid);
+    if (typeof AllTasks !== 'undefined') AllTasks.render();    // its row marked open
+  }
+  function leaveBeside(refocus) {
+    if (!beside) return;
+    beside = false; openId = null;
+    const at = $('#allTasks'), pl = besideFrom;
+    besideFrom = null;
+    if (at) at.style.width = '';
+    if (typeof AllTasks !== 'undefined') AllTasks.render();    // its row no longer open, and what the panel changed
+    if (refocus && pl && at && !at.hidden) focusBack(pl, at);
+  }
+  function closeBeside() { if (!beside) return false; if (side) closeSide(); leaveBeside(false); return true; }
+  /* Put back, after Esc: the task's panel again where it was, in the view or beside All tasks. */
+  function reopenTask(p, tid) {
+    if (root && openId === p.id) openTask(p, tid);
+    else if (!root && typeof AllTasks !== 'undefined' && AllTasks.isOpen()) openBeside(p.id, tid);
   }
   function renderSide() {
     const p = P(); if (!p || !side) return;
@@ -1761,7 +1806,7 @@ const FullView = (() => {
       side.replaceChildren(h('div', { class: 'pv-top' }, h('h2', { class: 'pv-title small' }, 'Note'),
         h('div', { class: 'pv-actions' },
           h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close the note', title: 'Close', html: iconSvg('close', 18),
-            onclick: () => { const ti = noteIn; closeSide(); render(); if (ti && backToTask(p, ti)) return; const b = $('#pvAddNoteBtn', root); if (b) b.focus(); } }))),
+            onclick: () => { const ti = noteIn; closeSide(); render(); if (ti && backToTask(p, ti)) return; const b = root && $('#pvAddNoteBtn', root); if (b) b.focus(); } }))),
         noteEditor(p));
       return;
     }
@@ -1771,8 +1816,14 @@ const FullView = (() => {
       const act = document.activeElement;
       const keep = sideMode === 'task' && act && side.contains(act) && act.tagName === 'TEXTAREA' && act.id === 'pvTaskTitle' ? { id: act.id, s: act.selectionStart, e: act.selectionEnd } : null;
       const keepDesc = sideMode === 'task' && Desc.writing('side') && act && side.contains(act) && !!act.closest('.desc-side');   // its editor is kept whole (0.3.34)
-      side.replaceChildren(h('div', { class: 'pv-top' }, h('h2', { class: 'pv-title small' }, label),
+      /* beside All tasks, the building's name over it and Enter, which steps inside with the task open beside the view
+         (All Tasks, Round 4, C1: "Enter in the panel steps inside the building") */
+      const inside = beside && sideMode === 'task' && sideTask;
+      side.replaceChildren(h('div', { class: 'pv-top' }, inside ? h('div', { class: 'pv-beside-head' }, h('h2', { class: 'pv-title small' }, label),
+          h('span', { class: 'pv-beside-where', dir: 'auto' }, p.name)) : h('h2', { class: 'pv-title small' }, label),
         h('div', { class: 'pv-actions' },
+          inside ? h('button', { id: 'pvTaskEnter', class: 'btn btn-small pv-enter', type: 'button', title: 'Step inside ' + p.name + ', with this task open beside it',
+            onclick: () => { const tid = sideTask; open(p.id); if (getProject(p.id)) openTask(p, tid); } }, iconEl('door', 14, '#FFC2DD'), 'Enter') : null,
           h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close the ' + label.toLowerCase(), title: 'Close', html: iconSvg('close', 18), onclick: () => { closeSide(); render(); } }))),
         sideMode === 'task' ? taskEditor(p) : milestoneEditor(p));
       if (sideMode === 'task') {
@@ -2042,9 +2093,11 @@ const FullView = (() => {
   }
 
   return {
-    open, close, escape, back, render: () => { if (root) render(); },
+    open, close, escape, back, render: () => { if (root || side) render(); },
     scrollBy: dy => { const el = side && side.matches(':hover') ? side : root; if (el) el.scrollTop += dy; },
     isOpen: () => !!root, currentId: () => openId, shows: id => !!root && openId === id, rightEdge,
+    /* a task's panel open beside All tasks, with no view (All Tasks, Round 4, C1); live, the view or that panel */
+    openBeside, closeBeside, beside: () => beside && !!side, besideTask: () => (beside && side && sideMode === 'task' ? sideTask : null), live: () => !!root || !!side,
     openTask: (pid, tid, o) => { open(pid); const p = getProject(pid); if (p) openTask(p, tid, o); },   // from the bubble: the view, with the task open beside it
     openNote: (pid, nid) => { open(pid); const p = getProject(pid); if (p) openNote(p, nid); },   // from a report (0.1.83): the view, with the note open beside it
     popoverOpen: () => !!pop, closePopover, refreshRounds, refreshThreads,
@@ -2054,8 +2107,8 @@ const FullView = (() => {
     closeTaskOf: tid => {
       if (!side || sideMode !== 'task' || sideTask !== tid) return;
       Desc.stop('side');
-      side.remove(); side = null; sideMode = null; sideTask = null; taskSnap = null;
-      if (root && root.style.width) root.style.width = '';
+      sideTask = null; taskSnap = null;
+      dropSideEl();
       render();
     },
   };

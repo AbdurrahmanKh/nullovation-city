@@ -240,7 +240,7 @@ const Rounds = (() => {
   }
   /* Everything showing a round, redrawn: the panel's card and the rows (the status card and the side bar redraw on any
      change already). */
-  function refresh() { if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshRounds(); }
+  function refresh() { if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshRounds(); }
 
   /* ---------- what shows it ---------- */
   const hatTitle = st => (st.brainstorm ? (st.done ? 'Brainstorm answered. Click to open it in your wizard' : 'Brainstorm: ' + st.answered + ' of ' + st.total + ' cards seen. Click to answer it in your wizard')

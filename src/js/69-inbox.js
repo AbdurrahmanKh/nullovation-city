@@ -210,7 +210,7 @@ const ClaudeInbox = (() => {
     const what = bits.length > 1 ? bits.slice(0, -1).join(', ') + ' and ' + bits[bits.length - 1] : bits[0] || '';
     /* a round, a note in a task (0.1.71), and since 0.2.10 a task or a link: the open building shows it, in place while
        a field there is typed in */
-    if (what) { window.changed(p); if ((tasks || added.links.length || added.rounds.length || added.notes.length || added.updated.length) && typeof FullView !== 'undefined' && FullView.isOpen()) FullView.refreshRounds(); }
+    if (what) { window.changed(p); if ((tasks || added.links.length || added.rounds.length || added.notes.length || added.updated.length) && typeof FullView !== 'undefined' && FullView.live()) FullView.refreshRounds(); }
     return { what, todos: p.todos.filter(t => !before.todos.has(t.id)).map(t => t.id), ms: p.milestones.filter(m => !before.ms.has(m.id)).map(m => m.id), ...added };
   }
   function undoNow(p, u) {
@@ -235,11 +235,11 @@ const ClaudeInbox = (() => {
     }
     p.milestones = p.milestones.filter(m => !u.ms.includes(m.id) || p.todos.some(t => t.milestoneId === m.id));
     window.changed(p);
-    if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.render();
+    if (typeof FullView !== 'undefined' && FullView.live()) FullView.render();
     toast(said, '', { label: 'Undo', run: () => {
       restoreProject(p, was);
       window.changed(p);
-      if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.render();
+      if (typeof FullView !== 'undefined' && FullView.live()) FullView.render();
       toast(said.replace(/^Took back/, 'Put back'));
     } });
   }
@@ -293,7 +293,7 @@ const ClaudeInbox = (() => {
     }
     if (n) {
       window.changed(p);
-      if (typeof FullView !== 'undefined' && FullView.isOpen()) FullView.render();
+      if (typeof FullView !== 'undefined' && FullView.live()) FullView.render();
     }
     await keep(dir, entry);
     if (i == null) toast(n ? 'Applied what Claude asked in ' + p.name + '.' : 'Nothing in it could be applied, so it was put away.');
