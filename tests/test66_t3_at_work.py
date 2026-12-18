@@ -112,11 +112,12 @@ with sync_playwright() as p:
     pg.screenshot(path=str(SH / '660-t3-work-default.png'), clip={'x': bb['x'] - 40, 'y': bb['y'] - 60, 'width': bb['width'] + 80, 'height': bb['height'] + 120})
 
     # ---------- Claude's drones at random, and in step when drawn again (0.2.18, "Drones in task list are cut") ----------
-    # where each drone shows once the frame is drawn, from the mark's middle, as the screen has it
+    # where each drone's middle shows once the frame is drawn, from the mark's middle, as the screen has it: from the
+    # drone's own box, since the Visor of the new art style is larger than the old drone's 14 by 10 (1.0.10)
     POS = """async (where) => { await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
       const m = document.querySelector(where + ' .t3-open.working'); if (!m) return null;
       const r = m.getBoundingClientRect(), cx = r.x + r.width / 2, cy = r.y + r.height / 2;
-      return [...m.querySelectorAll('.t3-drone')].map(d => { const q = d.getBoundingClientRect(); return [Math.round(q.x + 7 - cx), Math.round(q.y + 5 - cy)]; }); }"""
+      return [...m.querySelectorAll('.t3-drone')].map(d => { const q = d.getBoundingClientRect(); return [Math.round(q.x + q.width / 2 - cx), Math.round(q.y + q.height / 2 - cy)]; }); }"""
     CREW = "(p) => T3._crew().drones.filter(d => d.key.startsWith(p + ':') && d.shown)"
     def flight(where, redraw, n=40):
         """Samples the drones about every 100 ms for n samples, the city drawing them again every fifth: how far they

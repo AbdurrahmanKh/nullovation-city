@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.10 (2026-12-19)
+
+The attack's finish: a test that measured Claude's drones wrong.
+- Tests: test66 measures each of Claude's drones round a task's T3 mark from its own middle. The Visor, the drone of the new art style, is larger than the old drone's 14 by 10, so measured as the old one, a Visor hovering at the top of its area read 3 px too high and 2 px too far left, and the check that they stay round the mark failed in about half the full runs. The drones themselves fly as before.
+
 ## 1.0.9 (2026-12-19)
 
 A task running its tests is at work (his task "The Yellow T3 when its running test should look like its working too": "its working and not to be interrupted").
