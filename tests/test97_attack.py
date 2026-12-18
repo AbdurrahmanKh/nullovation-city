@@ -121,6 +121,35 @@ with sync_playwright() as p:
     ev(f"() => {{ {task('Publish the app')}.shift = 'errand'; changed(getProject('{gp}'), {{ touch: false }}); }}"); ev("() => Attack.open()"); pg.wait_for_timeout(150)
     ok('an errand is left out', 'Publish the app' not in texts('.atk-task .atk-task-text'))
 
+    # ---------- drawn again, what scrolls stays where it was (1.0.2, his "each time I change the folder from here the
+    # scrollable list of projects snaps to top") ----------
+    OTHER = 'C:\\Users\\me\\garden-copy'
+    ev(f"""() => {{ getProject('{gp}').links.push({{ id: 'l-other', label: '', url: {json.dumps(OTHER)}, icon: 'folder', shortcut: true }});
+      for (const f of freePlots().slice(0, 12)) DB.projects.push(blankProject({{ id: 'fill-' + f.u + '-' + f.v, name: 'Filler ' + f.u + f.v, plot: f }}));
+      persistNow(); MapView.invalidate(); Menu.refresh(); Attack.open(); }}""")
+    pg.set_viewport_size({'width': 1440, 'height': 520}); pg.wait_for_timeout(250)
+    scroll_of = lambda sel: ev(f"() => {{ const e = document.querySelector({json.dumps(sel)}); return e ? [e.scrollTop, e.scrollHeight - e.clientHeight] : null; }}")
+    lst, main = scroll_of('.atk-list'), scroll_of('.atk-main')
+    ok(f'on a short window the building list and the popup both have more than fits ({lst}, {main})', lst and lst[1] > 20 and main and main[1] > 20)
+    ev("() => { const l = document.querySelector('.atk-list'); l.scrollTop = l.scrollHeight; document.querySelector('.atk-main').scrollTop = 12; }")
+    before = (scroll_of('.atk-list')[0], scroll_of('.atk-main')[0])
+    pg.focus('#atkFolder'); pg.select_option('#atkFolder', OTHER); pg.wait_for_timeout(200)
+    kept = (ev(f"() => OpenInClaude.folderFor(getProject('{gp}'))"), ev("() => document.activeElement.id"))
+    ok('a folder picked is kept, and has the focus', kept == (OTHER, 'atkFolder'), kept)
+    after = (scroll_of('.atk-list')[0], scroll_of('.atk-main')[0])
+    ok(f'picking a folder leaves the building list and the popup where they were ({before} then {after})', before[0] > 0 and after == before)
+    hid = ev("""() => { const l = document.querySelector('.atk-list'), on = l.querySelector('.atk-bld.on'); on.focus({ preventScroll: true });
+      const out = () => { const a = on.getBoundingClientRect(), b = l.getBoundingClientRect(); return a.bottom <= b.top || a.top >= b.bottom; };
+      for (const top of [l.scrollHeight, 0]) { l.scrollTop = top; if (out()) return l.scrollTop; } return null; }""")
+    ev("() => Attack.fromWatch()"); pg.wait_for_timeout(150)
+    ok(f'the watcher drawing it again leaves the list where it was, though the building with the focus is out of view ({hid})',
+       hid is not None and scroll_of('.atk-list')[0] == hid and ev("() => document.activeElement.classList.contains('on')"), scroll_of('.atk-list'))
+    pg.select_option('#atkFolder', FOLDER)
+    ev(f"""() => {{ const p = getProject('{gp}'); p.links = p.links.filter(l => l.id !== 'l-other');
+      for (let i = DB.projects.length - 1; i >= 0; i--) if (String(DB.projects[i].id).startsWith('fill-')) DB.projects.splice(i, 1);
+      persistNow(); MapView.invalidate(); Menu.refresh(); Attack.open(); }}""")
+    pg.set_viewport_size({'width': 1440, 'height': 900}); pg.wait_for_timeout(200)
+
     # ---------- picking, and Needs a round beside a picked task ----------
     pg.click(f'.atk-task input[data-key="c-{tid(T1)}"]'); pg.click(f'.atk-task input[data-key="c-{tid(T2)}"]'); pg.wait_for_timeout(150)
     ok('a picked task gets Needs a round beside it; one not picked has none', ev(f"() => !!document.querySelector('[data-key=\"n-{tid(T1)}\"]') && !document.querySelector('[data-key=\"n-{tid(T3t)}\"]')"))

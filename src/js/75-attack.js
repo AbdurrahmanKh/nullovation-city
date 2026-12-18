@@ -200,23 +200,27 @@ const Attack = (() => {
     focusBack(pl);
     return true;
   }
-  /* drawn again in place, the focus kept on what had it (by its id, or its data-key); drawn by the watcher or the
-     clock (passive), it waits while one of its pickers is open, so the pick is not lost */
+  /* drawn again in place, the focus kept on what had it (by its id, or its data-key), and each box that scrolls kept
+     where it was (by its data-scroll; 1.0.2, his "each time I change the folder from here the scrollable list of
+     projects snaps to top"), so the focus put back scrolls nothing; drawn by the watcher or the clock (passive), it
+     waits while one of its pickers is open, so the pick is not lost */
   function draw(passive = false) {
     const m = back && $('#attack', back);
     if (!m) return;
     const had = document.activeElement && m.contains(document.activeElement) ? document.activeElement : null;
     if (passive && had && had.tagName === 'SELECT') return;
     const key = had && (had.id ? '#' + had.id : had.dataset.key ? '[data-key="' + had.dataset.key + '"]' : '');
+    const tops = new Map($$('[data-scroll]', m).map(e => [e.dataset.scroll, e.scrollTop]));
     const r = running(), v = r ? viewOf(r.a) : null;
     const title = h('h2', { id: 'atkTitle', class: 'fv-title' }, r ? 'Attack on ' + r.p.name : 'Attack');
     const side = r ? roundsPanel(r) : null;
     m.classList.toggle('with-side', !!side);
     m.replaceChildren(
       h('header', { class: 'fv-head' }, title, h('div', { class: 'fv-actions' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', html: iconSvg('close', 18), onclick: close }))),
-      h('div', { class: 'atk-body' }, h('div', { class: 'atk-main' }, ...(r ? runView(r, v) : pickView()), pastView()), side));
+      h('div', { class: 'atk-body' }, h('div', { class: 'atk-main', 'data-scroll': r ? 'run' : 'pick' }, ...(r ? runView(r, v) : pickView()), pastView()), side));
+    for (const e of $$('[data-scroll]', m)) if (tops.has(e.dataset.scroll)) e.scrollTop = tops.get(e.dataset.scroll);
     const again = key && $(key, m);
-    if (again) again.focus(); else if (had && !m.contains(document.activeElement)) m.focus();
+    if (again) again.focus({ preventScroll: true }); else if (had && !m.contains(document.activeElement)) m.focus({ preventScroll: true });
   }
 
   /* picking a building and its tasks */
@@ -224,7 +228,7 @@ const Attack = (() => {
     const no = blocked(), p = getProject(st.pid);
     const list = [...DB.projects].sort((a, b) => a.name.localeCompare(b.name));
     const buildings = h('div', { class: 'atk-col atk-buildings' }, h('h3', { class: 'atk-h' }, 'Building'),
-      h('div', { class: 'atk-list', role: 'listbox', 'aria-label': 'Buildings' }, list.map(b => {
+      h('div', { class: 'atk-list', role: 'listbox', 'aria-label': 'Buildings', 'data-scroll': 'buildings' }, list.map(b => {
         const why = whyNot(b), on = p === b;
         return h('button', { class: 'atk-bld' + (on ? ' on' : '') + (why && why !== 'Checking its folder' ? ' off' : ''), type: 'button', role: 'option', 'aria-selected': String(on), 'data-key': 'b-' + b.id,
           onclick: () => { if (st.pid !== b.id) { st.pid = b.id; st.picked.clear(); } draw(); } },
@@ -253,7 +257,7 @@ const Attack = (() => {
         need);
     });
     return h('div', { class: 'atk-col atk-tasks' }, h('h3', { class: 'atk-h' }, adding ? 'Add more of its tasks' : 'Tasks'),
-      rows.length ? h('ul', { class: 'atk-task-list' }, rows) : h('p', { class: 'note' }, adding ? 'Every unfinished task of it is in the attack.' : 'It has no unfinished task to attack, errands aside.'));
+      rows.length ? h('ul', { class: 'atk-task-list', 'data-scroll': 'tasks-' + p.id }, rows) : h('p', { class: 'note' }, adding ? 'Every unfinished task of it is in the attack.' : 'It has no unfinished task to attack, errands aside.'));
   }
   /* the folder, the agent, and Attack */
   function footer(p, adding) {
@@ -319,7 +323,7 @@ const Attack = (() => {
             onclick: () => { if (News.doneAnswering(p, t)) draw(); } }, 'Done Answering') : null));
     });
     if (!rows.length) return null;
-    return h('aside', { class: 'atk-side', 'aria-label': 'Unanswered wizard rounds' }, h('h3', { class: 'atk-h' }, 'Unanswered wizard rounds'), h('ul', { class: 'atk-round-list' }, rows));
+    return h('aside', { class: 'atk-side', 'aria-label': 'Unanswered wizard rounds', 'data-scroll': 'side' }, h('h3', { class: 'atk-h' }, 'Unanswered wizard rounds'), h('ul', { class: 'atk-round-list' }, rows));
   }
 
   /* Past attacks (C1: in the Attack popup), newest first, every building's */

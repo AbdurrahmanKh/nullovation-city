@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2 (2026-12-18)
+
+The Attack popup keeps its place (his report: "each time I change the folder from here the scrollable list of projects snaps to top").
+- **Lists keep their scroll:** picking a folder, a building or a task, the T3 watcher's news and the popup's 20 second check draw it again with the building list, a building's task list, the popup itself and the rounds beside it where they were, and the focus goes back without scrolling to it. Until 1.0.1 each went back to its top.
+- Tests: test97 checks the building list and the popup keep their scroll when a folder is picked and when the watcher draws it again.
+
 ## 1.0.1 (2026-12-18)
 
 Enter never on the side (his task "The Enter Button should never appear on the side", from Enter Never on the Side, Round 1, its mock `art/out/mocks/enter-button-mock-round1.html`).
