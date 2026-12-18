@@ -768,8 +768,7 @@ const FullView = (() => {
     const row = root && $(`li.task[data-id="${id}"]`, root), sc = row && scrollerOf(row), y0 = row ? row.getBoundingClientRect().top : 0;
     openSide('task');                                           // it may draw twice, as the view makes room beside it
     if (row && sc) { const again = $(`li.task[data-id="${id}"]`, root); if (again) sc.scrollTop += again.getBoundingClientRect().top - y0; }
-    const f = write && $('#pvTaskDesc', side);
-    if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(f.value.length, f.value.length); }
+    if (write && !t.archived) Desc.write('side', 'end');
     writeAsk = null;
   }
   function finishTask() {
@@ -820,6 +819,7 @@ const FullView = (() => {
     changed(p, { touch: kept.length > 0 });
     const tid = sideTask;
     sideTask = null; taskSnap = null; sideTicked = false;
+    Desc.stop('side');
     side.remove(); side = null; sideMode = null;
     if (root.style.width) root.style.width = '';
     render(); Bubble.refresh();
@@ -962,25 +962,10 @@ const FullView = (() => {
       late ? h('span', { class: 'due late' }, '! ' + d.text) : null,
       dueOpen ? dueList() : null);
 
-    /* the description: its own box, read as text, written in place */
-    const descRead = () => {
-      const has = !!(t.description || '').trim();
-      return h('div', { id: 'pvTaskDescView', class: 'pv-desc' + (has ? '' : ' empty'), role: 'button', tabindex: '0', dir: 'auto', title: 'Click to write',
-        onclick: e => {
-          const sel = getSelection();
-          if (sel && !sel.isCollapsed && e.currentTarget.contains(sel.anchorNode)) return;      // text being picked out to copy
-          startWrite(e.currentTarget, descEdit(), has ? caretAt(e, e.currentTarget) : 0);
-        },
-        onkeydown: e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); startWrite(e.currentTarget, descEdit()); } } },
-        has ? t.description : DESC_HINT);
-    };
-    const descEdit = () => {
-      const f = h('textarea', { id: 'pvTaskDesc', class: 'field pv-desc pv-desc-in', dir: 'auto', placeholder: DESC_HINT, 'aria-label': 'Task description',
-        oninput: e => { t.description = e.target.value.slice(0, 8000); changed(p, { touch: false }); grow(e.target); },
-        onblur: e => { if (e.target.isConnected) e.target.replaceWith(descRead()); } });
-      f.value = t.description || ''; return f;
-    };
-    const desc = writing('pvTaskDesc') ? descEdit() : descRead();
+    /* the description (0.3.34): Markdown read in a lighter card, written in place, and Full view beside its label */
+    const desc = Desc.box(p, t, { place: 'side', hint: DESC_HINT });
+    const fullBtn = h('button', { id: 'pvDescFull', class: 'btn btn-small btn-plain pv-full-btn', type: 'button', title: 'Read and write the description in a big view',
+      onclick: () => openFull(p, t) }, iconEl('expand', 14), 'Full view');
 
     return h('div', { class: 'pv-note-ed pv-task-ed' },
       h('p', { class: 'pv-task-ms' }, h('span', { class: 'ms-flag', html: iconSvg('flag', 14) }), ms ? ms.name : ''),
@@ -993,7 +978,7 @@ const FullView = (() => {
         t.done ? null : h('span', { class: 'pv-flbl', 'aria-hidden': 'true' }, 'Repeat'), t.done ? null : repeatEditor(p, t),
         h('span', { class: 'pv-flbl', 'aria-hidden': 'true' }, 'Shift'), shiftEditor(p, t)),
       h('div', { class: 'pv-round-slot' }, ...roundSlot(p, t)),                // its wizard round (0.1.55, P1), and Needs a round (0.3.26)
-      h('div', { class: 'pv-desc-sec' }, h('span', { class: 'lbl' }, 'Description'), desc),
+      h('div', { class: 'pv-desc-sec' }, h('div', { class: 'pv-desc-head' }, h('span', { class: 'lbl' }, 'Description'), fullBtn), desc),
       taskNotes(p, t),
       h('div', { class: 'pv-t3-slot' }, T3.taskList(p, t)),                     // its T3 threads, each saying where it lands (0.1.90)
       h('div', { class: 'pv-task-foot' },
@@ -1042,7 +1027,7 @@ const FullView = (() => {
       t.due ? h('p', { class: 'note' }, 'It was due ' + weekdayOf(t.due) + ' ' + fmtDate(parseYmd(t.due)) + '.') : null,
       t.round ? h('div', { class: 'pv-round-slot' }, Rounds.card(p, t, { readOnly: true })) : null,
       h('span', { class: 'lbl' }, 'Description'),
-      desc ? h('div', { id: 'pvTaskDesc', class: 'note-text pv-arch-desc', tabindex: '-1' }, ...paragraphs(desc)) : h('p', { id: 'pvTaskDesc', class: 'fv-empty', tabindex: '-1' }, 'No description.'),
+      desc ? h('div', { id: 'pvTaskDesc', class: 'note-text pv-arch-desc md', tabindex: '-1' }, Markdown.dom(desc, { readOnly: true })) : h('p', { id: 'pvTaskDesc', class: 'fv-empty', tabindex: '-1' }, 'No description.'),
       taskNotes(p, t, { readOnly: true }),
       h('div', { class: 'pv-t3-slot' }, T3.taskList(p, t)),                     // its T3 threads stay with it (0.1.90)
       h('div', { class: 'pv-task-foot' },
@@ -1711,6 +1696,12 @@ const FullView = (() => {
   }
   /* Open in Claude on a task: Build it, Think, Copy, and the round's file for Cowork (OpenInClaude.forTask). */
   const taskClaude = (p, t) => OpenInClaude.forTask(p, t);
+  /* Full view (0.3.34, Description Area): the description read and written in a big popup over the city, Claude at the
+     top right of its header; closed by Esc, its x or a click outside, the panel shows what was written */
+  function openFull(p, t) {
+    const ms = p.milestones.find(m => m.id === t.milestoneId);
+    Desc.full(p, t, { claude: taskClaude(p, t), milestone: ms ? ms.name : '', onClose: () => { if (side && sideMode === 'task' && sideTask === t.id) renderSide(); } });
+  }
   /* The round's spot in a task's panel: its round's card, then Needs a round (0.3.25), a box to tick since 0.3.26 (Wizard
      Button, Round 2, B1: "In the round's spot"; by the title until then), on an open task with no round or with its
      round answered (Needs a Wizard Round, B2). A mark, not work: Updated and Activity stay; Esc leaves it. */
@@ -1725,7 +1716,7 @@ const FullView = (() => {
   /* A round came, changed or went: its card and its hats, redrawn in place, so a description being typed keeps its place. */
   function refreshRounds() {
     const p = P(); if (!p || !root) return;
-    const typing = document.activeElement && side && side.contains(document.activeElement) && /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+    const typing = document.activeElement && side && side.contains(document.activeElement) && (document.activeElement.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName));
     if (!typing) { render(); return; }
     const t = sideMode === 'task' && p.todos.find(x => x.id === sideTask), slot = side && $('.pv-round-slot', side);
     if (t && slot) slot.replaceChildren(...roundSlot(p, t));
@@ -1756,6 +1747,7 @@ const FullView = (() => {
     if (sideMode === 'note') finishNote();
     if (sideMode === 'task') finishTask();
     if (sideMode === 'milestone') finishMilestone();
+    Desc.stop('side');                                       // a description being written ends with the panel
     side.remove(); side = null; sideMode = null;
     if (root && root.style.width) { root.style.width = ''; render(); }
     if (openId) MapView.glideBeside(openId, rightEdge());
@@ -1777,15 +1769,17 @@ const FullView = (() => {
       const label = sideMode === 'task' ? 'Task' : 'Milestone';
       /* a field being written keeps its place and its caret when the panel draws again */
       const act = document.activeElement;
-      const keep = sideMode === 'task' && act && side.contains(act) && act.tagName === 'TEXTAREA' && /^pvTask(Desc|Title)$/.test(act.id) ? { id: act.id, s: act.selectionStart, e: act.selectionEnd } : null;
+      const keep = sideMode === 'task' && act && side.contains(act) && act.tagName === 'TEXTAREA' && act.id === 'pvTaskTitle' ? { id: act.id, s: act.selectionStart, e: act.selectionEnd } : null;
+      const keepDesc = sideMode === 'task' && Desc.writing('side') && act && side.contains(act) && !!act.closest('.desc-side');   // its editor is kept whole (0.3.34)
       side.replaceChildren(h('div', { class: 'pv-top' }, h('h2', { class: 'pv-title small' }, label),
         h('div', { class: 'pv-actions' },
           h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close the ' + label.toLowerCase(), title: 'Close', html: iconSvg('close', 18), onclick: () => { closeSide(); render(); } }))),
         sideMode === 'task' ? taskEditor(p) : milestoneEditor(p));
       if (sideMode === 'task') {
-        for (const f of $$('textarea.pv-desc-in, textarea.pv-task-title-in', side)) grow(f);
+        for (const f of $$('textarea.pv-task-title-in', side)) grow(f);
         const f = keep && $('#' + keep.id, side);
         if (f) { f.focus({ preventScroll: true }); f.setSelectionRange(keep.s, keep.e); }
+        if (keepDesc) Desc.refocus('side');
       }
       return;
     }
@@ -2059,6 +2053,7 @@ const FullView = (() => {
     /* A task taken back out by the one-line add's Undo (0.1.56): its panel goes, with nothing written for it. */
     closeTaskOf: tid => {
       if (!side || sideMode !== 'task' || sideTask !== tid) return;
+      Desc.stop('side');
       side.remove(); side = null; sideMode = null; sideTask = null; taskSnap = null;
       if (root && root.style.width) root.style.width = '';
       render();

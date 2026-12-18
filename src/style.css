@@ -888,13 +888,74 @@ select.field.pv-plain-select:hover { background-color: var(--hover); }
 .pv-fields .pv-repeat { min-width: 0; }
 .pv-fields > :has(+ .pv-repeat) { align-self: start; padding-top: 7px; }   /* Repeat on its value's first line, the days under (F5.6) */
 .pv-desc-sec { display: grid; gap: 6px; }
-.pv-desc { display: block; width: 100%; min-height: 360px; margin: 0; padding: 9px 12px; background: var(--field); border: 2px solid var(--edge);
+/* The description (0.3.34, Description Area): Markdown read in a lighter card, 360 px high, the rest scrolling and fading
+   at its foot; its edge shows when pointed at, and turns pink while it is written */
+.pv-desc-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 28px; }
+.pv-full-btn { margin-right: -8px; }
+.pv-desc { --gap: 23px; display: block; width: 100%; height: 360px; margin: 0; padding: 12px 16px; overflow-y: auto; background: var(--paper); border: 2px solid var(--paper);
   font-family: inherit; font-size: 15px; font-weight: 400; line-height: 1.55; color: var(--ink); text-align: start;
-  white-space: pre-wrap; overflow-wrap: anywhere; unicode-bidi: plaintext; cursor: text; }
+  overflow-wrap: anywhere; cursor: text; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
 .pv-desc.empty { color: var(--muted); }
-div.pv-desc:hover { border-color: var(--ink-soft); }
+div.pv-desc:hover { border-color: var(--edge); }
 div.pv-desc:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
-textarea.pv-desc { min-height: 360px; resize: none; overflow: hidden; }
+.pv-desc.writing, .pv-desc.writing:hover { border-color: var(--accent); }
+.pv-desc.more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); }
+/* Markdown, read and written alike, so a click to write moves nothing: a line a block, a blank line before one its
+   `sp`, one line high */
+.md { white-space: pre-wrap; }
+.md p, .md h1, .md h2, .md h3, .md h4, .md h5, .md h6, .md ul, .md ol, .md li, .md blockquote, .md pre, .md table, .md hr { margin: 0; }
+.md p { min-height: 1lh; }
+.md .sp { margin-top: var(--gap, 23px); }
+.md h1, .md h2, .md h3, .md h4, .md h5, .md h6 { margin: .3em 0 .15em; line-height: 1.3; color: var(--ink); }
+.md h1.sp, .md h2.sp, .md h3.sp, .md h4.sp, .md h5.sp, .md h6.sp { margin-top: var(--gap, 23px); }
+.md > :first-child, .md-edit > :first-child { margin-top: 0; }
+.md .md-h1 { font: 600 26px/1.25 var(--f-pixel); }
+.md .md-h2 { font: 600 22px/1.25 var(--f-pixel); }
+.md .md-h3 { font: 600 18px/1.3 var(--f-pixel); }
+.md .md-h4 { font-size: 16.5px; font-weight: 700; }
+.md .md-h5 { font-size: 15px; font-weight: 700; color: var(--ink-soft); }
+.md .md-h6 { font-size: 13.5px; font-weight: 700; color: var(--muted); }
+.md ul, .md ol { padding-left: 24px; }
+.md ol > li::marker { color: var(--muted); font-weight: 600; }
+.md ul > li::marker { color: var(--accent); }
+.md li > p:first-child, .md blockquote > :first-child { margin-top: 0; }
+.md li.task { list-style: none; display: grid; grid-template-columns: 26px minmax(0, 1fr); margin-left: -26px; }
+.md li.task > .cb { margin: 3px 0 0; cursor: pointer; }
+.md li.task > .cb:disabled { cursor: default; }
+.md strong { color: #FFFFFF; font-weight: 600; }
+.md a.md-a { color: #8EC8FF; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.md code { padding: 1px 5px; background: #2A2340; font: 13.5px/1.4 Consolas, "Cascadia Mono", monospace; }
+.md pre { padding: 8px 10px; background: #2A2340; overflow-x: auto; white-space: pre; box-shadow: 0 -2px 0 0 var(--line), 0 2px 0 0 var(--line), -2px 0 0 0 var(--line), 2px 0 0 0 var(--line); }
+.md pre code { padding: 0; background: none; }
+.md blockquote { padding: 1px 0 1px 12px; border-left: 3px solid var(--edge); color: var(--ink-soft); }
+.md hr { height: 0; border: 0; border-top: 2px solid var(--edge); margin: 12px 0; }
+.md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 14px; }
+.md th, .md td { min-width: 60px; padding: 4px 10px; border: 2px solid var(--line); text-align: start; vertical-align: top; }
+.md th { background: #2A2340; color: var(--ink); font-weight: 600; }
+.md th p, .md td p { min-height: 0; }
+.md img { max-width: 100%; vertical-align: bottom; image-rendering: pixelated; }
+/* the editor inside the box, ProseMirror's own needs and its picked cells */
+.md-edit { position: relative; min-height: 100%; outline: none; white-space: pre-wrap; white-space: break-spaces; overflow-wrap: anywhere; font-variant-ligatures: none; }
+.md-edit pre { white-space: pre-wrap; }
+.md-edit li { position: relative; }
+.ProseMirror-hideselection *::selection { background: transparent; }
+.ProseMirror-hideselection { caret-color: transparent; }
+.ProseMirror-selectednode { outline: 2px solid var(--accent); }
+img.ProseMirror-separator { display: inline !important; border: none !important; margin: 0 !important; }
+.md-edit .selectedCell { background: rgba(142, 200, 255, .18); }
+/* the full view: 80% of the window and at most 1,200 px wide, its text about 90 letters a line in the middle */
+.modal.panel.desc-full { width: min(80vw, 1200px); height: calc(100vh - 48px); display: flex; flex-direction: column; overflow: hidden; }
+.desc-full .fv-head { align-items: flex-start; padding-left: max(0px, calc((100% - 90ch) / 2)); }   /* the title over its text's column */
+.fv-head-text { flex: 1; min-width: 0; }
+.desc-full .fv-title { font-size: 22px; }
+.df-ms { display: flex; align-items: center; gap: 6px; margin: 0 0 4px; font-size: 13.5px; color: var(--ink-soft); }
+.df-body { flex: 1; min-height: 0; overflow-y: auto; margin: 14px -32px -30px; padding: 6px 32px 30px; border-top: 2px solid var(--line); scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.df-col { max-width: 90ch; min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; }
+.pv-desc.desc-full { --gap: 26px; flex: 1; height: auto; padding: 12px 0 0; background: none; border: 0; font-size: 16px; line-height: 1.65; overflow: visible; }
+.pv-desc.desc-full:focus-visible { outline-offset: 4px; }
+.desc-full .md .md-h1 { font-size: 32px; } .desc-full .md .md-h2 { font-size: 26px; } .desc-full .md .md-h3 { font-size: 21px; }
+.desc-full .md .md-h4 { font-size: 18px; } .desc-full .md .md-h5 { font-size: 16px; } .desc-full .md .md-h6 { font-size: 14.5px; }
+@media (max-width: 640px) { .modal.panel.desc-full { width: 100%; height: 100%; max-height: none; } }
 .pv-task-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 4px 0 6px; }
 .pv-task-foot > .btn-accent { margin-bottom: 8px; }
 .pv-task-foot > .btn-plain { margin-left: -6px; }

@@ -308,17 +308,21 @@ const Confirm = (() => {
   return { ask, isOpen: () => !!back, cancel: () => done(false) };
 })();
 
-/* A plain centered panel: used by Proxima's reports, and since 0.1.68 to read what Claude sent (cls 'cr', a smaller one). */
+/* A plain centered panel: used by Proxima's reports, and since 0.1.68 to read what Claude sent (cls 'cr', a smaller one).
+   Since 0.3.34 a task's description in full ('desc-full'): `above`, a line over its title, `actions`, buttons beside its
+   x, and `onClose`, called however it closes. */
 const Panel = (() => {
-  let back = null, prevFocus = null;
-  function open(titleText, bodyNodes, cls = '') {
+  let back = null, prevFocus = null, onClosed = null;
+  function open(titleText, bodyNodes, cls = '', { above = null, actions = [], onClose = null } = {}) {
     close();
     prevFocus = placeOf();
+    const title = h('h2', { id: 'pnTitle', class: 'fv-title', dir: 'auto' }, titleText);
     const m = h('div', { class: 'modal panel' + (cls ? ' ' + cls : ''), role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'pnTitle', tabindex: '-1' },
       h('header', { class: 'fv-head' },
-        h('h2', { id: 'pnTitle', class: 'fv-title' }, titleText),
-        h('div', { class: 'fv-actions' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', html: iconSvg('close', 18), onclick: close }))),
+        above ? h('div', { class: 'fv-head-text' }, above, title) : title,
+        h('div', { class: 'fv-actions' }, ...actions, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', html: iconSvg('close', 18), onclick: close }))),
       bodyNodes);
+    onClosed = onClose;
     back = h('div', { class: 'backdrop' }, m);
     back.addEventListener('mousedown', e => { if (e.target === back) close(); });
     trapTab(m);                                              // Tab goes round inside it, as Confirm's does (X4)
@@ -328,6 +332,8 @@ const Panel = (() => {
   function close() {
     if (!back) return;
     back.remove(); back = null;
+    const done = onClosed; onClosed = null;
+    if (done) done();                                       // before the focus goes back: the caller may draw again first
     const pl = prevFocus; prevFocus = null;
     if (pl && pl.el.isConnected) pl.el.focus();
     focusBack(pl);                                          // drawn again by the caller (Load plan or tasks): found again (X3)

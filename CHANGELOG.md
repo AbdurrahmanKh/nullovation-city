@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.3.34 (2026-12-18)
+
+A better description area (his task "Create a better description area", from Description Area, Rounds 1 to 4).
+- **Read as Markdown:** a task's description reads in a lighter card, 360 px high, the rest scrolling inside it and its foot fading: titles # to ###### at bigger sizes, lists, boxes, quotes, code, dividers, tables, links and pictures. A link opens; a box ticks with a click and saves that line alone.
+- **Written in place, the marks hiding:** a click writes where it lands, in ProseMirror, now part of the page: ## and a space make a title, - [ ] a box, --- a divider, a row between bars and Enter a table, **bold** its look; Backspace right after puts back what was typed. Until 0.3.33 it was a plain field showing every mark.
+- **Kept as Markdown text:** Claude gets every mark, and a description read and written again comes back as written, line by line.
+- **Full view:** beside the word Description, a popup over the city, 80% of the window and at most 1,200 px wide, Claude at the top right of its header, the text read and written as in the box.
+- Tests: test96 checks the text read and written back, reading, writing with each mark, ticking, links, and Full view on a laptop and a big monitor; test52 the box at 360 px.
+
 ## 0.3.33 (2026-12-17)
 
 Done Answering closes its round (his note on the round's message: "I want the done answering to remove it. like I closed it, if I answer another round it should appear again, but for that round specifically if I clicked done answering it should go away").

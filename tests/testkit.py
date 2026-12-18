@@ -165,7 +165,7 @@ def choose(pg, row, value):
 SIDE_CLOSE = '#pvSide .pv-top button[aria-label^="Close"]'
 TASK_TITLE = """() => { const e = document.querySelector('#pvSide #pvTaskName, #pvSide textarea#pvTaskTitle, #pvSide h3#pvTaskTitle');
   return e ? (e.tagName === 'TEXTAREA' ? e.value : e.textContent) : null; }"""
-TASK_SHOWS = "() => !!document.querySelector('#pvSide #pvTaskDescView, #pvSide textarea#pvTaskDesc, #pvSide #pvTaskName')"
+TASK_SHOWS = "() => !!document.querySelector('#pvSide #pvTaskDescView, #pvSide #pvTaskDesc, #pvSide #pvTaskName')"
 
 
 def set_due(pg, value):
@@ -181,10 +181,13 @@ def set_due(pg, value):
 
 
 def write_desc(pg, text):
-    """Writes the open task's description: a click on its text, then the words in its place."""
-    if not pg.locator('#pvSide textarea#pvTaskDesc').count():
+    """Writes the open task's description: a click on its text, all of it picked, then the words typed in its place (its
+    editor since 0.3.34, where a mark and a space take their look as typed)."""
+    if not pg.locator('#pvSide #pvTaskDesc').count():
         pg.click('#pvTaskDescView')
-    pg.fill('#pvTaskDesc', text)
+    pg.focus('#pvTaskDesc')
+    pg.keyboard.press('Control+A'); pg.keyboard.press('Delete')
+    pg.keyboard.type(text)
 
 
 def write_title(pg, text):
