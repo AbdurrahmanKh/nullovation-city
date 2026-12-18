@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.5 (2026-12-19)
+
+The Pipe Line's art (his task "Create Art for the pipeline project", from The Pipe Line Art, Round 1). Nothing in the tool changes.
+- **The knowledge file:** The Pipe Line's art: three buildings and three leaders made with the settled recipes, and his picks, the Pipe Works with its conveyor, now in motion (parcels riding the belt, capsules flowing through the glass pipes, its gold pipes dark at night), and Flo Brasswell as its leader, both waiting to be uploaded in the city.
+- **Its motion script:** `the_pipe_line_pipe_conveyor_works.py` in `art/projects/`, beside the motion kit, which git leaves out.
+
 ## 1.0.4 (2026-12-19)
 
 All tasks reworked as a place to finish tasks (his task "Build the city-wide task list", from All Tasks, Round 4, and the UX inspection's findings in its scope).
