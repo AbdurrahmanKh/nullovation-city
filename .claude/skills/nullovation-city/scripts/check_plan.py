@@ -283,7 +283,8 @@ def check_tasks(data, errors, warnings):
     return report(errors, warnings, f'{n} tasks' + (f' for the milestone "{ms}"' if ms else ', milestone picked when loading') + '.')
 
 
-CHANGES = {'done', 'add-note', 'add-tasks', 'edit-description', 'add-link', 'replace-plan', 'add-round'}
+CHANGES = {'done', 'add-note', 'add-tasks', 'edit-description', 'add-link', 'replace-plan', 'add-round', 'commit', 'committed'}
+CLAUDE_CREDIT = re.compile(r'co-authored-by\s*:|generated with', re.I)   # what a commit message never carries (references/commit.md); a feature named for Claude is fine
 NOTE_KINDS = ['decision', 'mocks', 'attachments', 'how']     # what the skill sends
 TASK_KINDS = {'decision': 'Important decisions', 'mocks': 'Mocks', 'attachments': 'Important attachments'}   # a task's own, one each, by title
 OLD_KINDS = ['status', 'plan']                             # the city still reads them, from an older skill
@@ -366,11 +367,69 @@ def check_change(data, errors, warnings):
                 and isinstance(rd.get('topic'), dict) and (isinstance(rd.get('suggest'), list) or isinstance(rd.get('ideas'), list))
             if 'round' in c and not brainstorm and not (isinstance(rd, dict) and isinstance(rd.get('config'), dict) and isinstance(rd.get('questions'), list)):
                 errors.append(f'{where} (add-round): "round", when given, is the round itself: {{ "config": {{...}}, "questions": [...] }}, or a brainstorm with "config" (kind "brainstorm"), "topic" and its cards')
+        if do == 'commit':
+            check_commit(c, where, errors, warnings)
+        if do == 'committed':
+            check_committed(c, where, errors)
         if do == 'replace-plan' and not isinstance(c.get('plan'), dict):
             errors.append(f'{where} (replace-plan) needs a "plan" object with the About, milestones and tasks')
-    ask = [k for k in kinds if k in ('done', 'edit-description', 'replace-plan')]
+    if kinds.count('commit') > 1:
+        errors.append('one "commit" change an update: put every commit in its "commits" list, in order')
+    ask = [k for k in kinds if k in ('done', 'edit-description', 'replace-plan', 'commit')]
     return report(errors, warnings, f'{len(kinds)} changes for "{data.get("project")}": {", ".join(kinds) or "none"}.'
                   + (f' {len(ask)} wait for the user to apply.' if ask else ' All apply at once, with Undo.'))
+
+
+def check_commit(c, where, errors, warnings):
+    """A commit message for the user's Commit and push button: one commit or several, each its Summary, its
+    Description of bullets and its files (references/commit.md)."""
+    commits = c.get('commits')
+    if not isinstance(commits, list) or not commits:
+        errors.append(f'{where} (commit) needs a non-empty "commits" list: {{ "summary", "description", "files" }} each')
+        return
+    if len(commits) > 10:
+        errors.append(f'{where} (commit): at most 10 commits')
+    for j, m in enumerate(commits):
+        w = f'{where} (commit {j + 1})'
+        if not isinstance(m, dict):
+            errors.append(f'{w} is not an object')
+            continue
+        summary, desc, files = m.get('summary'), m.get('description'), m.get('files')
+        if not isinstance(summary, str) or not summary.strip() or '\n' in summary.strip():
+            errors.append(f'{w} needs "summary": one line saying what the work changed')
+        elif len(summary) > 200:
+            errors.append(f'{w}: "summary" runs over 200 characters; one short line')
+        if not isinstance(desc, str) or not desc.strip():
+            errors.append(f'{w} needs "description": bullet points, one per addition or change')
+        elif any(x.strip() and not x.lstrip().startswith('- ') for x in desc.splitlines()):
+            errors.append(f'{w}: "description" is bullet points, each line starting with "- "')
+        elif re.search(r'\b\d+\s+(tests?|checks?|passes)\b', desc, re.I):
+            warnings.append(f'{w}: the description counts tests or checks; it says what changed, as anyone would write it in a repo\'s history')
+        if not isinstance(files, list) or not files or not all(isinstance(x, str) and x.strip() for x in files):
+            errors.append(f'{w} needs "files": the files this commit holds, as git names them')
+        for text in (summary, desc):
+            if isinstance(text, str) and CLAUDE_CREDIT.search(text):
+                errors.append(f'{w} credits Claude: a commit never carries a Co-Authored-By or a Generated with line')
+                break
+
+
+def check_committed(c, where, errors):
+    """What Claude committed when the button asked: each commit's full id and Summary, the branch, and whether it pushed."""
+    commits = c.get('commits')
+    if not isinstance(commits, list) or not commits:
+        errors.append(f'{where} (committed) needs a non-empty "commits" list: {{ "id", "summary" }} each')
+    else:
+        for j, m in enumerate(commits):
+            if not isinstance(m, dict) or not isinstance(m.get('id'), str) or not re.match(r'^[0-9a-f]{40}$', m['id'].strip(), re.I):
+                errors.append(f'{where} (committed {j + 1}) needs "id": the full id of the commit, from git rev-parse HEAD')
+            if not isinstance(m, dict) or not isinstance(m.get('summary'), str) or not m['summary'].strip():
+                errors.append(f'{where} (committed {j + 1}) needs "summary": the Summary of the commit')
+    if not isinstance(c.get('branch'), str) or not c['branch'].strip():
+        errors.append(f'{where} (committed) needs "branch": the branch it committed on')
+    if not isinstance(c.get('pushed'), bool):
+        errors.append(f'{where} (committed) needs "pushed": true once git push went through, false when it did not')
+    elif c['pushed'] is False and (not isinstance(c.get('why'), str) or not c['why'].strip()):
+        errors.append(f'{where} (committed) is not pushed, so it needs "why"')
 
 
 def report(errors, warnings, summary):

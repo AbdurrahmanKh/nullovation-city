@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.7 (2026-12-19)
+
+Commit and push on Claude's page (his task "Allow Committing by adding commit and Push button", from Commit and Push Button, Round 1).
+- **Commit and push:** Claude sends its commit message with its update, and its page shows the Summary, the Description and the files, read only, with Commit and push and No, before Tick it. A press sends it into the task's T3 thread, and Claude commits and pushes. PC only, for now.
+- **Committed:** Claude says what it committed, and its leader says it with the commit's id, the turn's finish showing each commit. A task ticked before the commit keeps its page for it, and its thread is settled again after.
+- **The city skill 0.1.8:** its commit rules in a file of their own, `references/commit.md`, for every commit Claude makes, shared with the attack; Claude commits only when told to: in an attack, with the button, or in his own words. The checker checks a commit message and what Claude committed.
+- **CLAUDE.md:** Claude commits and pushes when he tells it to, the button included.
+- Tests: test99 checks the checker on a commit message, the skill's rules, the commit's part before Tick it on Claude's page, Commit and push's send, Claude's word that it committed, and a tick keeping the page while the commit waits.
+
 ## 1.0.6 (2026-12-19)
 
 The Attack panel rebuilt before he uses it (his task "Attack system improvements").

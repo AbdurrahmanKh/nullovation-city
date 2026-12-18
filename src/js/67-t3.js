@@ -329,6 +329,16 @@ const T3 = (() => {
     if (organizing.size) { clearTimeout(orgT); orgT = setTimeout(writeOrganize, 0); }
   }
   const ticked = (p, t) => organizeTask(p, t, true);
+  /* A commit on a task ticked first wakes its settled thread (Commit and Push Button, Round 1, A3): once Claude says it
+     committed, mid-turn, the city asks again, and the watcher settles it when that turn ends. */
+  function resettle(p, t, id) {
+    if (!settles() || !isTicked(t) || !Array.isArray(t.threads) || typeof ClaudeWork === 'undefined' || !ClaudeWork.folder()) return;
+    const th = t.threads.find(x => x && x.id === id);
+    if (!th) return;
+    th.settled = Date.now();
+    organizing.set(th.id, 'settle');
+    clearTimeout(orgT); orgT = setTimeout(writeOrganize, 0);
+  }
   const unticked = (p, t) => organizeTask(p, t, false);
   async function writeOrganize() {
     const settle = [], unsettle = [];
@@ -724,6 +734,21 @@ const T3 = (() => {
      nothing. A thread the task keeps needs no watcher: t3 thread send names it alone. also: what else the click did,
      said after it ("2 questions count as skipped."). */
   const done = (p, w, also = '') => talk(p, w, { action: 'reply', mode: 'auto', message: 'done' }, 'Telling Claude you are done.' + (also ? ' ' + also : ''), { done: true });
+  /* Commit and push (his task "Allow Committing by adding commit and Push button", Commit and Push Button, Round 1): the
+     commit message Claude sent, as it showed on the card (R1, r8), sent into the thread as a reply, as Done Answering
+     sends "done"; Claude commits and pushes by the skill's commit rules and says so with a committed change. Its first
+     line names the skill's rules, which say this message is the user pressing the button (R2). */
+  function commitText(commits) {
+    const one = commits.length === 1;
+    const lines = ['Commit and push, as the nullovation-city skill\'s commit rules say (references/commit.md), with exactly ' + (one ? 'this message.' : 'these ' + commits.length + ' commits, in order.')];
+    commits.forEach((c, i) => {
+      lines.push('', ...(one ? [] : ['Commit ' + (i + 1) + ' of ' + commits.length]), 'Summary: ' + c.summary, 'Description:', c.description);
+      if (c.files && c.files.length) lines.push('Files: ' + c.files.join(', '));
+    });
+    lines.push('', 'Once it is pushed, send Nullovation City an update with a committed change.');
+    return lines.join('\n');
+  }
+  const commit = (p, w, commits) => talk(p, w, { action: 'reply', mode: 'auto', message: commitText(commits) }, 'Telling Claude to commit and push.', { commit: true });
   function saidTalk(s, a) {
     const lead = s.p && typeof Leaders !== 'undefined' ? Leaders.toastLead(s.p) : null;
     const open = s.env && s.thread ? [{ label: 'Check T3', run: () => follow(threadHref(s.env, s.thread)) }] : [];        // Check T3, Round 1, M2: the name everywhere
@@ -732,7 +757,7 @@ const T3 = (() => {
       toast(String(a.error || 'T3 did not take it.'), 'error', a.down ? [{ label: 'Open T3', run: () => follow(s.env && s.thread ? threadHref(s.env, s.thread) : 't3code://new') }] : open);
       return;
     }
-    const words = s.done ? 'Told Claude you are done on ' + s.name + '.' : s.action === 'answer' ? 'Answered Claude on ' + s.name + '.'
+    const words = s.done ? 'Told Claude you are done on ' + s.name + '.' : s.commit ? 'Told Claude to commit and push on ' + s.name + '.' : s.action === 'answer' ? 'Answered Claude on ' + s.name + '.'
       : a.queued && s.mode === 'steer' ? 'T3 took it as Claude’s next turn on ' + s.name + ': the turn could not be steered.'
       : s.mode === 'steer' ? 'Steered Claude on ' + s.name + '.' : s.mode === 'queue' ? 'Queued for Claude’s next turn on ' + s.name + '.' : 'Sent to Claude on ' + s.name + '.';
     toast(words, '', open, { lead });
@@ -894,11 +919,11 @@ const T3 = (() => {
   }
 
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
-    threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done,
+    threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, commit, commitText,
     watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     openNew: () => follow('t3code://new'),             // Check T3 with no thread to name: T3 Code itself (0.1.97, F1)
-    settles, setSettles, ticked, unticked, isTicked,  // ticking a task settles its T3 threads (0.1.98)
+    settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
     fromUpdate, link, unlink, keepers, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
     attack, checkFolders, folderState, keepThread, follow,                   // an attack (1.0.0)
     attacking: () => !!(watchLive() && watched.attacking), watchedAttacks: () => (watchLive() && watched.attacks) || [],

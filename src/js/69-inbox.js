@@ -3,7 +3,9 @@
   up within a few seconds, with no Load plan or tasks. Each kind of change follows its own rule, as decided in Even
   Better Claude Connections, Round 1 (A1):
     applies at once, with a toast and Undo:   add-tasks, add-note, add-link, add-round (0.1.55)
-    asks first, with Apply and Dismiss:       done (tick tasks), edit-description, replace-plan
+    asks first, with Apply and Dismiss:       done (tick tasks), edit-description, replace-plan, commit (a commit
+                                              message, with Commit and push, Commit and Push Button, Round 1)
+    said by its leader, once Claude did it:   committed (a commit Claude made and pushed when the button asked)
   A change file is { app: 'nullovation-city', kind: 'change', version: 1, project, summary, changes: [{ do, ... }] },
   with task (the task it reports on) and, since 0.2.10, thread (the T3 thread it came from, which the tasks it adds keep).
   What applies at once is applied, what asks first waits in inbox/pending/, and the file itself moves to inbox/done/
@@ -15,13 +17,20 @@
 */
 const ClaudeInbox = (() => {
   const AT_ONCE = new Set(['add-tasks', 'add-note', 'add-link', 'add-round']);
-  const ASK = new Set(['done', 'edit-description', 'replace-plan']);
+  const ASK = new Set(['done', 'edit-description', 'replace-plan', 'commit']);
   const KEEP_DAYS = 14;                       // done and rejected files are cleared after two weeks
   let pending = [], pendingSig = '', busy = false, prunedDay = '';
   let gen = 0;                                // a change applied or dismissed since a read began: that read is stale (0.1.95)
   const str = (x, n) => (typeof x === 'string' ? x.trim().slice(0, n) : '');
   const keyOf = s => String(s || '').trim().toLowerCase();
   const projectNamed = name => DB.projects.find(p => keyOf(p.name) === keyOf(name)) || null;
+  /* A commit message Claude sends (Commit and Push Button, Round 1, A1: "whenever Claude sends one"): one commit or
+     several, each its Summary, its Description and the files it holds (R1, r3), as the skill's commit rules write them. */
+  const readCommits = c => (Array.isArray(c && c.commits) ? c.commits : []).slice(0, 10).map(x => ({ summary: str(x && x.summary, 200), description: str(x && x.description, 4000),
+    files: Array.isArray(x && x.files) ? x.files.filter(f => typeof f === 'string' && f.trim()).map(f => f.trim().slice(0, 300)).slice(0, 60) : [] })).filter(x => x.summary && x.description);
+  /* What Claude committed when the button asked: each commit's id and Summary, the branch, and whether it pushed. */
+  const readCommitted = c => ({ commits: (Array.isArray(c && c.commits) ? c.commits : []).slice(0, 10).map(x => ({ id: str(x && x.id, 40), summary: str(x && x.summary, 200) }))
+    .filter(x => /^[0-9a-f]{7,40}$/i.test(x.id)), branch: str(c && c.branch, 200), pushed: !!(c && c.pushed === true), why: str(c && c.why, 300) });
   const taskNamed = (p, text, open = true) => p.todos.find(t => (open ? isOpenTask(t) : !t.archived) && keyOf(t.text) === keyOf(text)) || null;   // never one in the archive
 
   async function sub(dir, path) {
@@ -84,6 +93,8 @@ const ClaudeInbox = (() => {
       return;
     }
     const now = data.changes.filter(c => c && AT_ONCE.has(c.do)), later = data.changes.filter(c => c && ASK.has(c.do));
+    for (const c of later) if (c.do === 'commit' && !str(c.task, 500)) c.task = str(data.task, 500);   // a commit is the update's task's, for the newer to replace the older (A2)
+    const made = data.changes.filter(c => c && c.do === 'committed').map(readCommitted).filter(m => m.commits.length);
     let undo = null;
     for (const c of now) if (c.do === 'add-round') c._got = await Rounds.fromChange(dir, c);   // its round, read from wizard-rounds
     if (now.length) undo = applyNow(p, now, str(data.summary, 300), str(data.task, 500));
@@ -94,9 +105,24 @@ const ClaudeInbox = (() => {
        (A1, 0.1.68). The task is the one the update names, else the one a tick, a description or a round is for. */
     const named = c => (c && (c.do === 'done' || c.do === 'edit-description' || c.do === 'add-round') ? str(c.task, 500) : '');
     const rep = News.report(p, { task: str(data.task, 500) || data.changes.map(named).find(Boolean) || '', named: !!str(data.task, 500),
-      summary: str(data.summary, 300), undo: undo && undo.what ? undo : null, entry: later.length ? name : '', written });
+      summary: str(data.summary, 300), undo: undo && undo.what ? undo : null, entry: later.length ? name : '', written,
+      commits: made.flatMap(m => m.commits.map(x => ({ ...x, branch: m.branch, pushed: m.pushed, why: m.why }))) });
+    if (made.length) committed(p, made, str(data.thread, 80), str(data.task, 500));
     /* the tasks it added keep the T3 thread it came from (0.2.10): the one it names, else its session's */
     if (undo && undo.todos.length && typeof T3 !== 'undefined') T3.fromUpdate(p, undo.todos, { thread: str(data.thread, 80), session: rep && rep.sid ? rep.sid : '' });
+  }
+  /* Claude committed what the button asked (R1, r8): its leader says it, with the commit's id, and a task ticked
+     before the commit has its thread settled again once that turn ends (A3). */
+  function committed(p, made, thread, task) {
+    const all = made.flatMap(m => m.commits), m = made[made.length - 1], one = all.length === 1 ? all[0] : null;
+    const what = one ? (one.summary || 'the commit') + ', ' + one.id.slice(0, 7) : plural(all.length, 'commit', 'commits');
+    const words = m.pushed ? 'Committed and pushed ' + what + (m.branch ? ' to ' + m.branch : '') + '.'
+      : 'Committed ' + what + (m.branch ? ' on ' + m.branch : '') + ', not pushed' + (m.why ? ': ' + m.why.replace(/[.\s]+$/, '') : '') + '.';
+    const w = thread && typeof T3 !== 'undefined' ? T3.watchedThread(thread) : null;
+    const lead = typeof Leaders !== 'undefined' ? Leaders.toastLead(p) : null;
+    toast(words, '', w && w.env ? [{ label: 'Check T3', run: () => T3.openWatched(w) }] : [], { lead });
+    const t = task ? taskNamed(p, task, false) : null;
+    if (t && thread && typeof T3 !== 'undefined') T3.resettle(p, t, thread);
   }
   /* A newer ask replaces the one still waiting for the same thing (0.2.7): a description for the same task, a tick of the
      same task, a plan for the same building. Applying both leaves only the last one applied, so only the newest asks; two
@@ -263,6 +289,7 @@ const ClaudeInbox = (() => {
   function readable(p, c) {
     if (c.do === 'done') { const t = taskNamed(p, c.task); return { ok: !!t, t, why: t ? '' : 'not open in this project' }; }
     if (c.do === 'edit-description') { const t = taskNamed(p, c.task, false); return { ok: !!t, t, why: t ? '' : 'no task by that name' }; }
+    if (c.do === 'commit') { const commits = readCommits(c); return { ok: commits.length > 0, commits, why: commits.length ? '' : 'no commit message' }; }
     if (c.do === 'replace-plan') {
       try { return { ok: true, plan: readPlan(c.plan) }; }
       catch (e) { return { ok: false, why: e.message }; }
@@ -280,7 +307,7 @@ const ClaudeInbox = (() => {
     entry = current(entry);
     const p = projectNamed(entry.project), dir = ClaudeWork.folder();
     if (!p || !dir) return;
-    const which = openIdx(entry).filter(k => i == null || k === i);
+    const which = openIdx(entry).filter(k => (i == null || k === i) && entry.changes[k].do !== 'commit');   // a commit goes by its own button, never with Apply
     let n = 0, one = null;
     for (const k of which) {
       const c = entry.changes[k], r = readable(p, c);
@@ -300,6 +327,17 @@ const ClaudeInbox = (() => {
     else if (one && one.c.do === 'edit-description') toast('Gave ' + one.r.t.text + ' its new description.');
     else if (one && one.c.do === 'replace-plan') toast('Replaced the plan of ' + p.name + '.');
   }
+  /* Commit and push (Commit and Push Button, Round 1): the commit message sent into the thread, then the change marked
+     sent, so its part leaves the page as Tick it's does; Claude's committed change says the rest. */
+  async function commit(entry, i, p, th) {
+    entry = current(entry);
+    const c = entry.changes[i], dir = ClaudeWork.folder();
+    if (!c || c._settled || c.do !== 'commit' || !dir || !p || typeof T3 === 'undefined') return;
+    const r = readable(p, c);
+    if (!r.ok || !await T3.commit(p, th, r.commits)) return;
+    c._settled = 'sent';
+    await keep(dir, entry);
+  }
   async function dismiss(entry, i = null) {
     entry = current(entry);
     const dir = ClaudeWork.folder();
@@ -309,6 +347,7 @@ const ClaudeInbox = (() => {
     await keep(dir, entry);
     const c = i != null && which.length ? entry.changes[which[0]] : null, task = c ? lineTitle(str(c.task, 200)) : '';
     toast(!c ? 'Dismissed what Claude asked.' : c.do === 'done' ? 'Left ' + task + ' open.' : c.do === 'edit-description' ? 'Kept the description of ' + task + '.'
+      : c.do === 'commit' ? 'Left it uncommitted.'
       : c.do === 'replace-plan' ? 'Kept the plan of ' + entry.project + '.' : 'Dismissed what Claude asked.');
   }
   const entryFile = (entry, extra = {}) => JSON.stringify({ app: 'nullovation-city', kind: 'change', version: 1, project: entry.project, summary: entry.summary,
@@ -336,7 +375,7 @@ const ClaudeInbox = (() => {
   const forProject = p => pending.filter(x => keyOf(x.project) === keyOf(p.name));
   /* A change in a few words, its task's title cut short as a leader's line cuts it. */
   const changeWords = c => (c.do === 'done' ? 'tick off ' + lineTitle(str(c.task, 200)) : c.do === 'edit-description' ? 'a new description for ' + lineTitle(str(c.task, 200))
-    : c.do === 'replace-plan' ? 'a new plan' : 'a change');
+    : c.do === 'replace-plan' ? 'a new plan' : c.do === 'commit' ? 'a commit and push' : 'a change');
   /* The change Claude asks about, for the leader's line (0.1.68): the change itself, or how many wait. Claude's summary
      is its own words, said on a line of its own (C2), never as the change. */
   function gist(p, entry) {
@@ -346,5 +385,5 @@ const ClaudeInbox = (() => {
     return changeWords(c) + (t && t.repeat ? ', on to its next date' : '');
   }
   return { poll, gist, readable, openIdx, taskNamed, planSize: plan => plural(plan.milestones.length, 'milestone', 'milestones') + ' and ' + plural(plan.milestones.reduce((n, m) => n + m.tasks.length, 0), 'task', 'tasks'),
-    apply, dismiss, ticked, undo: undoNow, count: p => forProject(p).length, total: () => pending.length, pending: () => pending, AT_ONCE, ASK };
+    apply, dismiss, commit, ticked, readCommits, undo: undoNow, count: p => forProject(p).length, total: () => pending.length, pending: () => pending, AT_ONCE, ASK };
 })();

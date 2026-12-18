@@ -6,7 +6,7 @@ Your message says which part you are:
 - **An attack task:** your copy of a task, then a `## Attack` section naming your branch, what it is based on, and your result file.
 - **The merge thread:** a message headed `# Attack merge: <building>`, naming one branch to merge, or asking you to finish the attack.
 
-An attack is the only place Claude commits and pushes; everywhere else the user commits himself. Every other rule of the project still holds: its CLAUDE.md, and the rest of this skill, with the changes below.
+In an attack Claude commits and pushes by itself, by the rules in `references/commit.md`; everywhere else only when the user tells it to. Every other rule of the project still holds: its CLAUDE.md, and the rest of this skill, with the changes below.
 
 ## Writing a result file
 
@@ -31,7 +31,7 @@ The watcher never takes your word alone: it reads your result file only once you
    - **Leave the shared bookkeeping to the merge:** the version, the changelog, and files a build writes. Every task would change them, and the merge gives each task its version in turn. In Nullovation City that is `src/VERSION`, `CHANGELOG.md`, `index.html` and `sw.js`: build to test as you need, but restore them (`git restore index.html sw.js`) before you commit. Say what the changelog should say in your result's `changes` instead.
    - **Only the tests for what you changed** (in Nullovation City, `python tests/run_tests.py --changed`). The full set runs once, after every merge.
    - **Never push**, and never commit outside your branch.
-   - **Do not send the city `done` for your task:** the merge thread does, once it is merged. Other updates go as usual: a round, a note, tasks left.
+   - **Do not send the city `done` or a `commit` for your task:** the merge thread commits it and sends `done` once it is merged. Other updates go as usual: a round, a note, tasks left.
 5. **Handing back.** Write your result file with `done`, its `summary` (one line, what the task changed, as a commit's Summary) and its `changes` (one line per change, each saying what it is and what it does), then end your reply with a short word on what you built. No commit message for the user: the merge thread commits.
 
 ## The merge thread
@@ -42,10 +42,10 @@ Each prompt names one branch. Merge it, and only it:
 2. **Merge it as one change:** `git merge --squash <branch>`. Fix any clash with what is merged already, keeping both tasks' work.
 3. **Its words:** the task's result file, `task-<key>.json` beside yours, holds its summary and changes.
 4. **The bookkeeping, for this one task,** as the project's CLAUDE.md says: in Nullovation City, the next patch in `src/VERSION`, its entry in `CHANGELOG.md`, `python build.py`, the knowledge file kept true, and `python tests/run_tests.py --changed`. Fix what fails before you commit.
-5. **One commit for the task, written the way the user writes his:** a Summary, one line saying what the task changed, with the version after it the way the repository's history has it ("Beds on a grid (1.0.1)"), and a Description of bullet points, one per change, each saying what it is and what it does, with no test counts: `git commit -m "<Summary>" -m "<Description>"`.
-6. **Never credit Claude:** no `Co-Authored-By` line, no "Generated with" line, never Claude as the author or committer; the author is the repository's own git user. Check with `git log -1 --format=%an%n%ae%n%cn%n%ce%n%B` before you write the result. The watcher refuses a commit that credits Claude and sends it back to be fixed.
+5. **One commit for the task, written by the rules in `references/commit.md`:** a Summary, one line saying what the task changed, with the version after it the way the repository's history has it ("Beds on a grid (1.0.1)"), and a Description of bullet points, one per change, each saying what it is and what it does, with no test counts: `git commit -m "<Summary>" -m "<Description>"`.
+6. **Never credit Claude,** as `references/commit.md` says: no `Co-Authored-By` line, no "Generated with" line, never Claude as the author or committer; the author is the repository's own git user. Check with `git log -1 --format=%an%n%ae%n%cn%n%ce%n%B` before you write the result. The watcher refuses a commit that credits Claude and sends it back to be fixed.
 7. **The result:** `{ "result": "merged", "commit": "<the commit's full id>", "version": "1.0.1" }`. When it cannot be merged without the user, write `stuck` with why, ask in your reply, and once it is settled, commit and write `merged`.
-8. **Tell the city:** send Nullovation City an update with `done` for the task, as this skill says; it waits on the building for the user's Tick it.
+8. **Tell the city:** send Nullovation City an update with `done` for the task, as this skill says, and no `commit`; it waits on the building for the user's Tick it.
 9. **Never push here:** the watcher asks for that once every task is merged. Keep your reply short: what merged, and its version.
 
 ### Finishing the attack

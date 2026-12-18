@@ -2381,6 +2381,20 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .lc-face-btn .lc-face-pen { right: 4px; bottom: 4px; width: 24px; height: 24px; opacity: 0; }
 .lc-face-btn:hover .lc-face-pen, .lc-face-btn:focus-visible .lc-face-pen { opacity: 1; }
 @media (hover: none) { .lc-face-btn .lc-face-pen { opacity: 1; } }
+/* Commit and push (Commit and Push Button, Round 1): the commit message on Claude's page, read only, its Description as
+   written; and under a finish, what Claude committed. */
+.lc-commits { display: grid; gap: 6px; margin: 6px 0 2px; flex-basis: 100%; min-width: 0; }
+.ld-part .lc-commits, .ld-part .lc-commit-why { margin-left: 0; }
+.lc .b-claude-said + .lc-commits, .ld-say-more > .lc-commits { margin-left: 10px; }
+.lc-commit { min-width: 0; padding: 6px 9px; background: var(--haze); box-shadow: inset 2px 0 0 var(--m, #74C997); font-size: 12.5px; line-height: 1.45; color: var(--ink-soft); }
+.lc-commit p { margin: 0; overflow-wrap: anywhere; }
+.lc-commit-n { font-size: 11.5px; color: var(--muted); }
+.lc-commit-sum { font-weight: 700; color: var(--ink); }
+.lc-commit-desc { margin-top: 3px !important; white-space: pre-wrap; max-height: 13.5em; overflow-y: auto; }
+.lc-commit-files { margin-top: 4px !important; font-size: 11.5px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lc-commit-why { margin: 4px 0 0; flex-basis: 100%; font-size: 12px; color: var(--muted); }
+.lc-committed { display: flex; align-items: flex-start; gap: 5px; margin: 4px 0 0 10px; font-size: 12.5px; line-height: 1.4; color: var(--ink-soft); overflow-wrap: anywhere; }
+.lc-committed .ic { flex: none; margin-top: 2px; color: #74C997; }
 .lc-thought { margin: 8px 0 0 10px; padding: 6px 9px; font-size: 12.5px; font-style: italic; line-height: 1.4; color: var(--ink-soft); background: var(--haze); box-shadow: 0 0 0 2px var(--edge); overflow-wrap: anywhere; }
 .lc-atts { display: grid; gap: 8px; margin: 8px 0 0 10px; }
 .lc-att { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; min-width: 0; font-size: 13px; }

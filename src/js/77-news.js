@@ -439,13 +439,14 @@ const News = (() => {
      report. Its session still working, it waits for the finish; finished, it is said under the finish; with no session,
      it is said on its own, as before: what it added, each round, and what it asks. Said once the poll that brought it
      is done (claude), so what it asks is read by then. */
-  function report(p, { task = '', named = false, summary = '', undo = null, entry = '', written = 0 } = {}) {
+  function report(p, { task = '', named = false, summary = '', undo = null, entry = '', written = 0, commits = [] } = {}) {
     if (!p) return null;
     const upd = undo && Array.isArray(undo.updated) ? undo.updated : [];
     const add = undo && (undo.todos.length || undo.notes.length || undo.links.length || upd.length) ? { todos: [...undo.todos], notes: [...undo.notes], links: [...undo.links], updated: upd.map(w => w.id) } : null;
     const rounds = (undo && undo.rounds || []).map(r => { const t = p.todos.find(x => x.id === r.id); return { tid: r.id, title: t && t.round ? t.round.title : '' }; });
-    if (!add && !rounds.length && !entry) return null;
-    const rep = { id: uid('rp'), pid: p.id, task, summary, at: Date.now(), written: written || 0, sid: '', fin: 0, reply: '', alone: false, entry, add, rounds };
+    if (!add && !rounds.length && !entry && !commits.length) return null;
+    const rep = { id: uid('rp'), pid: p.id, task, summary, at: Date.now(), written: written || 0, sid: '', fin: 0, reply: '', alone: false, entry, add, rounds,
+      ...(commits.length ? { commits } : {}) };   // what Claude committed when Commit and push asked, said under its finish (R1, r8)
     const none = { todos: [], ms: [], notes: [], links: [], rounds: [], updated: [] };
     if (add) undos.set(rep.id, { ...none, todos: undo.todos, ms: undo.ms, notes: undo.notes, links: undo.links, updated: upd });
     for (const r of undo && undo.rounds || []) undos.set(rep.id + ':' + r.id, { ...none, rounds: [r] });
@@ -944,8 +945,19 @@ const News = (() => {
   }
   /* A task named in a part's line: in its own color, a click opening it, as in a leader's line. */
   const taskLink = (p, t, where, it) => taskA(p, t, lineTitle(t.text), 'Open ' + t.text, where, it);
-  const partEl = (kind, text, acts) => h('div', { class: 'ld-part', 'data-part': kind }, h('span', { class: 'ld-part-text', dir: 'auto' }, ...text),
-    acts.filter(Boolean).length ? h('span', { class: 'ld-part-acts' }, ...acts.filter(Boolean)) : null);
+  const partEl = (kind, text, acts, extra = []) => h('div', { class: 'ld-part', 'data-part': kind }, h('span', { class: 'ld-part-text', dir: 'auto' }, ...text),
+    ...extra.filter(Boolean), acts.filter(Boolean).length ? h('span', { class: 'ld-part-acts' }, ...acts.filter(Boolean)) : null);
+  /* A commit message as the card shows it (Commit and Push Button, Round 1): each commit's Summary, its Description as
+     written, and its files, read only (A2: a change goes through the reply box, and Claude's new message replaces it). */
+  const commitsEl = list => h('div', { class: 'lc-commits' }, ...list.map((c, k) => h('div', { class: 'lc-commit' },
+    list.length > 1 ? h('p', { class: 'lc-commit-n' }, 'Commit ' + (k + 1) + ' of ' + list.length) : null,
+    h('p', { class: 'lc-commit-sum', dir: 'auto' }, c.summary),
+    h('p', { class: 'lc-commit-desc', dir: 'auto' }, c.description),
+    c.files.length ? h('p', { class: 'lc-commit-files', title: c.files.join('\n') }, plural(c.files.length, 'file', 'files') + ': ' + c.files.join(', ')) : null)));
+  /* What Claude committed when the button asked, under its finish (R1, r8): the Summary, the commit's id, and where it went. */
+  const committedEls = rep => (rep && Array.isArray(rep.commits) ? rep.commits : []).map(c => h('p', { class: 'lc-committed', dir: 'auto', title: 'Commit ' + c.id },
+    iconEl('tick', 12), h('span', null, (c.pushed ? 'Committed and pushed: ' : 'Committed, not pushed: ') + (c.summary || 'its commit') + ', ' + String(c.id).slice(0, 7)
+      + (c.branch ? (c.pushed ? ' to ' : ' on ') + c.branch : '') + (!c.pushed && c.why ? ' (' + c.why.replace(/[.\s]+$/, '') + ')' : '') + '.')));
   /* A button. It acts, then the item is read and the bubble goes on to the next one; a part's button (stay) keeps the
      item while it has something left to act on, drawn again without what was done. */
   function act(p, pg, where, label, cls, title, run, stay = false) {
@@ -1294,7 +1306,7 @@ const News = (() => {
     const nodes = [...sayNodes(p, said, { ...v, ago: relAgo(at) }, t, where, it), ...(moment === 'working' ? [] : [' ', whenEl(at)])];
     const go = t3Go(p, t, s, w);
     if (moment === 'finished') {
-      const more = [whole ? timesEl(s, reps) : null, ...reps.map(rep => wordsEl(rep.summary, whole))];
+      const more = [whole ? timesEl(s, reps) : null, ...reps.map(rep => wordsEl(rep.summary, whole)), ...reps.flatMap(committedEls)];
       const raw = w && typeof T3 !== 'undefined' && T3.lastOf(w) ? T3.lastOf(w) : s && s.reply, link = t3Link(go);
       if (raw && plainReply(raw)) more.push(whole ? lastEl(raw, link) : quoteEl(raw), whole ? null : link);
       else more.push(link);
@@ -1341,7 +1353,7 @@ const News = (() => {
 
   /* One change Claude asks about: its words for the leader's line ("tick this task off") and for a part line, and its
      buttons: Tick it and No for a tick (B3), Read, Apply and No for a description or a plan (X1a: Dismiss is No). */
-  function askOf(p, e, i, own, pg, where) {
+  function askOf(p, e, i, own, pg, where, go = null) {
     const c = e.changes[i], r = ClaudeInbox.readable(p, c), mine = !!own && tkey(c.task) === tkey(own);
     const name = t => (t ? taskLink(p, t, where, pg) : h('bdi', null, lineTitle(String(c.task || '').trim())));
     const no = title => act(p, pg, where, 'No', 'btn-quiet b-claude-dismiss', title, () => ClaudeInbox.dismiss(e, i), true);
@@ -1355,6 +1367,19 @@ const News = (() => {
         return { gist, text: [...text, was ? '. It is ticked off already.' : '. It is not open here.'], acts: [no('Put it away: nothing changes')] };
       }
       return { gist, text: [...text, '.'], acts: [ok('Tick it', 'b-claude-tick', 'Tick off ' + r.t.text + (on ? ': it moves on to its next date' : '')), no('Leave ' + r.t.text + ' open')] };
+    }
+    /* Commit and push (Commit and Push Button, Round 1): the message read only, with the button while it can go to a T3
+       thread, as Done Answering's; its part comes first on the page (A3, his note: "Ticking it remove its panel. so make
+       it that commit is before ticking"), and while it waits a tick leaves the page in place. */
+    if (c.do === 'commit') {
+      if (!r.ok) return { gist: ['a commit with no message'], text: ['A commit with no message the city can read.'], acts: [no('Put it away: nothing changes')] };
+      const list = r.commits, one = list.length === 1 ? list[0] : null;
+      const th = go && go.th && !go.bare && typeof T3 !== 'undefined' && !T3.why() ? go.th : null;
+      const why = th ? null : h('p', { class: 'lc-commit-why' }, typeof T3 !== 'undefined' && T3.why() ? T3.why() + '. Commit it by hand.' : 'This conversation is not in a T3 thread the city can send to. Commit it by hand.');
+      const btn = th ? act(p, pg, where, 'Commit and push', 'b-claude-apply ld-commit', 'Sends it to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', to commit and push with '
+        + (one ? 'this message' : 'these ' + list.length + ' commits'), () => ClaudeInbox.commit(e, i, getProject(p.id), th), true) : null;
+      return { gist: one ? ['commit and push ', h('bdi', null, one.summary)] : ['commit and push ' + plural(list.length, 'commit', 'commits')],
+        text: [one ? 'Commit and push this:' : 'Commit and push these ' + list.length + ' commits:'], extra: [commitsEl(list), why], acts: [btn, no('Leave it uncommitted')] };
     }
     if (c.do === 'edit-description') {
       if (!r.ok) return { gist: ['a new description for ', name(null)], text: ['A new description for ', name(null), '. It is not in this project.'], acts: [no('Put it away: nothing changes')] };
@@ -1372,7 +1397,8 @@ const News = (() => {
   /* Need Approval: what Claude asks first, every change of a finish on one page (M2): one change with its buttons on the
      page, several a short line each. */
   function asksPage(p, names, reps, own, key, it = null) {
-    const opens = () => names.map(entryOf).filter(Boolean).flatMap(e => ClaudeInbox.openIdx(e).map(i => ({ e, i })));
+    const opens = () => { const all = names.map(entryOf).filter(Boolean).flatMap(e => ClaudeInbox.openIdx(e).map(i => ({ e, i }))), isC = x => x.e.changes[x.i].do === 'commit';
+      return [...all.filter(isC), ...all.filter(x => !isC(x))]; };      // a commit before a tick (A3)
     const o0 = opens(), one = o0.length === 1 ? o0[0].e.changes[o0[0].i] : null;
     const t = own ? taskNamed(p, own) : one && one.task ? taskNamed(p, one.task) : null;
     /* its news, wherever it was said: under this turn's finish, an earlier one's (0.2.13, C2: it still waits), or alone */
@@ -1385,10 +1411,10 @@ const News = (() => {
       const alone = reps.length ? reps.filter(r => r.alone) : [null];
       const sums = alone.map(r => wordsEl(r ? r.summary : list[0].e.summary, whole));
       const first = list[0].e, when = whenEl(first.at || (reps[0] ? reps[0].at : Date.now()), 'Sent ');
-      const t3 = t3Btn(p, pg, where, t3GoFor(p, t, reps));
-      if (list.length === 1) { const a = askOf(p, first, list[0].i, mine, pg, where); return { nodes: ['Claude wants your OK first: ', ...a.gist, '. ', when], more: sums.filter(Boolean), acts: [...a.acts, t3].filter(Boolean) }; }
+      const go = t3GoFor(p, t, reps), t3 = t3Btn(p, pg, where, go);
+      if (list.length === 1) { const a = askOf(p, first, list[0].i, mine, pg, where, go); return { nodes: ['Claude wants your OK first: ', ...a.gist, '. ', when], more: [...sums, ...(a.extra || [])].filter(Boolean), acts: [...a.acts, t3].filter(Boolean) }; }
       return { nodes: ['Claude wants your OK on ' + plural(list.length, 'change', 'changes') + '. ', when],
-        more: [...sums, ...list.map(({ e, i }) => { const a = askOf(p, e, i, mine, pg, where); return partEl('ask ' + e.changes[i].do, a.text, a.acts); })].filter(Boolean), acts: [t3].filter(Boolean) };
+        more: [...sums, ...list.map(({ e, i }) => { const a = askOf(p, e, i, mine, pg, where, go); return partEl('ask ' + e.changes[i].do, a.text, a.acts, a.extra); })].filter(Boolean), acts: [t3].filter(Boolean) };
     };
     /* its head alone, for a joined page with no conversation: the changes go first among its parts, each in its red
        box, before what Claude added (UX inspection, F7.2); they came last, as plain lines */
@@ -1400,7 +1426,7 @@ const News = (() => {
         more: alone.map(r => wordsEl(r ? r.summary : first.summary, whole)).filter(Boolean), acts: [t3Btn(p, pg, where, t3GoFor(p, t, reps))].filter(Boolean) };
     };
     /* a part of a joined page (0.2.13): each change on a line of its own, with its buttons */
-    pg.part = where => { const mine = (pg.top && pg.top.t) || t; return opens().map(({ e, i }) => { const a = askOf(p, e, i, mine ? mine.text : '', pg, where); return partBox('approval', a.text, a.acts); }); };
+    pg.part = where => { const mine = (pg.top && pg.top.t) || t, go = t3GoFor(p, mine, reps); return opens().map(({ e, i }) => { const a = askOf(p, e, i, mine ? mine.text : '', pg, where, go); return partBox('approval', a.text, a.acts, a.extra || []); }); };
     return pg;
   }
   /* A part of a joined page: its type's icon, its words, what goes under them and its buttons (0.2.13, Leaders Main
