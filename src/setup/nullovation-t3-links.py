@@ -47,6 +47,16 @@ on you or has a message queued. Your threads run in full access, and T3 lets onl
 change them, so for each batch the watcher signs one in through T3's own sign-in for agents, approved with a short
 session from t3 auth session issue, and revokes both keys at once: none that can write is ever kept.
 
+Since 1.0.0 it runs an attack (docs/attack-plan.md): many tasks of one building at once, each in a T3 thread in its
+own copy of the building's folder on its own branch (t3 thread start ... --worktree <base> --branch <branch>). The city
+writes the attack as t3/attack-<id>.json and follows nullovation-t3:attack/<id>; the helper starts every task's thread
+and hands the attack to the watcher, which keeps it in %LOCALAPPDATA%\\Nullovation City\\t3-attacks.json. As each task
+is done, Claude says so in a small result file, and the watcher puts it in line; it sends one merge at a time into the
+attack's merge thread, in the building's folder itself, and the next only once Claude says the last one is merged and
+git shows its commit on the branch. Once every task is merged, it asks Claude to finish: the full tests, then the push.
+The watcher also tells the city, for the Attack popup, whether a building's folder can be attacked: git, a commit, a
+branch, and nothing left uncommitted.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -66,7 +76,7 @@ SUB = 't3'                                       # where sends and answers go, i
 MAX_AGE = 120                                    # seconds: a send older than this is refused
 WAIT_FOR_FILE = 5.0                              # seconds the helper waits for the city's file to land
 KEEP_DAYS = 1                                    # answers the city never read are cleared after this
-LINK = re.compile(r'^' + SCHEME + r':(?://)?(send|test)/([A-Za-z0-9-]{8,64})/?$', re.I)
+LINK = re.compile(r'^' + SCHEME + r':(?://)?(send|test|attack)/([A-Za-z0-9-]{8,64})/?$', re.I)
 SLUG = re.compile(r'^[A-Za-z0-9._:-]{1,80}$')
 EFFORTS = ('low', 'medium', 'high', 'xhigh', 'max', 'ultrathink')   # T3's efforts for Claude's models (0.2.11)
 NO_WINDOW = 0x08000000                           # CREATE_NO_WINDOW: T3's command runs with no console showing
@@ -341,6 +351,8 @@ def send_to_thread(s):
 def start_thread(s):
     """Runs t3 thread start; adds the folder to T3 as a project first when none holds it. Returns the answer."""
     args = ['thread', 'start', s['folder'], '-'] + (['--title', s['title']] if s['title'] else [])
+    if s.get('worktree'):                         # an attack's task: its own copy of the folder, on its own branch (1.0.0)
+        args += ['--worktree', s['worktree'], '--branch', s['branch']]
     message, effort = s['message'], s.get('effort') if s['provider'] else ''
     if s['provider']:
         args += ['--provider', s['provider'], '--model', s['model']]
@@ -392,6 +404,8 @@ def open_link(link):
         write_answer(folder, ident, {'ok': True, 'test': True, 't3': found, 'running': running})
         note('Test: T3 found ' + str(found) + ', running ' + str(running))
         return 0
+    if what == 'attack':
+        return open_attack(folder, ident)
     send = folder / SUB / ('send-' + ident + '.json')
     waited = 0.0
     while not send.exists() and waited < WAIT_FOR_FILE:
@@ -711,6 +725,295 @@ def full_access(origin, call):
         revoke_settle_keys()
 
 
+# ---------- an attack (1.0.0, The New Attack System; docs/attack-plan.md) ----------
+# Many tasks of one building at once. The helper starts each task's T3 thread in its own copy of the building's folder,
+# on its own branch (T3 makes the copy, a git worktree, in ~/.t3/worktrees), and hands the attack to the watcher, which
+# keeps it in AppData, never in the Claude folder, which a web page can read. Claude says how each task ended in a small
+# result file in the Claude folder (t3/attack-<id>/task-<key>.json); that only ever starts a check, never a command:
+# a task is done once its thread's turn has ended, the file says done, and git shows commits on its branch. The watcher
+# puts done tasks in line in the order they finish and sends one merge at a time into the attack's merge thread, in the
+# building's folder itself, the next only once Claude says the last is merged and git shows its commit on the branch the
+# attack merges into; a commit that credits Claude is sent back to be fixed. Once every task is merged it asks Claude to
+# finish: the full tests, then the push. Every prompt the watcher sends is its own words with names it checked; nothing
+# a file says is ever passed on as a prompt.
+
+ATTACK_FILE = 't3-attacks.json'               # in AppData: the attacks the watcher runs
+ATTACK_KEEP = 86400 * 1000                    # a finished attack is said in watch.json for a day
+ATTACK_GRACE = 20000                          # ms after a prompt before a thread not at work counts as having handed back
+ATTACK_TASKS = 20                             # the most tasks one ask starts
+CHECK_STALE = 120000                          # ms: the city's folder check is answered while it is this fresh
+CHECK_EVERY = 5.0                             # seconds between two checks of the same folder
+BRANCH = re.compile(r'^attack/[a-z0-9][a-z0-9-]{0,70}$')
+TASK_KEY = re.compile(r'^[A-Za-z0-9_-]{1,40}$')
+SHA = re.compile(r'^[0-9a-f]{7,40}$')
+FAILED = {'failed', 'interrupted', 'cancelled', 'rolled_back'}
+CREDIT = re.compile(r'co-authored-by:[^\n]*(claude|anthropic)|generated with \[?claude|noreply@anthropic\.com', re.I)
+
+
+def attacks_path():
+    return local_dir() / ATTACK_FILE
+
+
+def read_attacks():
+    d = load_json(attacks_path()) or {}
+    runs = d.get('attacks') if isinstance(d.get('attacks'), dict) else {}
+    return {k: v for k, v in runs.items() if isinstance(k, str) and TASK_KEY.match(k) and isinstance(v, dict) and isinstance(v.get('tasks'), dict)}
+
+
+def write_attacks(runs):
+    local_dir().mkdir(parents=True, exist_ok=True)
+    out = attacks_path()
+    tmp = out.with_suffix('.tmp')
+    tmp.write_text(json.dumps({'attacks': runs}), encoding='utf-8')
+    os.replace(tmp, out)
+
+
+def git_command():
+    found = shutil.which('git')
+    if found:
+        return found
+    for c in (r'C:\Program Files\Git\cmd\git.exe', r'C:\Program Files\Git\bin\git.exe'):
+        if os.path.exists(c):
+            return c
+    return None
+
+
+def git(folder, *args, timeout=60):
+    """(exit code, what it printed, its errors), git run in a folder with no window; a repository's own file monitor is
+    never started, since a check runs in folders the city names."""
+    exe = git_command()
+    if not exe:
+        return None, '', 'git was not found on this PC'
+    try:
+        r = subprocess.run([exe, '-C', str(folder), '-c', 'core.fsmonitor=false'] + list(args), capture_output=True, timeout=timeout,
+                           creationflags=NO_WINDOW if sys.platform == 'win32' else 0)
+    except Exception as e:
+        return None, '', str(e)
+    return r.returncode, r.stdout.decode('utf-8', 'replace').strip(), r.stderr.decode('utf-8', 'replace').strip()
+
+
+def same_path(a, b):
+    k = lambda p: os.path.normcase(os.path.normpath(str(p or '')))
+    return bool(a) and bool(b) and k(a) == k(b)
+
+
+def folder_state(folder):
+    """What an attack needs of a building's folder: its own git repository, a commit, a branch, and no change left
+    uncommitted, since every merge lands there."""
+    if not os.path.isdir(folder):
+        return {'ok': False, 'why': 'Its folder was not found on this PC.'}
+    code, top, _ = git(folder, 'rev-parse', '--show-toplevel')
+    if code is None:
+        return {'ok': False, 'why': 'git was not found on this PC.'}
+    if code != 0:
+        return {'ok': False, 'git': False, 'why': 'Its folder has no git.'}
+    if not same_path(top, folder):
+        return {'ok': False, 'git': True, 'why': 'Its folder is inside a git repository: link the repository\'s own folder, ' + os.path.normpath(top) + '.'}
+    code, head, _ = git(folder, 'rev-parse', '--verify', '-q', 'HEAD')
+    if code != 0 or not head:
+        return {'ok': False, 'git': True, 'why': 'Its folder\'s git has no commits yet.'}
+    code, branch, _ = git(folder, 'symbolic-ref', '--short', '-q', 'HEAD')
+    if code != 0 or not branch:
+        return {'ok': False, 'git': True, 'why': 'Its folder is not on a branch.'}
+    code, st, _ = git(folder, 'status', '--porcelain', '--untracked-files=no')
+    dirty = len([x for x in st.splitlines() if x.strip()]) if code == 0 else 0
+    out = {'ok': not dirty, 'git': True, 'branch': branch, 'head': head, 'dirty': dirty}
+    if dirty:
+        out['why'] = 'Its folder has ' + (str(dirty) + ' changes' if dirty != 1 else '1 change') + ' not committed: commit ' + ('them' if dirty != 1 else 'it') + ' first.'
+    return out
+
+
+def read_attack_ask(d, ident):
+    """The attack as the city wrote it, checked; (ask, None) or (None, why)."""
+    if not d or d.get('app') != APP or d.get('kind') != 't3-attack' or d.get('id') != ident:
+        return None, 'The attack is not one Nullovation City wrote.'
+    at = d.get('at')
+    if not isinstance(at, (int, float)) or abs(time.time() * 1000 - at) > MAX_AGE * 1000:
+        return None, 'The attack is too old to start: start it again from the city.'
+    attack = d.get('attack')
+    if not (isinstance(attack, str) and TASK_KEY.match(attack)):
+        return None, 'The attack has no name the helper would take.'
+    where = d.get('folder')
+    if not isinstance(where, str) or not os.path.isabs(where) or not os.path.isdir(where):
+        return None, 'The building\'s folder was not found on this PC: ' + str(where)
+    provider, model = d.get('provider') or '', d.get('model') or ''
+    if bool(provider) != bool(model) or (provider and not (SLUG.match(str(provider)) and SLUG.match(str(model)))):
+        return None, 'The attack names an agent T3 would not know.'
+    effort = d.get('effort') or ''
+    if effort and (not provider or effort not in EFFORTS):
+        return None, 'The attack names an effort T3 would not know.'
+    tasks, keys, branches = [], set(), set()
+    for t in d.get('tasks') if isinstance(d.get('tasks'), list) else []:
+        if not isinstance(t, dict):
+            continue
+        key, branch, thread, message = t.get('key'), t.get('branch'), t.get('thread') or '', t.get('message')
+        if not (isinstance(key, str) and TASK_KEY.match(key)) or key in keys:
+            return None, 'A task in the attack has no name the helper would take.'
+        if not (isinstance(branch, str) and BRANCH.match(branch)) or branch in branches:
+            return None, 'A task in the attack names a branch git would not take: ' + str(branch)[:80]
+        if thread and not (isinstance(thread, str) and SLUG.match(thread)):
+            return None, 'A task in the attack names a thread T3 would not know.'
+        if not isinstance(message, str) or not message.strip() or len(message) > 120000:
+            return None, 'A task in the attack has no copy in it.'
+        keys.add(key)
+        branches.add(branch)
+        title = re.sub(r'\s+', ' ', t.get('title') if isinstance(t.get('title'), str) else '').strip()[:200] or 'A task'
+        tasks.append({'key': key, 'branch': branch, 'thread': thread, 'message': message, 'title': title, 'kind': 'think' if t.get('kind') == 'think' else 'build'})
+    if not tasks or len(tasks) > ATTACK_TASKS:
+        return None, 'The attack has no task in it.' if not tasks else 'An attack starts at most ' + str(ATTACK_TASKS) + ' tasks at once.'
+    project = re.sub(r'\s+', ' ', d.get('project') if isinstance(d.get('project'), str) else '').strip()[:120] or 'its building'
+    return {'attack': attack, 'folder': where, 'provider': str(provider), 'model': str(model), 'effort': effort, 'project': project, 'tasks': tasks}, None
+
+
+def results_dir(claude, attack):
+    return claude / SUB / ('attack-' + attack)
+
+
+def task_message(run, t, results):
+    """A task's copy as the city wrote it, with what the attack needs said after it."""
+    lines = [t['message'].rstrip(), '', '## Attack',
+             'This task is part of an attack on ' + run['project'] + ': several of its tasks are worked on at once, each in its own copy of the '
+             'folder on its own branch, and merged into ' + run['base'] + ' one by one once done. Follow the nullovation-city skill\'s '
+             'references/attack.md, its part for an attack task.',
+             '- Your branch: ' + t['branch'],
+             '- Based on: ' + run['base'] + ', in ' + run['folder'],
+             '- Your result file: ' + str(results / ('task-' + t['key'] + '.json'))]
+    if t['thread']:
+        lines = ['This task goes on in this thread, now as part of an attack. First move this thread into its own copy of the folder: call '
+                 't3_worktree_handoff with branch "' + t['branch'] + '" and baseRef "' + run['base'] + '", with "Go on with the attack task above." '
+                 'as its continuationPrompt, and do nothing else in this turn.', ''] + lines
+    return '\n'.join(lines)
+
+
+def start_attack(claude, a):
+    """Starts each task's thread in its own copy of the folder, or sends it into the task's own thread, and hands the
+    attack to the watcher. Tasks for an attack already running join it. Returns the answer for the city."""
+    runs, now = read_attacks(), int(time.time() * 1000)
+    run = runs.get(a['attack'])
+    if run and run.get('state') == 'finished':
+        return {'ok': False, 'error': 'That attack is over: start a new one.'}
+    if run and run.get('state') == 'finishing':
+        return {'ok': False, 'error': 'The attack is finishing: start a new one once it is done.'}
+    if run and not same_path(run.get('folder'), a['folder']):
+        return {'ok': False, 'error': 'The attack runs in another folder.'}
+    new = not run
+    if new:
+        busy = [x for x in runs.values() if x.get('state') != 'finished']
+        if busy:
+            return {'ok': False, 'error': 'An attack is running already, on ' + str(busy[0].get('project') or 'another building') + '.'}
+        fs = folder_state(a['folder'])
+        if not fs.get('ok'):
+            return {'ok': False, 'error': fs.get('why') or 'Its folder cannot be attacked.'}
+        run = {'id': a['attack'], 'project': a['project'], 'folder': a['folder'], 'base': fs['branch'], 'head': fs['head'], 'provider': a['provider'],
+               'model': a['model'], 'effort': a['effort'], 'started': now, 'tasks': {}, 'order': [], 'line': [], 'merge': {}, 'finish': {}, 'state': 'running'}
+    results = results_dir(claude, run['id'])
+    results.mkdir(parents=True, exist_ok=True)
+    out, down = [], None
+    for t in a['tasks']:
+        had = run['tasks'].get(t['key'])
+        if had and had.get('state') != 'failed':
+            out.append({'key': t['key'], 'ok': True, 'thread': had.get('thread', ''), 'branch': had['branch'], 'again': True})
+            continue
+        if down:
+            res = down
+        elif t['thread']:
+            res = send_to_thread({'thread': t['thread'], 'message': task_message(run, t, results)})
+        else:
+            res = start_thread({'folder': run['folder'], 'message': task_message(run, t, results), 'title': t['title'][:80], 'provider': run['provider'],
+                                'model': run['model'], 'effort': run['effort'], 'worktree': run['base'], 'branch': t['branch']})
+        if not res.get('ok') and res.get('down'):
+            down = res                            # T3 closed: the rest would fail the same way
+        rec = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': res.get('thread', '') if res.get('ok') else '',
+               'state': 'working' if res.get('ok') else 'failed', 'since': now, **({} if res.get('ok') else {'why': str(res.get('error') or '')[:300]})}
+        run['tasks'][t['key']] = rec
+        if t['key'] not in run['order']:
+            run['order'].append(t['key'])
+        out.append({'key': t['key'], 'ok': bool(res.get('ok')), 'thread': rec['thread'], 'branch': t['branch'], **({} if res.get('ok') else {'error': rec['why']})})
+    started = [x for x in out if x['ok'] and not x.get('again')]
+    if new and not started:
+        first = next((x.get('error') for x in out if x.get('error')), '') or 'T3 started none of its tasks.'
+        return {'ok': False, 'error': first, **({'down': True} if down else {})}
+    runs[run['id']] = run
+    write_attacks(runs)
+    return {'ok': True, 'attack': run['id'], 'env': environment_id(), 'base': run['base'], 'tasks': out}
+
+
+def open_attack(claude, ident):
+    ask = claude / SUB / ('attack-' + ident + '.json')
+    waited = 0.0
+    while not ask.exists() and waited < WAIT_FOR_FILE:
+        time.sleep(0.2)
+        waited += 0.2
+    taken = claude / SUB / (ident + '.running.json')
+    try:
+        os.replace(ask, taken)                    # taken once, as a send is
+    except Exception:
+        say('Nullovation City sent no attack for this link, or it was started already.')
+        return 1
+    a, why = read_attack_ask(load_json(taken), ident)
+    try:
+        taken.unlink()
+    except Exception:
+        pass
+    if not a:
+        write_answer(claude, ident, {'ok': False, 'error': why})
+        note('Refused attack ' + ident + ': ' + why)
+        return 1
+    answer = start_attack(claude, a)
+    write_answer(claude, ident, answer)
+    note(('Attack ' if answer.get('ok') else 'No attack ') + a['attack'] + ' on ' + a['project'] + ': '
+         + (', '.join(x['key'] + (' ' + x['thread'] if x['ok'] else ' failed') for x in answer.get('tasks', [])) or answer.get('error', '')))
+    return 0 if answer.get('ok') else 1
+
+
+def merge_prompt(run, t, key, results):
+    return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
+                      'This thread merges the attack\'s branches into ' + run['base'] + ', one branch per prompt, in ' + run['folder'] + '. Follow the '
+                      'nullovation-city skill\'s references/attack.md, its part for the merge thread.', '',
+                      '- Merge this branch now: ' + t['branch'],
+                      '- Its task: ' + t['title'],
+                      '- Your result file: ' + str(results / ('merge-' + key + '.json'))])
+
+
+def finish_prompt(run, results):
+    return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
+                      'Every task of the attack is merged into ' + run['base'] + '. Finish the attack, as the nullovation-city skill\'s references/attack.md says: '
+                      'the full tests, a fix for what fails as one more commit, the check that no commit credits Claude, then the push.', '',
+                      '- Your result file: ' + str(results / 'finish.json')])
+
+
+def credit_prompt(run, sha, key, results):
+    return '\n'.join(['Project: ' + run['project'], '',
+                      'The commit ' + sha + ' credits Claude, in its author, its committer or its message. No commit may: amend it so it does not, '
+                      'then write your result again.', '', '- Your result file: ' + str(results / ('merge-' + key + '.json'))])
+
+
+def credits_claude(folder, sha):
+    code, out, _ = git(folder, 'log', '-1', '--format=%an%n%ae%n%cn%n%ce%n%B', sha)
+    if code != 0:
+        return False
+    who = out.splitlines()[:4]
+    return bool(CREDIT.search(out)) or any(re.search(r'\bclaude\b|anthropic', w, re.I) for w in who)
+
+
+def drop_branch(run, t):
+    """A merged task's copy of the folder and its branch go: git's own worktree, then the branch."""
+    folder, path, cur = run['folder'], None, None
+    code, out, _ = git(folder, 'worktree', 'list', '--porcelain')
+    for line in out.splitlines() if code == 0 else []:
+        if line.startswith('worktree '):
+            cur = line[9:].strip()
+        elif line.strip() == 'branch refs/heads/' + t['branch']:
+            path = cur
+    if path and not same_path(path, folder):
+        c, _, err = git(folder, 'worktree', 'remove', '--force', path, timeout=120)
+        if c != 0:
+            watch_log('Could not remove the copy ' + path + ': ' + err[:200])
+    c, _, err = git(folder, 'branch', '-D', t['branch'])
+    if c != 0:
+        watch_log('Could not delete the branch ' + t['branch'] + ': ' + err[:200])
+
+
 def iso_ms(s):
     """An ISO time as milliseconds, or 0."""
     try:
@@ -724,6 +1027,8 @@ class Watcher:
     def __init__(self, folder):
         self.folder, self.mcp, self.roots, self.rooted, self.last, self.wrote, self.beat = folder, None, {}, 0, {}, '', 0.0
         self.organize_error = ''
+        self.all = {}                             # every Claude thread T3 listed at the last look, by id: an attack's threads (1.0.0)
+        self.checked = {}                         # folder -> (when, its state): the city's folder checks (1.0.0)
 
     def connect(self, rt):
         self.mcp = Mcp(rt['origin'], watch_token())
@@ -780,6 +1085,7 @@ class Watcher:
         now = int(time.time() * 1000)
         threads = [t for t in (got.get('threads', []) if isinstance(got, dict) else []) if isinstance(t, dict) and t.get('threadId')
                    and str(t.get('providerInstanceId') or '').startswith('claude')]                 # Claude only (W2b)
+        self.all = {t['threadId']: t for t in threads}
         keep = [t for t in threads if t.get('status') in ACTIVE or now - iso_ms(t.get('updatedAt')) < RECENT_MS]
         keep.sort(key=lambda t: iso_ms(t.get('updatedAt')), reverse=True)
         roots, env, out = self.projects(), environment_id(), []
@@ -867,6 +1173,179 @@ class Watcher:
             write_organize(items, done)
         return done
 
+    # ---------- an attack (1.0.0) ----------
+    def result(self, run, name):
+        """What Claude wrote in one of the attack's result files: { result, why, ... }, or None."""
+        d = load_json(results_dir(self.folder, run['id']) / name)
+        return d if d and isinstance(d.get('result'), str) else None
+
+    def status(self, tid):
+        t = self.all.get(tid) if tid else None
+        return str(t.get('status') or '') if t else ''
+
+    def prompt(self, run, thread, message, title):
+        """One of the watcher's own prompts into the merge thread, which it starts the first time, in the building's
+        folder itself, on the attack's agent. Returns T3's answer."""
+        if thread:
+            return send_to_thread({'thread': thread, 'message': message})
+        return start_thread({'folder': run['folder'], 'message': message, 'title': title, 'provider': run.get('provider', ''), 'model': run.get('model', ''),
+                             'effort': run.get('effort', '')})
+
+    def step_tasks(self, run, now):
+        for key in run['order']:
+            t = run['tasks'][key]
+            if t['state'] in ('failed', 'done', 'merging', 'merged'):
+                continue
+            st = self.status(t.get('thread'))
+            if not st:
+                continue                          # T3 has not listed it yet: it is starting
+            if st in ACTIVE:
+                state = 'waiting' if st == 'waiting' else 'working'
+                t.pop('why', None)
+            else:
+                r = self.result(run, 'task-' + key + '.json')
+                if r and r['result'] == 'done':
+                    code, n, _ = git(run['folder'], 'rev-list', '--count', run['base'] + '..' + t['branch'])
+                    if code == 0 and n.isdigit() and int(n) > 0:
+                        state = 'done'
+                        t['doneAt'] = now
+                        t.pop('why', None)
+                        run['line'].append(key)   # in the order the tasks finish (the chat, 18 December)
+                    else:
+                        state, t['why'] = 'idle', 'It says done, but its branch has no commits.'
+                elif r and r['result'] == 'round':
+                    state = 'round'
+                elif r and r['result'] == 'waiting':          # Claude stopped to ask what only you can decide
+                    state, t['why'] = 'waiting', str(r.get('why') or '')[:300]
+                elif st in FAILED:
+                    state = 'stopped'
+                elif now - t.get('since', 0) > ATTACK_GRACE:
+                    state = 'idle'
+                else:
+                    state = t['state']
+            if state != t['state']:
+                t['state'] = state
+
+    def step_merge(self, run, now):
+        m, results = run.setdefault('merge', {}), results_dir(self.folder, run['id'])
+        cur = m.get('current')
+        if cur:
+            t, st = run['tasks'][cur], self.status(m.get('thread'))
+            r = self.result(run, 'merge-' + cur + '.json')
+            sha = str(r.get('commit') or '') if r and r['result'] == 'merged' else ''
+            fine = bool(sha) and SHA.match(sha) and git(run['folder'], 'merge-base', '--is-ancestor', sha, run['base'])[0] == 0 \
+                and git(run['folder'], 'merge-base', '--is-ancestor', sha, run['head'])[0] != 0
+            if fine and st not in ACTIVE and credits_claude(run['folder'], sha):
+                if m.get('credited') != sha:      # sent back once to be fixed; said on the row until it is
+                    m['credited'] = sha
+                    self.prompt(run, m.get('thread'), credit_prompt(run, sha, cur, results), '')
+                    m['sent'] = now
+                m['state'], m['why'] = 'stuck', 'Its commit credits Claude: sent back to be fixed.'
+                return
+            if fine and st not in ACTIVE:
+                t.update({'state': 'merged', 'mergedAt': now, 'commit': sha[:40], 'version': str(r.get('version') or '')[:30]})
+                drop_branch(run, t)
+                m.pop('current', None)
+                m.pop('why', None)
+                m['state'] = 'idle'
+                cur = None
+            elif st in ACTIVE:
+                m['state'] = 'asks' if st == 'waiting' else 'merging'
+                m.pop('why', None)
+            elif now - m.get('sent', 0) > ATTACK_GRACE:
+                m['state'] = 'stopped' if st in FAILED else 'stuck'
+                m['why'] = (str(r.get('why') or '')[:300] if r and r['result'] == 'stuck' else
+                            'It says merged, but its commit is not on ' + run['base'] + '.' if r and r['result'] == 'merged' else
+                            'The merge thread handed back without saying merged.')
+        if not cur and run['line'] and run.get('state') == 'running':
+            key = run['line'][0]
+            t = run['tasks'][key]
+            got = self.prompt(run, m.get('thread'), merge_prompt(run, t, key, results), 'Attack merge: ' + run['project'])
+            if got.get('ok'):
+                run['line'].pop(0)
+                m.update({'thread': got.get('thread') or m.get('thread'), 'current': key, 'sent': now, 'state': 'merging'})
+                m.pop('why', None)
+                t['state'] = 'merging'
+            else:
+                m['state'], m['why'] = 'stopped', str(got.get('error') or 'T3 did not take the merge.')[:300]
+
+    def step_finish(self, run, now):
+        m, f = run.setdefault('merge', {}), run.setdefault('finish', {})
+        if m.get('current') or run['line'] or not all(run['tasks'][k]['state'] in ('merged', 'failed') for k in run['order']):
+            return
+        if not any(run['tasks'][k]['state'] == 'merged' for k in run['order']):
+            run['state'], run['ended'] = 'finished', now          # nothing started, or nothing to merge
+            return
+        if not f.get('sent'):
+            got = self.prompt(run, m.get('thread'), finish_prompt(run, results_dir(self.folder, run['id'])), 'Attack merge: ' + run['project'])
+            if got.get('ok'):
+                m['thread'] = got.get('thread') or m.get('thread')
+                f.update({'sent': now, 'state': 'working'})
+                f.pop('why', None)
+                run['state'] = 'finishing'
+            else:
+                f['state'], f['why'] = 'stopped', str(got.get('error') or 'T3 did not take it.')[:300]
+            return
+        st, r = self.status(m.get('thread')), self.result(run, 'finish.json')
+        if st not in ACTIVE and r and r['result'] in ('pushed', 'committed'):
+            code, up, _ = git(run['folder'], 'rev-parse', '--abbrev-ref', run['base'] + '@{upstream}')
+            if r['result'] == 'pushed' and code == 0 and up:
+                here, there = git(run['folder'], 'rev-parse', run['base'])[1], git(run['folder'], 'rev-parse', up)[1]
+                if here != there:
+                    f['state'], f['why'] = 'stuck', 'It says pushed, but ' + run['base'] + ' is not on ' + up + '.'
+                    return
+            run.update({'state': 'finished', 'ended': now, 'pushed': r['result'] == 'pushed'})
+            f['state'] = r['result']
+            f.pop('why', None)
+        elif st in ACTIVE:
+            f['state'] = 'asks' if st == 'waiting' else 'working'
+        elif now - f.get('sent', 0) > ATTACK_GRACE:
+            f['state'] = 'stopped' if st in FAILED else 'stuck'
+            f['why'] = str(r.get('why') or '')[:300] if r and r['result'] == 'stuck' else 'The merge thread handed back without saying pushed.'
+
+    def attacks(self, step):
+        """Each attack moved on (while T3 is open), kept in AppData, and said for watch.json."""
+        runs = read_attacks()
+        if not runs:
+            return []
+        now, was = int(time.time() * 1000), json.dumps(runs, sort_keys=True)
+        for run in runs.values():
+            if step and run.get('state') in ('running', 'finishing'):
+                try:
+                    self.step_tasks(run, now)
+                    self.step_merge(run, now)
+                    self.step_finish(run, now)
+                except Exception as e:
+                    watch_log('The attack on ' + str(run.get('project')) + ' did not move on: ' + str(e))
+        for k in [k for k, r in runs.items() if r.get('state') == 'finished' and now - r.get('ended', now) > ATTACK_KEEP]:
+            del runs[k]
+        if json.dumps(runs, sort_keys=True) != was:
+            write_attacks(runs)
+        env = environment_id()
+        view = lambda d, keys: {k: d[k] for k in keys if d.get(k) not in (None, '')}
+        return [{**view(r, ('id', 'project', 'folder', 'base', 'started', 'ended', 'state', 'pushed')), 'env': env, 'line': list(r.get('line') or []),
+                 'merge': view(r.get('merge') or {}, ('thread', 'state', 'current', 'why')), 'finish': view(r.get('finish') or {}, ('state', 'why')),
+                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'why', 'version', 'commit', 'doneAt', 'mergedAt'))}
+                           for k in r.get('order') or [] if k in r['tasks']]}
+                for r in sorted(runs.values(), key=lambda r: r.get('started', 0))]
+
+    def checks(self):
+        """The city's folder checks for the Attack popup (t3/attack-check.json): each folder's state, each at most every
+        few seconds, while the city asked in the last two minutes."""
+        d = load_json(self.folder / SUB / 'attack-check.json')
+        at = d.get('at') if d else None
+        if not d or d.get('app') != APP or d.get('kind') != 't3-attack-check' or not isinstance(at, (int, float)) or abs(time.time() * 1000 - at) > CHECK_STALE:
+            return None
+        out = {}
+        for f in (d.get('folders') if isinstance(d.get('folders'), list) else [])[:40]:
+            if not (isinstance(f, str) and os.path.isabs(f)):
+                continue
+            had = self.checked.get(f)
+            if not had or time.time() - had[0] > CHECK_EVERY:
+                had = self.checked[f] = (time.time(), folder_state(f))
+            out[f] = had[1]
+        return out
+
     def look(self):
         """One look: T3's threads while it is open, else that it is closed, and since 0.1.98 the city's asks to settle
         threads taken, and done while T3 is open. Returns the seconds until the next."""
@@ -876,8 +1355,19 @@ class Watcher:
         except Exception as e:
             watch_log('Taking the city\'s asks failed: ' + str(e))
         settles = {'organizes': 1, 'organized': read_organize()[1], **({'organizeError': self.organize_error} if self.organize_error else {})}
+        try:
+            settles['folders'] = self.checks()    # the Attack popup's folder checks, and the attacks (1.0.0)
+        except Exception as e:
+            watch_log('Checking folders failed: ' + str(e))
+        if settles.get('folders') is None:
+            settles.pop('folders', None)
+        settles['attacking'] = 1
         if not rt:
             self.mcp = None
+            try:
+                settles['attacks'] = self.attacks(False)
+            except Exception as e:
+                watch_log('Reading the attacks failed: ' + str(e))
             self.write({'running': False, 'threads': [], **settles})
             return REST_EVERY
         try:
@@ -892,6 +1382,10 @@ class Watcher:
                 settles['organizeError'] = self.organize_error
             else:
                 settles.pop('organizeError', None)
+            try:
+                settles['attacks'] = self.attacks(True)
+            except Exception as e:
+                watch_log('Running the attacks failed: ' + str(e))
             self.write({**snap, **settles})
         except Exception as e:
             self.mcp = None                       # T3 restarted, or a key it no longer takes: connect again next time
@@ -1030,7 +1524,8 @@ back as <id>.done.json, which the city reads and clears.
 The watcher the setup started writes watch.json here every few seconds while T3 is open: Claude's T3 threads, each
 with its state, its latest message and what it asks while it waits. When a task is ticked off in the city, the city
 writes organize-<id>.json here, and the watcher takes it and settles the task's T3 threads once Claude's turn there
-ends. Nothing here needs keeping.
+ends. An attack is written as attack-<id>.json; its tasks and its merge thread write how each ended into
+attack-<attack>/, which the watcher reads before it moves the attack on. Nothing here needs keeping.
 """
 
 

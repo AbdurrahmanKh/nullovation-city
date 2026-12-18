@@ -1013,14 +1013,27 @@ const News = (() => {
     const th = go.th, open = rs.done ? 0 : rs.open, what = rs.brainstorm ? ['card', 'cards'] : ['question', 'questions'];
     const skips = open ? plural(open, ...what) + (open === 1 ? ' counts' : ' count') + ' as skipped.' : '';
     return act(p, pg, where, 'Done Answering', 'b-claude-tick ld-done', 'Sends “done” to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', so it goes on with your answers'
-      + (open ? '. The ' + plural(open, 'open ' + what[0], 'open ' + what[1]) + (open === 1 ? ' counts' : ' count') + ' as skipped' : ''), () => {
-      /* the rest skipped on purpose (A2a), once the send is written */
-      Promise.resolve(T3.done(getProject(p.id), th, skips)).then(sent => { if (sent && open && t.round) Rounds.mark(getProject(p.id), t, true); });
-      edit(() => { st.rdone[rdKey(t)] = Date.now(); });
-      const also = st.items.filter(x => x.pid === p.id && ROUND_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id).map(x => x.id);
-      readIds(also);
-      for (const id of also) dropHeld(p.id, id);
-    });
+      + (open ? '. The ' + plural(open, 'open ' + what[0], 'open ' + what[1]) + (open === 1 ? ' counts' : ' count') + ' as skipped' : ''), () => answerDone(p, t, th, skips, open));
+  }
+  /* What Done Answering does, wherever it is pressed: here, and since 1.0.0 the Attack popup's Unanswered wizard rounds. */
+  function answerDone(p, t, th, skips, open) {
+    /* the rest skipped on purpose (A2a), once the send is written */
+    Promise.resolve(T3.done(getProject(p.id), th, skips)).then(sent => { if (sent && open && t.round) Rounds.mark(getProject(p.id), t, true); });
+    edit(() => { st.rdone[rdKey(t)] = Date.now(); });
+    const also = st.items.filter(x => x.pid === p.id && ROUND_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id).map(x => x.id);
+    readIds(also);
+    for (const id of also) dropHeld(p.id, id);
+  }
+  /* Done Answering from outside News (1.0.0): the task's own thread, the latest it keeps, else the one News would find. */
+  function doneAnswering(p, t) {
+    if (!t || !t.round || roundDone(t) || T3.why()) return false;
+    const rs = roundState(t);
+    if (!rs || rs.answered < 1) return false;
+    const go = t3GoFor(p, t), th = (go && go.th) || T3.latest(t);
+    if (!th || !th.id) return false;
+    const open = rs.done ? 0 : rs.open, what = rs.brainstorm ? ['card', 'cards'] : ['question', 'questions'];
+    answerDone(p, t, th, open ? plural(open, ...what) + (open === 1 ? ' counts' : ' count') + ' as skipped.' : '', open);
+    return true;
   }
   /* Wizard it, on a round's page (0.2.16, Received Round, Round 1, B1: the name the task panel uses): opens the round in
      your wizard to answer it; Open in wizard once it counts as answered, as on the task panel's card. It takes nothing
@@ -1822,6 +1835,7 @@ const News = (() => {
   /* Check T3 for a task named outside the leaders' cards (Gus's word): a link, or null while it has no T3 conversation. */
   const t3LinkFor = (p, t) => (p && t ? t3Link(t3GoOpen(p, t)) : null);
   return { init, check, claude, ticked, add, report, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor, speakerOf,
+    roundDone, doneAnswering,                                              // the Attack popup's Unanswered wizard rounds (1.0.0)
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,
     showing: id => !!bub && bub.list.some(e => { const pg = resolve(e); return !!pg && pg.items.some(it => it.id === id); }),
     _test: { flat: v => { flat = !!v; }, sayMs: ms => { sayMs = ms; }, typeMs: ms => { typeMs = ms; }, talk: () => T.state(), state: () => JSON.parse(JSON.stringify(st)), bubble: () => bub && { ids: bub.list.map(e => e.ids[0] || e.id), gks: bub.list.map(e => e.gk), i: bub.i, auto: bub.auto },

@@ -163,7 +163,7 @@ const Sync = (() => {
       }
       return out.sort((a, b) => a.at - b.at).slice(-ACTIVITY_MAX);
     }
-    const LISTS = ['todos', 'milestones', 'notes', 'links'];
+    const LISTS = ['todos', 'milestones', 'notes', 'links', 'attacks'];       // a building's attacks, one by one (1.0.0)
     function project(b, l, r) {
       b = b || {};
       const o = {};

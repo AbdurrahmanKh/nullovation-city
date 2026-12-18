@@ -53,6 +53,7 @@
   DataFile.init();
   Backups.init();
   ClaudeWork.init();
+  Attack.init();                                           // Attack, at the side bar's top (1.0.0)
   Sync.init();                                             // the shared copy on GitHub, and the other tabs following (0.1.73)
 
   /* Esc backs out of one layer at a time: a leader's editor, the project view, All tasks, then the side bar's panels.
@@ -65,6 +66,7 @@
     if (Ghosts.closeCard()) return;
     if (Confirm.isOpen()) { Confirm.cancel(); return; }
     if (Panel.isOpen()) { Panel.close(); return; }
+    if (Attack.close()) return;                            // the Attack popup (1.0.0)
     if (Leaders.editorOpen()) { Leaders.escape(); return; }  // a leader's editor sits over the project view and All tasks (0.1.64)
     if (FullView.isOpen()) { FullView.escape(); return; }
     if (MapView.cancelMode()) return;
@@ -84,7 +86,7 @@
     let guarded = false, skip = 0;
     const drawer = () => $('#menu').classList.contains('open');
     const openNow = () => QuickAdd.isOpen() || !!$('.dropup') || ShiftPick.isOpen() || OpenInClaude.isOpen() || Wheel.isOpen() || Ghosts.cardOpen()
-      || Confirm.isOpen() || Panel.isOpen() || Leaders.editorOpen() || FullView.isOpen() || MapView.placing() || MapView.moving()
+      || Confirm.isOpen() || Panel.isOpen() || Attack.isOpen() || Leaders.editorOpen() || FullView.isOpen() || MapView.placing() || MapView.moving()
       || MapView.editing() || Bubble.isOpen() || AllTasks.isOpen() || Settings.isOpen() || Reports.isOpen() || Leaders.isOpen() || drawer();
     function one() {
       if (QuickAdd.isOpen()) { QuickAdd.back(); return; }      // its list first, then the line
@@ -95,6 +97,7 @@
       if (Ghosts.closeCard()) return;
       if (Confirm.isOpen()) { Confirm.cancel(); return; }
       if (Panel.isOpen()) { Panel.close(); return; }
+      if (Attack.close()) return;
       if (Leaders.editorOpen()) { Leaders.escape(); return; }
       if (FullView.isOpen()) { FullView.back(); return; }
       if (MapView.cancelMode()) return;

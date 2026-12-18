@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.0 (2026-12-18)
+
+The Attack System (his task "The new attack system", from The New Attack System, Round 1, and the chat; the plan is `docs/attack-plan.md`). 1.0.0 at his word: "I want the city to be 1.0.0 after this".
+- **Attack:** a button with a bolt at the side bar's top, just under + New project and + Task, which fill its row. It opens a popup over most of the screen: a building, its unfinished tasks to pick (errands aside), Needs a round beside each task picked, its folder and T3 agent, and Attack. PC only.
+- **Every task on its own:** one click starts each task in its own T3 thread, in its own copy of the building's folder on its own branch (a git worktree T3 makes), as Think does for a task that needs a round and as Build it does for the rest. A task with a thread goes on in it, moved into its own copy first. Each keeps its thread.
+- **One merge at a time:** the T3 watcher puts each task in line once it is done, in the order they finish, and sends one merge at a time into the attack's merge thread, in the building's folder; the next goes only once Claude says merged and git shows the commit. A commit that credits Claude is sent back. Once every task is merged, Claude runs the full tests and pushes.
+- **What each task is doing:** a row per task, merged ones included: writing its round, waiting for your answers, working, waiting on you, done with its place in line, merging, merged with its version, or stopped. Each row opens its T3 thread; more of the building's tasks can join.
+- **Unanswered wizard rounds:** beside the attack while a round waits, each with Wizard it and Done Answering; it goes once none is left.
+- **Past attacks:** under the attack you start, newest first: the building, how long it took, and its tasks with their versions.
+- **A building that cannot be attacked** says why: no folder link, no git, a folder inside a repository, no commit, not on a branch, or changes not committed.
+- **The drones:** an attack's crew lift off from the city hall's roof.
+- **The T3 setup:** its helper starts an attack's threads, and its watcher runs the attack and checks the folders for the popup. Run it again on each PC.
+- **The city skill 0.1.6:** `references/attack.md` says what Claude does as an attack's task and as its merge thread, and that it commits and pushes only there, never crediting Claude.
+- Tests: test97 checks the popup, the ask, the rows, the side panel, Past attacks and the drones; test98 the helper and the watcher running an attack against a real git repository.
+
 ## 0.3.34 (2026-12-18)
 
 A better description area (his task "Create a better description area", from Description Area, Rounds 1 to 4).

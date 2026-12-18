@@ -400,6 +400,18 @@ const Traffic = (() => {
     if (k < 0.75) return [R() * TI, -3];
     return [R() * TI, TJ + 3];
   }
+  /* Where a crew drone comes from (Tasks, Round 2, K5; 1.0.0): a building under attack gets its crew from the city
+     hall, lifting off its roof, where any other's flies in high from just past the map's edge. The city hall is the
+     building on the city hall's generic art, else the one named for it. */
+  function crewStart(k) {
+    const lay = MapView.layout(), p = lay.get(k), high = 120 + Math.round(R() * 16);
+    if (p && typeof Attack !== 'undefined' && Attack.runningOn(p)) {
+      const all = [...lay], hall = all.find(([, x]) => x.generic === 'city-hall') || all.find(([, x]) => /city hall/i.test(x.name));
+      if (hall) { const [u, v] = hall[0].split(',').map(Number), [i, j] = plotMid(u, v); return { i, j, alt: 34, altTo: high }; }
+    }
+    const [i, j] = mapEdge();
+    return { i, j, alt: high, altTo: high };
+  }
   function workingPlots() {                                     // the plots whose Claude Code session is working now
     const out = new Map();
     if (!DB.city.drones || typeof ClaudeWork === 'undefined') return out;
@@ -415,9 +427,8 @@ const Traffic = (() => {
       const [u, v] = k.split(',').map(Number);
       let n = cdrones.filter(d => d.plot === k && !d.leaving).length;
       for (; n < CREW; n++) {
-        const [i, j] = mapEdge();
-        const alt = 120 + Math.round(R() * 16);                   // they come in high and settle to work
-        cdrones.push({ plot: k, u, v, i, j, to: aroundPlot(u, v), alt, altTo: alt, sp: 3 + R() * 0.6, hold: R() * 1.5, spin: R() * 5, leaving: false, there: false });
+        const { i, j, alt, altTo } = crewStart(k);                // they come in high and settle to work; an attack's lift off the city hall
+        cdrones.push({ plot: k, u, v, i, j, to: aroundPlot(u, v), alt, altTo, sp: 3 + R() * 0.6, hold: R() * 1.5, spin: R() * 5, leaving: false, there: false });
       }
     }
   }
@@ -677,8 +688,8 @@ const Traffic = (() => {
       const taken = new Set(have.map(d => d.slot));
       for (let s = 0; s < CREW && have.length < CREW; s++) {
         if (taken.has(s)) continue;
-        const [i, j] = mapEdge(), alt = 120 + Math.round(R() * 16);
-        const d = { plot: k, u, v, i, j, alt, altTo: alt, sp: 3 + R() * 0.6, hold: R() * 1.5, spin: R() * 5, leaving: false, there: false, slot: s, mood: m };
+        const { i, j, alt, altTo } = crewStart(k);
+        const d = { plot: k, u, v, i, j, alt, altTo, sp: 3 + R() * 0.6, hold: R() * 1.5, spin: R() * 5, leaving: false, there: false, slot: s, mood: m };
         d.to = m === 'ask' ? askSpot(d) : aroundPlot(u, v);
         cdrones.push(d); have.push(d);
       }
@@ -1087,6 +1098,7 @@ const Traffic = (() => {
     crowd: () => DB.city.crowd,
     setCrowd: v => { if (!(v in CROWD_PER)) return; DB.city.crowd = v; persistSoon(); lastBalance = 0; },
     _state: () => ({ cars, people, riders, drones, cdrones, busy, parties, pdrones, jdrones, jitems }),
+    _crewStart: k => crewStart(k),                                       // where a crew drone sets off from (1.0.0, K5)
     _repeats: () => repeatsBack(),
     copied: p => jBack(p),                                      // a schedule's new copy is fetched to its roof, as a repeat coming back (0.3.31)
     _curbs: (u, v) => [...curbsOf(u, v)],

@@ -450,6 +450,27 @@ function readThreads(t) {
   }
   return out.length ? { threads: out.sort((a, b) => a.last - b.last).slice(-THREADS_MAX) } : {};
 }
+/* A building's attacks (1.0.0, The New Attack System; docs/attack-plan.md), kept with the city so Past attacks travel
+   with it: each its id, when it started and ended, the folder it ran in, whether it was pushed, and its tasks, each with
+   its key for the T3 helper, its title and branch, and once merged, when and its version. Only what the record needs:
+   what a running attack is doing now comes from the T3 watcher, never kept, so the city syncs a handful of times an
+   attack, not every few seconds. At most ATTACKS_MAX, the latest kept. */
+const ATTACKS_MAX = 30, ATTACK_ID = /^[A-Za-z0-9_-]{1,40}$/;
+function readAttacks(r) {
+  if (!Array.isArray(r.attacks)) return {};
+  const out = [], seen = new Set();
+  const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  for (const a of r.attacks) {
+    if (!a || !ATTACK_ID.test(a.id) || seen.has(a.id) || typeof a.at !== 'number' || !isFinite(a.at)) continue;
+    seen.add(a.id);
+    const keys = new Set();
+    const tasks = (Array.isArray(a.tasks) ? a.tasks : []).filter(t => t && typeof t.id === 'string' && ATTACK_ID.test(t.key) && !keys.has(t.key) && keys.add(t.key)).slice(0, 40)
+      .map(t => ({ id: t.id.slice(0, 80), key: t.key, title: str(t.title, 200), branch: str(t.branch, 80),
+        ...(typeof t.merged === 'number' && isFinite(t.merged) ? { merged: t.merged } : {}), ...(str(t.version, 30) ? { version: str(t.version, 30) } : {}) }));
+    out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}), tasks });
+  }
+  return out.length ? { attacks: out.sort((x, y) => x.at - y.at).slice(-ATTACKS_MAX) } : {};
+}
 /* Makes any loaded or imported data safe to use: fills gaps, fixes types, resolves plot clashes. */
 function sanitizeProjects(raw) {
   const out = [];
@@ -488,6 +509,7 @@ function sanitizeProjects(raw) {
       flip: !!r.flip,
       particles: PARTICLE_IDS.includes(r.particles) ? r.particles : 'stars',
       ...(typeof Marquee !== 'undefined' && Marquee.read(r.sign) ? { sign: Marquee.read(r.sign) } : {}),   // its marquee sign, what differs from a new one (0.3.27)
+      ...readAttacks(r),                                                       // its attacks (1.0.0)
       leader: typeof r.leader === 'string' ? r.leader.slice(0, 60) : '',      // a leader's id (0.1.51); tidyLeaders lets go of one not in the city
       urgency: (() => {
         const u = r.urgency && typeof r.urgency === 'object' ? r.urgency : {};

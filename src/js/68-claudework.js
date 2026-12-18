@@ -200,6 +200,15 @@ const ClaudeWork = (() => {
     let best = null;
     if (c) for (const e of index) if ((c === e.k || c.startsWith(e.k.endsWith('\\') ? e.k : e.k + '\\')) && (!best || e.k.length > best.k.length)) best = e;
     if (best) return best.p;
+    /* a session in an attack's copy of a folder (1.0.0), which no folder link holds: its thread's task's building, or
+       the building of the attack whose merge thread it is */
+    if (s.thread && typeof T3 !== 'undefined') {
+      const k = T3.keepers(s.thread)[0];
+      if (k) return k.p;
+      const a = T3.watchedAttacks().find(x => x.merge && x.merge.thread === s.thread);
+      const p = a && DB.projects.find(x => (x.attacks || []).some(y => y.id === a.id));
+      if (p) return p;
+    }
     const name = s.project.trim().toLowerCase();
     return name ? DB.projects.find(p => p.name.trim().toLowerCase() === name) || null : null;
   }

@@ -1,6 +1,13 @@
 # The Attack System: the plan
 
-An attack takes one building and works on many of its tasks at once, each in T3, each on its own branch, then merges them into main one by one, tests, commits and pushes. Written 18 December 2026 from Abdurrahman's task "The new attack system" in Nullovation City Hall, Task Improvements, The New Attack System, Round 1 (`2026-12-18-new-attack-system-round1.json` in the Claude folder's `wizard-rounds`, attached to the task), and the chat that followed. Nothing is built yet. The build that ships it is 1.0.0, at his word: "I want the city to be 1.0.0 after this."
+An attack takes one building and works on many of its tasks at once, each in T3, each on its own branch, then merges them into main one by one, tests, commits and pushes. Written 18 December 2026 from Abdurrahman's task "The new attack system" in Nullovation City Hall, Task Improvements, The New Attack System, Round 1 (`2026-12-18-new-attack-system-round1.json` in the Claude folder's `wizard-rounds`, attached to the task), and the chat that followed. Built at 1.0.0, at his word: "I want the city to be 1.0.0 after this." (the knowledge file's section 2, The Attack System).
+
+As built, where it differs from what follows:
+- Attack sits just under + New project and + Task, their row wrapping: the two fill the side bar's 292 px, so it could not sit on their row (C2). His to change.
+- The result files are `t3/attack-<attack>/task-<key>.json` for a task, `merge-<key>.json` for a merge and `finish.json` for the finish; a task's may also carry its `summary` and `changes` for its commit.
+- A row can also say Starting, Handed back to you (done said with no commit on its branch, or no result at all) and Did not start.
+- A task whose round still waits for your answers when picked starts too, and its thread waits for Done Answering (the skill's attack file).
+- A task added while the attack finishes is refused, and the watcher keeps a finished attack for a day.
 
 It replaces the attack of Attack System, Round 1, one task in each of several buildings. In his words: "The attack is against one building: try to finish as much tasks as possible in one go instead of attacking different buildings (although that should be possible but might come next as right now, I can do that manually using the city itself)".
 

@@ -276,5 +276,6 @@ const OpenInClaude = (() => {
   const forTask = (p, t) => ({ text: kind => taskForClaude(p, t, Date.now(), { kind }), copied: 'Task copied for Claude.', project: p, name: t.text, task: t,
     think: isOpenTask(t) ? (kind, o = {}) => taskForClaude(p, t, Date.now(), { kind, ask: o.brainstorm ? 'brainstorm' : true }) : null, files: () => Rounds.files(t),
     thinkFirst: () => t.shift === 'think' || needsRound(t) });   // a task that needs a round starts on Think (0.3.25, B3)
-  return { button, forTask, go, places, close, isOpen: () => !!panel };
+  return { button, forTask, go, places, close, isOpen: () => !!panel,
+    folderFor: p => folderOf(p, places(p).folders), keepFolder };       // the folder an attack runs in, the building's own pick (1.0.0)
 })();

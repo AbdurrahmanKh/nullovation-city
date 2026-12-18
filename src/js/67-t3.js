@@ -267,9 +267,13 @@ const T3 = (() => {
       try { d = JSON.parse(await ClaudeWork.read(SUB + '/watch.json')); } catch (e) { d = null; }
       if (d && d.app === 'nullovation-city' && d.kind === 't3-watch' && typeof d.at === 'number') {
         const threads = Array.isArray(d.threads) ? d.threads.filter(x => x && typeof x.id === 'string') : [];
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads]), moved = !watched || watched.sig !== sig;
+        /* an attack's state and the folder checks for its popup (1.0.0), from a watcher that runs attacks */
+        const attacks = Array.isArray(d.attacks) ? d.attacks.filter(x => x && typeof x.id === 'string' && Array.isArray(x.tasks)) : [];
+        const folders = d.folders && typeof d.folders === 'object' ? d.folders : null;
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders]), moved = !watched || watched.sig !== sig;
         watched = { at: d.at, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
-          byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '' };
+          byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
+          attacking: d.attacking === 1, attacks, folders };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (moved) { fillKept(); watchMoved(); }
       }
@@ -289,6 +293,7 @@ const T3 = (() => {
     if (typeof Leaders !== 'undefined') Leaders.redrawCard();
     if (typeof News !== 'undefined') News.renderSection();             // a leader at work names its thread by its title (0.1.97)
     if (typeof Settings !== 'undefined' && Settings.isOpen()) Settings.refresh();
+    if (typeof Attack !== 'undefined') Attack.fromWatch();              // an attack's record, and its popup (1.0.0)
   }
   /* The watcher in Settings, Links: what it sees now, or what is missing. */
   function watchWords() {
@@ -733,6 +738,33 @@ const T3 = (() => {
     toast(words, '', open, { lead });
     readWatch();
   }
+  /* ---------- an attack (1.0.0, The New Attack System; docs/attack-plan.md) ---------- */
+  /* An attack goes as a send does: written into the Claude folder as t3/attack-<id>.json, its link followed on the
+     click, nullovation-t3:attack/<id>. The helper starts every task's thread in its own copy of the folder and hands the
+     attack to the watcher; its answer goes to the Attack popup (onAnswer), which keeps the threads on their tasks. */
+  async function attack(doc, onAnswer) {
+    const no = why();
+    if (no) { toast(no + '.', 'error'); return false; }
+    const id = newId(), file = 'attack-' + id + '.json';
+    try { await ClaudeWork.write(SUB + '/' + file, JSON.stringify({ app: 'nullovation-city', kind: 't3-attack', version: 1, id, at: Date.now(), ...doc })); } catch (e) {
+      toast('The city could not write the attack into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.', 'error');
+      return false;
+    }
+    follow('nullovation-t3:attack/' + id);
+    pending.set(id, { p: null, title: 'the attack', name: 'the attack', at: Date.now(), test: false, taken: false, attack: true, file, onAnswer });
+    watch(0);
+    return true;
+  }
+  /* The Attack popup asks the watcher whether each building's folder can be attacked: t3/attack-check.json, written
+     again while the popup is open, and the watcher answers in watch.json for as long as the ask is fresh. */
+  let checkedAt = 0, checkedSig = '';
+  async function checkFolders(list) {
+    const sig = JSON.stringify(list);
+    if (why() || (sig === checkedSig && Date.now() - checkedAt < 30e3)) return;
+    checkedAt = Date.now(); checkedSig = sig;
+    try { await ClaudeWork.write(SUB + '/attack-check.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-attack-check', version: 1, at: Date.now(), folders: list })); } catch (e) { checkedSig = ''; }
+  }
+  const folderState = f => (watchLive() && watched.folders && f && watched.folders[f] && typeof watched.folders[f] === 'object' ? watched.folders[f] : null);
   /* Settings' Test T3 link: the helper answers, saying whether T3's command is there and T3 is running. */
   async function test() {
     if (why()) { toast('Connect the Claude folder first, in Claude Code at work above, and let the city write there: T3 sends go through it.', 'error'); return false; }
@@ -760,11 +792,13 @@ const T3 = (() => {
       }
       if (!s.taken && now - s.at > TAKE_MS) {
         let left = false;
-        try { left = (await ClaudeWork.read(SUB + '/send-' + id + '.json')) != null; } catch (e) { left = false; }
+        const file = s.file || 'send-' + id + '.json';                  // an attack's ask has its own name (1.0.0)
+        try { left = (await ClaudeWork.read(SUB + '/' + file)) != null; } catch (e) { left = false; }
         if (left) {
           pending.delete(id);
-          try { await ClaudeWork.remove(SUB + '/send-' + id + '.json'); } catch (e) { /* the helper clears it after a day */ }
-          toast('T3 did not pick up ' + s.title + '. Has the T3 setup run on this PC? It is in Settings, Links.', 'error');
+          try { await ClaudeWork.remove(SUB + '/' + file); } catch (e) { /* the helper clears it after a day */ }
+          const words = 'T3 did not pick up ' + s.title + '. Has the T3 setup run on this PC? It is in Settings, Links.';
+          if (s.attack) s.onAnswer({ ok: false, error: words }); else toast(words, 'error');
           continue;
         }
         s.taken = true;                               // the helper took it and T3 is starting the thread
@@ -772,6 +806,7 @@ const T3 = (() => {
       if (s.test && now - s.at > TAKE_MS) { pending.delete(id); toast('No answer from the T3 helper: the T3 setup has not run on this PC, or the browser did not open the link.', 'error'); continue; }
       if (now - s.at > RUN_MS) {
         pending.delete(id);
+        if (s.attack) { s.onAnswer({ ok: false, late: true, error: 'No word from T3 on the attack yet. Look in T3 Code.' }); continue; }
         const th = s.talk ? { id: s.thread, env: s.env } : s.args && s.args.thread;       // the thread it went into, else T3 Code itself
         toast('No word from T3 on ' + s.title + ' yet. Look in T3 Code.', 'error', checkAct(th, true));
       }
@@ -829,6 +864,7 @@ const T3 = (() => {
     return a ? send(a) : false;
   }
   function said(s, a) {
+    if (s.attack) { s.onAnswer(a); return; }
     if (s.talk) { saidTalk(s, a); return; }
     if (s.test) {
       toast(a.running ? 'T3 links work, and T3 Code is running.' : a.t3 ? 'T3 links work, but T3 Code is not running: open it before you send.'
@@ -864,6 +900,8 @@ const T3 = (() => {
     openNew: () => follow('t3code://new'),             // Check T3 with no thread to name: T3 Code itself (0.1.97, F1)
     settles, setSettles, ticked, unticked, isTicked,  // ticking a task settles its T3 threads (0.1.98)
     fromUpdate, link, unlink, keepers, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
+    attack, checkFolders, folderState, keepThread, follow,                   // an attack (1.0.0)
+    attacking: () => !!(watchLive() && watched.attacking), watchedAttacks: () => (watchLive() && watched.attacks) || [],
     MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, dressRow, sample,   // T3 at work (0.2.9)
     _crew: () => ({ legs, drones: crewNow() }),                              // Claude's drones round the mark, for the tests (0.2.18)
     _test: { times: (take, run) => { TAKE_MS = take; RUN_MS = run; }, warned: v => { orgWarned = !!v; } } };
