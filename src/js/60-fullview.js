@@ -67,7 +67,7 @@ function dataUrlToBlob(url) {
 }
 
 /* The right edge of the panels docked on the map's left, in the map's pixels: the project view and its side panel, All
-   tasks and a leader's editor (0.1.64); 0 with none open. The bubbles that speak at the map's top left sit beside it,
+   tasks and a leader's editor (0.1.64), and the Attack panel; 0 with none open. The bubbles that speak at the map's top left sit beside it,
    and a building glides into the open part of the map, right of it. */
 function panelEdge() {
   const wrap = $('#mapWrap'); if (!wrap) return 0;
@@ -140,7 +140,8 @@ const FullView = (() => {
     if (getProject(was) && App.selectedId === was) MapView.glideTo(was);   // back to the middle of the map, out of the strip beside the view (X21)
     MapView.invalidate();
     const enter = $('#enterBtn');
-    if (typeof AllTasks !== 'undefined' && AllTasks.isOpen()) {   // back in All tasks, which the view covered (0.1.64)
+    if (typeof Attack !== 'undefined' && Attack.isOpen()) Attack.backFrom(lastFocus);   // back in the Attack panel, which the view covered
+    else if (typeof AllTasks !== 'undefined' && AllTasks.isOpen()) {   // back in All tasks, which the view covered (0.1.64)
       const at = $('#allTasks'), pl = listPlace;
       listPlace = null;
       if (lastFocus && document.contains(lastFocus) && at.contains(lastFocus)) lastFocus.focus({ preventScroll: true });

@@ -154,6 +154,7 @@ const Menu = (() => {
     if (typeof Gus !== 'undefined') Gus.render();
     if (typeof Reports !== 'undefined') Reports.refresh();
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
+    if (typeof Attack !== 'undefined') Attack.refresh();            // the Attack panel's tasks and rounds
     if (typeof Proxima !== 'undefined') Proxima.renderDot();
     $('#mapSize').textContent = WORLD.NU + ' by ' + WORLD.NV + ' plots';
     const total = DB.projects.length;

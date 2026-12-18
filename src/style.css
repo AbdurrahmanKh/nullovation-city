@@ -2413,91 +2413,144 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
   font-family: "Readex Pro", system-ui, sans-serif !important; font-weight: 600; letter-spacing: 0;
 }
 
-/* ---------- the Attack popup (1.0.0, The New Attack System; docs/attack-plan.md) ---------- */
+/* ---------- the Attack panel (1.0.0, The New Attack System; docs/attack-plan.md) ---------- */
 /* Attack, at the side bar's top after + New project and + Task (Attack System, Round 1, C2). PC only: T3 runs there. */
 #attackIcon { display: inline-flex; }
 @media (hover: none) and (pointer: coarse) { #btnAttack { display: none; } }
-/* a popup over most of the screen, as he asked; the side panel of rounds beside the attack while any waits */
-.modal.panel.attack { width: min(92vw, 1380px); height: calc(100vh - 48px); display: flex; flex-direction: column; overflow: hidden; }
-.attack .fv-title { font-size: 26px; }
-.atk-body { flex: 1; min-height: 0; display: grid; grid-template-columns: 1fr; gap: 22px; margin-top: 14px; }
-.attack.with-side .atk-body { grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); }
-.atk-main { min-height: 0; overflow-y: auto; padding: 2px 6px 18px 2px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
-.atk-h { margin: 0 0 8px; font: 700 15px/1.2 var(--f-pixel); color: var(--ink-soft); font-variant-ligatures: no-common-ligatures; }
-.atk-blocked { margin: 0 0 12px; padding: 8px 10px; font-size: 14px; color: var(--soon); background: var(--panel); box-shadow: var(--px-edge); }
-.atk-pick { display: grid; grid-template-columns: minmax(200px, 280px) minmax(0, 1fr); gap: 18px; min-height: 280px; }
+/* a level 1 panel docked on the map's left, like the project view and All tasks (his task "Attack system
+   improvements"; a popup over most of the screen until then): it scrolls as one, the buildings beside the tasks stay
+   in view, and the folder, the agent and Attack stay at its foot */
+.atk-view:not([hidden]) { display: flex; flex-direction: column; gap: 12px; padding-bottom: 0; }
+.atk-view .pv-top { margin-bottom: 0; }
+.atk-h { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font: 400 15px/1.2 var(--f-pixel); color: var(--ink); font-variant-ligatures: no-common-ligatures; }
+.atk-h-of { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 13px/1.2 var(--f-body); color: var(--muted); }
+.atk-blocked { margin: 0; padding: 8px 10px; font-size: 14px; color: var(--soon); background: var(--panel); box-shadow: var(--px-edge); }
+.atk-pick { display: grid; grid-template-columns: minmax(190px, 230px) minmax(0, 1fr); gap: 20px; align-items: start; }
+@container (max-width: 600px) { .atk-pick { grid-template-columns: minmax(0, 1fr); } }
 .atk-col { min-width: 0; display: flex; flex-direction: column; }
-.atk-list { display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow-y: auto; padding: 3px; scrollbar-width: thin; }
-.atk-bld { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; padding: 7px 10px; text-align: left; font: inherit; color: var(--ink);
-  background: var(--paper); border: 0; box-shadow: var(--px-edge); cursor: pointer; }
-.atk-bld:hover { background: var(--hover, #FBF0F6); }
+/* the buildings: those an attack can run in, then No folder ready, folded */
+.atk-buildings { position: sticky; top: 0; z-index: 1; }
+.atk-list { display: flex; flex-direction: column; gap: 3px; max-height: calc(100vh - 240px); min-height: 120px; overflow-y: auto; padding: 3px; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; }
+.atk-bld { display: flex; align-items: center; gap: 8px; min-height: 32px; padding: 3px 8px 3px 4px; text-align: left; font: inherit; color: var(--ink);
+  background: var(--field); border: 0; box-shadow: var(--px-edge); cursor: pointer; }
+.atk-bld:hover, .atk-bld:focus-visible { background: var(--hover); }
 .atk-bld.on { background: var(--accent-btn); color: #fff; }
-.atk-bld.off .atk-bld-name { color: var(--muted); }
-.atk-bld.on.off .atk-bld-name { color: #fff; }
-.atk-bld-name { font-weight: 600; font-size: 14.5px; }
-.atk-bld-why { font-size: 12.5px; color: var(--muted); line-height: 1.35; }
-.atk-bld.on .atk-bld-why { color: #FFE3F0; }
-.atk-task-list { list-style: none; margin: 0; padding: 3px; display: flex; flex-direction: column; gap: 4px; max-height: 52vh; overflow-y: auto; scrollbar-width: thin; }
-.atk-task { display: flex; align-items: center; gap: 10px; padding: 5px 8px; background: var(--paper); box-shadow: var(--px-edge); }
-.atk-task.on { background: var(--panel); }
-.atk-task-pick { flex: 1; min-width: 0; display: grid; grid-template-columns: auto 1fr; column-gap: 9px; align-items: center; cursor: pointer; }
-.atk-task-pick input { grid-row: span 2; width: 17px; height: 17px; accent-color: var(--accent-btn); }
-.atk-task-text { font-size: 14.5px; overflow-wrap: anywhere; }
-.atk-task-ms { font-size: 12.5px; color: var(--muted); }
-.atk-task-ms:empty { display: none; }
-.atk-need { flex: none; gap: 6px; }
-.atk-need.on { background: var(--panel); box-shadow: inset 0 0 0 2px #8A83A3, var(--px-edge); }
+.atk-bld-pic { flex: none; display: inline-grid; place-items: end center; width: 26px; height: 26px; }
+.atk-bld-pic canvas.thumb { width: 26px; height: auto; max-height: 26px; object-fit: contain; image-rendering: auto; }
+.atk-bld-name { min-width: 0; font-size: 14px; font-weight: 500; overflow-wrap: anywhere; }
+.atk-bld.off { color: var(--muted); }
+.atk-bld.off .atk-bld-pic { opacity: .45; filter: grayscale(1); }
+.atk-bld.off.on { color: #fff; }
+.atk-grey-head { display: flex; align-items: center; gap: 7px; margin-top: 8px; padding: 6px 6px; background: none; border: 0; color: var(--ink-soft);
+  font: 400 13px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; text-align: left; cursor: pointer; }
+.atk-grey-head .ic { display: inline-flex; color: var(--muted); }
+.atk-grey-head .n { font-size: 12px; color: var(--muted); }
+.atk-grey-head:hover, .atk-grey-head:focus-visible { color: var(--ink); }
+.atk-opts { display: flex; flex-direction: column; gap: 3px; }
+/* the tasks, by milestone */
+.atk-cant { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 10px; padding: 8px 10px; font-size: 13.5px; color: var(--soon); background: var(--panel); box-shadow: var(--px-edge); }
+.atk-cant .ic { margin-top: 2px; }
+.atk-groups { display: flex; flex-direction: column; gap: 14px; }
+.atk-msg { display: flex; flex-direction: column; gap: 6px; }
+.atk-ms { display: flex; align-items: center; gap: 7px; margin: 0; padding: 2px 0; background: none; border: 0; color: var(--ink); text-align: left;
+  font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; cursor: pointer; }
+.atk-ms .ic { display: inline-flex; color: var(--muted); }
+.atk-ms .atk-flag { color: var(--accent); }
+.atk-ms .n { font-size: 12px; color: var(--muted); }
+.atk-ms:hover .atk-ms-name, .atk-ms:focus-visible .atk-ms-name { text-decoration: underline; }
+.atk-ms-none { cursor: default; color: var(--ink-soft); }
+.atk-ms-picked { padding: 2px 6px; font: 400 11px/1 var(--f-pixel); color: #2B2542; background: var(--accent); }
+.atk-task-list { list-style: none; margin: 0; padding: 0 0 0 4px; display: flex; flex-direction: column; gap: 4px; }
+.atk-task { display: flex; align-items: center; gap: 10px; padding: 5px 8px; background: var(--field); box-shadow: var(--px-edge); }
+.atk-task.on { background: #3A2766; box-shadow: 0 0 0 2px var(--accent); }
+.atk-task .cb { flex: none; margin: 0; }
+.atk-task-body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.atk-task-text { padding: 0; background: none; border: 0; color: var(--ink); font: inherit; font-size: 14px; line-height: 1.35; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.atk-task-text:hover, .atk-task-text:focus-visible { text-decoration: underline; outline: none; }
+.atk-task-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+.atk-task.off { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
+.atk-task.off .atk-task-text { color: var(--muted); }
+.atk-task.off .cb { opacity: .4; cursor: not-allowed; }
+/* a task's round, in view picked or not: Needs a round to press (off: a dashed outline; on: Think's lavender, filled,
+   with a tick), else the round it has */
+.atk-need, .atk-rtag { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; white-space: nowrap;
+  font: 400 12px/1 var(--f-pixel); font-variant-ligatures: no-common-ligatures; }
+.atk-need { border: 0; background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px #5A5073; cursor: pointer; }
+.atk-need:hover, .atk-need:focus-visible { color: var(--ink); box-shadow: inset 0 0 0 1px #8A83A3; background: var(--hover); }
 .atk-need .hat-need { display: inline-flex; }
-.atk-foot { margin-top: 16px; display: flex; flex-direction: column; gap: 8px; }
+.atk-need-tick { display: none; }
+.atk-need.on { background: #B7A5F0; color: #2B2542; box-shadow: 0 0 0 2px #0A0812; }
+.atk-need.on:hover, .atk-need.on:focus-visible { background: #C9BBF5; color: #2B2542; }
+.atk-need.on .hat-need { color: #2B2542; }
+.atk-need.on .hat-need svg path { fill: currentColor; }
+.atk-need.on .atk-need-tick { display: inline-flex; color: #2B2542; }
+.atk-rtag { color: var(--ink-soft); background: var(--panel); box-shadow: var(--px-edge); cursor: default; }
+.atk-rtag.open { color: #CFC9E3; }
+.atk-rtag.done { color: #7FE0D6; }
+.atk-rtag.need { color: #CFC9E3; box-shadow: inset 0 0 0 1px #8A83A3; background: transparent; }
+/* the folder, the agent and Attack, at the panel's foot while it scrolls */
+.atk-foot { position: sticky; bottom: 0; z-index: 2; margin: 4px -20px 0; padding: 12px 20px 14px; display: flex; flex-direction: column; gap: 8px;
+  background: var(--paper); box-shadow: 0 -2px 0 0 var(--line); }
 .atk-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0; font-size: 14px; color: var(--ink-soft); }
-.atk-path { font-family: ui-monospace, Consolas, monospace; font-size: 13px; overflow-wrap: anywhere; }
+.atk-folder { display: inline-flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; min-width: 0; }
+.atk-folder-name { font-weight: 600; color: var(--ink); }
+.atk-path { font-family: ui-monospace, Consolas, monospace; font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .atk-select { width: auto; max-width: 100%; padding: 4px 6px; font-size: 13.5px; }
 .atk-select:disabled { opacity: .6; }
 .atk-go-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
 .atk-go .ic { display: inline-flex; }
 .atk-go[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .atk-why { margin: 0; font-size: 13.5px; color: var(--muted); }
-/* the running attack: one row per task, with what its branch is doing */
-.atk-since { margin: 0 0 10px; font-size: 14px; color: var(--ink-soft); }
+/* the running attack: one row per task, with what its branch is doing; the rounds waiting for you beside them */
+.atk-run { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.atk-run.with-side { grid-template-columns: minmax(0, 1fr) minmax(230px, 280px); }
+.atk-run.with-side .atk-run-main { grid-column: 1; grid-row: 1; }
+.atk-run.with-side .atk-side { grid-column: 2; grid-row: 1; }
+@container (max-width: 700px) { .atk-run.with-side { grid-template-columns: minmax(0, 1fr); } .atk-run.with-side .atk-run-main, .atk-run.with-side .atk-side { grid-column: 1; grid-row: auto; } }
+.atk-since { margin: 0 0 8px; font-size: 14px; color: var(--ink-soft); }
+.atk-run-folder { margin-bottom: 10px; }
 .atk-rows { list-style: none; margin: 0 0 12px; padding: 3px; display: flex; flex-direction: column; gap: 5px; }
-.atk-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(150px, 280px) 30px; align-items: center; gap: 10px; padding: 7px 10px; background: var(--paper); box-shadow: var(--px-edge); }
+.atk-row { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(120px, 220px) 30px; align-items: center; gap: 10px; padding: 7px 10px; background: var(--field); box-shadow: var(--px-edge); }
 .atk-dot { width: 10px; height: 10px; background: var(--muted); }
 .atk-row.t-work .atk-dot { background: #FF8B6B; animation: claude-pulse 1.3s steps(2) infinite; }
 .atk-row.t-ask .atk-dot { background: #F2B53A; }
 .atk-row.t-done .atk-dot { background: var(--teal); }
-.atk-row.t-merged .atk-dot { background: var(--teal); box-shadow: 0 0 0 2px var(--paper), 0 0 0 4px var(--teal); }
+.atk-row.t-merged .atk-dot { background: var(--teal); box-shadow: 0 0 0 2px var(--field), 0 0 0 4px var(--teal); }
 .atk-row.t-fail .atk-dot { background: var(--late); }
 .atk-row.t-wait .atk-dot { background: var(--shade); }
-.atk-row-text { display: flex; flex-direction: column; min-width: 0; }
-.atk-row-title { font-size: 14.5px; overflow-wrap: anywhere; }
+.atk-row-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+.atk-row-title { padding: 0; background: none; border: 0; color: var(--ink); font: inherit; font-size: 14px; text-align: left; overflow-wrap: anywhere; }
+button.atk-row-title { cursor: pointer; }
+button.atk-row-title:hover, button.atk-row-title:focus-visible { text-decoration: underline; outline: none; }
 .atk-branch { font-family: ui-monospace, Consolas, monospace; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
-.atk-state { display: flex; flex-direction: column; font-size: 14px; font-weight: 600; color: var(--ink-soft); }
+.atk-state { display: flex; flex-direction: column; font-size: 13.5px; font-weight: 600; color: var(--ink-soft); }
 .atk-row.t-merged .atk-state { color: var(--teal); }
 .atk-row.t-fail .atk-state { color: var(--late); }
 .atk-state-why { font-size: 12.5px; font-weight: 400; color: var(--muted); }
 .atk-open { color: var(--accent); }
 .atk-merge, .atk-finish { margin: 0 0 8px; }
 .atk-finish { display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: 600; color: var(--ink-soft); }
-.atk-add { margin-top: 18px; padding-top: 14px; border-top: 2px solid var(--line); }
+.atk-add { margin-top: 4px; padding-top: 14px; border-top: 2px solid var(--line); }
 @media (prefers-reduced-motion: reduce) { .atk-row.t-work .atk-dot { animation: none; } }
 /* Unanswered wizard rounds, beside the attack while any waits */
-.atk-side { min-height: 0; overflow-y: auto; padding: 12px; background: var(--panel); box-shadow: var(--px-edge); scrollbar-width: thin; }
+.atk-side { position: sticky; top: 0; padding: 12px; background: var(--panel); box-shadow: var(--px-edge); }
 .atk-round-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.atk-round { display: flex; flex-direction: column; gap: 3px; padding: 9px 10px; background: var(--paper); box-shadow: var(--px-edge); }
+.atk-round { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 9px 10px; background: var(--field); box-shadow: var(--px-edge); }
 .atk-round-head { display: flex; align-items: center; gap: 6px; }
-.atk-round-title { font-weight: 600; font-size: 14.5px; overflow-wrap: anywhere; }
+.atk-round-title { font-weight: 600; font-size: 14px; overflow-wrap: anywhere; }
+.atk-round-task { padding: 0; background: none; border: 0; font: inherit; text-align: left; cursor: pointer; }
+.atk-round-task:hover, .atk-round-task:focus-visible { text-decoration: underline; outline: none; color: var(--ink); }
 .atk-round-task, .atk-round-state { font-size: 12.5px; color: var(--muted); overflow-wrap: anywhere; }
 .atk-round-acts { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 4px; }
 .atk-round-acts .hat { margin-right: 2px; }
 /* Past attacks, newest first */
-.atk-past { margin-top: 26px; padding-top: 14px; border-top: 2px solid var(--line); }
+.atk-past { margin: 0 0 28px; padding-top: 14px; border-top: 2px solid var(--line); }
 .atk-past-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .atk-past-head { margin: 0 0 3px; font-size: 14px; color: var(--ink-soft); }
 .atk-past-tasks { margin: 0; padding-left: 20px; font-size: 13.5px; }
 .atk-past-left { color: var(--muted); }
-@media (max-width: 900px) {
-  .attack.with-side .atk-body { grid-template-columns: 1fr; }
-  .atk-pick { grid-template-columns: 1fr; }
+@container (max-width: 600px) {
   .atk-row { grid-template-columns: auto minmax(0, 1fr) 30px; }
   .atk-row .atk-state { grid-column: 2; }
+  .atk-buildings { position: static; }
 }

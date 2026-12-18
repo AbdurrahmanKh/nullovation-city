@@ -747,6 +747,17 @@ BRANCH = re.compile(r'^attack/[a-z0-9][a-z0-9-]{0,70}$')
 TASK_KEY = re.compile(r'^[A-Za-z0-9_-]{1,40}$')
 SHA = re.compile(r'^[0-9a-f]{7,40}$')
 FAILED = {'failed', 'interrupted', 'cancelled', 'rolled_back'}
+
+
+def awaited(t):
+    """What a waiting thread waits on of its own: the background commands its turn called T3 to wait for
+    (pendingBackgroundTasks, awaited), each by Claude's own words for it, such as "Run the passes the change needs". T3
+    shows such a thread as waiting, as it shows one waiting on you; it is at work (his note: "it shows waiting on you
+    while its running test ... I should know that it is running tests")."""
+    if not isinstance(t, dict) or t.get('status') != 'waiting':
+        return []
+    return [str(x.get('description') or x.get('kind') or 'a command')[:160] for x in (t.get('pendingBackgroundTasks') or [])
+            if isinstance(x, dict) and x.get('awaited')][:3]
 CREDIT = re.compile(r'co-authored-by:[^\n]*(claude|anthropic)|generated with \[?claude|noreply@anthropic\.com', re.I)
 
 
@@ -1093,10 +1104,14 @@ class Watcher:
             if t.get('projectId') not in roots:
                 self.rooted = 0
                 roots = self.projects()
-            status = str(t.get('status') or 'idle')
+            status, waits = str(t.get('status') or 'idle'), awaited(t)
+            if waits:
+                status = 'running'                # at work on its own command, not waiting on you
             row = {'id': t['threadId'], 'env': env, 'title': str(t.get('title') or '')[:200], 'status': status, 'folder': roots.get(t.get('projectId'), ''),
                    'model': str(t.get('model') or ''), 'updated': iso_ms(t.get('updatedAt')), 'created': iso_ms(t.get('createdAt')),
                    'background': len(t.get('pendingBackgroundTasks') or []), 'settled': t.get('settled') is True}
+            if waits:
+                row['waits'] = waits
             try:
                 row['last'] = self.latest(t)
                 if status == 'waiting':
@@ -1183,6 +1198,9 @@ class Watcher:
         t = self.all.get(tid) if tid else None
         return str(t.get('status') or '') if t else ''
 
+    def waits(self, tid):
+        return awaited(self.all.get(tid) if tid else None)
+
     def prompt(self, run, thread, message, title):
         """One of the watcher's own prompts into the merge thread, which it starts the first time, in the building's
         folder itself, on the attack's agent. Returns T3's answer."""
@@ -1200,8 +1218,12 @@ class Watcher:
             if not st:
                 continue                          # T3 has not listed it yet: it is starting
             if st in ACTIVE:
-                state = 'waiting' if st == 'waiting' else 'working'
-                t.pop('why', None)
+                waits = self.waits(t.get('thread'))
+                if waits:                         # its own command in the background, such as the tests
+                    state, t['why'] = 'background', '; '.join(waits)
+                else:
+                    state = 'waiting' if st == 'waiting' else 'working'
+                    t.pop('why', None)
             else:
                 r = self.result(run, 'task-' + key + '.json')
                 if r and r['result'] == 'done':
@@ -1250,7 +1272,7 @@ class Watcher:
                 m['state'] = 'idle'
                 cur = None
             elif st in ACTIVE:
-                m['state'] = 'asks' if st == 'waiting' else 'merging'
+                m['state'] = 'asks' if st == 'waiting' and not self.waits(m.get('thread')) else 'merging'
                 m.pop('why', None)
             elif now - m.get('sent', 0) > ATTACK_GRACE:
                 m['state'] = 'stopped' if st in FAILED else 'stuck'
@@ -1298,7 +1320,7 @@ class Watcher:
             f['state'] = r['result']
             f.pop('why', None)
         elif st in ACTIVE:
-            f['state'] = 'asks' if st == 'waiting' else 'working'
+            f['state'] = 'asks' if st == 'waiting' and not self.waits(m.get('thread')) else 'working'
         elif now - f.get('sent', 0) > ATTACK_GRACE:
             f['state'] = 'stopped' if st in FAILED else 'stuck'
             f['why'] = str(r.get('why') or '')[:300] if r and r['result'] == 'stuck' else 'The merge thread handed back without saying pushed.'

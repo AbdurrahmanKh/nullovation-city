@@ -20,7 +20,7 @@
         <div id="newBtns" class="new-btns">
           <button id="btnNew" class="btn btn-accent" type="button"><span id="plusIcon" aria-hidden="true"></span>New project</button>
           <button id="btnTask" class="btn" type="button" aria-label="Add a task" title="Add a task (T)"><span id="taskPlusIcon" aria-hidden="true"></span>Task</button>
-          <button id="btnAttack" class="btn btn-attack" type="button" title="Attack: work on many of a building's tasks at once, in T3"><span id="attackIcon" aria-hidden="true"></span>Attack</button>
+          <button id="btnAttack" class="btn btn-attack" type="button" title="Attack: work on many of a building's tasks at once, in T3" aria-controls="attackView"><span id="attackIcon" aria-hidden="true"></span>Attack</button>
         </div>
         <div id="newWrap" hidden>
           <label class="sr-only" for="newName">New project name</label>
@@ -369,6 +369,8 @@
       <div id="atBld" class="at-bld-pick"></div>
       <div id="atList" class="at-list"></div>
     </section>
+    <!-- the Attack panel (his task "Attack system improvements": "a normal, side panel like the project view"), drawn by 75-attack.js -->
+    <section id="attackView" class="lv1 atk-view" tabindex="-1" aria-labelledby="atkTitle" hidden></section>
     <section id="ldView" class="lv1 ld-view" tabindex="-1" aria-labelledby="ldEditTitle" hidden>
       <div class="pv-top">
         <h2 id="ldEditTitle" class="pv-title"></h2>

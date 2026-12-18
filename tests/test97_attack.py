@@ -1,11 +1,14 @@
-"""Pass 97: the Attack popup (1.0.0, his task "The new attack system"; The New Attack System, Round 1, and the chat;
-docs/attack-plan.md). Attack, at the side bar's top after + New project and + Task, opens a popup over most of the screen:
-a building, then several of its open tasks, each with Needs a round beside it once picked, and Attack. The click writes
-the attack into the Claude folder as t3/attack-<id>.json and follows nullovation-t3:attack/<id>; the helper's answer
-keeps each task's thread; the T3 watcher's view of the attack (in t3/watch.json) gives each task's row its state; rounds
-waiting for answers line up in Unanswered wizard rounds beside it, which goes once there are none; a merged task keeps
-its version and a finished attack its end, and shows in Past attacks. A building whose folder the watcher says cannot be
-attacked is greyed with why (A1). Played with the Claude folder held in memory, and the watcher's file written by hand."""
+"""Pass 97: the Attack panel (1.0.0, his task "The new attack system"; The New Attack System, Round 1, and the chat;
+docs/attack-plan.md; since his task "Attack system improvements" a level 1 panel docked on the map's left, like the
+project view). Attack, at the side bar's top after + New project and + Task, opens it: a building, then several of its
+open tasks by milestone, each with its round in view (Needs a round to press on a task with none), and Attack. A task's
+title opens it in the project view over the panel. The click writes the attack into the Claude folder as
+t3/attack-<id>.json and follows nullovation-t3:attack/<id>; the helper's answer keeps each task's thread; the T3
+watcher's view of the attack (in t3/watch.json) gives each task's row its state; rounds this attack waits on line up in
+Unanswered wizard rounds beside it, which goes once there are none, a round answered before the attack never among them;
+a merged task keeps its version and a finished attack its end, and shows in Past attacks. A building whose folder the
+watcher says cannot be attacked is greyed, folded under No folder ready, and says why once picked (A1). Played with the
+Claude folder held in memory, and the watcher's file written by hand."""
 import json, re
 from playwright.sync_api import sync_playwright
 from testkit import FILE, SHOTS, TEST_CITY, open_settings, close_settings, until
@@ -66,8 +69,8 @@ with sync_playwright() as p:
     texts = lambda sel: ev(f"() => [...document.querySelectorAll({json.dumps(sel)})].map(e => e.textContent.replace(/\\s+/g, ' ').trim())")
     quiet = lambda: ev("() => { const t = document.querySelector('#toast'); t.className = 'toast'; t.textContent = ''; }")
     toast = lambda: ev("() => document.querySelector('#toast').textContent")
-    def watch(attacks=None, folders=None, running=True, attacking=1):
-        d = {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': running, 't3': '0.1.11', 'threads': []}
+    def watch(attacks=None, folders=None, running=True, attacking=1, threads=None):
+        d = {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': running, 't3': '0.1.11', 'threads': threads or []}
         if attacking: d['attacking'] = 1
         if attacks is not None: d['attacks'] = attacks
         if folders is not None: d['folders'] = folders
@@ -83,15 +86,35 @@ with sync_playwright() as p:
 
     # ---------- no Claude folder: nothing can be attacked, said why ----------
     pg.click('#btnAttack'); pg.wait_for_timeout(300)
-    ok('a click opens the popup over most of the screen', ev("""() => { const m = document.querySelector('#attack'); if (!m) return false; const r = m.getBoundingClientRect();
-      return r.width > innerWidth * 0.85 && r.height > innerHeight * 0.85; }"""))
+    shown = lambda: ev("() => { const m = document.querySelector('#attackView'); return !!m && !m.hidden; }")
+    ok('a click opens the panel docked on the map\'s left, as wide as the project view (his note: "a normal, side panel like the project view")',
+       ev("""() => { const m = document.querySelector('#attackView'), w = document.querySelector('#mapWrap'); if (!m || m.hidden) return false;
+         const r = m.getBoundingClientRect(), q = w.getBoundingClientRect(); return m.classList.contains('lv1') && Math.abs(r.left - q.left) < 1 && r.width <= 881 && r.width > 800 && Math.abs(r.height - q.height) < 2; }"""))
+    ok('the old popup is gone: no backdrop', ev("() => !document.querySelector('#attack') && !document.querySelector('.backdrop .attack')"))
+    ok('Attack says it is open', ev("() => document.querySelector('#btnAttack').getAttribute('aria-expanded') === 'true'"))
     ok('its title is Attack', text('#atkTitle') == 'Attack', text('#atkTitle'))
     ok('with no Claude folder it says why nothing can be attacked', 'Claude folder' in (text('.atk-blocked') or ''), text('.atk-blocked'))
+    ok('a bubble waits while it is open, as for any panel', ev("() => Hold.why() === 'panel'"))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
-    ok('Esc closes it, the focus back on Attack', ev("() => !document.querySelector('#attack') && document.activeElement.id === 'btnAttack'"))
+    ok('Esc closes it, the focus back on Attack (his note: "Esc should close the attack")', ev("() => document.querySelector('#attackView').hidden && document.activeElement.id === 'btnAttack'"))
+    pg.click('#btnAttack'); pg.wait_for_timeout(200)
+    pg.click('#btnAttack'); pg.wait_for_timeout(200)
+    ok('Attack again closes it, as All tasks\' button does', not shown())
+    pg.click('#btnAttack'); pg.wait_for_timeout(200)
+    pg.click('#atkClose'); pg.wait_for_timeout(150)
+    ok('its x closes it', not shown())
+    ev("() => Attack.open()"); ev("() => AllTasks.open()"); pg.wait_for_timeout(150)
+    ok('All tasks opening closes it: the two share level 1', not shown() and ev("() => AllTasks.isOpen()"))
+    ev("() => Attack.open()"); pg.wait_for_timeout(150)
+    ok('and it opening closes All tasks', shown() and not ev("() => AllTasks.isOpen()"))
+    ev(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(200)
+    ev("() => document.querySelector('#attackView').focus()")
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+    ok('Esc closes it before the status card of a building on the map', not shown() and ev("() => Bubble.isOpen()"))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
 
     # ---------- the Claude folder, a folder link, and a watcher that runs attacks ----------
-    ev(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: uid('l'), label: '', url: {json.dumps(FOLDER)}, icon: 'folder', shortcut: true }}); persistNow(); }}""")
+    ev(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: uid('l'), label: 'Garden repo', url: {json.dumps(FOLDER)}, icon: 'folder', shortcut: true }}); persistNow(); }}""")
     open_settings(pg, 'links')
     pg.click('#btnClaudeConnect'); pg.wait_for_timeout(500)
     close_settings(pg)
@@ -102,24 +125,44 @@ with sync_playwright() as p:
     check = ev("() => { const f = window.__sub.get('t3/attack-check.json'); return f ? JSON.parse(f.text) : null; }")
     ok('the popup asks the watcher to check every building\'s folder', bool(check) and check.get('kind') == 't3-attack-check' and FOLDER in check.get('folders', []), check)
     ok('nothing is blocked once the watcher runs attacks', ev("() => !document.querySelector('.atk-blocked')"))
-    whys = ev("() => Object.fromEntries([...document.querySelectorAll('.atk-bld')].map(b => [b.querySelector('.atk-bld-name').textContent, (b.querySelector('.atk-bld-why') || {}).textContent || '']))")
-    ok(f'a building with no folder link says T3 needs one ({whys.get("Nullovation City")})', 'no folder link' in whys.get('Nullovation City', ''))
-    ok('one whose folder is not checked yet says so', 'Checking its folder' in whys.get('Garden planner', ''), whys)
+    names = lambda sel: texts(sel + ' .atk-bld-name')
+    ok('no building row says why in words (his note: "don\'t write the have no folder on every project")', ev("() => !document.querySelector('.atk-bld-why')") and all(
+        n == x for n, x in zip(names('.atk-bld'), texts('.atk-bld'))), texts('.atk-bld'))
+    ok('one whose folder is not checked yet stays among the rest, its tooltip saying so', 'Garden planner' in names('.atk-list > .atk-opts:first-child > .atk-bld')
+       and ev("() => [...document.querySelectorAll('.atk-bld')].find(b => b.textContent === 'Garden planner').title") == 'Checking its folder.')
+    ok('a building with no folder link is folded under No folder ready (his note: "All of the grayed out projects are under a collapsable")',
+       'Nullovation City' not in names('.atk-bld') and (text('.atk-grey-head') or '').startswith('No folder ready') and text('.atk-grey-head .n') == '1' and ev("() => document.querySelector('.atk-grey-head').getAttribute('aria-expanded') === 'false'"), (names('.atk-bld'), text('.atk-grey-head')))
+    pg.click('.atk-grey-head'); pg.wait_for_timeout(150)
+    ok('opened, it shows them greyed, with no words', names('.atk-grey .atk-bld') == ['Nullovation City'] and ev("() => document.querySelector('.atk-grey .atk-bld').classList.contains('off')")
+       and ev("() => document.activeElement.classList.contains('atk-grey-head') && document.activeElement.getAttribute('aria-expanded') === 'true'"), names('.atk-grey .atk-bld'))
+    pg.click('.atk-grey .atk-bld'); pg.wait_for_timeout(150)
+    ok('a click on one says why it cannot be attacked (his note: "when you click on it, you know why")',
+       text('.atk-cant') == 'Nullovation City cannot be attacked: it has no folder link: T3 needs one.' and 'Pick a building with a folder ready' in text('#atkWhy'), (text('.atk-cant'), text('#atkWhy')))
     watch([], {FOLDER: {'ok': False, 'git': False, 'why': 'Its folder has no git.'}})
-    ok('a folder with no git is greyed with why (A1)', ev("() => { const b = [...document.querySelectorAll('.atk-bld')].find(x => x.textContent.includes('Garden planner')); return b.classList.contains('off') && b.textContent.includes('Its folder has no git.'); }"))
+    ok('a folder with no git is greyed and folded with them (A1)', ev("() => { const b = [...document.querySelectorAll('.atk-grey .atk-bld')].find(x => x.textContent === 'Garden planner'); return !!b && b.classList.contains('off') && b.title === 'Its folder has no git.'; }"))
     watch([], {FOLDER: {'ok': False, 'git': True, 'dirty': 2, 'branch': 'main', 'why': 'Its folder has 2 changes not committed: commit them first.'}})
-    ok('one with changes not committed says to commit them first', 'commit them first' in text('.atk-bld:not(.on)') if False else 'commit them first' in ev("() => document.querySelector('#attack').textContent"))
+    pg.click('.atk-grey .atk-bld:has-text("Garden planner")'); pg.wait_for_timeout(150)
+    ok('one with changes not committed says to commit them first, once picked', text('.atk-cant') == 'Garden planner cannot be attacked: its folder has 2 changes not committed: commit them first.', text('.atk-cant'))
     watch([], {FOLDER: {'ok': True, 'git': True, 'dirty': 0, 'branch': 'main', 'head': 'abc1234'}})
-    pg.click('.atk-bld:has-text("Garden planner")'); pg.wait_for_timeout(200)
+    ok('ready, it leaves the group, still picked', 'Garden planner' in names('.atk-list > .atk-opts:first-child > .atk-bld.on') and not text('.atk-cant'), names('.atk-list > .atk-opts:first-child > .atk-bld'))
+    open_n = ev(f"() => getProject('{gp}').todos.filter(t => isOpenTask(t)).length")
     rows = texts('.atk-task .atk-task-text')
-    open_n = ev(f"() => getProject('{gp}').todos.filter(t => isOpenTask(t) && t.shift !== 'errand').length")
     ok(f'its unfinished tasks show to pick ({len(rows)})', len(rows) == open_n and T1 in rows, rows)
+    ok('split into their milestones, as the project view lists them (his note: "the tasks are split into their milestones")',
+       texts('.atk-msg .atk-ms-name') == ['First release', 'Launch'] and texts('.atk-msg:first-child .atk-task-text')[:3] == [T1, T2, T3t], texts('.atk-msg .atk-ms-name'))
+    pg.click('.atk-ms:has-text("Launch")'); pg.wait_for_timeout(150)
+    ok('a milestone folds as in the list, with its count, and its own fold kept', ev(f"() => getProject('{gp}').milestones.find(m => m.name === 'Launch').collapsed === true")
+       and 'Publish the app' not in texts('.atk-task .atk-task-text') and ev("() => document.activeElement.classList.contains('atk-ms')"))
+    pg.click('.atk-ms:has-text("Launch")'); pg.wait_for_timeout(150)
     ok('Attack waits for tasks, saying so', ev("() => document.querySelector('#atkGo').getAttribute('aria-disabled') === 'true'") and 'Pick the tasks' in text('#atkWhy'))
     ok('the watcher drawing it again leaves an open picker alone', ev("() => { const s = document.querySelector('#atkAgent'); s.focus(); Attack.fromWatch(); return document.querySelector('#atkAgent') === s; }"))
-    ok('the folder and the agent show under them', FOLDER in text('.atk-foot') and ev("() => !!document.querySelector('#atkAgent') && !!document.querySelector('#atkEffort')"))
-    # an errand cannot be picked (Attack System, Round 1)
+    ok('the folder shows as its link is called, then its path (his note: "folders should show what they are called in links, + the path")',
+       text('.atk-foot .atk-folder-name') == 'Garden repo' and text('.atk-foot .atk-path') == FOLDER, text('.atk-foot .atk-line'))
+    ok('the agent shows under it', ev("() => !!document.querySelector('#atkAgent') && !!document.querySelector('#atkEffort')"))
+    # an errand is greyed, and cannot be picked (Attack System, Round 1; his note: "Errands should be grayed out")
     ev(f"() => {{ {task('Publish the app')}.shift = 'errand'; changed(getProject('{gp}'), {{ touch: false }}); }}"); ev("() => Attack.open()"); pg.wait_for_timeout(150)
-    ok('an errand is left out', 'Publish the app' not in texts('.atk-task .atk-task-text'))
+    ok('an errand stays in its milestone, greyed, its box off', ev("""() => { const r = [...document.querySelectorAll('.atk-task')].find(x => x.textContent.includes('Publish the app'));
+      return !!r && r.classList.contains('off') && r.querySelector('.cb').disabled && !r.querySelector('.atk-need') && /away from the screen/.test(r.textContent); }"""))
 
     # ---------- drawn again, what scrolls stays where it was (1.0.2, his "each time I change the folder from here the
     # scrollable list of projects snaps to top") ----------
@@ -127,17 +170,21 @@ with sync_playwright() as p:
     ev(f"""() => {{ getProject('{gp}').links.push({{ id: 'l-other', label: '', url: {json.dumps(OTHER)}, icon: 'folder', shortcut: true }});
       for (const f of freePlots().slice(0, 12)) DB.projects.push(blankProject({{ id: 'fill-' + f.u + '-' + f.v, name: 'Filler ' + f.u + f.v, plot: f }}));
       persistNow(); MapView.invalidate(); Menu.refresh(); Attack.open(); }}""")
-    pg.set_viewport_size({'width': 1440, 'height': 520}); pg.wait_for_timeout(250)
+    if ev("() => document.querySelector('.atk-grey-head').getAttribute('aria-expanded') === 'false'"): pg.click('.atk-grey-head')
+    pg.set_viewport_size({'width': 1440, 'height': 440}); pg.wait_for_timeout(250)
     scroll_of = lambda sel: ev(f"() => {{ const e = document.querySelector({json.dumps(sel)}); return e ? [e.scrollTop, e.scrollHeight - e.clientHeight] : null; }}")
-    lst, main = scroll_of('.atk-list'), scroll_of('.atk-main')
-    ok(f'on a short window the building list and the popup both have more than fits ({lst}, {main})', lst and lst[1] > 20 and main and main[1] > 20)
-    ev("() => { const l = document.querySelector('.atk-list'); l.scrollTop = l.scrollHeight; document.querySelector('.atk-main').scrollTop = 12; }")
-    before = (scroll_of('.atk-list')[0], scroll_of('.atk-main')[0])
+    lst, main = scroll_of('.atk-list'), scroll_of('#attackView')
+    ok(f'on a short window the building list and the panel both have more than fits ({lst}, {main})', lst and lst[1] > 20 and main and main[1] > 20)
+    ev("() => { const l = document.querySelector('.atk-list'); l.scrollTop = l.scrollHeight; document.querySelector('#attackView').scrollTop = 12; }")
+    before = (scroll_of('.atk-list')[0], scroll_of('#attackView')[0])
+    ok("Attack stays in view at the panel's foot while it scrolls", ev("""() => { const f = document.querySelector('.atk-foot').getBoundingClientRect(), m = document.querySelector('#attackView').getBoundingClientRect();
+      return f.bottom <= m.bottom + 1 && f.bottom >= m.bottom - 2; }"""))
+    pg.screenshot(path=str(SHOTS / 'test97_short.png'))
     pg.focus('#atkFolder'); pg.select_option('#atkFolder', OTHER); pg.wait_for_timeout(200)
     kept = (ev(f"() => OpenInClaude.folderFor(getProject('{gp}'))"), ev("() => document.activeElement.id"))
     ok('a folder picked is kept, and has the focus', kept == (OTHER, 'atkFolder'), kept)
-    after = (scroll_of('.atk-list')[0], scroll_of('.atk-main')[0])
-    ok(f'picking a folder leaves the building list and the popup where they were ({before} then {after})', before[0] > 0 and after == before)
+    after = (scroll_of('.atk-list')[0], scroll_of('#attackView')[0])
+    ok(f'picking a folder leaves the building list and the panel where they were ({before} then {after})', before[0] > 0 and after == before)
     hid = ev("""() => { const l = document.querySelector('.atk-list'), on = l.querySelector('.atk-bld.on'); on.focus({ preventScroll: true });
       const out = () => { const a = on.getBoundingClientRect(), b = l.getBoundingClientRect(); return a.bottom <= b.top || a.top >= b.bottom; };
       for (const top of [l.scrollHeight, 0]) { l.scrollTop = top; if (out()) return l.scrollTop; } return null; }""")
@@ -152,11 +199,39 @@ with sync_playwright() as p:
 
     # ---------- picking, and Needs a round beside a picked task ----------
     pg.click(f'.atk-task input[data-key="c-{tid(T1)}"]'); pg.click(f'.atk-task input[data-key="c-{tid(T2)}"]'); pg.wait_for_timeout(150)
-    ok('a picked task gets Needs a round beside it; one not picked has none', ev(f"() => !!document.querySelector('[data-key=\"n-{tid(T1)}\"]') && !document.querySelector('[data-key=\"n-{tid(T3t)}\"]')"))
+    ok('every task with no round has Needs a round in view, picked or not (his note: "The round situation foreach task should be visible without checking it")',
+       ev(f"() => !!document.querySelector('[data-key=\"n-{tid(T1)}\"]') && !!document.querySelector('[data-key=\"n-{tid(T3t)}\"]')"))
+    ok('a picked task\'s row shows it picked, and its milestone says how many', ev(f"() => document.querySelector('[data-key=\"c-{tid(T1)}\"]').closest('.atk-task').classList.contains('on')")
+       and text('.atk-msg:first-child .atk-ms-picked') == '2 picked', text('.atk-msg:first-child .atk-ms-picked'))
     ok('Attack names how many', text('#atkGo') == 'Attack with 2 tasks', text('#atkGo'))
     pg.click(f'[data-key="n-{tid(T2)}"]'); pg.wait_for_timeout(150)
     ok('Needs a round marks the task itself, the same mark as its panel\'s box', ev(f"() => needsRound({task(T2)})") and ev(f"() => document.querySelector('[data-key=\"n-{tid(T2)}\"]').getAttribute('aria-pressed') === 'true'"))
     ok('Needs a round keeps the focus on itself', ev(f"() => document.activeElement && document.activeElement.dataset.key === 'n-{tid(T2)}'"))
+    pg.mouse.move(5, 5)
+    look = ev(f"""() => {{ const b = k => document.querySelector('[data-key="n-' + k + '"]'), on = b('{tid(T2)}'), off = b('{tid(T1)}'), cs = getComputedStyle;
+      const tick = x => cs(x.querySelector('.atk-need-tick')).display;
+      return {{ on: cs(on).backgroundColor, off: cs(off).backgroundColor, onInk: cs(on).color, tickOn: tick(on), tickOff: tick(off) }}; }}""")
+    ok(f'on, it is filled in Think\'s lavender with a tick; off, an outline with none (his note: "I can barely tell when the needs a round is on") ({look})',
+       look['on'] == 'rgb(183, 165, 240)' and look['off'] in ('rgba(0, 0, 0, 0)', 'transparent') and look['tickOn'] != 'none' and look['tickOff'] == 'none')
+    # a task with a round: its round in view, and no Needs a round (his note: "The ones with unanswered or answered round, you cannot do the needs a wizard")
+    T4 = 'Tune the watering reminders'
+    ev(f"""(r) => {{ const t = {task(T4)}; giveRound(t, {{ title: r.config.title, file: 'tune-round1.json', folder: '', q: r, a: null, marked: false, at: Date.now() - 86400e3 }}); changed(getProject('{gp}'), {{ touch: false }}); }}""", round_of('Tune Watering, Round 1', 2))
+    tag = lambda k: ev(f"() => {{ const r = document.querySelector('[data-key=\"c-' + {json.dumps(k)} + '\"]').closest('.atk-task'); const g = r.querySelector('.atk-rtag'); return {{ need: !!r.querySelector('.atk-need'), tag: g ? g.textContent : null, kind: g ? g.dataset.round : null }}; }}")
+    got = tag(tid(T4))
+    ok(f'a round waiting for answers shows as such, with no Needs a round ({got})', got == {'need': False, 'tag': 'Round waits', 'kind': 'open'})
+    ev(f"""() => {{ const t = {task(T4)}; t.round.a = {{ meta: {{ tool: 'decision-wizard', total: 2, answered: 1, open: 1 }}, answers: [{{ id: 'A1', status: 'picked', answer: 'Yes' }}] }}; changed(getProject('{gp}'), {{ touch: false }}); }}""")
+    ok('with an answer in, it counts them', tag(tid(T4))['tag'] == 'Round waits, 1 of 2', tag(tid(T4)))
+    ev(f"""() => {{ const t = {task(T4)}; t.round.a.meta.answered = 2; t.round.a.meta.open = 0; t.round.a.answers.push({{ id: 'A2', status: 'picked', answer: 'No' }}); changed(getProject('{gp}'), {{ touch: false }}); }}""")
+    got = tag(tid(T4))
+    ok(f'answered, it says so, still with no Needs a round ({got})', got == {'need': False, 'tag': 'Round answered', 'kind': 'done'})
+    ok('its tooltip says what the attack does with it', 'Claude builds it with your answers' in ev(f"() => document.querySelector('[data-key=\"c-{tid(T4)}\"]').closest('.atk-task').querySelector('.atk-rtag').title"))
+    # a task's title opens it in the project view, over the panel, which is back once the view closes (his note: "when you click a task it opens the task for you")
+    pg.click(f'[data-key="t-{tid(T3t)}"]'); pg.wait_for_timeout(300)
+    ok('a task\'s title opens it in the project view, over the panel, the task open beside it', ev("() => FullView.isOpen()") and shown() and not ev("() => Attack.shown()")
+       and T3t in (text('#pvSide') or ''), text('#pvSide'))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(150); pg.keyboard.press('Escape'); pg.wait_for_timeout(250)
+    ok('Esc steps back to the panel, the focus on that title, the picks kept', not ev("() => FullView.isOpen()") and ev("() => Attack.shown()")
+       and ev(f"() => document.activeElement.dataset.key === 't-{tid(T3t)}'") and text('#atkGo') == 'Attack with 2 tasks', (ev("() => document.activeElement.dataset.key"), text('#atkGo')))
     ok('marking it is not work: Updated stays', True)
     pg.screenshot(path=str(SHOTS / 'test97_pick.png'))
 
@@ -179,7 +254,8 @@ with sync_playwright() as p:
     ok('the attack is kept on its building at once, with its tasks', bool(rec) and rec['id'] == ask.get('attack') and [x['title'] for x in rec['tasks']] == [t['title'] for t in ask['tasks']] and not rec.get('end'), rec)
     ok('the toast says it is starting', 'Starting the attack on Garden planner: 2 tasks' in toast(), toast())
     ok('the picks are cleared', ev("() => !document.querySelector('.atk-task input:checked')"))
-    ok('the popup now shows the attack on its building', text('#atkTitle') == 'Attack on Garden planner', text('#atkTitle'))
+    ok('the panel now shows the attack on its building', text('#atkTitle') == 'Attack on Garden planner', text('#atkTitle'))
+    ok('with its folder as its link is called, then its path', text('.atk-run-folder .atk-folder-name') == 'Garden repo' and text('.atk-run-folder .atk-path') == FOLDER, text('.atk-run-folder'))
     ok('a row per task, starting', texts('.atk-row .atk-row-title') == [T1, T2] and all(s.startswith('Starting') for s in texts('.atk-row .atk-state')), texts('.atk-row .atk-state'))
 
     # ---------- the helper's answer: each task keeps its thread ----------
@@ -206,7 +282,7 @@ with sync_playwright() as p:
     ok_folder = {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}
     watch([view({T1: 'working', T2: 'working'})], ok_folder)
     st = texts('.atk-row .atk-state')
-    ok(f'working, and the one that needs a round is writing its round ({st})', st == ['Working', 'Writing its round'])
+    ok(f'working, and the one that needs a round is building its round (his note: "it should say building a wizard round") ({st})', st == ['Working', 'Building a wizard round'])
     ok('each row shows its branch', texts('.atk-row .atk-branch') == [br[T1], br[T2]])
     ok('each row opens its T3 thread', ev("() => document.querySelectorAll('.atk-row .atk-open').length") == 2)
     pg.click('.atk-row .atk-open'); pg.wait_for_timeout(100)
@@ -214,6 +290,17 @@ with sync_playwright() as p:
     watch([view({T1: 'waiting', T2: 'working'}, extra={T1: {'why': 'Which grid size?'}})], ok_folder)
     st = texts('.atk-row .atk-state')
     ok(f'a task that stopped to ask says it waits on you, with what it asks ({st[0]})', st[0].startswith('Waiting on you') and 'Which grid size?' in st[0])
+    # a task whose turn waits on its own command, the tests, runs in the background (his note: "it shows waiting on you
+    # while its running test ... I should know that it is running tests")
+    watch([view({T1: 'background', T2: 'working'}, extra={T1: {'why': 'Run the passes the change needs'}})], ok_folder)
+    st = texts('.atk-row .atk-state')
+    ok(f'a task running its tests in the background says so, with what it runs ({st[0]})', st[0].startswith('Running in the background') and 'Run the passes the change needs' in st[0]
+       and ev("() => document.querySelector('.atk-row').classList.contains('t-work')"))
+    th = lambda tid, status, bgn: {'id': tid, 'env': 'env-1234', 'title': tid, 'status': status, 'folder': FOLDER, 'model': 'claude-opus-5-5', 'updated': ev('() => Date.now()'), 'created': 0, 'background': bgn, 'approval': True}
+    watch([view({T1: 'waiting', T2: 'working'})], ok_folder, threads=[th('mcp:th-1', 'waiting', 1)])
+    ok('from a watcher before it, a thread waiting with its own command pending and no question reads the same', texts('.atk-row .atk-state')[0] == 'Running in the background', texts('.atk-row .atk-state'))
+    watch([view({T1: 'waiting', T2: 'working'})], ok_folder, threads=[th('mcp:th-1', 'waiting', 0)])
+    ok('with no command of its own, it waits on you', texts('.atk-row .atk-state')[0] == 'Waiting on you', texts('.atk-row .atk-state'))
     ok('it says when it started and how it merges', 'so far' in text('.atk-since') and 'one task at a time, in the order they finish' in text('.atk-since'), text('.atk-since'))
     ok('no side panel while no round waits', ev("() => !document.querySelector('.atk-side')"))
     # a round arrives for the task that needed one: it lines up beside the attack
@@ -271,7 +358,7 @@ with sync_playwright() as p:
     rec = proj()['attacks'][-1]
     ok('a finished attack keeps its end and that it was pushed', rec.get('end') == started + 120000 and rec.get('pushed') is True, {k: rec.get(k) for k in ('end', 'pushed')})
     ok('the leader says it is over', 'The attack on Garden planner is over: 2 tasks merged and pushed.' in toast(), toast())
-    ok('the popup goes back to picking', text('#atkTitle') == 'Attack' and ev("() => !!document.querySelector('.atk-pick')"))
+    ok('the panel goes back to picking', text('#atkTitle') == 'Attack' and ev("() => !!document.querySelector('.atk-pick')"))
     past = text('.atk-past-item .atk-past-head')
     ok(f'Past attacks lists it: its building, how long it took and what it finished ({past})', past and past.startswith('Garden planner') and 'took 2 minutes' in past and '2 tasks finished' in past and 'pushed' in past)
     ok('with each task and its version', texts('.atk-past-tasks li') == [T1 + ', 1.0.2', T2 + ', 1.0.1'], texts('.atk-past-tasks li'))
@@ -280,7 +367,30 @@ with sync_playwright() as p:
     # ---------- the record travels with the city, and is read back as written ----------
     back = ev(f"() => JSON.parse(JSON.stringify(sanitizeProjects([JSON.parse(JSON.stringify(getProject('{gp}')))])[0].p.attacks))")
     ok('a building\'s attacks are read back as kept', back == proj()['attacks'], back)
-    ok('the record holds only what Past attacks needs', set(proj()['attacks'][-1]) <= {'id', 'at', 'end', 'folder', 'pushed', 'tasks'} and all(set(x) <= {'id', 'key', 'title', 'branch', 'merged', 'version'} for x in proj()['attacks'][-1]['tasks']))
+    ok('the record holds only what Past attacks needs', set(proj()['attacks'][-1]) <= {'id', 'at', 'end', 'folder', 'pushed', 'tasks'} and all(set(x) <= {'id', 'key', 'title', 'branch', 'merged', 'version', 'ra'} for x in proj()['attacks'][-1]['tasks']))
+
+    # ---------- a round answered before its task joined: the attack never waits on it (his note: "the done answering in the
+    # side round panel after an attack appeared even though it was already done") ----------
+    t4 = tid(T4)
+    ok('a task joins with the round it has answered noted, none for the rest', all(x.get('ra') == '' for x in proj()['attacks'][-1]['tasks']), proj()['attacks'][-1]['tasks'])
+    ev(f"""() => {{ getProject('{gp}').attacks.push({{ id: 'aRound1', at: Date.now() - 1000, folder: {json.dumps(FOLDER)}, tasks: [{{ id: '{t4}', key: 'k4', title: {json.dumps(T4)}, branch: 'attack/x-k4', ra: 'Tune Watering, Round 1' }}] }});
+      changed(getProject('{gp}'), {{ touch: false }}); }}""")
+    v4 = lambda st: {'id': 'aRound1', 'project': 'Garden planner', 'folder': FOLDER, 'base': 'main', 'started': started, 'state': 'running', 'env': 'env-1234', 'line': [], 'merge': {}, 'finish': {},
+                     'tasks': [{'key': 'k4', 'title': T4, 'branch': 'attack/x-k4', 'kind': 'build', 'thread': 'mcp:th-4', 'state': st}]}
+    watch([v4('idle')], ok_folder)
+    ok('a task that joined with its round answered: no Unanswered wizard rounds, and handed back once idle', ev("() => !document.querySelector('.atk-side')")
+       and texts('.atk-row .atk-state') == ['Handed back to you'], texts('.atk-row .atk-state'))
+    ok('its round shows as answered beside nothing to press', ev("() => !document.querySelector('.atk-done')"))
+    ev(f"() => {{ delete getProject('{gp}').attacks.find(a => a.id === 'aRound1').tasks[0].ra; Attack.fromWatch(); }}")
+    ok('a record from before it takes a round answered and attached before the attack the same way', ev("() => !document.querySelector('.atk-side')") and texts('.atk-row .atk-state') == ['Handed back to you'])
+    ev(f"""(r) => {{ const p = getProject('{gp}'), t = {task(T4)}; p.attacks.find(a => a.id === 'aRound1').tasks[0].ra = 'Tune Watering, Round 1';
+      giveRound(t, {{ title: r.config.title, file: 'tune-round2.json', folder: '', q: r, a: {{ meta: {{ tool: 'decision-wizard', total: 2, answered: 1, open: 1 }}, answers: [{{ id: 'A1', status: 'picked', answer: 'Yes' }}] }}, marked: false, at: Date.now() }});
+      changed(p, {{ touch: false }}); Attack.fromWatch(); }}""", round_of('Tune Watering, Round 2', 2))
+    ok('a new round on it during the attack is one it waits on, with Done Answering', texts('.atk-round-title') == ['Tune Watering, Round 2'] and 'Done Answering' in texts('.atk-round-acts button')
+       and texts('.atk-row .atk-state') == ['Waiting for your answers'], (texts('.atk-round-title'), texts('.atk-row .atk-state')))
+    ok("the round's task opens it, as the rows do", ev(f"() => !!document.querySelector('.atk-side [data-key=\"rt-{t4}\"]') && !!document.querySelector('.atk-row [data-key=\"r-{t4}\"]')"))
+    pg.screenshot(path=str(SHOTS / 'test97_rounds_side.png'))
+    ev(f"() => {{ const p = getProject('{gp}'); p.attacks = p.attacks.filter(a => a.id !== 'aRound1'); changed(p, {{ touch: false }}); }}")
 
     # ---------- an attack's drones lift off from the city hall (K5) ----------
     ev(f"""() => {{ const p = getProject('{gp}'); p.attacks.push({{ id: 'aDrone1', at: Date.now(), folder: {json.dumps(FOLDER)}, tasks: [] }}); }}""")
@@ -296,7 +406,7 @@ with sync_playwright() as p:
     ok('with no attack they fly in high from past the map\'s edge, as before', s_edge['edge'] and s_edge['high'], s_edge)
 
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
-    ok('Esc closes the popup', ev("() => !document.querySelector('#attack')"))
+    ok('Esc closes the panel', not shown())
     bad = [e for e in errors if 'favicon' not in e]
     ok('no console errors', not bad, bad[:5])
     b.close()

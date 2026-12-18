@@ -56,7 +56,8 @@
   Attack.init();                                           // Attack, at the side bar's top (1.0.0)
   Sync.init();                                             // the shared copy on GitHub, and the other tabs following (0.1.73)
 
-  /* Esc backs out of one layer at a time: a leader's editor, the project view, All tasks, then the side bar's panels.
+  /* Esc backs out of one layer at a time: a leader's editor, the project view, the Attack panel, All tasks, then the
+     side bar's panels.
      Edit City ends before Settings closes. */
   window.addEventListener('keydown', e => {
     if (e.key !== 'Escape') return;
@@ -66,9 +67,9 @@
     if (Ghosts.closeCard()) return;
     if (Confirm.isOpen()) { Confirm.cancel(); return; }
     if (Panel.isOpen()) { Panel.close(); return; }
-    if (Attack.close()) return;                            // the Attack popup (1.0.0)
     if (Leaders.editorOpen()) { Leaders.escape(); return; }  // a leader's editor sits over the project view and All tasks (0.1.64)
     if (FullView.live()) { FullView.escape(); return; }      // the view, or a task's panel beside All tasks
+    if (Attack.close()) return;                            // the Attack panel, level 1, before a card on the map (his note: "Esc should close the attack")
     if (MapView.cancelMode()) return;
     if (MapView.setEditing(false)) return;
     if (MapView.deselect()) return;
@@ -97,9 +98,9 @@
       if (Ghosts.closeCard()) return;
       if (Confirm.isOpen()) { Confirm.cancel(); return; }
       if (Panel.isOpen()) { Panel.close(); return; }
-      if (Attack.close()) return;
       if (Leaders.editorOpen()) { Leaders.escape(); return; }
       if (FullView.live()) { FullView.back(); return; }
+      if (Attack.close()) return;
       if (MapView.cancelMode()) return;
       if (MapView.setEditing(false)) return;
       if (MapView.deselect()) return;

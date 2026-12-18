@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.6 (2026-12-19)
+
+The Attack panel rebuilt before he uses it (his task "Attack system improvements").
+- **A side panel:** docked on the map's left like the project view, in place of the popup; Attack, its x or Esc close it, and All tasks and it close each other.
+- **Buildings:** those an attack cannot run in are greyed with no words and folded under No folder ready; a click on one says why.
+- **Tasks by milestone:** listed as in the project view, each milestone folding; a task's title opens it in the project view over the panel, and closing it comes back.
+- **Rounds in view:** every task shows its round, picked or not; Needs a round only on a task with no round, filled lavender with a tick when on.
+- **Errands:** greyed in their milestone, their box off.
+- **The folder:** shown as its link is called, then its path.
+- **Tests in the background:** a task waiting on its own tests says Running in the background, with what it runs, where it said Waiting on you; the T3 watcher tells the two apart. Run the T3 setup again on each PC, in Settings, Links.
+- **Rounds:** Building a wizard round in place of Writing its round, and Unanswered wizard rounds leaves out a round answered before its task joined.
+- Tests: test97 checks the side panel, the greyed buildings and their fold, the tasks by milestone with their rounds, errands and the folder's name; test98 the watcher telling a thread running its own tests from one waiting on you.
+
 ## 1.0.5 (2026-12-19)
 
 The Pipe Line's art (his task "Create Art for the pipeline project", from The Pipe Line Art, Round 1). Nothing in the tool changes.

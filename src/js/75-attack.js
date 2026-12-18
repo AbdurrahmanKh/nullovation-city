@@ -1,19 +1,26 @@
 /* The Attack System (1.0.0): his task "The new attack system" in Nullovation City Hall, Task Improvements, planned in
    The New Attack System, Round 1, and the chat that followed; the plan is docs/attack-plan.md. In his words: "The
    attack is against one building: try to finish as much tasks as possible in one go".
-   Attack, at the side bar's top, opens a popup over most of the screen. You pick a building, then several of its open
-   tasks, each with a Needs a round button beside it, and press Attack: every task gets its own T3 thread at once, in
-   its own copy of the building's folder on its own branch, as Think does for a task that needs a round and as Build it
-   does for the rest. The T3 helper starts them and hands the attack to the T3 watcher, which puts each task in line as
-   it is done, in the order they finish, and sends one merge at a time into the attack's merge thread; once every task
-   is merged, Claude runs the full tests and pushes. Rounds waiting for your answers line up in Unanswered wizard
-   rounds, beside the attack, which closes once there are none. A finished attack stays in Past attacks.
+   Attack, at the side bar's top, opens the Attack panel: since his task "Attack system improvements" a level 1 panel
+   docked on the map's left, like the project view and All tasks (it was a popup over most of the screen). You pick a
+   building, then several of its open tasks, listed by milestone as the project view lists them, each with its round
+   in view, and press Attack: every task gets its own T3 thread at once, in its own copy of the building's folder on
+   its own branch, as Think does for a task that needs a round and as Build it does for the rest. A task's title
+   opens it in the project view, over the panel, which is back once the view closes. The T3 helper starts them and
+   hands the attack to the T3 watcher, which puts each task in line as it is done, in the order they finish, and
+   sends one merge at a time into the attack's merge thread; once every task is merged, Claude runs the full tests and
+   pushes. Rounds waiting for you line up in Unanswered wizard rounds, beside the attack, which goes once there are
+   none. A finished attack stays in Past attacks.
    What an attack is doing now comes from the watcher (T3.watchedAttacks()); the city keeps only its record, on its
    building (p.attacks, read by readAttacks in 20-model.js), so it travels with the city. */
 const Attack = (() => {
-  let back = null, prevFocus = null, clock = 0;
-  const st = { pid: '', picked: new Set() };              // the building picked, and the tasks picked in it
+  let clock = 0;
+  const st = { pid: '', picked: new Set(), grey: false };  // the building picked, the tasks picked in it, and No folder ready opened
   const starting = new Map();                             // attack id -> when the helper was asked, until it answers
+  const view = () => $('#attackView');
+  const isOpen = () => !!view() && !view().hidden;
+  /* Shown: open, and not under the project view or a leader's editor, which open over it as over All tasks. */
+  const shown = () => isOpen() && !FullView.isOpen() && !(typeof Leaders !== 'undefined' && Leaders.editorOpen());
 
   /* ---------- the record ---------- */
   const recordsOf = p => (p && Array.isArray(p.attacks) ? p.attacks : []);
@@ -25,6 +32,15 @@ const Attack = (() => {
   const runningOn = p => { const r = running(); return !!(r && p && r.p.id === p.id); };
   const viewOf = a => (a ? T3.watchedAttacks().find(x => x.id === a.id) || null : null);
   const taskOf = (p, x) => (p && x ? p.todos.find(t => t.id === x.id) || null : null);
+  /* A round this attack waits on for the task: not closed with Done Answering, and not one answered before the task
+     joined the attack, whose answers went in its copy (his note: "the done answering in the side round panel after an
+     attack appeared even though it was already done"). The record keeps the title of the round answered when the task
+     joined (ra, '' with none); a record from before it takes a round answered and attached before the attack as that. */
+  function roundPending(a, x, t) {
+    if (!t || !t.round || t.done || News.roundDone(t)) return false;
+    if (typeof x.ra === 'string') return x.ra !== t.round.title;
+    return !(roundState(t).done && (t.round.at || 0) < a.at);
+  }
 
   /* The watcher moved on: a task merged keeps its version, an attack finished its end; drawn again while open. An
      attack the watcher no longer knows, asked of the helper long ago, ended without a word: it ends here too. */
@@ -44,7 +60,7 @@ const Attack = (() => {
       if (moved && r.a.end) toast('The attack on ' + r.p.name + ' is over: ' + plural(r.a.tasks.filter(x => x.merged).length, 'task', 'tasks') + ' merged'
         + (r.a.pushed ? ' and pushed.' : '.'), '', [], { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(r.p) : null });
     }
-    if (back) draw(true);
+    if (shown()) draw(true);
   }
 
   /* ---------- what can be attacked ---------- */
@@ -58,19 +74,35 @@ const Attack = (() => {
     return '';
   }
   /* Why one building cannot be attacked, or '' (A1: a folder with no git cannot be; his note: "I'd rather have one logic
-     for all attacks"). The watcher checks its folder, which the popup asks it to. */
+     for all attacks"). The watcher checks its folder, which the panel asks it to. */
+  const CHECKING = 'Checking its folder';
   function whyNot(p) {
     const f = OpenInClaude.folderFor(p);
     if (!f) return 'It has no folder link: T3 needs one';
     const s = T3.folderState(f);
-    if (!s) return T3.watched() ? 'Checking its folder' : '';
+    if (!s) return T3.watched() ? CHECKING : '';
     return s.ok ? '' : String(s.why || 'Its folder cannot be attacked').replace(/\.$/, '');
   }
-  const pickable = t => isOpenTask(t) && t.shift !== 'errand';      // an errand is away from the screen (Attack System, Round 1)
+  const greyed = p => { const w = whyNot(p); return !!w && w !== CHECKING; };
+  const errand = t => t.shift === 'errand';                // an errand is away from the screen (Attack System, Round 1)
+  const pickable = t => isOpenTask(t) && !errand(t);
   function askChecks() {
     const list = [...new Set(DB.projects.map(p => OpenInClaude.folderFor(p)).filter(Boolean))].slice(0, 40);
     if (list.length) T3.checkFolders(list);
   }
+  /* A folder as its link is called, then its path (his note: "folders should show what they are called in links, +
+     the path"): the link's label, else the name read from its address, as the link itself shows. */
+  const baseOf = f => String(f).split('\\').filter(Boolean).pop() || String(f);
+  function folderName(p, f) {
+    for (const l of (p && p.links) || []) {
+      let w = winPathOf(l.url);
+      if (!w) continue;
+      if (w.length > 3) w = w.replace(/\\+$/, '');
+      if (w === f) return String(l.label || '').trim() || suggestLabel(l.url) || baseOf(f);
+    }
+    return baseOf(f);
+  }
+  const folderEl = (p, f) => h('span', { class: 'atk-folder' }, h('span', { class: 'atk-folder-name', dir: 'auto' }, folderName(p, f)), h('span', { class: 'atk-path', dir: 'ltr' }, f));
 
   /* ---------- starting it ---------- */
   const keyOf = (t, used) => { let k = (String(t.id).replace(/[^A-Za-z0-9_-]/g, '') || 'task').slice(-40); while (used.has(k)) k = ('x' + k).slice(-40); used.add(k); return k; };
@@ -94,7 +126,9 @@ const Attack = (() => {
     const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, effort: effort.id } : {}),
       tasks: asked.map(x => ({ key: x.key, title: x.t.text, kind: x.kind, branch: x.branch, thread: x.thread, message: x.message })) };
     const rec = adding ? r.a : { id, at: Date.now(), folder, tasks: [] };
-    rec.tasks.push(...asked.map(x => ({ id: x.t.id, key: x.key, title: x.t.text.slice(0, 200), branch: x.branch })));
+    /* ra: the round already answered as it joins, whose answers go in its copy, so the attack never waits on it */
+    rec.tasks.push(...asked.map(x => ({ id: x.t.id, key: x.key, title: x.t.text.slice(0, 200), branch: x.branch,
+      ra: x.t.round && roundState(x.t).done ? x.t.round.title.slice(0, 200) : '' })));
     if (!adding) p.attacks = [...recordsOf(p), rec].slice(-ATTACKS_MAX);
     changed(p, { touch: false });                              // asking is not work: Updated and urgency stay
     starting.set(id, Date.now());
@@ -123,7 +157,7 @@ const Attack = (() => {
     if (!a || !a.ok) {
       if (!(a && a.late)) undoAsk(pid, id, asked, adding);
       toast(String((a && a.error) || 'T3 did not start the attack.'), 'error');
-      if (back) draw();
+      if (shown()) draw();
       return;
     }
     const failed = [];
@@ -139,12 +173,20 @@ const Attack = (() => {
     toast((started ? 'Attack on ' + p.name + ': ' + plural(started, 'task', 'tasks') + ' at work in T3.' : '')
       + (failed.length ? ' ' + failed.map(f => f.x.t.text + ' did not start: ' + f.why).join(' ') : ''), failed.length ? 'error' : '', [],
       { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(p) : null });
-    if (back) draw();
+    if (shown()) draw();
   }
 
   /* ---------- a row's state, in words (the chat, 18 December: every task as a row with what its branch is doing) ---------- */
+  /* A thread T3 shows waiting while its turn waits on its own command in the background, such as the tests: at work,
+     not waiting on you (his note: "it shows waiting on you while its running test ... I should know that it is running
+     tests"). The watcher says so since this version, with what the command is (state background, its why); from a
+     watcher before it, a thread waiting with a command of its own pending and no question asked is read the same. */
+  function ownWait(thread) {
+    const w = thread ? T3.watchedThread(thread) : null;
+    return !!w && w.status === 'waiting' && w.background > 0 && !(Array.isArray(w.asks) && w.asks.length);
+  }
   const ORD = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
-  function stateOf(p, x, v) {
+  function stateOf(p, a, x, v) {
     const vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x);
     if (x.merged) return { word: 'Merged' + (x.version ? ', ' + x.version : ''), tone: 'merged' };
     if (!vt) return { word: starting.size ? 'Starting' : 'Waiting for the T3 watcher', tone: 'wait' };
@@ -152,16 +194,18 @@ const Attack = (() => {
     switch (vt.state) {
       case 'merged': return { word: 'Merged' + (vt.version ? ', ' + vt.version : ''), tone: 'merged' };
       case 'merging':
-        if (m.state === 'asks' || m.state === 'stuck') return { word: 'Merging, waiting on you', tone: 'ask', why: m.why };
+        if ((m.state === 'asks' && !ownWait(m.thread)) || m.state === 'stuck') return { word: 'Merging, waiting on you', tone: 'ask', why: m.why };
         if (m.state === 'stopped') return { word: 'Merge stopped', tone: 'fail', why: m.why };
         return { word: 'Merging', tone: 'work' };
       case 'done': { const n = v.line.indexOf(x.key); return { word: n <= 0 ? 'Done, next in line' : 'Done, ' + ORD(n + 1) + ' in line', tone: 'done' }; }
       case 'failed': return { word: 'Did not start', tone: 'fail', why: vt.why };
       case 'stopped': return { word: 'Stopped on an error', tone: 'fail' };
-      case 'waiting': return { word: 'Waiting on you', tone: 'ask', why: vt.why };
+      case 'background': return { word: 'Running in the background', tone: 'work', why: vt.why };
+      case 'waiting': return !vt.why && ownWait(vt.thread) ? { word: 'Running in the background', tone: 'work' } : { word: 'Waiting on you', tone: 'ask', why: vt.why };
       case 'round': return { word: 'Waiting for your answers', tone: 'ask' };
-      case 'idle': return t && t.round && !News.roundDone(t) ? { word: 'Waiting for your answers', tone: 'ask' } : { word: 'Handed back to you', tone: 'ask', why: vt.why };
-      default: return vt.kind === 'think' && !(t && t.round && !roundState(t).done) ? { word: 'Writing its round', tone: 'work' } : { word: 'Working', tone: 'work' };
+      case 'idle': return roundPending(a, x, t) ? { word: 'Waiting for your answers', tone: 'ask' } : { word: 'Handed back to you', tone: 'ask', why: vt.why };
+      /* a task that needs a round: Claude is building it, until it comes (his note: "it should say building a wizard round") */
+      default: return vt.kind === 'think' && !roundPending(a, x, t) ? { word: 'Building a wizard round', tone: 'work' } : { word: 'Working', tone: 'work' };
     }
   }
   const openIn = (env, thread) => (env && thread ? h('button', { class: 'icon-btn atk-open', type: 'button', title: 'Opens its T3 thread', 'aria-label': 'Open its T3 thread',
@@ -172,52 +216,68 @@ const Attack = (() => {
     return m < 60 ? plural(m, 'minute', 'minutes') : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '');
   }
 
-  /* ---------- the popup ---------- */
+  /* ---------- the panel (his task "Attack system improvements": "I want the attack panel to be a normal, side panel
+     like the project view") ---------- */
+  /* Opening it brings it to the front, as All tasks does: the project view, a leader's editor and All tasks close. */
   function open() {
     if (touchScreen()) return false;                            // T3 runs on the PC (T3 Connection, D1)
-    if (back) { draw(); return true; }
-    prevFocus = placeOf();
+    const v = view();
+    if (!v) return false;
+    if (typeof Leaders !== 'undefined') Leaders.closeEditor(false);
+    if (FullView.isOpen()) FullView.close();
+    if (typeof AllTasks !== 'undefined') AllTasks.close(false);
+    Menu.closeDrawer();
     const r = running();
     if (r) st.pid = r.p.id;
     else if (!getProject(st.pid)) st.pid = (typeof App !== 'undefined' && App.selectedId) || '';     // the building selected on the map, if any
-    const m = h('div', { id: 'attack', class: 'modal panel attack', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'atkTitle', tabindex: '-1' });
-    back = h('div', { class: 'backdrop' }, m);
-    back.addEventListener('mousedown', e => { if (e.target === back) close(); });
-    trapTab(m);
-    document.body.append(back);
-    askChecks();
+    const fresh = v.hidden;
+    if (fresh) { const p = getProject(st.pid); st.grey = !!(p && !r && greyed(p)); }   // a building picked among those with no folder ready shows in its group
+    v.hidden = false;
+    $('#btnAttack').setAttribute('aria-expanded', 'true');
+    if (fresh) { askChecks(); clearInterval(clock); clock = setInterval(() => { askChecks(); if (shown()) draw(true); }, 20000); }
     draw();
-    m.focus();
-    clock = setInterval(() => { askChecks(); if (back) draw(true); }, 20000);
+    if (fresh) v.scrollTop = 0;
+    v.focus({ preventScroll: true });
     return true;
   }
-  function close() {
-    if (!back) return false;
-    back.remove(); back = null;
-    clearInterval(clock);
-    const pl = prevFocus; prevFocus = null;
-    if (pl && pl.el && pl.el.isConnected) pl.el.focus();
-    focusBack(pl);
+  function close(refocus = true) {
+    if (!isOpen()) return false;
+    view().hidden = true;
+    clearInterval(clock); clock = 0;
+    $('#btnAttack').setAttribute('aria-expanded', 'false');
+    MapView.light(null);
+    if (refocus) (narrowScreen() && !$('#menu').classList.contains('open') ? $('#menuToggle') : $('#btnAttack')).focus({ preventScroll: true });
     return true;
   }
-  /* drawn again in place, the focus kept on what had it (by its id, or its data-key), and each box that scrolls kept
-     where it was (by its data-scroll; 1.0.2, his "each time I change the folder from here the scrollable list of
-     projects snaps to top"), so the focus put back scrolls nothing; drawn by the watcher or the clock (passive), it
-     waits while one of its pickers is open, so the pick is not lost */
+  const toggle = () => { if (shown()) close(); else open(); };
+  /* Back from the project view a task's title opened over it: drawn again, the focus back on that title. */
+  function backFrom(el) {
+    if (!isOpen()) return false;
+    const key = el && el.dataset && el.dataset.key;
+    draw();
+    const again = key && $('[data-key="' + CSS.escape(key) + '"]', view());
+    (again || view()).focus({ preventScroll: true });
+    return true;
+  }
+  const refresh = () => { if (shown()) draw(true); };
+  function openTask(p, t) { MapView.light(null); FullView.openTask(p.id, t.id); }   // the project view over the panel, the task open (his note: "like the normal task view")
+  /* drawn again in place, the focus kept on what had it (by its id, or its data-key), and the panel and each box that
+     scrolls kept where they were (by its data-scroll; 1.0.2, his "each time I change the folder from here the
+     scrollable list of projects snaps to top"), so the focus put back scrolls nothing; drawn by the watcher or the
+     clock (passive), it waits while one of its pickers is open, so the pick is not lost */
   function draw(passive = false) {
-    const m = back && $('#attack', back);
-    if (!m) return;
+    const m = view();
+    if (!m || m.hidden) return;
     const had = document.activeElement && m.contains(document.activeElement) ? document.activeElement : null;
     if (passive && had && had.tagName === 'SELECT') return;
-    const key = had && (had.id ? '#' + had.id : had.dataset.key ? '[data-key="' + had.dataset.key + '"]' : '');
-    const tops = new Map($$('[data-scroll]', m).map(e => [e.dataset.scroll, e.scrollTop]));
+    const key = had && (had.id ? '#' + had.id : had.dataset.key ? '[data-key="' + CSS.escape(had.dataset.key) + '"]' : '');
+    const tops = new Map($$('[data-scroll]', m).map(e => [e.dataset.scroll, e.scrollTop])), top = m.scrollTop;
     const r = running(), v = r ? viewOf(r.a) : null;
-    const title = h('h2', { id: 'atkTitle', class: 'fv-title' }, r ? 'Attack on ' + r.p.name : 'Attack');
-    const side = r ? roundsPanel(r) : null;
-    m.classList.toggle('with-side', !!side);
-    m.replaceChildren(
-      h('header', { class: 'fv-head' }, title, h('div', { class: 'fv-actions' }, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', html: iconSvg('close', 18), onclick: close }))),
-      h('div', { class: 'atk-body' }, h('div', { class: 'atk-main', 'data-scroll': r ? 'run' : 'pick' }, ...(r ? runView(r, v) : pickView()), pastView()), side));
+    m.replaceChildren(...[
+      h('div', { class: 'pv-top' }, h('h2', { id: 'atkTitle', class: 'pv-title' }, r ? 'Attack on ' + r.p.name : 'Attack'),
+        h('button', { id: 'atkClose', class: 'icon-btn', type: 'button', 'aria-label': 'Close Attack', title: 'Close (Esc)', html: iconSvg('close', 18), onclick: () => close() })),
+      ...(r ? runView(r, v) : pickView()), pastView()].filter(Boolean));
+    m.scrollTop = top;
     for (const e of $$('[data-scroll]', m)) if (tops.has(e.dataset.scroll)) e.scrollTop = tops.get(e.dataset.scroll);
     const again = key && $(key, m);
     if (again) again.focus({ preventScroll: true }); else if (had && !m.contains(document.activeElement)) m.focus({ preventScroll: true });
@@ -226,48 +286,97 @@ const Attack = (() => {
   /* picking a building and its tasks */
   function pickView() {
     const no = blocked(), p = getProject(st.pid);
-    const list = [...DB.projects].sort((a, b) => a.name.localeCompare(b.name));
-    const buildings = h('div', { class: 'atk-col atk-buildings' }, h('h3', { class: 'atk-h' }, 'Building'),
-      h('div', { class: 'atk-list', role: 'listbox', 'aria-label': 'Buildings', 'data-scroll': 'buildings' }, list.map(b => {
-        const why = whyNot(b), on = p === b;
-        return h('button', { class: 'atk-bld' + (on ? ' on' : '') + (why && why !== 'Checking its folder' ? ' off' : ''), type: 'button', role: 'option', 'aria-selected': String(on), 'data-key': 'b-' + b.id,
-          onclick: () => { if (st.pid !== b.id) { st.pid = b.id; st.picked.clear(); } draw(); } },
-          h('span', { class: 'atk-bld-name' }, b.name), why ? h('span', { class: 'atk-bld-why' }, why + '.') : null);
-      })));
     return [no ? h('p', { class: 'atk-blocked', role: 'status' }, no + '.') : null,
-      h('div', { class: 'atk-pick' }, buildings, p ? tasksCol(p, false) : h('div', { class: 'atk-col atk-tasks' }, h('h3', { class: 'atk-h' }, 'Tasks'), h('p', { class: 'note' }, 'Pick a building to see its unfinished tasks.'))),
+      h('div', { class: 'atk-pick' }, buildingsCol(p),
+        p ? tasksCol(p, false) : h('div', { class: 'atk-col atk-tasks' }, h('h3', { class: 'atk-h' }, 'Tasks'), h('p', { class: 'note' }, 'Pick a building to see its unfinished tasks.'))),
       p ? footer(p, false) : null];
   }
-  /* a building's open tasks to pick, each with Needs a round once picked; those in the attack already are left out */
+  /* The buildings, by name: those an attack can run in, then, folded under No folder ready, those it cannot, greyed
+     with no words (his notes: "don't write the have no folder on every project ... it is just grayed, when you click
+     on it, you know why", and "All of the grayed out projects are under a collapsable [has no folder]"). Most have no
+     folder link; the rest have one with no git, or not ready to merge into, which a click on it says. */
+  function buildingsCol(p) {
+    const list = [...DB.projects].sort((a, b) => a.name.localeCompare(b.name));
+    const ready = list.filter(b => !greyed(b)), grey = list.filter(greyed);
+    const item = b => {
+      const why = whyNot(b), off = greyed(b), on = p === b;
+      return h('button', { class: 'atk-bld' + (on ? ' on' : '') + (off ? ' off' : ''), type: 'button', role: 'option', 'aria-selected': String(on), 'data-key': 'b-' + b.id,
+        title: why ? why + '.' : b.name, 'aria-label': b.name + (off ? ', cannot be attacked' : ''),
+        onclick: () => { if (st.pid !== b.id) { st.pid = b.id; st.picked.clear(); } draw(); },
+        onpointerenter: () => MapView.light(b.id), onpointerleave: () => MapView.light(null) },
+        h('span', { class: 'atk-bld-pic', 'aria-hidden': 'true' }, MapView.thumb(b)), h('span', { class: 'atk-bld-name', dir: 'auto' }, b.name));
+    };
+    const greyHead = grey.length ? h('button', { class: 'atk-grey-head', type: 'button', 'data-key': 'grey', 'aria-expanded': String(st.grey),
+      title: 'Buildings with no folder an attack can run in: no folder link, or one that is not a git repository ready to merge into. Click one to see why',
+      onclick: () => { st.grey = !st.grey; draw(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg(st.grey ? 'caretD' : 'caretR', 10) }),
+      'No folder ready', h('span', { class: 'n' }, String(grey.length))) : null;
+    return h('div', { class: 'atk-col atk-buildings' }, h('h3', { class: 'atk-h' }, 'Building'),
+      h('div', { class: 'atk-list', 'data-scroll': 'buildings' },
+        h('div', { class: 'atk-opts', role: 'listbox', 'aria-label': 'Buildings' }, ready.map(item)), greyHead,
+        st.grey ? h('div', { class: 'atk-opts atk-grey', role: 'listbox', 'aria-label': 'No folder ready' }, grey.map(item)) : null));
+  }
+  /* A building's open tasks by milestone, as the project view lists them (his note: "the tasks are split into their
+     milestones, like the normal list"), each with its round in view; errands greyed; in a running attack those in it
+     already are left out. A milestone folds as it does in the list, with the list's own fold. */
   function tasksCol(p, adding) {
     const inIt = new Set(adding ? running().a.tasks.map(x => x.id) : []);
-    const tasks = p.todos.filter(t => pickable(t) && !inIt.has(t.id));
-    const msName = t => { const ms = p.milestones.find(x => x.id === t.milestoneId); return ms ? ms.name : ''; };
-    const rows = tasks.map(t => {
-      const on = st.picked.has(t.id), rs = t.round ? roundState(t) : null;
-      const need = on && canNeedRound(t) ? h('button', { class: 'btn btn-small atk-need' + (needsRound(t) ? ' on' : ''), type: 'button', 'aria-pressed': String(needsRound(t)), 'data-key': 'n-' + t.id,
-        title: needsRound(t) ? 'Claude writes its wizard round first, as Think does. Click to build it instead' : 'Claude builds it. Click so Claude writes its wizard round first, as Think does',
+    const fits = t => isOpenTask(t) && !inIt.has(t.id);
+    const groups = groupsOf(p).filter(g => !(g.ms && milestoneArchived(p, g.ms))).map(g => ({ ms: g.ms, todos: g.todos.filter(fits) })).filter(g => g.todos.length);
+    const why = !adding && greyed(p) ? whyNot(p) : '';
+    const head = h('h3', { class: 'atk-h' }, adding ? 'Add more of its tasks' : 'Tasks', adding ? null : h('span', { class: 'atk-h-of', dir: 'auto' }, p.name));
+    const cant = why ? h('p', { class: 'atk-cant', role: 'status' }, iconEl('alert', 14), p.name + ' cannot be attacked: ' + why.charAt(0).toLowerCase() + why.slice(1) + '.') : null;
+    if (!groups.length) return h('div', { class: 'atk-col atk-tasks' }, head, cant, h('p', { class: 'note' }, adding ? 'Every unfinished task of it is in the attack.' : 'It has no unfinished task to attack.'));
+    return h('div', { class: 'atk-col atk-tasks' }, head, cant, h('div', { class: 'atk-groups' }, groups.map(g => msGroup(p, g, groups.length))));
+  }
+  function msGroup(p, { ms, todos }, n) {
+    const folded = !!(ms && ms.collapsed), picked = todos.filter(t => st.picked.has(t.id)).length;
+    const name = ms ? ms.name : 'No milestone';
+    const head = ms ? h('button', { class: 'atk-ms', type: 'button', 'data-key': 'm-' + ms.id, 'aria-expanded': String(!folded), title: (folded ? 'Expand ' : 'Collapse ') + name,
+      onclick: () => { ms.collapsed = !ms.collapsed; changed(p, { touch: false }); draw(); } },     // the list's own fold: not work
+      h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg(folded ? 'caretR' : 'caretD', 10) }), h('span', { class: 'ic atk-flag', 'aria-hidden': 'true', html: iconSvg('flag', 12) }),
+      h('span', { class: 'atk-ms-name', dir: 'auto' }, name), h('span', { class: 'n' }, String(todos.length)), picked ? h('span', { class: 'atk-ms-picked' }, picked + ' picked') : null)
+      : n > 1 ? h('p', { class: 'atk-ms atk-ms-none' }, h('span', { class: 'atk-ms-name' }, name), h('span', { class: 'n' }, String(todos.length))) : null;
+    return h('section', { class: 'atk-msg', 'aria-label': name }, head, folded ? null : h('ul', { class: 'atk-task-list' }, todos.map(t => taskRow(p, t))));
+  }
+  /* A task: its box, its title, which opens it in the project view (his note: "when you click a task it opens the task
+     for you, like the normal task view"), and its round, in view picked or not: Needs a round to press on a task with
+     no round (his notes: "I can barely tell when the needs a round is on" and "The round situation foreach task should
+     be visible without checking it"), else the round it has, which cannot be marked here ("The ones with unanswered
+     or answered round, you cannot do the needs a wizard"). An errand is greyed and cannot be picked ("Errands should
+     be grayed out"). */
+  function taskRow(p, t) {
+    const off = errand(t), on = !off && st.picked.has(t.id);
+    const box = h('input', { type: 'checkbox', class: 'cb', checked: on, disabled: off, 'data-key': 'c-' + t.id, 'aria-label': 'Attack ' + t.text,
+      title: off ? 'An errand is done away from the screen: it cannot be attacked' : 'Pick it for the attack',
+      onchange: e => { if (e.target.checked) st.picked.add(t.id); else st.picked.delete(t.id); draw(); } });
+    const title = h('button', { class: 'atk-task-text', type: 'button', dir: 'auto', 'data-key': 't-' + t.id, title: 'Open this task', onclick: () => openTask(p, t) }, t.text);
+    const meta = off ? h('span', { class: 'atk-task-meta' }, shiftTag(t, '', true), 'Done away from the screen') : null;
+    return h('li', { class: 'atk-task' + (on ? ' on' : '') + (off ? ' off' : ''), 'data-id': t.id }, box, h('span', { class: 'atk-task-body' }, title, meta), off ? null : roundCell(p, t));
+  }
+  function roundCell(p, t) {
+    if (!t.round) {
+      const need = needsRound(t);
+      return h('button', { class: 'atk-need' + (need ? ' on' : ''), type: 'button', 'aria-pressed': String(need), 'data-key': 'n-' + t.id,
+        title: need ? 'Claude writes its wizard round first, as Think does. Click to have Claude build it instead' : 'Claude builds it. Click so Claude writes its wizard round first, as Think does',
         onclick: () => { setNeedRound(t, !needsRound(t)); changed(p, { touch: false }); draw(); } },
-        h('span', { class: 'hat hat-need', 'aria-hidden': 'true', html: hatSvg(12) }), 'Needs a round') : null;
-      return h('li', { class: 'atk-task' + (on ? ' on' : '') },
-        h('label', { class: 'atk-task-pick' }, h('input', { type: 'checkbox', checked: on, 'data-key': 'c-' + t.id,
-          onchange: e => { if (e.target.checked) st.picked.add(t.id); else st.picked.delete(t.id); draw(); } }),
-          h('span', { class: 'atk-task-text', dir: 'auto' }, t.text),
-          h('span', { class: 'atk-task-ms' }, [msName(t), rs && !rs.done ? 'its round waits for your answers' : ''].filter(Boolean).join(', '))),
-        need);
-    });
-    return h('div', { class: 'atk-col atk-tasks' }, h('h3', { class: 'atk-h' }, adding ? 'Add more of its tasks' : 'Tasks'),
-      rows.length ? h('ul', { class: 'atk-task-list', 'data-scroll': 'tasks-' + p.id }, rows) : h('p', { class: 'note' }, adding ? 'Every unfinished task of it is in the attack.' : 'It has no unfinished task to attack, errands aside.'));
+        h('span', { class: 'hat hat-need', 'aria-hidden': 'true', html: hatSvg(12) }), 'Needs a round', h('span', { class: 'ic atk-need-tick', 'aria-hidden': 'true', html: iconSvg('tick', 12) }));
+    }
+    const rs = roundState(t), next = needsRound(t);
+    const kind = next ? 'need' : rs.done ? 'done' : 'open';
+    const word = next ? 'Needs its next round' : rs.done ? 'Round answered' : 'Round waits' + (rs.answered ? ', ' + rs.answered + ' of ' + rs.total : '');
+    const does = next ? 'Claude writes its next wizard round first.' : rs.done ? 'Claude builds it with your answers.' : 'Claude waits for your answers before building it.';
+    return h('span', { class: 'atk-rtag ' + kind, 'data-round': kind, title: 'Its wizard round, ' + t.round.title + ': ' + roundWords(rs) + '. ' + does },
+      h('span', { class: 'hat ' + HAT_CLASS[kind], 'aria-hidden': 'true', html: hatSvg(12) }), word);
   }
   /* the folder, the agent, and Attack */
   function footer(p, adding) {
-    const no = blocked() || (adding ? '' : running() ? 'An attack is running already' : whyNot(p)), n = st.picked.size;
+    const no = blocked() || (adding ? '' : running() ? 'An attack is running already' : greyed(p) ? 'Pick a building with a folder ready' : whyNot(p)), n = st.picked.size;
     const folders = OpenInClaude.places(p).folders, f = adding ? running().a.folder : OpenInClaude.folderFor(p);
     const agent = T3.agentOf(p), effort = agent.provider ? T3.effortOf(p) : null;
-    const folderLine = !adding && folders.length > 1
+    const folderLine = adding ? null : folders.length > 1
       ? h('label', { class: 'atk-line' }, h('b', null, 'Folder:'), ' ', h('select', { id: 'atkFolder', class: 'field atk-select', onchange: e => { OpenInClaude.keepFolder(p, e.target.value); askChecks(); draw(); } },
-        folders.map(x => h('option', { value: x, selected: x === f }, x))))
-      : h('p', { class: 'atk-line' }, h('b', null, 'Folder:'), ' ', h('span', { class: 'atk-path', dir: 'ltr' }, f || 'none'));
+        folders.map(x => h('option', { value: x, selected: x === f }, folderName(p, x) + '  ·  ' + x))))
+      : h('p', { class: 'atk-line' }, h('b', null, 'Folder:'), ' ', f ? folderEl(p, f) : h('span', { class: 'atk-path' }, 'none'));
     const agentLine = adding ? null : h('div', { class: 'atk-line' }, h('b', null, 'T3 agent:'), ' ',
       h('select', { id: 'atkAgent', class: 'field atk-select', 'aria-label': 'T3 agent', onchange: e => { T3.keepAgent(p, e.target.value); draw(); } },
         T3.AGENTS.map(x => h('option', { value: x.id, selected: x.id === agent.id }, x.label))), ' ',
@@ -283,38 +392,43 @@ const Attack = (() => {
         h('p', { id: 'atkWhy', class: 'note atk-why', role: 'status' }, why)));
   }
 
-  /* the running attack: a row per task, its merge thread, and more tasks to add */
+  /* the running attack: a row per task, its merge thread, the rounds waiting for you beside them, and more tasks to add */
   function runView(r, v) {
     const { p, a } = r, m = (v && v.merge) || {}, f = (v && v.finish) || {}, env = v && v.env;
     const rows = a.tasks.map(x => {
-      const s = stateOf(p, x, v), vt = v && v.tasks.find(y => y.key === x.key);
+      const s = stateOf(p, a, x, v), vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x);
       return h('li', { class: 'atk-row t-' + s.tone },
         h('span', { class: 'atk-dot', 'aria-hidden': 'true' }),
-        h('span', { class: 'atk-row-text' }, h('span', { class: 'atk-row-title', dir: 'auto' }, x.title), h('span', { class: 'atk-branch', dir: 'ltr' }, x.branch)),
+        h('span', { class: 'atk-row-text' }, t ? h('button', { class: 'atk-row-title', type: 'button', dir: 'auto', 'data-key': 'r-' + t.id, title: 'Open this task', onclick: () => openTask(p, t) }, x.title)
+          : h('span', { class: 'atk-row-title', dir: 'auto' }, x.title), h('span', { class: 'atk-branch', dir: 'ltr' }, x.branch)),
         h('span', { class: 'atk-state' }, s.word, s.why ? h('span', { class: 'atk-state-why' }, String(s.why)) : null),
         openIn(env, vt && vt.thread));
     });
     const since = 'Started ' + fmtStamp(a.at) + ', ' + took(Date.now() - a.at) + ' so far.';
     const into = v && v.base ? ' Merging into ' + v.base + ', one task at a time, in the order they finish.' : '';
     const fin = v && v.state === 'finishing' ? h('p', { class: 'atk-finish', role: 'status' },
-      f.state === 'stuck' || f.state === 'asks' ? 'Finishing, waiting on you' + (f.why ? ': ' + f.why : '.') : f.state === 'stopped' ? 'Finishing stopped' + (f.why ? ': ' + f.why : '.')
+      f.state === 'stuck' || (f.state === 'asks' && !ownWait(m.thread)) ? 'Finishing, waiting on you' + (f.why ? ': ' + f.why : '.') : f.state === 'stopped' ? 'Finishing stopped' + (f.why ? ': ' + f.why : '.')
         : 'Every task is merged: Claude runs the full tests, then pushes.', openIn(env, m.thread)) : null;
     const mergeLine = m.thread ? h('p', { class: 'atk-line atk-merge' }, h('b', null, 'Merge thread:'), ' ',
-      m.state === 'merging' ? 'merging' : m.state === 'asks' || m.state === 'stuck' ? 'waiting on you' : m.state === 'stopped' ? 'stopped' : 'waiting for the next task', openIn(env, m.thread)) : null;
+      m.state === 'merging' || (m.state === 'asks' && ownWait(m.thread)) ? 'merging' : m.state === 'asks' || m.state === 'stuck' ? 'waiting on you' : m.state === 'stopped' ? 'stopped' : 'waiting for the next task', openIn(env, m.thread)) : null;
     const warn = blocked() ? h('p', { class: 'atk-blocked', role: 'status' }, blocked() + '.') : null;
-    return [warn, h('p', { class: 'atk-since' }, since + into), h('ol', { class: 'atk-rows' }, rows), mergeLine, fin,
-      v && v.state === 'finishing' ? null : h('div', { class: 'atk-add' }, tasksCol(p, true), footer(p, true))];
+    const side = roundsPanel(r);
+    const folderLine = a.folder ? h('p', { class: 'atk-line atk-run-folder' }, h('b', null, 'Folder:'), ' ', folderEl(p, a.folder)) : null;
+    const main = h('div', { class: 'atk-run-main' }, h('p', { class: 'atk-since' }, since + into), folderLine, h('ol', { class: 'atk-rows' }, rows), mergeLine, fin);
+    const finishing = v && v.state === 'finishing';
+    return [warn, h('div', { class: 'atk-run' + (side ? ' with-side' : '') }, side, main),
+      finishing ? null : h('div', { class: 'atk-add' }, tasksCol(p, true)), finishing ? null : footer(p, true)];
   }
 
   /* Unanswered wizard rounds (his description: "all rounds that needs answering will be on the side panel ... if you
-     finish all the wizard rounds the side panel will close") */
+     finish all the wizard rounds the side panel will close"): the rounds this attack waits on (roundPending) */
   function roundsPanel(r) {
     const { p, a } = r;
-    const rows = a.tasks.filter(x => !x.merged).map(x => taskOf(p, x)).filter(t => t && t.round && !t.done && !News.roundDone(t)).map(t => {
+    const rows = a.tasks.filter(x => !x.merged).map(x => ({ x, t: taskOf(p, x) })).filter(({ x, t }) => roundPending(a, x, t)).map(({ t }) => {
       const rs = roundState(t);
       return h('li', { class: 'atk-round' },
         h('span', { class: 'atk-round-head' }, hatEl(t, 14), h('span', { class: 'atk-round-title', dir: 'auto' }, t.round.title)),
-        h('span', { class: 'atk-round-task', dir: 'auto' }, t.text),
+        h('button', { class: 'atk-round-task', type: 'button', dir: 'auto', 'data-key': 'rt-' + t.id, title: 'Open this task', onclick: () => openTask(p, t) }, t.text),
         h('span', { class: 'atk-round-state' }, roundWords(rs)),
         h('span', { class: 'atk-round-acts' },
           h('button', { class: 'btn btn-small', type: 'button', 'data-key': 'w-' + t.id, title: rs.done ? 'Opens it in your wizard' : 'Answers it in your wizard',
@@ -323,10 +437,10 @@ const Attack = (() => {
             onclick: () => { if (News.doneAnswering(p, t)) draw(); } }, 'Done Answering') : null));
     });
     if (!rows.length) return null;
-    return h('aside', { class: 'atk-side', 'aria-label': 'Unanswered wizard rounds', 'data-scroll': 'side' }, h('h3', { class: 'atk-h' }, 'Unanswered wizard rounds'), h('ul', { class: 'atk-round-list' }, rows));
+    return h('aside', { class: 'atk-side', 'aria-label': 'Unanswered wizard rounds' }, h('h3', { class: 'atk-h' }, 'Unanswered wizard rounds'), h('ul', { class: 'atk-round-list' }, rows));
   }
 
-  /* Past attacks (C1: in the Attack popup), newest first, every building's */
+  /* Past attacks (C1), newest first, every building's */
   function pastView() {
     const past = DB.projects.flatMap(p => recordsOf(p).filter(a => a.end).map(a => ({ p, a }))).sort((x, y) => y.a.at - x.a.at);
     if (!past.length) return null;
@@ -341,14 +455,17 @@ const Attack = (() => {
       })));
   }
 
-  /* The side bar's button (Attack System, Round 1, C2: at the side bar's top, after + New project and + Task) */
+  /* The side bar's button (Attack System, Round 1, C2: at the side bar's top, after + New project and + Task): it opens
+     the panel, brings it to the front, or closes it, as All tasks' does */
   function init() {
     const b = $('#btnAttack');
     if (!b) return;
     $('#attackIcon').innerHTML = iconSvg('attack', 16);
-    b.addEventListener('click', () => open());
+    b.setAttribute('aria-expanded', 'false');
+    b.addEventListener('click', () => toggle());
+    view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
-  return { init, open, close, isOpen: () => !!back, fromWatch, running, runningOn,
-    _test: { starting: () => starting.size, pick: (pid, ids) => { st.pid = pid; st.picked = new Set(ids); if (back) draw(); } } };
+  return { init, open, close, toggle, isOpen, shown, refresh, backFrom, fromWatch, running, runningOn,
+    _test: { starting: () => starting.size, pick: (pid, ids) => { st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();

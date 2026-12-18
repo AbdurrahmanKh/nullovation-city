@@ -24,7 +24,7 @@ const Hold = (() => {
   }
   /* A panel open, or inside a building, or Edit City (L2's panel and building rows). */
   function panel() {
-    return (typeof FullView !== 'undefined' && FullView.isOpen()) || (typeof AllTasks !== 'undefined' && AllTasks.isOpen())
+    return (typeof FullView !== 'undefined' && FullView.isOpen()) || (typeof AllTasks !== 'undefined' && AllTasks.isOpen()) || (typeof Attack !== 'undefined' && Attack.isOpen())
       || (typeof Settings !== 'undefined' && Settings.isOpen()) || (typeof Reports !== 'undefined' && Reports.isOpen())
       || (typeof Leaders !== 'undefined' && (Leaders.isOpen() || Leaders.editorOpen())) || (typeof QuickAdd !== 'undefined' && QuickAdd.isOpen())
       || (typeof OpenInClaude !== 'undefined' && OpenInClaude.isOpen()) || (typeof Panel !== 'undefined' && Panel.isOpen())

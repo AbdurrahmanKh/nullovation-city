@@ -71,6 +71,7 @@ t3_calls = lambda kind: [c for c in calls() if c['args'][:2] == ['thread', kind]
 # ---------- the fake T3 server: the threads' states for the watcher's look ----------
 now_iso = lambda: time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())
 status = {}                                               # thread id -> its status, as the test plays it
+bg = {}                                                   # thread id -> its pendingBackgroundTasks
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def reply(self, code, body=None, sse=False, headers=None):
@@ -90,7 +91,7 @@ class H(http.server.BaseHTTPRequestHandler):
         name, args = body['params']['name'], body['params'].get('arguments', {})
         if name == 't3_project_list': out = {'projects': [{'id': 'p-g', 'workspaceRoot': str(repo)}]}
         elif name == 't3_thread_list': out = {'threads': [{'threadId': k, 'title': k, 'status': v, 'providerInstanceId': 'claudeAgent', 'model': 'claude-opus-5-5', 'projectId': 'p-g',
-                                                          'updatedAt': now_iso(), 'createdAt': now_iso(), 'itemCount': 0, 'pendingBackgroundTasks': []} for k, v in status.items()]}
+                                                          'updatedAt': now_iso(), 'createdAt': now_iso(), 'itemCount': 0, 'pendingBackgroundTasks': bg.get(k, [])} for k, v in status.items()]}
         elif name == 't3_pending_request': out = {'requestIds': []}
         else: out = {'items': []}
         return self.reply(200, {'jsonrpc': '2.0', 'id': rid, 'result': {'content': [{'type': 'text', 'text': json.dumps(out)}]}})
@@ -203,6 +204,18 @@ try:
     status['mcp:th-2'] = 'waiting'
     look()
     ok('a thread waiting on you says so', task_view('t_save')['state'] == 'waiting')
+    # T3 shows a thread waiting while its turn waits on its own command in the background (his note: "it shows waiting on
+    # you while its running test")
+    bg['mcp:th-2'] = [{'taskId': 'b1', 'kind': 'command', 'description': 'Run the passes the change needs', 'awaited': True}]
+    look()
+    ok('a thread waiting on its own command runs in the background, saying what the command is', task_view('t_save')['state'] == 'background'
+       and task_view('t_save').get('why') == 'Run the passes the change needs', task_view('t_save'))
+    row = next((x for x in json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))['threads'] if x['id'] == 'mcp:th-2'), {})
+    ok('its thread is said running, with what it waits on, and no approval', row.get('status') == 'running' and row.get('waits') == ['Run the passes the change needs'] and not row.get('approval'), row)
+    bg['mcp:th-2'] = [{'taskId': 'b1', 'kind': 'command', 'description': 'A watch', 'awaited': False}]
+    look()
+    ok('one it does not wait for leaves it waiting on you', task_view('t_save')['state'] == 'waiting' and not task_view('t_save').get('why'), task_view('t_save'))
+    bg.pop('mcp:th-2')
     status['mcp:th-2'] = 'idle'; result('att1', 'task-t_save.json', {'result': 'waiting', 'why': 'Which file format?'})
     look()
     ok('a task that stopped to ask waits on you, with what it asks', task_view('t_save')['state'] == 'waiting' and task_view('t_save').get('why') == 'Which file format?', task_view('t_save'))
@@ -240,6 +253,10 @@ try:
     result('att1', 'merge-t_beds.json', {'result': 'merged', 'commit': sha1, 'version': '1.0.1'})
     look()
     ok('while the merge thread still works, nothing moves', task_view('t_beds')['state'] == 'merging')
+    status['mcp:merge-3'] = 'waiting'; bg['mcp:merge-3'] = [{'taskId': 'b2', 'kind': 'command', 'description': 'Run the passes the merge needs', 'awaited': True}]
+    look()
+    ok('a merge thread waiting on its own tests is merging, not waiting on you', view()['merge']['state'] == 'merging' and task_view('t_beds')['state'] == 'merging', view()['merge'])
+    status['mcp:merge-3'] = 'running'; bg.pop('mcp:merge-3')
     status['mcp:merge-3'] = 'idle'
     look()
     ok('once its turn ends and git shows the commit on main, the task is merged, with its version and commit', task_view('t_beds')['state'] == 'merged' and task_view('t_beds')['version'] == '1.0.1' and task_view('t_beds')['commit'] == sha1, task_view('t_beds'))

@@ -1527,6 +1527,7 @@ const MapView = (() => {
     if (on) {
       cancelMode(); deselect(); hideTip();
       if (typeof AllTasks !== 'undefined') AllTasks.close(false);    // Edit City frames the whole map: the panels on it close (0.1.64)
+      if (typeof Attack !== 'undefined') Attack.close(false);
       if (typeof Leaders !== 'undefined') Leaders.closeEditor(false);
     } else { if (mode.name === 'move') { if (gesture) { clearTimeout(gesture.hold); gesture = null; } finishMove(false); } editHover = null; hideTip(); }
     editing = on;

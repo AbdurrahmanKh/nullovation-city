@@ -40,6 +40,7 @@ const AllTasks = (() => {
     if (typeof Leaders !== 'undefined') Leaders.closeEditor(false);
     if (FullView.isOpen()) FullView.close();
     FullView.closeBeside();
+    if (typeof Attack !== 'undefined') Attack.close(false);    // the Attack panel shares level 1
     Menu.closeDrawer();
     $('#allTasks').hidden = false;
     $('#btnOpenAllTasks').setAttribute('aria-expanded', 'true');
