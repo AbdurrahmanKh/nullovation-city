@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.12 (2026-12-19)
+
+Check T3 opens the conversation a page is about (his task "The check T3 button in the leader card often doesn't link to the right conversation": it opened T3 Code itself on a "handed back" page, though the task kept its thread).
+- **The thread an update came from:** every update Claude sends names its T3 thread, and the city now keeps it with the update. A conversation's page opens that thread, on the status card, the leader card and in the bubble alike, its next turns too, and once the watcher no longer lists it. Until now a conversation with no task of its own (a thread started in T3, or a new Claude session in an old thread) had its thread guessed from its folder, and with several conversations in one folder Check T3 opened T3 Code itself.
+- **The right conversation for an update:** an update that names its thread goes under the session in that thread, never under one known to work in another. One no session claimed went under whichever session was busy on the building, so its Need Approval and its Check T3 sat under another conversation.
+- **The card's task:** with no thread of its own to name, a conversation's Check T3 opens the thread of the task its card names, before T3 Code itself.
+- Tests: test62 checks an update going under its own session with another one busy, its page opening its thread where it opened T3 Code, on the status card and the leader card, the session paired with that thread, its next turn, and the thread once the watcher no longer lists it.
+
 ## 1.0.11 (2026-12-19)
 
 Walkers in the city (his task "Suggest uses for the walking worker, with other workers and critters", Walking Worker, Round 3, and its five build tasks), all in the new art style; none in the old one or on Still.

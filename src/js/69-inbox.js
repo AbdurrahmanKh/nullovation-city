@@ -104,7 +104,8 @@ const ClaudeInbox = (() => {
     /* Its leader says it, in place of the toast (Leader UX, T1): one report, under the finish of the task it reports on
        (A1, 0.1.68). The task is the one the update names, else the one a tick, a description or a round is for. */
     const named = c => (c && (c.do === 'done' || c.do === 'edit-description' || c.do === 'add-round') ? str(c.task, 500) : '');
-    const rep = News.report(p, { task: str(data.task, 500) || data.changes.map(named).find(Boolean) || '', named: !!str(data.task, 500),
+    /* and the T3 thread it came from, which the skill names (0.2.10): the conversation its pages' Check T3 opens */
+    const rep = News.report(p, { task: str(data.task, 500) || data.changes.map(named).find(Boolean) || '', named: !!str(data.task, 500), thread: str(data.thread, 80),
       summary: str(data.summary, 300), undo: undo && undo.what ? undo : null, entry: later.length ? name : '', written,
       commits: made.flatMap(m => m.commits.map(x => ({ ...x, branch: m.branch, pushed: m.pushed, why: m.why }))) });
     if (made.length) committed(p, made, str(data.thread, 80), str(data.task, 500));

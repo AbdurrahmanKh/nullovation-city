@@ -413,6 +413,21 @@ const News = (() => {
   /* The task a finish or a working line names: the session's own, else, for a session that has none (a thread started
      in T3 itself, or a prompt typed in a terminal), the task its update names (0.1.95). */
   const ownTask = (task, s, reps) => { const r = !(s && s.task) && reps.find(x => x.task); return r ? r.task : task; };
+  /* The T3 threads a session's updates named, the newest first: each update names the thread it came from (0.2.10's
+     `thread`), kept on its report since his task "The check T3 button in the leader card often doesn't link to the
+     right conversation"; until then the city let it go, and a conversation with no task of its own had its thread
+     guessed from its folder. */
+  const namedThreads = sid => (sid ? st.reports.filter(r => r.sid === sid && r.thread).sort((a, b) => b.at - a.at).map(r => r.thread).filter((x, i, a) => a.indexOf(x) === i) : []);
+  /* The thread a session runs in, as far as the city knows it for sure: the one its hooks name, else one its updates
+     named, else its task's own; '' when it could only be guessed. */
+  function sureThread(p, s) {
+    if (!s) return '';
+    if (s.thread) return s.thread;
+    const n = namedThreads(s.session)[0];
+    if (n) return n;
+    const t = typeof ClaudeWork !== 'undefined' ? ClaudeWork.taskOf(p, s) : null, th = t && typeof T3 !== 'undefined' ? T3.latest(t) : null;
+    return th ? th.id : '';
+  }
   /* The session an update came from: the one working on the task it names (or that just finished it); else one with no
      task of its own, since the city cannot tell what that one works on (0.1.95: a thread started in T3 sent its
      updates for a task, and each was said on its own); else, when the update names none of its own, any. From those:
@@ -420,9 +435,18 @@ const News = (() => {
      written in, so updates that wait while the city is closed still find their finish. */
   function sessionFor(p, rep, named) {
     if (typeof ClaudeWork === 'undefined') return null;
-    const all = ClaudeWork.sessionsOf(p), k = tkey(rep.task), now = Date.now();
+    let all = ClaudeWork.sessionsOf(p);
+    const k = tkey(rep.task), now = Date.now();
     const busy = s => s.state === 'working' || s.state === 'waiting';
     const best = list => [...list].sort((a, b) => busy(b) - busy(a) || b.at - a.at)[0] || null;
+    /* An update that names its thread came from the session in that thread, and never from one known to run in another
+       (his task "The check T3 button in the leader card often doesn't link to the right conversation": an update no
+       session claimed went under the one busy on the building, another conversation, whose Check T3 opened that). */
+    if (rep.thread) {
+      const mine = all.filter(s => sureThread(p, s) === rep.thread);
+      if (mine.length) return best(mine);
+      all = all.filter(s => !sureThread(p, s));
+    }
     let ss = all;
     if (k) {
       const m = all.filter(s => tkey(s.task || s.ask) === k && (busy(s) || (s.state === 'done' && now - s.at < FIN_NEAR)));
@@ -439,13 +463,15 @@ const News = (() => {
      report. Its session still working, it waits for the finish; finished, it is said under the finish; with no session,
      it is said on its own, as before: what it added, each round, and what it asks. Said once the poll that brought it
      is done (claude), so what it asks is read by then. */
-  function report(p, { task = '', named = false, summary = '', undo = null, entry = '', written = 0, commits = [] } = {}) {
+  function report(p, { task = '', named = false, thread = '', summary = '', undo = null, entry = '', written = 0, commits = [] } = {}) {
     if (!p) return null;
+    const th = threadSlug(thread);
     const upd = undo && Array.isArray(undo.updated) ? undo.updated : [];
     const add = undo && (undo.todos.length || undo.notes.length || undo.links.length || upd.length) ? { todos: [...undo.todos], notes: [...undo.notes], links: [...undo.links], updated: upd.map(w => w.id) } : null;
     const rounds = (undo && undo.rounds || []).map(r => { const t = p.todos.find(x => x.id === r.id); return { tid: r.id, title: t && t.round ? t.round.title : '' }; });
     if (!add && !rounds.length && !entry && !commits.length) return null;
     const rep = { id: uid('rp'), pid: p.id, task, summary, at: Date.now(), written: written || 0, sid: '', fin: 0, reply: '', alone: false, entry, add, rounds,
+      ...(th ? { thread: th } : {}),               // the T3 thread it came from, which its pages' Check T3 opens
       ...(commits.length ? { commits } : {}) };   // what Claude committed when Commit and push asked, said under its finish (R1, r8)
     const none = { todos: [], ms: [], notes: [], links: [], rounds: [], updated: [] };
     if (add) undos.set(rep.id, { ...none, todos: undo.todos, ms: undo.ms, notes: undo.notes, links: undo.links, updated: upd });
@@ -974,21 +1000,36 @@ const News = (() => {
      Claude is set to Claude only, which keeps T3 out of the city. A session the hooks say runs outside T3, in a terminal
      or the Claude app, has no conversation there, so it has none. */
   const T3_SAID = { waiting: 'waiting on you', working: 'working', failed: 'stopped', done: 'handed back to you' };
-  function t3Go(p, t, s, w) {
+  /* ids: threads the page's updates named; also: the task its card names, for a conversation that names none itself.
+     The thread the conversation is in for sure comes first: the one its hooks name (0.2.10), else one its updates named
+     (his task "The check T3 button in the leader card often doesn't link to the right conversation": a conversation
+     with no task of its own had its thread guessed by its folder, and with several conversations there, Check T3
+     opened T3 Code itself); then the task's own thread, the watcher's pairing, the pairing kept, and the card's task. */
+  function t3Go(p, t, s, w, ids = [], also = null) {
     if (typeof T3 === 'undefined' || (s && s.entry && s.entry !== 't3-code')) return null;
+    for (const id of [s && s.thread, ...(s ? namedThreads(s.session) : []), ...ids].filter((x, i, a) => x && a.indexOf(x) === i)) {
+      const got = T3.threadById(id);
+      if (got) return threadGo(p, t, got);
+    }
     /* th: the thread itself, as the watcher sees it when it does, for Done on a round's pages (0.2.2) */
     const th = t ? T3.latest(t) : null;
-    if (th && th.env) return { run: () => T3.openThread(th), title: T3.openTitle(p, t, th), th: T3.watchedThread(th.id) || { id: th.id, env: th.env, title: th.title || t.text } };
-    if (w && w.env) {
-      const st = T3.T3_STATE[w.status] || '';
-      return { run: () => T3.openWatched(w), title: 'Opens its T3 thread' + (w.title ? ', ' + w.title : '') + (st ? ': ' + (w.approval ? 'waiting for your OK' : T3_SAID[st]) : '') + '.', th: w };
-    }
+    if (th && th.env) return threadGo(p, t, th);
+    if (w && w.env) return { run: () => T3.openWatched(w), title: watchedTitle(w), th: w };
     /* the thread it was paired with, or the one its hooks name that a task keeps, once the watcher no longer lists it
        (his task "Check T3 from building quick view doesn't work": a message stays until you act on it) */
     const was = s ? T3.pairedOf(s) : null;
     if (was) return { run: () => T3.openThread(was), title: 'Opens its T3 thread' + (was.title ? ', ' + was.title : '') + '.', th: was };
+    const ta = also && also !== t ? T3.latest(also) : null;
+    if (ta && ta.env) return threadGo(p, also, ta);
     if (T3.tiles() === 'claude') return null;
     return { run: () => T3.openNew(), title: 'Opens T3 Code: the city cannot tell which thread this is', bare: true };
+  }
+  const watchedTitle = w => { const st = T3.T3_STATE[w.status] || ''; return 'Opens its T3 thread' + (w.title ? ', ' + w.title : '') + (st ? ': ' + (w.approval ? 'waiting for your OK' : T3_SAID[st]) : '') + '.'; };
+  /* Check T3 on a thread known for sure: where it lands said as the task panel says it, when the task keeps it */
+  function threadGo(p, t, th) {
+    const kept = t && Array.isArray(t.threads) ? t.threads.find(x => x.id === th.id) : null, w = T3.watchedThread(th.id);
+    const title = kept ? T3.openTitle(p, t, kept) : w ? watchedTitle(w) : 'Opens its T3 thread' + (th.title ? ', ' + th.title : '') + '.';
+    return { run: () => T3.openThread(th), title, th: w || { id: th.id, env: th.env, title: th.title || (t ? t.text : '') } };
   }
   /* A task's own T3 conversation, only when it has one: a thread it keeps, or a session of Claude's on it in T3. For a
      message that is not about T3 at all (the greeting, Gus's word), so T3 Code itself is never offered there (0.2.1,
@@ -1004,7 +1045,10 @@ const News = (() => {
     for (const r of reps) { const s = r && r.sid ? sessOf(p, r.sid) : null; if (s) return s; }
     return t ? ClaudeWork.sessionsOf(p).filter(s => ClaudeWork.taskOf(p, s) === t).sort((a, b) => b.at - a.at)[0] || null : null;
   }
-  const t3GoFor = (p, t, reps = []) => { const s = sessOfPage(p, t, reps); return t3Go(p, t, s, watchedOf(p, s)); };
+  const t3GoFor = (p, t, reps = [], also = null) => { const s = sessOfPage(p, t, reps); return t3Go(p, t, s, watchedOf(p, s), repThreads(reps), also); };
+  const repThreads = reps => reps.map(r => r && r.thread).filter(Boolean);
+  /* The task a joined page's card names, for a part whose own page names none (joinPages: base.t || g.t). */
+  const cardTask = pg => (pg && pg.top && pg.top.t) || null;
   const watchedOf = (p, s) => (s && typeof T3 !== 'undefined' ? T3.sessionThread(p, s) : null);
   /* Done, on a round's pages (0.2.2, his task "With a new wizard round recieve: I should be able to send Answered to T3
      directly": "a button that says: done, and it will simply send "done" to t3 so it will continue the work"). It sends
@@ -1310,7 +1354,10 @@ const News = (() => {
   function convView(p, pg, { moment, said = moment, v, s, t, w, reps, it }, where) {
     const whole = where === 'view', at = s ? (moment === 'finished' ? s.at : s.since) : it ? it.at : Date.now();
     const nodes = [...sayNodes(p, said, { ...v, ago: relAgo(at) }, t, where, it), ...(moment === 'working' ? [] : [' ', whenEl(at)])];
-    const go = t3Go(p, t, s, w);
+    /* a finish whose session the city no longer sees is still that session's: the threads its updates named, and the
+       pairing kept for it */
+    const sk = s || (it && it.ref && it.ref.session ? { session: it.ref.session } : null);
+    const go = t3Go(p, t, sk, w, repThreads(reps), cardTask(pg));
     if (moment === 'finished') {
       const more = [whole ? timesEl(s, reps) : null, ...reps.map(rep => wordsEl(rep.summary, whole)), ...reps.flatMap(committedEls)];
       const raw = w && typeof T3 !== 'undefined' && T3.lastOf(w) ? T3.lastOf(w) : s && s.reply, link = t3Link(go);
@@ -1417,7 +1464,7 @@ const News = (() => {
       const alone = reps.length ? reps.filter(r => r.alone) : [null];
       const sums = alone.map(r => wordsEl(r ? r.summary : list[0].e.summary, whole));
       const first = list[0].e, when = whenEl(first.at || (reps[0] ? reps[0].at : Date.now()), 'Sent ');
-      const go = t3GoFor(p, t, reps), t3 = t3Btn(p, pg, where, go);
+      const go = t3GoFor(p, t, reps, cardTask(pg)), t3 = t3Btn(p, pg, where, go);
       if (list.length === 1) { const a = askOf(p, first, list[0].i, mine, pg, where, go); return { nodes: ['Claude wants your OK first: ', ...a.gist, '. ', when], more: [...sums, ...(a.extra || [])].filter(Boolean), acts: [...a.acts, t3].filter(Boolean) }; }
       return { nodes: ['Claude wants your OK on ' + plural(list.length, 'change', 'changes') + '. ', when],
         more: [...sums, ...list.map(({ e, i }) => { const a = askOf(p, e, i, mine, pg, where, go); return partEl('ask ' + e.changes[i].do, a.text, a.acts, a.extra); })].filter(Boolean), acts: [t3].filter(Boolean) };
@@ -1429,7 +1476,7 @@ const News = (() => {
       const whole = where === 'view', alone = reps.length ? reps.filter(r => r.alone) : [null];
       const first = list[0].e, when = whenEl(first.at || (reps[0] ? reps[0].at : Date.now()), 'Sent ');
       return { nodes: [list.length === 1 ? 'Claude wants your OK first. ' : 'Claude wants your OK on ' + plural(list.length, 'change', 'changes') + '. ', when],
-        more: alone.map(r => wordsEl(r ? r.summary : first.summary, whole)).filter(Boolean), acts: [t3Btn(p, pg, where, t3GoFor(p, t, reps))].filter(Boolean) };
+        more: alone.map(r => wordsEl(r ? r.summary : first.summary, whole)).filter(Boolean), acts: [t3Btn(p, pg, where, t3GoFor(p, t, reps, cardTask(pg)))].filter(Boolean) };
     };
     /* a part of a joined page (0.2.13): each change on a line of its own, with its buttons */
     pg.part = where => { const mine = (pg.top && pg.top.t) || t, go = t3GoFor(p, mine, reps); return opens().map(({ e, i }) => { const a = askOf(p, e, i, mine ? mine.text : '', pg, where, go); return partBox('approval', a.text, a.acts, a.extra || []); }); };
@@ -1464,7 +1511,7 @@ const News = (() => {
       const add = merged(), at = reps.length ? reps[reps.length - 1].at : it ? it.at : Date.now();
       const nodes = [...sayNodes(p, 'added', { what: add ? addedWords(p, add) : it ? it.v.what : 'what it sent' }, null, where, it), ' ', whenEl(at, reps.length ? 'Sent ' : '')];
       const sums = reps.filter(r => r.alone && !r.entry && !r.rounds.length).map(r => wordsEl(r.summary, where === 'view'));
-      return { nodes, more: [...sums, add ? addedTiles(p, add, pg, where) : null].filter(Boolean), acts: [t3Btn(p, pg, where, t3GoFor(p, t, reps))].filter(Boolean) };
+      return { nodes, more: [...sums, add ? addedTiles(p, add, pg, where) : null].filter(Boolean), acts: [t3Btn(p, pg, where, t3GoFor(p, t, reps, cardTask(pg)))].filter(Boolean) };
     };
     pg.part = where => { const add = merged(); return add ? [partBox('attach', ['Added ' + addedWords(p, add) + '.'], [], [addedTiles(p, add, pg, where)])] : []; };
     return pg;
@@ -1889,6 +1936,7 @@ const News = (() => {
   const t3LinkFor = (p, t) => (p && t ? t3Link(t3GoOpen(p, t)) : null);
   return { init, check, claude, ticked, add, report, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor, speakerOf,
     roundDone, doneAnswering,                                              // the Attack popup's Unanswered wizard rounds (1.0.0)
+    namedThreads,                                                          // the T3 threads a session's updates named, for its pairing
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,
     showing: id => !!bub && bub.list.some(e => { const pg = resolve(e); return !!pg && pg.items.some(it => it.id === id); }),
     _test: { flat: v => { flat = !!v; }, sayMs: ms => { sayMs = ms; }, typeMs: ms => { typeMs = ms; }, talk: () => T.state(), state: () => JSON.parse(JSON.stringify(st)), bubble: () => bub && { ids: bub.list.map(e => e.ids[0] || e.id), gks: bub.list.map(e => e.gk), i: bub.i, auto: bub.auto },

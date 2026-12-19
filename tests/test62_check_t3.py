@@ -337,5 +337,64 @@ with sync_playwright() as p:
     ok(f'a session whose hooks name its thread opens it through the task that keeps it, the watcher not listing it ({go})', go == ['cli:f-1', 'env-1234'], go)
     js("() => { News._test.flat(false); MapView.deselect(); }"); pg.wait_for_timeout(300)
 
+    # ---------- his task "The check T3 button in the leader card often doesn't link to the right conversation" ----------
+    # An update names the T3 thread it came from (`thread`, the nullovation-city skill since 0.1.3), and the city let it
+    # go: a conversation with no task of its own (a thread started in T3, or a new Claude session in an old thread) had
+    # its thread guessed from its folder, and with several conversations in that folder Check T3 on its page opened T3
+    # Code itself; and an update no session claimed went under whichever session was busy on the building.
+    js("() => { for (const k of [...window.__cf.keys()]) window.__cf.delete(k); News._test.forget(); MapView.deselect(); }")
+    poll(400)
+    sow, timer = 'Sow the seeds in trays', 'Put the watering on a timer'
+    js(f"""() => {{ const p = getProject('{gp}'), m = p.todos.find(t => !t.done).milestoneId;
+      p.todos.push({{ id: 'tk-sow', text: {json.dumps(sow)}, description: '', done: false, doneAt: null, due: null, milestoneId: m,
+        threads: [{{ id: 'mcp:a-1', env: 'env-1234', agent: 'Opus 5.5', kind: 'build', title: {json.dumps(sow)}, at: Date.now() - 3600000, last: Date.now() - 3600000 }}] }});
+      p.todos.push({{ id: 'tk-timer', text: {json.dumps(timer)}, description: '', done: false, doneAt: null, due: null, milestoneId: m }}); window.changed(p); }}""")
+    watch([{'id': 'mcp:a-1', 'env': 'env-1234', 'title': sow, 'status': 'running', 'folder': GARDEN, 'ago': 0},
+           {'id': 'mcp:b-2', 'env': 'env-1234', 'title': 'Plan the watering', 'status': 'completed', 'folder': GARDEN, 'ago': 0, 'last': {'text': 'The timer runs.'}},
+           {'id': 'mcp:x-9', 'env': 'env-1234', 'title': 'Something else', 'status': 'completed', 'folder': GARDEN, 'ago': 1}])
+    js(S('ca', 'working', 0, entry='t3-code', task=sow, project='Garden planner', ask='# Task: ' + sow))
+    js(S('cb', 'done', 0, entry='t3-code', ask='go on with the watering', reply='The timer runs.'))
+    poll()
+    upd = {'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'thread': 'mcp:b-2', 'summary': 'The watering runs on a timer.',
+           'changes': [{'do': 'done', 'task': timer}]}
+    js(f"() => window.__sub.set('inbox/2026-12-19-2300-garden.json', {{ text: {json.dumps(json.dumps(upd))}, t: Date.now() }})")
+    js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(900)
+    rep = js("() => News._test.reports().find(r => r.summary === 'The watering runs on a timer.')")
+    ok(f'an update naming its thread goes under the session in that thread, never under one busy on another task in another thread ({rep and rep.get("sid")})',
+       rep and rep.get('sid') == 'cb' and rep.get('thread') == 'mcp:b-2', rep)
+    mini()
+    js("() => News._test.flat(true)")
+    js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
+    def conv_t3(root, says):
+        return js(f"""() => {{ const l = [...document.querySelectorAll('{root} .lc')].find(c => c.dataset.type && (c.querySelector('.ld-says') || {{}}).textContent.startsWith({json.dumps(says)}));
+          if (!l) return null; const a = l.querySelector('.ld-t3-link, .ld-t3'); return a ? {{ title: a.title, line: (l.querySelector('.lc-tline') || {{}}).textContent }} : {{ none: true }}; }}""")
+    def conv_click(root, says):
+        opened()
+        js(f"""() => {{ const l = [...document.querySelectorAll('{root} .lc')].find(c => c.dataset.type && (c.querySelector('.ld-says') || {{}}).textContent.startsWith({json.dumps(says)}));
+          const a = l && l.querySelector('.ld-t3-link, .ld-t3'); if (a) a.click(); }}""")
+        pg.wait_for_timeout(200)
+        return opened()
+    c = conv_t3('#bubble', 'Claude handed this task back to you.')
+    ok(f'its page names the task it was about, which keeps no thread, and Check T3 says it opens the thread the update came from ({c})',
+       c and c.get('line', '').endswith(timer) and c.get('title', '').startswith('Opens its T3 thread, Plan the watering'), c)
+    ok('a click opens that conversation, where it opened T3 Code itself', conv_click('#bubble', 'Claude handed this task back to you.') == ['t3code://threads/env-1234/mcp%3Ab-2'])
+    js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
+    ok('on the leader card inside the building the same', conv_click('#pvLeader', 'Claude handed this task back to you.') == ['t3code://threads/env-1234/mcp%3Ab-2'])
+    js("() => FullView.close()"); pg.wait_for_timeout(300)
+    w = js(f"() => {{ const p = getProject('{gp}'), s = ClaudeWork.sessionsOf(p).find(x => x.session === 'cb'); const t = T3.sessionThread(p, s); return t && t.id; }}")
+    ok(f'the session is paired with the thread its update named, though its folder holds three ({w})', w == 'mcp:b-2', w)
+    # its next turn sends nothing: the conversation keeps the thread its earlier update named
+    js(S('cb', 'working', 0, entry='t3-code', ask='commit and push it'))
+    poll()
+    js(S('cb', 'done', 0, entry='t3-code', ask='commit and push it', reply='Committed and pushed.'))
+    poll()
+    js("() => { Bubble.refresh(); }"); pg.wait_for_timeout(300)
+    ok('its next turn, which sent no update, still opens it', conv_click('#bubble', 'Claude handed') == ['t3code://threads/env-1234/mcp%3Ab-2'])
+    # the thread known by its id alone: the watcher no longer lists it, and no task keeps it
+    watch([{'id': 'mcp:z-1', 'env': 'env-1234', 'title': 'Elsewhere', 'status': 'completed', 'folder': 'C:\\Users\\me\\other', 'ago': 0}])
+    js("() => { localStorage.removeItem('nullovation-city:t3Paired'); Bubble.refresh(); }"); pg.wait_for_timeout(300)
+    ok('once the watcher no longer lists it, it still opens it, in the one T3 environment the city knows', conv_click('#bubble', 'Claude handed') == ['t3code://threads/env-1234/mcp%3Ab-2'])
+    js("() => { News._test.flat(false); MapView.deselect(); }"); pg.wait_for_timeout(300)
+
     ok('no console errors', not errors, errors[:3])
     b.close()

@@ -404,6 +404,9 @@ const T3 = (() => {
   function pairNow(p, s) {
     if (!s || !watchLive() || !watched.running) return null;
     if (s.thread) return watched.byId.get(s.thread) || null;             // its own, named by the hooks since 0.2.10: no guess
+    /* the one its updates named (0.2.10's `thread`), kept on their reports: no guess either */
+    const named = typeof News !== 'undefined' && News.namedThreads ? News.namedThreads(s.session).find(id => watched.byId.has(id)) : '';
+    if (named) return watched.byId.get(named);
     const t = typeof ClaudeWork !== 'undefined' ? ClaudeWork.taskOf(p, s) : null, th = t && latest(t);
     if (th && watched.byId.has(th.id)) return watched.byId.get(th.id);
     if (s.entry && s.entry !== 't3-code') return null;
@@ -514,6 +517,21 @@ const T3 = (() => {
   function keptThread(id) {
     for (const p of typeof DB !== 'undefined' ? DB.projects : []) for (const t of p.todos) for (const th of Array.isArray(t.threads) ? t.threads : []) if (th && th.id === id) return th;
     return null;
+  }
+  /* A thread known by its id alone, as an update names it, ready to open: as the watcher sees it, else as a task keeps
+     it, else as a session was paired with it; else with the one T3 environment every thread the city knows runs in, as
+     T3 runs one on a PC. Null when its environment, which Open needs, cannot be told. */
+  function threadById(id) {
+    const slug = threadSlug(id);
+    if (!slug) return null;
+    const w = watchedThread(slug), k = keptThread(slug), m = Object.values(pairedAll()).find(v => v.id === slug);
+    if (w && w.env) return w;
+    if (k && k.env) return k;
+    if (m) return m;
+    const envs = new Set(Object.values(pairedAll()).map(v => v.env));
+    if (watched) for (const x of watched.threads) if (threadSlug(x.env)) envs.add(x.env);
+    for (const p of typeof DB !== 'undefined' ? DB.projects : []) for (const t of p.todos) for (const th of Array.isArray(t.threads) ? t.threads : []) if (th && th.env) envs.add(th.env);
+    return envs.size === 1 ? { id: slug, env: [...envs][0], title: (k && k.title) || '' } : null;
   }
   const openTitle = (p, t, th = latest(t)) => 'Opens its T3 thread' + (th.title ? ', ' + th.title : '') + ': ' + whereOf(p, t, th) + '.';
   /* The T3 mark on a task's row, as the hat is for a round: a click opens its latest thread, its tooltip saying where. */
@@ -983,7 +1001,7 @@ const T3 = (() => {
 
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
     threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, commit, commitText,
-    watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, pairedOf, lastOf, T3_STATE,
+    watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     openNew: () => follow('t3code://new'),             // Check T3 with no thread to name: T3 Code itself (0.1.97, F1)
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
