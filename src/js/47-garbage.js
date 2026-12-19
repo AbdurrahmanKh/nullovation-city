@@ -614,7 +614,7 @@ const Garbage = (() => {
     if (sig !== lastSig) { lastSig = sig; refresh(); }
   }, 1000);
   return {
-    isOn: () => on, setOn, items, prepare, drawGround, drawOnPlot, step, busy, nextIn, refresh, rulesOf, CEILING,
+    isOn: () => on, setOn, items, prepare, drawGround, drawOnPlot, step, busy, nextIn, refresh, rulesOf, CEILING, CREW_LOOK: LOOKS[0],
     shownOf: id => shown.get(id) || 0, waitingOf: id => (doomed.get(id) || new Set()).size, totals: () => ({ ...lastTargets }), breakdown,
     onMap: () => [...shown.values()].reduce((a, n) => a + n, 0) + [...doomed.values()].reduce((a, d) => a + d.size, 0),
     trucks: () => jobs.filter(j => j.phase !== 'gone').length, queued: () => queue.length, onChange: f => subs.push(f),

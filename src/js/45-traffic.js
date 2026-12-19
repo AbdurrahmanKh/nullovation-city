@@ -985,6 +985,7 @@ const Traffic = (() => {
       } });
     }
     const shadow = fine ? ArtStyle.shadow : (g, x, y, w) => { g.fillStyle = 'rgba(43, 37, 66, 0.28)'; g.fillRect(Math.round(x) - (w >> 1), Math.round(y), w, 1); };
+    const crowd = [];                                              // where people stand, for the pigeons to shy from (1.0.11)
     for (const q of people) {
       const at = here(q);
       if (!at) continue;
@@ -997,6 +998,7 @@ const Traffic = (() => {
       const [i, j] = q.mode === 'sit' ? [bi, bj] : [bi + q.lat, bj - q.lat];
       const [x, y] = toW(i, j), img = personArt(q.look, frame, back, flip), lift = q.mode === 'sit' ? 3 : q.mode === 'dance' && !fine && beat % 2 === 0 ? 1 : 0;   // the new dance hops in its frames
       const alpha = () => Math.max(0, Math.min(1, q.alpha));
+      crowd.push([i, j]);
       out.push({ i, j, key: i + j, box: { x0: x - 3, x1: x + 3, y0: y - 9, y1: y + 2 }, draw: g => {
         g.globalAlpha = alpha();
         if (q.mode !== 'sit') shadow(g, x, y, 3);
@@ -1024,7 +1026,9 @@ const Traffic = (() => {
         shadow(g, x, y, 5);
         ArtStyle.put(g, img, x, y);
       } });
+      crowd.push([i, j]);
     }
+    out.push(...Critters.items(crowd));                            // pigeons, ducks and fireflies, among the people (1.0.11)
     return out;
   }
   function drawGroundOld(g) {                                   // drone shadows, under everything else
@@ -1088,7 +1092,7 @@ const Traffic = (() => {
   const STEP_MAX = 0.0175;
   return {
     /* Still: nothing moves, whatever the button says */
-    active: () => on && !Motion.still(), isOn: () => on, step, nextIn: toBeat, items, reset, party,
+    active: () => on && !Motion.still(), isOn: () => on, step, nextIn: toBeat, items, reset, party, PALETTE,
     drawGround: g => (ArtStyle.isNew() ? drawGroundNew : drawGroundOld)(g), drawAir: g => (ArtStyle.isNew() ? drawAirNew : drawAirOld)(g),
     /* a task ticked: a free Flutter ships it; Claude's update landed: a Copter brings it (new art only) */
     ticked: p => jShip(p), mail: p => jMail(p),

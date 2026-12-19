@@ -483,7 +483,7 @@ const Sync = (() => {
       if (problem === 'newer' && hd === newerHead) { render(); return; }
       if (hd && hd !== base.commit && !old.has(hd)) {
         if (busyHere()) { deferred = true; render(); return; }
-        if (!(await receive(c, hd))) { render(); return; }
+        if (!(await moving('in', () => receive(c, hd)))) { render(); return; }
       }
       persistSoon.flush();
       const g = gen;
@@ -491,7 +491,7 @@ const Sync = (() => {
       await ensureFps();
       const local = sharedOf(), d = diffOf(base, local);
       if (!d) { cleanGen = g; render(); return; }
-      try { await send(c, local, d); cleanGen = g; render(); return; }
+      try { await moving('out', () => send(c, local, d)); cleanGen = g; render(); return; }
       catch (e) { if (e.kind !== 'refused') throw e; await sleep(T.retry[attempt] || 4000); }
     }
   }
@@ -510,6 +510,13 @@ const Sync = (() => {
     if (again) { again = false; setTimeout(run, 0); }
   }
   function setState(s) { if (state !== s) { state = s; render(); } }
+  /* What sync is moving now, 'out' while it sends and 'in' while it brings changes in, and how many moves it began:
+     the ants in the side bar carry them (Walkers, 1.0.11). */
+  let going = '', goes = 0, lastGo = '';
+  async function moving(dir, f) {
+    going = lastGo = dir; goes++;
+    try { return await f(); } finally { going = ''; }
+  }
   function soon() { clearTimeout(sendTimer); sendTimer = setTimeout(run, T.send); }
   let lastLoop = Date.now();
   function loop() { setInterval(() => { if (document.visibilityState === 'visible' && Date.now() - lastLoop >= T.check) { lastLoop = Date.now(); if (cfg()) run(); } }, 250); }
@@ -798,7 +805,7 @@ const Sync = (() => {
     if (cfg()) setTimeout(run, 400);
   }
 
-  return { init, render, changed, artChanged, connected: () => !!cfg(), state: () => state,
+  return { init, render, changed, artChanged, connected: () => !!cfg(), state: () => state, moves: () => ({ going, n: goes, dir: lastGo }),
     _test: {
       fast: () => { T = { check: 700, send: 250, stale: 4000, offline: 2500, retry: [150, 300, 600] }; },
       api: url => { testApi = url; editCfg(c => { c.api = url; }); },

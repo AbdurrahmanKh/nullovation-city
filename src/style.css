@@ -2280,6 +2280,14 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 @keyframes thought-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
 .m-still .news-thought.new > span { animation: none; }
 
+/* ---------- walkers on the panels (1.0.11, Walking Worker, Round 3): a canvas over the line, bar or buttons each
+   walks on, taking no room of its own, one screen pixel a building pixel; a leader whose thought went falls over the
+   page ---------- */
+.walker { position: absolute; z-index: 4; pointer-events: none; image-rendering: pixelated; }
+.walker[hidden] { display: none; }
+.walker.falling { position: fixed; z-index: 9500; }
+.b-prog, .fv-prog, .new-btns, .news-work { position: relative; }
+
 /* ---------- topics, questions and the reply box (0.1.94, City as My Terminal, L1, L4, R1 to R3) ---------- */
 .ld-flip { display: inline-flex; align-items: center; gap: 4px; margin: 6px 0 0 10px; }
 .ld-say-flip { margin: 0 0 0 auto; }

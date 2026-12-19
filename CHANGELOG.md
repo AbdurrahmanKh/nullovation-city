@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.11 (2026-12-19)
+
+Walkers in the city (his task "Suggest uses for the walking worker, with other workers and critters", Walking Worker, Round 3, and its five build tasks), all in the new art style; none in the old one or on Still.
+- **The map:** pigeons peck and hop about each park's path and plaza, and flutter up when someone walks close; now and then a duck and three ducklings walk in from the sidewalk, swim a round of the pond and walk out; at night fireflies drift over every park and blink gold. They walk among the people, sorted by depth with them.
+- **The status card:** while Claude works on the building, one of Claude's Visors flies about the leader's box at random, over the words too; while a command Claude started runs on in the background, a gold snail crawls along that box's bottom line, below Check T3; on a building with no tasks, a white cat walks along the progress bar now and then, sits, washes and walks off.
+- **The building view:** one of Gus's crew paces the Tasks progress bar while Claude works on the building; now and then the leader strolls on its leader card's line, stops to wave and walks on.
+- **The side bar:** red ants carry bits of the city across New project and Task while sync sends, and back while it brings changes in; now and then the cat walks the tops of the buttons at its foot.
+- **News:** the leader at work paces on top of its thought bubble, and falls out of the screen when the thought goes; while the garbage truck cleans, one of Gus's crew sweeps on top of Gus's face.
+- **No room taken:** every walker on a panel walks on a line, bar or button already there, on a canvas laid over it that clicks go through; nothing moves aside for it.
+- Tests: test100 checks each walker's spot and when it shows, the pigeons shying from a passer-by, the ducks on the water, the fireflies at night, the leader's fall, and none in the old style or on Still; test13 counts the street's own people and cars apart from the critters among them; the runner tells test100 from test10 by its whole number.
+
 ## 1.0.10 (2026-12-19)
 
 The attack's finish: a test that measured Claude's drones wrong.

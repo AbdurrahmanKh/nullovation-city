@@ -36,13 +36,17 @@ const ArtStyle = (() => {
   const INK = '#2B2542';
   const mixC = (a, b, k) => mix(a, b, k).toUpperCase();
   const lite = (c, k) => mixC(c, '#FFFFFF', k), shade = (c, k) => mixC(c, INK, k);
-  /* the city's night, but a yellow shirt or blond hair is not a lamp: those darken toward the night table's taupe */
+  /* the city's night, but a yellow shirt or blond hair is not a lamp: those darken toward the night table's taupe.
+     Inside inDay (the walkers on the panels, 1.0.11), the colors as drawn: a panel has no night. */
+  let dayLock = 0;
+  function inDay(f) { dayLock++; try { return f(); } finally { dayLock--; } }
   function tone(h) {
+    if (dayLock) return h;
     const c = hexToRgb(h);
     if (isLightColor(...c)) return Light.mixHex(h, mix(h, '#4A4068', 0.62));
     const v = Light.rgb(...c); return v ? rgbToHex(v) : h;
   }
-  const lk = () => Math.round(Light.t * 20);
+  const lk = () => dayLock ? 'day' : Math.round(Light.t * 20);
   const cache = new Map();
   const memo = (k, f) => { if (!cache.has(k)) { if (cache.size > 4000) cache.clear(); cache.set(k, f()); } return cache.get(k); };
   /* a position on the style's pixels: half a map pixel new, a whole one old */
@@ -121,6 +125,13 @@ const ArtStyle = (() => {
     dress: [7, 8],
     dog: [['......J.', '.....kkJ', 'k....kke', '.kkkkkK.', '.kKkkK..', '.d...d..'], ['......J.', '.....kkJ', 'k....kke', '.kkkkkK.', '.kKkkK..', '..d.d...']],
   };
+  /* A leader's own frames (Walking Worker, Round 3, 1.0.11): pacing with its hands behind its back, the walk with the
+     hands taken in, and a wave with its near arm up, in two frames. */
+  const handsIn = rows => rows.map((r, y) => y === 5 || y === 6 ? [...r].map((ch, x) => !'kK'.includes(ch) ? ch : x === 0 || x === 7 ? '.' : x === 1 ? 's' : x === 6 ? 'S' : ch).join('') : r);
+  for (let k = 0; k < 4; k++) BODY.frames['pace' + k] = handsIn(BODY.frames['w' + k]);
+  BODY.frames.hands = handsIn(BODY.frames[0]);
+  BODY.frames.wave0 = ['...hH...', '..hHHJ.k', '..kkkK.k', '...kK..s', '.lsssSSs', '.ssssSS.', '.ksssS..', '..pppP..', '...pP...', '...pP...', '...dd...'];
+  BODY.frames.wave1 = ['...hH..k', '..hHHJ.k', '..kkkK.s', '...kK..s', '.lsssSS.', '.ssssSS.', '.ksssS..', '..pppP..', '...pP...', '...pP...', '...dd...'];
   const WALK = 4, DANCE = 6, DANCE_MS = 240;
   const grid = rows => rows.map(r => r.split(''));
   const putCell = (g, y, x, ch) => { if (g[y] && x >= 0 && x < g[y].length) g[y][x] = ch; };
@@ -558,7 +569,7 @@ const ArtStyle = (() => {
 
   return {
     isNew, style: () => style, setStyle, OPTIONS, onChange: f => subs.push(f),
-    tone, snap, put, anchor,
+    tone, inDay, lightKey: lk, snap, put, anchor, INK,
     person, dog, bike, walkFrame, danceFrame, broom, shadow,
     car, truck,
     drone, drawDrone, lean, item,

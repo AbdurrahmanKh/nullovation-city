@@ -173,7 +173,7 @@ with sync_playwright() as p:
     ok(f"a few run, twice as fast, alone and plain ({mix['run']} of {mix['people']})", 0 < mix['run'] < mix['people'] * 0.08 and mix['runFast'] and mix['runPlain'])
     ok(f"some walk with a kid ({mix['kid']}) or a dog ({mix['dog']})", mix['kid'] > 0 and mix['dog'] > 0 and mix['kid'] + mix['dog'] < mix['people'] * 0.2)
     pg.wait_for_timeout(300)
-    drawn = js("() => { const st = Traffic._state(); return [Traffic.items().length, st.cars.length + st.people.length + st.people.filter(q => q.buddy && q.mode !== 'sit').length + st.riders.length]; }")
+    drawn = js("() => { const st = Traffic._state(); return [Traffic.items().filter(i => !i.kind).length, st.cars.length + st.people.length + st.people.filter(q => q.buddy && q.mode !== 'sit').length + st.riders.length]; }")
     ok(f'every car, walker, kid, dog and cyclist is drawn ({drawn[0]} of {drawn[1]})', drawn[0] == drawn[1])
     r0 = js("() => Traffic._state().riders.map(q => q.walked)"); pg.wait_for_timeout(1500); r1 = js("() => Traffic._state().riders.map(q => q.walked)")
     sp = js("() => { const st = Traffic._state(), w = st.people.filter(q => !q.run).map(q => q.sp), r = st.riders.map(q => q.sp); return [Math.min(...r), Math.max(...r), Math.min(...w), Math.max(...w)]; }")
