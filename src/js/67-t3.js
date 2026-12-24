@@ -14,17 +14,94 @@ const T3 = (() => {
   const SETTLE_KEY = 'nullovation-city:t3Settle';    // '0' when ticking a task leaves its T3 threads as they are (0.1.98)
   const SUB = 't3', EVERY = 1000;
   let TAKE_MS = 15000, RUN_MS = 180000;              // nobody took the send; no answer from T3 after it was taken
-  /* What a send can name. Only Claude is turned on in T3 on Abdurrahman's PC (16 November 2026); T3's default is the
-     agent and model T3 starts a new thread with, set in T3's own settings, with its effort. Fable 5.2 since 0.2.11, first
-     under T3's default, the strongest first (his task "I want to be able to pick fable 5.2 from the models", T3 Models
-     and Effort, Round 1, A1: "no new tag please. just list it here"). */
+  /* What a send can name: T3's default first, the agent and model T3 starts a new thread with (T3's own setting, under
+     Settings, Threads, or the project's own), then Claude's models. Since 1.0.13 (his task "The T3 option doesn't have
+     the newest Claude Models 5.6", T3 New Models, Round 1) the models come from T3 itself: the watcher reads T3's list each
+     minute and writes it into watch.json, so a new model needs no new city. One of each kind, the newest (A1), the
+     strongest kind first: Fable, Opus, Sonnet, Haiku, a kind the city does not know yet last, in T3's order (A2, keeping
+     Fable first as he put it on 5 December: "no new tag please. just list it here"). Claude only, since the city follows
+     only Claude's threads (C1). Each model's efforts are the ones T3 offers for it. With no watcher, the last list seen in
+     this browser, else the city's own (KNOWN). */
+  const MODELS_KEY = 'nullovation-city:t3Models';    // the last list and defaults the watcher gave, in this browser
+  const KIND_ORDER = ['fable', 'opus', 'sonnet', 'haiku'];
+  const SIX = ['low', 'medium', 'high', 'xhigh', 'max', 'ultrathink'];
+  const KNOWN = [                                     // as T3 v0.1.17 listed them on 24 December 2026, the newest of each
+    { provider: 'claudeAgent', id: 'claude-fable-5-2', label: 'Claude Fable 5.2', efforts: SIX, effort: 'medium' },
+    { provider: 'claudeAgent', id: 'claude-opus-5-6', label: 'Claude Opus 5.6', efforts: SIX, effort: 'medium' },
+    { provider: 'claudeAgent', id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', efforts: SIX, effort: 'medium' },
+    { provider: 'claudeAgent', id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', efforts: SIX, effort: 'medium' },
+  ];
   const AGENTS = [
     { id: 'default', label: "T3's default", short: 'default', hint: "The agent and model T3 starts a new thread with, and its effort, as T3's settings say" },
-    { id: 'claude-fable-5-2', provider: 'claudeAgent', model: 'claude-fable-5-2', label: 'Claude Fable 5.2', short: 'Fable 5.2', hint: 'Claude, in T3, on Fable 5.2' },
-    { id: 'claude-opus-5-5', provider: 'claudeAgent', model: 'claude-opus-5-5', label: 'Claude Opus 5.5', short: 'Opus 5.5', hint: 'Claude, in T3, on Opus 5.5' },
-    { id: 'claude-sonnet-5-5', provider: 'claudeAgent', model: 'claude-sonnet-5-5', label: 'Claude Sonnet 5.5', short: 'Sonnet 5.5', hint: 'Claude, in T3, on Sonnet 5.5' },
-    { id: 'claude-haiku-5-5', provider: 'claudeAgent', model: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', short: 'Haiku 5.5', hint: 'Claude, in T3, on Haiku 5.5' },
   ];
+  /* A model's kind and version, from its id: claude-opus-5-6 is Opus, 5.6. An id of another shape is a kind of its own. */
+  function kindOf(id) {
+    const m = /^claude-([a-z]+)((?:-\d+)*)/.exec(String(id || ''));
+    return m ? { kind: m[1], version: m[2].split('-').filter(Boolean).map(Number) } : { kind: String(id || ''), version: [] };
+  }
+  const newer = (a, b) => { for (let i = 0; i < Math.max(a.length, b.length); i++) { const d = (a[i] || 0) - (b[i] || 0); if (d) return d > 0; } return false; };
+  /* A model's short name, for a thread's line and the tile: "Opus 5.5", whether or not T3 still lists it. */
+  function shortOf(model) {
+    const k = kindOf(model);
+    return k.version.length ? k.kind[0].toUpperCase() + k.kind.slice(1) + ' ' + k.version.join('.') : String(model || '');
+  }
+  const SLUG_RE = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
+  function readModels(list) {
+    return (Array.isArray(list) ? list : []).filter(m => m && SLUG_RE.test(String(m.id)) && SLUG_RE.test(String(m.provider))).slice(0, 60).map(m => ({
+      provider: String(m.provider), id: String(m.id), label: typeof m.label === 'string' && m.label.trim() ? m.label.trim().slice(0, 60) : 'Claude ' + shortOf(m.id),
+      efforts: Array.isArray(m.efforts) ? m.efforts.filter(e => SIX.includes(e)) : SIX, effort: SIX.includes(m.effort) ? m.effort : '' }));
+  }
+  function pickModels(list) {
+    const best = new Map();
+    list.forEach((m, i) => { const k = kindOf(m.id), had = best.get(k.kind); if (!had || newer(k.version, had.v)) best.set(k.kind, { m, v: k.version, i }); });
+    const rank = x => { const r = KIND_ORDER.indexOf(kindOf(x.m.id).kind); return r < 0 ? KIND_ORDER.length : r; };
+    return [...best.values()].sort((a, b) => rank(a) - rank(b) || a.i - b.i).map(x => x.m);
+  }
+  let defaults = { global: null, projects: [] };    // T3's default model, for the PC and per project, as the watcher read them
+  function setModels(list, defs) {
+    const ms = pickModels(readModels(list));
+    if (!ms.length) return false;
+    AGENTS.splice(1, AGENTS.length, ...ms.map(m => {
+      const short = m.label.replace(/^Claude /, '');
+      return { id: m.id, provider: m.provider, model: m.id, label: m.label, short, hint: 'Claude, in T3, on ' + short, efforts: m.efforts, effort: m.effort };
+    }));
+    if (defs) defaults = readDefaults(defs);
+    return true;
+  }
+  const readSel = x => (x && SLUG_RE.test(String(x.model)) ? { provider: SLUG_RE.test(String(x.provider)) ? String(x.provider) : '', model: String(x.model), effort: SIX.includes(x.effort) ? x.effort : '' } : null);
+  function readDefaults(d) {
+    return { global: readSel(d && d.global), projects: (d && Array.isArray(d.projects) ? d.projects : []).slice(0, 200)
+      .map(x => x && typeof x.folder === 'string' && readSel(x) ? { folder: x.folder, ...readSel(x) } : null).filter(Boolean) };
+  }
+  (() => {                                            // the list last seen, else the city's own
+    let kept = null;
+    try { kept = JSON.parse(localStorage.getItem(MODELS_KEY) || 'null'); } catch (e) { kept = null; }
+    if (!(kept && setModels(kept.models, kept.defaults))) setModels(KNOWN);
+  })();
+  /* T3's default for a folder: the default of the T3 project that holds it, the deepest, else the PC's (T3's settings,
+     Threads, Default model). Null when the watcher has not said, or T3 picks one by itself. */
+  function defaultFor(folder) {
+    const k = typeof ClaudeWork !== 'undefined' && folder ? ClaudeWork.pathKey(folder) : '';
+    let best = null, len = -1;
+    if (k) for (const x of defaults.projects) {
+      const r = ClaudeWork.pathKey(x.folder);
+      if (r && r.length > len && (k === r || k.startsWith(r.endsWith('\\') ? r : r + '\\'))) { best = x; len = r.length; }
+    }
+    return best || defaults.global;
+  }
+  const selName = s => (s ? (s.provider && !/^claude/i.test(s.provider) ? s.model : shortOf(s.model)) : '');
+  /* An agent's name in the list and on its line; T3's default names its model between brackets, his word on 24
+     December: "let the model show between () after the default". */
+  function agentLabel(a, folder) {
+    if (!a || a.provider) return a ? a.label : '';
+    const d = defaultFor(folder);
+    return a.label + (d ? ' (' + selName(d) + ')' : '');
+  }
+  function agentHint(a, folder) {
+    if (!a || a.provider) return a ? a.hint : '';
+    const d = defaultFor(folder), e = d && EFFORTS.find(x => x.id === d.effort);
+    return a.hint + (d ? ': now ' + (d.provider && !/^claude/i.test(d.provider) ? d.model : 'Claude ' + shortOf(d.model)) + (e ? ' at ' + e.label : '') : '');
+  }
   const TILES = [
     { value: 'both', label: 'T3 and Claude', hint: "The T3 tile first, then the Claude app's Chat, Cowork, Code and Terminal, and Copy" },
     { value: 't3', label: 'T3 only', hint: 'The T3 tile and Copy' },
@@ -198,7 +275,14 @@ const T3 = (() => {
   }
 
   function saved() { try { const v = JSON.parse(localStorage.getItem(AGENT_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
-  const agentOf = p => AGENTS.find(a => a.id === (p ? saved()[p.id] : '')) || AGENTS[0];
+  /* A pick that T3 no longer lists takes the newest of its kind (B2), so a building on Opus 5.5 is on Opus 5.6 once
+     Opus 5.6 comes (B1: "Moves to Opus 5.6 by itself"); a kind T3 no longer has at all falls back to T3's default. */
+  function resolve(id) {
+    if (!id || id === AGENTS[0].id) return AGENTS[0];
+    const k = kindOf(id).kind;
+    return AGENTS.find(a => a.id === id) || AGENTS.find(a => a.provider && kindOf(a.id).kind === k) || AGENTS[0];
+  }
+  const agentOf = p => resolve(p ? saved()[p.id] : '');
   function keepAgent(p, id) {
     if (!p) return;
     const v = saved();
@@ -221,7 +305,14 @@ const T3 = (() => {
   ];
   const EFFORT_DEF = 'xhigh';
   function savedEfforts() { try { const v = JSON.parse(localStorage.getItem(EFFORT_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
-  const effortOf = p => EFFORTS.find(x => x.id === (p ? savedEfforts()[p.id] : '')) || EFFORTS.find(x => x.id === EFFORT_DEF);
+  /* The efforts a model takes are the ones T3 offers for it (1.0.13); the building keeps its pick where the model offers
+     it, else Extra high, else the model's own default. A model T3 gives no effort for takes none. */
+  const effortsOf = a => (a && a.provider && Array.isArray(a.efforts) ? EFFORTS.filter(x => a.efforts.includes(x.id)) : EFFORTS);
+  function effortOf(p, a) {
+    a = a || agentOf(p);
+    const list = effortsOf(a), want = p ? savedEfforts()[p.id] : '';
+    return list.find(x => x.id === want) || list.find(x => x.id === EFFORT_DEF) || list.find(x => x.id === a.effort) || list[0] || null;
+  }
   function keepEffort(p, id) {
     if (!p) return;
     const v = savedEfforts();
@@ -270,10 +361,16 @@ const T3 = (() => {
         /* an attack's state and the folder checks for its popup (1.0.0), from a watcher that runs attacks */
         const attacks = Array.isArray(d.attacks) ? d.attacks.filter(x => x && typeof x.id === 'string' && Array.isArray(x.tasks)) : [];
         const folders = d.folders && typeof d.folders === 'object' ? d.folders : null;
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders]), moved = !watched || watched.sig !== sig;
+        /* T3's models and its default, from a watcher since 1.0.13: the list follows T3, and is kept for when it is away */
+        const models = Array.isArray(d.models) ? d.models : null, defs = d.defaults && typeof d.defaults === 'object' ? d.defaults : null;
+        const msig = JSON.stringify([models, defs]);
+        if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
+          try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
+        }
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, msig]), moved = !watched || watched.sig !== sig;
         watched = { at: d.at, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, attacks, folders };
+          attacking: d.attacking === 1, attacks, folders, msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (moved) { fillKept(); watchMoved(); }
       }
@@ -583,7 +680,7 @@ const T3 = (() => {
      2026), so Claude's hooks name the thread a session runs in, and Claude puts it in an update as `thread`. The tasks
      an update adds keep the thread it came from, unless the city started that thread for a task: Claude's follow-ups
      there are not that conversation's own. By hand, Link a thread in the task panel. Linking is not work, as for a pin. */
-  const agentFor = model => (AGENTS.find(a => a.model && a.model === model) || {}).short || '';
+  const agentFor = model => (model ? (AGENTS.find(a => a.model && a.model === model) || {}).short || shortOf(model) : '');
   /* Every task that keeps the thread, but the one given, as { p, t }. */
   function keepers(id, but = null) {
     const out = [];
@@ -940,7 +1037,7 @@ const T3 = (() => {
     if (!p) return null;
     const task = x.tid ? p.todos.find(t => t.id === x.tid) || null : null;
     const thread = x.thread && task ? threadsOf(task).find(w => w.id === x.thread.id) || x.thread : x.thread || null;
-    return { project: p, folder: x.folder, text: x.text, title: x.title, agent: AGENTS.find(a => a.id === x.agent) || agentOf(p),
+    return { project: p, folder: x.folder, text: x.text, title: x.title, agent: x.agent ? resolve(x.agent) : agentOf(p),
       effort: x.effort ? EFFORTS.find(e => e.id === x.effort) || null : null, task, thread, kind: x.kind };
   }
   function holdSend(s) {
@@ -1000,6 +1097,7 @@ const T3 = (() => {
   }
 
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
+    effortsOf, agentLabel, agentHint, defaultFor, shortOf, KNOWN,                // T3's models from T3 itself (1.0.13)
     threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, commit, commitText,
     watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,

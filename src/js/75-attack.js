@@ -123,7 +123,7 @@ const Attack = (() => {
       return { t, key, kind: think ? 'think' : 'build', branch: branchOf(t, key), thread: th && th.env ? th.id : '',
         message: taskForClaude(p, t, Date.now(), { ask: think }) };
     });
-    const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, effort: effort.id } : {}),
+    const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, ...(effort ? { effort: effort.id } : {}) } : {}),
       tasks: asked.map(x => ({ key: x.key, title: x.t.text, kind: x.kind, branch: x.branch, thread: x.thread, message: x.message })) };
     const rec = adding ? r.a : { id, at: Date.now(), folder, tasks: [] };
     /* ra: the round already answered as it joins, whose answers go in its copy, so the attack never waits on it */
@@ -381,10 +381,10 @@ const Attack = (() => {
       : h('p', { class: 'atk-line' }, h('b', null, 'Folder:'), ' ', f ? folderEl(p, f) : h('span', { class: 'atk-path' }, 'none'));
     const agentLine = adding ? null : h('div', { class: 'atk-line' }, h('b', null, 'T3 agent:'), ' ',
       h('select', { id: 'atkAgent', class: 'field atk-select', 'aria-label': 'T3 agent', onchange: e => { T3.keepAgent(p, e.target.value); draw(); } },
-        T3.AGENTS.map(x => h('option', { value: x.id, selected: x.id === agent.id }, x.label))), ' ',
+        T3.AGENTS.map(x => h('option', { value: x.id, selected: x.id === agent.id }, T3.agentLabel(x, f)))), ' ',
       h('select', { id: 'atkEffort', class: 'field atk-select', 'aria-label': 'Effort', disabled: !effort, title: effort ? 'The effort its threads start on' : "T3's default keeps the effort T3's settings give it",
         onchange: e => { T3.keepEffort(p, e.target.value); draw(); } },
-        T3.EFFORTS.map(x => h('option', { value: x.id, selected: !!effort && x.id === effort.id }, effort ? x.label : "T3's setting"))));
+        T3.effortsOf(agent).map(x => h('option', { value: x.id, selected: !!effort && x.id === effort.id }, effort ? x.label : "T3's setting"))));
     const why = no ? no + '.' : !n ? 'Pick the tasks to attack.' : '';
     return h('div', { class: 'atk-foot' }, folderLine, agentLine,
       h('div', { class: 'atk-go-row' },

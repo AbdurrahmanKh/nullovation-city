@@ -35,7 +35,7 @@ PASSES = ['test02_map', 'test04_seed_data', 'test05_bubble_art', 'test06_generic
           'test54_claude_background', 'test55_t3_threads', 'test56_hold', 'test57_thoughts', 'test58_watcher',
           'test59_talk', 'test60_one_report', 'test61_one_card', 'test62_check_t3', 'test63_settle', 'test64_night',
           'test65_round_done', 'test66_t3_at_work', 'test67_t3_link', 'test68_main_box',
-          'test69_light_city', 'test70_council', 'test71_first_visit', 'test72_find_building', 'test73_plant', 'test74_add_tick', 'test75_edit_task', 'test76_claude_t3', 'test77_review_update', 'test78_answer_round', 'test79_leaders_reports', 'test80_settings', 'test81_links_wheel', 'test82_load_plan_ux', 'test83_archive_talk', 'test84_across_city', 'test85_looks_map', 'test86_looks_settings', 'test87_brief_hold_focus', 'test88_looks_across', 'test89_building_sleep', 'test90_art_style', 'test91_need_round', 'test92_marquee', 'test93_rest_style', 'test94_repeat_copies', 'test95_messages_stay', 'test96_description', 'test97_attack', 'test98_attack_helper', 'test99_commit_push', 'test100_walkers']
+          'test69_light_city', 'test70_council', 'test71_first_visit', 'test72_find_building', 'test73_plant', 'test74_add_tick', 'test75_edit_task', 'test76_claude_t3', 'test77_review_update', 'test78_answer_round', 'test79_leaders_reports', 'test80_settings', 'test81_links_wheel', 'test82_load_plan_ux', 'test83_archive_talk', 'test84_across_city', 'test85_looks_map', 'test86_looks_settings', 'test87_brief_hold_focus', 'test88_looks_across', 'test89_building_sleep', 'test90_art_style', 'test91_need_round', 'test92_marquee', 'test93_rest_style', 'test94_repeat_copies', 'test95_messages_stay', 'test96_description', 'test97_attack', 'test98_attack_helper', 'test99_commit_push', 'test100_walkers', 'test101_t3_models']
 # Passes that cannot share the machine, run alone after the rest. None at 0.2.12: test13 (cars against seconds) and
 # test49 (sounds in windows of seconds), which measure time as it passes, held up beside eight others.
 SOLO = []
@@ -65,7 +65,7 @@ COVERS = [
     ('src/app/', (17, 42)),
     ('src/setup/nullovation-claude-status.py', (24, 54, 56, 57, 62, 67)),
     ('src/js/75-attack.js', (97,)),                                         # the Attack popup (1.0.0)
-    ('src/setup/nullovation-t3-links.py', (53, 55, 56, 58, 59, 63, 65, 98)),
+    ('src/setup/nullovation-t3-links.py', (53, 55, 56, 58, 59, 63, 65, 98, 101)),
     ('src/setup/nullovation-folder-links.ps1', (12,)),
     ('.claude/skills/', (11, 17, 43, 45)),
 ]
@@ -182,11 +182,11 @@ def assess(green, now, failing):
         found, why = passes_for(f, f not in now, modules)
         every |= found is None
         chosen |= found or set()
-        shown = ' '.join(sorted(p[:6] for p in found)) if found else ''
+        shown = ' '.join(sorted(p.split('_')[0] for p in found)) if found else ''
         print(f'  {f}{" (taken out)" if f not in now else ""}: {why}' + (f': {shown}' if shown else ''))
     failing = [t for t in failing if t in PASSES]
     if failing:
-        print('  failed when they last ran: ' + ' '.join(sorted(t[:6] for t in failing)))
+        print('  failed when they last ran: ' + ' '.join(sorted(t.split('_')[0] for t in failing)))
     if every:
         return None
     chosen |= set(failing)

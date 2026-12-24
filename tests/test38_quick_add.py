@@ -136,7 +136,7 @@ with sync_playwright() as p:
     # ---------- ! # + ----------
     pg.fill('#quickAddIn', 'Fix it /garden !'); pg.wait_for_timeout(150)
     l = lst(); d = [today + timedelta(days=i) for i in range(7)]
-    fmt = lambda x: x.strftime('%a') + ' ' + str(x.day) + ' ' + x.strftime('%b')
+    fmt = lambda x: x.strftime('%a') + ' ' + str(x.day) + ' ' + x.strftime('%b') + (' ' + str(x.year) if x.year != today.year else '')   # a date in another year says it, as the city does
     want = ['Today', 'Tomorrow'] + [x.strftime('%A') for x in d[2:]]
     ok(f"! lists today, tomorrow and the next five days, each with its date ({labels()})", labels() == want and [x['note'] for x in l['items']] == [fmt(x) for x in d])
     ok('A4 on a computer the list has no Pick a date: a later date is typed', 'Pick a date' not in labels())

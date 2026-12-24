@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.13 (2026-12-25)
+
+The T3 agent list follows T3 itself, so a new Claude model needs no new city (his task "The T3 option doesn't have the newest Claude Models 5.6", T3 New Models, Round 1).
+- **T3's models from T3:** the T3 watcher reads the models T3 offers each minute and writes them into watch.json; the agent list in Open in Claude and the Attack panel takes them from there. Claude Opus 5.6 and Sonnet 5.6 are in it now.
+- **One of each kind:** the list shows the newest model of each kind, the strongest kind first: Fable, Opus, Sonnet, Haiku, then a kind the city does not know yet. Claude only.
+- **A pick moves up by itself:** a building on a model T3 no longer lists takes the newest of its kind, so a building on Opus 5.5 is on Opus 5.6 now; a kind T3 no longer has at all goes back to T3's default.
+- **Each model's own efforts:** the effort column lists only what T3 offers for the model; a building keeps its effort where the model has it, else Extra high, else the model's own default.
+- **T3's default by name:** "T3's default (Opus 5.5)": the model T3 starts a new thread with, the building's T3 project's own when it has one, else the PC's, from T3's settings, its effort in the tooltip.
+- **With no watcher:** the list and the defaults last seen are kept in this browser; with none seen, the city's own list, brought up to date.
+- Needs the T3 setup run again on the PC (Settings, Links), for the new watcher.
+- Tests: test101 checks the watcher reading T3's models and defaults, Claude only, a T3 with no list, and in the city the list by kind, a new model coming in, a pick moving up, a kind gone, each model's efforts, the default by name for a building and a folder in its project, and the list kept after a reload; test53 and test55 pick from the new list; test38 writes a date in the next year with its year, as the city does, so it no longer fails in the last days of December; the runner names test100 and test101 whole when it says which passes a change needs.
+
 ## 1.0.12 (2026-12-19)
 
 Check T3 opens the conversation a page is about (his task "The check T3 button in the leader card often doesn't link to the right conversation": it opened T3 Code itself on a "handed back" page, though the task kept its thread).

@@ -57,6 +57,10 @@ git shows its commit on the branch. Once every task is merged, it asks Claude to
 The watcher also tells the city, for the Attack popup, whether a building's folder can be attacked: git, a commit, a
 branch, and nothing left uncommitted.
 
+Since 1.0.13 it also tells the city which Claude models T3 offers (its orchestrator_capabilities list, read each
+minute), and T3's default model: the PC's, from T3's settings, and each project's own. So the city's T3 agent list
+follows T3, and a new model needs no new city.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -1041,6 +1045,47 @@ def drop_branch(run, t):
         watch_log('Could not delete the branch ' + t['branch'] + ': ' + err[:200])
 
 
+MODELS_EVERY = 60.0                           # seconds between reads of T3's models (1.0.13)
+
+
+def model_selection(sel):
+    """A model selection as T3 keeps it ({instanceId, model, options}, its options a list of {id, value} or an object),
+    as the city reads it: its provider, model and effort. None when it names no model."""
+    if not isinstance(sel, dict) or not isinstance(sel.get('model'), str) or not SLUG.match(sel['model']):
+        return None
+    opts, effort = sel.get('options'), None
+    if isinstance(opts, dict):
+        effort = opts.get('effort')
+    elif isinstance(opts, list):
+        effort = next((o.get('value') for o in opts if isinstance(o, dict) and o.get('id') == 'effort'), None)
+    prov = str(sel.get('instanceId') or sel.get('provider') or '')
+    return {'provider': prov if SLUG.match(prov) else '', 'model': sel['model'], **({'effort': effort} if effort in EFFORTS else {})}
+
+
+def claude_models(caps):
+    """Claude's models from T3's orchestrator_capabilities, in T3's order (T3 New Models, Round 1, C1: Claude only):
+    each one's id, label, the efforts T3 offers for it and its default effort."""
+    out = []
+    for p in (caps.get('providers') if isinstance(caps, dict) else None) or []:
+        if not isinstance(p, dict) or p.get('driverKind') != 'claudeAgent' or not SLUG.match(str(p.get('providerInstanceId') or '')):
+            continue
+        for m in p.get('models') or []:
+            if not isinstance(m, dict) or not SLUG.match(str(m.get('id') or '')):
+                continue
+            eff = next((o for o in m.get('options') or [] if isinstance(o, dict) and o.get('id') == 'effort'), None)
+            out.append({'provider': p['providerInstanceId'], 'id': m['id'], 'label': str(m.get('label') or m['id'])[:60],
+                        **({'efforts': [v for v in eff.get('values') or [] if v in EFFORTS], 'effort': eff.get('default') if eff.get('default') in EFFORTS else ''}
+                           if eff else {'efforts': []})})
+    return out[:60]
+
+
+def t3_default():
+    """T3's default model for new threads, the PC's (Settings, Threads, Default model), from T3's own settings file;
+    None when T3 picks one by itself."""
+    d = load_json(t3_home() / 'userdata' / 'settings.json')
+    return model_selection(d.get('defaultModelSelection')) if isinstance(d, dict) else None
+
+
 def iso_ms(s):
     """An ISO time as milliseconds, or 0."""
     try:
@@ -1057,6 +1102,8 @@ class Watcher:
         self.all = {}                             # every Claude thread T3 listed at the last look, by id: an attack's threads (1.0.0)
         self.pending = {}                         # how many requests wait for you, by thread, as last read
         self.checked = {}                         # folder -> (when, its state): the city's folder checks (1.0.0)
+        self.project_defaults = {}                # a project's folder -> its own default model, when it has one (1.0.13)
+        self.models, self.modeled = None, 0       # Claude's models as T3 last listed them, and when (1.0.13)
 
     def connect(self, rt):
         self.mcp = Mcp(rt['origin'], watch_token())
@@ -1074,8 +1121,22 @@ class Watcher:
             got = self.mcp.tool('t3_project_list', {})
             items = got.get('projects', []) if isinstance(got, dict) else got if isinstance(got, list) else []
             self.roots = {p.get('id'): p.get('workspaceRoot') or '' for p in items if isinstance(p, dict)}
+            self.project_defaults = {p['workspaceRoot']: model_selection(p.get('defaultModelSelection')) for p in items
+                                     if isinstance(p, dict) and isinstance(p.get('workspaceRoot'), str) and model_selection(p.get('defaultModelSelection'))}
             self.rooted = time.time()
         return self.roots
+
+    def models_now(self):
+        """Claude's models as T3 lists them, read each minute; the last list kept when a read fails, and None from a T3
+        whose tools have no list."""
+        if time.time() - self.modeled > MODELS_EVERY:
+            self.modeled = time.time()
+            try:
+                got = claude_models(self.mcp.tool('orchestrator_capabilities', {}))
+                self.models = got or self.models
+            except Exception as e:
+                watch_log('Reading T3\'s models: ' + str(e))
+        return self.models
 
     def latest(self, t):
         """A thread's latest message, and how many of its requests wait for you (T3's pendingRequestCount, None when the
@@ -1154,7 +1215,12 @@ class Watcher:
             del self.last[k]
         for k in [k for k in self.pending if k not in alive]:
             del self.pending[k]
-        return {'running': True, 't3': str(rt.get('serverVersion') or ''), 'threads': out}
+        snap = {'running': True, 't3': str(rt.get('serverVersion') or ''), 'threads': out}
+        models = self.models_now()                # the T3 agent list follows T3 (1.0.13)
+        if models:
+            snap['models'] = models
+            snap['defaults'] = {'global': t3_default(), 'projects': [{'folder': f, **s} for f, s in sorted(self.project_defaults.items())]}
+        return snap
 
     def write(self, data):
         """t3/watch.json, swapped in whole; an unchanged look is written again only every BEAT seconds."""
