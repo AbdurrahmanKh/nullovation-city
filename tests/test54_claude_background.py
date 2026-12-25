@@ -5,7 +5,9 @@ comes back in a turn of its own once it reports. Until 0.1.87 the reply's Stop s
 handed the task back while the tests still ran. Part one runs the hook script as Claude Code would, in a home folder
 made for the test, on transcripts written here the way Claude Code writes them: a reply ending with a command still
 out is background, until the command reports (as a turn of its own, queued while Claude was busy, or in the queue's
-own record), is stopped, or runs out of time. Part two opens the city with a Claude folder held in memory and checks
+own record), is stopped, or runs out of time. Since 1.0.19 a subagent or a workflow left at work and a command Claude
+Code moved to the background itself count too, from Claude Code's own list with the Stop event or the transcript, and a
+subagent's own tools no longer turn a finish or a question back into work. Part two opens the city with a Claude folder held in memory and checks
 that background shows as working, past working's 20 quiet minutes, and as finished once its time is up."""
 import datetime, json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
@@ -177,6 +179,67 @@ hook('working', {'hook_event_name': 'UserPromptSubmit', 'prompt': 'go'}, 's-22',
 t = time.time(); stop('s-22', big); took = time.time() - t
 mb = big.path.stat().st_size / 1e6
 ok(f'a {mb:.0f} MB transcript is read in good time ({took:.2f} s with Python\'s start, in the background)', sess('s-22')['state'] == 'background' and took < 4, took)
+
+# subagents, workflows and commands Claude Code moved to the background itself (1.0.19), from the transcript alone, as
+# an older Claude Code leaves them
+def launch(t, tool, key, task, ago=0, **inp):
+    uid = t.use(tool, {'description': 'Check the beds', 'prompt': 'Look.', **inp}, ago)
+    t.result(uid, 'Launched in the background.', {'status': 'async_launched', key: task, 'description': 'Check the beds'}, ago)
+def moved(t, task, ago=0):
+    uid = t.use('Bash', {'command': 'npm run build'}, ago)
+    t.result(uid, f'Command was moved to the background with ID: {task}.', {'stdout': '', 'stderr': '', 'interrupted': False, 'backgroundTaskId': task}, ago)
+t0 = now_ms(); d = case('s-30', lambda t: launch(t, 'Agent', 'agentId', 'a30', run_in_background=True))
+ok('a subagent left at work in the background keeps it background, for 2 hours at most', d['state'] == 'background' and near(d.get('until'), t0 + 122 * MIN), d)
+case.t.notice('a30'); case.t.reply('Checked.')
+ok('and its report ends it: done', stop('s-30', case.t, 'Checked.')['state'] == 'done')
+t0 = now_ms(); d = case('s-31', lambda t: launch(t, 'Workflow', 'taskId', 'w31'))
+ok('so does a workflow', d['state'] == 'background' and near(d.get('until'), t0 + 122 * MIN), d)
+d = case('s-32', lambda t: (launch(t, 'Workflow', 'taskId', 'w32'), t.notice('w32', status='stopped', how='queue')))
+ok('until it is stopped', d['state'] == 'done', d)
+t0 = now_ms(); d = case('s-33', lambda t: moved(t, 'b33'))
+ok('and a command Claude Code moved to the background itself, for 30 minutes', d['state'] == 'background' and near(d.get('until'), t0 + 32 * MIN), d)
+
+# Claude Code's own list, which comes with the Stop event
+def listed(session, tasks, t=None):
+    hook('working', {'hook_event_name': 'UserPromptSubmit', 'prompt': 'go'}, session, t)
+    hook('done', {'hook_event_name': 'Stop', 'last_assistant_message': 'Running.', 'background_tasks': tasks}, session, t)
+    return sess(session)
+def job(kind, tid='x1'): return {'id': tid, 'type': kind, 'status': 'running', 'description': 'Check the beds'}
+t0 = now_ms(); d = listed('s-34', [job('subagent')])
+ok('its list alone says a subagent still runs', d['state'] == 'background' and near(d.get('until'), t0 + 122 * MIN), d)
+t0 = now_ms(); ds = [listed('s-35', [job('workflow')]), listed('s-36', [job('shell')]), listed('s-37', [job('monitor')])]
+ok('and a workflow, a command and a monitor', all(d['state'] == 'background' for d in ds) and near(ds[0]['until'], t0 + 122 * MIN, 9000) and near(ds[1]['until'], t0 + 32 * MIN, 9000), ds)
+t38 = Transcript('s-38'); t0 = now_ms(); t38.bg('b38', timeout=50 * MIN)
+d = listed('s-38', [job('shell', 'b38')], t38)
+ok('a command in the list keeps the time the transcript gives it', d['state'] == 'background' and near(d.get('until'), t0 + 52 * MIN), d)
+t39 = Transcript('s-39'); t39.bg('b39')
+ok('an empty list is done, whatever the transcript still holds', listed('s-39', [], t39)['state'] == 'done')
+ok('Claude Code\'s own housekeeping and a teammate do not keep it at work', listed('s-40', [job('memory save'), job('teammate'), job('dream')])['state'] == 'done')
+ok('and a list it cannot read says nothing', listed('s-41', ['x', None, {'type': 5}])['state'] == 'done')
+
+# a subagent's own tools run the session's hooks, under its id
+SUB = {'hook_event_name': 'PostToolUse', 'tool_name': 'Bash', 'agent_id': 'a42', 'agent_type': 'general-purpose', 'cwd': 'C:\\Users\\me\\copies\\garden-1'}
+d = listed('s-42', [job('subagent', 'a42')])
+p42 = folder / 's-42.json'; back = dict(d, until=now_ms() + MIN); p42.write_text(json.dumps(back), encoding='utf-8')
+hook('working', SUB, 's-42'); d = sess('s-42')
+ok('a subagent at work after the reply ended keeps it background, its time moved on', d['state'] == 'background' and near(d['until'], now_ms() + 32 * MIN) and d['since'] == back['since'], d)
+ok('in the folder the session runs in, not the subagent\'s copy', d['cwd'] == 'C:\\Users\\me\\garden', d['cwd'])
+hook('done', {'hook_event_name': 'Stop', 'last_assistant_message': 'Done.', 'background_tasks': []}, 's-42'); hook('working', SUB, 's-42')
+ok('a finish is never turned back into work by one', sess('s-42')['state'] == 'done')
+ASK = {'hook_event_name': 'PreToolUse', 'tool_name': 'AskUserQuestion'}
+hook('working', {'hook_event_name': 'UserPromptSubmit', 'prompt': 'go'}, 's-43'); hook('waiting', ASK, 's-43'); hook('working', SUB, 's-43'); d = sess('s-43')
+ok('nor is Claude\'s own question', d['state'] == 'waiting' and d['wait'] == 'question', d)
+hook('waiting', {'hook_event_name': 'PermissionRequest', 'tool_name': 'Bash', 'agent_id': 'a42'}, 's-43'); d = sess('s-43')
+ok('which stands while a subagent asks too', d['state'] == 'waiting' and d['wait'] == 'question', d)
+hook('working', {'hook_event_name': 'PostToolUse', 'tool_name': 'AskUserQuestion'}, 's-43')
+ok('until you answer it', sess('s-43')['state'] == 'working' and 'asker' not in sess('s-43'))
+hook('waiting', {'hook_event_name': 'PermissionRequest', 'tool_name': 'Bash', 'agent_id': 'a42'}, 's-43')
+hook('waiting', {'hook_event_name': 'Notification', 'notification_type': 'permission_prompt'}, 's-43'); d = sess('s-43')
+ok('a subagent asking for your OK waits for it', d['state'] == 'waiting' and d['wait'] == 'approval' and d['asker'] == 'a42', d)
+hook('working', dict(SUB, agent_id='a99'), 's-43')
+still = sess('s-43')['state']
+hook('working', SUB, 's-43')
+ok('and goes on once you gave it, not when another one works', still == 'waiting' and sess('s-43')['state'] == 'working', (still, sess('s-43')))
 r = run(SCRIPT, '--status')
 ok('--status lists a session in the background', r.returncode == 0 and b'background' in r.stdout)
 ok('the script has no dashes the tool refuses', '\u2014' not in SETUP and '\u2013' not in SETUP)

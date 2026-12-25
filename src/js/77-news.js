@@ -678,12 +678,13 @@ const News = (() => {
     return news ? pages.filter(pg => pg.items.length) : pages;
   }
   const rk = type => NEWS_TYPE_ORDER.indexOf(type);
+  const convOf = pg => pg.conv || (pg.isConv ? pg : null), atWork = pg => !!convOf(pg) && convOf(pg).moment === 'working';
   const pageAt = pg => (pg.items && pg.items.length ? Math.min(...pg.items.map(it => it.at)) : pg.s ? pg.s.at : Date.now());
   const entryOf2 = (p, pg) => { const ids = (pg.items || []).map(it => it.id), ns = ids.map(id => st.items.findIndex(x => x.id === id)).filter(n => n >= 0);
-    return { id: p.id + '|' + pg.gk, pid: p.id, gk: pg.gk, type: pg.type, px: leaderOf(p) ? 0 : 1, at: pageAt(pg), n: ns.length ? Math.min(...ns) : Infinity, ids }; };
-  /* The most pressing first; among the same, a building's own leader before its stand-in, then the oldest, then the
-     first raised. */
-  const sortEntries = list => [...list].sort((a, b) => rk(a.type) - rk(b.type) || a.px - b.px || a.at - b.at || a.n - b.n);
+    return { id: p.id + '|' + pg.gk, pid: p.id, gk: pg.gk, type: pg.type, late: atWork(pg) ? 1 : 0, px: leaderOf(p) ? 0 : 1, at: pageAt(pg), n: ns.length ? Math.min(...ns) : Infinity, ids }; };
+  /* The most pressing first; among the same, what Claude still works on last (1.0.19, Claude at Work, Round 1, C1),
+     then a building's own leader before its stand-in, then the oldest, then the first raised. */
+  const sortEntries = list => [...list].sort((a, b) => rk(a.type) - rk(b.type) || a.late - b.late || a.px - b.px || a.at - b.at || a.n - b.n);
   /* An entry's page as it is now, or null once it has nothing left. */
   function resolve(e) {
     const p = e && getProject(e.pid);
@@ -1792,7 +1793,10 @@ const News = (() => {
       pages.push(pg);
     }
     const keep = pages.filter(pg => (where === 'view' && pg.ask) || !hiddenPg(pg));
-    return keep.map((pg, i) => ({ pg, i })).sort((a, b) => rk(a.pg.type) - rk(b.pg.type) || a.i - b.i).map(x => x.pg);
+    /* among the same type, Claude's conversations before the building's news, one handed back before those still at
+       work (1.0.19, Claude at Work, Round 1, C1): with two at work it was page 4 of 4, behind both */
+    const turn = pg => (!convOf(pg) ? 2 : atWork(pg) ? 1 : 0);
+    return keep.map((pg, i) => ({ pg, i })).sort((a, b) => rk(a.pg.type) - rk(b.pg.type) || turn(a.pg) - turn(b.pg) || a.i - b.i).map(x => x.pg);
   }
   /* On the status card a page with many parts shows its first 2, the rest folded behind Show 4 more, which opens them
      in place until the card closes (1.0.1, Enter Never on the Side, Round 1, L1: "it should not be this long anyway").

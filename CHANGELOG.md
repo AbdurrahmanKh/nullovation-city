@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.19 (2026-12-26)
+
+A building shows Claude working whatever else is true there (his task "Show claude working when stops": "sometimes when the building has question but claude is still working I see static [Claude]? which makes me think no work is going on"; Claude at Work, Round 1).
+- **A bubble for each:** the spark, turning, only while Claude works, with how many tasks are at work; a ? on cream while something waits for you, a session or a change to OK; the green tick once one is handed back; the grey cross once one stopped on an error. Each has its number from two up. Until now the most pressing had the one bubble: a question held the spark still while others worked, and a finish beside them showed nowhere.
+- **A ? alone means nobody works there.**
+- **A finish comes before the work:** on the card, inside the building and in the leader's bubble, the page of a task handed back comes before the tasks still at work, after the Heads up.
+- **Still at work after a reply:** a reply that ends while a subagent, a workflow or a command Claude Code moved to the background itself still runs keeps its building at work, as a command Claude sent there has since 0.1.88. Claude Code's own list of what is running says it.
+- **A subagent's tools** no longer turn a finish or a question back into work.
+- The last two need the Claude Code at work setup run again, in Settings, Links.
+- Tests: test107 checks each bubble alone and together, the numbers, a change to OK, Still, the old art style, and the page order on every card; test54 checks the subagents, workflows and moved commands; test24 follows the new bubbles and order.
+
 ## 1.0.18 (2026-12-26)
 
 How much of Claude is used, in the city (his task "Show Claude Usage in the City": "Mock few options for me, but I'd love to see this in the city."; Claude Usage, Round 1, from a mock of eight ways).

@@ -777,7 +777,8 @@ const MapView = (() => {
     red: { edge: '#5A1030', fill: '#E0356F', hi: '#FF7FA6', ink: '#FFFFFF' },
     yellow: { edge: '#6A4A08', fill: '#FFD23F', hi: '#FFF0A0', ink: '#3A2A06' },
     grey: { edge: '#7A7394', fill: '#F4F1F8', hi: '#FFFFFF', ink: '#2B2542' },        // the tasks view: near white
-    claude: { edge: '#5C2416', fill: '#D9775A', hi: '#F5B39A', ink: '#FFF6EE' },      // Claude Code working, or waiting for you
+    claude: { edge: '#5C2416', fill: '#D9775A', hi: '#F5B39A', ink: '#FFF6EE' },      // Claude Code working
+    ask: { edge: '#5C2416', fill: '#FFF1E4', hi: '#FFFFFF', ink: '#C24A2A' },         // Claude Code waiting for you: Claude's colors the other way round (Claude at Work, B1)
     done: { edge: '#0F4D3C', fill: '#3CC795', hi: '#A4F0D2', ink: '#FFFFFF' },        // Claude Code finished: your turn
     failed: { edge: '#3E3656', fill: '#9C93B8', hi: '#D6D0E6', ink: '#FFFFFF' },      // Claude Code stopped on an error
     star: { edge: '#2E1A5C', fill: '#6E46C9', hi: '#A98BEE', ink: '#FFD23F' },        // the city's starred task: a gold star on purple (Star and What is next, A1)
@@ -835,7 +836,11 @@ const MapView = (() => {
     ['0000011111', '0000000010', '0000000100', '1111001000', '0010011111', '0100000000', '1111000000']];
   const idHash = id => { let x = 0; for (const c of id) x = (x * 31 + c.charCodeAt(0)) | 0; return Math.abs(x); };
   /* A building's bubbles: just above its top, bobbing a pixel, slowly, out of step with its neighbours. The urgency
-     bubble (or the open tasks), then Claude Code's beside it, the pair centred over the building. */
+     bubble (or the open tasks), then Claude Code's beside it, all of them centred over the building.
+     Claude Code's are one for each thing that is true there (1.0.19, Claude at Work, Round 1, B1: "A bubble for each"):
+     the spark, turning, while it works; a ? while something waits for you; a tick once one is handed back; a cross
+     once one stopped on an error, each with its number from two up. Until 1.0.18 the most pressing of them had the one
+     bubble, so a question held the spark still while two others worked, and a finish beside them showed nowhere. */
   function bubblesFor(p, u, v, wall, t) {
     const out = [], bubbleMode = bubblesNow();
     if (bubbleMode === 'tasks') {                                   // every project: how many tasks are still open
@@ -853,13 +858,13 @@ const MapView = (() => {
       out.push({ kind: 'sleep', color: 'sleep', count: 0, icon: ZZZ[frame], text: '', frame });
     }
     if (bubbleMode !== 'none' && openTaskById(p, p.star)) out.push({ kind: 'star', color: 'star', count: 0, icon: STAR, text: '' });
-    const cs = bubbleMode !== 'none' && typeof ClaudeWork !== 'undefined' ? ClaudeWork.mapStatus(p) : null;
-    if (cs) {
-      const n = cs.count > 1 ? String(Math.min(cs.count, 9)) : '';
-      const frame = cs.state === 'working' && !Motion.still() ? Math.floor(t / 320) % 2 : 0;
-      out.push(cs.state === 'done' ? { kind: 'claude', state: 'done', color: 'done', count: cs.count, icon: TICK, text: n, frame: 0 }
-        : cs.state === 'failed' ? { kind: 'claude', state: 'failed', color: 'failed', count: cs.count, icon: CROSS, text: n, frame: 0 }
-        : { kind: 'claude', state: cs.state, color: 'claude', count: cs.count, icon: SPARK[frame], text: cs.state === 'waiting' ? '?' : n, frame });
+    if (bubbleMode !== 'none' && typeof ClaudeWork !== 'undefined') {
+      const n = ClaudeWork.mapStatus(p), frame = Motion.still() ? 0 : Math.floor(t / 320) % 2;
+      const add = (state, color, icon, text = '', frame = 0) => { if (n[state]) out.push({ kind: 'claude', state, color, count: n[state], icon, text: text + (n[state] > 1 ? Math.min(n[state], 9) : ''), frame }); };
+      add('working', 'claude', SPARK[frame], '', frame);
+      add('waiting', 'ask', null, '?');
+      add('done', 'done', TICK);
+      add('failed', 'failed', CROSS);
     }
     const hov = hoverAllowed(p.id);
     if (!out.length && !hov) return out;
@@ -1809,7 +1814,7 @@ const MapView = (() => {
     moving: () => mode.name === 'move', placing: () => mode.name === 'place', _aim: () => (mode.target ? { ...mode.target } : null), closeDrop: () => { const was = !!openDrop; closeDrop(); return was; }, dropUp,
     genericPreview: (id, scale = 2) => livePreview({ id: '__pick_' + id, art: { has: false, includesPlot: false }, generic: id }, scale),
     previewScale, profileScene, signScene, glideBeside,
-    bubbleMode: () => bubblesNow(), bubbleAt: id => eachBubble(b => b.p.id === id && b.kind !== 'claude'), claudeBubbleAt: id => eachBubble(b => b.p.id === id && b.kind === 'claude'),
+    bubbleMode: () => bubblesNow(), bubbleAt: id => eachBubble(b => b.p.id === id && b.kind !== 'claude'), claudeBubbleAt: (id, state) => eachBubble(b => b.p.id === id && b.kind === 'claude' && (!state || b.state === state)),
     _bubblesOf: id => { const out = []; eachBubble(b => { if (b.p.id === id) out.push({ kind: b.kind, color: b.color, text: b.text, x: b.x, y: b.y - b.bob, w: b.w, frame: b.frame || 0 }); }); return out; },   // for the tests
     crossMark, layout: () => displayLayout(), tileToWorld, drawHalf,
     props: () => propPlan(), propsDrawn: () => lastProps,

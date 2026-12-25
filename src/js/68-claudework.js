@@ -13,9 +13,9 @@ const ClaudeWork = (() => {
   const HANDLE = 'claudeDir', SEEN_KEY = 'nullovation-city:claudeSeen', EVERY = 3000;
   /* How long each state shows after its last event. Working goes quiet after 20 minutes without a word, since an
      interrupt (Esc) ends a turn without telling the hooks; finished and failed show until you look, or for 12 hours.
-     A reply that ended while a command it started runs on in the background (the hooks' background, 0.1.88) is still
-     work: it shows as working until the command reports and Claude finishes, or until the hooks' until, when the
-     command has run out of time, after which it shows as finished. */
+     A reply that ended while a command, a subagent or a workflow it started runs on in the background (the hooks'
+     background, 0.1.88) is still work: it shows as working until that reports and Claude finishes, or until the hooks'
+     until, when it has run out of time, after which it shows as finished. */
   /* waiting lasts until you answer, however long you were gone (0.1.91, City as My Terminal, Brainstorm 1, i8; 8 hours
      until then): its file goes once the session moves on or ends, or when a new session clears files 3 days old */
   const LASTS = { working: 20 * 60e3, waiting: Infinity, done: 12 * 3600e3, failed: 12 * 3600e3 };
@@ -258,13 +258,13 @@ const ClaudeWork = (() => {
     const same = ss.filter(s => (RANK[s.state] || 0) === top).sort((a, b) => b.at - a.at);
     return { state: same[0].state, count: same.length, session: same[0], sessions: ss };
   }
-  /* What the map's bubble shows: the sessions, and Claude's changes that ask first, which wait for you like a
-     session asking a question. */
+  /* What the map's bubbles show, a bubble for each (1.0.19): how many sessions work, wait for you, finished and
+     stopped, the finished and stopped only until you look. Claude's changes that ask first wait for you like a session
+     asking a question. */
   function mapStatus(p) {
-    const st = statusOf(p), n = typeof ClaudeInbox !== 'undefined' ? ClaudeInbox.count(p) : 0;
-    if (!n) return st;
-    if (st && st.state === 'waiting') return { ...st, count: st.count + n };
-    return { state: 'waiting', count: n + (st && st.state === 'waiting' ? st.count : 0), session: null, sessions: st ? st.sessions : [] };
+    const n = { working: 0, waiting: typeof ClaudeInbox !== 'undefined' ? ClaudeInbox.count(p) : 0, done: 0, failed: 0 };
+    for (const s of byProject.get(p.id) || []) if (!isSeen(s)) n[s.state]++;
+    return n;
   }
   /* Looking at a building's status card counts as seeing what Claude Code finished there. */
   function markSeen(id) {

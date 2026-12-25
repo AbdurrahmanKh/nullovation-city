@@ -29,9 +29,11 @@ block or change anything Claude does: they only write the files. Nothing leaves 
 
 Each file is <session id>.json:
     state    working, waiting (a permission or a question for you), done (your turn), failed (an API error),
-             background (a reply ended while a command it started still runs, so Claude comes back to it),
+             background (a reply ended while a command, a subagent or a workflow it started still runs, so Claude
+             comes back to it),
              idle (no longer working, such as after an interrupt) or ended (the session closed)
-    until    while background, when the last of those commands runs out of time, in milliseconds
+    until    while background, when the last of those runs out of time, in milliseconds
+    asker    while waiting, the subagent that asks, by its id; empty when Claude itself asks
     cwd      the folder Claude Code runs in; the city matches it to a project's folder links
     project  the "Project:" line of a copy from the city, when the prompt was one
     task     the title of that copy (# Task:, # Note:, # Milestone:), kept for the whole session, read again from the
@@ -196,17 +198,23 @@ def copy_in(transcript):
 
 
 # ---------- what a session left running in the background ----------
-# A command Claude Code runs in the background (Bash or PowerShell with run_in_background, or a Monitor) keeps going
-# after Claude's reply ends, so that reply's Stop does not mean the work is done: Claude comes back in a turn of its
-# own once the command reports. The session's transcript says what is still out. Each start is a tool result naming
-# its task (backgroundTaskId, or a Monitor's taskId); each end is a <task-notification> naming it with a <status>,
-# or Claude stopping it (TaskStop, KillShell before it). A Monitor's events carry no status, so they end nothing.
-# A command still out has a deadline, Claude Code's own limit for it: its timeout, 30 minutes when none is given,
-# 2 hours at most, so a command whose session died without a word never keeps a building busy.
+# A command Claude Code runs in the background (Bash or PowerShell with run_in_background, one it moved there itself,
+# or a Monitor), a subagent in the background and a workflow all keep going after Claude's reply ends, so that reply's
+# Stop does not mean the work is done: Claude comes back in a turn of its own once they report. Claude Code lists what
+# is still out with the Stop event itself (background_tasks, each with its id and type); an older one does not, and
+# the session's transcript says it. There each start is a tool result naming its task (backgroundTaskId, a Monitor's
+# or a workflow's taskId, a subagent's agentId); each end is a <task-notification> naming it with a <status>, or
+# Claude stopping it (TaskStop, KillShell before it). A Monitor's events carry no status, so they end nothing.
+# What is still out has a deadline, so a session that died without a word never keeps a building busy: a command's is
+# Claude Code's own limit for it, its timeout, 30 minutes when none is given, 2 hours at most; a subagent or a workflow
+# has none, so it gets 2 hours, moved on by its own tools as it works.
 BG_DEFAULT_MS = 30 * 60 * 1000
 BG_MAX_MS = 2 * 3600 * 1000
 BG_MARGIN_MS = 2 * 60 * 1000
-BG_MARKS = ('backgroundTaskId', '"taskId"', 'run_in_background', '"Monitor"', 'task-notification', 'TaskStop', 'KillShell')
+BG_MARKS = ('backgroundTaskId', '"taskId"', 'run_in_background', '"Monitor"', 'task-notification', 'TaskStop', 'KillShell', 'async_launched')
+# The types in background_tasks that bring Claude back once they are over. The rest are its own housekeeping (a memory
+# save, a scan) or a teammate, which waits for work rather than doing one piece of it.
+BG_TYPES = {'shell': BG_DEFAULT_MS, 'monitor': BG_DEFAULT_MS, 'MCP task': BG_DEFAULT_MS, 'subagent': BG_MAX_MS, 'workflow': BG_MAX_MS}
 
 
 def stamp_ms(text):
@@ -234,10 +242,10 @@ def notice_text(e):
 
 
 def still_running(transcript, now):
-    """The deadlines, soonest first, of the commands this session left running in the background."""
+    """What this session left running in the background as its transcript tells it: each task's deadline, by its id."""
     path = pathlib.Path(str(transcript or ''))
     if not transcript or not path.is_file():
-        return []
+        return {}
     uses, deadline, ended = {}, {}, set()
     with open(path, encoding='utf-8', errors='replace') as f:
         for line in f:
@@ -266,17 +274,39 @@ def still_running(transcript, now):
                         ended.update(v for k, v in i.items() if k in ('task_id', 'shell_id', 'id') and isinstance(v, str))
                     elif i.get('run_in_background') is True or name == 'Monitor':
                         uses[b.get('id')] = (name, i)
-                elif b.get('type') == 'tool_result' and b.get('tool_use_id') in uses and not b.get('is_error'):
+                elif b.get('type') == 'tool_result' and not b.get('is_error'):
                     r = e.get('toolUseResult')
-                    name, i = uses[b['tool_use_id']]
-                    task = (r.get('backgroundTaskId') or (r.get('taskId') if name == 'Monitor' else None)) if isinstance(r, dict) else None
+                    if not isinstance(r, dict):
+                        continue
+                    name, i = uses.get(b.get('tool_use_id')) or ('', {})      # one Claude Code moved there itself was not asked to be
+                    if r.get('status') == 'async_launched':                   # a subagent, or a workflow
+                        task, wait = r.get('taskId') or r.get('agentId'), BG_MAX_MS
+                    else:
+                        task = r.get('backgroundTaskId') or (r.get('taskId') if name == 'Monitor' else None)
+                        wait = BG_MAX_MS if r.get('persistent') else r.get('timeoutMs') if name == 'Monitor' else i.get('timeout')
                     if not isinstance(task, str) or not task:
                         continue
-                    wait = BG_MAX_MS if r.get('persistent') else r.get('timeoutMs') if name == 'Monitor' else i.get('timeout')
                     if not isinstance(wait, (int, float)) or isinstance(wait, bool) or wait <= 0:
                         wait = BG_DEFAULT_MS
                     deadline[task] = (stamp_ms(e.get('timestamp')) or now) + min(wait, BG_MAX_MS) + BG_MARGIN_MS
-    return sorted(d for t, d in deadline.items() if t not in ended and d > now)
+    return {t: d for t, d in deadline.items() if t not in ended}
+
+
+def left_running(event, now):
+    """The deadlines, soonest first, of what a reply that just ended left running. Claude Code's own list, when the
+    event carries one, says what is out; the transcript says until when, and all of it for an older Claude Code."""
+    known, listed = still_running(event.get('transcript_path'), now), event.get('background_tasks')
+    if isinstance(listed, list):
+        out = []
+        for t in listed:
+            limit = BG_TYPES.get(t.get('type')) if isinstance(t, dict) else None
+            if limit == BG_MAX_MS:
+                out.append(now + limit + BG_MARGIN_MS)
+            elif limit:
+                out.append(known.get(t.get('id')) or now + limit + BG_MARGIN_MS)
+    else:
+        out = list(known.values())
+    return sorted(d for d in out if d > now)
 
 
 # ---------- the hook: one event in, one file out ----------
@@ -378,7 +408,7 @@ def hook(state, folder):
         running = []
         if state == 'done':                        # read before the file, so a later event is seen as later
             try:
-                running = still_running(event.get('transcript_path'), at)
+                running = left_running(event, at)
             except Exception as e:
                 log_error(folder, 'reading the transcript: ' + type(e).__name__ + ': ' + str(e))
             if running:
@@ -393,6 +423,17 @@ def hook(state, folder):
         if isinstance(old.get('at'), (int, float)) and old['at'] > at:
             return                                 # a later event already landed; the hooks run in the background
         was = old.get('state')
+        # A subagent's tools run the session's hooks too, under its own agent_id. They say it is at work, not that
+        # Claude's turn goes on: until 1.0.19 one still at work after the reply ended, or while Claude waited for you,
+        # turned a finish or a question back into work.
+        agent, asker = str(event.get('agent_id') or ''), old.get('asker') if was == 'waiting' else None
+        if agent:
+            if state not in ('working', 'waiting') or was in ('done', 'failed', 'ended') and state == 'working':
+                return
+            if was == 'waiting' and asker is not None and asker != agent:
+                return                             # Claude's own question, or another subagent's, stands until answered
+            if state == 'working' and was in ('background', 'idle'):
+                state = 'background'               # the reply is over; the subagent is not
         if state == 'start':
             state = was if was in ('working', 'waiting', 'background') else 'idle'
         elif state == 'idle' and was not in ('working', 'waiting'):
@@ -405,6 +446,8 @@ def hook(state, folder):
             data['since'] = at                     # working and background are one stretch of work
         if state == 'background' and running:
             data['until'] = running[-1]
+        elif state == 'background' and agent:      # it is at work: its deadline moves on
+            data['until'] = max(old.get('until') or 0, at + BG_DEFAULT_MS + BG_MARGIN_MS)
         elif state != 'background':
             data.pop('until', None)
         name = str(event.get('hook_event_name') or '')
@@ -423,9 +466,12 @@ def hook(state, folder):
             name, kind = str(event.get('hook_event_name') or ''), str(event.get('notification_type') or '')
             data['wait'] = ('question' if name == 'PreToolUse' else 'form' if kind == 'elicitation_dialog'
                             else 'approval' if name == 'PermissionRequest' or kind == 'permission_prompt' else data.get('wait') or 'approval')
+            # who asked: a subagent, '' for Claude itself, None when only a notification says so, which names no one
+            data['asker'] = asker if name == 'Notification' else agent
         else:
             data.pop('wait', None)
-        if event.get('cwd'):
+            data.pop('asker', None)
+        if event.get('cwd') and not (agent and old.get('cwd')):      # a subagent may work in a copy of the folder
             data['cwd'] = str(event['cwd'])
         entry = os.environ.get('CLAUDE_CODE_ENTRYPOINT')
         if entry:
@@ -433,7 +479,7 @@ def hook(state, folder):
         thread = os.environ.get('T3CODE_THREAD_ID') or ''
         if re.match(r'^[A-Za-z0-9._:-]{1,80}$', thread):
             data['thread'] = thread                # the T3 thread it runs in (0.2.10): T3 starts every agent with its thread's id
-        prompt = event.get('prompt') if event.get('hook_event_name') == 'UserPromptSubmit' else None
+        prompt = event.get('prompt') if name == 'UserPromptSubmit' and not agent else None
         if prompt and re.match(r'\s*<[a-zA-Z][\w-]*[\s>]', prompt):
             prompt = None                          # a turn Claude Code starts by itself, such as a background task's notice
         if prompt:
