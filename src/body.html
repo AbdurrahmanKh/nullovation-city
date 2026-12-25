@@ -128,6 +128,7 @@
             <label class="check set-row" data-set="cars"><input id="optCars" type="checkbox" class="cb"> Cars</label>
             <label class="check set-row" data-set="buses"><input id="optBuses" type="checkbox" class="cb"> Buses</label>
             <label class="check set-row" data-set="drones"><input id="optDrones" type="checkbox" class="cb"> Drones</label>
+            <label class="check set-row" data-set="airship" title="It crosses the city with how much of Claude is used on its board, on a PC where the T3 watcher says it"><input id="optAirship" type="checkbox" class="cb"> Claude's airship</label>
             <label class="check set-row" data-set="cyclists"><input id="optCyclists" type="checkbox" class="cb"> Cyclists</label>
             <label class="check set-row" data-set="walkers"><input id="optWalkers" type="checkbox" class="cb"> Walkers</label>
           </section>
@@ -424,6 +425,7 @@
     </div>
     <div class="keyhint" aria-hidden="true"><kbd>Q</kbd><kbd>E</kbd><span>previous or next</span><span class="kh-sep">·</span><kbd>?</kbd><span>all keys</span></div>
     <div class="map-tools">
+      <button id="btnUsage" class="btn cu-btn" type="button" aria-haspopup="dialog" aria-expanded="false" hidden><span id="usageIcon" aria-hidden="true"></span><span id="usageMini" class="cu-mini" aria-hidden="true"><i></i><i></i></span><span id="usageNum" class="cu-num"></span></button>
       <button id="btnTraffic" class="btn" type="button" title="Traffic"><span id="trafficIcon" aria-hidden="true"></span><span id="trafficLabel" class="mt-label">Traffic</span></button>
       <button id="btnBubbles" aria-haspopup="true" aria-expanded="false" class="btn" type="button" title="Urgency bubbles"><span id="bubblesIcon" aria-hidden="true"></span><span id="bubblesLabel" class="mt-label">Bubbles</span></button>
       <button id="btnLight" aria-haspopup="true" aria-expanded="false" class="btn" type="button" title="Day and night: Auto follows this computer's clock"><span id="lightIcon" aria-hidden="true"></span><span id="lightLabel" class="mt-label">Auto</span></button>

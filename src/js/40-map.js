@@ -641,7 +641,7 @@ const MapView = (() => {
     const slots = mode.name === 'place' || mode.name === 'move';
     const T = mode.target;
     const moving = typeof Traffic !== 'undefined' && Traffic.active();
-    if (moving) Traffic.drawGround(ctx);
+    if (moving) { Airship.drawGround(ctx); Traffic.drawGround(ctx); }
     const junk = typeof Garbage !== 'undefined';                   // garbage lies flat: with the ground, or on its plot
     if (junk) { Garbage.prepare(clean ? null : { x0: cam.x - vw / (2 * z), x1: cam.x + vw / (2 * z), y0: cam.y - vh / (2 * z), y1: cam.y + vh / (2 * z) }); Garbage.drawGround(ctx); }
     const plots = [];
@@ -664,6 +664,7 @@ const MapView = (() => {
       for (const [k, q] of lay) if (q.id === id) { const [u, v] = k.split(',').map(Number); return blockGeom(q, u, v); }
       return null;
     });
+    if (moving) Airship.drawAir();                              // Claude's airship over it all, under the bubbles (1.0.18)
     if (!noBubbles) { drawUrgency(); if (!pin) placeHoverLabel(); }
   }
 
@@ -768,7 +769,9 @@ const MapView = (() => {
 
   /* ---------- urgency bubbles: drawn over everything, in their own colors by day and by night ---------- */
   const BUB_KEY = 'nullovation-city:bubbles';
-  let bubbleMode = (() => { try { const v = localStorage.getItem(BUB_KEY); return ['all', 'red', 'tasks', 'none'].includes(v) ? v : 'all'; } catch (e) { return 'all'; } })();
+  let bubbleMode = (() => { try { const v = localStorage.getItem(BUB_KEY); return ['all', 'red', 'tasks', 'claude', 'none'].includes(v) ? v : 'all'; } catch (e) { return 'all'; } })();
+  /* The Claude view (1.0.18, Claude Usage, Round 1, A1) while the city knows Claude's usage; else red and yellow. */
+  const bubblesNow = () => (bubbleMode === 'claude' && !Usage.has() ? 'all' : bubbleMode);
   let noBubbles = false, lastBobKey = '', lastBobCheck = 0;
   const BUB = {
     red: { edge: '#5A1030', fill: '#E0356F', hi: '#FF7FA6', ink: '#FFFFFF' },
@@ -821,6 +824,7 @@ const MapView = (() => {
     '3': ['111', '001', '111', '001', '111'], '4': ['101', '101', '111', '001', '001'], '5': ['111', '100', '111', '001', '111'],
     '6': ['111', '100', '111', '101', '111'], '7': ['111', '001', '010', '010', '010'], '8': ['111', '101', '111', '101', '111'],
     '9': ['111', '101', '111', '001', '111'], '!': ['1', '1', '1', '0', '1'], '?': ['111', '001', '011', '000', '010'],
+    '%': ['101', '001', '010', '100', '101'], '<': ['001', '010', '100', '010', '001'],   // a building's part of Claude's week (1.0.18)
   };
   /* Claude's spark, turning between two frames while it works; a tick when it has finished; a cross when it stopped. */
   const SPARK = [['0001000', '0101010', '0011100', '1111111', '0011100', '0101010', '0001000'],
@@ -833,10 +837,13 @@ const MapView = (() => {
   /* A building's bubbles: just above its top, bobbing a pixel, slowly, out of step with its neighbours. The urgency
      bubble (or the open tasks), then Claude Code's beside it, the pair centred over the building. */
   function bubblesFor(p, u, v, wall, t) {
-    const out = [];
+    const out = [], bubbleMode = bubblesNow();
     if (bubbleMode === 'tasks') {                                   // every project: how many tasks are still open
       const count = openTasks(p).length;
       out.push({ kind: 'urgency', color: 'grey', count, text: String(Math.min(count, 99)) });
+    } else if (bubbleMode === 'claude') {                           // each building's part of Claude's week
+      const text = Usage.bubble(p);
+      if (text) out.push({ kind: 'urgency', color: 'claude', count: text, text });
     } else if (bubbleMode !== 'none') {
       const urg = urgencyOf(p, wall);
       if (urg.color && !(bubbleMode === 'red' && urg.color !== 'red')) out.push({ kind: 'urgency', color: urg.color, count: urg.count, text: urg.count <= 1 ? '!' : String(Math.min(urg.count, 99)) });
@@ -988,6 +995,7 @@ const MapView = (() => {
     }
     if (lastBobKey && !still) due(onBeat(lastBobCheck + 90) - t);
     if (typeof Traffic !== 'undefined' && Traffic.active()) { if (Traffic.step(t)) dirty = true; due(Traffic.nextIn(t)); }
+    if (Airship.on()) { if (Airship.step(t)) dirty = true; due(Airship.nextIn(t)); }
     if (typeof Garbage !== 'undefined') { if (Garbage.step(t)) dirty = true; if (Garbage.busy() && !still) due(Garbage.nextIn(t)); }
     if (typeof Celebrate !== 'undefined' && Celebrate.step(t)) { dirty = true; more = true; }
     if (typeof Ghosts !== 'undefined') { if (Ghosts.step(t)) dirty = true; if (Ghosts.busy()) due(Ghosts.nextIn(t)); }
@@ -1316,6 +1324,12 @@ const MapView = (() => {
       if (w && w.t && Ghosts.cardGhost() !== gh) showTip(w.t.text, x, y); else hideTip();   // its card open: the card says it
       return;
     }
+    if (shipAt(x, y)) {                                     // Claude's airship: what its board says, a click opens the rest (1.0.18)
+      if (hoverId) { hoverId = null; invalidate(); }
+      armHover(null); canvas.classList.add('over-building');
+      if (Usage.isOpen()) hideTip(); else showTip(Usage.title(), x, y);
+      return;
+    }
     const hit = hitProject(x, y);
     const id = hit ? hit.id : null;
     if (id !== hoverId) { hoverId = id; invalidate(); armHover(id); }
@@ -1323,6 +1337,12 @@ const MapView = (() => {
     if (hit && hit.id !== App.selectedId) showTip(hit.name, x, y); else hideTip();
   }
 
+  /* Claude's airship under a point on the canvas; a bubble in front of it comes first. */
+  function shipAt(cx, cy) {
+    if (editing || mode.name !== 'idle') return false;
+    const [wx, wy] = cssToWorld(cx, cy);
+    return Airship.at(wx, wy) && !eachBubble(b => wx >= b.x - 1 && wx <= b.x + b.w + 1 && wy >= b.y - 1 && wy <= b.y + b.h + 3);
+  }
   /* The ghost task under a point on the canvas, when the ghosts show. */
   function ghostAt(cx, cy) {
     if (typeof Ghosts === 'undefined' || editing || mode.name !== 'idle') return null;
@@ -1342,9 +1362,9 @@ const MapView = (() => {
     cancelGlide();
     if (pointers.size === 2) { beginPinch(); return; }
     if (pointers.size > 2) return;
-    const ghost = ghostAt(x, y), hit = mode.name === 'place' || ghost ? null : hitProject(x, y);
+    const ghost = ghostAt(x, y), ship = !ghost && shipAt(x, y), hit = mode.name === 'place' || ghost || ship ? null : hitProject(x, y);
     armHover(null);                                          // a press ends the hover; letting go starts it again
-    gesture = { type: 'maybe', id: e.pointerId, sx: x, sy: y, lx: x, ly: y, hit, ghost, hold: null };
+    gesture = { type: 'maybe', id: e.pointerId, sx: x, sy: y, lx: x, ly: y, hit, ghost, ship, hold: null };
     if (hit && mode.name === 'idle' && !editing) gesture.hold = e.pointerType === 'mouse'
       ? setTimeout(() => beginMove(hit, x, y), 380)
       : setTimeout(() => holdWheel(hit, x, y), LONG_MS);
@@ -1380,10 +1400,11 @@ const MapView = (() => {
     const g = gesture; gesture = null;
     canvas.classList.remove('panning');
     if (e.type === 'pointercancel') { if (g.type === 'move') finishMove(false); return; }
-    if (g.type === 'maybe') click(x, y, g.hit, g.ghost);
+    if (g.type === 'maybe' && g.ship) { hideTip(); lastTap = null; Usage.open(); }   // the airship opens the usage panel
+    else if (g.type === 'maybe') click(x, y, g.hit, g.ghost);
     else if (g.type === 'move') finishMove(true);
     if (e.pointerType === 'mouse' && mode.name === 'idle' && !editing) {     // the building under the pointer now
-      const hit = ghostAt(x, y) ? null : hitProject(x, y);
+      const hit = ghostAt(x, y) || shipAt(x, y) ? null : hitProject(x, y);
       hoverId = hit ? hit.id : null; invalidate(); armHover(hoverId);
     }
   }
@@ -1685,7 +1706,9 @@ const MapView = (() => {
     const LIGHTS = [{ value: 'auto', label: 'Auto', icon: 'clock', hint: 'Follows your clock' }, { value: 'day', label: 'Day', icon: 'sun' },
       { value: 'dusk', label: 'Dusk', icon: 'dusk' }, { value: 'night', label: 'Night', icon: 'moon' }];
     const BUBBLES = [{ value: 'all', label: 'Bubbles', icon: 'alert', hint: 'Red and yellow: what needs you' }, { value: 'red', label: 'Red only', icon: 'flag' },
-      { value: 'tasks', label: 'Tasks', icon: 'task', hint: 'Open tasks in every project' }, { value: 'none', label: 'No bubbles', icon: 'close' }];
+      { value: 'tasks', label: 'Tasks', icon: 'task', hint: 'Open tasks in every project' }, { value: 'claude', label: 'Claude', icon: 'claude', hint: "Each building's part of Claude's week" },
+      { value: 'none', label: 'No bubbles', icon: 'close' }];
+    const bubblesOffered = () => BUBBLES.filter(o => o.value !== 'claude' || Usage.has());   // offered while the city knows Claude's usage (1.0.18)
     const optionOf = (list, v) => list.find(o => o.value === v) || list[0];
     const lightUi = () => {
       const o = optionOf(LIGHTS, Light.mode);
@@ -1700,14 +1723,14 @@ const MapView = (() => {
     Light.onChange(lightUi);
     lightUi();
     const bubUi = () => {
-      const o = optionOf(BUBBLES, bubbleMode);
+      const o = optionOf(BUBBLES, bubblesNow());
       $('#bubblesIcon').innerHTML = iconSvg(o.icon, 14);
       $('#bubblesLabel').textContent = o.label;
-      $('#btnBubbles').title = 'Bubbles: ' + { all: 'red and yellow urgency', red: 'red urgency only', tasks: 'open tasks in every project', none: 'hidden' }[bubbleMode] + '. Click to choose.';
+      $('#btnBubbles').title = 'Bubbles: ' + { all: 'red and yellow urgency', red: 'red urgency only', tasks: 'open tasks in every project', claude: "each building's part of Claude's week", none: 'hidden' }[bubblesNow()] + '. Click to choose.';
     };
-    $('#btnBubbles').addEventListener('click', () => dropUp($('#btnBubbles'), BUBBLES, bubbleMode, v => {
+    $('#btnBubbles').addEventListener('click', () => dropUp($('#btnBubbles'), bubblesOffered(), bubblesNow(), v => {
       setBubbleMode(v); bubUi(); Settings.refresh();
-      toast({ all: 'Showing red and yellow bubbles.', red: 'Showing red bubbles only.', tasks: 'Showing open tasks in every project.', none: 'Bubbles are hidden.' }[v]);
+      toast({ all: 'Showing red and yellow bubbles.', red: 'Showing red bubbles only.', tasks: 'Showing open tasks in every project.', claude: "Showing each building's part of Claude's week.", none: 'Bubbles are hidden.' }[v]);
     }));
     bubUi();
     const trafficUi = () => {
@@ -1719,7 +1742,7 @@ const MapView = (() => {
     $('#btnTraffic').addEventListener('click', () => { Traffic.setOn(!Traffic.isOn()); trafficUi(); invalidate(); kick(); Settings.refresh(); });
     trafficUi();
     syncBar = () => { lightUi(); bubUi(); trafficUi(); };
-    LIGHT_OPTIONS = LIGHTS; BUBBLE_OPTIONS = BUBBLES;
+    LIGHT_OPTIONS = LIGHTS; bubbleOptions = bubblesOffered;
     $('#gearIcon').innerHTML = iconSvg('gear', 16);
     $('#btnSettings').addEventListener('click', () => Settings.toggle());
     $('#zoomIn').addEventListener('click', () => zoomStep(1));
@@ -1765,7 +1788,7 @@ const MapView = (() => {
     window.addEventListener('blur', () => keys.clear());
   }
 
-  let syncBar = () => {}, LIGHT_OPTIONS = [], BUBBLE_OPTIONS = [];
+  let syncBar = () => {}, LIGHT_OPTIONS = [], bubbleOptions = () => [];
   function anchors(id) {
     const p = getProject(id); if (!p) return null;
     let u = p.plot.u, v = p.plot.v;
@@ -1786,7 +1809,7 @@ const MapView = (() => {
     moving: () => mode.name === 'move', placing: () => mode.name === 'place', _aim: () => (mode.target ? { ...mode.target } : null), closeDrop: () => { const was = !!openDrop; closeDrop(); return was; }, dropUp,
     genericPreview: (id, scale = 2) => livePreview({ id: '__pick_' + id, art: { has: false, includesPlot: false }, generic: id }, scale),
     previewScale, profileScene, signScene, glideBeside,
-    bubbleMode: () => bubbleMode, bubbleAt: id => eachBubble(b => b.p.id === id && b.kind !== 'claude'), claudeBubbleAt: id => eachBubble(b => b.p.id === id && b.kind === 'claude'),
+    bubbleMode: () => bubblesNow(), bubbleAt: id => eachBubble(b => b.p.id === id && b.kind !== 'claude'), claudeBubbleAt: id => eachBubble(b => b.p.id === id && b.kind === 'claude'),
     _bubblesOf: id => { const out = []; eachBubble(b => { if (b.p.id === id) out.push({ kind: b.kind, color: b.color, text: b.text, x: b.x, y: b.y - b.bob, w: b.w, frame: b.frame || 0 }); }); return out; },   // for the tests
     crossMark, layout: () => displayLayout(), tileToWorld, drawHalf,
     props: () => propPlan(), propsDrawn: () => lastProps,
@@ -1815,7 +1838,7 @@ const MapView = (() => {
     _paints: () => paints,                                  // for the tests: how many times the map has been drawn
     _staged: () => staged, _stage: on => { staging = !!on; invalidate(); },   // for the tests: whether the last paint was drawn whole at the next even zoom; and the old way
     editing: () => editing, setEditing, cyclePark,
-    syncBar: () => syncBar(), setBubbleMode, lightOptions: () => LIGHT_OPTIONS, bubbleOptions: () => BUBBLE_OPTIONS,
+    syncBar: () => syncBar(), setBubbleMode, lightOptions: () => LIGHT_OPTIONS, bubbleOptions: () => bubbleOptions(),
     card: () => ({ ...card }), setCard, CARD_DEFAULT,
   };
 })();

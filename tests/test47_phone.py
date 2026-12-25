@@ -13,7 +13,7 @@ errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
 
 BOX = "(sel) => { const e = document.querySelector(sel); if (!e) return null; const r = e.getBoundingClientRect(); return { l: r.left, r: r.right, t: r.top, b: r.bottom, w: r.width, h: r.height }; }"
-BAR = """() => [...document.querySelectorAll('.map-tools > *')].map(e => { const r = e.getBoundingClientRect();
+BAR = """() => [...document.querySelectorAll('.map-tools > *')].filter(e => !e.hidden).map(e => { const r = e.getBoundingClientRect();
     return { id: e.id || e.className, l: Math.round(r.left), r: Math.round(r.right) }; })"""
 
 

@@ -517,7 +517,7 @@ const Attack = (() => {
         onchange: e => { T3.keepEffort(p, e.target.value); draw(); } },
         T3.effortsOf(agent).map(x => h('option', { value: x.id, selected: !!effort && x.id === effort.id }, effort ? x.label : "T3's setting"))));
     const why = no ? no + '.' : !n ? 'Pick the tasks to attack.' : '';
-    return h('div', { class: 'atk-foot' }, folderLine, agentLine,
+    return h('div', { class: 'atk-foot' }, folderLine, agentLine, Usage.attackLine(),   // where Claude's session stands (1.0.18, D1)
       h('div', { class: 'atk-go-row' },
         h('button', { id: 'atkGo', class: 'btn btn-accent atk-go', type: 'button', 'aria-disabled': String(!!why), 'aria-describedby': 'atkWhy',
           onclick: () => { if (!why) go(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('attack', 16, '#FFFFFF') }),

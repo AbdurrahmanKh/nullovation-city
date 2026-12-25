@@ -585,6 +585,7 @@ with sync_playwright() as p:
        [ev("() => DB.projects.map(p => p.name).sort()"), newest, gh.count('tok-pc', 'POST', 'git/commits') - sent])
     names = sorted(evb("() => DB.projects.map(p => p.name)")) if wait(B, "() => DB.projects.some(p => p.name === 'Planted while nothing saved')") else names
     # a city that cannot save keeps its old base, so a reload merges rather than sends
+    until(A, lambda: ev("async () => (await Store.getSync('base')).commit") == gh.ref, 15000)   # the base of what came before is on disk first, or it lands after base0 is read
     ev("() => { window.__put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, k) { if (this.name === 'city') throw new DOMException('full', 'QuotaExceededError'); return window.__put.call(this, v, k); }; }")
     base0 = ev("async () => (await Store.getSync('base')).commit")
     ev(f"() => {{ const p = getProject('{gp}'); p.todos[1].text = 'Changed while it cannot save'; changed(p); }}")

@@ -19,7 +19,9 @@
    Since 0.2.15 (Gus and Proxima as Leaders) the reports are a position in the City Council, and whoever holds it brings
    them, with its own face, name, role, color and voice; Proxima holds it until it is given to another. With no one in
    it the reports go unsaid: nothing waits in News, and Reports still has every report. The street party's page has no
-   Go to it, as the leaders' pages lost theirs (Round 1, G1): the building's name over the line shows it on the map. */
+   Go to it, as the leaders' pages lost theirs (Round 1, G1): the building's name over the line shows it on the map.
+   Since 1.0.18 (Claude Usage, Round 1, D1) she says when Claude runs low, at 80% of a session or a week, when it runs
+   out, and when it is back, once each: Heads up, which opens by itself as Gus's word does, at a break. */
 
 /* ---------- her lines ---------- */
 /* A report's line (Proxima Reports, Round 1, B1): the count landed, against the period before and her usual, what came
@@ -284,6 +286,8 @@ const Proxima = (() => {
   /* the street parties still to hear (0.3.32, Messages Stay, Round 1: nothing goes on a reload); until 0.3.31 they
      waited only while the page stayed open */
   if (!Array.isArray(state.parties)) state.parties = [];
+  /* what she said of Claude's usage (1.0.18): a notice's key -> 'shown' once her bubble opened on it, 'heard' once done with */
+  if (!state.usage || typeof state.usage !== 'object' || Array.isArray(state.usage)) state.usage = {};
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* this visit only */ } };
   let queue = [], saying = null, sayTimer = 0, waitTimer = 0, sayMs = SAY_MS, started = false;
 
@@ -527,13 +531,40 @@ const Proxima = (() => {
     if (moved) newsAgain();
   }
   const newsAgain = () => { if (typeof News !== 'undefined') News.renderSection(); };
-  const pageKey = x => (typeof x === 'string' ? x : 'party:' + x.key);
+  const pageKey = x => (typeof x === 'string' ? x : (x.kind === 'usage' ? 'usage:' : 'party:') + x.key);
+  const stands = x => typeof x === 'string' || x.kind === 'usage' || !!getProject(x.pid);   // a building gone takes its party with it
+  /* Claude's usage moved (1.0.18): what is true now and not heard yet is a page of hers, before her reports; one no
+     longer true goes by itself. A page not shown yet opens her bubble, as Gus's word does: at a break, after Gus and
+     after a leader's bubble that is up. */
+  let usageT = 0;
+  function usage() {
+    if (!started) return;
+    const list = holder() ? Usage.notices().filter(x => state.usage[x.key] !== 'heard') : [], now = new Map(list.map(x => [x.key, x]));
+    const had = queue.filter(x => x.kind === 'usage'), same = had.length === list.length && had.every(x => now.has(x.key));
+    if (!same) {
+      const open = saying && saying.kind === 'usage' && !now.has(saying.key);
+      queue = [...list.map(x => had.find(y => y.key === x.key) || { kind: 'usage', key: x.key, back: !!x.back }), ...queue.filter(x => x.kind !== 'usage')];
+      if (open && list.length) { at = Math.max(0, queue.findIndex(x => x.kind === 'usage' && !state.usage[x.key])); drawSay(); }   // low, then out: the same bubble says it
+      else if (open) hush(); else if (saying) { at = Math.max(0, queue.findIndex(x => pageKey(x) === saying.page)); drawSay(); } else newsAgain();
+      const keys = Object.keys(state.usage); if (keys.length > 40) { for (const k of keys.slice(0, keys.length - 40)) delete state.usage[k]; save(); }
+    }
+    pumpUsage();
+  }
+  function pumpUsage() {
+    clearTimeout(usageT);
+    const k = queue.findIndex(x => x.kind === 'usage' && !state.usage[x.key]);
+    if (k < 0 || !holder()) return;
+    if (saying) { drawSay(); return; }                       // her bubble is up: one more page in it, dotted
+    if (Hold.busy() || Panel.isOpen() || Confirm.isOpen() || !sayRoom() || (typeof Gus !== 'undefined' && (Gus.isSaying() || Gus.waiting())) || (typeof News !== 'undefined' && News.isShowing())) { usageT = setTimeout(pumpUsage, 500); return; }
+    if (typeof Sound !== 'undefined') Sound.bubble();
+    at = k; drawSay();
+  }
   let at = 0, T = null, shown = 0;
   const seenPx = new Set();
   /* From her face in News: her first page. */
   function open() {
     if (!holder()) return;
-    queue = queue.filter(x => typeof x === 'string' || getProject(x.pid));
+    queue = queue.filter(stands);
     if (!queue.length) { newsAgain(); return; }
     if (typeof News !== 'undefined') News.yieldTo();            // a leader's bubble gives way to her
     if (typeof Gus !== 'undefined' && Gus.isSaying()) Gus.hush();
@@ -542,25 +573,28 @@ const Proxima = (() => {
     const b = $('#pxSayRead'); if (b) b.focus({ preventScroll: true });
   }
   function drawSay() {
-    queue = queue.filter(x => typeof x === 'string' || getProject(x.pid));
+    queue = queue.filter(stands);
     const l = holder();
     if (!queue.length || !l) { hush(); return; }
     at = Math.min(at, queue.length - 1);
-    const x = queue[at], party = typeof x !== 'string', r = party ? x : proximaReport(x), was = !!saying && saying.page === pageKey(x);
-    saying = { kind: r.kind, key: party ? r.key : r.per.key, item: party ? r : null, page: pageKey(x) };
+    const x = queue[at], use = x.kind === 'usage', party = typeof x !== 'string' && !use, r = party || use ? x : proximaReport(x), was = !!saying && saying.page === pageKey(x);
+    saying = { kind: r.kind, key: party || use ? r.key : r.per.key, item: party ? r : null, page: pageKey(x) };
     seenPx.add(pageKey(x));
+    if (use && !state.usage[x.key]) { state.usage[x.key] = 'shown'; save(); }
+    const says = use ? (Usage.notices().find(y => y.key === x.key) || {}).line || '' : '';
+    typed(use ? 'headsup' : 'news');
     const box = $('#pxSay'), act = $('#pxSayRead');
-    if (!was) { if (T) T.hush(); $('#pxSayText').replaceChildren(...(party ? [r.line] : proximaLineNodes(r.parts))); }
+    if (!was) { if (T) T.hush(); $('#pxSayText').replaceChildren(...(use ? [says] : party ? [r.line] : proximaLineNodes(r.parts))); }
     who(l);
     const where = $('#pxSayWhere'), p = party ? getProject(r.pid) : null;
     where.hidden = !p;
     where.replaceChildren(...(p ? [h('button', { class: 'ld-say-bld', type: 'button', title: 'Show ' + p.name + ' on the map', onclick: () => goTo(p.id) }, h('bdi', null, p.name))] : []));
-    act.textContent = 'Read';
-    act.parentElement.hidden = party;                        // a street party has no Go to it (0.2.15, Round 1, G1): its building's name goes there
+    act.textContent = use ? 'See who used it' : 'Read';
+    act.parentElement.hidden = party || !!x.back;                        // a street party has no Go to it (0.2.15, Round 1, G1): its building's name goes there
     act.onclick = e => {
       e.preventDefault();
       done(at); hush();
-      if (party) goTo(r.pid); else { if (typeof Reports !== 'undefined') Reports.open(); openReport(r.kind); }
+      if (use) Usage.open(); else if (party) goTo(r.pid); else { if (typeof Reports !== 'undefined') Reports.open(); openReport(r.kind); }
     };
     const n = queue.length, unseen = j => !seenPx.has(pageKey(queue[j]));
     const pgBtn = (d, dot) => h('button', { id: d < 0 ? 'pxSayPrev' : 'pxSayNext', class: 'icon-btn ld-flip-btn lc-pg' + (d > 0 ? ' next' : ''), type: 'button', disabled: d < 0 ? at === 0 : at >= n - 1,
@@ -582,13 +616,16 @@ const Proxima = (() => {
     const x = queue[i];
     if (x == null) return;
     if (typeof x === 'string') { state.spoke[x] = proximaReport(x).per.key; save(); }
+    else if (x.kind === 'usage') { state.usage[x.key] = 'heard'; save(); }
     else { state.parties = state.parties.filter(y => y.key !== x.key); save(); }
     queue.splice(i, 1);
     newsAgain();
   }
-  /* Her bubble closes; what it held waits in News. */
+  /* Her bubble closes; what it held waits in News, and none of it opens by itself again. */
   function hush() {
     if (T) T.hush();
+    const unshown = saying ? queue.filter(x => x.kind === 'usage' && !state.usage[x.key]) : [];
+    if (unshown.length) { for (const x of unshown) state.usage[x.key] = 'shown'; save(); }
     const box = $('#pxSay'), had = !!box && box.contains(document.activeElement);
     if (box) { box.classList.remove('show'); box.hidden = true; }
     saying = null;
@@ -606,7 +643,7 @@ const Proxima = (() => {
       ? proximaFill(proximaPick(PROXIMA_LINES.attack, 'attack:' + m.id), { project: p.name, n, all: attack.tasks.length, pushed: attack.pushed ? ' and pushed' : '' })
       : proximaFill(proximaPick(PROXIMA_LINES.milestone, 'milestone:' + m.id), { milestone: m.name, project: p.name, n });
     const party = { kind: 'milestone', key: m.id, pid: p.id, line };
-    queue = queue.filter(x => typeof x === 'string' || x.key !== m.id);
+    queue = queue.filter(x => typeof x === 'string' || x.kind === 'usage' || x.key !== m.id);
     queue.push(party);
     state.parties = [...state.parties.filter(y => y.key !== m.id), party]; save();
     newsAgain();
@@ -616,14 +653,21 @@ const Proxima = (() => {
     MapView.glideBeside(pid, panelEdge());
   }
 
+  /* Her card's type: News for a report or a party, Heads up for Claude's usage (1.0.18). */
+  function typed(type) {
+    const card = $('#pxSayCard'), t = NEWS_TYPES[type];
+    if (card.dataset.type === type && $('#pxTypeIc').innerHTML) return;
+    card.dataset.type = type; card.style.setProperty('--t', t.color);
+    $('#pxTypeIc').innerHTML = iconSvg(t.icon, 14); $('.lc-tname', card).textContent = t.name;
+  }
+
   function init() {
     $('#pxSayClose').innerHTML = iconSvg('close', 12);
     $('#pxSayClose').addEventListener('click', () => { done(at); if (queue.length) drawSay(); else hush(); });   // her x: that page is heard
     $('#pxSayMin').innerHTML = iconSvg('minus', 12);
     $('#pxSayMin').addEventListener('click', () => hush());
     $('#pxSay').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); hush(); } });   // Esc minimizes
-    $('#pxTypeIc').innerHTML = iconSvg(NEWS_TYPES.news.icon, 14);
-    $('#pxSayCard').style.setProperty('--t', NEWS_TYPES.news.color);
+    typed('news');
     started = true;
     renderDot();
     check();
@@ -631,9 +675,9 @@ const Proxima = (() => {
     state.parties = state.parties.filter(x => x && x.key && getProject(x.pid)); save();
     for (const x of state.parties) if (!queue.some(q => typeof q !== 'string' && q.key === x.key)) queue.push(x);
     if (state.parties.length) newsAgain();
-    setInterval(() => { refresh(); check(); }, 60000);        // a new day, week or month while the city stays open
+    setInterval(() => { refresh(); check(); usage(); }, 60000);        // a new day, week or month while the city stays open
   }
-  return { init, refresh, renderCard, renderDot, yieldToGus, openReport, check, hush, announce, holder, open, isSaying: () => !!saying, saying: () => saying && saying.kind, report: proximaReport,
-    busy: () => !!saying, waiting: () => (holder() ? queue.filter(x => typeof x === 'string' || getProject(x.pid)).length : 0), redraw: () => draw(),
-    _test: { sayMs: ms => { sayMs = ms; }, state: () => JSON.parse(JSON.stringify(state)), forget: () => { state = { read: {}, spoke: {}, parties: [] }; save(); queue = []; }, queue: () => [...queue] } };
+  return { init, refresh, renderCard, renderDot, usage, yieldToGus, openReport, check, hush, announce, holder, open, isSaying: () => !!saying, saying: () => saying && saying.kind, report: proximaReport,
+    busy: () => !!saying, waiting: () => (holder() ? queue.filter(stands).length : 0), redraw: () => draw(),
+    _test: { sayMs: ms => { sayMs = ms; }, state: () => JSON.parse(JSON.stringify(state)), forget: () => { state = { read: {}, spoke: {}, parties: [], usage: {} }; save(); queue = []; }, queue: () => [...queue] } };
 })();

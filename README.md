@@ -24,10 +24,11 @@ GitHub Pages serves `index.html` straight from the branch: in Settings, Pages, p
   - `VERSION`, `body.html`, `style.css`, and the modules in `js/`, joined in name order.
   - `buildings/`: the shipped buildings and park lots, with `meta.json` and `lots.json`.
   - `portraits/`: the characters' portraits, Gus's and Proxima's, 256 px PNGs.
+  - `air/`: Claude's airship, a strip of nine frames, written by `art/props/airship.py --install`.
   - `fonts/`: Pixelify Sans and Readex Pro, with their licenses.
   - `setup/`: the folder links setup for Windows, which the page hands out.
   - `app/`: the installed app's manifest, icons and the source of its service worker.
-- `build.py`: joins `src/` into one HTML file. It also makes three modules in memory: `25-generics.js` from `src/buildings`, `26-extra.js` from `src/VERSION` and `src/setup`, and `27-portraits.js` from `src/portraits`.
+- `build.py`: joins `src/` into one HTML file. It also makes four modules in memory: `25-generics.js` from `src/buildings`, `26-extra.js` from `src/VERSION` and `src/setup`, `27-portraits.js` from `src/portraits`, and `28-air.js` from `src/air`.
 - `art/`: how the buildings are drawn. Nothing here ships until it is installed into `src/buildings`.
   - `kit/`: the 256 px kit.
   - `buildings/`: one script per building. Each renders into `art/out/`.

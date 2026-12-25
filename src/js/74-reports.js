@@ -1,7 +1,9 @@
 /* Reports, from the fourth of the task ideas (Tasks, Round 2, P1 to P3). The side bar turns into Reports as it does into
    Settings, with two tabs:
    - Weeks: tasks finished each week for the last 12 weeks, and by project for a week or a month;
-   - Records: the streak and its longest, the busiest building of each month, and milestones finished with their dates.
+   - Records: the streak and its longest, the busiest building of each month, and milestones finished with their dates;
+   - Claude (1.0.18, Claude Usage, Round 1, A1), while the city knows Claude's usage: both meters, how full each week got,
+     the sessions that ran out, and every building's part of the week.
    Every count is of ticks: Activity's Done lines, so a repeat counts each time it is ticked. The weekly review (V2 to V4),
    built at 0.1.43 as a third tab, was taken out at 0.1.44: tasks are managed in the city, not in the side bar. */
 
@@ -90,7 +92,8 @@ function milestonesFinished(projects = DB.projects) {
 
 const Reports = (() => {
   const UI_KEY = 'nullovation-city:reports';
-  const TABS = [{ id: 'weeks', label: 'Weeks', icon: 'chart' }, { id: 'records', label: 'Records', icon: 'trophy' }];
+  const TABS = [{ id: 'weeks', label: 'Weeks', icon: 'chart' }, { id: 'records', label: 'Records', icon: 'trophy' }, { id: 'claude', label: 'Claude', icon: 'claude' }];
+  const tabs = () => TABS.filter(t => t.id !== 'claude' || Usage.has());
   let ui = (() => { try { const v = JSON.parse(localStorage.getItem(UI_KEY) || 'null'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } })();
   if (!TABS.some(t => t.id === ui.tab)) ui.tab = 'weeks';
   if (ui.period !== 'month') ui.period = 'week';
@@ -101,7 +104,7 @@ const Reports = (() => {
 
   const isOpen = () => !!$('#reports') && !$('#reports').hidden;
   function open(tab) {
-    if (tab && TABS.some(t => t.id === tab)) ui.tab = tab;
+    if (tab && tabs().some(t => t.id === tab)) ui.tab = tab;
     if (typeof Settings !== 'undefined') Settings.close(false);   // the three share the side bar; All tasks is on the map (0.1.64)
     if (typeof Leaders !== 'undefined') Leaders.close(false);
     Menu.toggleDrawer(true);
@@ -134,9 +137,11 @@ const Reports = (() => {
     if (!isOpen()) return;
     const a = document.activeElement, key = a && $('#reports').contains(a) ? a.dataset.k : null, top = $('#menu').scrollTop;
     const place = key ? $$('#reports [data-k]').indexOf(a) : -1;
+    tabsUi();
+    if (!tabs().some(t => t.id === ui.tab)) ui.tab = 'weeks';
     for (const b of $$('#rpTabs .set-tab')) { const on = b.dataset.tab === ui.tab; b.setAttribute('aria-selected', String(on)); b.tabIndex = on ? 0 : -1; }
     const now = Date.now(), ticks = taskTicks(DB.projects, now);
-    const page = ui.tab === 'weeks' ? weeksPage(ticks, now) : recordsPage(ticks, now);
+    const page = ui.tab === 'weeks' ? weeksPage(ticks, now) : ui.tab === 'claude' ? claudePage(now) : recordsPage(ticks, now);
     $('#rpBody').replaceChildren(h('div', { class: 'set-page rp-page', 'data-tab': ui.tab, role: 'tabpanel', 'aria-label': TABS.find(t => t.id === ui.tab).label }, page));
     if (typeof Proxima !== 'undefined') Proxima.renderCard();    // the Productivity Inspector, at the top
     $('#menu').scrollTop = top;
@@ -238,17 +243,57 @@ const Reports = (() => {
     ];
   }
 
+  /* Claude: where the session and the week stand, how full each week got, the sessions that ran out, and each
+     building's part of the week. */
+  function claudePage(now) {
+    const u = Usage.now(now), rows = Usage.rows(), top = rows && rows.length ? rows[0].v : 1, from = Usage.weekFrom(u);
+    const weeks = Usage.weeks().filter(w => !u.week || w.resets !== u.week.resets).map(w => ({ start: addDays(w.resets, -7), n: w.used }));
+    if (u.week) weeks.push({ start: addDays(u.week.resets, -7), n: u.week.used, now: true });
+    const shown = weeks.slice(-4), cols = 'grid-template-columns: repeat(' + Math.max(4, shown.length) + ', 1fr)';
+    const outs = Usage.outs().filter(o => !o.week && o.at >= from), day = at => new Date(at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+    const same = outs.length > 1 && outs.every(o => ymd(o.at) === ymd(outs[0].at)), join = l => (l.length > 1 ? l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1] : l[0]);
+    return [
+      group('Right now', ...Usage.meters(u)),
+      group('How full each week got',
+        h('div', { id: 'rpClaudeWeeks', class: 'rp-chart cu-weeks', style: cols, role: 'img', 'aria-label': shown.map(w => 'The week of ' + dayMonth(w.start) + (w.now ? ', so far' : '') + ': ' + w.n + '%').join('. ') },
+          shown.map(w => h('span', { class: 'rp-bar' + (w.now ? ' now' : '') }, h('b', null, w.n + '%'), h('i', { style: 'height:' + Math.max(2, Math.round(w.n / 100 * 84)) + 'px' })))),
+        h('div', { class: 'rp-axis cu-weeks', style: cols, 'aria-hidden': 'true' }, shown.map(w => h('span', null, dayMonth(w.start)))),
+        h('p', { id: 'rpClaudeOuts', class: 'rp-line' }, !outs.length ? 'No session ran out this week.'
+          : ['Sessions that ran out this week: ', h('b', null, String(outs.length)), same ? (outs.length === 2 ? ', both on ' : ', all on ') + day(outs[0].at) + ', at ' + join(outs.map(o => Usage.clock(o.at))) + '.'
+            : ', ' + join(outs.map(o => day(o.at) + ' at ' + Usage.clock(o.at))) + '.'])),
+      group('By building, this week',
+        !rows ? h('p', { class: 'rp-empty' }, 'Working out which building used it.') : !rows.length ? h('p', { class: 'rp-empty' }, 'Nothing yet this week.')
+          : h('ul', { id: 'rpClaudeBy', class: 'rp-rows cu-tab' }, rows.map(r => h('li', null,
+            h('button', { class: 'rp-row', type: 'button', 'data-k': 'use-' + r.p.id, title: 'Show ' + r.p.name + ' on the map', onclick: () => goTo(r.p) }, thumb(r.p),
+              h('span', { class: 'rp-row-body' },
+                h('span', { class: 'rp-row-top' }, h('span', { class: 'rp-name', dir: 'auto' }, r.p.name), h('b', { class: 'rp-n' }, Usage.partWords(r.v))),
+                h('span', { class: 'rp-meter', 'aria-hidden': 'true' }, h('i', { style: 'width:' + Math.max(3, Math.round(r.v / top * 100)) + '%' }))))))),
+        note("An estimate, from what Claude's messages cost in each building's folders. A folder no building links is left out.")),
+    ];
+  }
+
+  /* The tabs, Claude's among them once the city knows its usage. */
+  function tabsUi() {
+    const list = tabs(), key = list.map(t => t.id).join(), box = $('#rpTabs');
+    if (box.dataset.tabs === key) return;
+    box.dataset.tabs = key;
+    box.classList.toggle('three', list.length > 2);
+    box.replaceChildren(...list.map(t => h('button', { class: 'set-tab rp-tab', type: 'button', role: 'tab', 'data-tab': t.id, 'aria-label': t.label, title: t.label,
+      onclick: () => showTab(t.id) }, h('span', { class: 'set-tab-ic', 'aria-hidden': 'true', html: iconSvg(t.icon, 18, 'var(--rp-ic, var(--accent))') }), h('span', { class: 'set-tab-name' }, t.label))));
+  }
+  /* Claude's usage moved: its tab comes or goes, and is drawn again while it is open. */
+  function usageMoved() { if (isOpen() && (ui.tab === 'claude' || $('#rpTabs').dataset.tabs !== tabs().map(t => t.id).join())) render(); }
+
   function init() {
     $('#rpBack').innerHTML = iconSvg('back', 18);
     $('#sbChartIcon').innerHTML = iconSvg('chart', 16);
     $('#sbChartIcon').style.display = 'inline-flex';
-    $('#rpTabs').replaceChildren(...TABS.map(t => h('button', { class: 'set-tab rp-tab', type: 'button', role: 'tab', 'data-tab': t.id, 'aria-label': t.label, title: t.label,
-      onclick: () => showTab(t.id) }, h('span', { class: 'set-tab-ic', 'aria-hidden': 'true', html: iconSvg(t.icon, 18, 'var(--rp-ic, var(--accent))') }), h('span', { class: 'set-tab-name' }, t.label))));
+    tabsUi();
     $('#rpTabs').addEventListener('keydown', e => {
       if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
       e.preventDefault();
-      const k = TABS.findIndex(t => t.id === ui.tab);
-      showTab(TABS[(k + (e.key === 'ArrowRight' ? 1 : TABS.length - 1)) % TABS.length].id);
+      const list = tabs(), k = list.findIndex(t => t.id === ui.tab);
+      showTab(list[(k + (e.key === 'ArrowRight' ? 1 : list.length - 1)) % list.length].id);
       $('#rpTabs [aria-selected="true"]').focus();
     });
     $('#rpBack').addEventListener('click', () => close());
@@ -263,5 +308,5 @@ const Reports = (() => {
       toggle();
     });
   }
-  return { init, open, close, toggle, isOpen, refresh, render, showTab, tab: () => ui.tab, reset: () => { at = null; allMilestones = false; } };
+  return { init, open, close, toggle, isOpen, refresh, usageMoved, render, showTab, tab: () => ui.tab, reset: () => { at = null; allMilestones = false; } };
 })();

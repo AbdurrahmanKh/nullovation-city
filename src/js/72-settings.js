@@ -9,7 +9,7 @@ const Settings = (() => {
     { id: 'projects', label: 'Projects', icon: 'flag' }, { id: 'saving', label: 'Saving', icon: 'disk' }, { id: 'links', label: 'Links', icon: 'folder' },
     { id: 't3', label: 'T3', icon: 't3', accent: 'var(--tab-acc, var(--accent))' },   // T3 at work (0.2.9); its 3 white while picked
   ];
-  const LIFE = ['cars', 'buses', 'drones', 'cyclists', 'walkers', 'street', 'walk', 'crowd'];
+  const LIFE = ['cars', 'buses', 'drones', 'airship', 'cyclists', 'walkers', 'street', 'walk', 'crowd'];
   const PROPS_KEYS = ['props', 'busstop', 'vending', 'billboard', 'bin', 'amount', 'deal'];
   const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -20,7 +20,7 @@ const Settings = (() => {
     billboard: { tab: 'city', ...city('billboard') }, bin: { tab: 'city', ...city('bin') }, amount: { tab: 'city', ...city('amount') },
     deal: { tab: 'city', ...city('deal') },
     traffic: { tab: 'life', get: () => Traffic.isOn(), def: () => true, set: v => { Traffic.setOn(v); MapView.syncBar(); MapView.invalidate(); MapView.kick(); } },
-    cars: { tab: 'life', ...city('cars') }, buses: { tab: 'life', ...city('buses') }, drones: { tab: 'life', ...city('drones') },
+    cars: { tab: 'life', ...city('cars') }, buses: { tab: 'life', ...city('buses') }, drones: { tab: 'life', ...city('drones') }, airship: { tab: 'life', ...city('airship') },
     cyclists: { tab: 'life', ...city('cyclists') }, walkers: { tab: 'life', ...city('walkers') },
     street: { tab: 'life', ...city('street') }, walk: { tab: 'life', ...city('walk') }, crowd: { tab: 'life', ...city('crowd') },
     /* the art style (0.3.22): the buildings' style for what moves and the streets, or the old one, kept on this computer */
@@ -243,7 +243,7 @@ const Settings = (() => {
     $('#btnDeal').addEventListener('click', () => set('deal', DB.city.deal + 1));
     /* Life */
     check('optTraffic', 'traffic');
-    for (const k of ['cars', 'buses', 'drones', 'cyclists', 'walkers']) check('opt' + k[0].toUpperCase() + k.slice(1), k);
+    for (const k of ['cars', 'buses', 'drones', 'airship', 'cyclists', 'walkers']) check('opt' + k[0].toUpperCase() + k.slice(1), k);
     slider('optStreet', 'street'); slider('optWalk', 'walk');
     $('#optCrowds').addEventListener('change', e => set('crowd', e.target.value));
     /* Look */
@@ -356,7 +356,7 @@ const Settings = (() => {
     $('#optTraffic').checked = Traffic.isOn();
     /* Traffic off greys out what only shows with it, as Street props does its parts (UX inspection, F11.17) */
     const moving = Traffic.isOn();
-    for (const k of ['cars', 'buses', 'drones', 'cyclists', 'walkers']) { const el = $('#opt' + k[0].toUpperCase() + k.slice(1)); el.checked = c[k]; el.disabled = !moving; }
+    for (const k of ['cars', 'buses', 'drones', 'airship', 'cyclists', 'walkers']) { const el = $('#opt' + k[0].toUpperCase() + k.slice(1)); el.checked = c[k]; el.disabled = !moving; }
     for (const id of ['optStreet', 'optWalk', 'optCrowds']) $('#' + id).disabled = !moving;
     $('#optStreet').value = c.street; $('#optStreetOut').textContent = times(c.street);
     $('#optWalk').value = c.walk; $('#optWalkOut').textContent = times(c.walk);

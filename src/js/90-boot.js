@@ -37,6 +37,7 @@
   Garbage.refresh();                                       // the garbage already lying there, with no truck
   Gus.init();                                              // the Garbage Man, and his first word of the day
   Proxima.init();                                          // the Productivity Inspector: a weekly or monthly report, after Gus
+  Usage.init();                                            // how much of Claude is used: the gauge, and what Proxima says of it (1.0.18)
   News.init();                                             // the leaders' news, after Gus and Proxima (0.1.59)
   Walkers.init();                                          // the walkers on the panels (1.0.11)
   Menu.refresh();                                          // the side bar's tiny buildings need the map's ground art
@@ -72,6 +73,7 @@
     if (e.key !== 'Escape') return;
     if (ShiftPick.close(true)) return;                     // a hollow mark's pick (Shifts UX)
     if (OpenInClaude.close(true)) return;
+    if (Usage.close()) return;
     if (Wheel.close()) return;
     if (Ghosts.closeCard()) return;
     if (Confirm.isOpen()) { Confirm.cancel(); return; }
@@ -95,7 +97,7 @@
   (() => {
     let guarded = false, skip = 0;
     const drawer = () => $('#menu').classList.contains('open');
-    const openNow = () => QuickAdd.isOpen() || !!$('.dropup') || ShiftPick.isOpen() || OpenInClaude.isOpen() || Wheel.isOpen() || Ghosts.cardOpen()
+    const openNow = () => QuickAdd.isOpen() || !!$('.dropup') || ShiftPick.isOpen() || OpenInClaude.isOpen() || Usage.isOpen() || Wheel.isOpen() || Ghosts.cardOpen()
       || Confirm.isOpen() || Panel.isOpen() || Attack.isOpen() || Leaders.editorOpen() || FullView.live() || MapView.placing() || MapView.moving()
       || MapView.editing() || Bubble.isOpen() || AllTasks.isOpen() || Settings.isOpen() || Reports.isOpen() || Leaders.isOpen() || drawer();
     function one() {
@@ -103,6 +105,7 @@
       if (MapView.closeDrop()) return;
       if (ShiftPick.close(true)) return;
       if (OpenInClaude.close()) return;
+      if (Usage.close()) return;
       if (Wheel.close()) return;
       if (Ghosts.closeCard()) return;
       if (Confirm.isOpen()) { Confirm.cancel(); return; }

@@ -70,7 +70,7 @@ setWorld({ nu: 5, nv: 5, ou: 0, ov: 0 });
    computer shows the city (the bar's buttons, motion, the postcard, folder links) stays in this browser instead.
    parks holds the kinds picked in Edit City, by the city's plot; it is the city's layout, so no reset touches it. */
 const CITY_DEFAULTS = {
-  crowd: 'medium', cars: true, buses: true, drones: true, cyclists: true, walkers: true, street: 1, walk: 1,
+  crowd: 'medium', cars: true, buses: true, drones: true, airship: true, cyclists: true, walkers: true, street: 1, walk: 1,
   props: true, busstop: true, vending: true, billboard: true, bin: true, amount: 1, deal: 0,
   night: '19:00', day: '06:30', rest: [], away: '',
 };

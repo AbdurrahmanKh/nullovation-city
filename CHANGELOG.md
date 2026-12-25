@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.18 (2026-12-26)
+
+How much of Claude is used, in the city (his task "Show Claude Usage in the City": "Mock few options for me, but I'd love to see this in the city."; Claude Usage, Round 1, from a mock of eight ways).
+- **The airship:** an airship crosses the city slowly and turns round at its edge. Its lit board says how much of Claude's week is used, then of the 5 hour session (NOW); once one is used up, only when Claude is back. Calm, gold from 75%, red from 90%. A click on it opens the usage panel. It flies with the traffic, and Settings, Life can keep it in.
+- **A gauge on the map's bar:** first on the bar, two small bars, the session over the week, and the number nearer its limit. A click opens a panel: both meters, when each starts over, where an even week would be by now, and the five buildings that used most this week.
+- **A Claude view in Bubbles:** after Tasks, every building Claude worked for this week wears its part of the week.
+- **A Claude tab in Reports:** both meters, how full each week got, the sessions that ran out this week, and every building's part.
+- **Proxima says so:** when a session or a week passes 80%, when it runs out, and when Claude is back after that, once each. Her bubble opens by itself, at a break, as Heads up.
+- **The Attack panel** says over Attack where the session stands. It only says it.
+- **Where the numbers come from:** Claude says them with each reply and T3 writes them down on the PC; the T3 watcher reads them there, so they cost no usage. How full each week got and the sessions that ran out are kept, since T3 lets its log go after about two weeks. A building's part is worked out from Claude Code's transcripts, each message once by its model's price, so it is an estimate.
+- Needs the T3 setup run again on the PC (Settings, Links). A phone shows none of it.
+- Tests: test106 checks the watcher reading the log, T3's cache and the transcripts, and in the city the gauge, its panel, the airship, its turn and its click, the Claude view, the Claude tab, Proxima's words, the Attack panel's line, the setting, and nothing of it with no watcher or on a phone.
+
 ## 1.0.17 (2026-12-25)
 
 The city out of the 5 MB box (his task "Emergency: Saving failed because browser storage is full. Export a backup now.": "I should never run out of space!").

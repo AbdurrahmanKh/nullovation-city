@@ -61,6 +61,12 @@ Since 1.0.13 it also tells the city which Claude models T3 offers (its orchestra
 minute), and T3's default model: the PC's, from T3's settings, and each project's own. So the city's T3 agent list
 follows T3, and a new model needs no new city.
 
+Since 1.0.18 it also tells the city how much of Claude is used (Claude Usage, Round 1): the session of 5 hours and the
+week, as Claude says them with each of its replies, which T3 writes into its own log on this PC; how full each week
+got, and the sessions that ran out; and each folder's part of the week, worked out from the transcripts Claude Code
+keeps (~/.claude/projects), each message counted once by what it cost at the model's price. It only reads: nothing asks
+Claude, so it costs no usage. The history it needs is kept in %LOCALAPPDATA%\\Nullovation City\\t3-usage.json.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -1096,8 +1102,258 @@ def iso_ms(s):
         return 0
 
 
+# ---------- how much of Claude is used (1.0.18, Claude Usage, Round 1) ----------
+# Claude counts two windows on a plan: a session of 5 hours and a week. It says where both stand with each reply, and T3
+# writes that into its provider log (a rate_limit_event, its unifiedWindows: utilization from 0 to 1, resetsAt in
+# seconds, and rejected once it is out); T3's own cache of them is older but cleaner. The log is let go after about two
+# weeks, so how full each week got and the sessions that ran out are kept beside the installed helper. A folder's part
+# of the week is worked out from Claude Code's transcripts: every assistant message of the week once, by its id, weighed
+# by its model's price.
+
+USAGE_FILE = 't3-usage.json'                  # in AppData: the windows as last seen, the weeks and the sessions out
+USAGE_WEEKS = 12                              # how many weeks are kept
+USAGE_OUTS = 40                               # and how many sessions that ran out
+WINDOWS = {'five_hour': 'session', 'seven_day': 'week'}
+WEEK_MS, HOUR_MS = 7 * 86400 * 1000, 3600 * 1000
+USAGE_DROP = 5                                # points: a fall of more within one window is Claude starting it over early
+USAGE_LIST = 20.0                             # seconds between looks for new transcripts
+USAGE_READ = 0.6                              # seconds one look may spend on them, so an attack never waits for a week's reading
+USAGE_CHUNK = 8 * 1024 * 1024
+USAGE_FOLDERS = 80
+# a model's price per million tokens, in and out, when T3's own list of prices has none for it: only their proportions count
+PRICES = (('fable', 8.0, 40.0), ('opus', 4.0, 20.0), ('sonnet', 2.0, 10.0), ('haiku', 0.5, 2.5))
+
+
+def usage_path():
+    return local_dir() / USAGE_FILE
+
+
+def whole_lines(path, offset, most=None):
+    """The whole lines of a file from an offset on, at most about `most` bytes of them, and the offset after them: a
+    line still being written waits for its end."""
+    with open(path, 'rb') as f:
+        f.seek(offset)
+        data = f.read() if most is None else f.read(most)
+        while most is not None and data and b'\n' not in data:        # a line longer than the chunk: read to its end
+            more = f.read(most)
+            if not more:
+                break
+            data += more
+    end = data.rfind(b'\n') + 1
+    return data[:end].splitlines(), offset + end
+
+
+class Usage:
+    def __init__(self, budget=USAGE_READ):
+        self.budget = budget
+        kept = load_json(usage_path()) or {}
+        self.windows = {k: v for k, v in (kept.get('windows') or {}).items() if isinstance(v, dict) and isinstance(v.get('resets'), int)}
+        self.weeks = {str(k): v for k, v in (kept.get('weeks') or {}).items() if isinstance(v, (int, float))}
+        self.outs = [o for o in kept.get('outs') or [] if isinstance(o, dict) and isinstance(o.get('resets'), int)]
+        self.seen = int(kept.get('at') or 0)      # the newest word of Claude's read so far, in ms
+        self.wrote = ''
+        self.logs, self.cache_at = {}, 0.0        # a log's path -> how far it is read; T3's cache as last read
+        self.since, self.files, self.queue, self.listed, self.first = 0, {}, [], 0.0, False
+        self.messages, self.costs = {}, {}        # a message's id -> (folder, cost); a folder -> its cost this week
+        self.rates, self.rates_at = {}, None
+
+    # --- the session and the week ---
+    def limits(self):
+        found, start = [], self.seen
+        d = t3_home() / 'userdata' / 'logs' / 'provider'
+        for f in (d.iterdir() if d.is_dir() else ()):
+            if '.log' not in f.name:
+                continue
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            key, had = str(f), self.logs.get(str(f))
+            if had is None and start and st.st_mtime * 1000 < start - HOUR_MS:
+                had = self.logs[key] = st.st_size                     # read before this watcher started
+            if had is not None and st.st_size == had:
+                continue
+            if had is None or st.st_size < had:                       # new, or T3 started the log over
+                had = 0
+            lines, self.logs[key] = whole_lines(f, had)
+            found += [e for e in map(self.event, lines) if e]
+        try:
+            f = t3_home() / 'caches' / 'claudeAgent.json'
+            at = f.stat().st_mtime
+            if at != self.cache_at:
+                self.cache_at = at
+                e = self.cached(load_json(f))
+                if e:
+                    found.append(e)
+        except OSError:
+            pass
+        for at, windows in sorted(found, key=lambda e: e[0]):
+            for name, used, resets, out in windows:
+                self.take(name, used, resets, out, at)
+            self.seen = max(self.seen, at)
+        if found:
+            self.keep()
+
+    @staticmethod
+    def event(line):
+        """A rate_limit_event in T3's log, as (when, its windows)."""
+        if b'"rate_limit_event"' not in line:
+            return None
+        try:
+            d = json.loads(line[line.index(b'{'):])
+            pay = d['event']['payload']
+            info = pay['rate_limit_info']
+            at = iso_ms(pay.get('written_at')) or iso_ms(line[1:25].decode('ascii', 'ignore'))
+            got = [(WINDOWS[k], float(w['utilization']) * 100, int(w['resetsAt']) * 1000, w.get('status') == 'rejected')
+                   for k, w in (info.get('unifiedWindows') or {}).items() if k in WINDOWS and isinstance(w, dict) and w.get('resetsAt')]
+            return (at, got) if at and got else None
+        except Exception:
+            return None
+
+    @staticmethod
+    def cached(d):
+        """T3's own cache of them, for a PC whose log says nothing yet."""
+        u = d.get('usageLimits') if isinstance(d, dict) else None
+        if not isinstance(u, dict):
+            return None
+        got = []
+        for w in u.get('windows') or []:
+            if isinstance(w, dict) and w.get('id') in WINDOWS and isinstance(w.get('usedPercent'), (int, float)) and iso_ms(w.get('resetsAt')):
+                got.append((WINDOWS[w['id']], float(w['usedPercent']), iso_ms(w['resetsAt']), w['usedPercent'] >= 100))
+        return (iso_ms(u.get('checkedAt')), got) if got and iso_ms(u.get('checkedAt')) else None
+
+    def take(self, name, used, resets, out, at):
+        """One word of Claude's on a window. Sessions running side by side say theirs a moment apart and out of order, so
+        within one window the highest counts, until it falls by more than USAGE_DROP: Claude started it over early."""
+        resets = round(resets / 60000) * 60000
+        used = 100 if out else min(100, max(0, round(used)))
+        if name == 'week':
+            k = str(resets)
+            self.weeks[k] = max(self.weeks.get(k, 0), used)
+            self.weeks = dict(sorted(self.weeks.items(), key=lambda x: int(x[0]))[-USAGE_WEEKS:])
+        had = self.windows.get(name)
+        if used >= 100 and not any(o['resets'] == resets and o.get('week', False) == (name == 'week') for o in self.outs):
+            self.outs = sorted(self.outs + [{'at': at, 'resets': resets, **({'week': True} if name == 'week' else {})}], key=lambda o: o['at'])[-USAGE_OUTS:]
+        if had and at < had.get('at', 0):
+            return
+        if had and had['resets'] == resets and had['used'] - used <= USAGE_DROP:
+            used = max(used, had['used'])
+        self.windows[name] = {'used': used, 'resets': resets, 'at': at}
+
+    def keep(self):
+        body = json.dumps({'at': self.seen, 'windows': self.windows, 'weeks': self.weeks, 'outs': self.outs}, sort_keys=True)
+        if body == self.wrote:
+            return
+        self.wrote = body
+        try:
+            local_dir().mkdir(parents=True, exist_ok=True)
+            tmp = usage_path().with_suffix('.tmp')
+            tmp.write_text(body, encoding='utf-8')
+            os.replace(tmp, usage_path())
+        except OSError as e:
+            watch_log('Keeping the usage: ' + str(e))
+
+    # --- each folder's part of the week ---
+    def week_start(self, now):
+        w = self.windows.get('week')
+        if not w:
+            return now - WEEK_MS
+        return w['resets'] if w['resets'] <= now else w['resets'] - WEEK_MS
+
+    def price(self, model):
+        """A model's price per million: tokens in, out, read from the cache, and written to it for 5 minutes or an hour."""
+        f = t3_home() / 'userdata' / 'usage-model-rates.json'
+        try:
+            at = f.stat().st_mtime
+        except OSError:
+            at = 0
+        if at != self.rates_at:
+            self.rates_at = at
+            doc = (load_json(f) or {}).get('document')
+            self.rates = doc if isinstance(doc, dict) else {}
+        r = self.rates.get(model) or self.rates.get('anthropic/' + model)
+        if isinstance(r, dict) and isinstance(r.get('input_cost_per_token'), (int, float)) and isinstance(r.get('output_cost_per_token'), (int, float)):
+            i, o = r['input_cost_per_token'] * 1e6, r['output_cost_per_token'] * 1e6
+            read = r.get('cache_read_input_token_cost')
+            return i, o, (read * 1e6 if isinstance(read, (int, float)) else i * 0.1), i * 1.25, i * 2
+        i, o = next(((a, b) for k, a, b in PRICES if k in model), PRICES[1][1:])
+        return i, o, i * 0.05, i * 1.25, i * 2
+
+    def count(self, line):
+        """One line of a transcript: an assistant message's cost, on the folder it was written in. Claude Code writes a
+        message's id on several lines, and again in a session forked from another: the last one stands."""
+        if b'"assistant"' not in line or b'"usage"' not in line:
+            return
+        try:
+            d = json.loads(line)
+        except ValueError:
+            return
+        m = d.get('message') if isinstance(d, dict) and d.get('type') == 'assistant' else None
+        u = m.get('usage') if isinstance(m, dict) else None
+        if not isinstance(u, dict) or not m.get('id') or str(m.get('model') or '<').startswith('<') or iso_ms(d.get('timestamp')) < self.since:
+            return
+        n = lambda o, k: o.get(k) if isinstance(o.get(k), (int, float)) else 0
+        c = u.get('cache_creation') if isinstance(u.get('cache_creation'), dict) else {}
+        hour = n(c, 'ephemeral_1h_input_tokens')
+        i, o, read, five, one = self.price(str(m['model']))
+        cost = n(u, 'input_tokens') * i + n(u, 'output_tokens') * o + n(u, 'cache_read_input_tokens') * read + max(0, n(u, 'cache_creation_input_tokens') - hour) * five + hour * one
+        folder, had = str(d.get('cwd') or ''), self.messages.get(m['id'])
+        if had:
+            self.costs[had[0]] -= had[1]
+        self.messages[m['id']] = (folder, cost)
+        self.costs[folder] = self.costs.get(folder, 0) + cost
+
+    def parts(self, now):
+        since = self.week_start(now)
+        if abs(since - self.since) > HOUR_MS:                         # a new week: counted from nothing
+            self.since, self.files, self.queue, self.listed, self.first = since, {}, [], 0.0, False
+            self.messages, self.costs = {}, {}
+        end = time.monotonic() + self.budget
+        if not self.queue and time.monotonic() - self.listed > USAGE_LIST or not self.listed:
+            self.listed = time.monotonic()
+            root = home() / '.claude' / 'projects'
+            for f in (root.rglob('*.jsonl') if root.is_dir() else ()):
+                try:
+                    st = f.stat()
+                except OSError:
+                    continue
+                if st.st_mtime * 1000 >= since and self.files.get(str(f), 0) < st.st_size:
+                    self.queue.append(str(f))
+        while self.queue and time.monotonic() < end:
+            f = self.queue[-1]
+            try:
+                lines, at = whole_lines(f, self.files.get(f, 0), USAGE_CHUNK)
+            except OSError:
+                self.queue.pop()
+                continue
+            for line in lines:
+                self.count(line)
+            if at == self.files.get(f, 0):                            # nothing more in it for now
+                self.queue.pop()
+            self.files[f] = at
+        if not self.queue:
+            self.first = True
+
+    def now(self):
+        """What the city shows, for watch.json; None while nothing is known."""
+        now = int(time.time() * 1000)
+        self.limits()
+        if not self.windows:
+            return None
+        self.parts(now)
+        total = sum(self.costs.values())
+        top = sorted(((f, c) for f, c in self.costs.items() if f and c > 0), key=lambda x: -x[1])[:USAGE_FOLDERS]
+        out = {'at': self.seen, **{k: {'used': w['used'], 'resets': w['resets']} for k, w in self.windows.items()},
+               'weeks': [{'resets': int(k), 'used': v} for k, v in self.weeks.items()],
+               'outs': self.outs}
+        if self.first:                                                # in thousandths, so it moves only when a part does
+            out['parts'] = [{'folder': f, 'n': max(1, round(c / total * 1000))} for f, c in top] if total else []
+        return out
+
+
 class Watcher:
-    def __init__(self, folder):
+    def __init__(self, folder, once=False):
+        self.usage = Usage(1e9 if once else USAGE_READ)
         self.folder, self.mcp, self.roots, self.rooted, self.last, self.wrote, self.beat = folder, None, {}, 0, {}, '', 0.0
         self.organize_error = ''
         self.all = {}                             # every Claude thread T3 listed at the last look, by id: an attack's threads (1.0.0)
@@ -1494,6 +1750,13 @@ class Watcher:
         if settles.get('folders') is None:
             settles.pop('folders', None)
         settles['attacking'] = 1
+        try:
+            usage = self.usage.now()              # how much of Claude is used (1.0.18), T3 open or closed
+            if usage:
+                settles['usage'] = usage
+        except Exception as e:
+            watch_log('Reading the usage failed: ' + str(e))
+        settles['using'] = 1                      # this watcher reads it: the city says to run the setup again without
         if not rt:
             self.mcp = None
             try:
@@ -1546,7 +1809,7 @@ def watch(once=False):
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             return 0                              # one is running already
-    w, me = Watcher(folder), pathlib.Path(__file__)
+    w, me = Watcher(folder, once), pathlib.Path(__file__)
     born = me.stat().st_mtime
     stop = local_dir() / 't3-watch.stop'
     while True:
@@ -1656,7 +1919,8 @@ back as <id>.done.json, which the city reads and clears.
 The watcher the setup started writes watch.json here every few seconds while T3 is open: Claude's T3 threads, each
 with its state, its latest message and what it asks while it waits. When a task is ticked off in the city, the city
 writes organize-<id>.json here, and the watcher takes it and settles the task's T3 threads once Claude's turn there
-ends. An attack is written as attack-<id>.json; its tasks and its merge thread write how each ended into
+ends. It also says how much of Claude's session and week is used, and each folder's part of the week, read from what T3
+and Claude Code keep on this PC. An attack is written as attack-<id>.json; its tasks and its merge thread write how each ended into
 attack-<attack>/, which the watcher reads before it moves the attack on. Nothing here needs keeping.
 """
 
@@ -1719,7 +1983,7 @@ def uninstall(dry_run=False):
     if kept.get('sessionId'):
         run_t3(['auth', 'session', 'revoke', str(kept['sessionId'])], timeout=60)
     revoke_settle_keys()                          # any a settle left behind
-    for f in (token_path(), installed_path(), organize_path()):
+    for f in (token_path(), installed_path(), organize_path(), usage_path()):
         try:
             f.unlink()
         except Exception:

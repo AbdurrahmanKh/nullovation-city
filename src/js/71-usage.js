@@ -1,0 +1,224 @@
+/* ---------- how much of Claude is used (1.0.18) ----------
+   His task "Show Claude Usage in the City" (Claude Usage, Round 1). Claude counts two windows on a plan, a session of 5
+   hours and a week, and says where both stand with each reply; the T3 watcher reads that on this PC, with each folder's
+   part of the week, and writes it into t3/watch.json, which T3 hands on here. Built, as he picked them (A1): the airship
+   (46-airship.js), the gauge on the map's bar with its panel, the Claude view in Bubbles (40-map.js) and the Claude tab in
+   Reports (74-reports.js); Proxima says when it runs low, runs out and is back (D1, 76-proxima.js), and the Attack panel
+   where the session stands. Everywhere the number is what is used (N1), and a building's is its part of the week (P1): of
+   all that Claude did in folders the buildings link. Calm, then gold from 75% and red from 90%.
+   A window whose time has come needs no word from Claude: the week starts again at 0, and a session has none until
+   Claude's next message. Nothing here travels with the city; this browser keeps the last word for the next opening. */
+const Usage = (() => {
+  const KEY = 'nullovation-city:usage', DAY_MS = 86400e3, OLD = 8 * DAY_MS, KEEP_FOLDERS = 30;
+  const HOUR5 = 5 * 3600e3, WEEK = 7 * DAY_MS, TOP = 5, LOW = 80;
+  let raw = null, sig = '';
+
+  /* ---------- what the watcher says, read with care ---------- */
+  function read(d) {
+    if (!d || typeof d !== 'object' || typeof d.at !== 'number') return null;
+    const num = v => typeof v === 'number' && isFinite(v);
+    const win = w => (w && num(w.used) && num(w.resets) ? { used: clamp(Math.round(w.used), 0, 100), resets: w.resets } : null);
+    const list = (v, ok) => (Array.isArray(v) ? v.filter(x => x && typeof x === 'object' && ok(x)) : []);
+    const out = { at: d.at, session: win(d.session), week: win(d.week),
+      weeks: list(d.weeks, w => num(w.used) && num(w.resets)).map(w => ({ resets: w.resets, used: clamp(Math.round(w.used), 0, 100) })).sort((a, b) => a.resets - b.resets),
+      outs: list(d.outs, o => num(o.at) && num(o.resets)).map(o => ({ at: o.at, resets: o.resets, week: o.week === true })),
+      parts: Array.isArray(d.parts) ? list(d.parts, x => typeof x.folder === 'string' && num(x.n) && x.n > 0).map(x => ({ folder: x.folder, n: x.n })) : null };
+    return out.session || out.week ? out : null;
+  }
+  function take(d) {
+    const next = read(d); if (!next) return false;
+    if (!next.parts && raw && raw.parts) next.parts = raw.parts;          // a watcher just started still works them out
+    const s = JSON.stringify(next); if (s === sig) return false;
+    raw = next; sig = s; owned.at = 0;
+    try { localStorage.setItem(KEY, JSON.stringify({ ...next, parts: next.parts && next.parts.slice(0, KEEP_FOLDERS) })); } catch (e) { /* this visit only */ }
+    return true;
+  }
+  /* T3's watcher read: `d` its usage, or nothing from one before 1.0.18. */
+  function fromWatch(d) { if (take(d)) moved(); }
+  const has = () => !!raw && Date.now() - raw.at < OLD;
+
+  /* ---------- where the two stand now ---------- */
+  /* A window: used, when it starts over, out once it is all used, and idle once its time has come with no word since. */
+  function now(t = Date.now()) {
+    const w = (x, len) => {
+      if (!x) return null;
+      if (x.resets <= t) return { used: 0, resets: len === WEEK ? x.resets + WEEK : null, out: false, idle: true };
+      return { used: x.used, resets: x.resets, out: x.used >= 100, idle: false };
+    };
+    return raw ? { at: raw.at, session: w(raw.session, HOUR5), week: w(raw.week, WEEK) } : { at: 0, session: null, week: null };
+  }
+  const level = v => (v >= 90 ? 'red' : v >= 75 ? 'gold' : 'calm');
+  const clock = ms => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+  const dayAt = ms => (ymd(ms) === ymd() ? 'today' : new Date(ms).toLocaleDateString('en-GB', { weekday: 'long' })) + ' at ' + clock(ms);   // Monday at 18:00
+  function left(ms) {
+    const m = Math.max(1, Math.round((ms - Date.now()) / 60000)), hr = Math.floor(m / 60);
+    return hr ? hr + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';
+  }
+  const weekFrom = u => (u.week && u.week.resets ? u.week.resets - WEEK : Date.now() - WEEK);
+  /* How far the week itself has gone, in percent: where an even week would be by now. */
+  const pace = u => (u.week && u.week.resets ? clamp((Date.now() - weekFrom(u)) / WEEK * 100, 0, 100) : null);
+
+  /* ---------- each building's part of the week ---------- */
+  let owned = { at: 0, map: new Map() };
+  /* Building -> its part in percent, of all the buildings' work, the most first; null while the watcher works it out. A
+     copy of a folder T3 made for an attack counts for the folder it copies, by its name. Worked out again every 2 seconds
+     at most, since the map asks with every drawing. */
+  function parts() {
+    if (!raw || !raw.parts) return null;
+    if (raw.week && raw.week.resets <= Date.now()) return new Map();       // a new week: nothing yet
+    const t = Date.now();
+    if (t - owned.at < 2000) return owned.map;
+    const index = ClaudeWork.folderIndex(), sum = new Map();
+    for (const { folder, n } of raw.parts) {
+      const p = ownerOf(folder, index);
+      if (p) sum.set(p.id, (sum.get(p.id) || 0) + n);
+    }
+    const all = [...sum.values()].reduce((a, b) => a + b, 0);
+    owned = { at: t, map: new Map([...sum].sort((a, b) => b[1] - a[1]).map(([id, n]) => [id, n / all * 100])) };
+    return owned.map;
+  }
+  function ownerOf(folder, index) {
+    const p = ClaudeWork.folderOwner(folder, index);
+    if (p) return p;
+    const k = ClaudeWork.pathKey(folder) || '', copy = /\\worktrees\\([^\\]+)/.exec(k);
+    if (!copy) {                                                           // work above a linked folder, its only building's
+      const under = new Set(index.filter(e => k && e.k.startsWith(k + '\\')).map(e => e.p));
+      return under.size === 1 ? [...under][0] : null;
+    }
+    const hits = index.filter(e => e.k.slice(e.k.lastIndexOf('\\') + 1) === copy[1]).sort((a, b) => b.k.length - a.k.length);
+    return hits.length ? hits[0].p : null;
+  }
+  const rows = () => { const m = parts(); return m ? [...m].map(([id, v]) => ({ p: getProject(id), v })).filter(r => r.p) : null; };
+  const partWords = v => (v < 1 ? '<1%' : Math.round(v) + '%');
+  /* The map's Claude view: a building's part, or null for one Claude did not work for this week. */
+  const bubble = p => { const m = parts(), v = m && m.get(p.id); return v ? partWords(v) : null; };
+
+  /* ---------- words ---------- */
+  const sessionWords = s => (s.idle ? "No session is running. A new one starts with Claude's next message." : (s.out ? 'Used up. ' : '') + 'Starts over at ' + clock(s.resets) + ', in ' + left(s.resets) + '.');
+  const weekWords = w => (w.out ? 'Used up. ' : '') + 'Starts over ' + fmtDay(w.resets) + ', ' + clock(w.resets) + '. The mark is an even week.';
+  const fmtDay = ms => new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
+  function title(u = now()) {
+    const bits = [u.session && (u.session.idle ? 'no session running' : u.session.out ? 'this session is used up, back at ' + clock(u.session.resets) : u.session.used + '% of this session'),
+      u.week && (u.week.out ? 'this week is used up, back ' + dayAt(u.week.resets) : u.week.used + '% of this week')].filter(Boolean);
+    return 'Claude: ' + bits.join(', ');
+  }
+  /* The Attack panel's line, over Attack (D1): it only says it. */
+  function attackLine() {
+    if (!has()) return null;
+    const u = now(), s = u.session, w = u.week;
+    const n = x => h('b', { class: 'cu-t-' + level(x.used) }, x.used + '%');
+    if (w && w.out) return h('p', { id: 'atkUsage', class: 'atk-line atk-usage' }, 'This week is used up. Claude is back ' + dayAt(w.resets) + '.');
+    const words = !s || s.idle ? ['No session is running. A new one starts with the first message.'] : s.out ? ['This session is used up. A new one starts at ' + clock(s.resets) + '.']
+      : ['This session is at ', n(s), '. A new one starts at ' + clock(s.resets) + '.'];
+    return h('p', { id: 'atkUsage', class: 'atk-line atk-usage' }, h('span', null, words, w && level(w.used) !== 'calm' ? [' This week is at ', n(w), '.'] : null));   // one run of words: the line's own parts sit apart
+  }
+
+  /* ---------- what Proxima says (D1) ---------- */
+  /* What is true now and worth a word, the week's before the session's: out (Claude says no more until it starts over),
+     low from 80% (once for each session and week), and back, only after it ran out. Each has a key of its own, so each is
+     said once; one that is no longer true goes by itself. The lines are word for word as in the round. */
+  function notices(t = Date.now()) {
+    if (!has()) return [];
+    const u = now(t), out = [];
+    for (const k of ['week', 'session']) {
+      const w = u[k]; if (!w || w.idle) continue;
+      const when = k === 'week' ? dayAt(w.resets) : 'at ' + clock(w.resets);
+      if (w.out) out.push({ key: 'out:' + k + ':' + w.resets, line: "We're out for this " + k + '. Claude is back ' + when + '.' });
+      else if (w.used >= LOW) out.push({ key: 'low:' + k + ':' + w.resets, line: 'Fuel check: this ' + k + ' is at ' + w.used + '%. A new one starts ' + when + '.' });
+    }
+    if (!out.some(x => x.key.startsWith('out:'))) {
+      const o = raw.outs.filter(x => x.resets <= t && t - x.resets < (x.week ? DAY_MS : HOUR5)).pop();
+      if (o) out.unshift({ key: 'back:' + (o.week ? 'week' : 'session') + ':' + o.resets, back: true, line: 'Fresh ' + (o.week ? 'week' : 'session') + ' on deck. Claude is back.' });
+    }
+    return out;
+  }
+
+  /* ---------- the gauge on the map's bar, and its panel ---------- */
+  const COL = { calm: '#FF9A78', gold: '#FFD23F', red: '#FF4D7A' };
+  const spark = n => h('span', { class: 'cu-spark', 'aria-hidden': 'true', html: iconSvg('claude', n, '#FF8B6B') });
+  const bar = (v, mark = null) => h('div', { class: 'cu-bar', 'aria-hidden': 'true' }, h('i', { style: `width:${v}%;--c:${COL[level(v)]}` }), mark == null ? null : h('u', { style: `left:${mark}%` }));
+  function gauge() {
+    const b = $('#btnUsage'); if (!b) return;
+    const on = has(), host = b.parentElement;
+    b.hidden = !on; host.closest('main').classList.toggle('has-usage', on);
+    if (!on) { close(false); return; }
+    const u = now(), a = u.session ? u.session.used : 0, w = u.week ? u.week.used : 0, top = Math.max(a, w);
+    $('#usageIcon').innerHTML = iconSvg('claude', 15, '#FF8B6B');
+    const mini = $('#usageMini').children;
+    for (const [el, v] of [[mini[0], a], [mini[1], w]]) { el.style.setProperty('--v', v ? Math.max(4, v) + '%' : '0%'); el.style.setProperty('--c', COL[level(v)]); }
+    $('#usageNum').textContent = top + '%'; $('#usageNum').dataset.level = level(top);
+    b.title = title(u) + '. Click for more.';
+    b.setAttribute('aria-label', title(u));
+  }
+  /* The two meters, in the panel and at the top of Reports' Claude tab. */
+  function meters(u = now()) {
+    const one = (name, w, words, mark) => (w ? h('div', { class: 'cu-m' }, h('div', { class: 'cu-mt' }, name, h('b', null, w.used + '% used')), bar(w.used, mark), h('p', { class: 'cu-s' }, words(w))) : null);
+    return [one('This session', u.session, sessionWords, null), one('This week', u.week, weekWords, pace(u))];
+  }
+  const ago = at => { const s = relAgo(at); return 'as of ' + (s === 'just now' ? 'now' : s); };
+  let box = null, last = '';
+  function body() {
+    const u = now(), rs = rows(), top = rs && rs.length ? rs[0].v : 1;
+    return [h('h2', { class: 'cu-h' }, spark(18), 'Claude', h('small', null, ago(u.at))), ...meters(u),
+      h('div', { class: 'cu-by' }, h('h3', null, 'This week, by building'),
+        !rs ? h('p', { class: 'cu-s' }, 'Working out which building used it.') : !rs.length ? h('p', { class: 'cu-s' }, 'Nothing yet this week.')
+          : rs.slice(0, TOP).map(r => h('button', { id: 'cu-' + r.p.id, class: 'cu-row', type: 'button', title: 'Show ' + r.p.name + ' on the map', onclick: () => { close(false); MapView.select(r.p.id); } },
+            MapView.thumb(r.p), h('span', { class: 'n', dir: 'auto' }, r.p.name), h('b', null, partWords(r.v)), h('span', { class: 'rp-meter', 'aria-hidden': 'true' }, h('i', { style: `width:${Math.max(3, Math.round(r.v / top * 100))}%` })))),
+        rs && rs.length > TOP ? h('button', { id: 'cuAll', class: 'linkish cu-all', type: 'button', onclick: () => { close(false); Reports.open('claude'); } }, 'All ' + rs.length + ' in Reports') : null)];
+  }
+  function draw() {
+    if (!box) return;
+    const u = now(), key = JSON.stringify([ago(u.at), u, Math.round(pace(u) || 0), u.session && u.session.resets && left(u.session.resets), (rows() || []).map(r => [r.p.id, r.p.name, partWords(r.v)])]);
+    if (key === last) return;
+    last = key;
+    inPlace(() => box.replaceChildren(...body().filter(Boolean)));
+  }
+  const isOpen = () => !!box;
+  const onDown = e => { if (box && !box.contains(e.target) && !$('#btnUsage').contains(e.target)) close(false); };
+  function open() {
+    if (box || !has()) return;
+    MapView.closeDrop();
+    const b = $('#btnUsage');
+    box = h('div', { id: 'usagePanel', class: 'cu-panel', role: 'dialog', 'aria-label': "Claude's usage", tabindex: '-1' });
+    last = ''; draw();
+    box.addEventListener('keydown', e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); close(); } });
+    b.parentElement.append(box);
+    box.style.left = Math.min(b.offsetLeft, b.parentElement.clientWidth - box.offsetWidth) + 'px';
+    b.setAttribute('aria-expanded', 'true');
+    box.focus({ preventScroll: true });
+    document.addEventListener('pointerdown', onDown, true);               // the press that opened it is over
+  }
+  function close(refocus = true) {
+    if (!box) return false;
+    document.removeEventListener('pointerdown', onDown, true);
+    box.remove(); box = null;
+    const b = $('#btnUsage');
+    b.setAttribute('aria-expanded', 'false');
+    if (refocus) b.focus({ preventScroll: true });
+    return true;
+  }
+
+  /* ---------- kept up ---------- */
+  let soon = 0;
+  function moved() {
+    gauge(); draw();
+    MapView.invalidate(); MapView.syncBar();
+    if (typeof Reports !== 'undefined') Reports.usageMoved();
+    if (typeof Attack !== 'undefined' && Attack.shown()) Attack.refresh();
+    if (typeof Settings !== 'undefined') Settings.refresh();
+    if (typeof Proxima !== 'undefined') Proxima.usage();
+    /* the moment a window starts over, the city says so, with no word from Claude */
+    clearTimeout(soon);
+    const u = now(), next = Math.min(...[u.session, u.week].filter(w => w && !w.idle && w.resets).map(w => w.resets));
+    if (isFinite(next)) soon = setTimeout(moved, clamp(next - Date.now() + 500, 500, 2 ** 31 - 1));
+  }
+  function init() {
+    try { take(JSON.parse(localStorage.getItem(KEY) || 'null')); } catch (e) { /* none kept */ }
+    $('#btnUsage').addEventListener('click', () => { if (box) close(); else open(); });
+    moved();
+    setInterval(() => { gauge(); draw(); }, 20000);                       // "as of", and the time left
+    window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { try { fromWatch(JSON.parse(e.newValue)); } catch (_) { /* the next one */ } } });
+  }
+  return { init, fromWatch, has, now, level, clock, title, attackLine, notices, rows, parts, partWords, bubble, meters, weekFrom, weeks: () => (raw ? raw.weeks : []), outs: () => (raw ? raw.outs : []),
+    open, close, isOpen, COL, _test: { raw: () => raw, moved, forget: () => { raw = null; sig = ''; owned.at = 0; try { localStorage.removeItem(KEY); } catch (e) { /* none */ } moved(); } } };
+})();

@@ -53,7 +53,7 @@ with sync_playwright() as p:
     ok('a tick before then plays nothing', said() == [])
 
     # ---------- the bar's button (C2) ----------
-    order = js("() => [...document.querySelectorAll('.map-tools > button')].map(b => b.id)")
+    order = js("() => [...document.querySelectorAll('.map-tools > button')].filter(b => !b.hidden).map(b => b.id)")   # the usage gauge shows only with the T3 watcher (1.0.18)
     ok(f'the Sound button sits on the bar after Time of day, before Postcard ({order})', order[:5] == ['btnTraffic', 'btnBubbles', 'btnLight', 'btnSound', 'btnPostcard'])
     bar = js("""() => { const b = document.querySelector('#btnSound'), l = document.querySelector('#soundLabel'), r = l.getBoundingClientRect();
       return { svg: !!b.querySelector('#soundIcon svg'), label: l.textContent, w: r.width, title: b.title, h: b.getBoundingClientRect().height,

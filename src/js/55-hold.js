@@ -27,7 +27,7 @@ const Hold = (() => {
     return (typeof FullView !== 'undefined' && FullView.isOpen()) || (typeof AllTasks !== 'undefined' && AllTasks.isOpen()) || (typeof Attack !== 'undefined' && Attack.isOpen())
       || (typeof Settings !== 'undefined' && Settings.isOpen()) || (typeof Reports !== 'undefined' && Reports.isOpen())
       || (typeof Leaders !== 'undefined' && (Leaders.isOpen() || Leaders.editorOpen())) || (typeof QuickAdd !== 'undefined' && QuickAdd.isOpen())
-      || (typeof OpenInClaude !== 'undefined' && OpenInClaude.isOpen()) || (typeof Panel !== 'undefined' && Panel.isOpen())
+      || (typeof OpenInClaude !== 'undefined' && OpenInClaude.isOpen()) || (typeof Usage !== 'undefined' && Usage.isOpen()) || (typeof Panel !== 'undefined' && Panel.isOpen())
       || (typeof Confirm !== 'undefined' && Confirm.isOpen()) || (typeof MapView !== 'undefined' && MapView.editing && MapView.editing());
   }
   const card = () => typeof Bubble !== 'undefined' && Bubble.isOpen();

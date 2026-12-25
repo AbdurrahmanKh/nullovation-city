@@ -370,8 +370,9 @@ const T3 = (() => {
         const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, msig]), moved = !watched || watched.sig !== sig;
         watched = { at: d.at, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, attacks, folders, msig };
+          attacking: d.attacking === 1, using: d.using === 1, attacks, folders, msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
+        if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
         if (moved) { fillKept(); watchMoved(); }
       }
       watchBusy = false;
@@ -410,7 +411,8 @@ const T3 = (() => {
     if (watched.error) return 'Watcher: T3 is open, but its last look failed: ' + watched.error;
     const n = watched.threads.length;
     return 'Watcher: sees ' + plural(n, 'Claude thread', 'Claude threads') + (watched.t3 ? ' in T3 v' + watched.t3 : ' in T3') + ', looking every few seconds.'
-      + (watched.organizeError ? ' Settling threads failed: ' + watched.organizeError : '');
+      + (watched.organizeError ? ' Settling threads failed: ' + watched.organizeError : '')
+      + (watched.using ? '' : " Run the T3 setup again, and it reads Claude's usage too.");
   }
 
   /* ---------- settling a task's threads (0.1.98, "Ticking the task also closes the T3") ---------- */

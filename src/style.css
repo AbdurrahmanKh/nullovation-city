@@ -2634,3 +2634,63 @@ button.atk-row-title:hover, button.atk-row-title:focus-visible { text-decoration
   .atk-row .atk-state { grid-column: 2; }
   .atk-buildings { position: static; }
 }
+
+/* ---------- how much of Claude is used (1.0.18, Claude Usage, Round 1) ---------- */
+/* the gauge, first on the map's bar: the session's bar over the week's, and the number nearer its limit */
+.cu-btn { display: inline-flex; align-items: center; gap: 8px; }
+.cu-btn[hidden] { display: none; }
+#usageIcon { display: inline-flex; }
+.cu-mini { display: grid; gap: 3px; }
+.cu-mini i { position: relative; display: block; width: 46px; height: 5px; background: #4A4166; }
+.cu-mini i::after { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: var(--v); background: var(--c); }
+.cu-num { font: 600 13px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+.cu-num[data-level="gold"], .cu-t-gold { color: #FFD23F; }
+.cu-num[data-level="red"], .cu-t-red { color: #FF7D9C; }
+/* its panel, over the bar */
+.cu-panel { position: absolute; bottom: calc(100% + 12px); left: 0; z-index: 6; box-sizing: border-box; width: min(316px, calc(100vw - 24px)); max-height: calc(100vh - 96px); overflow-y: auto; padding: 14px 16px; display: grid; gap: 14px; background: var(--paper); box-shadow: var(--px-edge); color: var(--ink); }
+.cu-panel:focus { outline: none; }
+.cu-h { display: flex; align-items: center; gap: 8px; margin: 0; font: 400 17px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; }
+.cu-h small { margin-left: auto; font: 400 12.5px/1 var(--f-body); color: var(--muted); }
+.cu-spark { display: inline-flex; }
+.cu-m { display: grid; gap: 5px; }
+.cu-m + .cu-m { margin-top: 4px; }
+.cu-panel .cu-m + .cu-m { margin-top: 0; }
+.cu-mt { display: flex; align-items: baseline; gap: 8px; font-size: 14px; }
+.cu-mt b { margin-left: auto; font: 600 14px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+.cu-bar { position: relative; height: 12px; background: #3A3354; }
+.cu-bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c); box-shadow: inset 0 3px 0 0 rgba(255, 255, 255, .28); }
+.cu-bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #ECE8F6; }
+.cu-s { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.cu-by { display: grid; gap: 5px; padding-top: 12px; border-top: 2px solid var(--line); }
+.cu-by h3 { margin: 0 0 2px; font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; }
+.cu-row { display: grid; grid-template-columns: 28px 1fr auto; align-items: center; column-gap: 8px; margin: 0 -4px; padding: 2px 4px; background: none; border: 0; color: inherit; font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.cu-row:hover { background: var(--hover); }
+.cu-row .thumb { width: 28px; height: auto; max-height: 28px; object-fit: contain; }
+.cu-row b { font: 600 13px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+.cu-row .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-row .rp-meter { grid-column: 2 / 4; margin-top: 1px; }
+.cu-row .rp-meter i, .cu-tab .rp-meter i { background: #FF9A78; }
+.cu-all { justify-self: start; margin-top: 4px; font-size: 13px; }
+/* Reports' Claude tab, a third beside Weeks and Records */
+.rp-tabs.three { grid-template-columns: repeat(3, 1fr); }
+.rp-chart.cu-weeks, .rp-axis.cu-weeks { gap: 14px; }
+.cu-weeks .rp-bar { cursor: default; }
+.cu-weeks .rp-bar i { background: #FF9A78; box-shadow: inset 0 2px 0 0 #FFD0BC; }
+.cu-weeks .rp-bar:hover i { background: #FF9A78; }
+.cu-weeks .rp-bar.now i { background: repeating-linear-gradient(135deg, #FF9A78 0 3px, #A8543F 3px 5px); }
+.cu-weeks span { text-align: center; }
+.atk-usage b { font-weight: 600; }
+/* the bar is wider with the gauge: its words and the Q and E hint step aside sooner */
+@media (max-width: 1320px) {
+  .has-usage #btnTraffic { position: relative; }
+  .has-usage #btnTraffic[aria-pressed="false"]::after { content: ''; position: absolute; left: 50%; top: 50%; width: 22px; height: 2px; background: var(--late); transform: translate(-50%, -50%) rotate(-45deg); box-shadow: 0 0 0 1px #1A1628; }
+  .has-usage .map-tools .mt-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .has-usage .map-tools #lightIcon { margin-right: 0; }
+}
+@media (max-width: 1470px) { .has-usage .keyhint { display: none; } }
+@media (max-width: 960px) {
+  .cu-mini { display: none; }
+  .cu-btn { gap: 6px; }
+  .has-usage .map-tools { gap: 6px; right: 12px; }
+  .has-usage .map-tools .btn { padding-left: 9px; padding-right: 9px; }
+}
