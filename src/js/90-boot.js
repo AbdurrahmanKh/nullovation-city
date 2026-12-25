@@ -1,5 +1,12 @@
-(function boot() {
-  const saved = Store.load();
+(async function boot() {
+  let saved;
+  try { saved = await Store.load(); } catch (e) {
+    /* The city is in this browser and could not be read: say so, and never start a new one in its place (1.0.17). */
+    document.body.replaceChildren(h('main', { class: 'no-city', role: 'alert' }, h('h1', null, 'The city could not be opened'),
+      h('p', null, 'Your city is still in this browser, but the browser did not let the page read it. Close the other tabs of the city, then reload.'),
+      h('button', { class: 'btn btn-accent', type: 'button', onclick: () => location.reload() }, 'Reload')));
+    return;
+  }
   /* Before version 3 the crowd size was kept in this browser; it moves into the city once, so nothing changes. */
   const oldCrowd = (() => { try { return localStorage.getItem('nullovation-city:crowds'); } catch (e) { return null; } })();
   if (saved && Array.isArray(saved.projects)) {
@@ -10,13 +17,14 @@
     makeAllCopies();                                       // every copy a schedule owes, the days the city was closed too (0.3.31)
     archiveDueTasks();                                     // done tasks past their 7 days go to the archive (A2a, D1)
     logOverdue();                                          // a task gone overdue, a line in Activity (0.1.69)
-    Store.save(DB);
+    saveCity();
   } else {
     DB = { app: 'nullovation-city', version: 3, world: worldState(), city: sanitizeCity(null, oldCrowd), leaders: [], projects: seedProjects() };
     DB.projects.forEach(backfillActivity);   // seeds start with their history, like saved projects do
     Leaders.seat();                          // a new city starts with Gus, Proxima and Quill (0.2.15)
-    Store.save(DB);
+    saveCity();
   }
+  Store.keep();                                            // the browser asked to keep the city when its disk runs low (1.0.17)
 
   Menu.init();
   Leaders.init();
@@ -143,7 +151,7 @@
     Settings.toggle();
   });
   window.addEventListener('beforeunload', () => persistSoon.flush());
-  window.addEventListener('pagehide', () => persistSoon.flush());
+  window.addEventListener('pagehide', () => { persistSoon.flush(); Store.closing(); });
 
   /* Keeps "updated" times and the light current while the page stays open. On a new day, repeats due that day come
      back, schedules make their copies and done tasks past their 7 days go to the archive, so the project view redraws

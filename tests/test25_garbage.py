@@ -83,7 +83,7 @@ with sync_playwright() as p:
     js("() => { DB.city.awaySpans = [[ymd(Date.now() - 2 * 864e5), ymd(Date.now() + 3 * 864e5)]]; DB.city.away = ymd(Date.now() + 3 * 864e5); Settings.refresh(); }")
     pg.click('#btnAwayClear'); pg.wait_for_timeout(900)
     ok('Clear after a few days away ends the span today', js("() => DB.city.awaySpans") == [[d(-2), d(0)]])
-    ok('the spans travel in the data', js("() => JSON.parse(localStorage.getItem('nullovation-city:v1')).city.awaySpans") == [[d(-2), d(0)]])
+    ok('the spans travel in the data', js("async () => JSON.parse(await Store._test.text()).city.awaySpans") == [[d(-2), d(0)]])
     ok('and are read with care: a broken or backward span is dropped',
        js("() => sanitizeCity({ awaySpans: [['2026-01-01', '2026-01-05'], ['bad', 'x'], ['2026-02-05', '2026-02-01'], 5] }).awaySpans") == [['2026-01-01', '2026-01-05']]
        and js("() => sanitizeCity(null).awaySpans") == [])

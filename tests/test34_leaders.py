@@ -187,7 +187,7 @@ with sync_playwright() as p:
         DB.leaders = DB.leaders.filter(l => !ex.includes(l)); Leaders.renderSection(); return xs; }""")
     ok(f'three across, the fourth starting the next line ({cols})', len(cols) == 5 and len(set(cols[:3])) == 3 and cols[3] == cols[0])
     ok('and the empty line goes', ev("() => !document.querySelector('#ldList .ld-empty')"))
-    saved = ev("() => { const d = JSON.parse(localStorage.getItem('nullovation-city:v1')); return [d.version, (d.leaders || []).map(l => l.name), d.projects.find(p => p.name === 'Garden planner').leader === DB.leaders[0].id, 'portraitUrl' in (d.leaders[0] || {})]; }")
+    saved = ev("async () => { const d = JSON.parse(await Store._test.text()); return [d.version, (d.leaders || []).map(l => l.name), d.projects.find(p => p.name === 'Garden planner').leader === DB.leaders[0].id, 'portraitUrl' in (d.leaders[0] || {})]; }")
     ok(f'the city saves its leaders and each building\'s leader, the portrait apart ({saved})', saved == [3, ['Gus Grimsby'], True, False])
     pg.screenshot(path=str(SHOTS / '342-leaders-side.png'), clip={'x': 0, 'y': 0, 'width': 300, 'height': 260})
 
@@ -461,7 +461,7 @@ with sync_playwright() as p:
     ok('with the last one gone, the panel says how to start again', ev("() => DB.leaders.length === 0 && !!document.querySelector('#ldList .ld-empty')"))
 
     # ---------- a saved building whose leader is missing ----------
-    ev("() => { const d = JSON.parse(localStorage.getItem('nullovation-city:v1')); d.projects[0].leader = 'ld-missing'; localStorage.setItem('nullovation-city:v1', JSON.stringify(d)); }")
+    ev("async () => { const d = JSON.parse(await Store._test.text()); d.projects[0].leader = 'ld-missing'; await Store._test.put(JSON.stringify(d)); }")
     pg.reload(); pg.wait_for_timeout(2000)
     ok('a saved building whose leader is not in the city loads with none', ev("() => DB.projects.every(p => p.leader === '')"))
     # on a narrow window the Leaders panel opens in the drawer, as All tasks does (0.1.61)

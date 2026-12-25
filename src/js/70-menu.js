@@ -173,9 +173,9 @@ const Menu = (() => {
     if (!saveEl) return;
     const alertEl = $('#saveAlert');
     if (ok && Store.persistent()) { saveEl.textContent = 'Saved in this browser.'; saveEl.classList.remove('bad'); if (alertEl) alertEl.hidden = true; return; }
-    saveEl.textContent = Store.persistent()
-      ? 'Saving failed because browser storage is full. Export a backup now.'
-      : 'Not saving: this browser blocks storage for local files. Export a backup before closing.';
+    saveEl.textContent = !Store.persistent() ? 'Not saving: this browser blocks storage for local files. Export a backup before closing.'
+      : Store.why() === 'full' ? 'Saving failed: this browser has no room left. Free some disk space. The city keeps trying; export a backup now.'
+      : 'Saving failed. The city keeps trying; export a backup before closing.';
     saveEl.classList.add('bad');
     if (alertEl) { alertEl.textContent = saveEl.textContent; alertEl.hidden = false; }      // something is wrong: it shows in the side bar too
   }

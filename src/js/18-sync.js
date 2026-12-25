@@ -410,10 +410,30 @@ const Sync = (() => {
   let base = null;
   const old = new Set();                               // commits this city has moved past: a lagging read of one is passed over
   async function loadBase(c) {
-    const b = await Store.getSync('base');
-    return b && b.repo === c.repo && b.commit ? b : { repo: c.repo, commit: null, treeSha: null, tree: {}, form: null, at: 0 };
+    const kept = await Store.getSync('base'), b = kept && kept.repo === c.repo && (kept.commit || kept.form) ? kept : null;
+    const was = opened; opened = null;
+    if (was && behind(was, b)) {
+      caughtUp = was.origin === 'box';
+      await ensureFps();
+      base = { repo: c.repo, commit: null, treeSha: null, tree: {}, form: sharedOf(), at: 0 };
+      await saveBase();
+      return base;
+    }
+    return b || { repo: c.repo, commit: null, treeSha: null, tree: {}, form: null, at: 0 };
   }
-  async function saveBase() { if (base) await Store.putSync('base', base); }
+  /* The base is kept only once the city it was read from is on disk (1.0.17), so a reload never finds the base ahead of
+     the city and sends the older city as if it were newer. Unkept, the one before stays, and the merge catches up. */
+  async function saveBase() { const b = base; if (b && await Store.settled()) await Store.putSync('base', b); }
+  /* The city as this page opened it, looked at once, before its first sync (1.0.17). It may be behind the shared copy it
+     synced itself: made new, its own gone from the browser, or read from the full 5 MB box, whose last saves had failed
+     while sync went on. Its base is then the city as it is, so it takes the shared copy whole and sends nothing old. */
+  let opened = null, caughtUp = false;
+  function behind(was, b) {
+    if (was.origin === 'new') return true;
+    if (was.origin !== 'box' || !b || !b.form) return false;
+    const last = Math.max(0, ...was.at.values());
+    return Object.values(b.form.projects).some(p => (was.at.has(p.id) ? (p.updatedAt || 0) > was.at.get(p.id) : (p.createdAt || 0) > last));
+  }
 
   /* ---------- one tab syncs ---------- */
   function writer() { try { return JSON.parse(localStorage.getItem(WRITER_KEY) || 'null'); } catch (e) { return null; } }
@@ -462,6 +482,7 @@ const Sync = (() => {
     base = { repo: c.repo, commit: copy.commit, treeSha: copy.treeSha, tree: copy.tree, form: copy.form, at: copy.at, wrote: copy.wrote };
     await saveBase();
     receives++; gen++;                                     // the merge may hold this city's own changes still to send
+    if (caughtUp) { caughtUp = false; toast('This browser had stopped saving the city, so it took its newest from the shared copy.'); }
     return true;
   }
   async function cycle() {
@@ -744,11 +765,13 @@ const Sync = (() => {
      Every tab reads the city again when another tab saves it, and loads a picture another tab put, so a tab left open
      never sends an older city as if it were new. */
   let followDeferred = false;
-  function follow() {
+  async function follow() {
     if (busyHere()) { followDeferred = true; return; }
     followDeferred = false;
-    const saved = Store.load();
-    if (!saved || !Array.isArray(saved.projects)) return;
+    let saved = null;
+    try { saved = await Store.load(); } catch (e) { /* read at the next save */ }
+    if (!saved) return;
+    if (busyHere()) { followDeferred = true; return; }
     applyDb(saved, { persist: false });
   }
   const followSoon = debounce(follow, 250);
@@ -778,9 +801,11 @@ const Sync = (() => {
   }
 
   function init() {
+    if (cfg()) opened = { origin: Store.origin(), at: new Map(DB.projects.map(p => [p.id, p.updatedAt || 0])) };
+    Store.onOther(followSoon);
     window.addEventListener('storage', e => {
       if (e.storageArea && e.storageArea !== localStorage) return;
-      if (e.key === CITY_KEY && e.newValue) followSoon();
+      if (e.key === CITY_KEY && e.newValue) followSoon();     // a tab that closed on a save, or one still on a version before 1.0.17
       else if (e.key === ART_KEY && e.newValue) artFollow(e.newValue);
       else if (e.key === KEY) { if (!cfg()) { base = null; state = 'off'; problem = ''; } render(); }
       else if (e.key === WRITER_KEY && state === 'on' && !isWriter()) { base = null; setState('standby'); }

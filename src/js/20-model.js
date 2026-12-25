@@ -567,12 +567,20 @@ function sanitizeProjects(raw) {
 const persistSoon = debounce(persistNow, 300);
 function persistNow() {
   tidyMarks(); tidyLeaders();
-  const ok = Store.save(DB);
-  if (typeof Menu !== 'undefined') Menu.setSaveStatus(ok);
+  saveCity();
   if (typeof DataFile !== 'undefined') DataFile.writeSoon();
   if (typeof ClaudeWork !== 'undefined') ClaudeWork.cityChanged();     // the summary Claude reads
   if (typeof Sync !== 'undefined') Sync.changed();                      // sent to the shared copy 3 seconds after the last change (0.1.73)
-  return ok;
+}
+/* The city into this browser. A save that fails is tried again every 15 seconds, not only at the next change (1.0.17). */
+let saveAgain = null;
+function saveCity() {
+  clearTimeout(saveAgain);
+  return Store.save(DB).then(ok => {
+    if (typeof Menu !== 'undefined') Menu.setSaveStatus(ok);
+    if (!ok) saveAgain = setTimeout(saveCity, 15000);
+    return ok;
+  });
 }
 /* The complete backup: the map, the city's settings, the leaders with their portraits inlined (0.1.51), and every
    project with block art inlined. Used by export, the data file and the daily backups. */

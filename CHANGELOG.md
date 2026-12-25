@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.17 (2026-12-25)
+
+The city out of the 5 MB box (his task "Emergency: Saving failed because browser storage is full. Export a backup now.": "I should never run out of space!").
+- **What was full:** a browser gives every address one box of 5 MB for small things, and the city shared it with the Decision Wizard. The wizard's rounds took 66% of it, the city 32%.
+- **The city in the large storage:** the city is kept in IndexedDB, beside its pictures, where a browser allows gigabytes. It moves there by itself on opening, and leaves the box only once it is safely written. Only the small settings stay in the box.
+- **The last change before closing:** a save still being written as the page closes is kept in the box too, and the next opening takes the newer of the two.
+- **An older city never goes over the shared copy:** when saving had failed while sync went on, a reload opened the older city and sent it to GitHub as if it were the newest. Now a city that opens behind what it had synced, or that is gone from the browser, takes the shared copy and sends nothing old.
+- **A save that fails is tried again** every 15 seconds, where it waited for the next change, and says why it failed.
+- **Never a new city in place of yours:** when the browser cannot open its storage, the page says so, with Reload.
+- **Kept when the disk runs low:** the city asks the browser to keep its storage.
+- **Storage use in Settings, Saving:** the city's size, everything this site keeps against what the browser allows, and the small settings' box with who else fills it.
+- Tests: test105 checks the move, saving with the box full, the last change before a reload or a close, which copy wins, other tabs, a failed save, no IndexedDB and a city that cannot be opened; test46 checks that an older or missing city takes the shared copy with nothing sent.
+
 ## 1.0.16 (2026-12-25)
 
 A long line is said at the pace of a short one (his task "The sound of speaker shouldn't go faster for a longer text.": "the most ridicoulous ones are the long reports by proxima"; Speaker Pace, Round 1, by ear).

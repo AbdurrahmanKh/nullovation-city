@@ -77,7 +77,7 @@ with sync_playwright() as p:
        and ev("() => document.activeElement.dataset.pos") == 'garbage' and 'Lulu holds the garbage now.' in pg.text_content('#toast'))
     ok('the council shows her there, and the row her face in his place', ev("() => document.querySelector('.cc-seat[data-pos=\"garbage\"] .cc-name').textContent") == 'Lulu'
        and ev("() => document.querySelectorAll('#ldCouncil .cc-faces .ld-face').length") == 3)
-    ok('it is kept in the city', ev("() => JSON.parse(localStorage.getItem('nullovation-city:v1')).leaders.find(l => l.id === 'ld_lulu').positions") == ['garbage'])
+    ok('it is kept in the city', ev("async () => JSON.parse(await Store._test.text()).leaders.find(l => l.id === 'ld_lulu').positions") == ['garbage'])
     # one leader, several positions (Round 2, H1)
     pg.click('.cc-seat[data-pos="reports"]'); pg.wait_for_timeout(200); pg.click('#ccPick .cc-opt[data-id="ld_lulu"]'); pg.wait_for_timeout(300)
     ok('one leader may hold several positions', holders()[:2] == ['ld_lulu', 'ld_lulu'] and ev("() => holdsLine(getLeader('ld_lulu'))") == 'Holds the garbage and the reports.')

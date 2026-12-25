@@ -417,32 +417,39 @@ const Settings = (() => {
     if (ui.tab === 'saving') StorageUse.render();
   }
 
-  /* Storage use: how much this browser holds, against its limit, so the full-storage message never comes first. */
+  /* Storage use: the city, everything this site keeps here against what the browser allows, and the small settings' box
+     of 5 MB, which every page of the same address shares. Until 1.0.17 the city was in that box too, and the Decision
+     Wizard's rounds filled it. */
   const StorageUse = (() => {
-    const LIMIT = 5 * 1024 * 1024;                     // browsers keep about 5 MB of text per site
+    const LIMIT = 5 * 1024 * 1024;                     // the characters a browser keeps per address in localStorage
     const kb = n => n < 1024 * 1024 ? Math.max(1, Math.round(n / 1024)) + ' KB' : n < 1024 ** 3 ? (n / 1024 / 1024).toFixed(1) + ' MB' : Math.round(n / 1024 ** 3) + ' GB';
-    function used() {
-      let n = 0;
-      try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); n += k.length + (localStorage.getItem(k) || '').length; } } catch (e) { /* none */ }
-      return n;
+    function box() {
+      let own = 0, others = 0;
+      try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i), n = k.length + (localStorage.getItem(k) || '').length; if (k.startsWith('nullovation-city')) own += n; else others += n; } } catch (e) { /* none */ }
+      return { own, others };
     }
-    let art = null;
+    let site = null;
     async function estimate() {
-      try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); art = { usage: e.usage || 0, quota: e.quota || 0 }; } } catch (e) { art = null; }
+      try { if (navigator.storage && navigator.storage.estimate) { const e = await navigator.storage.estimate(); site = { usage: e.usage || 0, quota: e.quota || 0 }; } } catch (e) { site = null; }
       render(false);
     }
+    const line = (...kids) => h('p', { class: 'save-status storage-line' }, ...kids);
+    const bad = text => h('p', { class: 'save-status bad' }, text);
     function render(ask = true) {
-      const box = $('#storageBox');
-      if (!box) return;
-      const n = used(), pct = Math.min(100, Math.round(n / LIMIT * 100)), tone = pct >= 80 ? 'bad' : pct >= 60 ? 'soon' : '';
-      box.replaceChildren(...[
-        h('p', { class: 'save-status storage-line' }, 'Projects and settings: ', h('b', null, kb(n)), ' of about 5 MB'),
-        h('div', { class: 'bar storage-bar ' + tone, role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, 'aria-label': 'Browser storage used' }, h('i', { style: 'width:' + pct + '%' })),
-        tone ? h('p', { class: 'save-status ' + (tone === 'bad' ? 'bad' : '') }, 'Close to the limit. Export a backup, and keep a data file, so nothing is lost if saving stops.') : null,
-        art ? h('p', { class: 'save-status' }, 'Building art and the rest: ', h('b', null, kb(art.usage)), art.quota ? ', of ' + kb(art.quota) + ' this browser allows' : '') : null].filter(Boolean));
+      const el = $('#storageBox');
+      if (!el) return;
+      const { own, others } = box(), pct = Math.min(100, Math.round((own + others) / LIMIT * 100)), tone = pct >= 80 ? 'bad' : pct >= 60 ? 'soon' : '';
+      const b = n => h('b', null, kb(n));
+      el.replaceChildren(...[
+        line('The city: ', b(Store.size()), ', without its pictures'),
+        site ? line('Everything this site keeps here: ', b(site.usage), site.quota ? ', of ' + kb(site.quota) + ' this browser allows' : '') : null,
+        site && site.quota && site.usage / site.quota >= 0.8 ? bad('This browser is nearly out of room. Free some disk space, and export a backup.') : null,
+        line('Small settings: ', b(own), ...(others > 1024 ? [', in a box of 5 MB shared with this site\'s other pages, such as the Decision Wizard: ', b(others)] : [', of the 5 MB a site gets for them'])),
+        h('div', { class: 'bar storage-bar ' + tone, role: 'meter', 'aria-valuemin': 0, 'aria-valuemax': 100, 'aria-valuenow': pct, 'aria-label': 'The small settings\' box used' }, h('i', { style: 'width:' + pct + '%' })),
+        tone === 'bad' ? bad('That box is nearly full. The city is safe outside it, but its small settings and the other pages may stop being kept.') : null].filter(Boolean));
       if (ask) estimate();
     }
-    return { render, used, LIMIT };
+    return { render, used: () => Store.size() + box().own };
   })();
 
   return { init, open, close, toggle, isOpen, refresh, editingChanged, openHelp, showTab, tab: () => ui.tab, resetTab, set, changed: changedFromDefault, storageUsed: () => StorageUse.used() };

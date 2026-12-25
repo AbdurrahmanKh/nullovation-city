@@ -336,7 +336,7 @@ with sync_playwright() as p:
     ok('on, it says where and when it checked, with Pause sync and Disconnect, and no ? with nothing behind it', box.startswith('Synced with me/city-data.') and 'Pause sync' in box and 'Disconnect' in box
        and A.locator('.set-hrow:has(.set-h:text-is("Sync")) .ex-btn').count() == 0, box)
     A.screenshot(path=str(SH / '461-sync-on.png'))
-    store = ev("() => localStorage.getItem('nullovation-city:v1')")
+    store = ev("() => Store._test.text()")
     backup = ev("async () => JSON.stringify(await buildBackup())")
     base = ev("async () => JSON.stringify(await Store.getSync('base'))")
     repo_text = b''.join(files.values())
@@ -557,6 +557,42 @@ with sync_playwright() as p:
     close_settings(A)
     names = sorted(evb("() => DB.projects.map(p => p.name)"))
     open_settings(B, 'saving')
+
+    # ---------- a city that opens behind what it synced (1.0.17) ----------
+    # as his was on 25 December 2026: the 5 MB box full, the last saves failed while sync went on, then the page opened
+    # again on the older city, which until 1.0.16 went to GitHub as if it were the newest
+    named = lambda t: [t['text'] for t in gh.json('projects/' + gp + '.json')['todos']]
+    old = ev("() => Store._test.text()")
+    A.wait_for_timeout(1200)
+    ev(f"() => {{ const p = getProject('{gp}'); p.todos.push({{ ...p.todos[0], id: uid('t'), text: 'Added while nothing saved' }}); p.todos[1].text = 'Renamed while nothing saved'; changed(p); const f = freePlots()[0]; createProject('Planted while nothing saved', f); }}")
+    ok('the changes reach the shared copy', until(A, lambda: 'Renamed while nothing saved' in named(0) and any(json.loads(d).get('name') == 'Planted while nothing saved' for f, d in gh.files().items() if f.startswith('projects/')), 15000))
+    newest, sent = ev("() => DB.projects.map(p => p.name).sort()"), gh.count('tok-pc', 'POST', 'git/commits')
+    ev("async (old) => { await Store.settled(); await Store._test.drop(); window.__old = old; }", old)
+    A.goto('about:blank'); A.goto(FILE.replace('index.html', 'src/VERSION'))                       # the same browser, no city open: the older city in the box, as 1.0.16 left it
+    A.evaluate("async (old) => { localStorage.removeItem('nullovation-city:home'); localStorage.setItem('nullovation-city:v1', old); }", old)
+    A.goto(FILE); A.wait_for_function("() => typeof DB !== 'undefined' && DB.projects.length > 2", timeout=20000)
+    ev("() => Sync._test.fast()")
+    ok('opened on an older city than it had synced, it takes the shared copy', wait(A, f"() => getProject('{gp}').todos.some(t => t.text === 'Added while nothing saved') && getProject('{gp}').todos[1].text === 'Renamed while nothing saved'")
+       and ev("() => DB.projects.map(p => p.name).sort()") == newest, ev("() => DB.projects.map(p => p.name)"))
+    ok('and says so', wait(A, "() => document.querySelector('#toast').textContent === 'This browser had stopped saving the city, so it took its newest from the shared copy.'"), A.text_content('#toast'))
+    A.wait_for_timeout(1500)
+    ok('the older city is never sent over it', 'Renamed while nothing saved' in named(0) and 'Added while nothing saved' in named(0) and gh.count('tok-pc', 'POST', 'git/commits') == sent, [named(0), gh.count('tok-pc', 'POST', 'git/commits') - sent])
+    # the city gone from the browser, its token kept
+    ev("async () => { await Store.settled(); await Store._test.drop(); }")
+    A.goto('about:blank'); A.goto(FILE); A.wait_for_function("() => typeof DB !== 'undefined'", timeout=20000); ev("() => Sync._test.fast()")
+    ok('a city gone from the browser comes back whole from the shared copy, nothing added and nothing taken out there',
+       wait(A, "() => DB.projects.length > 2") and ev("() => DB.projects.map(p => p.name).sort()") == newest and gh.count('tok-pc', 'POST', 'git/commits') == sent,
+       [ev("() => DB.projects.map(p => p.name).sort()"), newest, gh.count('tok-pc', 'POST', 'git/commits') - sent])
+    names = sorted(evb("() => DB.projects.map(p => p.name)")) if wait(B, "() => DB.projects.some(p => p.name === 'Planted while nothing saved')") else names
+    # a city that cannot save keeps its old base, so a reload merges rather than sends
+    ev("() => { window.__put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (v, k) { if (this.name === 'city') throw new DOMException('full', 'QuotaExceededError'); return window.__put.call(this, v, k); }; }")
+    base0 = ev("async () => (await Store.getSync('base')).commit")
+    ev(f"() => {{ const p = getProject('{gp}'); p.todos[1].text = 'Changed while it cannot save'; changed(p); }}")
+    ok('while the city cannot save, sync still sends', until(A, lambda: 'Changed while it cannot save' in named(0), 15000)); A.wait_for_timeout(600)
+    ok('and keeps the base of the city on disk', ev("async () => (await Store.getSync('base')).commit") == base0)
+    ev("() => { IDBObjectStore.prototype.put = window.__put; }")
+    ok('saving again by itself, with no change', wait(A, "() => Store.why() === '' && document.querySelector('#saveAlert').hidden", 20000))
+
     B.click('#btnSyncDisconnect')
     wait(B, "() => document.querySelector('#toast').textContent.startsWith('Sync is off.')", 5000)
     gone = [evb("() => localStorage.getItem('nullovation-city:sync')"), sorted(evb("() => DB.projects.map(p => p.name)")), B.text_content('#toast .toast-act')]
@@ -575,7 +611,7 @@ with sync_playwright() as p:
     exported = evb("async () => JSON.stringify(await buildBackup())")
     ok('no token anywhere it must not be: not in either city, a backup, or the shared copy',
        all(t not in exported for t in ('tok-phone', 'tok-pc')) and all(t.encode() not in b''.join(gh.files().values()) for t in ('tok-phone', 'tok-pc'))
-       and 'tok-pc' not in ev("() => localStorage.getItem('nullovation-city:v1')"))
+       and 'tok-pc' not in ev("() => Store._test.text()"))
 
     print('errors:', errors)
     ok('no console errors', not errors)

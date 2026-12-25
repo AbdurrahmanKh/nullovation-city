@@ -314,7 +314,7 @@ with sync_playwright() as p:
     ev(f"() => {{ const p = {P(gp)}; p.plot = {{ u: 2, v: 1 }}; changed(p, {{ touch: false }}); }}")
 
     # nothing new in the data
-    saved = ev("() => localStorage.getItem('nullovation-city:v1')")
+    saved = ev("() => Store._test.text()")
     ok('nothing about ghosts is saved in the city', 'ghost' not in saved.lower())
 
     # a crowd of five round a block, at 2x, by day and night, to look at

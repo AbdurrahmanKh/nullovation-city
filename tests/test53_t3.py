@@ -479,7 +479,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         ev("() => Settings.close()")
 
         # ---------- nothing new in the city ----------
-        db = ev("() => localStorage.getItem('nullovation-city:v1')")
+        db = ev("() => Store._test.text()")
         ok('no send and no T3 setting is saved in the city (a task keeps only its threads, pass 55)', not any(w in db for w in ('t3-send', 'nullovation-t3', 'claude-sonnet', 't3Agent', 't3Effort', 'openTiles')))
         b.close()
 finally:
