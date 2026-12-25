@@ -131,7 +131,7 @@ try:
     run = w['threads'][0]
     ok('each with its folder from its T3 project, its state, model, environment and background commands', run['folder'] == str(garden) and run['status'] == 'running'
        and run['model'] == 'claude-opus-5-5' and run['env'] == 'env-1234' and run['background'] == 1, run)
-    ok('and its latest message, read from the end of the thread', run['last']['text'] == 'The beds are **drawn**, 4 by 6.' and ('t3_thread_read', {'threadId': 'cli:run', 'view': 'messages', 'limit': 4, 'maxCharsPerItem': 1500, 'beforePosition': 8}) in srv['calls'], run.get('last'))
+    ok('and its latest message, read from the end of the thread', run['last']['text'] == 'The beds are **drawn**, 4 by 6.' and ('t3_thread_read', {'threadId': 'cli:run', 'view': 'messages', 'limit': 4, 'maxCharsPerItem': 20000, 'beforePosition': 8}) in srv['calls'], run.get('last'))
     ask = w['threads'][1]
     ok('a waiting thread carries its question, with the choices and their words', ask['status'] == 'waiting' and ask['approval'] is False and ask['asks'][0]['request'] == 'req-1'
        and ask['asks'][0]['questions'][0]['question'] == 'Which soil should the beds use?' and [o['label'] for o in ask['asks'][0]['questions'][0]['options']] == ['Loam (Recommended)', 'Sand'], ask)

@@ -456,7 +456,8 @@ REST_EVERY = 10.0                             # and while it is closed
 BEAT = 30.0                                   # an unchanged file is written again this often, so the city knows the watcher is there
 RECENT_MS = 24 * 3600 * 1000                  # a thread shows while it works or waits, or was busy this recently
 MAX_THREADS = 40
-LAST_MAX = 1500                               # characters of a thread's latest message
+LAST_MAX = 20000                              # characters of a thread's latest message one read gives, T3's most
+WHOLE_MAX = 60000                             # read on past it to here, for the whole message (Talk Without a Task, R1a)
 TOKEN_TTL = '30d'
 TOKEN_LABEL = 'Nullovation City watcher'
 RUN_KEY = r'Software\Microsoft\Windows\CurrentVersion\Run'
@@ -1153,7 +1154,16 @@ class Watcher:
         last = None
         if mine:
             i = mine[-1]
-            last = {'text': str(i['text'])[:LAST_MAX], 'more': bool(i.get('textTruncated')), 'at': iso_ms(i.get('updatedAt'))}
+            text, more, at = str(i['text']), bool(i.get('textTruncated')), i.get('nextTextOffset')
+            # the whole message since 1.0.15 (Talk Without a Task, Round 1, R1a: "The whole message"): T3 gives at most
+            # 20,000 characters a read, and the rest read again from where it stopped, by its itemId (until 1.0.14, 1,500)
+            while more and len(text) < WHOLE_MAX and i.get('itemId') and isinstance(at, int) and not isinstance(at, bool):
+                nxt = self.mcp.tool('t3_thread_read', {'threadId': tid, 'itemId': i['itemId'], 'textOffset': at, 'maxCharsPerItem': LAST_MAX})
+                j = next((x for x in (nxt.get('items', []) if isinstance(nxt, dict) else []) if isinstance(x, dict) and x.get('itemId') == i['itemId']), None)
+                if not j or not str(j.get('text') or ''):
+                    break
+                text, more, at = text + str(j['text']), bool(j.get('textTruncated')), j.get('nextTextOffset')
+            last = {'text': text[:WHOLE_MAX], 'more': more or len(text) > WHOLE_MAX, 'at': iso_ms(i.get('updatedAt'))}
         th = got.get('thread') if isinstance(got, dict) else None
         n = th.get('pendingRequestCount') if isinstance(th, dict) else None
         pending = n if isinstance(n, int) and not isinstance(n, bool) else None

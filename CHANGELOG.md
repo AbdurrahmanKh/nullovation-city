@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.15 (2026-12-25)
+
+Talking to a leader with no task (his task "Create a way to talk to T3 without a task": "I need a way to talk to T3 without starting a task, like when I need to ask a question or something ... I think I should "talk to the leader" some how."; Talk Without a Task, Rounds 1 and 2).
+- **Talk to the leader:** under the leader card inside a building, Talk to <leader> opens a box in place: a field, Send, and the building's own T3 agent and effort, with its arrow to change them. Enter sends; Esc closes the agent list, then the box. Nowhere else: not the status card, the bubble or the side bar.
+- **What Claude gets:** a Project: and a Leader: line, then your words, as a new T3 thread in the building's folder titled with your first words, cut at a word. No line asking for an update: a talk is not a task.
+- **Your question, in the leader's words:** while Claude works, "Claude is thinking about your question, ...", and once done, "Claude answered your question, ...", the question whole. It waits in News with the leader's face, as every finish does.
+- **Claude's message in four lines, as Markdown:** on the status card and in the bubble too, where it was one quote of 160 characters, and on a task's conversation while Claude works and waits, where it was one cut line. Read opens the whole message. Lists, bold and code read as Claude wrote them, where their marks came off and a numbered list ran into one paragraph.
+- **The whole message:** the T3 watcher reads a thread's whole latest message, up to 60,000 characters, where it read 1,500.
+- **Closing a talk:** the x on a conversation with no task, a talk or a thread started in T3 itself, closes it and settles its T3 thread, with Undo, which makes it active again. A task's conversation keeps its x.
+- **Greyed when it cannot go:** with no folder link, or no Claude folder, Talk is greyed out and says why. A building with no leader talks through whoever speaks for it. With Open in Claude set to Claude only, there is no Talk.
+- **Names cut at a word:** a conversation with no task is named by its thread's title cut at a word, where it was cut in the middle of one.
+- Needs the T3 setup and the Claude Code at work setup run again on the PC (Settings, Links): the watcher for the whole message, the hooks to name a talk by its question.
+- Tests: test103 checks the hooks naming a talk by its question, the watcher reading a long message whole, and in the city the Talk button and its why, the box, its agent list and keys, the send, its question kept, the talk's words while working and done, Claude's message as Markdown with Read on the leader card, the status card and the bubble, a task's conversation, closing with Undo, a send held while T3 is closed, and Claude only; test58 asks T3 for 20,000 characters a message.
+
 ## 1.0.14 (2026-12-25)
 
 An attack, alive (his task "Attack : enhance the experience": "robots go crazy under the attack, change the 6 default to 4 for the city. also the attack button show status, it becomes active when the attack is active. the panel will show the leader. make it more alive."; Attack Experience, Rounds 1 and 2).

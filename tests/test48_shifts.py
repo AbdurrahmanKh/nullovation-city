@@ -110,6 +110,7 @@ with sync_playwright() as p:
 
     # the hollow mark's pick
     hol = pg.locator('.task', has_text='Add plant icons').locator('.shift-mark.none')
+    hol.evaluate("e => e.scrollIntoView({ block: 'center' })"); pg.wait_for_timeout(100)   # clear of the window's foot, where the pick opens over it (1.0.15: Talk sits under the leader card)
     hol.click(); pg.wait_for_timeout(200)
     pop = ev("() => { const p = document.querySelector('.shift-pop'); if (!p) return null; return [p.querySelector('.lbl').textContent, [...p.querySelectorAll('.sp-b')].map(b => b.textContent + ':' + b.getAttribute('aria-pressed'))]; }")
     ok(f'a click on it opens the three-part pick, "Give it a shift" over the three ({pop})', pop == ['Give it a shift', ['Create:false', 'Think:false', 'Errand:false']])

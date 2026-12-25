@@ -127,7 +127,7 @@ with sync_playwright() as p:
     nxt = lambda: (js("() => document.querySelector('#ldSayNext').click()"), pg.wait_for_timeout(200))
     CARD = """() => { const b = document.querySelector('#bubble'); if (b.hidden) return null;
       return [...b.querySelectorAll('.ld-line')].map(l => ({ moment: l.dataset.moment, type: l.dataset.type, task: (l.closest('.lc').querySelector('.lc-tline') || {}).textContent || '',
-        says: l.querySelector('.ld-says').textContent, words: [...l.querySelectorAll('.b-claude-said')].map(x => x.textContent), quote: (l.querySelector('.lc-quote') || {}).textContent || '',
+        says: l.querySelector('.ld-says').textContent, words: [...l.querySelectorAll('.b-claude-said')].map(x => x.textContent), quote: (l.querySelector('.lc-last-body') || {}).textContent || '', md: [...l.querySelectorAll('.lc-last-body .md-h2, .lc-last-body strong, .lc-last-body code, .lc-last-body a')].map(x => x.tagName),
         parts: [...l.querySelectorAll('.ld-part-text')].map(x => x.textContent), btns: [...l.querySelectorAll('.ld-acts button')].map(x => x.textContent), tick: !!l.querySelector('.b-claude-tick'),
         lparts: [...l.querySelectorAll('.lc-part')].map(x => [[...x.querySelector('.lc-part-text').childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join(''), [...x.querySelectorAll('button.btn')].map(y => y.textContent)]),
         h: Math.round(l.closest('.lc').getBoundingClientRect().height) })); }"""
@@ -214,7 +214,7 @@ with sync_playwright() as p:
        and [(x['type'], x['moment']) for x in c] == [('approval', 'finished')]
        and c[0]['says'] == 'Claude handed this task back to you. Just now.' and c[0]['words'] == ['Beds drawn at 1:50; labels are left']
        and c[0]['lparts'] == [['A new description for this task.', ['Read', 'Apply', 'No']]] and c[0]['task'] == 'Draw the beds on a grid' and not c[0]['tick'])
-    ok(f'and the page keeps to a few lines, the next tasks in view under it ({c and [x["h"] for x in c]} px)', c and all(x["h"] <= 320 for x in c) and pg.is_visible('#bubble .b-todos'))   # 320 since 0.2.13: the parts join the finish
+    ok(f'and the page keeps to a few lines, the next tasks in view under it ({c and [x["h"] for x in c]} px)', c and all(x["h"] <= 380 for x in c) and pg.is_visible('#bubble .b-todos'))   # 320 since 0.2.13: the parts join the finish; 380 since 1.0.15: Claude's message in four lines with Read (Talk Without a Task, R1)
     pg.screenshot(path=str(SH / '432-report-card.png'), clip=pg.query_selector('#bubble').bounding_box())
     pg.click('#bubble .b-claude-apply'); pg.wait_for_timeout(800)
     ok('Apply gives the task its new description, and its part goes', state()['desc'] == 'Draw the six beds on a 1:50 grid.\nDone when: labels are on.' and pg.locator('#bubble .lc-part[data-t="approval"]').count() == 0
@@ -251,8 +251,8 @@ with sync_playwright() as p:
     ok(f'a finish alone waits with its leader, as before ({say() is None} {items(gp)})', say() is None and 'finished' in items(gp))
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
     fin = next((x for x in (card() or []) if x['moment'] == 'finished' and x['task'] == 'Tune the watering reminders'), None)
-    ok(f'its card page: the start of its reply as a quote, markdown taken off; News, so no Tick it and no buttons (M1) ({fin})', fin and fin['says'] == 'Claude handed this task back to you. Just now.'
-       and fin['quote'] == '“Done: the reminders now fire at 7:00, see the PR.”' and fin['words'] == [] and not fin['tick'] and fin['btns'] == [] and fin['parts'] == [])
+    ok(f'its card page: the start of its reply read as Markdown (since 1.0.15, Talk Without a Task, K1: its heading, bold, code and link), News, so no Tick it and no buttons (M1) ({fin})', fin and fin['says'] == 'Claude handed this task back to you. Just now.'
+       and fin['quote'] == 'Done: the reminders now fire at 7:00, see the PR.' and fin['md'] == ['H2', 'STRONG', 'CODE', 'A'] and fin['words'] == [] and not fin['tick'] and fin['btns'] == [] and fin['parts'] == [])
     js("() => MapView.deselect()"); pg.wait_for_timeout(200)
     for k in ('r1', 'r2', 'r3'):
         js(f"() => window.__cf.delete('{k}.json')")

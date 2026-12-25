@@ -325,7 +325,8 @@ const FullView = (() => {
         h('button', { id: 'pvUrgencyBtn', class: 'pv-urgency-btn', type: 'button', title: 'Urgency: what raises bubbles over this building', onclick: () => openSide('urgency') },
           iconEl('alert', 16), h('span', null, urgencyName(p)), asleep(p) ? h('span', { class: 'pv-asleep' }, 'Asleep ' + sleepUntil(p)) : null),
         p.urgency.system !== 'none' && !asleep(p) ? h('button', { id: 'pvWorked', class: 'btn btn-small', type: 'button', title: 'Counts as finishing a task, for ' + urgencyName(p), onclick: () => workedNow(p) }, 'I worked!') : null),
-      Leaders.card(p, () => openSide('leader')));                           // the leader card, beside the About (0.1.51)
+      Leaders.card(p, () => openSide('leader')),                            // the leader card, beside the About (0.1.51)
+      typeof Talk !== 'undefined' ? Talk.foot(p) : null);                   // Talk to its leader, with no task (1.0.15)
   }
   /* Sleep, in the Urgency panel and nowhere else (Building Sleep, Round 1): a day it wakes, or none to sleep until you
      wake it. Asleep, the day can change, cleared it sleeps until woken, and Wake up ends it now. */

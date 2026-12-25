@@ -2358,7 +2358,6 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .lc .b-claude-said.whole > span:last-child { white-space: normal; overflow: visible; }
 .lc .ld-acts { margin: 8px 0 0 10px; }
 .lc .ld-part { margin: 7px 0 0 10px; }
-.lc-quote { margin: 6px 0 0 10px; font-size: 12.5px; line-height: 1.4; color: var(--ink-soft); overflow-wrap: anywhere; }
 .lc-link { margin: 6px 0 0 10px; font: 400 13px var(--f-pixel); }
 .lc-link a { color: #8FD0F7; text-decoration: underline; text-underline-offset: 3px; }
 .lc-link a:hover, .lc-link a:focus-visible { color: #C4E7FB; outline: none; }
@@ -2370,6 +2369,30 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 /* at most about four lines, fading, with Read for the whole (0.2.13, Round 3, MG1b's note) */
 .lc-last.long .lc-last-body { max-height: 88px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
 .lc-last-foot { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
+/* Claude's message as Markdown (1.0.15, Talk Without a Task, Round 2, K1): small headings and tight gaps in the card's
+   four lines, the description's own sizes in Read */
+.lc-last-body.md { white-space: normal; --gap: 6px; }
+.lc-last-body.md p { margin: 0; min-height: 0; }
+.lc-last-body.md .md-h1, .lc-last-body.md .md-h2, .lc-last-body.md .md-h3, .lc-last-body.md .md-h4, .lc-last-body.md .md-h5, .lc-last-body.md .md-h6 {
+  margin: 0; font-family: inherit; font-size: 13px; font-weight: 700; line-height: 1.45; color: var(--ink); }
+.lc-last-body.md ul, .lc-last-body.md ol { padding-left: 18px; }
+.lc-last-body.md strong { color: var(--ink); }
+.lc-last-body.md code { padding: 0 4px; font-size: 11.5px; }
+.lc-last-body.md pre { padding: 4px 6px; }
+.lc-read.md { white-space: normal; --gap: 12px; font-size: 15px; line-height: 1.55; color: var(--ink); }
+.lc-read.md p { min-height: 0; }
+.lc-read-more { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
+/* Talk to the leader, under the leader card inside a building (1.0.15, Talk Without a Task, Round 2, rows 1 and 2) */
+.pv-talk { width: 440px; max-width: 100%; margin-top: 8px; }
+.pv-talk-row { display: flex; justify-content: flex-end; }
+.pv-talk-btn.off { opacity: .55; cursor: default; }
+.pv-talk-why { margin: 6px 0 0 auto; text-align: right; }
+.pv-talk.open { padding: 10px 12px 12px; background: var(--field); box-shadow: var(--px-edge), inset 4px 0 0 var(--ld, transparent); }
+.pv-talk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.pv-talk-head b { font: 400 15px var(--f-pixel); color: var(--ink); }
+.pv-talk .oc-agent { margin-top: 10px; }
+.pv-talk .oc-agents { margin-top: 6px; }
+.pv-talk-note { margin: 6px 0 0; font-size: 12px; }
 /* the parts of a joined page (0.2.13, Leaders Main Box, Round 3, MG1b): each with its type's icon, a bar in its color */
 .lc-parts { display: grid; gap: 8px; margin: 9px 0 2px 10px; }
 .lc-part { display: flex; gap: 8px; align-items: flex-start; min-width: 0; padding: 7px 8px 8px; background: color-mix(in srgb, var(--m, #6B6388) 6%, var(--paper)); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--m, #6B6388) 70%, var(--paper)); }

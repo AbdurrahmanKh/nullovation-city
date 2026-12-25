@@ -198,21 +198,10 @@ const OpenInClaude = (() => {
          names its model between brackets: "T3's default (Opus 5.5)". */
       if (withT3 && !t3why && !on) {
         const focusOn = sel => { const b = $(sel, panel); if (b) b.focus(); };
-        kids.push(h('div', { class: 'oc-folder oc-agent' }, h('button', { id: 'ocAgentPick', class: 'oc-folder-pick', type: 'button', 'aria-expanded': String(st.agents), title: 'Pick the agent, model and effort T3 runs it on',
-          onclick: () => { st.agents = !st.agents; st.listing = false; render(); focusOn('#ocAgentPick'); } },
-          h('b', null, 'T3 agent:'), ' ', h('span', { class: 'oc-folder-path' }, T3.agentLabel(agent, f) + (effort ? ', ' + effort.label : '')), h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, st.agents ? '∨' : '>'))));
-        const offWhy = "T3's default keeps the effort T3's settings give it: pick a model to pick one";
-        if (st.agents) kids.push(h('div', { class: 'oc-folders oc-agents oc-two' },
-          h('div', { class: 'oc-col', role: 'listbox', 'aria-label': 'T3 agents' }, h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, 'Model'), T3.AGENTS.map(x =>
-            h('button', { class: 'oc-folder-opt' + (x.id === agent.id ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(x.id === agent.id), 'data-agent': x.id, title: T3.agentHint(x, f),
-              onclick: () => { T3.keepAgent(p, x.id); render(); focusOn('.oc-agents [data-agent="' + x.id + '"]'); } },
-              h('span', { class: 'oc-folder-name' }, T3.agentLabel(x, f))))),
-          h('div', { class: 'oc-col oc-efforts' + (effort ? '' : ' off'), role: 'listbox', 'aria-label': effort ? 'Effort' : "Effort: T3's setting", 'aria-disabled': effort ? null : 'true' },
-            h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, effort ? 'Effort' : "Effort: T3's setting"), T3.effortsOf(agent).map(x =>
-              h('button', { class: 'oc-folder-opt' + (effort && x.id === effort.id ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(!!effort && x.id === effort.id),
-                'aria-disabled': effort ? null : 'true', 'data-effort': x.id, title: effort ? x.label + ': ' + x.hint : offWhy,
-                onclick: () => { if (!effort) return; T3.keepEffort(p, x.id); st.agents = false; render(); focusOn('#ocAgentPick'); } },
-                h('span', { class: 'oc-folder-name' }, x.label))))));
+        kids.push(...T3.agentEls(p, f, { id: 'ocAgentPick', open: st.agents,
+          toggle: () => { st.agents = !st.agents; st.listing = false; render(); focusOn('#ocAgentPick'); },
+          onModel: id => { render(); focusOn('.oc-agents [data-agent="' + id + '"]'); },
+          onEffort: () => { st.agents = false; render(); focusOn('#ocAgentPick'); } }));
       }
       panel.replaceChildren(...kids);
       /* a list opening (folders, agents, the thread's more) makes it taller: placed again, so it stays on the screen */

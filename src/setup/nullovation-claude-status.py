@@ -155,6 +155,16 @@ def read_copy(prompt):
 COPY_MARKS = ('# Task:', '# Note:', '# Milestone:')
 
 
+def ask_line(prompt):
+    """The prompt's first line, past a talk's head: a question sent from a building's leader card starts with its Project:
+    and Leader: lines (Talk Without a Task, 1.0.15), which say who it speaks for, not what it asks."""
+    lines = str(prompt or '').splitlines()
+    i = 0
+    while i < len(lines) and (not lines[i].strip() or re.match(r'\s*(Project|Leader):', lines[i])):
+        i += 1
+    return one_line('\n'.join(lines[i:]), 160) or one_line(prompt, 160)
+
+
 def copy_in(transcript):
     """The project and title of the latest copy from the city among a session's prompts, read from its transcript, for
     a session whose file is new: after three quiet days a new session clears it, and the next prompt made it again
@@ -432,7 +442,7 @@ def hook(state, folder):
                 data['project'] = project
             if task:
                 data['task'] = task
-            data['ask'] = one_line(prompt, 160)
+            data['ask'] = ask_line(prompt)
             data.pop('reply', None)
         if not old and not data.get('task'):      # a new file: the session's copy, if it began on one, is in its transcript
             try:

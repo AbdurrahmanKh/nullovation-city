@@ -936,6 +936,7 @@ const News = (() => {
      going to the task is acting on the news: it is read and the bubble closes, as Open does; what else it held waits. */
   function sayNodes(p, moment, v, t, where, it = null) {
     return leaderParts(moment, v, !!t).map(x => {              // with the task on the card's own line, "this task" (W1)
+      if (x.blank === 'ask') return h('b', { class: 'ld-ask-q', dir: 'auto', title: v.askFull || x.full }, x.text);   // a talk's question (Talk Without a Task)
       if (x.blank !== 'task' || !t) return x.text;
       return taskA(p, t, x.text, 'Open ' + x.full, where, it);
     });
@@ -1226,7 +1227,12 @@ const News = (() => {
     const w = watchedOf(p, s);
     return w ? [askEl(p, w, where), replyEl(p, w, where)].filter(Boolean) : [];
   }
-  const lastWords = w => (w && typeof T3 !== 'undefined' && T3.lastOf(w) ? wordsEl(plainReply(T3.lastOf(w))) : null);
+  /* Claude's latest message from T3 while it works or waits, as its last one shows once it finishes (Talk Without a Task,
+     Round 2, M1, row 7, his note on Round 1, C1: "I also want to talk to the leader in other tasks, so we need to start
+     showing the message from T3"): four lines and Read, with Check T3 at its foot when given. Until 1.0.14 one line of
+     it, cut at 200 characters. */
+  const cutOf = w => !!(w && w.last && w.last.more);
+  const latestEl = (w, link) => (w && typeof T3 !== 'undefined' && T3.lastOf(w) && plainReply(T3.lastOf(w)) ? lastEl(T3.lastOf(w), link, 'Claude’s latest message', cutOf(w)) : link);
   /* A button acted. Its part is done with once nothing is left of it: its news is read, and let go of where a card holds
      it. Then the page as it is now (0.2.13, Leaders Main Box, Round 3, MG1a, "Moves at once"): with the same label it
      stays in view, drawn again without what was done; with a new label it takes its new place at once and the card
@@ -1324,7 +1330,9 @@ const News = (() => {
   /* Its x (X1): an ask comes off the bubble and the status card and waits on the leader card; the rest goes. Since
      0.2.13 a page with anything on it that waits on you is an ask (Round 4, r4). */
   function xOut(p, pg, where) {
+    const closed = closeConv(p, pg);
     edit(() => { const now = Date.now(); for (const k of pg.keys) st.hidden[k] = now; });
+    if (closed) setTimeout(() => closedToast(p, pg, closed), 0);
     if (!pg.ask) letGo(p, pg);
     if (where === 'say') { dropCur(); return; }
     renderSection();
@@ -1333,6 +1341,25 @@ const News = (() => {
     if (again) again.focus({ preventScroll: true });
   }
 
+  /* Closing a conversation with no task (Talk Without a Task, Round 1, C1, "The x settles it"; Round 2, M1, row 8): a
+     talk, or a thread started in T3 itself, goes for good and its thread settles in T3, as a tick settles a task's
+     threads; Undo brings it back and makes the thread active again. Not while it waits on you, and not a thread an open
+     task keeps, which is that task's conversation. */
+  function closeConv(p, pg) {
+    if (!pg || !pg.closes || pg.ask || typeof T3 === 'undefined') return null;
+    const id = pg.closes;
+    if (T3.keepers(id).some(k => !k.t.archived && !T3.isTicked(k.t))) return null;
+    const w = pg.w || T3.watchedThread(id), name = pg.talk ? 'the talk “' + cutWord(pg.talk.ask, 60) + '”' : w && w.title ? '“' + cutWord(w.title, 60) + '”' : 'this conversation';
+    return T3.settleThread(id, true, name) ? { id, name } : null;
+  }
+  function closedToast(p, pg, c) {
+    const lead = typeof Leaders !== 'undefined' ? Leaders.toastLead(p) : null;
+    toast('Closed ' + c.name + '. Its T3 thread settles once Claude’s turn ends.', '', { label: 'Undo', run: () => {
+      edit(() => { for (const k of pg.keys) delete st.hidden[k]; });
+      T3.settleThread(c.id, false, c.name);
+      renderSection(); Bubble.refresh(); Leaders.redrawCard();
+    } }, { lead });
+  }
   /* Claude's conversation on a building: at work (or took your message), waiting for your OK or your answer, stopped
      on an error, or handed back with its updates' summaries. */
   function convPage(p, { moment, v, s, it = null, reps = [] }) {
@@ -1343,11 +1370,17 @@ const News = (() => {
     /* once you answered, the page says so and is News, not Your Answer, until the watcher or the hooks say Claude
        moved on (UX inspection, F16.3): it said Claude waits for you over "Answered: ... Waiting for Claude." */
     const said = moment === 'waiting' && asking && answered.has(w.asks[0].request) ? 'answered' : moment;
-    const vv = { ...v, task, ...(asking ? { asking: true } : {}) };
+    /* a talk, a question sent from the leader card with no task (Talk Without a Task, Rounds 1 and 2): its thread kept
+       with its question once T3 answered the send, so its lines say "your question" and give it whole */
+    const thId = (w && w.id) || (s && s.thread) || '';
+    const tk = !t && thId && typeof T3 !== 'undefined' ? T3.talkOf(thId) : null;
+    const vv = { ...v, task, ...(asking ? { asking: true } : {}), ...(tk ? { talk: true, ask: '“' + cutWord(tk.ask, 140) + '”', askFull: tk.ask } : {}) };
     const keys = [s ? sessKey(s) : '', it ? it.key : '', s && moment === 'finished' ? finKey(s) : '', s && moment === 'waiting' ? 'waiting:' + s.session + ':' + s.since : '',
       s && moment === 'failed' ? 'failed:' + s.session + ':' + s.since : ''];
     const pg = mkPage(p, { keys, it, moment, type: newsType(said, vv), t });
     pg.s = s; pg.isConv = true;
+    /* with no task and a T3 thread, its x closes it and settles the thread (Talk Without a Task, Round 1, C1) */
+    if (!t && thId) { pg.closes = thId; pg.talk = tk; pg.w = w; }
     pg.view = where => convView(p, pg, { moment, said, v: vv, s, t, w, reps, it }, where);
     return pg;
   }
@@ -1361,17 +1394,17 @@ const News = (() => {
     if (moment === 'finished') {
       const more = [whole ? timesEl(s, reps) : null, ...reps.map(rep => wordsEl(rep.summary, whole)), ...reps.flatMap(committedEls)];
       const raw = w && typeof T3 !== 'undefined' && T3.lastOf(w) ? T3.lastOf(w) : s && s.reply, link = t3Link(go);
-      if (raw && plainReply(raw)) more.push(whole ? lastEl(raw, link) : quoteEl(raw), whole ? null : link);
+      if (raw && plainReply(raw)) more.push(lastEl(raw, link, v.talk ? 'Claude’s answer' : 'Claude’s last message', cutOf(w)));
       else more.push(link);
       return { nodes, more: [...more, ...talkEls(p, s, where)].filter(Boolean), acts: [] };
     }
     if (moment === 'working') {
       const more = [whole && s && s.thought ? h('p', { class: 'lc-thought', dir: 'auto', title: 'Claude’s latest thought' }, '“' + s.thought + '”') : null,
-        ...reps.map(rep => wordsEl(rep.summary, whole)), lastWords(w), t3Link(go), ...talkEls(p, s, where)];
+        ...reps.map(rep => wordsEl(rep.summary, whole)), latestEl(w, t3Link(go)), ...talkEls(p, s, where)];
       return { nodes, more: more.filter(Boolean), acts: [] };
     }
     /* waiting, or stopped on an error: Check T3, since only T3's window approves (i6: "take you to t3") */
-    const more = moment === 'waiting' && v.asking ? talkEls(p, s, where) : [lastWords(w), ...talkEls(p, s, where)];   // its question says it; else its latest message
+    const more = moment === 'waiting' && v.asking ? talkEls(p, s, where) : [latestEl(w, null), ...talkEls(p, s, where)];   // its question says it; else its latest message
     return { nodes, more: more.filter(Boolean), acts: [t3Btn(p, pg, where, go)].filter(Boolean) };
   }
   /* The leader card's extras (S2): when Claude started, how long it worked, and how many updates it sent. */
@@ -1382,20 +1415,23 @@ const News = (() => {
     const dur = m < 60 ? plural(m, 'minute', 'minutes') : plural(Math.floor(m / 60), 'hour', 'hours') + (m % 60 ? ' ' + plural(m % 60, 'minute', 'minutes') : '');
     return h('p', { class: 'lc-times' }, 'Started ' + hm + ' · worked ' + dur + (reps.length ? ' · ' + plural(reps.length, 'update', 'updates') : ''));
   }
-  /* Claude's last message: a quote cut short, or on the leader card whole, a paragraph each (S2). */
-  const paras = raw => String(raw || '').split(/\n\s*\n/).map(plainReply).filter(Boolean);
-  const quoteEl = raw => { const t = plainReply(raw); return h('p', { class: 'lc-quote', dir: 'auto', title: t }, '“' + cut(t, 160) + '”'); };
-  /* Since 0.2.13 at most about four lines, with Read for the whole (Leaders Main Box, Round 3, MG1b, his note: "Claude
-     last message could be long, make it has max size, with a read button"). */
+  /* Claude's message, on every card and in the bubble: about four lines, then Read for the whole of it (Leaders Main
+     Box, Round 3, MG1b, his note: "Claude last message could be long, make it has max size, with a read button"; since
+     1.0.15 on the status card and in the bubble too, where it was one quote of 160 characters: Talk Without a Task,
+     Round 1, R1). Since 1.0.15 it reads as Markdown, as Claude wrote it, by the reader a description uses (Round 2,
+     K1): until then its marks came off and a numbered list ran into one paragraph. Read shows all the watcher read,
+     the whole message since 1.0.15 (R1a); cut says T3 has more, from a watcher before it. */
   const LAST_LONG = 300;
-  function lastEl(raw, link) {
-    const ps = paras(raw), long = ps.join(' ').length > LAST_LONG || ps.length > 3;
-    const read = long ? h('button', { class: 'btn btn-small btn-quiet ld-read lc-last-read', type: 'button', title: 'Read Claude’s last message whole', onclick: e => {
+  const mdOf = text => (typeof Markdown !== 'undefined' ? Markdown.dom(text, { readOnly: true }) : String(text).split(/\n\s*\n/).map(x => h('p', { dir: 'auto' }, plainReply(x))));
+  function lastEl(raw, link, head = 'Claude’s last message', cut = false) {
+    const text = String(raw || '').trim(), long = text.length > LAST_LONG || text.split('\n').filter(x => x.trim()).length > 3;
+    const read = long ? h('button', { class: 'btn btn-small btn-quiet ld-read lc-last-read', type: 'button', title: 'Read it whole', onclick: e => {
       e.stopPropagation(); hold();
-      Panel.open('Claude’s last message', h('div', { class: 'cr-body' }, ...ps.map(x => crText(x))), 'cr');
+      Panel.open(head, h('div', { class: 'cr-body md lc-read', dir: 'auto' }, mdOf(text),
+        cut ? h('p', { class: 'lc-read-more' }, 'T3 has more of it: run the T3 setup again, in Settings, Links, for the whole message, or Check T3.') : null), 'cr');
     } }, 'Read') : null;
-    return h('div', { class: 'lc-last' + (long ? ' long' : '') }, h('div', { class: 'lc-last-h' }, 'Claude’s last message'),
-      h('div', { class: 'lc-last-body' }, ...ps.map(x => h('p', { dir: 'auto' }, x))), read || link ? h('div', { class: 'lc-last-foot' }, read, link) : null);
+    return h('div', { class: 'lc-last' + (long ? ' long' : '') }, h('div', { class: 'lc-last-h' }, head),
+      h('div', { class: 'lc-last-body md', dir: 'auto' }, mdOf(text)), read || link ? h('div', { class: 'lc-last-foot' }, read, link) : null);
   }
   /* Check T3: on a page of News, a link in place of a button (One Leader Card, Round 2, M1: News has no buttons). */
   function t3Link(go) {
@@ -1873,7 +1909,8 @@ const News = (() => {
     const pager = n > 1 && go ? h('span', { class: 'ld-flip lc-pager', role: 'group', 'aria-label': 'Pages', onkeydown: flipKey }, pgBtn(-1, dots[0]), h('span', { id: say ? 'ldSayCount' : null, class: 'ld-flip-n lc-pgn' }, (i + 1) + ' / ' + n), pgBtn(1, dots[1])) : null;
     const noX = !ty || (where === 'view' && pg.ask);
     const x = noX ? null : h('button', { id: say ? 'ldSayClose' : 'ldX-' + where, class: 'icon-btn lc-x', type: 'button',
-      'aria-label': pg.ask ? 'Take it off here' : 'Take it away', title: pg.ask ? 'Take it off here: it waits on the leader card until you answer it' : 'Take it away',
+      'aria-label': pg.ask ? 'Take it off here' : pg.closes ? 'Close it' : 'Take it away',
+      title: pg.ask ? 'Take it off here: it waits on the leader card until you answer it' : pg.closes ? 'Close it: it goes, and its T3 thread settles' : 'Take it away',
       html: iconSvg('close', 12), onclick: e => { e.stopPropagation(); xOut(p, pg, where); } });
     const mini = say ? h('button', { id: 'ldSayMin', class: 'icon-btn lc-min', type: 'button', 'aria-label': 'Minimize', title: 'Minimize: it waits in News', html: iconSvg('minus', 12), onclick: e => { e.stopPropagation(); minimize(); } }) : null;
     const head = ty || say ? h('div', { class: 'lc-head' }, ty ? h('span', { class: 'lc-type' }, h('span', { class: 'lc-ticon', 'aria-hidden': 'true', html: iconSvg(ty.icon, 14) }), h('b', { class: 'lc-tname' }, ty.name)) : null,

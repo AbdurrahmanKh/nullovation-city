@@ -226,7 +226,7 @@ with sync_playwright() as p:
     settle()
     open_card()
     fin = next((x for x in (card() or {'lines': []})['lines'] if x['moment'] == 'finished'), None)
-    q = '\u201che is the main voice right now because I worked\u2026\u201d'
+    q = '\u201che is the main voice right now because I\u2026\u201d'          # cut at a word since 1.0.15
     ok(f'a finish with no task names the prompt in quotes, cut short, never as a task ({fin and fin["says"]})', fin and fin['says'] == f'Claude handed {q} back to you. Just now.'
        and not js("() => !!document.querySelector('#bubble .ld-line[data-moment=\"finished\"] .ld-says .ld-task')"))
     shut()

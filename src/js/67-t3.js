@@ -447,6 +447,17 @@ const T3 = (() => {
     clearTimeout(orgT); orgT = setTimeout(writeOrganize, 0);
   }
   const unticked = (p, t) => organizeTask(p, t, false);
+  /* Closing a conversation with no task (Talk Without a Task, Round 1, C1, "The x settles it"): its thread settles, as a
+     tick settles a task's threads, and Undo makes it active again. closing keeps each one's name for the watcher's
+     answer, said if T3 would not do it. */
+  const closing = new Map();                          // thread id -> its name, while asked
+  function settleThread(id, settle, name = '') {
+    if (!id || typeof ClaudeWork === 'undefined' || !ClaudeWork.folder()) return false;
+    closing.set(id, name || 'its conversation');
+    organizing.set(id, settle ? 'settle' : 'unsettle');
+    clearTimeout(orgT); orgT = setTimeout(writeOrganize, 0);
+    return true;
+  }
   async function writeOrganize() {
     const settle = [], unsettle = [];
     for (const [id, d] of organizing) (d === 'settle' ? settle : unsettle).push(id);
@@ -483,6 +494,11 @@ const T3 = (() => {
         if (th.id !== r.thread) continue;
         if (r.do === 'settle' && th.settled && th.settled <= r.at) { delete th.settled; changed(p, { touch: false }); }
         if (r.at >= orgFrom) toast('T3 did not ' + (r.do === 'unsettle' ? 'make the T3 thread of ' + t.text + ' active again' : 'settle the T3 thread of ' + t.text) + (r.error ? ': ' + r.error : '.'), 'error', checkAct(th));
+      }
+      /* a conversation with no task, closed with its x (Talk Without a Task, C1) */
+      if (closing.has(r.thread) && r.at >= orgFrom) {
+        const w = watchedThread(r.thread) || threadById(r.thread);
+        toast('T3 did not ' + (r.do === 'unsettle' ? 'make the T3 thread of ' + closing.get(r.thread) + ' active again' : 'settle the T3 thread of ' + closing.get(r.thread)) + (r.error ? ': ' + r.error : '.'), 'error', checkAct(w));
       }
     }
   }
@@ -861,10 +877,53 @@ const T3 = (() => {
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
   }
 
+  /* ---------- talking to a leader with no task (Talk Without a Task, Rounds 1 and 2) ---------- */
+  /* A talk is a question to a building's leader from its leader card (77-talk.js), sent as a new T3 thread in the
+     building's folder with no task in the city. Once T3 answers, its thread is kept here with the question, so its
+     conversation says "your question" and is named by it. Kept 21 days in this browser, as pairings are. */
+  const TALKS_KEY = 'nullovation-city:t3Talks', TALK_KEEP = 21 * 864e5;
+  const talks = (() => {
+    try {
+      const v = JSON.parse(localStorage.getItem(TALKS_KEY) || '{}'), now = Date.now();
+      return new Map(Object.entries(v && typeof v === 'object' ? v : {}).filter(([, x]) => x && typeof x.ask === 'string' && now - (x.at || 0) < TALK_KEEP));
+    } catch (e) { return new Map(); }
+  })();
+  function keepTalk(id, x) {
+    talks.set(String(id), x);
+    try { localStorage.setItem(TALKS_KEY, JSON.stringify(Object.fromEntries(talks))); } catch (e) { /* kept while the page stays open */ }
+  }
+  const talkOf = id => (id && talks.get(String(id))) || null;
+
+  /* The agent, model and effort a send runs on (A2; the effort since 0.2.11; T3's own models since 1.0.13): the line
+     naming them, and while open the list, the models on the left and the efforts on the right. T3's default names no
+     model, so T3 keeps its own effort and the column stays greyed, saying so (E3). Open in Claude's panel and the talk
+     box share it; each says what a pick does next (onModel, onEffort). */
+  function agentEls(p, folder, { id, open, toggle, onModel, onEffort }) {
+    const agent = agentOf(p), effort = agent.provider ? effortOf(p) : null;
+    const line = h('div', { class: 'oc-folder oc-agent' }, h('button', { id, class: 'oc-folder-pick', type: 'button', 'aria-expanded': String(!!open),
+      title: 'Pick the agent, model and effort T3 runs it on', onclick: toggle },
+      h('b', null, 'T3 agent:'), ' ', h('span', { class: 'oc-folder-path' }, agentLabel(agent, folder) + (effort ? ', ' + effort.label : '')),
+      h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, open ? '∨' : '>')));
+    if (!open) return [line];
+    const offWhy = "T3's default keeps the effort T3's settings give it: pick a model to pick one";
+    return [line, h('div', { class: 'oc-folders oc-agents oc-two' },
+      h('div', { class: 'oc-col', role: 'listbox', 'aria-label': 'T3 agents' }, h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, 'Model'), AGENTS.map(x =>
+        h('button', { class: 'oc-folder-opt' + (x.id === agent.id ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(x.id === agent.id), 'data-agent': x.id, title: agentHint(x, folder),
+          onclick: () => { keepAgent(p, x.id); onModel(x.id); } },
+          h('span', { class: 'oc-folder-name' }, agentLabel(x, folder))))),
+      h('div', { class: 'oc-col oc-efforts' + (effort ? '' : ' off'), role: 'listbox', 'aria-label': effort ? 'Effort' : "Effort: T3's setting", 'aria-disabled': effort ? null : 'true' },
+        h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, effort ? 'Effort' : "Effort: T3's setting"), effortsOf(agent).map(x =>
+          h('button', { class: 'oc-folder-opt' + (effort && x.id === effort.id ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(!!effort && x.id === effort.id),
+            'aria-disabled': effort ? null : 'true', 'data-effort': x.id, title: effort ? x.label + ': ' + x.hint : offWhy,
+            onclick: () => { if (!effort) return; keepEffort(p, x.id); onEffort(x.id); } },
+            h('span', { class: 'oc-folder-name' }, x.label)))))];
+  }
+
   /* Writes the send, then follows its link while the click still counts as the user's, as a browser asks before it
      opens a link type of the PC's. With a thread, the helper sends it into that thread (t3 thread send) rather than
-     starting one; a task's send names the task, so the thread it lands in is kept on it. */
-  async function send({ project: p, folder, text, title, agent, effort, task = null, thread = null, kind = 'build' }) {
+     starting one; a task's send names the task, so the thread it lands in is kept on it. A talk (kind 'talk') names
+     its question (ask), which its thread is kept with. */
+  async function send({ project: p, folder, text, title, agent, effort, task = null, thread = null, kind = 'build', ask = '' }) {
     const no = why();
     if (no) { toast(no + '.', 'error'); return false; }
     if (!folder && !thread) { toast("T3 starts a thread in the building's folder: add a link to a folder on this computer.", 'error'); return false; }
@@ -877,10 +936,11 @@ const T3 = (() => {
     }
     follow('nullovation-t3:send/' + id);
     const tname = task ? task.text : name;
-    pending.set(id, { p, title: name, at: Date.now(), test: false, taken: false, name: tname, kind, thread: thread ? thread.id : '',
+    pending.set(id, { p, title: name, at: Date.now(), test: false, taken: false, name: tname, kind, ask, thread: thread ? thread.id : '',
       agent: thread ? thread.agent : a.short, effort: thread ? thread.effort || '' : e ? e.id : '', ref: task && p ? { pid: p.id, tid: task.id } : null,
-      args: { project: p, folder, text, title, agent: a, effort: e, task, thread, kind } });
-    toast(thread ? 'Sending ' + tname + ' to its T3 thread.' : 'Sending ' + name + ' to T3' + (a.provider ? ', on ' + a.label + ' at ' + e.label + ' effort' : '') + '.');
+      args: { project: p, folder, text, title, agent: a, effort: e, task, thread, kind, ask } });
+    const on = !thread && a.provider && e ? ', on ' + a.label + ' at ' + e.label + ' effort' : '';
+    toast(thread ? 'Sending ' + tname + ' to its T3 thread.' : kind === 'talk' ? 'Sending your question to T3' + on + '.' : 'Sending ' + name + ' to T3' + on + '.');
     watch(0);
     return true;
   }
@@ -1024,7 +1084,7 @@ const T3 = (() => {
      nothing goes on a reload) it is kept in this browser, by its building's and task's ids, so a reload keeps it and
      its news; until 0.3.31 a reload lost the send and its news with it. */
   const HELD_KEY = 'nullovation-city:t3Held';
-  const heldSends = (() => {                          // id -> the send, as it can be kept: { pid, tid, folder, text, title, agent, effort, thread, kind, name, key }
+  const heldSends = (() => {                          // id -> the send, as it can be kept: { pid, tid, folder, text, title, agent, effort, thread, kind, ask, name, key }
     try { const v = JSON.parse(localStorage.getItem(HELD_KEY) || '{}'); return new Map(Object.entries(v && typeof v === 'object' ? v : {})); } catch (e) { return new Map(); }
   })();
   function keepHeld() {
@@ -1038,14 +1098,14 @@ const T3 = (() => {
     const task = x.tid ? p.todos.find(t => t.id === x.tid) || null : null;
     const thread = x.thread && task ? threadsOf(task).find(w => w.id === x.thread.id) || x.thread : x.thread || null;
     return { project: p, folder: x.folder, text: x.text, title: x.title, agent: x.agent ? resolve(x.agent) : agentOf(p),
-      effort: x.effort ? EFFORTS.find(e => e.id === x.effort) || null : null, task, thread, kind: x.kind };
+      effort: x.effort ? EFFORTS.find(e => e.id === x.effort) || null : null, task, thread, kind: x.kind, ask: x.ask || '' };
   }
   function holdSend(s) {
     const hid = newId(), a = s.args, t = a.task, p = s.p;
     const key = 't3closed:' + p.id + ':' + (t ? t.id : s.name);
     for (const [k, v] of heldSends) if (v.key === key) heldSends.delete(k);   // the same send again replaces the one waiting
     heldSends.set(hid, { pid: p.id, tid: t ? t.id : '', folder: a.folder, text: a.text, title: a.title, agent: a.agent ? a.agent.id : '', effort: a.effort ? a.effort.id : '',
-      thread: a.thread || null, kind: a.kind, name: s.name, key });
+      thread: a.thread || null, kind: a.kind, ...(a.ask ? { ask: a.ask } : {}), name: s.name, key });
     keepHeld();
     const it = typeof News !== 'undefined' ? News.add(p, 't3closed', { task: s.name }, { ref: { held: hid, tid: t ? t.id : '', direct: true }, key }) : null;
     setTimeout(() => {
@@ -1081,6 +1141,7 @@ const T3 = (() => {
     const noEffort = !s.thread && !!s.effort && a.effort !== s.effort;
     if (noEffort) s.effort = '';
     if (s.ref) keepThread(s.ref, a, s);
+    if (s.kind === 'talk' && a.thread) keepTalk(a.thread, { pid: s.p ? s.p.id : '', ask: s.ask || s.title, env: String(a.env || ''), at: Date.now() });
     /* a send that went makes any held for the same task, or the same title, needless: they go, and their news with them */
     let gone = false;
     for (const [k, v] of heldSends) if (v.tid && s.args.task ? v.tid === s.args.task.id : v.name === s.name) { heldSends.delete(k); gone = true; }
@@ -1091,6 +1152,12 @@ const T3 = (() => {
     /* A helper from before 0.1.90 knows no thread to send into, and starts a new one: said, so the setup runs again. */
     const old = s.thread && a.thread !== s.thread;
     if (s.thread && !old) { toast('Sent to its T3 thread: ' + s.name + '.', '', open, { lead }); return; }
+    if (s.kind === 'talk') {                         // a talk: its answer comes to the leader's card, waiting in News
+      toast('Sent your question to Claude: “' + cutWord(s.ask || s.title, 80) + '”.' + (a.added ? ' T3 has its folder as a project now.' : '')
+        + (noEffort ? ' T3 started it at its own effort: run the T3 setup again, in Settings, Links, so the effort picked reaches T3.' : ''), '', open, { lead });
+      readWatch();
+      return;
+    }
     toast('Sent to T3: ' + s.title + '.' + (a.added ? ' T3 has its folder as a project now.' : '')
       + (old ? ' It started a new thread: run the T3 setup again, in Settings, Links, so the city can send into a task\'s thread.' : '')
       + (noEffort ? ' T3 started it at its own effort: run the T3 setup again, in Settings, Links, so the effort picked reaches T3.' : ''), '', open, { lead });
@@ -1105,6 +1172,7 @@ const T3 = (() => {
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
     fromUpdate, link, unlink, keepers, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
     attack, checkFolders, folderState, keepThread, follow,                   // an attack (1.0.0)
+    talkOf, settleThread, agentEls,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), watchedAttacks: () => (watchLive() && watched.attacks) || [],
     MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, dressRow, sample,   // T3 at work (0.2.9)
     _crew: () => ({ legs, drones: crewNow() }),                              // Claude's drones round the mark, for the tests (0.2.18)

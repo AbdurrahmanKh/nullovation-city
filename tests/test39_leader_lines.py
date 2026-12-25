@@ -26,6 +26,8 @@ LINES = {
     'week': 'Last week we finished {n} tasks. Next up: {task}.',
     'week_quiet': 'Quiet week: nothing finished. {task} is a good start.',
     'working': 'Claude is working on {task}. Started {ago}.',
+    'talk_working': 'Claude is thinking about your question, {ask}. Started {ago}.',
+    'talk_finished': 'Claude answered your question, {ask}.',
     # City as My Terminal (0.1.91), written at the build: an approval, a message from the city taken, a send held while T3 is closed
     'waiting_ok': 'Claude needs your OK on {task}.',
     'took': 'Claude took your message on {task}. Started {ago}.',

@@ -218,6 +218,14 @@ function fmtStamp(ts) {
 }
 function daysBetween(a, b) { return Math.round((startOfDay(b) - startOfDay(a)) / DAY); }
 /* The focus back on an element drawn again, found by its id, a field's caret where it was (0.1.94). */
+/* Text on one line, cut at a word with an ellipsis past n characters (a word longer than the room is cut where it is):
+   a talk's thread title and question, a conversation's name (Talk Without a Task, Round 1). */
+function cutWord(s, n) {
+  s = String(s || '').replace(/\s+/g, ' ').trim();
+  if (s.length <= n) return s;
+  const head = s.slice(0, n - 1), at = head.lastIndexOf(' ');
+  return (at > n * 0.5 ? head.slice(0, at) : head).replace(/[\s,;:.]+$/, '') + '…';
+}
 function keepFocus(keep) {
   if (!keep) return;
   const el = document.getElementById(keep.id);

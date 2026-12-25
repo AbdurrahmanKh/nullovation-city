@@ -96,6 +96,10 @@ const LEADER_LINES = {
   week: 'Last week we finished {n} tasks. Next up: {task}.',
   week_quiet: 'Quiet week: nothing finished. {task} is a good start.',
   working: 'Claude is working on {task}. Started {ago}.',                       // the status card only
+  /* a talk, a question sent from the leader card with no task (Talk Without a Task, Round 2, M1, rows 3 and 4: "Build
+     as drawn"): its question whole, in place of the thread's title */
+  talk_working: 'Claude is thinking about your question, {ask}. Started {ago}.',
+  talk_finished: 'Claude answered your question, {ask}.',
   /* the leader card only: where the building stands, then its next task (General UX, Round 1, P3: "where it stands
      should be said by the leader"); written at 0.1.86 from the approved "We finished one today, 12 to go. Next up:" */
   greet_done: 'We finished {count} today, {togo}. Next up: {task}.',          // a task ticked today
@@ -196,7 +200,8 @@ function leaderSay(moment, v = {}, card = false) {
 function leaderParts(moment, v = {}, card = false) {
   /* an approval says so (0.1.91); a working line from the city's own message says it was taken; on the card, with the
      task on its own line, "this task" (0.1.96) */
-  const key = moment === 'waiting' && v.wait === 'approval' && !v.asking ? 'waiting_ok' : moment === 'working' && v.took ? 'took' : moment;
+  const key = moment === 'waiting' && v.wait === 'approval' && !v.asking ? 'waiting_ok' : moment === 'working' && v.took ? 'took'
+    : v.talk && (moment === 'working' || moment === 'finished') ? 'talk_' + moment : moment;
   let text = (card && CARD_LINES[key]) || LEADER_LINES[key];
   if (!text) return [];
   /* a round whose questions the city no longer has says no count rather than its blank (0.2.16) */

@@ -301,7 +301,7 @@ const ClaudeWork = (() => {
      (Check T3, Round 1, F3: "show the conversation title"); else the prompt. A title or a prompt is in quotes, cut
      short, since it is not a task ("Claude handed he is the main voice... back to you" read as nonsense). */
   const ASK_MAX = 48;
-  const quoted = s => '“' + (s.length > ASK_MAX ? s.slice(0, ASK_MAX - 1).trimEnd() + '…' : s) + '”';
+  const quoted = s => '“' + cutWord(s, ASK_MAX) + '”';     // cut at a word since 1.0.15 (Talk Without a Task, Round 2)
   function what(p, s) {
     if (!s) return 'a task';
     if (s.task) return s.task;
@@ -310,6 +310,9 @@ const ClaudeWork = (() => {
     if (t) return t.text;
     /* its thread's title, the thread it was paired with too once the watcher no longer lists it, so its name stays */
     const w = p && typeof T3 !== 'undefined' ? T3.sessionThread(p, s) || T3.pairedOf(s) : null, title = w && w.title ? String(w.title).replace(/\s+/g, ' ').trim() : '';
+    /* a talk sent from the leader card is named by its question (Talk Without a Task, 1.0.15) */
+    const tk = typeof T3 !== 'undefined' ? T3.talkOf((w && w.id) || s.thread) : null;
+    if (tk) return quoted(tk.ask);
     if (title) return quoted(title);
     return ask ? quoted(ask) : 'a task';
   }

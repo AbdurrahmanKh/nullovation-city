@@ -199,7 +199,7 @@ with sync_playwright() as p:
     ok(f'Claude\'s long last message shows a few lines, with Read (MG1b, his note) ({lc})', lc['long'] and lc['read'] and lc['clipped'])
     pg.screenshot(path=str(SH / '681-main-box-leader-card.png'), clip=pg.query_selector('#pvLeader').bounding_box())
     pg.click('#pvLeader .lc-last-read'); pg.wait_for_timeout(300)
-    rd = js("() => { const m = document.querySelector('.modal.panel.cr'); return m && [m.querySelector('#pnTitle').textContent, m.querySelectorAll('.cr-text').length]; }")
+    rd = js("() => { const m = document.querySelector('.modal.panel.cr'); return m && [m.querySelector('#pnTitle').textContent, m.querySelectorAll('.lc-read > p').length]; }")          # as Markdown since 1.0.15, a paragraph each
     ok(f'Read opens it whole ({rd})', rd == ['Claude’s last message', 4])
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     pg.click('#pvLeaderFace'); pg.wait_for_timeout(300)
