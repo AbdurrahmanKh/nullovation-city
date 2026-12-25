@@ -501,7 +501,7 @@ with sync_playwright() as p:
     settle()
     ok(f'with nothing waiting, the title is the city\'s own ({pg.title()})', pg.title() == 'Nullovation City')
 
-    # Claude's drones: six fly in and work round the building while its session works
+    # Claude's drones: four fly in and work round the building while its session works (six until 1.0.14)
     js(S('a1', 'working', 'C:\\Users\\me\\garden\\src', task='Water the beds on time'))
     settle()
     js("() => { Traffic.setOn(true); MapView.invalidate(); MapView.kick(); }")
@@ -509,25 +509,25 @@ with sync_playwright() as p:
       ci = WORLD.MARGIN + u * WORLD.PITCH + WORLD.S / 2, cj = WORLD.MARGIN + v * WORLD.PITCH + WORLD.S / 2, cd = Traffic._state().cdrones;
       return {{ n: cd.length, mine: cd.filter(d => d.plot === key && !d.leaving).length, leaving: cd.filter(d => d.leaving).length,
         far: Math.max(0, ...cd.filter(d => d.there).map(d => Math.hypot(d.i - ci, d.j - cj))), there: cd.filter(d => d.there).length, dist: cd.map(d => Math.hypot(d.i - ci, d.j - cj)) }}; }}""")
-    until(pg, lambda: crew()['mine'] == 6, 8000)
+    until(pg, lambda: crew()['mine'] == 4, 8000)
     c0 = crew()
-    ok(f'with Traffic on, six of Claude\'s drones set off for the building Claude Code works on ({c0["mine"]} of {c0["n"]})', c0['n'] == 6 and c0['mine'] == 6 and js("() => Traffic.stats().crew") == 6)
+    ok(f'with Traffic on, four of Claude\'s drones set off for the building Claude Code works on (Attack Experience, D1) ({c0["mine"]} of {c0["n"]})', c0['n'] == 4 and c0['mine'] == 4 and js("() => Traffic.stats().crew") == 4)
     pg.wait_for_timeout(1500)
     c1d = crew()
     ok('and fly in towards it', sum(c1d['dist']) < sum(c0['dist']))
-    until(pg, lambda: crew()['there'] == 6 and crew()['far'] <= 2.5, 30000)
+    until(pg, lambda: crew()['there'] == 4 and crew()['far'] <= 2.5, 30000)
     c2 = crew()
-    ok(f'once there, they work round it, close by ({c2["there"]} there, farthest {c2["far"]:.1f} tiles)', c2['there'] == 6 and c2['far'] <= 2.5)
+    ok(f'once there, they work round it, close by ({c2["there"]} there, farthest {c2["far"]:.1f} tiles)', c2['there'] == 4 and c2['far'] <= 2.5)
     alts = js("() => Traffic._state().cdrones.map(d => Math.round(d.altTo))")
     ok(f'at different heights ({alts})', len(set(alts)) > 1 and all(24 <= a <= 96 for a in alts))
     js("() => MapView.setCam({ x: 0, y: 160, z: 3 })"); pg.wait_for_timeout(300)
     ga = js(f"() => MapView.anchors('{gp}')")
     left = pg.query_selector('#mapWrap').bounding_box()['x']
     pg.screenshot(path=str(SH / '249-claude-drones.png'), clip={'x': max(0, left + ga['topX'] - 260), 'y': max(0, ga['topY'] - 160), 'width': 520, 'height': 440})
-    js("() => { DB.city.drones = false; }"); until(pg, lambda: crew()['mine'] == 0 and crew()['leaving'] == 6, 8000)
-    ok('with drones off in the city\'s settings, they head home', crew()['mine'] == 0 and crew()['leaving'] == 6)
-    js("() => { DB.city.drones = true; }"); until(pg, lambda: crew()['mine'] == 6, 8000)
-    ok('and back on, six come again', crew()['mine'] == 6)
+    js("() => { DB.city.drones = false; }"); until(pg, lambda: crew()['mine'] == 0 and crew()['leaving'] == 4, 8000)
+    ok('with drones off in the city\'s settings, they head home', crew()['mine'] == 0 and crew()['leaving'] == 4)
+    js("() => { DB.city.drones = true; }"); until(pg, lambda: crew()['mine'] == 4, 8000)
+    ok('and back on, four come again', crew()['mine'] == 4)
     # with the new art (0.3.22) the building still shows a finish, so those still flying in come anyway, loop round it
     # once and go: the city never waits for them, and they never turn back
     js("() => window.__cf.delete('a1.json')"); settle(); until(pg, lambda: crew()['mine'] == 0 and js("() => Traffic.stats().crew") == 0, 25000)

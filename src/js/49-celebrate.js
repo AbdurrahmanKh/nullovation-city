@@ -116,7 +116,13 @@ const Celebrate = (() => {
     save();
     party(p, m, ts.length);
   }
-  function party(p, m, n) {
+  /* An attack over with a task merged throws its street party round its building, as a finished milestone does, the
+     reports' holder saying it (Attack Experience, Round 1, L3; Round 2, M1: none when nothing merged). */
+  function attackParty(p, a) {
+    const n = p && a ? a.tasks.filter(x => x.merged).length : 0;
+    if (n) party(p, { id: 'attack:' + a.id, name: 'The attack' }, n, a);
+  }
+  function party(p, m, n, attack = null) {
     const now = performance.now();
     if (!Motion.still()) {
       parties.set(p.id, { pid: p.id, mid: m.id, t0: now, until: now + PARTY_MS, next: now + PARTY_EVERY });
@@ -124,7 +130,7 @@ const Celebrate = (() => {
       if (typeof Sound !== 'undefined') Sound.party(p, PARTY_MS);             // its cheer and music (0.1.78)
       MapView.kick();
     }
-    if (typeof Proxima !== 'undefined') Proxima.announce(p, m, n);
+    if (typeof Proxima !== 'undefined') Proxima.announce(p, m, n, attack);
   }
   /* Each frame: the bursts that are done go, a party bursts every 2 seconds or so, and ends after 30. True while
      anything is moving. */
@@ -245,7 +251,7 @@ const Celebrate = (() => {
     setTimeout(() => box.remove(), 1200);
   }
   return {
-    ticked, burst, burstAt, step, items, drawAir, picker, kindOf, colorsOf, sprite,
+    ticked, attackParty, burst, burstAt, step, items, drawAir, picker, kindOf, colorsOf, sprite,
     busy: () => bursts.length > 0 || parties.size > 0,
     partyOf: id => { const pt = parties.get(id); return pt ? { mid: pt.mid, left: Math.max(0, pt.until - performance.now()) } : null; },
     _test: { partyMs: ms => { PARTY_MS = ms; },

@@ -385,8 +385,10 @@ const Traffic = (() => {
     }
   }
 
-  /* ---------- Claude's drones: six fly in and work round a building while Claude Code works on it ---------- */
-  const CREW = 6;
+  /* ---------- Claude's drones: four fly in and work round a building while Claude Code works on it ----------
+     Four since 1.0.14 (Attack Experience, Round 1, D1, his words: "robots go crazy under the attack, change the 6
+     default to 4 for the city"); six until then. */
+  const CREW = 4;
   let cdrones = [], lastCrew = -1e9;
   const plotMid = (u, v) => [lotA0(u) + S() / 2, lotA0(v) + S() / 2];
   function aroundPlot(u, v) {                                   // a point on a loose ring round the building
@@ -412,15 +414,49 @@ const Traffic = (() => {
     const [i, j] = mapEdge();
     return { i, j, alt: high, altTo: high };
   }
-  function workingPlots() {                                     // the plots whose Claude Code session is working now
+  function workingPlots() {                                     // the plots whose Claude Code session is working now, or under an attack (D2)
     const out = new Map();
     if (!DB.city.drones || typeof ClaudeWork === 'undefined') return out;
-    for (const [k, p] of MapView.layout()) { const s = ClaudeWork.statusOf(p, true); if (s && s.sessions.some(x => x.state === 'working')) out.set(k, p); }
+    for (const [k, p] of MapView.layout()) {
+      const s = ClaudeWork.statusOf(p, true);
+      if ((s && s.sessions.some(x => x.state === 'working')) || attackMood(p) === 'work') out.set(k, p);
+    }
     return out;
+  }
+  /* Under an attack the crew works until it ends, whether or not a thread is at work that second, then loops once and
+     flies home (Attack Experience, Round 1, D2: "Stay until it ends"); between merges the threads rest a few seconds,
+     and the crew used to fly off and come back. 'work' while one runs, 'done' for 15 seconds after it ends. */
+  const attackMood = p => (typeof Attack !== 'undefined' && Attack.crewMood ? Attack.crewMood(p) : null);
+  /* An attack's Copters (Attack Experience, Round 1, D1, his words: "I want 4 +2 per task, so an attack could be 12 (max
+     is 12) but the attack gets 2 drones from the same type of the ones in the party (the rounded ones)"; Round 2, M1,
+     as drawn): 2 for every task in the attack, merged ones too, so their count only grows, 12 drones at most with the
+     crew; in its building's particle colors, lifting off the city hall with the crew, then looping round the building,
+     rising and dipping, as a party's do. When the attack ends they stay for its street party in place of the party's
+     own, else they fly off. Once a second, with the crew. */
+  const ATTACK_MAX = 12;
+  function attackCopters() {
+    const r = typeof Attack !== 'undefined' ? Attack.running() : null;
+    const k = r && r.p.plot ? r.p.plot.u + ',' + r.p.plot.v : '', key = 'atk:' + k;
+    const want = k && DB.city.drones ? Math.min(2 * r.a.tasks.length, ATTACK_MAX - CREW) : 0;
+    for (const d of pdrones) {
+      if (!d.atk || d.leaving || (want && d.key === key)) continue;
+      const pk = pkey(d.u, d.v);
+      if (parties.has(pk)) { d.key = pk; d.atk = false; }      // the party took them on
+      else { d.leaving = true; d.to = mapEdge(); d.altTo = 120 + Math.round(R() * 16); }
+    }
+    if (!want) return;
+    const [u, v] = k.split(',').map(Number), colors = Celebrate.colorsOf(Celebrate.kindOf(r.p));
+    let n = pdrones.filter(d => d.key === key && !d.leaving).length;
+    for (; n < want; n++) {
+      const { i, j, alt } = crewStart(k);
+      pdrones.push({ key, atk: true, u, v, i, j, color: colors[n % colors.length], ang: (n / want) * Math.PI * 2 + R(), r: 1.7 + R() * 0.9,
+        w: (0.45 + R() * 0.35) * (n % 2 ? -1 : 1), alt, base: 40 + (n % 4) * 13, sp: 2.4 + R() * 0.6, spin: R() * 5, arriving: true, leaving: false });
+    }
   }
   function crew(t) {                                            // once a second: send drones in, or home
     if (t - lastCrew < 1000) return;
     lastCrew = t;
+    attackCopters();
     const work = workingPlots();
     for (const d of cdrones) if (!d.leaving && !work.has(d.plot)) { d.leaving = true; d.hold = R() * 0.8; d.to = mapEdge(); d.sp = 3 + R() * 0.6; d.altTo = 120 + Math.round(R() * 16); }
     for (const k of work.keys()) {
@@ -503,7 +539,10 @@ const Traffic = (() => {
       Object.assign(q, { run: false, buddy: null, guest: key, partyP: R() * PER(), sp: 0.3 + R() * 0.1 });
       people.push(q);
     }
-    for (let k = 0; k < PARTY_DRONES; k++) {                    // six party drones, in the colors of the building's particles
+    /* an attack's Copters, over it, stay for its party in place of the party's own (Attack Experience, Round 2, M1) */
+    const joining = pdrones.filter(d => d.key === 'atk:' + key && !d.leaving);
+    for (const d of joining) { d.key = key; d.atk = false; }
+    for (let k = joining.length; k < PARTY_DRONES; k++) {       // six party drones, in the colors of the building's particles
       const [i, j] = mapEdge();
       pdrones.push({ key, u, v, i, j, color: colors[k % colors.length], ang: (k / PARTY_DRONES) * Math.PI * 2, r: 1.3 + R() * 0.9,
         w: (0.8 + R() * 0.5) * (k % 2 ? -1 : 1), alt: 120 + Math.round(R() * 16), base: 34 + k * 9, sp: 3.2 + R() * 0.6, spin: R() * 5, arriving: true, leaving: false });
@@ -651,9 +690,10 @@ const Traffic = (() => {
     const out = new Map();
     if (!DB.city.drones || typeof ClaudeWork === 'undefined') return out;
     for (const [k, p] of MapView.layout()) {
-      const s = ClaudeWork.statusOf(p, true); if (!s) continue;
-      const ss = s.sessions || [];
-      const m = ss.some(x => x.state === 'working') ? 'work' : ss.some(x => x.state === 'waiting') ? 'ask' : s.state === 'done' ? 'done' : s.state === 'failed' ? 'fail' : null;
+      const s = ClaudeWork.statusOf(p, true), ss = (s && s.sessions) || [];
+      let m = !s ? null : ss.some(x => x.state === 'working') ? 'work' : ss.some(x => x.state === 'waiting') ? 'ask' : s.state === 'done' ? 'done' : s.state === 'failed' ? 'fail' : null;
+      const am = attackMood(p);                                 // under an attack: at work until it ends (D2), still asking when a thread asks
+      if (am === 'work') m = m === 'ask' ? 'ask' : 'work'; else if (am && !m) m = am;
       if (m) out.set(k, m);
     }
     return out;
@@ -673,9 +713,13 @@ const Traffic = (() => {
   function crewMoods(t) {                                       // once a second: crews in, their moods, home
     if (t - lastCrew < 1000) return;
     lastCrew = t;
+    attackCopters();
     const moods = plotMoods();
     for (const d of cdrones) {
-      if (d.leaving || d.mood === 'done' || d.mood === 'fail') continue;   // finishing: they go by themselves
+      if (d.leaving) continue;
+      /* finishing: they go by themselves; but on the finish loop, Claude at work again calls them back, so a building
+         never has two crews (Attack Experience, Round 1: one looping while a new one lifted off, up to 12 drones) */
+      if (d.mood === 'done' || d.mood === 'fail') { const m2 = moods.get(d.plot); if (d.mood === 'done' && (m2 === 'work' || m2 === 'ask')) setMood(d, m2); continue; }
       const m = moods.get(d.plot);
       if ((m === 'done' || m === 'fail') && !d.there) { d.next = m; continue; }   // still on the way in: they come anyway, and finish once there
       d.next = null;

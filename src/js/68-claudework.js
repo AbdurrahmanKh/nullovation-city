@@ -459,6 +459,7 @@ const ClaudeWork = (() => {
     /* a task's T3 mark and row, which move while Claude works on it, from the hooks when no watcher runs (0.2.9) */
     if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshThreads();
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
+    if (typeof Attack !== 'undefined') Attack.refresh();   // the Attack panel's leader, with Claude's latest thought (1.0.14)
   }
   function render() {
     const box = $('#claudeBox');

@@ -45,6 +45,9 @@ const PROXIMA_LINES = {
   yday: 'Yesterday: {yday} landed.', ydayNone: 'Yesterday: no tasks landed.',
   milestone: ["Milestone landed! {milestone}: {n} tasks done in {project}. Street party's on!",
     "Copy that, {milestone} is logged: {n} for {n} in {project}. The block's dancing!"],
+  /* an attack over (1.0.14, Attack Experience, Round 1, L3): written at the build, in her voice, for him to change after */
+  attack: ["Attack landed! {project}: {n} tasks merged{pushed}. Street party's on!",
+    "Copy that, the attack on {project} is logged: {n} for {all}. The block's dancing!"],
 };
 /* The party's line with its blanks filled; counts read in the singular when they are one. */
 function proximaFill(text, v) {
@@ -597,9 +600,11 @@ const Proxima = (() => {
   function yieldToGus() { if (saying) hush(); }
   /* A finished milestone's street party: a page of hers in News; Go to it glides the map to the building, into the
      open part beside the project view when it is open. */
-  function announce(p, m, n) {
+  function announce(p, m, n, attack = null) {
     if (!holder()) return;                                   // no one holds the reports: the party goes unsaid
-    const line = proximaFill(proximaPick(PROXIMA_LINES.milestone, 'milestone:' + m.id), { milestone: m.name, project: p.name, n });
+    const line = attack
+      ? proximaFill(proximaPick(PROXIMA_LINES.attack, 'attack:' + m.id), { project: p.name, n, all: attack.tasks.length, pushed: attack.pushed ? ' and pushed' : '' })
+      : proximaFill(proximaPick(PROXIMA_LINES.milestone, 'milestone:' + m.id), { milestone: m.name, project: p.name, n });
     const party = { kind: 'milestone', key: m.id, pid: p.id, line };
     queue = queue.filter(x => typeof x === 'string' || x.key !== m.id);
     queue.push(party);

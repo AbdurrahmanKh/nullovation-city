@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.14 (2026-12-25)
+
+An attack, alive (his task "Attack : enhance the experience": "robots go crazy under the attack, change the 6 default to 4 for the city. also the attack button show status, it becomes active when the attack is active. the panel will show the leader. make it more alive."; Attack Experience, Rounds 1 and 2).
+- **A crew of 4:** Claude's crew is 4 drones on every building, where it was 6.
+- **The attack's Copters:** under an attack, 2 more drones for every task in it, of the street party's round kind, in its building's particle colors, 12 drones at most with the crew; they lift off the city hall with the crew and loop round the building.
+- **The crew stays until the attack ends:** between merges the threads rest a few seconds, and the crew used to loop, fly off and come back, a second crew lifting off while the first still looped. Now it works until the attack ends, then loops once and flies home; anywhere, a crew on its finish loop is called back when Claude starts again, so a building never has two crews.
+- **The Attack button wears the attack:** coral work stripes slide along it, as a task Claude works on in T3 wears them, its bolt dips now and then, how many tasks are merged follows its word (Attack 2/5), a red dot shows while the attack waits on you, and its tooltip says what it is doing, the building and how long it has run. Once it ends, a mint tick until you open the panel.
+- **The leader in the Attack panel:** the building's leader stands at the panel's top, while you pick and while the attack runs: its face breathing, its line typed out in its voice saying where the attack stands, Claude's latest thought from the attack's threads under it, and a red ! while the attack waits on you.
+- **Merges come alive:** the leader paces on the task rows' top line and stops to wave when a task merges, whose row bursts with the building's particles.
+- **A Copter by the button:** now and then, while an attack runs, one of its Copters flies in over the map, over the Attack button, settles beside it a while and flies off.
+- **A street party at the end:** an attack over with a task merged throws its street party round the building, as a finished milestone does, the attack's Copters staying for it, and the reports' holder says it in News.
+- Tests: test102 checks the crew of 4, the Copters and their count, the crew staying and called back, the button's stripes, count, dot, tooltip and tick, the leader's lines, thought and !, the pacing, wave and burst, the Copter over the button, the party and Still; test24, test54 and test90 count 4 drones.
+
 ## 1.0.13 (2026-12-25)
 
 The T3 agent list follows T3 itself, so a new Claude model needs no new city (his task "The T3 option doesn't have the newest Claude Models 5.6", T3 New Models, Round 1).

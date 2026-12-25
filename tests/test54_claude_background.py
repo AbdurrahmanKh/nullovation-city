@@ -241,7 +241,7 @@ with sync_playwright() as p:
     js("() => MapView.deselect()"); pg.wait_for_timeout(200)
     js("() => { Traffic.setOn(true); MapView.invalidate(); MapView.kick(); }"); pg.wait_for_timeout(2000)
     n = js(f"() => {{ const key = [...MapView.layout()].find(([k, p]) => p.id === '{gp}')[0]; return Traffic._state().cdrones.filter(d => d.plot === key && !d.leaving).length; }}")
-    ok(f'Claude\'s six drones work round the building ({n})', n == 6, n)
+    ok(f'Claude\'s four drones work round the building ({n})', n == 4, n)
     js("() => { Traffic.setOn(false); MapView.invalidate(); }")
 
     # its time runs out with no word: the reply it ended on is Claude's last, so it is finished, with no alert

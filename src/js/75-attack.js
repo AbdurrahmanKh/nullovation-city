@@ -12,10 +12,16 @@
    pushes. Rounds waiting for you line up in Unanswered wizard rounds, beside the attack, which goes once there are
    none. A finished attack stays in Past attacks.
    What an attack is doing now comes from the watcher (T3.watchedAttacks()); the city keeps only its record, on its
-   building (p.attacks, read by readAttacks in 20-model.js), so it travels with the city. */
+   building (p.attacks, read by readAttacks in 20-model.js), so it travels with the city.
+   Since 1.0.14 (his task "Attack : enhance the experience": "the attack button show status, it becomes active when the
+   attack is active. the panel will show the leader. make it more alive"; Attack Experience, Rounds 1 and 2) the button
+   wears the attack while it runs, the building's leader stands at the panel's top, and the end throws a street party. */
 const Attack = (() => {
   let clock = 0;
   const st = { pid: '', picked: new Set(), grey: false };  // the building picked, the tasks picked in it, and No folder ready opened
+  const SEEN_KEY = 'nullovation-city:attackSeen';          // the last attack over that the panel was opened after, on this computer (the button's tick)
+  const TITLE = "Attack: work on many of a building's tasks at once, in T3";
+  let waveAt = 0;                                          // when a task last merged with the panel in view: the leader stops to wave
   const starting = new Map();                             // attack id -> when the helper was asked, until it answers
   const view = () => $('#attackView');
   const isOpen = () => !!view() && !view().hidden;
@@ -45,22 +51,144 @@ const Attack = (() => {
   /* The watcher moved on: a task merged keeps its version, an attack finished its end; drawn again while open. An
      attack the watcher no longer knows, asked of the helper long ago, ended without a word: it ends here too. */
   function fromWatch() {
-    const r = running();
+    const r = running(), fresh = [];
     if (r) {
       const v = viewOf(r.a);
       let moved = false;
       if (v) {
         for (const vt of v.tasks) {
           const x = r.a.tasks.find(y => y.key === vt.key);
-          if (x && vt.state === 'merged' && !x.merged) { x.merged = vt.mergedAt || Date.now(); if (vt.version) x.version = String(vt.version).slice(0, 30); moved = true; }
+          if (x && vt.state === 'merged' && !x.merged) { x.merged = vt.mergedAt || Date.now(); if (vt.version) x.version = String(vt.version).slice(0, 30); moved = true; fresh.push(x); }
         }
         if (v.state === 'finished') { r.a.end = v.ended || Date.now(); if (v.pushed) r.a.pushed = true; moved = true; }
       } else if (T3.attacking() && !starting.has(r.a.id) && Date.now() - r.a.at > 5 * 60e3) { r.a.end = Date.now(); moved = true; }
       if (moved) changed(r.p, { touch: false });
-      if (moved && r.a.end) toast('The attack on ' + r.p.name + ' is over: ' + plural(r.a.tasks.filter(x => x.merged).length, 'task', 'tasks') + ' merged'
-        + (r.a.pushed ? ' and pushed.' : '.'), '', [], { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(r.p) : null });
+      if (moved && r.a.end) {
+        toast('The attack on ' + r.p.name + ' is over: ' + plural(r.a.tasks.filter(x => x.merged).length, 'task', 'tasks') + ' merged'
+          + (r.a.pushed ? ' and pushed.' : '.'), '', [], { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(r.p) : null });
+        /* its street party, as a finished milestone's, the reports' holder saying it (L3, party; Round 2, M1: none with
+           nothing merged) */
+        if (typeof Celebrate !== 'undefined') Celebrate.attackParty(r.p, r.a);
+        if (shown()) markSeen();
+      }
     }
-    if (shown()) draw(true);
+    if (shown()) {
+      draw(true);
+      /* a task merged with the panel in view: its row bursts with the building's particles, and the leader pacing on the
+         rows stops to wave (L3, burst and pace) */
+      if (fresh.length && r) {
+        waveAt = performance.now();
+        for (const x of fresh) { const row = $('[data-key="r-' + CSS.escape(x.id) + '"]', view()); if (row) Celebrate.burstAt(r.p, row.closest('li').getBoundingClientRect()); }
+      }
+    }
+    paintButton();
+  }
+
+  /* ---------- the Attack button while an attack runs (Attack Experience, Round 1, B1 and B2; Round 2, B3 and B6, as drawn) ----------
+     On the button: how many tasks are merged (Attack 2/5) and a red dot while the attack waits on you; in its tooltip,
+     what it is doing, the building and how long it has run. Coral work stripes slide along it, as a task Claude works on
+     in T3 wears them (B3), its bolt flickering now and then; once it ends, a tick until you open the panel. */
+  const seenId = () => { try { return localStorage.getItem(SEEN_KEY) || ''; } catch (e) { return ''; } };
+  function lastEnded() {
+    let best = null;
+    for (const p of DB.projects) for (const a of recordsOf(p)) if (a.end && (!best || a.end > best.a.end)) best = { p, a };
+    return best;
+  }
+  function markSeen() { const e = lastEnded(); if (e && e.a.id !== seenId()) try { localStorage.setItem(SEEN_KEY, e.a.id); } catch (err) { /* this visit only */ } }
+  /* the attack waits on you: a task's row waits (an OK, your answers, handed back), the merge is stuck, or the finish asks */
+  function asks(r, v) {
+    if (!r) return false;
+    const { p, a } = r, m = (v && v.merge) || {}, f = (v && v.finish) || {};
+    if (a.tasks.some(x => !x.merged && stateOf(p, a, x, v).tone === 'ask')) return true;
+    return !!(v && v.state === 'finishing' && (f.state === 'stuck' || (f.state === 'asks' && !ownWait(m.thread))));
+  }
+  function doing(r, v) {
+    if (v && v.state === 'finishing') return 'finishing';
+    if (asks(r, v)) return 'waiting on you';
+    return v && v.tasks.some(t => t.state === 'merging') ? 'merging' : 'working';
+  }
+  function paintButton() {
+    const b = $('#btnAttack');
+    if (!b) return;
+    const r = running(), v = r ? viewOf(r.a) : null, e = r ? null : lastEnded(), ended = !!e && e.a.id !== seenId();
+    const rec = r ? r.a : ended ? e.a : null, n = rec ? rec.tasks.length : 0, m = rec ? rec.tasks.filter(x => x.merged).length : 0, ask = asks(r, v);
+    b.classList.toggle('atk-on', !!r);
+    b.classList.toggle('atk-ended', ended);
+    const key = [!!r, ended, m, n, ask].join();
+    if (b.dataset.state !== key) {
+      b.dataset.state = key;
+      b.replaceChildren(...[h('span', { id: 'attackIcon', 'aria-hidden': 'true', html: iconSvg(ended ? 'tick' : 'attack', 16) }), 'Attack',
+        rec ? h('span', { class: 'atk-btn-count' }, m + '/' + n) : null, ask ? h('span', { class: 'atk-btn-dot', 'aria-hidden': 'true' }) : null].filter(Boolean));
+    }
+    b.title = r ? 'Attack on ' + r.p.name + ': ' + doing(r, v) + ', ' + took(Date.now() - r.a.at) + ' so far. ' + m + ' of ' + n + ' merged.'
+      : ended ? 'The attack on ' + e.p.name + ' is over: ' + m + ' merged' + (e.a.pushed ? ' and pushed' : '') + '. Open it to see.' : TITLE;
+  }
+
+  /* ---------- the building's leader at the panel's top (Attack Experience, Round 1, L1 to L3; Round 2, L4, as drawn) ----------
+     While you pick, the picked building's leader; while it runs, the attacked building's (else whoever speaks for a
+     building with no leader). Its face breathes, with a red ! while the attack waits on you; its line says where the
+     attack stands, typed out in its voice whenever it changes; under it Claude's latest thought from the attack's
+     threads, as the leaders at work show it in News. Its lines were written at the build, in the voice of the leaders'
+     lines, for him to change after. */
+  const cap1 = x => x.charAt(0).toUpperCase() + x.slice(1);
+  function lineOf(r, p, v) {
+    if (!r) {
+      const last = recordsOf(p).filter(a => a.end).sort((a, b) => b.end - a.end)[0];
+      if (last && Date.now() - last.end < 5 * 60e3) {
+        const n = last.tasks.filter(x => x.merged).length;
+        return n ? 'Done: ' + countWord(n) + ' merged' + (last.pushed ? ' and pushed' : '') + '. Party\u2019s on!' : 'Done, with nothing merged.';
+      }
+      if (greyed(p)) return 'We can\u2019t attack from here yet.';
+      const n = st.picked.size, open = p.todos.filter(t => isOpenTask(t)).length;
+      if (n) return cap1(countWord(n)) + ' picked. Press Attack and we go.';
+      return open ? 'Pick what we take on. ' + cap1(countWord(open)) + (open === 1 ? ' task is' : ' tasks are') + ' open here.' : 'Nothing open here to take on.';
+    }
+    const { a } = r, merged = a.tasks.filter(x => x.merged).length, left = a.tasks.length - merged;
+    const title = key => { const x = a.tasks.find(y => y.key === key); return x ? lineTitle(x.title) : 'a task'; };
+    if (v && v.state === 'finishing') return 'Every task is in. Claude runs the full tests, then pushes.';
+    const wait = a.tasks.filter(x => !x.merged).map(x => ({ x, s: stateOf(p, a, x, v) })).find(o => o.s.tone === 'ask');
+    if (wait) return 'We need you: ' + lineTitle(wait.x.title) + ' waits for your ' + (/answers/.test(wait.s.word) ? 'answers.' : 'OK.');
+    const togo = left ? countWord(left) + ' to go' : 'none to go';
+    const mg = v && v.tasks.find(t => t.state === 'merging');
+    if (mg) return 'Merging ' + title(mg.key) + ' now. ' + (merged ? cap1(countWord(merged)) + ' merged, ' + togo + '.' : 'The first to go in.');
+    if (!merged) return cap1(countWord(a.tasks.length)) + ' at work. The first to finish goes in first.';
+    const next = v && v.line && v.line[0];
+    return cap1(countWord(merged)) + ' merged, ' + togo + '.' + (next ? ' Next in line: ' + title(next) + '.' : '');
+  }
+  function thoughtOf(p) {                                        // the newest thought among the threads at work on the building
+    if (typeof ClaudeWork === 'undefined') return '';
+    let best = null;
+    for (const x of ClaudeWork.sessionsOf(p)) if (x.state === 'working' && x.thought && (!best || (x.thoughtAt || x.at) > (best.thoughtAt || best.at))) best = x;
+    return best ? best.thought : '';
+  }
+  let typer = null;
+  function leadBox(r, p, v) {
+    if (!p || typeof News === 'undefined') return null;
+    const sp = News.speakerOf(p), l = sp.l || WORKER, line = lineOf(r, p, v), ask = asks(r, v), thought = r ? thoughtOf(p) : '';
+    const el = h('section', { class: 'atk-lead', 'aria-label': sp.name + (sp.role ? ', ' + sp.role : '') },
+      h('span', { class: 'atk-lead-face', id: 'atkLeadFace' }, Leaders.face(l, 64),
+        ask ? h('span', { class: 'atk-lead-alert', title: 'The attack waits on you', 'aria-label': 'The attack waits on you' }, '!') : null),
+      h('div', { class: 'atk-lead-body' },
+        h('p', { class: 'atk-lead-who' }, h('b', { dir: 'auto' }, sp.name), sp.role ? h('span', { class: 'atk-lead-role', dir: 'auto' }, sp.role) : null),
+        h('p', { class: 'atk-lead-line', id: 'atkLeadLine', dir: 'auto' }, line),
+        thought ? h('p', { class: 'news-thought atk-lead-thought', dir: 'auto', title: 'Claude thinks: ' + thought }, h('span', null, thought)) : null));
+    el.style.setProperty('--ld', sp.color);
+    queueMicrotask(() => { if (!typer) typer = News.typer('#atkLeadLine', '#atkLeadFace'); typer.speak('atk:' + p.id + ':' + line, sp.k); });
+    return el;
+  }
+  /* the leader's small figure paces on the rows' top line, and stops to wave when a task merges (L3, pace): its spot, for Walkers */
+  function pacing() {
+    const r = running(), rows = r && shown() ? $('.atk-rows', view()) : null;
+    if (!rows) return null;
+    const sp = News.speakerOf(r.p);
+    return { key: (sp.l || WORKER).id, host: rows.parentElement, rows, color: sp.color };
+  }
+  /* the attack's crew on the map (D1, D2): at work while it runs, home in a loop for 15 seconds after it ends */
+  function crewMood(p) {
+    if (runningOn(p)) return 'work';
+    let end = 0;
+    for (const a of recordsOf(p)) if (a.end > end) end = a.end;
+    return end && Date.now() - end < 15000 ? 'done' : null;
   }
 
   /* ---------- what can be attacked ---------- */
@@ -133,6 +261,7 @@ const Attack = (() => {
     changed(p, { touch: false });                              // asking is not work: Updated and urgency stay
     starting.set(id, Date.now());
     st.picked.clear();
+    paintButton();
     const sent = await T3.attack(doc, a => answered(p.id, id, asked, a, adding, agent, effort));
     if (!sent) { starting.delete(id); undoAsk(p.id, id, asked, adding); }
     else toast((adding ? 'Adding ' + plural(asked.length, 'task', 'tasks') + ' to the attack on ' : 'Starting the attack on ') + p.name
@@ -147,6 +276,7 @@ const Attack = (() => {
     rec.tasks = rec.tasks.filter(x => !keys.has(x.key));
     if (!adding && !rec.tasks.length) p.attacks = recordsOf(p).filter(a => a !== rec);
     changed(p, { touch: false });
+    paintButton();
   }
   /* The helper's answer: each task that started keeps its thread, as a send's does; one that did not comes out of the
      attack, named. With no word at all the watcher may still be running it: it is left to the watcher. */
@@ -236,6 +366,7 @@ const Attack = (() => {
     if (fresh) { const p = getProject(st.pid); st.grey = !!(p && !r && greyed(p)); }   // a building picked among those with no folder ready shows in its group
     v.hidden = false;
     $('#btnAttack').setAttribute('aria-expanded', 'true');
+    markSeen(); paintButton();                                   // the tick goes once the panel is opened (B2)
     if (fresh) { askChecks(); clearInterval(clock); clock = setInterval(() => { askChecks(); if (shown()) draw(true); }, 20000); }
     draw();
     if (fresh) v.scrollTop = 0;
@@ -261,7 +392,7 @@ const Attack = (() => {
     (again || view()).focus({ preventScroll: true });
     return true;
   }
-  const refresh = () => { if (shown()) draw(true); };
+  const refresh = () => { if (shown()) draw(true); paintButton(); };
   function openTask(p, t) { MapView.light(null); FullView.openTask(p.id, t.id); }   // the project view over the panel, the task open (his note: "like the normal task view")
   /* drawn again in place, the focus kept on what had it (by its id, or its data-key), and the panel and each box that
      scrolls kept where they were (by its data-scroll; 1.0.2, his "each time I change the folder from here the
@@ -278,7 +409,7 @@ const Attack = (() => {
     m.replaceChildren(...[
       h('div', { class: 'pv-top' }, h('h2', { id: 'atkTitle', class: 'pv-title' }, r ? 'Attack on ' + r.p.name : 'Attack'),
         h('button', { id: 'atkClose', class: 'icon-btn', type: 'button', 'aria-label': 'Close Attack', title: 'Close (Esc)', html: iconSvg('close', 18), onclick: () => close() })),
-      ...(r ? runView(r, v) : pickView()), pastView()].filter(Boolean));
+      leadBox(r, getProject(st.pid), v), ...(r ? runView(r, v) : pickView()), pastView()].filter(Boolean));
     m.scrollTop = top;
     for (const e of $$('[data-scroll]', m)) if (tops.has(e.dataset.scroll)) e.scrollTop = tops.get(e.dataset.scroll);
     const again = key && $(key, m);
@@ -464,10 +595,12 @@ const Attack = (() => {
     if (!b) return;
     $('#attackIcon').innerHTML = iconSvg('attack', 16);
     b.setAttribute('aria-expanded', 'false');
+    if (!seenId()) markSeen();                                   // attacks over before this computer kept one are not news
+    paintButton();
     b.addEventListener('click', () => toggle());
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
-  return { init, open, close, toggle, isOpen, shown, refresh, backFrom, fromWatch, running, runningOn,
+  return { init, open, close, toggle, isOpen, shown, refresh, backFrom, fromWatch, running, runningOn, crewMood, pacing, waveAt: () => waveAt, paintButton,
     _test: { starting: () => starting.size, pick: (pid, ids) => { st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();

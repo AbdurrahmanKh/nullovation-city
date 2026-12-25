@@ -2286,6 +2286,7 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .walker { position: absolute; z-index: 4; pointer-events: none; image-rendering: pixelated; }
 .walker[hidden] { display: none; }
 .walker.falling { position: fixed; z-index: 9500; }
+.walker.sky { position: fixed; z-index: 38; }                  /* an attack's Copter, over the side bar and the map's edge (1.0.14) */
 .b-prog, .fv-prog, .new-btns, .news-work { position: relative; }
 
 /* ---------- topics, questions and the reply box (0.1.94, City as My Terminal, L1, L4, R1 to R3) ---------- */
@@ -2439,6 +2440,37 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 /* Attack, at the side bar's top after + New project and + Task (Attack System, Round 1, C2). PC only: T3 runs there. */
 #attackIcon { display: inline-flex; }
 @media (hover: none) and (pointer: coarse) { #btnAttack { display: none; } }
+/* While an attack runs (1.0.14, Attack Experience, Rounds 1 and 2): coral work stripes slide along the button, as a task
+   Claude works on in T3 wears them (B3), its bolt dips now and then; how many tasks are merged after its word, a red dot
+   while the attack waits on you, and once it ends a mint tick until the panel is opened. Still holds it. */
+#btnAttack { position: relative; }
+#btnAttack .atk-btn-count { margin-left: 6px; font: 600 13px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+#btnAttack .atk-btn-dot { position: absolute; top: -5px; right: -5px; width: 10px; height: 10px; background: #FF4D5E; box-shadow: 0 0 0 2px #1A1628; }
+#btnAttack.atk-on { box-shadow: 0 0 0 2px #FF8B6B inset; background-size: 16px 16px; animation: t3-stripes 1.4s steps(8, end) infinite;
+  background-image: linear-gradient(45deg, rgba(255, 139, 107, .22) 25%, transparent 25% 50%, rgba(255, 139, 107, .22) 50% 75%, transparent 75%); }
+#btnAttack.atk-on #attackIcon svg { animation: atk-flick 4.2s steps(1, end) infinite; }
+@keyframes atk-flick { 0%, 84% { opacity: 1; filter: none; } 86% { opacity: .3; } 88% { opacity: 1; filter: brightness(1.6); } 90% { opacity: .55; } 92%, 100% { opacity: 1; filter: none; } }
+.m-still #btnAttack.atk-on, .m-still #btnAttack.atk-on #attackIcon svg { animation: none; }
+#btnAttack.atk-ended { box-shadow: 0 0 0 2px #74C997 inset; }
+#btnAttack.atk-ended .atk-btn-count { color: #74C997; }
+/* the building's leader at the panel's top (L1 to L3): its face breathing, a red ! while the attack waits on you, its
+   line typed out, and Claude's latest thought in a thought bubble, as the leaders at work show it in News */
+.atk-lead { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: start; padding: 10px 12px 12px; background: var(--panel); box-shadow: var(--px-edge); }
+.atk-lead-face { position: relative; display: inline-flex; }
+.atk-lead-face.talking .breathes > * { animation: face-talk 620ms steps(1, end) infinite; }
+.atk-lead-alert { position: absolute; top: -7px; right: -7px; min-width: 20px; height: 20px; display: grid; place-items: center; background: #FF4D5E; color: #FFFFFF;
+  font: 700 14px/1 var(--f-body); box-shadow: 0 0 0 2px #1A1628; animation: atk-nudge 1.6s steps(1, end) infinite; }
+@keyframes atk-nudge { 0%, 70% { transform: none; } 75% { transform: translateY(-2px); } 80%, 100% { transform: none; } }
+.m-still .atk-lead-alert, .m-still .atk-lead-face.talking .breathes > * { animation: none; }
+.atk-lead-body { min-width: 0; }
+.atk-lead-who { margin: 0; display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.atk-lead-who b { color: var(--ld); font-weight: 600; font-size: 15px; }
+.atk-lead-role { color: var(--muted); font-size: 13px; }
+.atk-lead-line { margin: 6px 0 0; padding-left: 10px; border-left: 2px solid var(--ld); font-size: 14px; line-height: 1.45; color: var(--ink); }
+.atk-lead-line.typing .ty { opacity: 0; }
+.atk-lead-line.typing .ty.on { opacity: 1; }
+.atk-lead .atk-lead-thought { margin: 10px 0 0 14px; }
+.atk-run-main { position: relative; }                       /* the leader paces on its rows' top line */
 /* a level 1 panel docked on the map's left, like the project view and All tasks (his task "Attack system
    improvements"; a popup over most of the screen until then): it scrolls as one, the buildings beside the tasks stay
    in view, and the folder, the agent and Attack stay at its foot */

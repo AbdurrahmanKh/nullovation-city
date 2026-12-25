@@ -14,6 +14,10 @@
      its foot.
    - News: the leader at work paces on top of its thought bubble, hands behind its back, and when the thought goes,
      falls out of the screen with it; while the garbage truck cleans, one of Gus's crew sweeps on top of Gus's face.
+   - An attack (1.0.14, Attack Experience, Rounds 1 and 2): the building's leader paces on the Attack panel's rows and
+     stops to wave when a task merges; and now and then one of the attack's Copters flies in over the map, over the
+     Attack button, settles beside it a while and flies off (his note: "I also don't want it to be masked by its own
+     space, it can move over the button itself and out of the panel"), the one walker not held to a spot of its own.
    Each is a canvas laid over its spot, one screen pixel a building pixel, in day colors (a panel has no night). They
    show only in the new art style, as the drones' jobs do, and not on Still. Nothing is kept. */
 const Walkers = (() => {
@@ -188,6 +192,70 @@ const Walkers = (() => {
       } };
   }
 
+  /* The leader on the attack's rows: it paces as on its thought bubble, and stops to wave when a task merges. */
+  function wavePacer(color) {
+    const P = pacer({ sp: 10, inset: 4, rest: 1.2, stops: true, art: (x, fl) => WalkArt.leader(color, x == null ? 'hands' : 'pace' + (Math.floor(Math.abs(x) / 2.5) & 3), fl) });
+    let seen = Attack.waveAt(), wave = 0;
+    const step0 = P.step, draw0 = P.draw;
+    P.step = function (dt, L) {
+      const w = Attack.waveAt();
+      if (w !== seen) { seen = w; wave = 2.6; }
+      if (wave > 0) { wave -= dt; step0.call(this, 0, L); return true; }
+      return step0.call(this, dt, L);
+    };
+    P.draw = function (g, L, Ht, t) {
+      if (wave > 0 && P.at()[0] != null) { put(g, day(() => WalkArt.leader(color, Math.floor(t / 280) % 2 ? 'wave1' : 'wave0')), P.at()[0], H); return; }
+      draw0.call(this, g, L, Ht, t);
+    };
+    return P;
+  }
+  /* One of the attack's Copters, at the walkers' size (Round 2, B5): in over the map from past the side bar, over the
+     Attack button itself, down beside it on the floor of its row, a while hovering there, and off over the map; every 20
+     to 40 seconds, the first a few seconds after the attack starts. Its canvas lies over the side bar and the map's edge. */
+  function skyRegion() {
+    const b = $('#btnAttack'), m = $('#menu');
+    if (!shown(b) || !m) return null;
+    const r = b.getBoundingClientRect(), mr = m.getBoundingClientRect();
+    if (r.bottom < mr.top || r.top > mr.bottom) return null;  // the side bar scrolled past it
+    const x = Math.round(r.left - 24), y = Math.round(r.top - 64), w = Math.round(mr.right + 160 - x);
+    return { x, y, w, h: Math.round(r.bottom + 8 - y), L: w, bx0: 24, bx1: 24 + Math.round(r.width), top: 64, floor: 64 + Math.round(r.height) };
+  }
+  function skyCopter(colorOf) {
+    let ph = 'wait', T = rnd(4, 8), x = 0, y = 0, u = 0, fade = 0, lean = 0, path = [], spot = null;
+    const SP = 34;
+    return { kind: 'sky', region: skyRegion, phase: () => ph, at: () => [Math.round(x), Math.round(y)],
+      step(dt) {
+        const g = this.geo;
+        if (ph === 'wait') {
+          if (this.ending) { this.done = true; return false; }
+          if ((T -= dt) > 0) return false;
+          ph = 'in'; fade = 0; x = g.w + 8; y = rnd(2, 10);
+          spot = [g.bx1 + rnd(18, 46), g.floor];
+          path = [[g.bx0 + (g.bx1 - g.bx0) * rnd(0.35, 0.7), g.top - rnd(6, 14)], spot];   // over the button itself, then beside it
+        }
+        if (this.ending && ph !== 'out') { ph = 'out'; path = [[g.w + 10, rnd(0, 10)]]; }
+        if (ph === 'stay') {
+          lean = 0;
+          if ((u += dt) > 4.5) { ph = 'out'; path = [[spot[0] + 12, spot[1] - 22], [g.w + 10, rnd(0, 12)]]; }
+          return true;
+        }
+        const [tx, ty] = path[0], dx = tx - x, dy = ty - y, n = Math.hypot(dx, dy), d = SP * dt;
+        lean = Math.abs(dx) > 0.3 * n ? Math.sign(dx) : 0;
+        if (n <= d) {
+          x = tx; y = ty; path.shift();
+          if (!path.length) { if (ph === 'in') { ph = 'stay'; u = 0; } else { ph = 'wait'; T = rnd(20, 40); return false; } }
+        } else { x += dx / n * d; y += dy / n * d; }
+        fade = ph === 'out' ? clamp((g.w + 10 - x) / 40, 0, 1) : Math.min(1, fade + dt / 0.5);
+        return true;
+      },
+      draw(g, W, Ht, t) {
+        if (ph === 'wait') return;
+        const hover = ph === 'stay', f = Math.floor(t / (hover ? 125 : 62)) % 4;
+        const img = day(() => ArtStyle.drone('copter', 'party', colorOf(), f, t, lean, hover, ArtStyle.tone, {}));
+        put(g, img, x, y - (img.height - img.at.y) + (hover ? Math.round(Math.sin(t / 260)) - 1 : 0), fade);
+      } };
+  }
+
   /* ---------- the spots: where each walker shows, and while what ---------- */
   const working = (p, bg) => typeof ClaudeWork !== 'undefined' && ClaudeWork.sessionsOf(p).some(s => s.state === 'working' && (bg == null || !!s.bg === bg));
   const cardProject = () => (typeof Bubble !== 'undefined' && Bubble.isOpen() ? getProject(Bubble.openId()) : null);
@@ -230,6 +298,12 @@ const Walkers = (() => {
       const l = typeof Gus !== 'undefined' && Gus.shows() && Garbage.trucks() > 0 ? Gus.holder() : null;
       const tile = l && $('#newsList .news-tile[data-k="ld:' + l.id + '"]'), face = tile && $('.ld-face', tile);
       return face ? [{ key: 'sweep', host: tile, line: onTop(tile, () => [face]), make: sweeper }] : []; } },
+    { id: 'atk-pace', find() {                                 // an attack running, its panel in view: the leader on the rows
+      const L = typeof Attack !== 'undefined' ? Attack.pacing() : null;
+      return L ? [{ key: 'atk-pace:' + L.key, host: L.host, color: L.color, line: onTop(L.host, () => [L.rows], 6, 2), make: () => wavePacer(L.color) }] : []; } },
+    { id: 'atk-copter', find() {                               // an attack running: a Copter now and then by the Attack button
+      const r = typeof Attack !== 'undefined' ? Attack.running() : null;
+      return r ? [{ key: 'atk-copter:' + r.a.id, host: document.body, make: () => skyCopter(() => Celebrate.colorsOf(Celebrate.kindOf(r.p))[0]) }] : []; } },
   ];
 
   /* ---------- placing, stepping and drawing ---------- */
@@ -239,6 +313,7 @@ const Walkers = (() => {
     c.hidden = true;                                          // until its spot is measured
 
     const w = Object.assign(inst.make(), { key: inst.key, c, g: c.getContext('2d'), fall: !!inst.fall, color: inst.color });
+    if (w.kind === 'sky') c.classList.add('sky');            // over the side bar and the map, not held to a spot
     attach(w, inst);
     live.set(inst.key, w);
     return w;
@@ -250,6 +325,7 @@ const Walkers = (() => {
   function drop(w) { w.c.remove(); live.delete(w.key); }
   /* its spot in its host now: the host's own box, or a line with the room over it */
   function geometry(w) {
+    if (w.kind === 'sky') return w.region();
     if (!shown(w.host)) return null;
     if (w.kind === 'box') return { x: 0, y: 0, w: w.host.clientWidth, h: w.host.clientHeight, L: w.host.clientWidth };
     const ln = w.line();
@@ -297,6 +373,7 @@ const Walkers = (() => {
       const geo = geometry(w);
       if (!geo) { w.c.hidden = true; if (w.ending) drop(w); continue; }   // out of sight: it waits there
       place(w, geo);
+      w.geo = geo;
       const moving = w.step(dt, geo.L, geo.h, t);
       if (w.done) { drop(w); continue; }
       w.g.clearRect(0, 0, geo.w, geo.h);
