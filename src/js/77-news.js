@@ -853,9 +853,9 @@ const News = (() => {
   /* Every letter is in the line from the start, see-through until its turn, so the bubble keeps its size and a screen
      reader hears the whole line once. A redraw of the same line carries on where it was; a line said already stays
      whole; Next types the next one. Motion on Still shows it whole, with the face still. Since 0.1.78 (City Sounds) Gus's
-     and Proxima's bubbles type theirs too, and each line carries its speaker's voice, a blip per letter. */
-  const TYPE_MS = 26, TYPE_ALL_MS = 1800;                   // a letter every 26 ms, a long line in 1.8 seconds at most
-  let typeMs = TYPE_MS;
+     and Proxima's bubbles type theirs too, and each line carries its speaker's voice, a blip per letter. Since 1.0.16
+     (Speaker Pace, Round 1) every line goes at one pace (linePace), and a click on the words shows the rest at once. */
+  let typeMs = LINE_MS;
   const graphemes = str => (typeof Intl !== 'undefined' && Intl.Segmenter
     ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(str)].map(x => x.segment) : Array.from(str));
   function letters(root) {
@@ -873,10 +873,14 @@ const News = (() => {
   }
   /* A bubble's line and face: speak(id, who) types the line, paced by the clock a frame at a time, so a busy map makes
      no letter wait; who is the voice it carries (Sound.say), a speaker or a voice itself, and its speed paces the
-     letters too (0.1.82), so a quick voice types its line quicker. */
+     letters too (0.1.82), so a quick voice types its line quicker. The voice never goes faster for a longer line: past
+     3 seconds only the words do, and it stops when they are in (1.0.16). */
   function typer(textSel, faceSel) {
     let talk = { id: null, n: 0, done: false, raf: 0, voice: null };
     const quiet = () => { if (talk.voice) talk.voice.stop(); talk.voice = null; };
+    /* A click on the words while they type (1.0.16, S1): the rest shows with the next frame and the voice stops. A link
+       in the line keeps its own click. */
+    const skip = e => { if (!e.target.closest('a, button')) { quiet(); talk.done = true; } };
     function speak(id, who = null) {
       const el = $(textSel), f = $(faceSel);
       cancelAnimationFrame(talk.raf);
@@ -885,18 +889,19 @@ const News = (() => {
       const ls = letters(el);
       if (!ls.length) { settle(); return; }
       const speed = who && typeof Sound !== 'undefined' && Sound.voices ? Sound.voices.speed(who) : 1;
-      const every = Math.max(8, Math.min(typeMs, TYPE_ALL_MS / ls.length) / speed);
+      const { every, step, said } = linePace(ls.length, speed, typeMs);
       talk.n = Math.min(talk.n, ls.length);
       ls.slice(0, talk.n).forEach(x => x.classList.add('on'));
       el.classList.add('typing');
+      el.onclick = skip;
       if (f) f.classList.add('talking');
-      if (!talk.voice && who && typeof Sound !== 'undefined') talk.voice = Sound.say(who, ls.slice(talk.n).map(x => x.textContent), every / 1000);
+      if (!talk.voice && who && typeof Sound !== 'undefined') talk.voice = Sound.say(who, ls.slice(talk.n, talk.n + said(ls.length - talk.n)).map(x => x.textContent), step / 1000);
       const t0 = performance.now() - talk.n * every;
       const frame = now => {
         if (!document.contains(ls[0])) return;                      // drawn again: that draw carries on
         const n = Math.min(ls.length, Math.floor((now - t0) / every) + 1);
         while (talk.n < n) ls[talk.n++].classList.add('on');
-        if (talk.n >= ls.length) settle(); else talk.raf = requestAnimationFrame(frame);
+        if (talk.done || talk.n >= ls.length) settle(); else talk.raf = requestAnimationFrame(frame);
       };
       talk.raf = requestAnimationFrame(frame);
     }
@@ -908,6 +913,7 @@ const News = (() => {
       if (f) f.classList.remove('talking');
       if (!el) return;
       el.classList.remove('typing');
+      el.onclick = null;
       const ty = $$('.ty', el);
       if (!ty.length) return;
       for (const x of ty) x.replaceWith(x.firstChild || '');

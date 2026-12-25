@@ -568,7 +568,7 @@ const Leaders = (() => {
       const p = [...ps].sort((a, b) => a.name.localeCompare(b.name))[0];
       return p ? leaderGreeting(p) : leaderSay('greet_empty');
     };
-    const lineEl = h('p', { id: 'ldVoiceLine', class: 'ld-voice-line', dir: 'auto', hidden: !voiceOpen }, sampleLine());
+    const lineEl = h('p', { id: 'ldVoiceLine', class: 'ld-voice-line', dir: 'auto', hidden: !voiceOpen, onclick: () => { if (hearing) stopHear(); } }, sampleLine());
     const quiet = h('p', { class: 'note ld-voice-quiet', hidden: true });
     const drawQuiet = show => {
       const q = Sound.voicesQuiet();
@@ -583,15 +583,15 @@ const Leaders = (() => {
       lineEl.hidden = !voiceOpen;                             // closed, the line folds away once said (F2)
     }
     hushVoice = () => { stopHear(); closeDd(false); };
-    /* The greeting typed out in the voice, a letter at the city's pace and the voice's speed, as a bubble types it; with
-       the section closed, under the header while it plays (F2). */
+    /* The greeting typed out in the voice, a letter at the city's pace and the voice's speed, as a bubble types it
+       (linePace); with the section closed, under the header while it plays (F2). A click on the words ends it (1.0.16). */
     function hear() {
       stopHear(); drawQuiet(true);
-      const text = sampleLine(), chars = [...text], step = Math.min(26, 1800 / chars.length) / (cur.speed || 1);
-      const me = hearing = { raf: 0, timer: 0, voice: Sound.say(bare(cur), chars, step / 1000) };
+      const text = sampleLine(), chars = [...text], pace = linePace(chars.length, cur.speed || 1);
+      const me = hearing = { raf: 0, timer: 0, voice: Sound.say(bare(cur), chars.slice(0, pace.said(chars.length)), pace.step / 1000) };
       lineEl.hidden = false;
       if (Motion.still()) {
-        if (!voiceOpen) me.timer = setTimeout(() => { if (hearing === me) { me.voice = null; stopHear(); } }, chars.length * step + 400);
+        if (!voiceOpen) me.timer = setTimeout(() => { if (hearing === me) { me.voice = null; stopHear(); } }, chars.length * pace.every + 400);
         return;
       }
       const spans = chars.map(ch => h('span', { class: 'ty' }, ch));
@@ -599,7 +599,7 @@ const Leaders = (() => {
       const t0 = performance.now();
       const frame = now => {
         if (hearing !== me) return;
-        const n = Math.min(spans.length, Math.floor((now - t0) / step) + 1);
+        const n = Math.min(spans.length, Math.floor((now - t0) / pace.every) + 1);
         for (let i = 0; i < n; i++) spans[i].classList.add('on');
         if (n >= spans.length) { me.voice = null; stopHear(); } else me.raf = requestAnimationFrame(frame);
       };

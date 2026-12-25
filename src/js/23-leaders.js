@@ -137,6 +137,17 @@ const CARD_LINES = {
   greet_day: 'Nothing finished here for a day, {togo}. This one is next.',
   greet: '{togo}. This one is next.',
 };
+/* How a line of n letters is said (1.0.16, Speaker Pace, Round 1, his note on P1: "it plays as one pace unless it exceeds
+   3 seconds, then we make the words go faster(but not the sound)"): a letter every 26 ms at the voice's own speed, words
+   and voice together. A line that would take more than 3 seconds lands its words in 3, while the voice keeps its pace and
+   stops when they are in, having said only the start. Until 1.0.15 every line had 1.8 seconds, so past 69 letters both
+   sped up, Proxima's weekly report 2.6 times. every: ms a letter shown; step: ms a letter said; said(k): how many
+   letters the voice says while the last k show. */
+const LINE_MS = 26, LINE_MAX_MS = 3000;
+function linePace(n, speed = 1, ms = LINE_MS) {
+  const step = ms / speed, every = Math.min(step, LINE_MAX_MS / Math.max(1, n));
+  return { every, step, said: k => Math.round(k * every / step) };
+}
 /* ---------- the City Council (0.2.15, Gus and Proxima as Leaders, Rounds 1 to 3) ---------- */
 /* His words: "Proxima and Gus are not exceptions, they are just leaders with unique positions." A position is a job that
    is no building's, held by one leader and given out in the City Council, from the Leaders panel (Round 2, K1, his note;

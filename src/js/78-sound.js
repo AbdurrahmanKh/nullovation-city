@@ -340,7 +340,7 @@ const Sound = (() => {
      sound (low notes count less), over the moments it sounds, as the voice board measured. */
   const REF_LINE = [...'Welcome back. Next up: Sound Plan for the city.'];
   async function heard(v) {
-    const step = Math.min(0.026, 1.8 / REF_LINE.length) / v.speed, sr = 44100, c = new OfflineAudioContext(1, Math.ceil(sr * (REF_LINE.length * step + 1)), sr);
+    const step = LINE_MS / 1000 / v.speed, sr = 44100, c = new OfflineAudioContext(1, Math.ceil(sr * (REF_LINE.length * step + 1)), sr);
     const hp = biq(c, 'highpass', 250, 0.5), sh = biq(c, 'highshelf', 2500); sh.gain.value = 1.5; hp.connect(sh); sh.connect(c.destination);
     talk({ ctx: c, out: chain(c, hp, 'chip'), style: 'chip', r: rng(11) }, 0.02, { ...v, gain: 1 }, REF_LINE, step);
     const d = (await c.startRendering()).getChannelData(0), W = 441, wins = [];

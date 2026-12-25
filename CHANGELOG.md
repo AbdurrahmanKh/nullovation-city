@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.16 (2026-12-25)
+
+A long line is said at the pace of a short one (his task "The sound of speaker shouldn't go faster for a longer text.": "the most ridicoulous ones are the long reports by proxima"; Speaker Pace, Round 1, by ear).
+- **One pace:** a line types out and is said a letter every 26 ms, times the voice's own speed, however long it is. Every line had 1.8 seconds until now, so past 69 letters the words and the voice both sped up, Proxima's weekly report 2.6 times.
+- **Over 3 seconds, only the words go faster:** a line that would take longer lands its words in 3 seconds. The voice keeps its pace and stops when the words are in.
+- **A click shows the rest:** a click on the words while they type shows the whole line at once and stops the voice; the bubble stays open.
+- The same for every speaker, wherever a line types: the leaders' bubble, Gus's, Proxima's, the Attack panel, and Hear it in the leader editor.
+- Tests: test104 checks the pace of short, long, slow and quick lines, Proxima's report landing in 3 seconds with its voice at the short lines' pace, and the click in each place.
+
 ## 1.0.15 (2026-12-25)
 
 Talking to a leader with no task (his task "Create a way to talk to T3 without a task": "I need a way to talk to T3 without starting a task, like when I need to ask a question or something ... I think I should "talk to the leader" some how."; Talk Without a Task, Rounds 1 and 2).

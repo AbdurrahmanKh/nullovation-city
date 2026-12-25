@@ -1911,6 +1911,7 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .gus-say-text.typing .ty.on { opacity: 1; }
 .ld-says.typing .ty { opacity: 0; }                                  /* the leaders' card in its bubble types its words too (0.1.96) */
 .ld-says.typing .ty.on { opacity: 1; }
+.ld-says.typing, .atk-lead-line.typing, .ld-voice-line.typing { cursor: pointer; }   /* a click shows the rest of the line at once (1.0.16) */
 
 /* the leader's face beside a building's row in Reports (0.1.59) */
 .rp-row .rp-leader { flex: none; }
