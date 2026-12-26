@@ -140,7 +140,7 @@ const ClaudeWork = (() => {
       if (!s) continue;
       keep.add(s.session);
       const was = lastState.get(s.session);
-      if (was === s.state) continue;
+      if (was === s.state || quiet(s)) continue;
       lastState.set(s.session, s.state);
       /* a session closed after it finished is no news: it finished already */
       if (!primed || s.ended || !['done', 'waiting', 'failed'].includes(s.state) || now - s.at > 120e3) continue;
@@ -228,6 +228,7 @@ const ClaudeWork = (() => {
   }
   /* Groups the sessions by project. Returns whether anything a viewer sees changed. */
   let lastSig = '';
+  const quiet = s => typeof Attack !== 'undefined' && Attack.quietTry(s);    // a finished task tried early in an attack, its turn ended well (1.0.22)
   function place() {
     const now = Date.now(), index = folderIndex(), next = new Map(), lost = [];
     expire(now);
@@ -237,7 +238,7 @@ const ClaudeWork = (() => {
       lastHeard = Math.max(lastHeard, s.at);
       const p = owner(s, index);
       if (!p) { if (now - s.at <= LASTS.done) lost.push(s); continue; }
-      if (!live(s, now) || stopped(p, s, now)) continue;
+      if (!live(s, now) || stopped(p, s, now) || quiet(s)) continue;
       if (!next.has(p.id)) next.set(p.id, []);
       next.get(p.id).push(s);
     }

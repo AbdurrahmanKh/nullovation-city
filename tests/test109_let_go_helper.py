@@ -221,14 +221,15 @@ try:
     status.update({v: 'running' for v in th2.values()}); look()
     (copy('attack/20261226-t-mrg') / 'loose.txt').write_text('never committed\n', encoding='utf-8')
     for k in ('u_wait', 'u_mrg'):
-        commit_in(copy(br[k]), k + '.txt', 'more\n', 'More'); status[th2[k]] = 'idle'; result('at2', 'task-' + k + '.json', {'result': 'done'}); look()
+        commit_in(copy(br[k]), k + '.txt', 'more\n', 'More'); git(copy(br[k]), 'merge', '-q', '--no-edit', 'main')     # with all that is merged, so nothing is left to try (1.0.22)
+        status[th2[k]] = 'idle'; result('at2', 'task-' + k + '.json', {'result': 'done'}); look()
         mt = view('at2')['merge']['thread']; git(repo, 'merge', '--squash', '-q', br[k]); sha = commit_in(repo, 'VERSION', k + '\n', k); result('at2', 'merge-' + k + '.json', {'result': 'merged', 'commit': sha, 'version': ''}); status[mt] = 'idle'; look()
     ok('merged, the branch it started from goes with its own', tv('at2', 'u_wait')['state'] == 'merged' and not {'attack/20261226-t-wait', 'attack/20261226-u-wait'} & set(branches()), branches())
     ok('but not one whose copy holds a file never committed', tv('at2', 'u_mrg')['state'] == 'merged' and 'attack/20261226-t-mrg' in branches() and 'attack/20261226-u-mrg' not in branches() and (copy('attack/20261226-t-mrg') / 'loose.txt').exists(), branches())
 
     # ---------- the whole attack stopped ----------
     base, up = git(repo, 'rev-parse', 'main'), git(repo, 'rev-parse', 'origin/main')
-    commit_in(copy('attack/20261226-u-miss'), 'w.txt', 'w\n', 'W'); status[th2['u_miss']] = 'idle'; result('at2', 'task-u_miss.json', {'result': 'done'}); look()
+    git(copy('attack/20261226-u-miss'), 'merge', '-q', '--ff-only', 'main'); commit_in(copy('attack/20261226-u-miss'), 'w.txt', 'w\n', 'W'); status[th2['u_miss']] = 'idle'; result('at2', 'task-u_miss.json', {'result': 'done'}); look()
     status[mt] = 'running'; look(); n, k = len(stops), len(t3_calls('thread', 'send'))
     ok('one at work and one merging, before the stop', [tv('at2', x)['state'] for x in ('u_work', 'u_miss')] == ['working', 'merging'], view('at2'))
     let('at2'); look()
@@ -281,7 +282,7 @@ try:
     git(repo, 'merge', '--squash', '-q', 'attack/20261226-y-one'); sha = commit_in(repo, 'VERSION', 'y\n', 'Gravel (1.1.0)'); result('at8', 'merge-y_one.json', {'result': 'merged', 'commit': sha, 'version': '1.1.0'})
     let('at8', 'y_one'); look()
     ok('one whose merge had said merged a moment before is merged, and Claude is not asked', tv('at8', 'y_one')['state'] == 'merged' and len(t3_calls('thread', 'send')) == k, tv('at8', 'y_one'))
-    commit_in(copy('attack/20261226-y-two'), 'f.txt', 'f\n', 'Fence'); status[th8['y_two']] = 'idle'; result('at8', 'task-y_two.json', {'result': 'done'}); look()
+    git(copy('attack/20261226-y-two'), 'merge', '-q', '--ff-only', 'main'); commit_in(copy('attack/20261226-y-two'), 'f.txt', 'f\n', 'Fence'); status[th8['y_two']] = 'idle'; result('at8', 'task-y_two.json', {'result': 'done'}); look()
     status[mt] = 'failed'; later('at8', 'merge'); look(); k = len(t3_calls('thread', 'send'))
     (t3home / 'userdata' / 'settings.json').write_text(json.dumps({'autoResumeLimitedThreads': True}), encoding='utf-8'); let('at8'); look(2)
     ok('a merge that stopped, which T3 goes on with by itself, is told to take it back though the folder is clean: it would merge on after the stop', len(t3_calls('thread', 'send')) == k + 1

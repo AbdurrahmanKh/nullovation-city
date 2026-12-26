@@ -302,7 +302,7 @@ with sync_playwright() as p:
     ok('from a watcher before it, a thread waiting with its own command pending and no question reads the same', texts('.atk-row .atk-state')[0] == 'Running in the background', texts('.atk-row .atk-state'))
     watch([view({T1: 'waiting', T2: 'working'})], ok_folder, threads=[th('mcp:th-1', 'waiting', 0)])
     ok('with no command of its own, it waits for your OK', texts('.atk-row .atk-state')[0] == 'Waiting for your OK', texts('.atk-row .atk-state'))
-    ok('it says when it started and how it merges', 'so far' in text('.atk-since') and 'one task at a time, in the order they finish' in text('.atk-since'), text('.atk-since'))
+    ok('it says when it started and how it merges', 'so far' in text('.atk-since') and 'Each finished task is tried with what is merged, then merged into main, one at a time.' in text('.atk-since'), text('.atk-since'))
     ok('no side panel while no round waits', ev("() => !document.querySelector('.atk-side')"))
     # a round arrives for the task that needed one: it lines up beside the attack
     ev(f"""(r) => {{ const t = {task(T2)}; giveRound(t, {{ title: r.config.title, file: 'x-round1.json', folder: '', q: r, a: null, marked: false, at: Date.now() }}); changed(getProject('{gp}'), {{ touch: false }}); }}""", round_of('Save Plan, Round 1', 3))

@@ -2622,6 +2622,7 @@ button.atk-tile:hover, button.atk-tile:focus-visible { background: color-mix(in 
 .atk-tile-t3 { flex: none; display: inline-flex; align-self: flex-end; opacity: .75; }
 button.atk-tile:hover .atk-tile-t3, button.atk-tile:focus-visible .atk-tile-t3 { opacity: 1; }
 .atk-state-why { margin-top: 4px; font-size: 13px; line-height: 1.4; color: var(--ink-soft); overflow-wrap: anywhere; }
+.atk-state-then { margin-top: 3px; color: var(--ink); }      /* whether Claude can settle what two tasks disagree about (1.0.22) */
 .atk-acts { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
 /* letting go of a task, and stopping the attack (1.0.21): the button beside what moves a waiting row along, and on a row
    at work at its corner while it is pointed at; pressed, the row says what comes of it first */

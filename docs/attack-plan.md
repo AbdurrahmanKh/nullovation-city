@@ -10,6 +10,7 @@ As built, where it differs from what follows:
 - A task added while the attack finishes is refused, and the watcher keeps a finished attack for two weeks (a day until 1.0.20).
 - Since 1.0.20 a running attack moves along from inside the city (Moving an Attack Along, Round 1): a row says what its task needs with the button for it, Carry on or Merge it now; a merge stuck on changes left in the folder goes again by itself once it is clean; and a round moves on without your answers. The knowledge file, The Attack System, Moving it along.
 - Since 1.0.21 a task can be let go of while the attack runs, and the whole attack stopped (Better Attack System, Round 1, B1 and B2): what is merged stays, what is not keeps its branch, and nothing is pushed after a stop. The knowledge file, The Attack System, Letting go, and stopping it.
+- Since 1.0.22 a finished task is tried in its own copy with what is merged already, its tests included, before it joins the line (Better Attack System, Brainstorm 1), so a clash is settled there and never in the building's folder; two tasks that want opposite things wait on you, on the row. The knowledge file, The Attack System, Tried early with what is merged.
 
 It replaces the attack of Attack System, Round 1, one task in each of several buildings. In his words: "The attack is against one building: try to finish as much tasks as possible in one go instead of attacking different buildings (although that should be possible but might come next as right now, I can do that manually using the city itself)".
 

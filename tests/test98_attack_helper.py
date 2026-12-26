@@ -131,6 +131,8 @@ def view(attack='att1'):
 def task_view(key, attack='att1'):
     v = view(attack)
     return next((t for t in v['tasks'] if t['key'] == key), None) if v else None
+def fits(path, key, attack='att1'):                       # Claude tries a finished task with what is merged, in its own copy (1.0.22)
+    git(path, 'merge', '-q', '--no-edit', 'main'); result(attack, 'try-' + key + '.json', {'result': 'fits'})
 def commit_in(path, name, text, msg):
     (pathlib.Path(path) / name).write_text(text, encoding='utf-8')
     git(path, 'add', '.'); git(path, 'commit', '-q', '-m', msg)
@@ -273,6 +275,10 @@ try:
     look()
     ok('once its turn ends and git shows the commit on main, the task is merged, with its version and commit', task_view('t_beds')['state'] == 'merged' and task_view('t_beds')['version'] == '1.0.1' and task_view('t_beds')['commit'] == sha1, task_view('t_beds'))
     ok('its copy of the folder and its branch are gone', not wt_beds.exists() and TASKS[0]['branch'] not in git(repo, 'branch', '--list'), git(repo, 'branch', '--list'))
+    # the next in line has not been with it yet: it is tried in its own conversation first (1.0.22; test111's)
+    sends = t3_calls('send')
+    ok('the next one is tried with it first, in its own conversation, and nothing merges meanwhile', task_view('t_icon')['state'] == 'trying' and sends[-1]['args'][2] == 'mcp:old-1' and 'current' not in view()['merge'], sends[-1])
+    fits(wt_icon, 't_icon'); look()
     sends = t3_calls('send')
     ok('the next in line goes into the same merge thread', sends[-1]['args'][2] == 'mcp:merge-3' and '- Merge this branch now: ' + TASKS[2]['branch'] in sends[-1]['message'] and view()['merge']['current'] == 't_icon', sends[-1])
     # a merge that credits Claude is sent back
@@ -296,7 +302,8 @@ try:
     wt_save = trees / TASKS[1]['branch'].replace('/', '-')
     commit_in(wt_save, 'save.txt', 'save\n', 'Save a plan'); status['mcp:th-2'] = 'idle'; result('att1', 'task-t_save.json', {'result': 'done'})
     look()
-    ok('answered and built, it merges next', task_view('t_save')['state'] == 'merging' and view()['merge']['current'] == 't_save')
+    fits(wt_save, 't_save'); look()
+    ok('answered, built and tried with what is merged, it merges next', task_view('t_save')['state'] == 'merging' and view()['merge']['current'] == 't_save')
     result('att1', 'merge-t_save.json', {'result': 'merged', 'commit': git(wt_save, 'rev-parse', 'HEAD'), 'version': '1.0.3'})
     runs = state(); runs['att1']['merge']['sent'] -= 60000; put_state(runs)
     look()

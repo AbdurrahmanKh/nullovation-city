@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.22 (2026-12-26)
+
+In an attack each finished task is tried early with what is already merged (his task "Try each finished task early with what is already merged": "Claude starts on a clash early instead of finding it when the task's turn to merge comes."; Better Attack System, Brainstorm 1).
+- **Tried at once, tests included:** a finished task whose branch lacks something merged is tried with it in its own copy of the folder, by the Claude that built it. It joins the line once it fits. Until now a clash was found in the building's folder, at the task's turn, and held up every task behind it.
+- **Checked again at each merge:** from then on git alone compares it with what is merged since, touching no folder, and Claude is asked again only for a clash git finds.
+- **The line goes on:** a task being tried, or waiting on you, holds up none of the others.
+- **On its row:** Trying it out, or the tests it runs. It asks nothing of you: no red dot, no word from the leader, and a try that ends well brings no chime, tick or news.
+- **Two tasks that want opposite things** are all you hear of. The row says which task it clashes with, what the two disagree about in plain words, and whether Claude can settle it: with Settle it that way for your yes, or where to say what you want.
+- The nullovation-city skill (0.1.10): how a finished task is tried in an attack, and what to write when two tasks want opposite things.
+- The T3 setup has to run again, in Settings, Links, for the watcher that does this; Settings, Links says so until then.
+- Tests: test111 checks the watcher's side with real clashes in a real git repository; test112 plays the rows.
+
 ## 1.0.21 (2026-12-26)
 
 A task can be let go of in a running attack, and the whole attack stopped (his task "Let go of a task in a running attack, or stop the whole attack": "One task that waits on me for days holds back the push of all the others."; Better Attack System, Round 1, B1 and B2).

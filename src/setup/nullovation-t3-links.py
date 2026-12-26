@@ -79,6 +79,12 @@ begun is taken back out of the building's folder by Claude, so nothing of it is 
 pushed. A task let go of goes on from its branch in the next attack that has it. The watcher also tells the city which
 of the branches left behind are still there, and whether work waits on them.
 
+Since 1.0.22 each finished task is tried early with what is already merged, before it joins the line: Claude merges the
+base into the task's branch, in the task's own copy of the folder and its own conversation, settles what clashes there
+and runs the tests. After that git alone compares it with each new merge (git merge-tree, which touches no folder), and
+only a clash git finds is tried again. You hear of it only when two tasks want opposite things: what they disagree about
+in plain words, and whether Claude can settle it.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -804,7 +810,7 @@ def awaited(t):
 
 
 GO_STALE = 600000                             # ms: an ask to carry on older than this is left out (1.0.20)
-HANDED = ('round', 'waiting', 'idle', 'stopped')   # the states of a task whose turn is over: it waits on something
+HANDED = ('round', 'waiting', 'idle', 'stopped', 'clash')   # the states of a task whose turn is over: it waits on something
 OLD_BY = 5000                                 # ms: a word this much older than a thread's return to work is its last turn's
 CLEAN_EVERY = 5000                            # ms between two looks at a stuck merge's folder
 FINISH_KEY = 'finish'                         # the attack's last step, as an ask to carry on names it
@@ -962,6 +968,17 @@ def copy_of(folder, branch):
         elif line.strip() == 'branch refs/heads/' + branch:
             return None if same_path(cur, folder) else cur
     return None
+
+
+def holds(folder, branch, sha):
+    """Whether a branch has a commit in it."""
+    return git(folder, 'merge-base', '--is-ancestor', sha, 'refs/heads/' + branch)[0] == 0
+
+
+def clashes(folder, base, branch):
+    """Whether git finds a clash between two branches, worked out in git alone, with no folder touched (git merge-tree,
+    git 2.38 and on; an older one finds none, and the merge does)."""
+    return git(folder, 'merge-tree', '--write-tree', '--name-only', 'refs/heads/' + base, 'refs/heads/' + branch)[0] == 1
 
 
 def branch_work(folder, branch, base):
@@ -1136,6 +1153,34 @@ def carry_prompt(run, t, key, results):
                       'now, then go on as before, by the nullovation-city skill\'s references/attack.md.', '',
                       '- Your branch: ' + t['branch'],
                       '- Your result file: ' + str(results / ('task-' + key + '.json'))])
+
+
+def try_prompt(run, t, key, results, again=False):
+    """A finished task tried with what is merged already, in its own copy (1.0.22, his task "Try each finished task early
+    with what is already merged"); again: the same once more, after its turn ended with no word."""
+    new = [x for x in (run['tasks'][k] for k in run['order']) if x.get('state') == 'merged' and x.get('commit') and not holds(run['folder'], t['branch'], x['commit'])]
+    base = run['base']
+    return '\n'.join([('Go on trying this task with what is merged already: your last turn ended before that was done. Look at your copy of the folder as it is now first.' if again else
+                       'This task is finished. Before its turn to merge comes, try it with what is merged already.')
+                      + ' Do it in your own copy of the folder, never in ' + run['folder'] + ', as the nullovation-city skill\'s references/attack.md says under Trying it with '
+                      'what is merged: merge ' + base + ' into your branch, settle what clashes so the work of both stays, run the tests for what changed, fix what fails, '
+                      'and commit.', '',
+                      '- Your branch: ' + t['branch'],
+                      '- Merged since: ' + ('; '.join(x['title'] + (' (' + x['version'] + ')' if x.get('version') else '') for x in new) or 'see git log ' + t['branch'] + '..' + base),
+                      '- Your result file: ' + str(results / ('try-' + key + '.json')), '',
+                      'Once it works with all of it, write { "result": "fits" } there and reply in a few words: the user does not follow this.', '',
+                      'Only when this task and a merged one want opposite things, so both cannot stay, is it for the user to say. Do not pick one yourself: write '
+                      '{ "result": "clash", "with": "<the other task\'s title>", "why": "<what the two disagree about, in plain words>", "settle": "<how you would settle it, in '
+                      'plain words, or empty when only the user can say>" }, say the same in your reply, and end your turn.'])
+
+
+def settle_prompt(run, t, key, results):
+    """The user's yes to the way Claude said it would settle a clash (1.0.22)."""
+    return '\n'.join(['The user agrees: settle the clash the way you wrote in your result file, then finish trying the task with what is merged, by the nullovation-city '
+                      'skill\'s references/attack.md: your branch holds all of ' + run['base'] + ', the tests for what changed pass, everything is committed. Then write '
+                      '{ "result": "fits" }.', '',
+                      '- Your branch: ' + t['branch'],
+                      '- Your result file: ' + str(results / ('try-' + key + '.json'))])
 
 
 def take_asks(folder, name, kind, fine):
@@ -1724,7 +1769,7 @@ class Watcher:
             old = bool(since) and f.stat().st_mtime * 1000 + OLD_BY < since
         except OSError:
             old = False
-        return None if old and d['result'] in ('round', 'waiting', 'stuck') else d
+        return None if old and d['result'] in ('round', 'waiting', 'stuck', 'clash') else d
 
     def stopped(self, tid):
         """Why an attack's thread stopped (1.0.20, Moving an Attack Along, Round 1): { why } in T3's own words, or { back },
@@ -1790,9 +1835,9 @@ class Watcher:
             st = self.status(t.get('thread'))
             if not st:
                 continue                          # T3 has not listed it yet: it is starting
-            again = False
+            again, r = False, None
             if st in ACTIVE:
-                for k in ('back', 'asked'):       # its turn began, so what it was told is on its way
+                for k in ('back', 'asked', 'with', 'settle'):       # its turn began, so what it was told is on its way
                     t.pop(k, None)
                 waits = self.waits(t.get('thread'))
                 if waits:                         # its own command in the background, such as the tests
@@ -1800,20 +1845,26 @@ class Watcher:
                 else:
                     state = 'waiting' if st == 'waiting' else 'working'
                     t.pop('why', None)
+                if t.get('trying') and state != 'waiting':
+                    state = 'trying'              # at the same, with what is merged (1.0.22): its tests are its why
             else:
                 latest = str((self.all.get(t.get('thread')) or {}).get('latestRunId') or '')
                 again = bool(t.get('ran')) and latest != t['ran']       # a turn began since it last handed over
                 if again and t['state'] in HANDED:                      # and ended between two looks, as one the usage limit stops at once
                     t['went'] = t.get('handed', now) + OLD_BY
                 t['ran'] = latest
-                r = self.result(run, 'task-' + key + '.json', t.get('went'))
-                if r and r['result'] == 'done':
+                r = None if t.get('trying') else self.result(run, 'task-' + key + '.json', t.get('went'))
+                if t.get('trying'):
+                    state = self.tried(run, key, st, again, now)
+                    if not state:
+                        continue                  # it fits: in line, or tried with what was merged meanwhile
+                elif r and r['result'] == 'done':
                     code, n, _ = git(run['folder'], 'rev-list', '--count', run['base'] + '..' + t['branch'])
                     if code == 0 and n.isdigit() and int(n) > 0:
-                        state = 'done'
                         t['doneAt'] = now
                         t.pop('why', None)
-                        run['line'].append(key)   # in the order the tasks finish (the chat, 18 December)
+                        self.place(run, key, now)
+                        continue
                     else:
                         state, t['why'] = 'idle', 'It says done, but its branch has no commits.'
                 elif r and r['result'] == 'round':
@@ -1830,7 +1881,7 @@ class Watcher:
                 else:
                     state = t['state']
             if state != t['state'] or again:
-                if state in ('working', 'background') and t['state'] in HANDED:
+                if state in ('working', 'background', 'trying') and t['state'] in HANDED:
                     t['went'] = now               # at it again after it handed over: with your answers, or on what you said (1.0.20)
                 elif state == 'round':
                     t.pop('went', None)           # a round waits for you again
@@ -1839,6 +1890,68 @@ class Watcher:
                 if state == 'round' or (state == 'idle' and not (r and r['result'] == 'done')):
                     t.pop('why', None)            # what an error or a question said is over
                 t['state'] = state
+
+    # ---------- each finished task tried early with what is merged (1.0.22) ----------
+    def place(self, run, key, now):
+        """Where a finished task goes: into the line, in the order they finished, once it fits with what is merged; else
+        it is tried with it first. It is tried once with the tests, as soon as something is merged that its branch does
+        not have; from then on git alone says whether a later merge clashes, and only one that does is tried again. So
+        what reaches the building's folder has been tried, and a clash holds up its own task, never the line."""
+        t, folder, base = run['tasks'][key], run['folder'], run['base']
+        head = git(folder, 'rev-parse', '--verify', '-q', 'refs/heads/' + base)[1]
+        run['line'] = [k for k in run['line'] if k != key]
+        fits = not head or holds(folder, t['branch'], head) or (t.get('tried') and not clashes(folder, base, t['branch']))
+        if not fits and self.try_it(run, key, now, head):
+            return
+        t['state'] = 'done'
+        run['line'] = sorted(run['line'] + [key], key=lambda k: (run['tasks'][k].get('doneAt', 0), run['order'].index(k)))
+
+    def try_it(self, run, key, now, head, text=None):
+        """Asks the task's own conversation to try it. False when T3 did not take it: it goes in line untried, and its
+        merge finds what there is, as before."""
+        t, results = run['tasks'][key], results_dir(self.folder, run['id'])
+        if not t.get('thread'):
+            return False
+        if not text:
+            try:
+                (results / ('try-' + key + '.json')).unlink()       # what an earlier try said
+            except OSError:
+                pass
+        got = self.prompt(run, t['thread'], text or try_prompt(run, t, key, results), '')
+        if not got.get('ok'):
+            watch_log('Trying ' + key + ' with what is merged did not start: ' + str(got.get('error') or ''))
+            return False
+        for k in ('why', 'back', 'with', 'settle'):
+            t.pop(k, None)
+        t.update({'state': 'trying', 'trying': now, 'against': head, 'asked': now, 'went': now})
+        return True
+
+    def tried(self, run, key, st, again, now):
+        """What a try came to, its turn over: the task's state, or None once it fits and has its place."""
+        t = run['tasks'][key]
+        r = self.result(run, 'try-' + key + '.json', t.get('went') if st in FAILED or t.get('asked') else 0)
+        said = r['result'] if r else ''
+        words = lambda k, n=300: re.sub(r'\s+', ' ', str(r.get(k) or '')).strip()[:n]
+        if said == 'fits' and holds(run['folder'], t['branch'], str(t.get('against') or 'HEAD')):
+            t.update({'tried': t.pop('against', '') or run['base'], 'triedAt': now})
+            for k in ('trying', 'asked', 'why', 'back', 'with', 'settle'):
+                t.pop(k, None)
+            self.place(run, key, now)
+            return None
+        if said == 'clash':                       # two tasks want opposite things: yours to hear of
+            t.update({'why': words('why'), 'with': words('with', 200), 'settle': words('settle')})
+            return 'clash'
+        if said == 'waiting':
+            t['why'] = words('why')
+            return 'waiting'
+        if not again and now - t.get('asked', 0) <= ATTACK_GRACE:
+            return t['state']                     # asked a moment ago: T3 has not started its turn yet
+        if st in FAILED:
+            self.stopped_words(t, t.get('thread'))
+        else:
+            t.pop('back', None)
+            t['why'] = 'It says it fits, but its branch does not have all that is merged.' if said == 'fits' else 'Its turn ended without saying whether it fits with what is merged.'
+        return 'stopped'
 
     def stopped_words(self, x, tid):
         """A task, the merge or the finish that stopped says why, or when your usage is back."""
@@ -1885,6 +1998,9 @@ class Watcher:
                                 'The merge thread handed back without saying merged.')
                     if self.just_cleaned(run, m, now):
                         self.merge_again(run, now)
+        if not cur and run.get('state') == 'running':
+            for key in list(run['line']):         # something was merged since: each fits still, or is tried with it (1.0.22)
+                self.place(run, key, now)
         if not cur and run['line'] and run.get('state') == 'running':
             key = run['line'][0]
             t = run['tasks'][key]
@@ -1927,7 +2043,7 @@ class Watcher:
             return
         run['line'] = [k for k in run['line'] if k != key]
         t.update({'state': 'letting', 'letAt': now})
-        for k in ('why', 'back', 'asked'):
+        for k in ('why', 'back', 'asked', 'trying', 'against', 'with', 'settle'):
             t.pop(k, None)
         if m.get('current') == key:
             m['state'] = 'taking'
@@ -2024,6 +2140,8 @@ class Watcher:
     def let(self, run, key):
         """A task out of the attack: its branch and its copy stay as they are, and what waits there is counted."""
         t = run['tasks'][key]
+        for k in ('trying', 'against', 'with', 'settle'):
+            t.pop(k, None)
         t.update({'state': 'let', 'work': (branch_work(run['folder'], t['branch'], run['base']) or {}).get('work', 0)})
 
     def step_let(self, run, now):
@@ -2118,6 +2236,10 @@ class Watcher:
             m['state'] = 'taking'
         elif t and m.get('current') == key and m.get('state') in ('stuck', 'stopped'):
             self.merge_again(run, now)
+        elif t and t.get('trying') and (t.get('state') == 'stopped' or (t.get('state') == 'clash' and t.get('settle'))):
+            text = settle_prompt(run, t, key, results) if t['state'] == 'clash' else try_prompt(run, t, key, results, True)
+            if not self.try_it(run, key, now, t.get('against'), text) and t['state'] == 'stopped':
+                t['why'] = 'T3 did not take it.'
         elif t and t.get('state') == 'stopped' and t.get('thread'):
             got = self.prompt(run, t['thread'], carry_prompt(run, t, key, results), '')
             if got.get('ok'):
@@ -2203,7 +2325,7 @@ class Watcher:
                  **({'resumes': True} if resumes else {}),        # T3 goes on by itself once the usage is back (1.0.20)
                  'merge': view(r.get('merge') or {}, ('thread', 'state', 'current', 'why', 'back', 'dirty')), 'finish': view(r.get('finish') or {}, ('state', 'why', 'back')),
                  **({'stop': view(r['stop'], ('at', 'why'))} if r.get('stop') else {}),
-                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'why', 'back', 'went', 'version', 'commit', 'doneAt', 'mergedAt', 'letAt', 'work'))}
+                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'why', 'with', 'settle', 'back', 'went', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work'))}
                            for k in r.get('order') or [] if k in r['tasks']]}
                 for r in sorted(runs.values(), key=lambda r: r.get('started', 0))]
 
@@ -2270,6 +2392,7 @@ class Watcher:
         settles['env'] = environment_id()         # whose branches they are: this PC's (1.0.21)
         settles['letting'] = 1                    # this watcher lets go of a task, and stops an attack (1.0.21)
         settles['attacking'] = 1
+        settles['trying'] = 1                     # it tries each finished task early with what is merged (1.0.22)
         settles['going'] = 1                      # this watcher takes the city's asks to carry on (1.0.20)
         try:
             usage = self.usage.now()              # how much of Claude is used (1.0.18), T3 open or closed

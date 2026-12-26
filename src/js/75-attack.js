@@ -22,6 +22,9 @@
    its row, so the rest merge and get pushed without it, and Stop the attack ends all of it, both only when he says so;
    each asks first, in its place, saying what comes of it. What is merged stays, what is not keeps its branch; its task
    says so until an attack goes on from there (t.left, leftWork in 20-model.js).
+   Since 1.0.22 (his task "Try each finished task early with what is already merged") the watcher has each finished task
+   tried in its own copy with what is merged, before it joins the line: its row says so and asks nothing. Only two tasks
+   that want opposite things wait on you there, saying what they disagree about and whether Claude can settle it.
    Since 1.0.14 (his task "Attack : enhance the experience": "the attack button show status, it becomes active when the
    attack is active. the panel will show the leader. make it more alive"; Attack Experience, Rounds 1 and 2) the button
    wears the attack while it runs, the building's leader stands at the panel's top, and the end throws a street party. */
@@ -74,7 +77,7 @@ const Attack = (() => {
     if (!t || !t.round || t.done || News.roundDone(t) || !roundCame(a, x, t)) return false;
     const vt = v && v.tasks.find(y => y.key === x.key);
     if (!vt) return true;
-    if (['done', 'merging', 'merged'].includes(vt.state)) return false;
+    if (['trying', 'clash', 'done', 'merging', 'merged'].includes(vt.state)) return false;
     if (!(vt.went && (t.round.at || 0) < vt.went)) return true;
     return (vt.state === 'idle' || vt.state === 'round') && !roundState(t).done;
   }
@@ -422,6 +425,7 @@ const Attack = (() => {
   const CARRY = { label: 'Carry on', title: 'Claude picks up where it stopped, in the same conversation' };
   const BACK = { label: 'Carry on', title: 'Asks Claude once more to take its merge back out of your folder' };
   const MERGE = { label: 'Merge it now', title: 'Claude goes on with this merge, in the merge conversation' };
+  const SETTLE = { label: 'Settle it that way', title: 'Claude settles it as it says here, in the same conversation, then the task goes on to its merge' };
   /* One that stopped: on an error, in T3's own words, or out of usage (row 7), which asks nothing of you until the usage is
      back; T3 then goes on by itself when its own switch is on (Settings, Threads, Resume after usage limits). */
   function stoppedState(s, v, act, word = 'Stopped') {
@@ -457,6 +461,19 @@ const Attack = (() => {
     if (f.state === 'stopped') return stoppedState(f, v, CARRY);
     return { word: 'Finishing', ...WORK };
   }
+  /* Two tasks that want opposite things (1.0.22, his words: "the row says in plain words what the two disagree about and
+     whether Claude can settle it"): Claude's own words for both, and a yes to its way of settling it. */
+  function clashState(vt) {
+    const other = vt.with ? '\u201C' + vt.with + '\u201D' : '';
+    return { word: 'Waiting on you', sub: 'Two tasks disagree', tone: 'ask', icon: 'tHeadsup', why: (other ? 'It clashes with ' + other + '. ' : '') + (vt.why || 'The two want opposite things.'),
+      then: vt.settle ? 'Claude can settle it: ' + vt.settle : 'Claude can\u2019t settle it by itself: say what you want in its conversation.', act: vt.settle ? SETTLE : null,
+      say: 'clashes with ' + (vt.with ? lineTitle(vt.with) : 'what\u2019s merged') + '.' };
+  }
+  /* A finished task's try that ends, or ended well, is nothing to hear of (his words: "I only hear of it when two tasks
+     want opposite things"): that turn's finish shows no tick on the building, chimes nothing and is no news. The task's
+     own finish came before doneAt; a try that waits on you or stopped is told as any hand-back. */
+  const quietTry = s => s.state === 'done' && !!s.thread && T3.attacksSaid().some(a => a.tasks.some(t => t.thread === s.thread && t.doneAt && s.at > t.doneAt
+    && (t.state === 'trying' || s.at <= (t.triedAt || 0) + 5000)));
   /* Pressed a moment ago: it says so until the watcher moves it, or gives it back after a while. */
   const sigOf = s => [s.state, s.why, s.back].join('|');
   function movingNow(key, s) {
@@ -501,6 +518,9 @@ const Attack = (() => {
       case 'done': { const n = v.line.indexOf(x.key); return { word: n <= 0 ? 'Done, next in line' : 'Done, ' + ORD(n + 1) + ' in line', tone: 'done', icon: 'tick', thread }; }
       case 'failed': return { word: 'Did not start', tone: 'fail', icon: 'tCritical', why: vt.why, thread };
       case 'stopped': return { ...stoppedState(vt, v, CARRY), thread };
+      /* finished, and tried in its own copy with what is merged already, its tests included: nothing for you to do */
+      case 'trying': return { word: 'Trying it out', sub: vt.why || 'With what is merged so far', ...WORK, thread };
+      case 'clash': return { ...clashState(vt), thread };
       case 'background': return { word: 'Running in the background', sub: vt.why, ...WORK, thread };
       case 'waiting': return !vt.why && ownWait(vt.thread) ? { word: 'Running in the background', ...WORK, thread } : { ...asksState(vt.thread, vt.why), thread };
       case 'round': case 'idle':
@@ -755,13 +775,13 @@ const Attack = (() => {
         h('span', { class: 'atk-dot', 'aria-hidden': 'true' }),
         h('span', { class: 'atk-row-text' }, t ? h('button', { class: 'atk-row-title', type: 'button', dir: 'auto', 'data-key': 'r-' + t.id, title: 'Open this task', onclick: () => openTask(p, t) }, x.title)
           : h('span', { class: 'atk-row-title', dir: 'auto' }, x.title), h('span', { class: 'atk-branch', dir: 'ltr' }, x.branch),
-          s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, acts.length ? h('span', { class: 'atk-acts' }, acts) : null,
+          s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, s.then ? h('span', { class: 'atk-state-why atk-state-then', dir: 'auto' }, s.then) : null, acts.length ? h('span', { class: 'atk-acts' }, acts) : null,
           sure === x.key && vt && !x.let && !x.merged ? sureEl(x.key, letWords(a, x, s, v), 'Let it go', src) : null),
         tileOf(x, s, env));
     });
     const since = 'Started ' + fmtStamp(a.at) + ', ' + took(Date.now() - a.at) + ' so far.';
     const stops = stopping(v);
-    const into = stops ? ' ' + stopLine(v) : v && v.base ? ' Merging into ' + v.base + ', one task at a time, in the order they finish.' : '';
+    const into = stops ? ' ' + stopLine(v) : v && v.base ? ' Each finished task is tried with what is merged, then merged into ' + v.base + ', one at a time.' : '';
     /* the last step: the full tests, then the push, with what it needs in its place too */
     const fs = v && v.state === 'finishing' ? finishState(v) : null;
     const fin = fs ? h('div', { class: 'atk-finish t-' + fs.tone, role: 'status' },
@@ -861,6 +881,6 @@ const Attack = (() => {
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
-  return { init, open, close, toggle, isOpen, shown, refresh, backFrom, askLefts, fromWatch, running, runningOn, has, crewMood, pacing, waveAt: () => waveAt, paintButton,
+  return { init, open, close, toggle, isOpen, shown, refresh, backFrom, askLefts, fromWatch, running, runningOn, has, quietTry, crewMood, pacing, waveAt: () => waveAt, paintButton,
     _test: { starting: () => starting.size, pick: (pid, ids) => { st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();

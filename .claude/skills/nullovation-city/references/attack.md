@@ -1,6 +1,6 @@
 # An attack
 
-An attack works on many tasks of one building at once (Nullovation City 1.0.0; the plan is `docs/attack-plan.md` in the city's repository). The city starts every task in its own T3 thread, each in its own copy of the building's folder (a git worktree T3 made) on its own branch. The T3 watcher puts each task in line as it is done, in the order the tasks finish, and sends one merge at a time into the attack's merge thread, which works in the building's folder itself. Once every task is merged, it asks the merge thread to finish: the full tests, then the push.
+An attack works on many tasks of one building at once (Nullovation City 1.0.0; the plan is `docs/attack-plan.md` in the city's repository). The city starts every task in its own T3 thread, each in its own copy of the building's folder (a git worktree T3 made) on its own branch. The T3 watcher has each finished task tried with what is merged already, in the task's own copy, then puts it in line, in the order the tasks finish, and sends one merge at a time into the attack's merge thread, which works in the building's folder itself. Once every task is merged, it asks the merge thread to finish: the full tests, then the push.
 
 Your message says which part you are:
 - **An attack task:** your copy of a task, then a `## Attack` section naming your branch, what it is based on, and your result file.
@@ -19,6 +19,7 @@ The watcher never takes your word alone: it reads your result file only once you
 - `done`: the task is built and committed on your branch.
 - `round`: you attached a wizard round and wait for the user's answers.
 - `waiting`, with `why`: you stopped to ask something only the user can decide. Ask it in your reply too.
+- `fits`, or `clash`: a finished task tried with what is merged, below.
 - `merged`, `stuck`, `pushed`, `committed`, `back`: the merge thread's, below.
 
 ## An attack task
@@ -44,12 +45,32 @@ The user can let go of a task in a running attack, or stop the attack: Claude st
 
 When your message says your branch starts from an earlier one, that one's copy of the folder may still hold files never committed: bring over what belongs to the task, and change nothing there.
 
+### Trying it with what is merged
+
+Once your task is done and something was merged meanwhile that your branch does not have, the watcher asks you to try the two together. So a clash is found now, by the one who knows the work, and never in the building's folder:
+
+1. **In your own copy:** `git merge <base>`, the base your message names. Settle what clashes, keeping the work of both. `git log <your branch>..<base>` says what came in, and each commit's Description what its task wanted.
+2. **Look past git:** two tasks that touched different lines merge clean and can still break each other. Read what the merged tasks changed near your own work, run the tests for what changed (in Nullovation City, `python tests/run_tests.py --changed`), and fix what fails.
+3. **Commit, then write `{ "result": "fits" }`** in the try's own result file, `try-<key>.json`. Leave the shared bookkeeping as the base has it, and bring `task-<key>.json` up to date only if your task's changes now read differently. Reply in a few words: the user does not follow this.
+4. **Two tasks that want opposite things** are the one case for the user: both cannot stay, and which one wins changes what they get, not how the code is joined. Do not pick one. Take back a merge you had begun (`git merge --abort`), write the clash, say the same in your reply, and end your turn:
+
+   ```json
+   { "result": "clash", "with": "Draw the beds on a grid", "why": "The grid gives every bed one size. This task lets you drag a bed to any size.", "settle": "Keep the grid, and let a bed take several squares." }
+   ```
+
+   - `with`: the other task's title, as your message lists it.
+   - `why`: what each of the two does, in one or two short sentences, as someone using it would say it. No file, function or branch names.
+   - `settle`: how you would settle it, in one plain sentence, when there is a way that keeps what both are for. Leave it empty when only the user can say.
+5. **When the user agrees** with your way, a message says so: settle it that way, finish the try, and write `fits`. When they say what they want in the conversation instead, do that, the same way.
+
+A later merge can clash too: then you are asked again.
+
 ## The merge thread
 
 Each prompt names one branch. Merge it, and only it:
 
 1. **The folder first.** It must be on the branch the attack merges into, with nothing uncommitted. If something is uncommitted that is not yours, stop: write `stuck` with why, and say it.
-2. **Merge it as one change:** `git merge --squash <branch>`. Fix any clash with what is merged already, keeping both tasks' work.
+2. **Merge it as one change:** `git merge --squash <branch>`. The branch was tried with what is merged, so it should go in clean; fix any clash that is left, keeping both tasks' work. When two tasks want opposite things, stop: write `stuck`, its why saying in plain words what the two disagree about and whether you can settle it.
 3. **Its words:** the task's result file, `task-<key>.json` beside yours, holds its summary and changes.
 4. **The bookkeeping, for this one task,** as the project's CLAUDE.md says: in Nullovation City, the next patch in `src/VERSION`, its entry in `CHANGELOG.md`, `python build.py`, the knowledge file kept true, and `python tests/run_tests.py --changed`. Fix what fails before you commit.
 5. **One commit for the task, written by the rules in `references/commit.md`:** a Summary, one line saying what the task changed, with the version after it the way the repository's history has it ("Beds on a grid (1.0.1)"), and a Description of bullet points, one per change, each saying what it is and what it does, with no test counts: `git commit -m "<Summary>" -m "<Description>"`.
