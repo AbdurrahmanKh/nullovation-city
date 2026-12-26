@@ -67,7 +67,7 @@ with sync_playwright() as p:
     plan = lambda: ev(f"() => JSON.parse(JSON.stringify(getProject('{gp}').attackPlan || null))")
     row = lambda t: ev(f"""() => {{ const r = document.querySelector('.atk-task[data-id="{ids[t]}"]'), q = s => {{ const e = r && r.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }};
       return r && {{ model: q('.atk-agent'), own: !!r.querySelector('.atk-agent.own'), wait: q('.atk-wait'), warn: !!r.querySelector('.atk-wait.warn') }}; }}""")
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'env': 'env-1'}
     def watch(attacks=None, threads=None, **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': threads or [], 'attacking': 1,
             'attacks': attacks or [], 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **{**ON, **kw}})

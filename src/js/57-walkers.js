@@ -231,7 +231,9 @@ const Walkers = (() => {
         if (ph === 'wait') {
           if (this.ending) { this.done = true; return false; }
           if ((T -= dt) > 0) return false;
-          ph = 'in'; fade = 0; x = g.w + 8; y = rnd(2, 10); color = colorOf(visits++) || color;
+          const c = colorOf(visits) || color;
+          if (!c) { T = 1; return false; }             // no attack to take its color from at this moment: it waits, and looks again
+          visits++; color = c; ph = 'in'; fade = 0; x = g.w + 8; y = rnd(2, 10);
           spot = [g.bx1 + rnd(18, 46), g.floor];
           path = [[g.bx0 + (g.bx1 - g.bx0) * rnd(0.35, 0.7), g.top - rnd(6, 14)], spot];   // over the button itself, then beside it
         }
@@ -409,7 +411,7 @@ const Walkers = (() => {
     ArtStyle.onChange(() => { vis.clear(); scan(); });
   }
   return { init, scan,
-    _test: { visor, live: () => [...live.values()].map(w => ({ key: w.key, kind: w.kind, phase: w.phase ? w.phase() : 'fall', at: w.at ? w.at() : [w.x], ending: !!w.ending, falling: !!w.falling,
+    _test: { visor, skyCopter, live: () => [...live.values()].map(w => ({ key: w.key, kind: w.kind, phase: w.phase ? w.phase() : 'fall', at: w.at ? w.at() : [w.x], ending: !!w.ending, falling: !!w.falling,
       box: (r => [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)])(w.c.getBoundingClientRect()), host: w.host ? (w.host.id || w.host.className) : 'body' })),
       SPOTS: SPOTS.map(s => s.id) } };
 })();

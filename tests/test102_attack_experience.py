@@ -229,6 +229,14 @@ with sync_playwright() as p:
     ok('on Still the stripes and the bolt hold still', bs['on'] and bs['anim'] == 'none' and bs['bolt'] == 'none', bs)
     ev(f"() => {{ Motion.set('full'); const p = getProject('{gp}'); p.attacks = p.attacks.filter(a => a.id !== 'aS'); changed(p, {{ touch: false }}); Attack.refresh(); }}")
 
+    # the Copter's first visit falling due as the attack goes: no color to take, so it waits and draws nothing
+    lone = ev("""() => { const c = Walkers._test.skyCopter(() => null); c.geo = { w: 300, bx0: 24, bx1: 120, top: 64, floor: 90 };
+      for (let i = 0; i < 200; i++) c.step(0.1); return c.phase(); }""")
+    ok('a Copter with no attack to take its color from waits', lone == 'wait', lone)
+    took = ev("""() => { const c = Walkers._test.skyCopter(() => '#F29A74'); c.geo = { w: 300, bx0: 24, bx1: 120, top: 64, floor: 90 };
+      for (let i = 0; i < 90; i++) c.step(0.1); return c.phase(); }""")
+    ok('and one with a color flies in', took in ('in', 'stay'), took)
+
     bad = [e for e in errors if 'favicon' not in e]
     ok('no console errors', not bad, bad[:5])
     b.close()

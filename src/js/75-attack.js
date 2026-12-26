@@ -139,6 +139,7 @@ const Attack = (() => {
       if (r.a.then && v.state === 'running' && !v.then) { delete r.a.then; moved = true; }        // he said not by itself
       saidModels(r, v);
       if (reviewing() && v.state === 'running' && !!v.review !== !!r.a.review && Date.now() - (boxAt.get(r.a.id) || 0) > MOVE_MS) { if (v.review) r.a.review = true; else delete r.a.review; moved = true; }
+      if (readsFirst() && v.state === 'running' && !!v.readFirst !== !!r.a.readFirst && Date.now() - (firstAt.get(r.a.id) || 0) > MOVE_MS) { if (v.readFirst) r.a.readFirst = true; else delete r.a.readFirst; moved = true; }
       for (const vt of v.tasks) {
         const x = r.a.tasks.find(y => y.key === vt.key);
         if (x && x.soon && vt.thread && v.env) {                 // one of a group that started by itself keeps its thread, as a send's does
@@ -181,7 +182,7 @@ const Attack = (() => {
     if (seen.length && typeof News !== 'undefined') News.add(r.p, 'review', { what: reviewWords(seen) }, { ref: { attack: r.a.id }, key: 'review:' + r.a.id });
     if (typeof Celebrate !== 'undefined' && !r.a.stopped) Celebrate.attackParty(r.p, r.a);
     for (const m of [moving, tuned]) for (const k of [...m.keys()]) if (k.startsWith(inOne(r.a.id, ''))) m.delete(k);     // nothing pressed in it carries on to the next
-    boxAt.delete(r.a.id);
+    boxAt.delete(r.a.id); firstAt.delete(r.a.id);
     if (cur === r.a.id) sure = st.agent = '';                   // drawn next, it is looked at
   }
 
@@ -193,7 +194,7 @@ const Attack = (() => {
     if (!then.length) return null;
     const g = then[0], nv = T3.watchedAttacks().find(x => x.id === g.id);
     if (!nv || recordsOf(r.p).some(a => a.id === g.id)) return nv ? null : { say: 'The next group waits for you.' };
-    r.p.attacks = [...recordsOf(r.p), { id: g.id, at: nv.started || Date.now(), folder: r.a.folder, tasks: g.tasks.map(x => ({ ...x, soon: true })), ...(r.a.review ? { review: true } : {}), ...(then.length > 1 ? { then: then.slice(1) } : {}) }].slice(-ATTACKS_MAX);
+    r.p.attacks = [...recordsOf(r.p), { id: g.id, at: nv.started || Date.now(), folder: r.a.folder, tasks: g.tasks.map(x => ({ ...x, soon: true })), ...(r.a.review ? { review: true } : {}), ...(r.a.readFirst ? { readFirst: true } : {}), ...(then.length > 1 ? { then: then.slice(1) } : {}) }].slice(-ATTACKS_MAX);
     return { id: g.id, say: 'The next group started by itself: ' + g.name + '.' };
   }
 
@@ -786,6 +787,49 @@ const Attack = (() => {
       { label: 'Undo', run: () => { restoreProject(p, was); for (const y of items) delete y.task; redraw(); toast('Took back the ' + (made.length > 1 ? plural(made.length, 'task', 'tasks') : 'task') + '.'); } }], { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(p) : null });
   }
 
+  /* ---------- I read the code first (his task "Attack System for building real apps": "when I am doing a real project,
+     I'd like to read the code for the branches I created"; Reading an Attack's Code, Round 1) ----------
+     A box beside Extra review, kept on the building as you left it, off until ticked. With it each finished task is merged
+     into the building's folder and waits there, not committed (A1: "In the folder, before the commit"): its row says how
+     much it changed and has Commit it, with Claude's notes for reading it one press away (C1: its size, a reading order,
+     Claude's doubts, how to try it). What you want changed you ask Claude for in the merge conversation (A1a). In a
+     running attack the box is that attack's, for the merges still to come. */
+  const firstAt = new Map();                                 // attack id -> when its box was last changed: the watcher's word waits for it
+  const readsFirst = () => { const w = T3.watched(); return !!(w && w.readFirst); };
+  const FIRST_TIP = 'Each finished task is merged into your folder and waits there, not committed, until you have read it and press Commit it. One at a time: the next one waits for it';
+  const firstOn = (p, r) => !!(r ? r.a.readFirst : planOf(p).readFirst);
+  function readBox(p, r) {
+    const on = firstOn(p, r), can = readsFirst();
+    return h('span', { class: 'atk-extra' }, h('label', { title: can ? FIRST_TIP : 'Run the T3 setup again first, in Settings, Links' },
+      h('input', { id: 'atkFirst', type: 'checkbox', class: 'cb', checked: on, disabled: !can && !on, onchange: async e => {
+        const now = e.target.checked;
+        if (!r) setPlan(p, x => { if (now) x.readFirst = true; else delete x.readFirst; });
+        else if (await T3.tune(r.a.id, { do: 'readFirst', on: now })) { firstAt.set(r.a.id, Date.now()); if (now) r.a.readFirst = true; else delete r.a.readFirst; changed(p, { touch: false }); }
+        draw();
+      } }), h('span', null, 'I read the code first')));
+  }
+  /* What waits to be read, as the watcher says it: how much the task changed, and Claude's notes, each a list. */
+  function readyOf(m) {
+    const rd = (m && m.ready) || {}, z = rd.size || {}, n = k => (typeof z[k] === 'number' && z[k] > 0 ? Math.round(z[k]) : 0), words = k => (Array.isArray(rd[k]) ? rd[k] : []).filter(y => typeof y === 'string' && y);
+    return { version: typeof rd.version === 'string' ? rd.version : '', files: n('files'), added: n('added'), removed: n('removed'),
+      order: (Array.isArray(rd.order) ? rd.order : []).filter(y => y && typeof y.place === 'string' && y.place), doubts: words('doubts'), tries: words('try') };
+  }
+  const sizeWords = rd => (rd.files ? plural(rd.files, 'file', 'files') + ' changed, ' + plural(rd.added, 'line', 'lines') + ' added, ' + rd.removed + ' removed' : '');
+  const notesKey = (a, x) => 'rf-' + a.id + '-' + x.key;
+  const notesBtn = (p, a, x, v) => { const rd = readyOf(v && v.merge); return rd.order.length || rd.doubts.length || rd.tries.length ? h('button', { class: 'btn btn-small btn-quiet atk-read-it', type: 'button', 'data-key': notesKey(a, x),
+    title: 'The order to read it in, what Claude is least sure of, and how to try it', onclick: e => { e.stopPropagation(); openNotes(p, a, x, v); } }, 'What to read') : null; };
+  function openNotes(p, a, x, v) {
+    const m = (v && v.merge) || {}, rd = readyOf(m), sec = (head, ...kids) => h('section', { class: 'cr-sec' }, h('h3', { class: 'cr-h' }, head), ...kids);
+    const lines = (list, tag) => h(tag, { class: 'rv-list' + (tag === 'ol' ? ' rf-steps' : '') }, list.map(y => h('li', null, h('span', { dir: 'auto' }, y))));
+    const body = h('div', { class: 'cr-body rv-body rf-body' }, h('article', { class: 'rv-task', 'data-id': x.key },
+      rd.order.length ? sec('Read it in this order', h('ol', { class: 'rv-list rf-steps' }, rd.order.map(y => h('li', null, placeEl(a, y.place), typeof y.why === 'string' && y.why ? h('span', { dir: 'auto' }, y.why) : null)))) : null,
+      rd.doubts.length ? sec('What Claude is least sure of', lines(rd.doubts, 'ul')) : null,
+      rd.tries.length ? sec('To try it', lines(rd.tries, 'ol')) : null,
+      m.thread && v.env ? h('p', { class: 'lc-link' }, h('a', { class: 'ld-t3-link', href: '#', title: 'Opens the merge conversation, in T3: ask Claude there for what you want changed', onclick: e => { e.preventDefault(); T3.follow(T3.threadHref(v.env, m.thread)); } }, 'Check T3')) : null));
+    Panel.open(x.title, body, 'cr rv', { above: h('p', { class: 'pv-task-ms' }, iconEl('book', 14), 'In your folder, not committed' + (rd.version ? ', as ' + rd.version : '') + (sizeWords(rd) ? ': ' + sizeWords(rd) + '.' : '.')),
+      onClose: () => setTimeout(() => { if (lostFocus()) focusIn('[data-key="' + CSS.escape(notesKey(a, x)) + '"]'); }, 0) });   // the panel was drawn again under it
+  }
+
   /* ---------- starting it ---------- */
   const keyOf = (t, used) => { let k = (String(t.id).replace(/[^A-Za-z0-9_-]/g, '') || 'task').slice(-40); while (used.has(k)) k = ('x' + k).slice(-40); used.add(k); return k; };
   const slug = s => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'task';
@@ -816,11 +860,12 @@ const Attack = (() => {
     /* the groups after it, with the toggle on, go with this click: the watcher starts each once the one before is pushed */
     const then = adding ? [] : following(p, tasks).map(g => ({ id: newId(), name: g.name, asked: askFor(g.tasks, new Set()) }));
     const extra = !adding && boxOn(p, null) && reviewing();    // Extra review, for all of it and the groups after it
+    const first = !adding && firstOn(p, null) && readsFirst(); // and I read the code first
     const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, ...(effort ? { effort: effort.id } : {}) } : {}),
       ...(!adding && ownAgent(p, 'merge') ? { merge: agentDoc(ownAgent(p, 'merge')) } : {}),
-      ...(!adding && ownAgent(p, 'review') ? { reviewer: agentDoc(ownAgent(p, 'review')) } : {}), ...(extra ? { review: true } : {}), tasks: asked.map(docOf),
+      ...(!adding && ownAgent(p, 'review') ? { reviewer: agentDoc(ownAgent(p, 'review')) } : {}), ...(extra ? { review: true } : {}), ...(first ? { readFirst: true } : {}), tasks: asked.map(docOf),
       ...(then.length ? { then: then.map(g => ({ attack: g.id, tasks: g.asked.map(docOf) })) } : {}) };
-    const rec = adding ? r.a : { id, at: Date.now(), folder, tasks: [], ...(extra ? { review: true } : {}), ...(then.length ? { then: then.map(g => ({ id: g.id, name: g.name.slice(0, 120), tasks: g.asked.map(recOf) })) } : {}) };
+    const rec = adding ? r.a : { id, at: Date.now(), folder, tasks: [], ...(extra ? { review: true } : {}), ...(first ? { readFirst: true } : {}), ...(then.length ? { then: then.map(g => ({ id: g.id, name: g.name.slice(0, 120), tasks: g.asked.map(recOf) })) } : {}) };
     rec.tasks.push(...asked.map(recOf));
     if (!adding) {
       p.attacks = [...recordsOf(p), rec].slice(-ATTACKS_MAX);
@@ -897,6 +942,7 @@ const Attack = (() => {
   const CARRY = { label: 'Carry on', title: 'Claude picks up where it stopped, in the same conversation' };
   const BACK = { label: 'Carry on', title: 'Asks Claude once more to take its merge back out of your folder' };
   const MERGE = { label: 'Merge it now', title: 'Claude goes on with this merge, in the merge conversation' };
+  const COMMIT = { label: 'Commit it', title: 'You have read it: Claude commits it as it stands in your folder, with what was changed there since, and the next task goes in' };
   const SETTLE = { label: 'Settle it that way', title: 'Claude settles it as it says here, in the same conversation, then the task goes on to its merge' };
   /* One that stopped: on an error, in T3's own words, or out of usage (row 7), which asks nothing of you until the usage is
      back; T3 then goes on by itself when its own switch is on (Settings, Threads, Resume after usage limits). */
@@ -924,6 +970,13 @@ const Attack = (() => {
     if (m.state === 'asks' && !ownWait(m.thread)) return { ...asksState(m.thread, m.why), word: 'Merging, waiting on you' };
     if (m.state === 'stuck') return { word: 'Merge stuck', tone: 'ask', icon: 'tHeadsup', why: [m.why, m.dirty ? 'It goes on by itself once your folder is clean.' : ''].filter(Boolean).join(' '), act: MERGE, say: 'can\u2019t merge yet.' };
     if (m.state === 'stopped') return stoppedState(m, v, MERGE, 'Merge stopped');
+    /* merged into your folder and not committed: it waits there for you to read it (Reading an Attack's Code, Round 1, A1) */
+    if (m.state === 'ready') {
+      const rd = readyOf(m), size = sizeWords(rd);
+      return { word: 'Ready to read', sub: rd.files ? plural(rd.files, 'file', 'files') : '', tone: 'ask', icon: 'book', why: ['Its code is in your folder, not committed' + (size ? ': ' + size + '.' : '.'), m.why].filter(Boolean).join(' '),
+        then: 'For a change, ask Claude in its conversation. Then commit it.', act: COMMIT, notes: true, say: 'is ready to read.' };
+    }
+    if (m.ready) return m.committing ? { word: 'Committing', sub: 'You read it', ...WORK } : { word: 'Changing it', sub: 'As you asked in its conversation', ...WORK };
     return { word: 'Merging', ...WORK };
   }
   function finishState(v) {
@@ -1384,17 +1437,17 @@ const Attack = (() => {
         T3.effortsOf(agent).map(x => h('option', { value: x.id, selected: !!effort && x.id === effort.id }, effort ? x.label : "T3's setting"))),
       h('span', { class: 'atk-merges' }, h('b', null, 'Merges:'), ' ', agentChip('merge', runsAs(p, 'merge', null, false), 'the merges')));
     const cantRead = adding ? '' : whyNotRead(p), nRead = adding ? 0 : toRead(p).length;
-    const then = adding ? [] : following(p, p.todos.filter(t => st.picked.has(t.id) && pickable(t))), noReview = !adding && boxOn(p, null) && !reviewing() && !!T3.watched(), owns = !tuning() && T3.watched() && (ownAgent(p, 'merge') || p.todos.some(t => st.picked.has(t.id) && ownAgent(p, t.id)));
+    const then = adding ? [] : following(p, p.todos.filter(t => st.picked.has(t.id) && pickable(t))), noReview = !adding && boxOn(p, null) && !reviewing() && !!T3.watched(), noFirst = !adding && firstOn(p, null) && !readsFirst() && !!T3.watched(), owns = !tuning() && T3.watched() && (ownAgent(p, 'merge') || p.todos.some(t => st.picked.has(t.id) && ownAgent(p, t.id)));
     const why = no ? no + '.' : !n ? 'Pick the tasks to attack.' : n > PICK_MAX ? 'An attack starts at most ' + PICK_MAX + ' tasks at once: take ' + (n - PICK_MAX) + ' out.' : '';
     /* what is worth knowing with nothing in the way: the groups that follow by themselves, and a watcher from before models */
-    const also = why ? '' : noReview ? 'Run the T3 setup again, in Settings, Links: until then nothing is reviewed.' : owns ? 'Run the T3 setup again, in Settings, Links: until then every task runs on the attack\u2019s agent.'
+    const also = why ? '' : noReview ? 'Run the T3 setup again, in Settings, Links: until then nothing is reviewed.' : noFirst ? 'Run the T3 setup again, in Settings, Links: until then each task is committed without waiting for you.' : owns ? 'Run the T3 setup again, in Settings, Links: until then every task runs on the attack\u2019s agent.'
       : then.length ? 'Then ' + (then.length === 1 ? 'the next group starts by itself' : 'the next ' + countWord(then.length) + ' groups start by themselves, one after another') + ', once this is pushed.' : '';
     return h('div', { class: 'atk-foot' }, folderLine, agentLine, !adding && st.agent === 'merge' ? pickList(p, 'merge', null) : null, Usage.attackLine(),   // where Claude's session stands (1.0.18, D1)
       h('div', { class: 'atk-go-row' },
         h('button', { id: 'atkGo', class: 'btn btn-accent atk-go', type: 'button', 'aria-disabled': String(!!why), 'aria-describedby': 'atkWhy',
           onclick: () => { if (!why) go(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('attack', 16, '#FFFFFF') }),
           adding ? (n ? 'Add ' + plural(n, 'task', 'tasks') : 'Add to the attack') : n ? 'Attack with ' + plural(n, 'task', 'tasks') : 'Attack'),
-        reviewBox(p, adding ? here() : null),
+        reviewBox(p, adding ? here() : null), readBox(p, adding ? here() : null),
         adding ? null : h('button', { id: 'atkAnalyze', class: 'btn atk-analyze', type: 'button', 'aria-disabled': String(!!cantRead),
           title: cantRead ? cantRead + '.' : 'Claude reads ' + (n ? 'the ' + nRead + ' picked tasks' : 'all ' + nRead + ' open tasks') + ' together, in T3, and says which should wait for others. It starts nothing and changes nothing', onclick: () => { const no = whyNotRead(p); if (no) $('#atkWhy', view()).textContent = no + '.'; else analyze(); } },
           h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }), 'Analyze'),
@@ -1408,7 +1461,7 @@ const Attack = (() => {
     const canTune = (x, vt) => tuning() && !!vt && !x.merged && !x.let && !['merged', 'let', 'letting', 'failed', 'merging'].includes(vt.state) && !stopping(v);
     const rows = rowsOf(a).map(x => {
       const s = stateOf(p, a, x, v), vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x), src = m.current === x.key ? m : vt;
-      const acts = [actBtn(x.key, s, src), skipBtn(a, x.key, s, src), letBtn(x, s, v, vt)].filter(Boolean);
+      const acts = [actBtn(x.key, s, src), s.notes ? notesBtn(p, a, x, v) : null, skipBtn(a, x.key, s, src), letBtn(x, s, v, vt)].filter(Boolean);
       return h('li', { class: 'atk-row t-' + s.tone, 'data-row': x.key },
         h('span', { class: 'atk-dot', 'aria-hidden': 'true' }),
         h('span', { class: 'atk-row-text' }, t ? h('button', { class: 'atk-row-title', type: 'button', dir: 'auto', 'data-key': 'r-' + t.id, title: 'Open this task', onclick: () => openTask(p, t) }, x.title)
@@ -1420,14 +1473,14 @@ const Attack = (() => {
     });
     const since = 'Started ' + fmtStamp(a.at) + ', ' + took(Date.now() - a.at) + ' so far.';
     const stops = stopping(v);
-    const into = stops ? ' ' + stopLine(v) : v && v.base ? (a.review ? ' A second Claude reviews each finished task, then it is tried with what is merged and merged into ' : ' Each finished task is tried with what is merged, then merged into ') + v.base + ', one at a time.' : '';
+    const into = stops ? ' ' + stopLine(v) : v && v.base ? (a.review ? ' A second Claude reviews each finished task, then it is tried with what is merged and merged into ' : ' Each finished task is tried with what is merged, then merged into ') + v.base + ', one at a time.' + (a.readFirst ? ' Each waits in your folder, not committed, until you have read it.' : '') : '';
     /* the last step: the full tests, then the push, with what it needs in its place too */
     const fs = v && v.state === 'finishing' ? finishState(v) : null;
     const fin = fs ? h('div', { class: 'atk-finish t-' + fs.tone, role: 'status' },
       h('p', null, fs.tone === 'work' ? 'Every task is merged: Claude runs the full tests, then pushes.' : fs.tone === 'out' ? 'Every task is merged, and you are out of usage. ' + fs.sub + '.'
         : (fs.tone === 'fail' ? 'Finishing stopped' : 'Finishing, waiting on you') + (fs.why ? ': ' + fs.why : '.')), actBtn('finish', fs, f), openIn(env, m.thread)) : null;
     const mergeLine = m.thread && !fs ? h('div', { class: 'atk-line atk-merge' }, h('b', null, 'Merge thread:'), ' ',
-      m.state === 'taking' ? 'putting your folder back' : m.state === 'merging' || (m.state === 'asks' && ownWait(m.thread)) ? 'merging' : m.state === 'asks' || m.state === 'stuck' ? 'waiting on you' : m.state === 'stopped' ? (m.back > Date.now() ? 'out of usage' : 'stopped')
+      m.state === 'taking' ? 'putting your folder back' : m.state === 'ready' ? 'waiting for you to read it' : m.state === 'merging' || (m.state === 'asks' && ownWait(m.thread)) ? 'merging' : m.state === 'asks' || m.state === 'stuck' ? 'waiting on you' : m.state === 'stopped' ? (m.back > Date.now() ? 'out of usage' : 'stopped')
         : 'waiting for the next task', openIn(env, m.thread), tuning() && !stopping(v) ? runChip('merge', m, 'the merges') : null, tuning() && !stopping(v) ? runList(p, r, 'merge', m, 'The merge conversation') : null) : null;
     /* the groups that start by themselves after this one (1.0.23), and a press to have them wait for you */
     const next = a.then && a.then.length && !stopping(v) ? h('p', { class: 'atk-line atk-next' }, h('b', null, 'Then by itself:'), ' ', h('span', { dir: 'auto' }, a.then[0].name + ' (' + plural(a.then[0].tasks.length, 'task', 'tasks') + ')'

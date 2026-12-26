@@ -1,6 +1,6 @@
 # An attack
 
-An attack works on many tasks of one building at once (Nullovation City 1.0.0; the plan is `docs/attack-plan.md` in the city's repository). The city starts every task in its own T3 thread, each in its own copy of the building's folder (a git worktree T3 made) on its own branch. With Extra review ticked, a second Claude reviews each finished task first (`references/review.md`). The T3 watcher has each finished task tried with what is merged already, in the task's own copy, then puts it in line, in the order the tasks finish, and sends one merge at a time into the attack's merge thread, which works in the building's folder itself. Once every task is merged, it asks the merge thread to finish: the full tests, then the push.
+An attack works on many tasks of one building at once (Nullovation City 1.0.0; the plan is `docs/attack-plan.md` in the city's repository). The city starts every task in its own T3 thread, each in its own copy of the building's folder (a git worktree T3 made) on its own branch. With Extra review ticked, a second Claude reviews each finished task first (`references/review.md`). The T3 watcher has each finished task tried with what is merged already, in the task's own copy, then puts it in line, in the order the tasks finish, and sends one merge at a time into the attack's merge thread, which works in the building's folder itself. With I read the code first ticked, each merge waits in that folder, not committed, until the user has read it. Once every task is merged, it asks the merge thread to finish: the full tests, then the push.
 
 Your message says which part you are:
 - **An attack task:** your copy of a task, then a `## Attack` section naming your branch, what it is based on, and your result file.
@@ -21,7 +21,7 @@ The watcher never takes your word alone: it reads your result file only once you
 - `waiting`, with `why`: you stopped to ask something only the user can decide. Ask it in your reply too.
 - `fixed`: what a review found is fixed, below.
 - `fits`, or `clash`: a finished task tried with what is merged, below.
-- `merged`, `stuck`, `pushed`, `committed`, `back`: the merge thread's, below.
+- `merged`, `ready`, `stuck`, `pushed`, `committed`, `back`: the merge thread's, below.
 
 ## An attack task
 
@@ -35,6 +35,20 @@ The watcher never takes your word alone: it reads your result file only once you
    - **Never push**, and never commit outside your branch.
    - **Do not send the city `done` or a `commit` for your task:** the merge thread commits it and sends `done` once it is merged. Other updates go as usual: a round, a note, tasks left.
 5. **Handing back.** Write your result file with `done`, its `summary` (one line, what the task changed, as a commit's Summary) and its `changes` (one line per change, each saying what it is and what it does), then end your reply with a short word on what you built. No commit message for the user: the merge thread commits.
+
+### Reading notes
+
+When your message says the user reads this task's code before it lands, your result carries `reading` too. You built it, so you know best how it is read:
+
+```json
+{ "result": "done", "summary": "Beds drawn on a grid", "changes": ["..."],
+  "reading": { "order": [ { "place": "src/js/beds.js:120", "why": "Every bed is placed here: the rest follows from it." } ],
+    "doubts": ["A bed dragged off the grid snaps back. Nobody said what should happen."], "try": ["Open a plan.", "Drag a bed across the grid."] } }
+```
+
+- `order`: the files in the order that makes your change easiest to follow, the heart of it first, each with the line to start at and what to look at there. At most 8. Leave out tests unless they are the point, and anything a build writes.
+- `doubts`: where a mistake is most likely, and what you decided without being told. At most 6, each one sentence the user reads. An honest "none" is an empty list.
+- `try`: how the user sees it work by hand, one step a line, at most 6.
 
 ### Going on from earlier work
 
@@ -91,6 +105,25 @@ Each prompt names one branch. Merge it, and only it:
 7. **The result:** `{ "result": "merged", "commit": "<the commit's full id>", "version": "1.0.1" }`. When it cannot be merged without the user, write `stuck` with why, ask in your reply, and once it is settled, commit and write `merged`.
 8. **Tell the city:** send Nullovation City an update with `done` for the task, as this skill says, and no `commit`; it waits on the building for the user's Tick it.
 9. **Never push here:** the watcher asks for that once every task is merged. Keep your reply short: what merged, and its version.
+
+### Reading it first
+
+When the prompt says the user reads this task's code before it lands, the merge stops before its commit. They read it in the building's folder, with their own tools:
+
+1. **Steps 1 to 4 above, and no further:** the folder first, the merge as one change, its words, the bookkeeping and the tests. Commit nothing, and send the city nothing yet.
+2. **Write `ready`,** with what helps them read it:
+
+   ```json
+   { "result": "ready", "version": "1.0.1", "order": [ { "place": "src/js/beds.js:120", "why": "Every bed is placed here: the rest follows from it." } ],
+     "doubts": ["A bed dragged off the grid snaps back. Nobody said what should happen."], "try": ["Open a plan.", "Drag a bed across the grid."] }
+   ```
+
+   - `order`, at most 8, `doubts` and `try`, at most 6 each, as under Reading notes above. The task's own result file may hold them under `reading`: start from those, and put right what the merge changed, a line that moved or a clash you settled.
+   - Paths are from the folder, with the line to start at. Words are for the user: plain and short.
+3. **Reply in a few words** that it is ready to read, and end your turn. The city shows the user how much the task changed, your notes, and Commit it.
+4. **A change they ask for here** is yours to make, in the folder: make it, run the tests for what changed again, keep your result true (`ready`, with the notes as they are now), and still commit nothing.
+5. **Commit only when the watcher's message says they have read it.** Commit the folder as it stands, with what they changed themselves: build again and run the tests for what changed if anything did since your last run, then steps 5 to 9 above, the commit, the check that it credits nobody, `merged`, and `done` for the city.
+6. **Let go of, or the attack stopped, while it waits:** the prompt asks you to take it back, as below. Nothing is committed, so everything of the merge is yours to undo, and what they changed in a file of the merge goes with it only if it was your line too: when in doubt, leave it and say so.
 
 ### Taking it back
 

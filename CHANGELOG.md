@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.0.32 (2026-12-27)
+
+Read each task's code in your folder before an attack commits it (his task "Attack System for building real apps").
+- **I read the code first:** a box in the Attack panel's foot, after Extra review, off until ticked and kept on the building. With it each finished task is merged into the building's folder, with its version, changelog, build and tests done, and waits there, not committed, until you have read it.
+- **Ready to read:** the task's row waits on you and says how many files and lines the task changed, with Commit it, What to read and Let go. The red dot, the leader and the merge thread's line say it too.
+- **What to read:** Claude's notes in a panel: the order to read the code in with a link to each place, what it is least sure of, and how to try it.
+- **A change** is asked for in the merge conversation: Claude changes it in the folder and commits nothing, and the row is ready again. Commit it has Claude commit the folder as it stands, with what you changed by hand.
+- **Letting go of the task, or stopping the attack,** while it waits takes the merge back out of the folder. The box can be turned on and off while an attack runs, and the groups that follow by themselves take it with them.
+- **The T3 watcher** takes Claude's ready only once git shows the work in the folder with nothing committed. It needs the T3 setup run again (Settings, Links); until then the box says so.
+- **The city skill is 0.1.13:** its attack file gains Reading notes and Reading it first.
+- **The attack's Copter** by the Attack button waits when no attack gives it a color.
+
 ## 1.0.31 (2026-12-26)
 
 One street lamp a building, finer with each milestone it finishes (his task "Rethink the street lamps so they don't overwhelm").

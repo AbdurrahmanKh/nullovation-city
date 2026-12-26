@@ -101,6 +101,12 @@ Since 1.0.25 several attacks run at once, each on its own building and never two
 conversation, line, full tests and push, and the next group follows its own attack whatever the others do. Starting one
 while the watcher moves another along loses nothing of either.
 
+With I read the code first ticked for an attack (his task "Attack System for building real apps"), each merge stops
+before its commit: Claude merges the task into the building's folder, does the bookkeeping and the tests, and says ready,
+with an order to read the code in, what it is unsure of and how to try it. The watcher checks that against git, counts
+what the task changed, and waits; the city's Commit it is an ask (t3/go-<id>.json), and only then does Claude commit, with
+whatever was changed in the folder meanwhile. Letting go of the task, or stopping the attack, takes the merge back out.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -1100,7 +1106,7 @@ def read_attack_ask(d, ident):
         then.append({'attack': name, 'tasks': after})
     project = re.sub(r'\s+', ' ', d.get('project') if isinstance(d.get('project'), str) else '').strip()[:120] or 'its building'
     return {'attack': attack, 'folder': where, **agent, 'project': project, 'tasks': tasks, 'merge': merge if merge['provider'] else None, 'then': then,
-            'review': d.get('review') is True, 'reviewer': reviewer if reviewer['provider'] else None}, None
+            'review': d.get('review') is True, 'reviewer': reviewer if reviewer['provider'] else None, 'readFirst': d.get('readFirst') is True}, None
 
 
 def results_dir(claude, attack):
@@ -1158,6 +1164,10 @@ def task_message(run, t, results, how='', had=None):
              '- Your branch: ' + t['branch'],
              '- Based on: ' + run['base'] + ', in ' + run['folder'],
              '- Your result file: ' + str(results / ('task-' + t['key'] + '.json'))]
+    if run.get('readFirst'):                      # the one who built it knows best how to read it
+        lines.append('- The user reads this task\'s code before it lands: add "reading" to your result, as references/attack.md says under Reading notes: '
+                     '{ "order": [ { "place": "<path from the folder>:<line>", "why": "<what to look at there>" } ], "doubts": [ "<what you are least sure of>" ], '
+                     '"try": [ "<one step to try it by hand>" ] }, the order the one that makes your change easiest to follow.')
     if how == 'kept':
         lines = ['This task goes on in this thread, now as part of a new attack, from the work it has already: an earlier attack let go of it, and its '
                  'branch and your copy of the folder are as you left them. First bring your branch up to date, as references/attack.md says under Going on '
@@ -1179,6 +1189,7 @@ def new_run(a, fs, now):
     return {'id': a['attack'], 'project': a['project'], 'folder': a['folder'], 'base': fs['branch'], 'head': fs['head'], 'provider': a['provider'],
             'model': a['model'], 'effort': a['effort'], **({'mergeAgent': a['merge']} if a.get('merge') else {}), **({'then': a['then']} if a.get('then') else {}),
             **({'review': True} if a.get('review') else {}), **({'reviewAgent': a['reviewer']} if a.get('reviewer') else {}),
+            **({'readFirst': True} if a.get('readFirst') else {}),        # each merge waits in the folder to be read, before its commit
             'started': now, 'tasks': {}, 'order': [], 'line': [], 'merge': {}, 'finish': {}, 'state': 'running'}
 
 
@@ -1312,7 +1323,62 @@ def merge_prompt(run, t, key, results, again=False):
                          'from, and a branch that is merged already only needs its result written.', ''] if again else []),
                       '- Merge this branch now: ' + t['branch'],
                       '- Its task: ' + t['title'],
+                      '- Your result file: ' + str(results / ('merge-' + key + '.json')),
+                      *(['', *READ_FIRST] if run.get('readFirst') else [])])
+
+
+# What the merge thread is told when the user reads each task's code before it lands: enough for a skill from before.
+READ_FIRST = [
+    'The user reads this task\'s code before it lands, as references/attack.md says under Reading it first. Do everything of the merge but the commit: merge it as one '
+    'change, settle what clashes, the bookkeeping, the tests. Then stop, with all of it in the folder and nothing committed, send the city nothing yet, and write the '
+    'result as JSON:', '',
+    '{ "result": "ready", "version": "<the version you gave it>", "order": [ { "place": "<path from the folder>:<line>", "why": "<what to look at there>" } ], '
+    '"doubts": [ "<what you are least sure of, in a sentence>" ], "try": [ "<one step to try it by hand>" ] }', '',
+    '- order: the files in the order that makes the change easiest to follow, the heart of it first, at most 8. Leave out what a build writes.',
+    '- doubts: where a mistake is most likely, or what you decided without being told, at most 6. None is a fine answer.',
+    '- try: how the user sees it work, step by step, at most 6.',
+    '- The task\'s own result file, task-<key>.json beside yours, may hold these under "reading", from the Claude that built it: start from them, and put right what '
+    'the merge changed.', '',
+    'Reply in a few words that it is ready to read. The user may ask you here to change something: change it in the folder, run the tests again, keep the result true, '
+    'and still commit nothing. A message from the watcher says when to commit.']
+
+
+def commit_prompt(run, t, key, results):
+    """The user's word that a task's code is read: now its commit."""
+    return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
+                      'The user has read this task\'s code: commit it now, as the nullovation-city skill\'s references/attack.md says under Reading it first. Commit the '
+                      'folder as it stands, with what the user or you changed in it since: build again and run the tests for what changed if anything did, then one commit '
+                      'by the commit rules, never crediting Claude, the city told with done for the task, and the result { "result": "merged", "commit": "<the commit\'s full '
+                      'id>", "version": "<its version>" }. Push nothing.', '',
+                      '- The branch: ' + t['branch'],
+                      '- Its task: ' + t['title'],
                       '- Your result file: ' + str(results / ('merge-' + key + '.json'))])
+
+
+# What of a task that waits to be read the city keeps, at most: how many of each.
+READY_ROWS = {'order': 8, 'doubts': 6, 'try': 6}
+
+
+def read_ready(d, other=None):
+    """The reading notes of a merge that waits to be read, as Claude wrote them, checked and cut: the order to read the code
+    in, what Claude is unsure of, and how to try it. What the merge thread left out comes from the task's own result."""
+    def notes(x):
+        x = x if isinstance(x, dict) else {}
+        lines = lambda k: [plain(v, 300) for v in (x.get(k) if isinstance(x.get(k), list) else []) if plain(v, 300)][:READY_ROWS[k]]
+        order = [{'place': plain(v.get('place'), 200), **({'why': plain(v.get('why'), 300)} if plain(v.get('why'), 300) else {})}
+                 for v in (x.get('order') if isinstance(x.get('order'), list) else []) if isinstance(v, dict) and plain(v.get('place'), 200)][:READY_ROWS['order']]
+        return {'order': order, 'doubts': lines('doubts'), 'try': lines('try')}
+    mine, theirs = notes(d), notes((other or {}).get('reading'))
+    return {k: mine[k] or theirs[k] for k in mine}
+
+
+def change_size(folder, base, branch):
+    """How much a task changed, for the one who reads it: its files, and the lines added and removed on its branch since it
+    left the base. What the merge adds on top (the version, the changelog, what a build writes) is not the task's."""
+    code, out, _ = git(folder, 'diff', '--numstat', base + '...refs/heads/' + branch)
+    rows = [x.split('\t') for x in out.splitlines() if x.count('\t') >= 2] if code == 0 else []
+    n = lambda v: int(v) if v.isdigit() else 0    # a binary file counts as a file, with no lines
+    return {'files': len(rows), 'added': sum(n(r[0]) for r in rows), 'removed': sum(n(r[1]) for r in rows)}
 
 
 def finish_prompt(run, results, again=False):
@@ -1475,9 +1541,10 @@ def take_lets(folder):
 def take_tunes(folder):
     """The asks about how a running attack goes on (t3/tune-<id>.json, 1.0.23): a task's model and effort, or its merges'
     or its reviews' (do agent), or the groups after it no longer starting by themselves (do alone); since 1.0.24 Extra
-    review on or off for what is not reviewed yet (do review), and one task on without its review (do skip)."""
+    review on or off for what is not reviewed yet (do review), and one task on without its review (do skip); and I read the
+    code first on or off for the merges still to come (do readFirst)."""
     return take_asks(folder, 'tune', 't3-attack-tune', lambda d: d.get('do') == 'alone' and named(d, 'attack')
-                     or d.get('do') == 'review' and named(d, 'attack') and isinstance(d.get('on'), bool) or d.get('do') == 'skip' and named(d, 'attack', 'key')
+                     or d.get('do') in ('review', 'readFirst') and named(d, 'attack') and isinstance(d.get('on'), bool) or d.get('do') == 'skip' and named(d, 'attack', 'key')
                      or d.get('do') == 'agent' and named(d, 'attack', 'key') and bool(d.get('model')) and not read_agent(d, '')[1])
 
 
@@ -2149,6 +2216,11 @@ class Watcher:
         if d['do'] == 'skip':
             self.skip_review(run, d['key'], now)
             return
+        if d['do'] == 'readFirst':                # for the merges still to come: one that waits to be read now still does
+            run.pop('readFirst', None)
+            if d['on']:
+                run['readFirst'] = True
+            return
         agent, key, t = read_agent(d, '')[0], d['key'], run['tasks'].get(d['key'])
         if key == REVIEW_KEY and not t:           # each review is a conversation of its own: the next one takes it
             run['reviewAgent'] = agent
@@ -2200,7 +2272,7 @@ class Watcher:
             return None
         g = then[0]
         nxt = new_run({'attack': g['attack'], 'project': run['project'], 'folder': run['folder'], 'provider': run.get('provider', ''), 'model': run.get('model', ''), 'effort': run.get('effort', ''),
-                       'merge': run.get('mergeAgent'), 'then': then[1:], 'review': run.get('review'), 'reviewer': run.get('reviewAgent')}, fs, now)
+                       'merge': run.get('mergeAgent'), 'then': then[1:], 'review': run.get('review'), 'reviewer': run.get('reviewAgent'), 'readFirst': run.get('readFirst')}, fs, now)
         nxt['queue'] = g['tasks']
         for t in g['tasks']:
             nxt['order'].append(t['key'])
@@ -2490,6 +2562,8 @@ class Watcher:
                 m['state'] = 'asks' if st == 'waiting' and not self.waits(m.get('thread')) else 'merging'
                 for k in ('why', 'back', 'dirty'):
                     m.pop(k, None)
+            elif self.ready(run, cur, r, now):
+                pass                              # in the folder, not committed: it waits there to be read
             elif now - m.get('sent', 0) > ATTACK_GRACE:
                 if st in FAILED and not (r and r['result'] == 'stuck'):
                     m['state'] = 'stopped'
@@ -2497,10 +2571,13 @@ class Watcher:
                 else:
                     m['state'] = 'stuck'
                     m.pop('back', None)
+                    moved = bool(m.get('from')) and git(run['folder'], 'rev-parse', run['base'])[1] != m['from']
                     m['why'] = (str(r.get('why') or '')[:300] if r and r['result'] == 'stuck' else
                                 'It says merged, but its commit is not on ' + run['base'] + '.' if r and r['result'] == 'merged' else
+                                'The merge thread handed back without committing it.' if m.get('committing') else
+                                'It says ready to read, but ' + ('it is committed already.' if moved else 'nothing of it is in your folder.') if r and r['result'] == 'ready' else
                                 'The merge thread handed back without saying merged.')
-                    if self.just_cleaned(run, m, now):
+                    if not m.get('committing') and self.just_cleaned(run, m, now):      # what waits to be committed is the merge itself
                         self.merge_again(run, now)
         if not cur and run.get('state') == 'running':
             for key in list(run['line']):         # something was merged since: each fits still, or is tried with it (1.0.22)
@@ -2517,6 +2594,34 @@ class Watcher:
                 t['state'] = 'merging'
             else:
                 m['state'], m['why'] = 'stopped', str(got.get('error') or 'T3 did not take the merge.')[:300]
+
+    def ready(self, run, key, r, now):
+        """A merge that waits to be read (his task "Attack System for building real apps"; Reading an Attack's Code, Round 1,
+        A1: "In the folder, before the commit"): Claude says ready, and git shows its work in the building's folder with
+        nothing committed. It says how much the task changed, and Claude's notes for reading it. Not once its commit is
+        asked for: a word of ready after that is the last turn's."""
+        m, t = run['merge'], run['tasks'][key]
+        if not r or r['result'] != 'ready' or m.get('committing'):
+            return False
+        fs = folder_state(run['folder'])
+        if fs.get('branch') != run['base'] or not fs.get('dirty') or (m.get('from') and fs.get('head') != m['from']):
+            return False
+        f = results_dir(self.folder, run['id']) / ('merge-' + key + '.json')
+        try:
+            stamp = int(f.stat().st_mtime * 1000)
+        except OSError:
+            stamp = 0
+        if stamp and m.get('sent') and stamp + OLD_BY < m['sent']:
+            return False                          # written before this merge was asked for: an earlier try's word
+        had = m.get('ready') or {}
+        if had.get('stamp') != stamp or not had:  # read once for each word of ready
+            m['ready'] = {'at': had.get('at') or now, 'stamp': stamp, 'version': plain(r.get('version'), 30), 'size': change_size(run['folder'], m.get('from') or run['base'], t['branch']),
+                          **read_ready(r, load_json(results_dir(self.folder, run['id']) / ('task-' + key + '.json')))}
+        if m.get('state') != 'ready':
+            for k in ('why', 'back', 'dirty'):
+                m.pop(k, None)
+        m['state'] = 'ready'
+        return True
 
     @staticmethod
     def landed(run, r):
@@ -2536,7 +2641,7 @@ class Watcher:
 
     @staticmethod
     def free(m):
-        for k in ('current', 'why', 'back', 'dirty', 'from', 'taking', 'credited'):
+        for k in ('current', 'why', 'back', 'dirty', 'from', 'taking', 'credited', 'ready', 'committing'):
             m.pop(k, None)
         m['state'] = 'idle'
 
@@ -2724,7 +2829,8 @@ class Watcher:
         key = m['current']
         t, r = run['tasks'][key], self.result(run, 'merge-' + key + '.json')
         sha = str(r.get('commit') or '') if r else ''
-        text = credit_prompt(run, sha, key, results) if sha and m.get('credited') == sha and credits_claude(run['folder'], sha) else merge_prompt(run, t, key, results, True)
+        text = credit_prompt(run, sha, key, results) if sha and m.get('credited') == sha and credits_claude(run['folder'], sha) else \
+            commit_prompt(run, t, key, results) if m.get('committing') else merge_prompt(run, t, key, results, True)
         got = self.prompt(run, m.get('thread'), text, 'Attack merge: ' + run['project'])
         if got.get('ok'):
             m.update({'thread': got.get('thread') or m.get('thread'), 'sent': now, 'state': 'merging'})
@@ -2750,6 +2856,13 @@ class Watcher:
             for k in ('taking', 'why', 'back'):   # its merge is to be taken back: asked once more
                 m.pop(k, None)
             m['state'] = 'taking'
+        elif t and t.get('state') == 'merging' and m.get('current') == key and m.get('state') == 'ready':
+            got = self.prompt(run, m.get('thread'), commit_prompt(run, t, key, results), '')      # read: now its commit
+            if got.get('ok'):
+                m.update({'sent': now, 'state': 'merging', 'committing': now})
+                m.pop('why', None)
+            else:
+                m['why'] = str(got.get('error') or 'T3 did not take it.')[:300]
         elif t and m.get('current') == key and m.get('state') in ('stuck', 'stopped'):
             self.merge_again(run, now)
         elif t and t.get('step') and t.get('state') == 'stopped':      # its review, or the fix of what it found (1.0.24)
@@ -2858,7 +2971,9 @@ class Watcher:
         return [{**view(r, ('id', 'project', 'folder', 'base', 'started', 'ended', 'state', 'pushed', 'stopped', 'dirty')), 'env': env, 'line': list(r.get('line') or []), **view({'on': runs_on(r)}, ('on',)),
                  **({'resumes': True} if resumes else {}),        # T3 goes on by itself once the usage is back (1.0.20)
                  **({'review': True} if r.get('review') else {}), 'reviewer': runs_on(r.get('reviewAgent') or r),        # Extra review, and what it runs on (1.0.24)
-                 'merge': {**view({'on': runs_on(r.get('mergeAgent') or r)}, ('on',)), **view(r.get('merge') or {}, ('thread', 'state', 'current', 'why', 'back', 'dirty', 'on', 'agentWhy', 'agentAt'))},
+                 **({'readFirst': True} if r.get('readFirst') else {}),        # each merge waits to be read before its commit
+                 'merge': {**view({'on': runs_on(r.get('mergeAgent') or r)}, ('on',)), **view(r.get('merge') or {}, ('thread', 'state', 'current', 'why', 'back', 'dirty', 'on', 'agentWhy', 'agentAt', 'committing')),
+                           **({'ready': view(r['merge']['ready'], ('at', 'version', 'size', 'order', 'doubts', 'try'))} if (r.get('merge') or {}).get('ready') else {})},
                  **({'then': [g['attack'] for g in r['then']]} if r.get('then') else {}),        # the groups that start by themselves after it (1.0.23)
                  'finish': view(r.get('finish') or {}, ('state', 'why', 'back')),
                  **({'stop': view(r['stop'], ('at', 'why'))} if r.get('stop') else {}),
@@ -2967,6 +3082,7 @@ class Watcher:
         settles['going'] = 1                      # this watcher takes the city's asks to carry on (1.0.20)
         settles['several'] = 1                    # and runs several attacks at once, one to a folder (1.0.25)
         settles['ultracode'] = 1                  # and passes T3's Ultracode switch on
+        settles['readFirst'] = 1                  # and stops a merge before its commit, for you to read it first
         try:
             usage = self.usage.now()              # how much of Claude is used (1.0.18), T3 open or closed
             if usage:

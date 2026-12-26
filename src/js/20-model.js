@@ -518,7 +518,7 @@ function readAttacks(r) {
     const then = (Array.isArray(a.then) ? a.then : []).filter(g => g && ATTACK_ID.test(g.id) && Array.isArray(g.tasks)).slice(0, PLAN_GROUPS).map(g => ({ id: g.id, name: str(g.name, 120),
       tasks: g.tasks.filter(t => t && typeof t.id === 'string' && ATTACK_ID.test(t.key)).slice(0, 40).map(t => ({ id: t.id.slice(0, 80), key: t.key, title: str(t.title, 200), branch: str(t.branch, 80), ra: str(t.ra, 200) })) })).filter(g => g.tasks.length);
     out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}),
-      ...(a.stopped === true ? { stopped: true } : {}), ...(a.review === true ? { review: true } : {}), ...(typeof a.dirty === 'number' && a.dirty > 0 ? { dirty: Math.round(a.dirty) } : {}), ...(then.length ? { then } : {}), tasks });
+      ...(a.stopped === true ? { stopped: true } : {}), ...(a.review === true ? { review: true } : {}), ...(a.readFirst === true ? { readFirst: true } : {}), ...(typeof a.dirty === 'number' && a.dirty > 0 ? { dirty: Math.round(a.dirty) } : {}), ...(then.length ? { then } : {}), tasks });
   }
   return out.length ? { attacks: out.sort((x, y) => x.at - y.at).slice(-ATTACKS_MAX) } : {};
 }
@@ -528,7 +528,8 @@ function readAttacks(r) {
    Brainstorm 1: "a wave is just a suggestion of group of tasks that are recommended to be built together"); the model
    and effort of a task, and of the merges, picked by the analysis or by hand (own); whether the next group starts by
    itself; and the analysis asked for, until its groups come. Since 1.0.24 also Extra review, ticked or not, as you left
-   it, and what the reviews run on (reviewer). */
+   it, and what the reviews run on (reviewer); and I read the code first (readFirst), which has each merge wait in the
+   building's folder, not committed, until you have read it. */
 const PLAN_GROUPS = 20, MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 function readAttackPlan(r) {
   const x = r.attackPlan;
@@ -544,7 +545,7 @@ function readAttackPlan(r) {
   const q = x.asked && typeof x.asked === 'object' && num(x.asked.at) ? { at: x.asked.at, n: Math.round(num(x.asked.n)), thread: threadSlug(x.asked.thread), env: threadSlug(x.asked.env) } : null;
   const merge = agent(x.merge), reviewer = agent(x.reviewer);
   const out = { ...(groups.length ? { groups, at: num(x.at) || Date.now() } : {}), ...(Object.keys(agents).length ? { agents } : {}), ...(merge ? { merge } : {}), ...(x.auto === true ? { auto: true } : {}), ...(q ? { asked: q } : {}),
-    ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}) };
+    ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}), ...(x.readFirst === true ? { readFirst: true } : {}) };
   return Object.keys(out).length ? { attackPlan: out } : {};
 }
 /* Makes any loaded or imported data safe to use: fills gaps, fixes types, resolves plot clashes. */

@@ -2697,6 +2697,11 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .rv-place { justify-self: start; font: 500 12.5px/1.45 ui-monospace, Consolas, monospace; color: var(--ink); }
 a.rv-place { color: #FFD27A; text-decoration: underline dotted; text-underline-offset: 3px; }
 @media (max-width: 560px) { .rv-rest li { grid-template-columns: minmax(0, 1fr); } .rv-rest li .btn { justify-self: start; } }
+/* a task's code that waits to be read: its steps numbered, the place over what to look at there */
+.rf-steps { counter-reset: rf; }
+.rf-steps li { counter-increment: rf; grid-template-columns: 16px minmax(0, 1fr); column-gap: 8px; }
+.rf-steps li::before { content: counter(rf); grid-row: 1 / span 2; font: 600 13px/1.45 var(--f-body); color: var(--muted); text-align: right; }
+.rf-steps li > * { grid-column: 2; }
 .atk-analyze .ic { display: inline-flex; color: #FF9A78; }
 .atk-analyze[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 /* the running attack: one row per task, with what its branch is doing; the rounds waiting for you beside them */
