@@ -2,8 +2,8 @@
 name: nullovation-city
 description: For Nullovation City, the user's pixel-city project tracker. Writes tasks or a whole plan as a JSON file the tool loads with Load plan or tasks, sends an update straight into the city's inbox from Claude Code, or designs a project's building as three concepts with image and animation prompts. Use it whenever the user says "create nullovation tasks", "nullovation tasks", "add this to nullovation", "update the city", or "nullovation-city"; when a copy from the city ends with "When you finish, send Nullovation City an update"; asks to build, plan, set up, or restructure a project for their city; pastes a project export (app "nullovation-city", kind "project") or a builder card; or asks for a building, block, or block art for a project, a redesign, or describes the building they want, even without naming the skill; and when a message says it is part of an attack. Not for changes to the city tool's own code, Asana tasks (create-asana-task), or to-do lists not meant for the city.
 metadata:
-  version: "0.1.10"
-compatibility: Needs Nullovation City 0.1.36 or later for updates through the inbox, 0.1.53 for a task's shift, 0.1.55 for wizard rounds, 0.1.68 for an update to name its task, 0.1.71 for notes in a task, their kinds and icons, 0.2.10 for an update to name its T3 thread, 0.2.17 for mocks and attachments notes and one decisions note per task, 0.3.24 for a task's notes never landing with the user's notes, 1.0.0 for an attack, 1.0.7 for a commit message and Commit and push, 1.0.21 for a task let go of in an attack and gone on from later, 1.0.22 for a finished task tried early in an attack
+  version: "0.1.11"
+compatibility: Needs Nullovation City 0.1.36 or later for updates through the inbox, 0.1.53 for a task's shift, 0.1.55 for wizard rounds, 0.1.68 for an update to name its task, 0.1.71 for notes in a task, their kinds and icons, 0.2.10 for an update to name its T3 thread, 0.2.17 for mocks and attachments notes and one decisions note per task, 0.3.24 for a task's notes never landing with the user's notes, 1.0.0 for an attack, 1.0.7 for a commit message and Commit and push, 1.0.21 for a task let go of in an attack and gone on from later, 1.0.22 for a finished task tried early in an attack, 1.0.23 for reading an attack's tasks together and sending its groups
 ---
 
 # Nullovation City
@@ -148,6 +148,7 @@ Every copy from the city (a task, a note, a milestone, a project's status, the s
 - `add-round`: a decision wizard round or a brainstorm for a task, when a copy from the city asks for one (below).
 - `commit`: the commit message for the changes your work left to commit, so the user can commit with one press, Commit and push. Written by the rules in `references/commit.md`, which says when to send it.
 - `committed`: only after the user pressed Commit and push, once you committed and pushed (`references/commit.md`).
+- `attack-groups`: which of a building's tasks to attack together, and in what order, only when the user asked for it (`references/analysis.md`).
 
 **Notes.** Notes are for the user to read, never for your own use, and the fewest is best: most tasks need none. The city is not a knowledge base. A task's history, its plan and where it stands stay in the conversation, where the user can check them. Keep each note to a few lines: a numbered list first, then bullet points, never a block of text. Only these kinds:
 - `decision`, titled "Important decisions": one note holding every very important decision the user made with you on the task that might get lost, in their words where they gave them. Not small decisions, and never a round's answers (they live in its task).
@@ -183,7 +184,8 @@ In T3 Code, set `thread` to the T3 thread you run in: T3 starts you with its id 
     { "do": "replace-plan", "plan": { "description": "The About", "milestones": [{ "name": "...", "tasks": [{ "text": "...", "description": "...", "shift": "..." }] }], "ideas": [], "links": [] } },
     { "do": "add-round", "task": "The task's title, exactly", "file": "2026-10-22-draw-the-beds-round1.json" },
     { "do": "commit", "commits": [{ "summary": "One line, with the version where the history has it", "description": "- Bullet points, one per change", "files": ["path/as/git/names/it"] }] },
-    { "do": "committed", "commits": [{ "id": "The full commit id", "summary": "Its Summary" }], "branch": "main", "pushed": true }
+    { "do": "committed", "commits": [{ "id": "The full commit id", "summary": "Its Summary" }], "branch": "main", "pushed": true },
+    { "do": "attack-groups", "groups": [{ "name": "...", "test": "...", "tasks": [{ "task": "The task's title, exactly", "after": ["A task in an earlier group"], "why": "..." }] }] }
   ]
 }
 ```
@@ -208,6 +210,10 @@ Then attach it to the task:
 - **Anywhere else, as on claude.ai:** deliver the round as a file, and tell the user to drop it on the task's panel in the city.
 
 A copy of a task with a round carries it under "Wizard round", or "Brainstorm, round 1" or "round 2": in Claude Code it names the round's file, so read the questions or cards and their answers there; in a chat the answers are written in. Act on the answers as the d-wizard skill says: what was picked, typed or noted is decided. In the city summary, a task's `round` has `kind`, `round` or `brainstorm`.
+
+## Reading an attack's tasks together
+
+A message that begins `# Attack analysis: <building>` asks which of its tasks belong in one attack and which should wait for others. The user can ask for the same in their own words. Read `references/analysis.md` then, and only then, and follow it: you read, build nothing, and send one `attack-groups` change.
 
 ## Committing and pushing
 

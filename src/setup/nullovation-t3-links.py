@@ -85,6 +85,12 @@ and runs the tests. After that git alone compares it with each new merge (git me
 only a clash git finds is tried again. You hear of it only when two tasks want opposite things: what they disagree about
 in plain words, and whether Claude can settle it.
 
+Since 1.0.23 each task of an attack runs on a model and effort of its own, and so do the merges, picked by Claude's
+analysis or by hand: a task that has a conversation already has it changed there first (t3 thread configure). In a
+running attack the city changes one with t3/tune-<id>.json. And with the city's toggle on, the click that starts an
+attack carries the groups after it: the watcher starts the next one by itself once the one before is merged whole and
+pushed, one task a look. A task let go of or not started, a stop, or a folder that is not ready, and they wait for you.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -374,6 +380,16 @@ def send_to_thread(s):
     if code != 0:
         return failed(code, err, 'send it to the thread')
     return {'ok': True, 'thread': s['thread'], 'env': environment_id(), 'continued': True}
+
+
+def configure_thread(tid, agent):
+    """Runs t3 thread configure: a conversation that has started goes on, with all it knows, on another model and effort
+    (1.0.23; Better Attack System, Round 1, F1: "Let me change it"). Returns why T3 would not, or ''."""
+    args = ['thread', 'configure', tid, '--provider', agent['provider'], '--model', agent['model']]
+    if agent.get('effort') and agent['effort'] != 'ultrathink':
+        args += ['--option', 'effort=' + agent['effort']]
+    code, _, err = run_t3(args + ['--json'], timeout=60)
+    return '' if code == 0 else plain_error(code, err, 'change its model')
 
 
 def start_thread(s):
@@ -813,6 +829,8 @@ GO_STALE = 600000                             # ms: an ask to carry on older tha
 HANDED = ('round', 'waiting', 'idle', 'stopped', 'clash')   # the states of a task whose turn is over: it waits on something
 OLD_BY = 5000                                 # ms: a word this much older than a thread's return to work is its last turn's
 CLEAN_EVERY = 5000                            # ms between two looks at a stuck merge's folder
+MERGE_KEY = 'merge'                           # the attack's merges, as an ask to change a model names them (1.0.23)
+FOLLOWING = 20                                # the most groups one ask carries to start by themselves
 FINISH_KEY = 'finish'                         # the attack's last step, as an ask to carry on names it
 LIMIT_LEFT = re.compile(r'\bresets? in\s+(?:(\d+)\s*d\w*\s*)?(?:(\d+)\s*h\w*\s*)?(?:(\d+)\s*m\w*)?', re.I)
 
@@ -910,27 +928,21 @@ def folder_state(folder):
     return out
 
 
-def read_attack_ask(d, ident):
-    """The attack as the city wrote it, checked; (ask, None) or (None, why)."""
-    if not d or d.get('app') != APP or d.get('kind') != 't3-attack' or d.get('id') != ident:
-        return None, 'The attack is not one Nullovation City wrote.'
-    at = d.get('at')
-    if not isinstance(at, (int, float)) or abs(time.time() * 1000 - at) > MAX_AGE * 1000:
-        return None, 'The attack is too old to start: start it again from the city.'
-    attack = d.get('attack')
-    if not (isinstance(attack, str) and TASK_KEY.match(attack)):
-        return None, 'The attack has no name the helper would take.'
-    where = d.get('folder')
-    if not isinstance(where, str) or not os.path.isabs(where) or not os.path.isdir(where):
-        return None, 'The building\'s folder was not found on this PC: ' + str(where)
-    provider, model = d.get('provider') or '', d.get('model') or ''
+def read_agent(d, whose):
+    """The agent, model and effort an ask names, checked: (agent, None) or (None, why). With none named, all empty: T3's
+    default, or the attack's own."""
+    provider, model, effort = d.get('provider') or '', d.get('model') or '', d.get('effort') or ''
     if bool(provider) != bool(model) or (provider and not (SLUG.match(str(provider)) and SLUG.match(str(model)))):
-        return None, 'The attack names an agent T3 would not know.'
-    effort = d.get('effort') or ''
+        return None, whose + ' names an agent T3 would not know.'
     if effort and (not provider or effort not in EFFORTS):
-        return None, 'The attack names an effort T3 would not know.'
-    tasks, keys, branches = [], set(), set()
-    for t in d.get('tasks') if isinstance(d.get('tasks'), list) else []:
+        return None, whose + ' names an effort T3 would not know.'
+    return {'provider': str(provider), 'model': str(model), 'effort': effort}, None
+
+
+def read_attack_tasks(raw, branches):
+    """An attack's tasks as the city wrote them, checked: (tasks, None) or (None, why). branches: those named already."""
+    tasks, keys = [], set()
+    for t in raw if isinstance(raw, list) else []:
         if not isinstance(t, dict):
             continue
         key, branch, thread, message = t.get('key'), t.get('branch'), t.get('thread') or '', t.get('message')
@@ -945,14 +957,52 @@ def read_attack_ask(d, ident):
             return None, 'A task in the attack names a branch git would not take: ' + str(left)[:80]
         if not isinstance(message, str) or not message.strip() or len(message) > 120000:
             return None, 'A task in the attack has no copy in it.'
+        agent, why = read_agent(t, 'A task in the attack')
+        if why:
+            return None, why
         keys.add(key)
         branches.add(branch)
         title = re.sub(r'\s+', ' ', t.get('title') if isinstance(t.get('title'), str) else '').strip()[:200] or 'A task'
-        tasks.append({'key': key, 'branch': branch, 'thread': thread, 'left': left, 'message': message, 'title': title, 'kind': 'think' if t.get('kind') == 'think' else 'build'})
+        tasks.append({'key': key, 'branch': branch, 'thread': thread, 'left': left, 'message': message, 'title': title, 'kind': 'think' if t.get('kind') == 'think' else 'build',
+                      **({'agent': agent} if agent['provider'] else {})})
     if not tasks or len(tasks) > ATTACK_TASKS:
         return None, 'The attack has no task in it.' if not tasks else 'An attack starts at most ' + str(ATTACK_TASKS) + ' tasks at once.'
+    return tasks, None
+
+
+def read_attack_ask(d, ident):
+    """The attack as the city wrote it, checked; (ask, None) or (None, why)."""
+    if not d or d.get('app') != APP or d.get('kind') != 't3-attack' or d.get('id') != ident:
+        return None, 'The attack is not one Nullovation City wrote.'
+    at = d.get('at')
+    if not isinstance(at, (int, float)) or abs(time.time() * 1000 - at) > MAX_AGE * 1000:
+        return None, 'The attack is too old to start: start it again from the city.'
+    attack = d.get('attack')
+    if not (isinstance(attack, str) and TASK_KEY.match(attack)):
+        return None, 'The attack has no name the helper would take.'
+    where = d.get('folder')
+    if not isinstance(where, str) or not os.path.isabs(where) or not os.path.isdir(where):
+        return None, 'The building\'s folder was not found on this PC: ' + str(where)
+    agent, why = read_agent(d, 'The attack')
+    merge, mwhy = read_agent(d['merge'] if isinstance(d.get('merge'), dict) else {}, 'The attack\'s merge conversation')
+    if why or mwhy:
+        return None, why or mwhy
+    branches = set()
+    tasks, why = read_attack_tasks(d.get('tasks'), branches)
+    if why:
+        return None, why
+    then, names = [], {attack}                    # the groups that start by themselves after it (1.0.23)
+    for g in (d['then'] if isinstance(d.get('then'), list) else [])[:FOLLOWING]:
+        name = g.get('attack') if isinstance(g, dict) else None
+        if not (isinstance(name, str) and TASK_KEY.match(name)) or name in names:
+            return None, 'A group after the attack has no name the helper would take.'
+        after, why = read_attack_tasks(g.get('tasks'), branches)
+        if why:
+            return None, why
+        names.add(name)
+        then.append({'attack': name, 'tasks': after})
     project = re.sub(r'\s+', ' ', d.get('project') if isinstance(d.get('project'), str) else '').strip()[:120] or 'its building'
-    return {'attack': attack, 'folder': where, 'provider': str(provider), 'model': str(model), 'effort': effort, 'project': project, 'tasks': tasks}, None
+    return {'attack': attack, 'folder': where, **agent, 'project': project, 'tasks': tasks, 'merge': merge if merge['provider'] else None, 'then': then}, None
 
 
 def results_dir(claude, attack):
@@ -1026,6 +1076,54 @@ def task_message(run, t, results, how='', had=None):
     return '\n'.join(lines)
 
 
+def new_run(a, fs, now):
+    """An attack about to start, as the watcher keeps it."""
+    return {'id': a['attack'], 'project': a['project'], 'folder': a['folder'], 'base': fs['branch'], 'head': fs['head'], 'provider': a['provider'],
+            'model': a['model'], 'effort': a['effort'], **({'mergeAgent': a['merge']} if a.get('merge') else {}), **({'then': a['then']} if a.get('then') else {}),
+            'started': now, 'tasks': {}, 'order': [], 'line': [], 'merge': {}, 'finish': {}, 'state': 'running'}
+
+
+def runs_on(agent):
+    """What a conversation runs on, for its row: the model and effort, or nothing on T3's default."""
+    return {k: agent[k] for k in ('model', 'effort') if agent.get(k)}
+
+
+def start_one(run, t, results, now):
+    """One task's conversation: a new one in its own copy of the folder, or on in the task's own, on the task's model when it
+    has one picked (1.0.23), else on the attack's. Returns what the attack keeps of it, and T3's answer."""
+    own, kept = t.get('agent') or {}, ''
+    agent = own if own.get('provider') else run
+
+    def fresh(how='', base=run['base'], had=None):
+        return start_thread({'folder': run['folder'], 'message': task_message(run, t, results, how, had), 'title': t['title'][:80], 'provider': agent.get('provider', ''),
+                             'model': agent.get('model', ''), 'effort': agent.get('effort', ''), 'worktree': base, 'branch': t['branch']})
+
+    def on_in(task, how):                         # on in its own conversation, which takes the model picked for it first
+        nonlocal kept
+        message = task_message(run, task, results, how)
+        if own.get('provider'):
+            kept = configure_thread(t['thread'], own)
+            if own.get('effort') == 'ultrathink':
+                message = ultrathink(message)
+        return send_to_thread({'thread': t['thread'], 'message': message})
+    had, came, new = branch_work(run['folder'], t['left'], run['base']) if t['left'] else None, '', True
+    if had and had['there']:                      # work an earlier attack left: on in its own conversation and copy, else a new one from its branch
+        res = on_in({**t, 'branch': t['left']}, 'kept') if t['thread'] and had['path'] else {}
+        if res.get('ok') or res.get('down'):
+            t, new = {**t, 'branch': t['left']}, False
+        else:
+            res, came, kept = fresh('from', t['left'], had), t['left'], ''
+    elif t['thread']:
+        res, new = on_in(t, 'move'), False
+    else:
+        res = fresh()
+    ok, on = bool(res.get('ok')), runs_on(agent) if new or (own.get('provider') and not kept) else {}
+    rec = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': res.get('thread', '') if ok else '', **({'from': came} if came else {}),
+           **({'agent': own} if own.get('provider') else {}), **({'on': on} if on else {}), **({'agentWhy': kept, 'agentAt': now} if ok and kept else {}),
+           'state': 'working' if ok else 'failed', 'since': now, **({} if ok else {'why': str(res.get('error') or '')[:300]})}
+    return rec, res
+
+
 def start_attack(claude, a):
     """Starts each task's thread in its own copy of the folder, or sends it into the task's own thread, and hands the
     attack to the watcher. Tasks for an attack already running join it. Returns the answer for the city."""
@@ -1045,8 +1143,7 @@ def start_attack(claude, a):
         fs = folder_state(a['folder'])
         if not fs.get('ok'):
             return {'ok': False, 'error': fs.get('why') or 'Its folder cannot be attacked.'}
-        run = {'id': a['attack'], 'project': a['project'], 'folder': a['folder'], 'base': fs['branch'], 'head': fs['head'], 'provider': a['provider'],
-               'model': a['model'], 'effort': a['effort'], 'started': now, 'tasks': {}, 'order': [], 'line': [], 'merge': {}, 'finish': {}, 'state': 'running'}
+        run = new_run(a, fs, now)
     results = results_dir(claude, run['id'])
     results.mkdir(parents=True, exist_ok=True)
     out, down = [], None
@@ -1055,29 +1152,17 @@ def start_attack(claude, a):
         if had and had.get('state') != 'failed':
             out.append({'key': t['key'], 'ok': True, 'thread': had.get('thread', ''), 'branch': had['branch'], 'again': True})
             continue
-        fresh = lambda how='', base=run['base'], had=None: start_thread({'folder': run['folder'], 'message': task_message(run, t, results, how, had), 'title': t['title'][:80],
-            'provider': run['provider'], 'model': run['model'], 'effort': run['effort'], 'worktree': base, 'branch': t['branch']})
-        had, came = branch_work(run['folder'], t['left'], run['base']) if t['left'] and not down else None, ''
-        if down:
+        if down:                                  # T3 closed: the rest would fail the same way
             res = down
-        elif had and had['there']:                # work an earlier attack left: on in its own conversation and copy, else a new one from its branch
-            res = send_to_thread({'thread': t['thread'], 'message': task_message(run, {**t, 'branch': t['left']}, results, 'kept')}) if t['thread'] and had['path'] else {}
-            if res.get('ok') or res.get('down'):
-                t = {**t, 'branch': t['left']}
-            else:
-                res, came = fresh('from', t['left'], had), t['left']
-        elif t['thread']:
-            res = send_to_thread({'thread': t['thread'], 'message': task_message(run, t, results, 'move')})
+            rec = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': '', 'state': 'failed', 'since': now, 'why': str(res.get('error') or '')[:300]}
         else:
-            res = fresh()
-        if not res.get('ok') and res.get('down'):
-            down = res                            # T3 closed: the rest would fail the same way
-        rec = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': res.get('thread', '') if res.get('ok') else '', **({'from': came} if came else {}),
-               'state': 'working' if res.get('ok') else 'failed', 'since': now, **({} if res.get('ok') else {'why': str(res.get('error') or '')[:300]})}
+            rec, res = start_one(run, t, results, now)
+            down = res if not res.get('ok') and res.get('down') else None
         run['tasks'][t['key']] = rec
         if t['key'] not in run['order']:
             run['order'].append(t['key'])
-        out.append({'key': t['key'], 'ok': bool(res.get('ok')), 'thread': rec['thread'], 'branch': t['branch'], **({} if res.get('ok') else {'error': rec['why']})})
+        out.append({'key': t['key'], 'ok': bool(res.get('ok')), 'thread': rec['thread'], 'branch': rec['branch'], **({} if res.get('ok') else {'error': rec['why']}),
+                    **({'agentError': rec['agentWhy']} if rec.get('agentWhy') else {})})
     started = [x for x in out if x['ok'] and not x.get('again')]
     if new and not started:
         first = next((x.get('error') for x in out if x.get('error')), '') or 'T3 started none of its tasks.'
@@ -1219,6 +1304,13 @@ def take_lets(folder):
     key, or None for all of it."""
     return [(d['attack'], d['key'] if d['do'] == 'let' else None) for d in take_asks(folder, 'let', 't3-attack-let',
             lambda d: d.get('do') == 'stop' and named(d, 'attack') or d.get('do') == 'let' and named(d, 'attack', 'key'))]
+
+
+def take_tunes(folder):
+    """The asks about how a running attack goes on (t3/tune-<id>.json, 1.0.23): a task's model and effort, or its merges'
+    (do agent), or the groups after it no longer starting by themselves (do alone)."""
+    return take_asks(folder, 'tune', 't3-attack-tune', lambda d: d.get('do') == 'alone' and named(d, 'attack')
+                     or d.get('do') == 'agent' and named(d, 'attack', 'key') and bool(d.get('model')) and not read_agent(d, '')[1])
 
 
 def credit_prompt(run, sha, key, results):
@@ -1821,11 +1913,75 @@ class Watcher:
 
     def prompt(self, run, thread, message, title):
         """One of the watcher's own prompts into the merge thread, which it starts the first time, in the building's
-        folder itself, on the attack's agent. Returns T3's answer."""
+        folder itself, on the agent picked for the merges (1.0.23), else the attack's. Returns T3's answer."""
         if thread:
             return send_to_thread({'thread': thread, 'message': message})
-        return start_thread({'folder': run['folder'], 'message': message, 'title': title, 'provider': run.get('provider', ''), 'model': run.get('model', ''),
-                             'effort': run.get('effort', '')})
+        agent = run.get('mergeAgent') or run
+        return start_thread({'folder': run['folder'], 'message': message, 'title': title, 'provider': agent.get('provider', ''), 'model': agent.get('model', ''),
+                             'effort': agent.get('effort', '')})
+
+    # ---------- a model for each task, and the next group (1.0.23) ----------
+    def tune(self, run, d, now):
+        """The city changed the model of a task, or of the merges, in a running attack: its conversation goes on with it from
+        its next turn, and one that has not started starts on it. When T3 would not, it says why and keeps what it has."""
+        if d['do'] == 'alone':
+            run.pop('then', None)
+            return
+        agent, key, t = read_agent(d, '')[0], d['key'], run['tasks'].get(d['key'])
+        x = t if t else run.setdefault('merge', {}) if key == MERGE_KEY else None
+        if x is None or (t and t['state'] in ENDED):
+            return
+        why = configure_thread(x['thread'], agent) if x.get('thread') else ''
+        if why:
+            x.update({'agentWhy': why, 'agentAt': now})
+            return
+        x.pop('agentWhy', None)
+        x['on'] = runs_on(agent)
+        if not t:
+            run['mergeAgent'] = agent
+            return
+        t['agent'] = agent
+        for q in run.get('queue') or []:
+            if q['key'] == key:
+                q['agent'] = agent
+
+    def step_start(self, run, now):
+        """The next task of a group that started by itself: one a look, so a look never waits for twenty copies of a folder.
+        With T3 closed meanwhile it is asked again."""
+        if not run.get('queue'):
+            return
+        t = run['queue'][0]
+        results = results_dir(self.folder, run['id'])
+        results.mkdir(parents=True, exist_ok=True)
+        rec, res = start_one(run, t, results, now)
+        if not res.get('ok') and res.get('down'):
+            return
+        run['tasks'][t['key']] = rec
+        run['queue'].pop(0)
+        if not run['queue']:
+            run.pop('queue')
+
+    @staticmethod
+    def follow_on(run, runs, now):
+        """The group after a finished attack, started by itself (his toggle in the Attack panel, off until he turns it on): only
+        when the one before is merged whole and over in order, and its folder is ready. Anything less, and it waits for
+        him: what comes after would be built on it."""
+        then = run.pop('then')
+        if run.get('stopped') or not all(t['state'] == 'merged' for t in run['tasks'].values()) or then[0]['attack'] in runs \
+                or any(r.get('state') != 'finished' for r in runs.values()):
+            return None
+        fs = folder_state(run['folder'])
+        if not fs.get('ok') or fs.get('branch') != run['base']:
+            watch_log('The next group on ' + str(run.get('project')) + ' waits: ' + str(fs.get('why') or 'the folder is on another branch'))
+            return None
+        g = then[0]
+        nxt = new_run({'attack': g['attack'], 'project': run['project'], 'folder': run['folder'], 'provider': run.get('provider', ''), 'model': run.get('model', ''), 'effort': run.get('effort', ''),
+                       'merge': run.get('mergeAgent'), 'then': then[1:]}, fs, now)
+        nxt['queue'] = g['tasks']
+        for t in g['tasks']:
+            nxt['order'].append(t['key'])
+            nxt['tasks'][t['key']] = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': '', 'state': 'starting', 'since': now, **({'agent': t['agent']} if t.get('agent') else {})}
+        return nxt
 
     def step_tasks(self, run, now):
         for key in run['order']:
@@ -2042,6 +2198,8 @@ class Watcher:
         if not t or run.get('state') != 'running' or t['state'] in ENDED + ('letting',) or (m.get('current') == key and m.get('state') == 'merging'):
             return
         run['line'] = [k for k in run['line'] if k != key]
+        if run.get('queue'):                      # one not started yet never does (1.0.23)
+            run['queue'] = [q for q in run['queue'] if q['key'] != key]
         t.update({'state': 'letting', 'letAt': now})
         for k in ('why', 'back', 'asked', 'trying', 'against', 'with', 'settle'):
             t.pop(k, None)
@@ -2053,6 +2211,8 @@ class Watcher:
         """The city asked to stop the whole attack: nothing more is merged, finished or pushed."""
         if run.get('state') in ('running', 'finishing'):
             run.update({'stop': {'at': now, 'was': run['state']}, 'state': 'stopping', 'line': []})
+            for k in ('queue', 'then'):           # nothing more starts, now or by itself later (1.0.23)
+                run.pop(k, None)
 
     def halt(self, run, tids, now):
         """Stops Claude's turn in each of these threads, as Stop does in T3's own window: what it runs in the background
@@ -2290,7 +2450,7 @@ class Watcher:
                 f.pop('back', None)
                 f['why'] = str(r.get('why') or '')[:300] if r and r['result'] == 'stuck' else 'The merge thread handed back without saying pushed.'
 
-    def attacks(self, step, goes=(), lets=()):
+    def attacks(self, step, goes=(), lets=(), tunes=()):
         """Each attack moved on (while T3 is open), what the city asked first, kept in AppData, and said for watch.json."""
         runs = read_attacks()
         if not runs:
@@ -2305,27 +2465,37 @@ class Watcher:
                         self.carry_on(run, key, now)
                     except Exception as e:
                         watch_log('Carrying on with ' + key + ' failed: ' + str(e))
+                for d in tunes:
+                    if d['attack'] == run.get('id'):
+                        self.tune(run, d, now)
                 try:
                     if run['state'] == 'stopping':
                         self.step_stop(run, now)
                         continue
                     self.step_let(run, now)
+                    self.step_start(run, now)
                     self.step_tasks(run, now)
                     self.step_merge(run, now)
                     self.step_finish(run, now)
                 except Exception as e:
                     watch_log('The attack on ' + str(run.get('project')) + ' did not move on: ' + str(e))
+        for run in [r for r in runs.values() if step and r.get('state') == 'finished' and r.get('then')]:
+            nxt = self.follow_on(run, runs, now)  # the next group, by itself (1.0.23)
+            if nxt:
+                runs[nxt['id']] = nxt
         for k in [k for k, r in runs.items() if r.get('state') == 'finished' and now - r.get('ended', now) > ATTACK_KEEP]:
             del runs[k]
         if json.dumps(runs, sort_keys=True) != was:
             write_attacks(runs)
         env, resumes = environment_id(), resumes_limited()
-        view = lambda d, keys: {k: d[k] for k in keys if d.get(k) not in (None, '')}
-        return [{**view(r, ('id', 'project', 'folder', 'base', 'started', 'ended', 'state', 'pushed', 'stopped', 'dirty')), 'env': env, 'line': list(r.get('line') or []),
+        view = lambda d, keys: {k: d[k] for k in keys if d.get(k) not in (None, '', {})}
+        return [{**view(r, ('id', 'project', 'folder', 'base', 'started', 'ended', 'state', 'pushed', 'stopped', 'dirty')), 'env': env, 'line': list(r.get('line') or []), **view({'on': runs_on(r)}, ('on',)),
                  **({'resumes': True} if resumes else {}),        # T3 goes on by itself once the usage is back (1.0.20)
-                 'merge': view(r.get('merge') or {}, ('thread', 'state', 'current', 'why', 'back', 'dirty')), 'finish': view(r.get('finish') or {}, ('state', 'why', 'back')),
+                 'merge': {**view({'on': runs_on(r.get('mergeAgent') or r)}, ('on',)), **view(r.get('merge') or {}, ('thread', 'state', 'current', 'why', 'back', 'dirty', 'on', 'agentWhy', 'agentAt'))},
+                 **({'then': [g['attack'] for g in r['then']]} if r.get('then') else {}),        # the groups that start by themselves after it (1.0.23)
+                 'finish': view(r.get('finish') or {}, ('state', 'why', 'back')),
                  **({'stop': view(r['stop'], ('at', 'why'))} if r.get('stop') else {}),
-                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'why', 'with', 'settle', 'back', 'went', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work'))}
+                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'why', 'with', 'settle', 'back', 'went', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work', 'on', 'agentWhy', 'agentAt'))}
                            for k in r.get('order') or [] if k in r['tasks']]}
                 for r in sorted(runs.values(), key=lambda r: r.get('started', 0))]
 
@@ -2392,6 +2562,7 @@ class Watcher:
         settles['env'] = environment_id()         # whose branches they are: this PC's (1.0.21)
         settles['letting'] = 1                    # this watcher lets go of a task, and stops an attack (1.0.21)
         settles['attacking'] = 1
+        settles['tuning'] = 1                     # each task of an attack on a model of its own, and the next group (1.0.23)
         settles['trying'] = 1                     # it tries each finished task early with what is merged (1.0.22)
         settles['going'] = 1                      # this watcher takes the city's asks to carry on (1.0.20)
         try:
@@ -2423,7 +2594,7 @@ class Watcher:
                 settles.pop('organizeError', None)
             try:
                 self.rt = rt
-                settles['attacks'] = self.attacks(True, take_goes(self.folder), take_lets(self.folder))
+                settles['attacks'] = self.attacks(True, take_goes(self.folder), take_lets(self.folder), take_tunes(self.folder))
             except Exception as e:
                 watch_log('Running the attacks failed: ' + str(e))
             self.write({**snap, **settles})
@@ -2565,9 +2736,10 @@ The watcher the setup started writes watch.json here every few seconds while T3 
 with its state, its latest message and what it asks while it waits. When a task is ticked off in the city, the city
 writes organize-<id>.json here, and the watcher takes it and settles the task's T3 threads once Claude's turn there
 ends. It also says how much of Claude's session and week is used, and each folder's part of the week, read from what T3
-and Claude Code keep on this PC. An attack is written as attack-<id>.json; its tasks and its merge thread write how each ended into
-attack-<attack>/, which the watcher reads before it moves the attack on, and go-<id>.json and let-<id>.json are the city's
-asks to carry on with a task, to let go of one, or to stop the attack. Nothing here needs keeping.
+and Claude Code keep on this PC. An attack is written as attack-<id>.json; its tasks and its merge thread write how
+each ended into attack-<attack>/, which the watcher reads before it moves the attack on, and go-<id>.json,
+let-<id>.json and tune-<id>.json are the city's asks to carry on with a task, to let go of one or stop the attack, and
+to change the model a task runs on. Nothing here needs keeping.
 """
 
 

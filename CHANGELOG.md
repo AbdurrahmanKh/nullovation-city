@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.23 (2026-12-26)
+
+Before an attack Claude can read the tasks together and say what goes with what, and each task runs on a model of its own (his task "Analyze an attack's tasks before it starts, and suggest what goes together": "It is about the nature of the tasks, not about two of them changing the same file: building the game before the multiplayer engine it needs makes no sense."; Better Attack System, Brainstorm 1 and Round 1).
+- **Analyze,** beside Attack in the Attack panel: Claude reads the picked tasks, or every open one with none picked, in a T3 conversation of its own. It builds nothing and changes nothing in the folder.
+- **Groups to build in order** come back, each with what to test once it is built. They show in the milestones' place, the milestones one press away. One click picks a whole group.
+- **A task that waits says so on its row:** for which task, and why. Picked together with that task, it says both would be built at the same time.
+- **They change nothing in the project** and stay with the building until newer ones come or you let them go, with Undo.
+- **Start the next group by itself,** a toggle over the groups, off. On, the next group starts once the one before is merged whole and pushed. A task let go of, a stop or a folder that is not ready, and the rest wait for you.
+- **A model and effort for each task,** and for the merges: picked by the analysis for the size of the task, or by hand on its row, and yours is kept when a newer analysis comes. It works on a task whose conversation has already started, and in a running attack.
+- The nullovation-city skill (0.1.11): `references/analysis.md`, read only when an analysis is asked for, and the `attack-groups` change with its checks.
+- The T3 setup has to run again, in Settings, Links, for the models and the next group; the panel says so until then. Analyze works without it.
+- Fixed: when Claude stopped and started again within a moment, its Visor on the status card broke with an error on the page.
+- Tests: test113 plays the panel and checks the skill's checker; test114 checks the helper's and the watcher's side against a real git repository.
+
 ## 1.0.22 (2026-12-26)
 
 In an attack each finished task is tried early with what is already merged (his task "Try each finished task early with what is already merged": "Claude starts on a clash early instead of finding it when the task's turn to merge comes."; Better Attack System, Brainstorm 1).

@@ -371,7 +371,7 @@ const T3 = (() => {
         const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig]), moved = !watched || watched.sig !== sig;
         watched = { at: d.at, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, using: d.using === 1, trying: d.trying === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
+          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
         if (moved) { fillKept(); watchMoved(); }
@@ -413,7 +413,7 @@ const T3 = (() => {
     const n = watched.threads.length;
     return 'Watcher: sees ' + plural(n, 'Claude thread', 'Claude threads') + (watched.t3 ? ' in T3 v' + watched.t3 : ' in T3') + ', looking every few seconds.'
       + (watched.organizeError ? ' Settling threads failed: ' + watched.organizeError : '')
-      + (!watched.using ? " Run the T3 setup again, and it reads Claude's usage too." : watched.trying ? '' : ' Run the T3 setup again, and in an attack each finished task is tried early with what is merged.');
+      + (!watched.using ? " Run the T3 setup again, and it reads Claude's usage too." : !watched.trying ? ' Run the T3 setup again, and in an attack each finished task is tried early with what is merged.' : watched.tuning ? '' : ' Run the T3 setup again, and in an attack each task runs on a model of its own.');
   }
 
   /* ---------- settling a task's threads (0.1.98, "Ticking the task also closes the T3") ---------- */
@@ -872,7 +872,10 @@ const T3 = (() => {
     if (!p || !a.thread) return;
     const now = Date.now(), list = Array.isArray(t.threads) ? t.threads : [];
     const had = list.find(x => x.id === a.thread);
-    if (had) { had.last = now; if (a.env) had.env = a.env; delete had.settled; }   // sent to again: active, and a new tick settles it
+    if (had) {
+      had.last = now; if (a.env) had.env = a.env; delete had.settled;             // sent to again: active, and a new tick settles it
+      if (s.repick) { had.agent = s.agent || ''; if (s.effort) had.effort = s.effort; else delete had.effort; }   // on a model of its own from here (1.0.23)
+    }
     else list.push({ id: String(a.thread), env: String(a.env || ''), agent: s.agent || '', ...(s.effort ? { effort: s.effort } : {}), kind: s.kind || 'build', title: s.title.slice(0, 120), at: now, last: now });
     t.threads = readThreads({ threads: list }).threads || [];
     changed(p, { touch: false });
@@ -908,25 +911,29 @@ const T3 = (() => {
       h('b', null, 'T3 agent:'), ' ', h('span', { class: 'oc-folder-path' }, agentLabel(agent, folder) + (effort ? ', ' + effort.label : '')),
       h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, open ? '∨' : '>')));
     if (!open) return [line];
-    const offWhy = "T3's default keeps the effort T3's settings give it: pick a model to pick one";
-    return [line, h('div', { class: 'oc-folders oc-agents oc-two' },
-      h('div', { class: 'oc-col', role: 'listbox', 'aria-label': 'T3 agents' }, h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, 'Model'), AGENTS.map(x =>
-        h('button', { class: 'oc-folder-opt' + (x.id === agent.id ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(x.id === agent.id), 'data-agent': x.id, title: agentHint(x, folder),
-          onclick: () => { keepAgent(p, x.id); onModel(x.id); } },
-          h('span', { class: 'oc-folder-name' }, agentLabel(x, folder))))),
-      h('div', { class: 'oc-col oc-efforts' + (effort ? '' : ' off'), role: 'listbox', 'aria-label': effort ? 'Effort' : "Effort: T3's setting", 'aria-disabled': effort ? null : 'true' },
-        h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, effort ? 'Effort' : "Effort: T3's setting"), effortsOf(agent).map(x =>
-          h('button', { class: 'oc-folder-opt' + (effort && x.id === effort.id ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(!!effort && x.id === effort.id),
-            'aria-disabled': effort ? null : 'true', 'data-effort': x.id, title: effort ? x.label + ': ' + x.hint : offWhy,
-            onclick: () => { if (!effort) return; keepEffort(p, x.id); onEffort(x.id); } },
-            h('span', { class: 'oc-folder-name' }, x.label)))))];
+    return [line, agentCols({ rows: AGENTS.map(x => ({ id: x.id, label: agentLabel(x, folder), title: agentHint(x, folder) })), on: agent.id, efforts: effortsOf(agent), effort: effort ? effort.id : '',
+      off: effort ? null : { head: "Effort: T3's setting", why: "T3's default keeps the effort T3's settings give it: pick a model to pick one" },
+      onModel: x => { keepAgent(p, x); onModel(x); }, onEffort: x => { keepEffort(p, x); onEffort(x); } })];
+  }
+  /* The list itself: the models on the left, the efforts on the right, greyed with why while there is none to pick. An
+     attack's rows open the same list for one task (1.0.23), each button with a name of its own there (keys). */
+  function agentCols({ rows, on, efforts, effort, off = null, keys = '', onModel, onEffort }) {
+    return h('div', { class: 'oc-folders oc-agents oc-two' },
+      h('div', { class: 'oc-col', role: 'listbox', 'aria-label': 'T3 agents' }, h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, 'Model'), rows.map(x =>
+        h('button', { class: 'oc-folder-opt' + (x.id === on ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(x.id === on), 'data-agent': x.id, 'data-key': keys ? keys + 'm-' + x.id : null, title: x.title,
+          onclick: () => onModel(x.id) }, h('span', { class: 'oc-folder-name' }, x.label)))),
+      h('div', { class: 'oc-col oc-efforts' + (off ? ' off' : ''), role: 'listbox', 'aria-label': off ? off.head : 'Effort', 'aria-disabled': off ? 'true' : null },
+        h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, off ? off.head : 'Effort'), efforts.map(x =>
+          h('button', { class: 'oc-folder-opt' + (!off && x.id === effort ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(!off && x.id === effort),
+            'aria-disabled': off ? 'true' : null, 'data-effort': x.id, 'data-key': keys ? keys + 'e-' + x.id : null, title: off ? off.why : x.label + ': ' + x.hint,
+            onclick: () => { if (!off) onEffort(x.id); } }, h('span', { class: 'oc-folder-name' }, x.label)))));
   }
 
   /* Writes the send, then follows its link while the click still counts as the user's, as a browser asks before it
      opens a link type of the PC's. With a thread, the helper sends it into that thread (t3 thread send) rather than
      starting one; a task's send names the task, so the thread it lands in is kept on it. A talk (kind 'talk') names
      its question (ask), which its thread is kept with. */
-  async function send({ project: p, folder, text, title, agent, effort, task = null, thread = null, kind = 'build', ask = '' }) {
+  async function send({ project: p, folder, text, title, agent, effort, task = null, thread = null, kind = 'build', ask = '', onThread = null }) {
     const no = why();
     if (no) { toast(no + '.', 'error'); return false; }
     if (!folder && !thread) { toast("T3 starts a thread in the building's folder: add a link to a folder on this computer.", 'error'); return false; }
@@ -939,7 +946,7 @@ const T3 = (() => {
     }
     follow('nullovation-t3:send/' + id);
     const tname = task ? task.text : name;
-    pending.set(id, { p, title: name, at: Date.now(), test: false, taken: false, name: tname, kind, ask, thread: thread ? thread.id : '',
+    pending.set(id, { p, title: name, at: Date.now(), test: false, taken: false, name: tname, kind, ask, onThread, thread: thread ? thread.id : '',
       agent: thread ? thread.agent : a.short, effort: thread ? thread.effort || '' : e ? e.id : '', ref: task && p ? { pid: p.id, tid: task.id } : null,
       args: { project: p, folder, text, title, agent: a, effort: e, task, thread, kind, ask } });
     const on = !thread && a.provider && e ? ', on ' + a.label + ' at ' + e.label + ' effort' : '';
@@ -1037,6 +1044,9 @@ const T3 = (() => {
   /* Letting go of a task in a running attack, or with no key stopping the whole attack (1.0.21), asked the same way with
      t3/let-<id>.json: a name of its own, so a watcher from before never takes it for an ask to carry on. */
   const letGo = (attack, key = '') => askWatcher('let', key ? { do: 'let', attack, key } : { do: 'stop', attack }, 'letting', 'so the city can let go of a task and stop an attack');
+  /* The model and effort of a task in a running attack, or of its merges, changed from its row, and the groups that would
+     start by themselves let be (1.0.23), asked the same way with t3/tune-<id>.json. */
+  const tune = (attack, doc) => askWatcher('tune', { attack, ...doc }, 'tuning', 'so a running attack can change a task\u2019s model');
   async function askWatcher(name, doc, knows, so) {
     const no = why() || (!watchLive() ? 'The T3 watcher is not running. The T3 setup starts it, in Settings, Links' : !watched.running ? 'T3 is closed: open it, then try again'
       : !watched[knows] ? 'Run the T3 setup again, in Settings, Links, ' + so : '');
@@ -1173,6 +1183,7 @@ const T3 = (() => {
     const noEffort = !s.thread && !!s.effort && a.effort !== s.effort;
     if (noEffort) s.effort = '';
     if (s.ref) keepThread(s.ref, a, s);
+    if (s.onThread && a.thread) s.onThread({ thread: String(a.thread), env: String(a.env || '') });   // whose groups the Attack panel waits for (1.0.23)
     if (s.kind === 'talk' && a.thread) keepTalk(a.thread, { pid: s.p ? s.p.id : '', ask: s.ask || s.title, env: String(a.env || ''), at: Date.now() });
     /* a send that went makes any held for the same task, or the same title, needless: they go, and their news with them */
     let gone = false;
@@ -1203,7 +1214,7 @@ const T3 = (() => {
     openNew: () => follow('t3code://new'),             // Check T3 with no thread to name: T3 Code itself (0.1.97, F1)
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
     fromUpdate, link, unlink, keepers, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
-    attack, checkFolders, folderState, keepThread, follow, goOn, letGo,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
+    attack, checkFolders, folderState, keepThread, follow, goOn, letGo, tune, resolve, agentCols, agentFor,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
     talkOf, settleThread, agentEls,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [],   // the last word on them, the watcher away or not
     MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, dressRow, sample,   // T3 at work (0.2.9)

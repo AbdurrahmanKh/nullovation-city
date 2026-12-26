@@ -496,11 +496,37 @@ function readAttacks(r) {
     const tasks = (Array.isArray(a.tasks) ? a.tasks : []).filter(t => t && typeof t.id === 'string' && ATTACK_ID.test(t.key) && !keys.has(t.key) && keys.add(t.key)).slice(0, 40)
       .map(t => ({ id: t.id.slice(0, 80), key: t.key, title: str(t.title, 200), branch: str(t.branch, 80), ...(typeof t.ra === 'string' ? { ra: str(t.ra, 200) } : {}),
         ...(typeof t.merged === 'number' && isFinite(t.merged) ? { merged: t.merged } : {}), ...(str(t.version, 30) ? { version: str(t.version, 30) } : {}),
-        ...(typeof t.let === 'number' && isFinite(t.let) ? { let: t.let } : {}) }));
+        ...(typeof t.let === 'number' && isFinite(t.let) ? { let: t.let } : {}), ...(t.soon === true ? { soon: true } : {}) }));
+    /* the groups that start by themselves after it (1.0.23), each an attack of its own */
+    const then = (Array.isArray(a.then) ? a.then : []).filter(g => g && ATTACK_ID.test(g.id) && Array.isArray(g.tasks)).slice(0, PLAN_GROUPS).map(g => ({ id: g.id, name: str(g.name, 120),
+      tasks: g.tasks.filter(t => t && typeof t.id === 'string' && ATTACK_ID.test(t.key)).slice(0, 40).map(t => ({ id: t.id.slice(0, 80), key: t.key, title: str(t.title, 200), branch: str(t.branch, 80), ra: str(t.ra, 200) })) })).filter(g => g.tasks.length);
     out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}),
-      ...(a.stopped === true ? { stopped: true } : {}), ...(typeof a.dirty === 'number' && a.dirty > 0 ? { dirty: Math.round(a.dirty) } : {}), tasks });
+      ...(a.stopped === true ? { stopped: true } : {}), ...(typeof a.dirty === 'number' && a.dirty > 0 ? { dirty: Math.round(a.dirty) } : {}), ...(then.length ? { then } : {}), tasks });
   }
   return out.length ? { attacks: out.sort((x, y) => x.at - y.at).slice(-ATTACKS_MAX) } : {};
+}
+/* What a building's attacks go by (1.0.23, his task "Analyze an attack's tasks before it starts, and suggest what goes
+   together"): the groups Claude's analysis suggests, in order, each a handful of tasks to build together and test in one
+   sitting, saved in the Attack panel and changing nothing else in the project (his words in Better Attack System,
+   Brainstorm 1: "a wave is just a suggestion of group of tasks that are recommended to be built together"); the model
+   and effort of a task, and of the merges, picked by the analysis or by hand (own); whether the next group starts by
+   itself; and the analysis asked for, until its groups come. */
+const PLAN_GROUPS = 20, MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
+function readAttackPlan(r) {
+  const x = r.attackPlan;
+  if (!x || typeof x !== 'object' || Array.isArray(x)) return {};
+  const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : ''), num = v => (typeof v === 'number' && isFinite(v) ? v : 0);
+  const agent = a => (a && typeof a.model === 'string' && MODEL_ID.test(a.model) ? { model: a.model, ...(THREAD_EFFORTS.includes(a.effort) ? { effort: a.effort } : {}), ...(a.own === true ? { own: true } : {}) } : null);
+  const seen = new Set();
+  const groups = (Array.isArray(x.groups) ? x.groups : []).filter(g => g && str(g.name, 120)).slice(0, PLAN_GROUPS).map(g => ({ name: str(g.name, 120), ...(str(g.test, 400) ? { test: str(g.test, 400) } : {}),
+    tasks: (Array.isArray(g.tasks) ? g.tasks : []).filter(t => t && typeof t.id === 'string' && !seen.has(t.id) && seen.add(t.id)).map(t => ({ id: t.id.slice(0, 80),
+      ...(Array.isArray(t.after) && t.after.some(i => typeof i === 'string' && i) ? { after: t.after.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 10) } : {}), ...(str(t.why, 300) ? { why: str(t.why, 300) } : {}) })) }))
+    .filter(g => g.tasks.length);
+  const agents = Object.fromEntries(Object.entries(x.agents && typeof x.agents === 'object' ? x.agents : {}).slice(0, 400).map(([k, v]) => [k.slice(0, 80), agent(v)]).filter(([, v]) => v));
+  const q = x.asked && typeof x.asked === 'object' && num(x.asked.at) ? { at: x.asked.at, n: Math.round(num(x.asked.n)), thread: threadSlug(x.asked.thread), env: threadSlug(x.asked.env) } : null;
+  const merge = agent(x.merge);
+  const out = { ...(groups.length ? { groups, at: num(x.at) || Date.now() } : {}), ...(Object.keys(agents).length ? { agents } : {}), ...(merge ? { merge } : {}), ...(x.auto === true ? { auto: true } : {}), ...(q ? { asked: q } : {}) };
+  return Object.keys(out).length ? { attackPlan: out } : {};
 }
 /* Makes any loaded or imported data safe to use: fills gaps, fixes types, resolves plot clashes. */
 function sanitizeProjects(raw) {
@@ -541,6 +567,7 @@ function sanitizeProjects(raw) {
       particles: PARTICLE_IDS.includes(r.particles) ? r.particles : 'stars',
       ...(typeof Marquee !== 'undefined' && Marquee.read(r.sign) ? { sign: Marquee.read(r.sign) } : {}),   // its marquee sign, what differs from a new one (0.3.27)
       ...readAttacks(r),                                                       // its attacks (1.0.0)
+      ...readAttackPlan(r),                                                    // and what goes together in them (1.0.23)
       leader: typeof r.leader === 'string' ? r.leader.slice(0, 60) : '',      // a leader's id (0.1.51); tidyLeaders lets go of one not in the city
       urgency: (() => {
         const u = r.urgency && typeof r.urgency === 'object' ? r.urgency : {};

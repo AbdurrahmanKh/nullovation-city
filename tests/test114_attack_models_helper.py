@@ -1,0 +1,221 @@
+"""Pass 114: an attack's tasks each on a model of its own, and the next group started by itself, as the T3 helper and its
+watcher do them (1.0.23, his task "Analyze an attack's tasks before it starts, and suggest what goes together"). A task's
+model and effort go with its thread as it starts; one that goes on in its own conversation has that changed first (t3
+thread configure), and keeps what it has when T3 will not; the merges have their own. In a running attack the city asks
+with t3/tune-<id>.json. With his toggle on, the click that starts an attack carries the groups after it: the watcher
+starts the next once the one before is merged whole and over, one task a look, and leaves them to him when a task was
+let go of, one did not start, the attack was stopped or the folder is not ready. Against a fake t3 command that makes
+real git worktrees, a fake T3 server and a real git repository."""
+import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
+from testkit import ROOT
+
+def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
+
+SETUP = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
+work = pathlib.Path(tempfile.mkdtemp(prefix='nc-models-'))
+home, local, claude = work / 'home', work / 'local', work / 'Claude-Hooks'
+t3home, repo, trees = home / '.t3', work / 'garden', work / 'worktrees'
+for d in (home / '.claude', local, claude / 't3', t3home / 'bin', t3home / 'userdata', repo, trees):
+    d.mkdir(parents=True, exist_ok=True)
+(t3home / 'userdata' / 'environment-id').write_text('env-1234\n', encoding='utf-8')
+(home / '.claude' / 'nullovation-city.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 'claude-folder', 'folder': str(claude)}), encoding='utf-8')
+env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), LOCALAPPDATA=str(local), NULLOVATION_QUIET='1', PYTHONUTF8='1',
+           GIT_AUTHOR_NAME='Test Person', GIT_AUTHOR_EMAIL='test@example.com', GIT_COMMITTER_NAME='Test Person', GIT_COMMITTER_EMAIL='test@example.com')
+env.pop('T3CODE_HOME', None)
+def git(folder, *args): return subprocess.run(['git', '-C', str(folder), *args], env=env, capture_output=True, text=True).stdout.strip()
+git(repo, 'init', '-q', '-b', 'main')
+(repo / 'app.txt').write_text('one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine\n', encoding='utf-8')
+git(repo, 'add', '.'); git(repo, 'commit', '-q', '-m', 'Start')
+
+# ---------- the fake t3 command: a thread named in REFUSE takes nothing ----------
+LOG, REFUSE, FAKE_T3, WRAP = work / 't3-calls.json', work / 'refuse.txt', work / 'fake_t3.py', work / 'wrap.py'
+FAKE_T3.write_text(r'''import json, os, subprocess, sys
+log, trees, refuse = sys.argv[1], sys.argv[2], sys.argv[3]; args = sys.argv[4:]
+calls = json.load(open(log)) if os.path.exists(log) else []
+msg = sys.stdin.read() if '-' in args else ''
+calls.append({'args': args, 'message': msg}); json.dump(calls, open(log, 'w'))
+if args[:3] == ['auth', 'session', 'issue']:
+    print(json.dumps({'sessionId': 'sess-1', 'token': 'rd-1', 'expiresAt': '2099-01-01T00:00:00.000Z'})); sys.exit(0)
+if args[:2] == ['auth', 'session']: print('[]'); sys.exit(0)
+if args[0] == 'thread' and os.path.exists(refuse + '.down'): sys.stderr.write('No running T3 Code server was found.\n'); sys.exit(1)
+if args[:2] == ['thread', 'configure']:
+    if 'claude-gone-1' in args: sys.stderr.write('Unknown model: claude-gone-1\n'); sys.exit(1)
+    print(json.dumps({'ok': True})); sys.exit(0)
+if args[:2] == ['thread', 'start']:
+    n = len([c for c in calls if c['args'][:2] == ['thread', 'start']])
+    if '--worktree' in args:
+        base, branch = args[args.index('--worktree') + 1], args[args.index('--branch') + 1]
+        r = subprocess.run(['git', '-C', args[2], 'worktree', 'add', '-q', '-b', branch, os.path.join(trees, branch.replace('/', '-')), base], capture_output=True, text=True)
+        if r.returncode: sys.stderr.write(r.stderr); sys.exit(1)
+        print(json.dumps({'threadId': 'mcp:th-%d' % n, 'projectId': 'p-g', 'runId': 'r'})); sys.exit(0)
+    print(json.dumps({'threadId': 'mcp:merge-%d' % n, 'projectId': 'p-g', 'runId': 'r'})); sys.exit(0)
+if args[:2] == ['thread', 'send']:
+    if os.path.exists(refuse) and args[2] in open(refuse).read().split(): sys.stderr.write('Thread was not found.\n'); sys.exit(1)
+    print(json.dumps({'ok': True})); sys.exit(0)
+sys.exit(2)
+''', encoding='utf-8')
+WRAP.write_text(f'import runpy, sys\nsys.argv = [{str(FAKE_T3)!r}, {str(LOG)!r}, {str(trees)!r}, {str(REFUSE)!r}] + sys.argv[1:]\nrunpy.run_path({str(FAKE_T3)!r}, run_name="__main__")\n', encoding='utf-8')
+(t3home / 'bin' / 't3.cmd').write_text('@echo off\r\n' f'set "T3CODE_HOME={t3home}"\r\n' f'"{sys.executable}" "{WRAP}" %*\r\nexit /b %ERRORLEVEL%\r\n', encoding='utf-8')
+calls = lambda: json.loads(LOG.read_text()) if LOG.exists() else []
+starts = lambda: [c for c in calls() if c['args'][:2] == ['thread', 'start']]
+confs = lambda: [c['args'][2:] for c in calls() if c['args'][:2] == ['thread', 'configure']]
+runs_on = lambda c: tuple(c['args'][c['args'].index(k) + 1] if k in c['args'] else '' for k in ('--model', '--option'))
+sends = lambda: [c for c in (json.loads(LOG.read_text()) if LOG.exists() else []) if c['args'][:2] == ['thread', 'send']]
+to = lambda tid: [c['message'] for c in sends() if c['args'][2] == tid]
+
+# ---------- the fake T3 server: each thread's state ----------
+now_iso = lambda: time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())
+status, bg, pend, acts = {}, {}, {}, {}   # thread -> its status, its background commands, the requests T3 holds for you, its latest items
+class H(http.server.BaseHTTPRequestHandler):
+    def log_message(self, *a): pass
+    def do_POST(self):
+        body = json.loads(self.rfile.read(int(self.headers.get('Content-Length') or 0))); m, rid = body.get('method'), body.get('id')
+        out = {'items': []}
+        if m == 'tools/call':
+            name, args = body['params']['name'], body['params'].get('arguments', {})
+            if name == 't3_project_list': out = {'projects': [{'id': 'p-g', 'workspaceRoot': str(repo)}]}
+            elif name == 't3_thread_list': out = {'threads': [{'threadId': k, 'title': k, 'status': v, 'providerInstanceId': 'claudeAgent', 'model': 'claude-opus-5-6', 'projectId': 'p-g',
+                                                              'updatedAt': now_iso(), 'createdAt': now_iso(), 'itemCount': 0, 'pendingBackgroundTasks': bg.get(k, []), 'latestRunId': 'run-1'} for k, v in status.items()]}
+            elif name == 't3_pending_request': out = {'requestIds': []}
+            elif name == 't3_thread_read': out = {'thread': {'threadId': args['threadId'], 'pendingRequestCount': pend.get(args['threadId'], 0)}, 'items': acts.get(args['threadId'], [])}
+        res = {'protocolVersion': '2025-06-18'} if m == 'initialize' else {'content': [{'type': 'text', 'text': json.dumps(out)}]}
+        data = json.dumps({'jsonrpc': '2.0', 'id': rid, 'result': res}).encode() if rid is not None else b''
+        self.send_response(200 if rid is not None else 202); self.send_header('Mcp-Session-Id', 'mcp-1'); self.send_header('Content-Type', 'application/json')
+        self.send_header('Content-Length', str(len(data))); self.end_headers(); self.wfile.write(data)
+httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
+threading.Thread(target=httpd.serve_forever, daemon=True).start()
+(t3home / 'userdata' / 'server-runtime.json').write_text(json.dumps({'version': 1, 'pid': os.getpid(), 'origin': f'http://127.0.0.1:{httpd.server_address[1]}', 'serverVersion': '0.1.17'}), encoding='utf-8')
+helper = lambda *a: subprocess.run([sys.executable, str(SETUP), *a], env=env, capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+def look(n=1):
+    for _ in range(n): helper('watch', '--once')
+STATE = local / 'Nullovation City' / 't3-attacks.json'
+ms = lambda: int(time.time() * 1000)
+seq = iter(range(1000))
+def write(name, kind, d):
+    ident = 'ask%05d' % next(seq)
+    (claude / 't3' / (name + '-' + ident + '.json')).write_text(json.dumps({'app': 'nullovation-city', 'kind': kind, 'version': 1, 'id': ident, 'at': ms(), **d}), encoding='utf-8')
+    return ident
+def ask(aid, tasks, **kw):
+    ident = write('attack', 't3-attack', {'attack': aid, 'project': 'Garden planner', 'folder': str(repo), 'tasks': tasks, **kw})
+    helper('open', 'nullovation-t3:attack/' + ident)
+    return json.loads((claude / 't3' / (ident + '.done.json')).read_text(encoding='utf-8'))
+def attack(aid, tasks, **kw): return {t['key']: t['thread'] for t in ask(aid, tasks, **kw)['tasks']}
+def tune(aid, **kw): write('tune', 't3-attack-tune', {'attack': aid, **kw}); look()
+def go(aid, key): write('go', 't3-attack-go', {'attack': aid, 'key': key})
+rfile = lambda aid, name: claude / 't3' / ('attack-' + aid) / name
+def result(aid, name, d): rfile(aid, name).write_text(json.dumps(d), encoding='utf-8')
+view = lambda aid: next(a for a in json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))['attacks'] if a['id'] == aid)
+tv = lambda aid, key: next(t for t in view(aid)['tasks'] if t['key'] == key)
+T = lambda key, title: {'key': key, 'title': title, 'kind': 'build', 'branch': 'attack/20261226-' + key, 'thread': '', 'message': '# Task: ' + title + '\nProject: Garden planner'}
+ON = lambda model, effort='': {'provider': 'claudeAgent', 'model': model, **({'effort': effort} if effort else {})}
+views = lambda: {a['id']: a for a in json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))['attacks']}
+copy = lambda key: trees / ('attack-20261226-' + key)
+def edit(path, was, now):                                 # one line of the app changed, as a task does
+    f = pathlib.Path(path) / 'app.txt'; f.write_text(f.read_text(encoding='utf-8').replace(was + '\n', now + '\n'), encoding='utf-8')
+def commit(path, msg): git(path, 'add', '-A'); git(path, 'commit', '-q', '-m', msg); return git(path, 'rev-parse', 'HEAD')
+def done(aid, key, th): status[th[key]] = 'idle'; result(aid, 'task-' + key + '.json', {'result': 'done'}); look()
+def merged(aid, key, version):                            # Claude merges it in your folder and says so
+    git(repo, 'merge', '--squash', '-q', 'attack/20261226-' + key); (repo / 'VERSION').write_text(version + '\n', encoding='utf-8')
+    result(aid, 'merge-' + key + '.json', {'result': 'merged', 'commit': commit(repo, key + ' (' + version + ')'), 'version': version})
+    status[view(aid)['merge']['thread']] = 'idle'; look()
+def fits(aid, key): git(copy(key), 'merge', '-q', '--no-edit', 'main'); result(aid, 'try-' + key + '.json', {'result': 'fits'})
+def later(aid, key, by=60000):                            # as if the watcher had asked a minute ago
+    runs = json.loads(STATE.read_text(encoding='utf-8')); t = runs['attacks'][aid]['tasks'][key]
+    for k in ('asked', 'went'): t[k] = t[k] - by if k in t else ms() - by
+    STATE.write_text(json.dumps(runs), encoding='utf-8')
+def older(p, by=600): os.utime(p, (time.time() - by, time.time() - by))
+
+try:
+    ok('--help says each task runs on a model of its own, and when the next group starts', b'each task of an attack runs on a model and effort of its own' in helper('--help').stdout.replace(b'\r', b''))
+
+    # ---------- a model for each task, and for the merges ----------
+    OLD = {**T('icons', 'Add plant icons'), 'thread': 'mcp:old-1', **ON('claude-opus-5-6', 'max')}
+    KEEP = {**T('water', 'Tune the watering'), 'thread': 'mcp:old-2'}
+    GONE = {**T('gate', 'Paint the gate'), 'thread': 'mcp:old-3', **ON('claude-gone-1', 'low')}
+    a = ask('at1', [{**T('beds', 'Draw the beds on a grid'), **ON('claude-haiku-5-5', 'low')}, T('size', 'Drag a bed to any size'), OLD, KEEP, GONE, {**T('deep', 'Dig deep'), **ON('claude-opus-5-6', 'ultrathink')}],
+            **ON('claude-sonnet-5-6', 'high'), merge=ON('claude-fable-5-2', 'xhigh'))
+    th = {t['key']: t['thread'] for t in a['tasks']}
+    ok('a task with a model of its own starts on it, the rest on the attack\'s', [runs_on(c) for c in starts()] == [('claude-haiku-5-5', 'effort=low'), ('claude-sonnet-5-6', 'effort=high'), ('claude-opus-5-6', '')], [runs_on(c) for c in starts()])
+    ok('Ultrathink is said in the message, as T3\'s own window does', starts()[2]['message'].startswith('Ultrathink:\n# Task: Dig deep'), starts()[2]['message'][:60])
+    ok('a task that has a conversation goes on in it, on the model picked for it, changed there first', confs()[0] == ['mcp:old-1', '--provider', 'claudeAgent', '--model', 'claude-opus-5-6', '--option', 'effort=max', '--json']
+       and [c['args'][:3] for c in calls() if c['args'][2:3] == ['mcp:old-1']] == [['thread', 'configure', 'mcp:old-1'], ['thread', 'send', 'mcp:old-1']], confs())
+    ok('one with none picked keeps the model it has', not any(c[0] == 'mcp:old-2' for c in confs()) and len(to('mcp:old-2')) == 1)
+    got = next(t for t in a['tasks'] if t['key'] == 'gate')
+    ok('one T3 will not change goes on with what it has, and says why', got['ok'] and 'Unknown model' in got.get('agentError', '') and len(to('mcp:old-3')) == 1, got)
+    status.update({v: 'running' for v in th.values()}); look()
+    on = {t['key']: t.get('on') for t in view('at1')['tasks']}
+    ok('the city is told what each runs on', on == {'beds': {'model': 'claude-haiku-5-5', 'effort': 'low'}, 'size': {'model': 'claude-sonnet-5-6', 'effort': 'high'}, 'icons': {'model': 'claude-opus-5-6', 'effort': 'max'}, 'water': None, 'gate': None, 'deep': {'model': 'claude-opus-5-6', 'effort': 'ultrathink'}}, on)
+    ok('and the attack and its merges, and that this watcher can change them', view('at1')['on'] == {'model': 'claude-sonnet-5-6', 'effort': 'high'} and view('at1')['merge']['on'] == {'model': 'claude-fable-5-2', 'effort': 'xhigh'} and json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))['tuning'] == 1)
+
+    # ---------- changed while it runs ----------
+    n = len(sends())
+    tune('at1', do='agent', key='water', **ON('claude-opus-5-6', 'high'))
+    ok('a model picked on a running row is changed in its conversation, with nothing said there', confs()[-1][:5] == ['mcp:old-2', '--provider', 'claudeAgent', '--model', 'claude-opus-5-6'] and len(sends()) == n and tv('at1', 'water')['on'] == {'model': 'claude-opus-5-6', 'effort': 'high'}, tv('at1', 'water'))
+    tune('at1', do='agent', key='water', **ON('claude-gone-1'))
+    ok('one T3 refuses is said, and the row keeps what it had', 'Unknown model' in tv('at1', 'water')['agentWhy'] and tv('at1', 'water')['on']['model'] == 'claude-opus-5-6' and abs(tv('at1', 'water')['agentAt'] - ms()) < 60000, tv('at1', 'water'))
+    n = len(confs())
+    tune('at1', do='agent', key='merge', **ON('claude-opus-5-6', 'max'))
+    ok('the merges\', before the first, are only kept: there is no conversation yet', view('at1')['merge']['on'] == {'model': 'claude-opus-5-6', 'effort': 'max'} and len(confs()) == n)
+    edit(copy('beds'), 'one', 'one, a grid'); commit(copy('beds'), 'Beds'); done('at1', 'beds', th)
+    ok('and the merge conversation starts on them', runs_on(starts()[-1]) == ('claude-opus-5-6', 'effort=max') and '--worktree' not in starts()[-1]['args'], starts()[-1]['args'])
+    mt = view('at1')['merge']['thread']; status[mt] = 'running'
+    tune('at1', do='agent', key='merge', **ON('claude-fable-5-2', 'high'))
+    ok('once it is there, it is changed in it', confs()[-1][:5] == [mt, '--provider', 'claudeAgent', '--model', 'claude-fable-5-2'] and view('at1')['merge']['on'] == {'model': 'claude-fable-5-2', 'effort': 'high'}, confs()[-1])
+    n = len(confs())
+    write('tune', 't3-attack-tune', {'attack': 'at1', 'do': 'agent', 'key': 'water'}); write('tune', 't3-attack-tune', {'attack': 'at1', 'do': 'agent', 'key': 'water', 'provider': 'claudeAgent', 'model': 'no good; rm'})
+    write('tune', 'other', {'attack': 'at1', 'do': 'agent', 'key': 'water', **ON('claude-opus-5-6')}); tune('at1', do='agent', key='nobody', **ON('claude-opus-5-6'))
+    ok('an ask with no model, a model T3 would not know, another kind or for no task does nothing', len(confs()) == n and not list((claude / 't3').glob('tune-*.json')), confs()[n:])
+    for bad in ({'tasks': [{**T('x', 'X'), 'provider': 'claudeAgent'}]}, {'tasks': [T('x', 'X')], 'merge': {'provider': 'claudeAgent', 'model': 'a b'}}, {'tasks': [T('x', 'X')], 'then': [{'attack': 'atx', 'tasks': [T('y', 'Y')]}]}, {'tasks': [T('x', 'X')], 'then': [{'attack': 'aty', 'tasks': [T('x', 'X')]}]}):
+        r = ask('atx', bad.pop('tasks'), **bad)
+        ok('and an attack that names one wrong, or a group twice or a branch twice, is refused: ' + r.get('error', '')[:60], r['ok'] is False, r)
+    write('let', 't3-attack-let', {'attack': 'at1', 'do': 'stop'}); [status.__setitem__(k, 'idle') for k in status]; git(repo, 'reset', '-q', '--hard'); look(4)
+    ok('(that attack is stopped)', view('at1')['state'] == 'finished', view('at1')['state'])
+
+    # ---------- the next group, by itself ----------
+    def whole(aid, key, th, version):                         # one task built, merged, and its attack over
+        (copy(key) / (key + '.txt')).write_text(key, encoding='utf-8'); commit(copy(key), key); done(aid, key, th)
+        status[view(aid)['merge']['thread']] = 'running'; merged(aid, key, version)
+        result(aid, 'finish.json', {'result': 'committed'}); status[view(aid)['merge']['thread']] = 'idle'; look()
+    status.clear()
+    G2, G3 = {'attack': 'b2', 'tasks': [{**T('b1x', 'Second one'), **ON('claude-opus-5-6', 'low')}, T('b2x', 'Second two')]}, {'attack': 'b3', 'tasks': [T('b3x', 'Third')]}
+    th = attack('b1', [T('b0x', 'First')], **ON('claude-sonnet-5-6', 'high'), merge=ON('claude-fable-5-2', 'max'), then=[G2, G3]); status[th['b0x']] = 'running'; look()
+    ok('the click carries the groups after it, and only the first starts', view('b1')['then'] == ['b2', 'b3'] and set(views()) == {'at1', 'b1'} and len([c for c in starts() if 'Second' in c['message']]) == 0, view('b1'))
+    whole('b1', 'b0x', th, '2.0.1')
+    v = views()
+    ok('merged whole and over, the next begins, the rest after it', v['b1']['state'] == 'finished' and 'then' not in v['b1'] and v['b2']['state'] == 'running' and v['b2']['then'] == ['b3'] and [t['state'] for t in v['b2']['tasks']] == ['starting', 'starting'], v.get('b2'))
+    ok('from where the one before left the folder, on the same agents', v['b2']['base'] == 'main' and v['b2']['on'] == {'model': 'claude-sonnet-5-6', 'effort': 'high'} and v['b2']['merge']['on'] == {'model': 'claude-fable-5-2', 'effort': 'max'})
+    look()
+    ok('its tasks start one a look, so a look never waits for all of them', [t['state'] for t in view('b2')['tasks']] == ['working', 'starting'] and runs_on(starts()[-1]) == ('claude-opus-5-6', 'effort=low') and (copy('b1x') / 'b0x.txt').exists(), view('b2')['tasks'])
+    (REFUSE.parent / 'refuse.txt.down').write_text('', encoding='utf-8'); look()
+    ok('T3 closing in between, the next waits for it', tv('b2', 'b2x')['state'] == 'starting', tv('b2', 'b2x'))
+    (REFUSE.parent / 'refuse.txt.down').unlink(); look()
+    ok('and starts once it is back', tv('b2', 'b2x')['state'] == 'working' and tv('b2', 'b2x')['thread'], tv('b2', 'b2x'))
+    th = {t['key']: t['thread'] for t in view('b2')['tasks']}; status.update({x: 'running' for x in th.values()}); look()
+    (copy('b1x') / 'b1x.txt').write_text('x', encoding='utf-8'); commit(copy('b1x'), 'x'); done('b2', 'b1x', th); status[view('b2')['merge']['thread']] = 'running'
+    write('let', 't3-attack-let', {'attack': 'b2', 'do': 'let', 'key': 'b2x'}); status[th['b2x']] = 'idle'; look(2)
+    merged('b2', 'b1x', '2.0.2'); result('b2', 'finish.json', {'result': 'committed'}); status[view('b2')['merge']['thread']] = 'idle'; look(2)
+    ok('a task let go of, and the group after it waits for you', view('b2')['state'] == 'finished' and 'b3' not in views() and 'then' not in view('b2'), view('b2'))
+
+    # ---------- when it does not ----------
+    n = 0
+    def two(aid, nxt, **kw):
+        global n
+        n += 1
+        k = f'c{n}x'; t = attack(aid, [T(k, 'C ' + str(n))], then=[{'attack': nxt, 'tasks': [T(f'd{n}x', 'D')]}], **kw); status[t[k]] = 'running'; look()
+        return k, t
+    k, t = two('c1', 'd1'); tune('c1', do='alone'); ok('Not by itself: the groups are let be', 'then' not in view('c1'), view('c1'))
+    whole('c1', k, t, '2.0.3'); ok('and the next does not start', view('c1')['state'] == 'finished' and 'd1' not in views(), list(views()))
+    k, t = two('c2', 'd2'); write('let', 't3-attack-let', {'attack': 'c2', 'do': 'stop'}); status[t[k]] = 'idle'; look(3)
+    ok('nor after a stop', view('c2')['state'] == 'finished' and 'd2' not in views(), list(views()))
+    k, t = two('c3', 'd3'); (copy(k) / 'z.txt').write_text('z', encoding='utf-8'); commit(copy(k), 'z'); done('c3', k, t); status[view('c3')['merge']['thread']] = 'running'; merged('c3', k, '2.0.4')
+    (repo / 'app.txt').write_text('mine\n', encoding='utf-8'); result('c3', 'finish.json', {'result': 'committed'}); status[view('c3')['merge']['thread']] = 'idle'; look()
+    ok('nor on a folder with changes of yours in it', view('c3')['state'] == 'finished' and 'd3' not in views(), list(views()))
+    git(repo, 'checkout', '-q', '--', 'app.txt')
+    k, t = two('c4', 'd4'); whole('c4', k, t, '2.0.5'); ok('(one that starts by itself)', view('d4')['state'] == 'running')
+    write('let', 't3-attack-let', {'attack': 'd4', 'do': 'let', 'key': 'd4x'}); look(2)
+    ok('one not started yet can be let go of: it never starts', view('d4')['state'] == 'finished' and not any('attack/20261226-d4x' in c['args'] for c in starts()), view('d4'))
+finally:
+    httpd.shutdown()
+    subprocess.run(['git', '-C', str(repo), 'worktree', 'prune'], capture_output=True)
+    shutil.rmtree(work, ignore_errors=True)
+print('no console errors (this pass has no browser)')

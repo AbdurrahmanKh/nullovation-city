@@ -185,6 +185,8 @@ try:
         ok('a command running on: a snail crawls on the leader box\'s bottom line', w and w['box'][1] + w['box'][3] == lc[1] + lc[3] and w['box'][0] == lc[0] and w['box'][2] == lc[2], (w, lc))
         wait(pg, "() => !Walkers._test.live().some(w => w.key.startsWith('visor:'))", timeout=3000)
         ok('the Visor flew off', walker(pg, 'visor:') is None)
+        got = pg.evaluate("() => { const v = Walkers._test.visor(); v.step(0.05, 200, 80); v.ending = true; v.step(0.05, 200, 80); v.ending = false; for (let i = 0; i < 20; i++) v.step(0.05, 200, 80); return v.at().every(Number.isFinite); }")
+        ok('one whose first hover Claude stopping cut short flies on when Claude starts again (1.0.23)', got is True, got)
         pg.wait_for_timeout(2000)
         shot(pg, '1015-snail.png', '#bubble .b-leader .lc')
 

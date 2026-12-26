@@ -280,6 +280,8 @@ const News = (() => {
       return true;
     }
     if (it.moment === 'one_left') return oneLeft(p, it.ref.mid) != null;
+    /* groups for an attack that newer ones replaced, or that were let go of, with nothing else on their page (1.0.23) */
+    if (it.moment === 'added') { const rs = addRepsOf(it); return !rs.length || !rs.every(r => r.add && r.add.groups && !addLive(p, r.add)); }
     if (it.moment === 'week' || it.moment === 'week_quiet') {
       if (it.ref.week !== c.wk) return false;
       const t = taskFor(p, it);
@@ -467,7 +469,8 @@ const News = (() => {
     if (!p) return null;
     const th = threadSlug(thread);
     const upd = undo && Array.isArray(undo.updated) ? undo.updated : [];
-    const add = undo && (undo.todos.length || undo.notes.length || undo.links.length || upd.length) ? { todos: [...undo.todos], notes: [...undo.notes], links: [...undo.links], updated: upd.map(w => w.id) } : null;
+    const add = undo && (undo.todos.length || undo.notes.length || undo.links.length || upd.length || undo.groups) ? { todos: [...undo.todos], notes: [...undo.notes], links: [...undo.links], updated: upd.map(w => w.id),
+      ...(undo.groups ? { groups: undo.groups.at, tasks: undo.groups.tasks } : {}) } : null;     // what goes together in its attacks (1.0.23), by when it came
     const rounds = (undo && undo.rounds || []).map(r => { const t = p.todos.find(x => x.id === r.id); return { tid: r.id, title: t && t.round ? t.round.title : '' }; });
     if (!add && !rounds.length && !entry && !commits.length) return null;
     const rep = { id: uid('rp'), pid: p.id, task, summary, at: Date.now(), written: written || 0, sid: '', fin: 0, reply: '', alone: false, entry, add, rounds,
@@ -528,14 +531,16 @@ const News = (() => {
   /* What is still there of what Claude added, and whether its Undo is. */
   const addedOf = (p, add) => ({ ts: add.todos.map(id => p.todos.find(t => t.id === id)).filter(Boolean),
     ns: add.notes.map(id => allNotes(p).find(n => n.id === id)).filter(Boolean), ls: add.links.map(id => p.links.find(l => l.id === id)).filter(Boolean),
+    gs: add.groups && p.attackPlan && p.attackPlan.at === add.groups && p.attackPlan.groups ? p.attackPlan.groups : [],
     us: (add.updated || []).map(id => allNotes(p).find(n => n.id === id)).filter(Boolean) });     // notes Claude put in a task, and brought up to date (0.1.71)
-  const addLive = (p, add) => { const a = addedOf(p, add); return a.ts.length + a.ns.length + a.ls.length + a.us.length > 0; };
+  const addLive = (p, add) => { const a = addedOf(p, add); return a.ts.length + a.ns.length + a.ls.length + a.us.length + a.gs.length > 0; };
   /* What Claude added, named, not just counted: one of a kind by its name, more by their count. */
   function addedWords(p, add) {
     const a = addedOf(p, add);
     const kind = (list, one, many, name) => (!list.length ? '' : list.length > 1 ? plural(list.length, one, many) : 'a ' + one + (name(list[0]) ? ', ' + cut(name(list[0]), 40) : ''));
     const bits = [kind(a.ts, 'task', 'tasks', t => t.text), kind(a.ns, 'note', 'notes', n => n.title), kind(a.ls, 'link', 'links', l => l.label || suggestLabel(l.url)),
-      a.us.length ? (a.us.length > 1 ? 'new versions of ' + plural(a.us.length, 'note', 'notes') : 'a new version of ' + cut(noteHead(a.us[0]), 40)) : ''].filter(Boolean);
+      a.us.length ? (a.us.length > 1 ? 'new versions of ' + plural(a.us.length, 'note', 'notes') : 'a new version of ' + cut(noteHead(a.us[0]), 40)) : '',
+      a.gs.length ? plural(a.gs.length, 'group', 'groups') + ' of tasks to attack' : ''].filter(Boolean);
     if (bits.length < 2) return bits[0] || '';
     return bits.slice(0, -1).join(', ') + (bits.some(b => b.includes(', ')) ? ', and ' : ' and ') + bits[bits.length - 1];
   }
@@ -1579,7 +1584,8 @@ const News = (() => {
       if (!live.length) return null;
       const uniq = list => list.filter((id, i) => list.indexOf(id) === i), notes = uniq(live.flatMap(r => r.add.notes));
       /* a note added and brought up to date in the same turn is one note added */
-      return { todos: uniq(live.flatMap(r => r.add.todos)), ms: [], notes, links: uniq(live.flatMap(r => r.add.links)), updated: uniq(live.flatMap(r => r.add.updated || [])).filter(id => !notes.includes(id)) }; };
+      return { todos: uniq(live.flatMap(r => r.add.todos)), ms: [], notes, links: uniq(live.flatMap(r => r.add.links)), updated: uniq(live.flatMap(r => r.add.updated || [])).filter(id => !notes.includes(id)),
+        groups: Math.max(0, ...live.map(r => r.add.groups || 0)) }; };
     const pg = mkPage(p, { keys: [key, ...reps.map(r => 'added:' + r.id), it ? it.key : ''], it, moment: 'added', type: 'attach', t });
     pg.left = () => !!merged();
     pg.view = where => {
@@ -1604,11 +1610,19 @@ const News = (() => {
       ...[...a.ns, ...a.us].map(n => h('div', { class: 'lc-att lc-att-note' }, noteTile(p, n), del('note', n.id, noteHead(n)))),
       ...a.ls.map(l => { const lt = linkTarget(l); return h('div', { class: 'lc-att' }, h('span', { class: 'lc-att-name' },
         lt.href ? h('a', { class: 'lc-att-link', href: lt.href, target: lt.blank ? '_blank' : null, rel: 'noopener', dir: 'auto', title: lt.title }, lt.name) : h('b', { dir: 'auto' }, lt.name)), del('link', l.id, lt.name)); }),
+      ...(a.gs.length ? [h('div', { class: 'lc-att' }, h('span', { class: 'lc-att-name' }, iconEl('attack', 12), h('a', { class: 'lc-att-link', href: '#', title: a.gs.map((g, i) => (i + 1) + '. ' + g.name).join('\n'),
+        onclick: e => { e.preventDefault(); e.stopPropagation(); Attack.openOn(p); } }, 'Open them in Attack')), del('groups', '', 'the groups'))] : []),
     ];
     return h('div', { class: 'lc-atts' }, ...rows);
   }
   /* Delete, on what Claude added: it goes from the city, with Undo in a toast. */
   function deleteAdded(p, kind, id) {
+    if (kind === 'groups') {
+      const undo = Attack.dropGroups(p);
+      redrawTalk();
+      toast('Let the groups of ' + p.name + ' go.', '', { label: 'Undo', run: () => { undo(); redrawTalk(); } });
+      return;
+    }
     let back = null, name = '';
     if (kind === 'task') { const i = p.todos.findIndex(t => t.id === id); if (i < 0) return; const t = p.todos[i]; name = t.text; p.todos.splice(i, 1); back = () => p.todos.splice(Math.min(i, p.todos.length), 0, t); }
     else if (kind === 'link') { const i = p.links.findIndex(l => l.id === id); if (i < 0) return; const l = p.links[i]; name = linkTarget(l).name; p.links.splice(i, 1); back = () => p.links.splice(Math.min(i, p.links.length), 0, l); }

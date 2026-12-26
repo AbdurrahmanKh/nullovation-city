@@ -77,6 +77,7 @@ const Walkers = (() => {
         if (this.ending) { hold = 0; lean = 0; y -= 34 * dt; out += dt / 0.6; if (out >= 1) this.done = true; return true; }
         out = 0;
         if (hold > 0) { hold -= dt; lean = 0; if (hold <= 0) to = pick(); return true; }
+        if (!to) to = pick();                                  // Claude started again before the first hover was over, which its ending had cut (1.0.23)
         const dx = to[0] - x, dy = to[1] - y, n = Math.hypot(dx, dy), sp = 26;
         lean = Math.abs(dx) > 0.35 * n ? Math.sign(dx) : 0;
         if (n <= sp * dt) { x = to[0]; y = to[1]; hold = rnd(0.5, 1.8); } else { x += dx / n * sp * dt; y += dy / n * sp * dt; }
@@ -406,7 +407,7 @@ const Walkers = (() => {
     ArtStyle.onChange(() => { vis.clear(); scan(); });
   }
   return { init, scan,
-    _test: { live: () => [...live.values()].map(w => ({ key: w.key, kind: w.kind, phase: w.phase ? w.phase() : 'fall', at: w.at ? w.at() : [w.x], ending: !!w.ending, falling: !!w.falling,
+    _test: { visor, live: () => [...live.values()].map(w => ({ key: w.key, kind: w.kind, phase: w.phase ? w.phase() : 'fall', at: w.at ? w.at() : [w.x], ending: !!w.ending, falling: !!w.falling,
       box: (r => [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)])(w.c.getBoundingClientRect()), host: w.host ? (w.host.id || w.host.className) : 'body' })),
       SPOTS: SPOTS.map(s => s.id) } };
 })();

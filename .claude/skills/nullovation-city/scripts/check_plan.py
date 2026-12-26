@@ -283,7 +283,7 @@ def check_tasks(data, errors, warnings):
     return report(errors, warnings, f'{n} tasks' + (f' for the milestone "{ms}"' if ms else ', milestone picked when loading') + '.')
 
 
-CHANGES = {'done', 'add-note', 'add-tasks', 'edit-description', 'add-link', 'replace-plan', 'add-round', 'commit', 'committed'}
+CHANGES = {'done', 'add-note', 'add-tasks', 'edit-description', 'add-link', 'replace-plan', 'add-round', 'commit', 'committed', 'attack-groups'}
 CLAUDE_CREDIT = re.compile(r'co-authored-by\s*:|generated with', re.I)   # what a commit message never carries (references/commit.md); a feature named for Claude is fine
 NOTE_KINDS = ['decision', 'mocks', 'attachments', 'how']     # what the skill sends
 TASK_KINDS = {'decision': 'Important decisions', 'mocks': 'Mocks', 'attachments': 'Important attachments'}   # a task's own, one each, by title
@@ -371,13 +371,92 @@ def check_change(data, errors, warnings):
             check_commit(c, where, errors, warnings)
         if do == 'committed':
             check_committed(c, where, errors)
+        if do == 'attack-groups':
+            check_groups(c, where, errors, warnings, open_titles(data.get('project')))
         if do == 'replace-plan' and not isinstance(c.get('plan'), dict):
             errors.append(f'{where} (replace-plan) needs a "plan" object with the About, milestones and tasks')
     if kinds.count('commit') > 1:
         errors.append('one "commit" change an update: put every commit in its "commits" list, in order')
+    if kinds.count('attack-groups') > 1:
+        errors.append('one "attack-groups" change an update: the groups replace the ones before')
     ask = [k for k in kinds if k in ('done', 'edit-description', 'replace-plan', 'commit')]
     return report(errors, warnings, f'{len(kinds)} changes for "{data.get("project")}": {", ".join(kinds) or "none"}.'
                   + (f' {len(ask)} wait for the user to apply.' if ask else ' All apply at once, with Undo.'))
+
+
+def open_titles(project):
+    """The titles of the project's open tasks, from the city's summary; None when it cannot be read or has no such project."""
+    inbox = inbox_folder()
+    try:
+        d = json.load(open(inbox.parent / 'city' / 'summary.json', encoding='utf-8'))
+        p = next(p for p in d['projects'] if p['name'].strip().lower() == str(project).strip().lower())
+        return {t['task'].strip().lower() for m in p['milestones'] for t in m.get('open') or []}
+    except Exception:
+        return None
+
+
+def check_groups(c, where, errors, warnings, known):
+    """What goes together in a building's attacks (references/analysis.md): groups in the order to build them, each with its
+    name, what the user tries once it is built, and its tasks, a task waiting only for one in an earlier group."""
+    groups = c.get('groups')
+    if not isinstance(groups, list) or not groups:
+        errors.append(f'{where} (attack-groups) needs a non-empty "groups" list: {{ "name", "test", "tasks" }} each')
+        return
+    if len(groups) > 20:
+        errors.append(f'{where} (attack-groups): at most 20 groups')
+    key = lambda s: str(s).strip().lower()
+
+    def agent(x, w):
+        model, effort = x.get('model'), x.get('effort')
+        if model is not None and not (isinstance(model, str) and re.match(r'^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$', model)):
+            errors.append(f'{w}: "model" is an id from the message\'s list, such as claude-opus-5-6')
+        if effort is not None and (model is None or effort not in ('low', 'medium', 'high', 'xhigh', 'max')):
+            errors.append(f'{w}: "effort" is low, medium, high, xhigh or max, and goes with a "model"')
+
+    placed = {key(t['task']) for g in groups if isinstance(g, dict) and isinstance(g.get('tasks'), list) for t in g['tasks'] if isinstance(t, dict) and isinstance(t.get('task'), str)}
+    before, seen = set(), {}
+    for i, g in enumerate(groups):
+        w = f'{where} (group {i + 1})'
+        if not isinstance(g, dict) or not isinstance(g.get('name'), str) or not g['name'].strip():
+            errors.append(f'{w} needs a "name": what the group gives, in a few plain words')
+            continue
+        if not isinstance(g.get('test'), str) or not g['test'].strip():
+            errors.append(f'{w} needs "test": what the user tries once it is built, in one sentence')
+        tasks = g.get('tasks')
+        if not isinstance(tasks, list) or not tasks:
+            errors.append(f'{w} has no tasks')
+            continue
+        if len(tasks) > 20:
+            errors.append(f'{w}: an attack starts at most 20 tasks at once; split it by what is tested together')
+        here = set()
+        for j, t in enumerate(tasks):
+            tw = f'{w}, task {j + 1}'
+            if not isinstance(t, dict) or not isinstance(t.get('task'), str) or not t['task'].strip():
+                errors.append(f'{tw} needs "task": its title, exactly as in the message')
+                continue
+            k = key(t['task'])
+            if k in seen:
+                errors.append(f'{tw}: "{t["task"]}" is in {seen[k]} already; a task goes in one group')
+            seen[k] = w
+            here.add(k)
+            if known is not None and k not in known:
+                errors.append(f'{tw}: "{t["task"]}" is not an open task of this project in the city\'s summary, so the city would leave it out')
+            after = t.get('after') or []
+            after = after if isinstance(after, list) else [after]
+            for a in after:
+                if key(a) not in before and (key(a) in placed or known is None or key(a) not in known):
+                    errors.append(f'{tw} waits for "{a}", which is not in an earlier group' + ('' if key(a) in placed else ' nor an open task you were not given'))
+            if after and not (isinstance(t.get('why'), str) and t['why'].strip()):
+                errors.append(f'{tw} waits, so it needs "why", in a few plain words')
+            if FILES.search(str(t.get('why') or '')):
+                warnings.append(f'{tw}: "why" names a file; say it as someone using the project would')
+            agent(t, tw)
+        before |= here
+    if 'merge' in c:
+        if not isinstance(c['merge'], dict):
+            errors.append(f'{where} (attack-groups): "merge" is {{ "model", "effort" }}')
+        else:
+            agent(c['merge'], f'{where} (the merges)')
 
 
 def check_commit(c, where, errors, warnings):

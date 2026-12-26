@@ -2,7 +2,9 @@
   Claude updates the city (0.1.36): Claude drops a change file into inbox/ in the Claude folder, and the city picks it
   up within a few seconds, with no Load plan or tasks. Each kind of change follows its own rule, as decided in Even
   Better Claude Connections, Round 1 (A1):
-    applies at once, with a toast and Undo:   add-tasks, add-note, add-link, add-round (0.1.55)
+    applies at once, with a toast and Undo:   add-tasks, add-note, add-link, add-round (0.1.55), attack-groups
+                                              (what goes together in the building's attacks, 1.0.23: it shows in the
+                                              Attack panel and changes nothing in the project)
     asks first, with Apply and Dismiss:       done (tick tasks), edit-description, replace-plan, commit (a commit
                                               message, with Commit and push, Commit and Push Button, Round 1)
     said by its leader, once Claude did it:   committed (a commit Claude made and pushed when the button asked)
@@ -16,7 +18,7 @@
   or dismissed on its own.
 */
 const ClaudeInbox = (() => {
-  const AT_ONCE = new Set(['add-tasks', 'add-note', 'add-link', 'add-round']);
+  const AT_ONCE = new Set(['add-tasks', 'add-note', 'add-link', 'add-round', 'attack-groups']);
   const ASK = new Set(['done', 'edit-description', 'replace-plan', 'commit']);
   const KEEP_DAYS = 14;                       // done and rejected files are cleared after two weeks
   let pending = [], pendingSig = '', busy = false, prunedDay = '';
@@ -230,14 +232,17 @@ const ClaudeInbox = (() => {
            takes it back out */
         logActivity(p, 'Claude attached a wizard round to ' + t.text + ': ' + t.round.title);
         added.rounds.push({ id: t.id, was, line: p.activity[p.activity.length - 1] });
+      } else if (c.do === 'attack-groups' && typeof Attack !== 'undefined') {
+        const g = Attack.takeGroups(p, c);                       // the analysis's groups, in place of the ones before (1.0.23)
+        if (g) { added.groups = g; Attack.refresh(); }
       }
     }
     const bits = [tasks && 'added ' + plural(tasks, 'task', 'tasks'), added.notes.length && (tasks ? 'a note' : 'wrote a note'), added.updated.length && 'brought a note up to date', added.links.length && (tasks || added.notes.length ? plural(added.links.length, 'link', 'links') : 'added ' + plural(added.links.length, 'link', 'links')),
-      added.rounds.length && (added.rounds.length === 1 ? 'attached a wizard round' : 'attached ' + added.rounds.length + ' wizard rounds')].filter(Boolean);
+      added.rounds.length && (added.rounds.length === 1 ? 'attached a wizard round' : 'attached ' + added.rounds.length + ' wizard rounds'), added.groups && 'sorted ' + plural(added.groups.tasks, 'task', 'tasks') + ' into ' + plural(added.groups.n, 'group', 'groups') + ' to attack'].filter(Boolean);
     const what = bits.length > 1 ? bits.slice(0, -1).join(', ') + ' and ' + bits[bits.length - 1] : bits[0] || '';
     /* a round, a note in a task (0.1.71), and since 0.2.10 a task or a link: the open building shows it, in place while
        a field there is typed in */
-    if (what) { window.changed(p); if ((tasks || added.links.length || added.rounds.length || added.notes.length || added.updated.length) && typeof FullView !== 'undefined' && FullView.live()) FullView.refreshRounds(); }
+    if (what && (tasks || added.notes.length || added.updated.length || added.links.length || added.rounds.length)) { window.changed(p); if ((tasks || added.links.length || added.rounds.length || added.notes.length || added.updated.length) && typeof FullView !== 'undefined' && FullView.live()) FullView.refreshRounds(); }
     return { what, todos: p.todos.filter(t => !before.todos.has(t.id)).map(t => t.id), ms: p.milestones.filter(m => !before.ms.has(m.id)).map(m => m.id), ...added };
   }
   function undoNow(p, u) {

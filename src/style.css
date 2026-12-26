@@ -2544,10 +2544,10 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .atk-ms-none { cursor: default; color: var(--ink-soft); }
 .atk-ms-picked { padding: 2px 6px; font: 400 11px/1 var(--f-pixel); color: #2B2542; background: var(--accent); }
 .atk-task-list { list-style: none; margin: 0; padding: 0 0 0 4px; display: flex; flex-direction: column; gap: 4px; }
-.atk-task { display: flex; align-items: center; gap: 10px; padding: 5px 8px; background: var(--field); box-shadow: var(--px-edge); }
+.atk-task { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 5px 8px; background: var(--field); box-shadow: var(--px-edge); }
 .atk-task.on { background: #3A2766; box-shadow: 0 0 0 2px var(--accent); }
 .atk-task .cb { flex: none; margin: 0; }
-.atk-task-body { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.atk-task-body { flex: 1 1 190px; min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
 .atk-task-text { padding: 0; background: none; border: 0; color: var(--ink); font: inherit; font-size: 14px; line-height: 1.35; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
 .atk-task-text:hover, .atk-task-text:focus-visible { text-decoration: underline; outline: none; }
 .atk-task-meta { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
@@ -2584,6 +2584,44 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .atk-go .ic { display: inline-flex; }
 .atk-go[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .atk-why { margin: 0; font-size: 13.5px; color: var(--muted); }
+/* what goes together, and the model each task runs on (1.0.23): the groups in the milestones' place, one press from them;
+   a model's name on its row, quiet while it is the attack's own, its list opening under the row */
+.atk-h-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
+.atk-h-row .atk-h { margin: 0; min-width: 0; }
+.atk-by { flex: none; display: inline-flex; box-shadow: var(--px-edge); }
+.atk-by-opt { height: 26px; padding: 0 10px; border: 0; font: 500 13px/1 var(--f-body); color: var(--muted); background: var(--field); cursor: pointer; }
+.atk-by-opt:hover, .atk-by-opt:focus-visible { color: var(--ink); background: var(--hover); }
+.atk-by-opt.on { color: #fff; background: var(--accent-btn); }
+.atk-sorted { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 10px; margin: 0 0 12px; }
+.atk-sorted .note { margin: 0; font-size: 13px; }
+.atk-auto { grid-column: 1 / -1; justify-self: start; display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--ink-soft); cursor: pointer; }
+.atk-auto .cb { margin: 0; }
+.atk-auto:has(.cb:disabled) { opacity: .55; cursor: not-allowed; }
+.atk-read { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; padding: 7px 8px 7px 10px; font-size: 13.5px; color: var(--ink); background: var(--panel); box-shadow: inset 2px 0 0 #FF8B6B; }
+.atk-read.asks { box-shadow: inset 2px 0 0 #F2B53A; }
+.atk-read .ic { flex: none; display: inline-flex; color: #FF8B6B; }
+.atk-read > span:not(.ic) { flex: 1; min-width: 0; }
+.atk-read-x { width: 26px; height: 26px; color: var(--muted); }
+.atk-g-n { flex: none; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; display: inline-grid; place-items: center; font: 700 12px/1 var(--f-body); color: #2B2542; background: #FFD27A; }
+.atk-test { margin: -1px 0 1px; padding-left: 42px; font-size: 13px; line-height: 1.4; color: var(--ink-soft); }
+.atk-test b { font-weight: 600; color: var(--ink); }
+.atk-wait { display: inline-flex; align-items: flex-start; gap: 5px; font-size: 12.5px; line-height: 1.35; color: var(--muted); }
+.atk-wait .ic { flex: none; display: inline-flex; margin-top: 2px; }
+.atk-wait.warn { color: var(--soon); }
+.atk-agent { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 0; font: 500 12.5px/1 var(--f-body); color: var(--muted); background: transparent; cursor: pointer; white-space: nowrap; }
+.atk-agent.own { color: var(--ink); background: var(--panel); box-shadow: var(--px-edge); }
+.atk-agent .ic { display: inline-flex; opacity: .7; }
+.atk-agent:hover, .atk-agent:focus-visible, .atk-agent.open { color: var(--ink); background: var(--hover); }
+.atk-agents { flex: 1 1 100%; min-width: 0; }
+.atk-agents .oc-folders { max-width: 420px; margin: 2px 0 4px; }
+.atk-merges { display: inline-flex; align-items: center; gap: 6px; margin-left: 10px; }
+.atk-row-under { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; }
+.atk-row-under .atk-agent { height: 20px; padding: 0 5px; margin-left: -1px; }
+.atk-merge .atk-agent { height: 24px; }
+.atk-next { margin: 0 0 8px; }
+.atk-analyze { display: inline-flex; align-items: center; gap: 7px; }
+.atk-analyze .ic { display: inline-flex; color: #FF9A78; }
+.atk-analyze[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 /* the running attack: one row per task, with what its branch is doing; the rounds waiting for you beside them */
 .atk-run { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
 .atk-run.with-side { grid-template-columns: minmax(0, 1fr) minmax(230px, 280px); }
