@@ -262,7 +262,10 @@ const Rounds = (() => {
   }
   /* What is next's chip, beside Pinned and Starred: the count while open, Answered after; Needs a round (C2). */
   function chip(p, t) {
-    const kind = hatOf(t);
+    const kind = hatOf(t), mock = needsMock(t);
+    /* Needs a mock on it too, both in one when the task needs both (Needs a Mock, Round 1, M1, 2) */
+    if (mock && kind === 'need') return h('span', { id: 'pvNextRound', class: 'round-chip need', title: 'Needs a round and a mock' }, hatSpan('need', 12), mockSpan(12), 'Round and mock');
+    if (mock && !kind) return h('span', { id: 'pvNextMock', class: 'round-chip need', title: 'Needs a mock' }, mockSpan(12), 'Needs a mock');
     if (!kind) return null;
     if (kind === 'need') return h('span', { id: 'pvNextRound', class: 'round-chip need', title: NEED_TITLE }, hatSpan('need', 12), NEED_TITLE);
     const st = roundState(t);

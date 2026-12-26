@@ -293,8 +293,28 @@ function takeBack(t, was) {
   if (was.round) t.round = was.round; else delete t.round;
   setNeedRound(t, was.need);
 }
-/* For Claude: a line in a task's copy and the milestone's (B1: always a wizard round). */
-const needWords = t => (needsRound(t) ? (t.round ? 'Needs its next wizard round before any work.' : 'Needs a wizard round before any work.') : '');
+
+/* ---------- Needs a mock (his task "Needs Mock when thinking") ---------- */
+/* His words: "it will simply add a line to Claude to Mock first, if round and mock, then the round should come with an
+   accompanying mock." Designed in Needs a Mock, Round 1. A task marked by hand, on any open task, a round waiting or
+   not. Its mark is a page laid out in blocks (A1), an outline in the hat's gray, beside the hat. It comes off by itself
+   once Claude's Mocks note is on the task (B1). */
+const MOCK_PATHS = '<path d="M3 4h18v16H3z"/><path d="M3 8.6h18"/><path d="M6.4 12h4.8v4.6H6.4z"/><path d="M14 12.4h4M14 16.2h4"/>';
+const mockSvg = size => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true" focusable="false">${MOCK_PATHS}</svg>`;
+const mockSpan = (size = 14) => h('span', { class: 'mock-ic', 'aria-hidden': 'true', html: mockSvg(size) });
+const needsMock = t => !!(t && t.needMock === true && isOpenTask(t));
+function setNeedMock(t, on) { if (on) t.needMock = true; else delete t.needMock; }
+/* What a task's rows wear beside the hat: a mark with nothing to open. */
+const mockMark = (t, cls = '') => (needsMock(t) ? h('span', { class: 'mock-mark' + (cls ? ' ' + cls : ''), role: 'img', 'data-task': t.id, 'aria-label': 'Needs a mock: ' + t.text, title: 'Needs a mock', html: mockSvg(14) }) : null);
+/* What Claude is told (M1, 4 and 5), at the end of the task's message: on Build it, and with a wizard round. */
+const MOCK_LINE = 'Make a mock first, before you build any of it: something I can open and look at, with how it is now beside it when it changes something. Show it to me, put it in this task\'s Mocks note, and wait for my answer.';
+const ROUND_MOCK_LINE = 'Make a mock to go with the round: something I can open and look at, showing what its questions ask about. The questions name it, and I get the two together. Put it in this task\'s Mocks note.';
+/* For Claude: a line in a task's copy and the milestone's (Needs a Wizard Round, B1: always a wizard round). A copy that
+   asks for a brainstorm leaves the mock out: a brainstorm asks for none (mock false). */
+function needWords(t, mock = true) {
+  const r = needsRound(t) ? (t.round ? 'its next wizard round' : 'a wizard round') : '', m = mock && needsMock(t);
+  return r || m ? 'Needs ' + (r ? r + (m ? ', with a mock,' : '') : 'a mock') + ' before any work.' : '';
+}
 
 /* What a task's rows wear: the outline while it needs a round, else its round's gray or teal. A hat shows on an open
    task only: a ticked, waiting or archived task keeps its round, and wears none. */

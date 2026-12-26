@@ -130,6 +130,8 @@ const OpenInClaude = (() => {
           h('input', { id: 'ocBrainstorm', type: 'checkbox', checked: st.brainstorm, onchange: e => { st.brainstorm = e.target.checked; render(); const c = $('#ocBrainstorm', panel); if (c) c.focus(); } }),
           'Make a brainstorming round'));
       }
+      /* what Needs a mock adds to the message (Needs a Mock, Round 1, M1, 3); a brainstorm asks for none */
+      if (opts.think && needsMock(opts.task) && !(st.tab === 'think' && st.brainstorm)) kids.push(h('p', { id: 'ocMock', class: 'oc-mock' }, mockSpan(14), st.tab === 'think' ? 'The round comes with a mock' : 'Claude makes a mock first'));
       const f = st.folder, need = p ? 'Add a link to a folder on this computer to open it there' : 'Opens from a project that links a folder on this computer';
       /* On a phone, Copy only, to paste into the Claude app: the desktop app's and the terminal's links cannot open there
          (0.1.75, B4). */

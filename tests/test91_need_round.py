@@ -76,7 +76,7 @@ with sync_playwright() as p:
     open_task(T1)
     marks = ev("() => [...document.querySelectorAll('#pvSide .pv-mark')].map(b => b.dataset.mark)")
     ok(f'the title row keeps Pin as next and Star for the city, and no hat ({marks})', marks == ['pin', 'star'])
-    ok("the box sits in the round's spot, under Shift", ev("() => !!document.querySelector('#pvSide .pv-round-slot > label.pv-need-row #pvTaskNeed')")
+    ok("the box sits in the round's spot, under Shift", ev("() => !!document.querySelector('#pvSide .pv-round-slot > .pv-need-line > label.pv-need-row #pvTaskNeed')")
        and ev("() => { const f = document.querySelector('#pvSide .pv-fields').getBoundingClientRect(), b = document.querySelector('#pvSide .pv-need-row').getBoundingClientRect(); return b.top >= f.bottom; }"))
     ok('not ticked at first, its words Needs a round, with what it does', checked() is False and pg.text_content('#pvSide .pv-need-row').strip() == 'Needs a round'
        and pg.get_attribute('#pvSide .pv-need-row', 'title') == 'It asks Claude for a wizard round before any work, and Open in Claude starts on Think')
@@ -145,7 +145,7 @@ with sync_playwright() as p:
 
     # ---------- an answered round can be marked for its next one (B2) ----------
     ok('the mark shows again once the round is answered, under its card', pg.locator(mark).count() == 1 and checked() is False
-       and ev("() => { const s = document.querySelector('#pvSide .pv-round-slot'); return s.firstElementChild.classList.contains('pv-round') && s.lastElementChild.classList.contains('pv-need-row'); }"))
+       and ev("() => { const s = document.querySelector('#pvSide .pv-round-slot'); return s.firstElementChild.classList.contains('pv-round') && s.lastElementChild.matches('.pv-need-line') && !!s.lastElementChild.querySelector('#pvTaskNeed'); }"))
     ok('the row wears the teal hat until then', ev(f"() => document.querySelector('{row}').classList.contains('hat-done')"))
     pg.click(mark); pg.wait_for_timeout(200)
     ok('marked, the row wears the outline in place of the teal', ev(f"() => document.querySelector('{row}').classList.contains('hat-need')"))

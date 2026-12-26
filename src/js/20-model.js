@@ -333,13 +333,15 @@ function taskForClaude(p, t, now = Date.now(), { kind = '', ask = false } = {}) 
   if (t.repeat) L.push('Repeats: ' + repeatText(t.repeat));
   if (t.shift) L.push('Shift: ' + shiftName(t.shift));
   L.push('State: ' + (t.done ? (t.archived ? 'done, in the archive' : 'done') : isSchedule(t) ? 'a schedule: a new copy of it comes on every date, done or not; the next ' + backWhen(t, now) : isWaiting(t, now) ? 'ticked; it comes back ' + backWhen(t, now) : 'open'));
-  if (needWords(t)) L.push(needWords(t));                     // Needs a round (0.3.25)
+  const mock = ask !== 'brainstorm';
+  if (needWords(t, mock)) L.push(needWords(t, mock));         // Needs a round (0.3.25), Needs a mock
   if (leftWork(t)) L.push(leftForClaude(t));                  // work an attack left on a branch (1.0.21)
   L.push('');
   L.push('## Description');
   L.push((t.description || '').trim() || 'No description yet.');
   L.push(...taskNotesForClaude(t));
   if (t.round) L.push(...roundForClaude(t, { inline: kind === 'chat' || !(typeof ClaudeWork !== 'undefined' && ClaudeWork.folder()) }));
+  if (mock && needsMock(t)) L.push('', ask ? ROUND_MOCK_LINE : MOCK_LINE);
   L.push('', ask === 'brainstorm' ? BRAINSTORM_LINE : ask ? ROUND_LINE : REPORT_LINE);
   return L.join('\n');
 }
@@ -511,12 +513,12 @@ function readAttacks(r) {
     seen.add(a.id);
     const keys = new Set();
     const tasks = (Array.isArray(a.tasks) ? a.tasks : []).filter(t => t && typeof t.id === 'string' && ATTACK_ID.test(t.key) && !keys.has(t.key) && keys.add(t.key)).slice(0, 40)
-      .map(t => ({ id: t.id.slice(0, 80), key: t.key, title: str(t.title, 200), branch: str(t.branch, 80), ...(typeof t.ra === 'string' ? { ra: str(t.ra, 200) } : {}),
+      .map(t => ({ id: t.id.slice(0, 80), key: t.key, title: str(t.title, 200), branch: str(t.branch, 80), ...(typeof t.ra === 'string' ? { ra: str(t.ra, 200) } : {}), ...(t.mock === true ? { mock: true } : {}),
         ...(typeof t.merged === 'number' && isFinite(t.merged) ? { merged: t.merged } : {}), ...(str(t.version, 30) ? { version: str(t.version, 30) } : {}),
         ...(typeof t.let === 'number' && isFinite(t.let) ? { let: t.let } : {}), ...(t.soon === true ? { soon: true } : {}), ...readReview(t) }));
     /* the groups that start by themselves after it (1.0.23), each an attack of its own */
     const then = (Array.isArray(a.then) ? a.then : []).filter(g => g && ATTACK_ID.test(g.id) && Array.isArray(g.tasks)).slice(0, PLAN_GROUPS).map(g => ({ id: g.id, name: str(g.name, 120),
-      tasks: g.tasks.filter(t => t && typeof t.id === 'string' && ATTACK_ID.test(t.key)).slice(0, 40).map(t => ({ id: t.id.slice(0, 80), key: t.key, title: str(t.title, 200), branch: str(t.branch, 80), ra: str(t.ra, 200) })) })).filter(g => g.tasks.length);
+      tasks: g.tasks.filter(t => t && typeof t.id === 'string' && ATTACK_ID.test(t.key)).slice(0, 40).map(t => ({ id: t.id.slice(0, 80), key: t.key, title: str(t.title, 200), branch: str(t.branch, 80), ra: str(t.ra, 200), ...(t.mock === true ? { mock: true } : {}) })) })).filter(g => g.tasks.length);
     out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}),
       ...(a.stopped === true ? { stopped: true } : {}), ...(a.review === true ? { review: true } : {}), ...(a.readFirst === true ? { readFirst: true } : {}), ...(typeof a.dirty === 'number' && a.dirty > 0 ? { dirty: Math.round(a.dirty) } : {}), ...(then.length ? { then } : {}), tasks });
   }
@@ -570,7 +572,7 @@ function sanitizeProjects(raw) {
         id: typeof t.id === 'string' && t.id ? t.id : uid('t'), text: t.text.slice(0, 500), description: typeof t.description === 'string' ? t.description.slice(0, 8000) : '',
         done: !!t.done, doneAt: typeof t.doneAt === 'number' ? t.doneAt : null,
         due: parseYmd(t.due) != null ? t.due : '', milestoneId: typeof t.milestoneId === 'string' ? t.milestoneId : null,
-        ...readRepeat(t), ...readArchive(t), ...(shiftOf(t.shift) ? { shift: t.shift } : {}), ...readRound(t), ...(t.needRound === true ? { needRound: true } : {}), ...readThreads(t), ...readLeft(t),
+        ...readRepeat(t), ...readArchive(t), ...(shiftOf(t.shift) ? { shift: t.shift } : {}), ...readRound(t), ...(t.needRound === true ? { needRound: true } : {}), ...(t.needMock === true ? { needMock: true } : {}), ...readThreads(t), ...readLeft(t),
         ...(Array.isArray(t.notes) && t.notes.some(isNote) ? { notes: oneOfEachKind(t.notes.filter(isNote).map(readNote)) } : {}),      // its notes (0.1.71), Claude's one of each kind (0.3.24)
       })),
       milestones: (Array.isArray(r.milestones) ? r.milestones : []).filter(m => m && typeof m.name === 'string').map(m => ({

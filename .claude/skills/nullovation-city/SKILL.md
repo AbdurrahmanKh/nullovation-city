@@ -2,8 +2,8 @@
 name: nullovation-city
 description: For Nullovation City, the user's pixel-city project tracker. Writes tasks or a whole plan as a JSON file the tool loads with Load plan or tasks, sends an update straight into the city's inbox from Claude Code, or designs a project's building as three concepts with image and animation prompts. Use it whenever the user says "create nullovation tasks", "nullovation tasks", "add this to nullovation", "update the city", or "nullovation-city"; when a copy from the city ends with "When you finish, send Nullovation City an update"; asks to build, plan, set up, or restructure a project for their city; pastes a project export (app "nullovation-city", kind "project") or a builder card; or asks for a building, block, or block art for a project, a redesign, or describes the building they want, even without naming the skill; and when a message says it is part of an attack. Not for changes to the city tool's own code, Asana tasks (create-asana-task), or to-do lists not meant for the city.
 metadata:
-  version: "0.1.13"
-compatibility: Nullovation City 0.1.36 or later for updates, 0.1.53 for a task's shift, 0.1.55 wizard rounds, 0.1.68 an update's task, 0.1.71 notes in a task, 0.2.10 an update's T3 thread, 0.2.17 mocks, attachments and decisions notes, 0.3.24 those only on their task, 1.0.0 attacks, 1.0.7 Commit and push, 1.0.21 letting go of a task, 1.0.22 trying one early, 1.0.23 an attack's groups, 1.0.24 Extra review, 1.0.32 reading its code first
+  version: "0.1.14"
+compatibility: Nullovation City 0.1.36 or later for updates, 0.1.53 for a task's shift, 0.1.55 wizard rounds, 0.1.68 an update's task, 0.1.71 notes in a task, 0.2.10 an update's T3 thread, 0.2.17 mocks, attachments and decisions notes, 0.3.24 those only on their task, 1.0.0 attacks, 1.0.7 Commit and push, 1.0.21 letting go of a task, 1.0.22 trying one early, 1.0.23 an attack's groups, 1.0.24 Extra review, 1.0.32 reading its code first, 1.0.35 Needs a mock
 ---
 
 # Nullovation City
@@ -152,7 +152,7 @@ Every copy from the city (a task, a note, a milestone, a project's status, the s
 
 **Notes.** Notes are for the user to read, never for your own use, and the fewest is best: most tasks need none. The city is not a knowledge base. A task's history, its plan and where it stands stay in the conversation, where the user can check them. Keep each note to a few lines: a numbered list first, then bullet points, never a block of text. Only these kinds:
 - `decision`, titled "Important decisions": one note holding every very important decision the user made with you on the task that might get lost, in their words where they gave them. Not small decisions, and never a round's answers (they live in its task).
-- `mocks`, titled "Mocks": one note listing every mock made for the task, the earlier rounds too, one line each, with its file.
+- `mocks`, titled "Mocks": one note listing every mock made for the task, the earlier rounds too, one line each, with its file. Send it as soon as a mock is made: it takes Needs a mock off the task.
 - `attachments`, titled "Important attachments": files the user gave you that the task will need again, one line each, with where it is.
 - `how`: how something works or where something is, only when the user asks for one. It goes with the user's notes, one per topic by its title.
 
@@ -210,6 +210,16 @@ Then attach it to the task:
 - **Anywhere else, as on claude.ai:** deliver the round as a file, and tell the user to drop it on the task's panel in the city.
 
 A copy of a task with a round carries it under "Wizard round", or "Brainstorm, round 1" or "round 2": in Claude Code it names the round's file, so read the questions or cards and their answers there; in a chat the answers are written in. Act on the answers as the d-wizard skill says: what was picked, typed or noted is decided. In the city summary, a task's `round` has `kind`, `round` or `brainstorm`.
+
+## A mock for a task
+
+A copy from the city that says the task needs a mock asks you to make one first. A mock is something the user can open and look at before anything is built: how it would look or work, with how it is now beside it when it changes something. A web page that opens by itself suits most; use what shows the task best.
+
+- **On its own** (the copy ends with "Make a mock first"): make the mock, change nothing in the project, send the task's Mocks note naming its file, show it in your reply, and end your turn. Build only once the user has said yes, with the changes they asked for.
+- **With a round** ("Make a mock to go with the round"): the round and its mock come together. Every question the mock answers names it, with its file's full path, and the parts of the mock carry the questions' ids. Send the round and the Mocks note in one update.
+- **Where it goes:** in Claude Code with the city found, in the `wizard-rounds/` folder beside the task's rounds, as `<YYYY-MM-DD>-<topic>-mock-round<N>.html` (`-mock.html` with no round), never only in a copy of the project's folder, which can be deleted. Elsewhere, deliver it as a file.
+
+A brainstorm needs no mock.
 
 ## Reading an attack's tasks together
 

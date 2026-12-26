@@ -2063,12 +2063,19 @@ button.shift-mark.full:hover, button.shift-mark.full:focus-visible, button.shift
 .round-hat.hat-need, .round-chip.need { cursor: default; }
 .round-hat.hat-need:hover { background: none; }
 .round-chip.need:hover { color: var(--ink-soft); background: rgba(0, 0, 0, .18); }
+/* Needs a mock: a page laid out in blocks, an outline in the same gray, beside the hat */
+.mock-ic, .mock-mark { flex: none; display: inline-flex; align-items: center; justify-content: center; color: #8A83A3; }
+.mock-mark { width: 22px; height: 22px; }
+.at-meta .mock-mark { width: 18px; height: 18px; margin-inline-end: 2px; }
+.pv-need-line { display: flex; flex-wrap: wrap; gap: 8px 22px; }
+.oc-mock { display: flex; align-items: center; gap: 7px; margin: 0; font-size: 13px; color: var(--ink-soft); }
+.oc-mock .mock-ic { color: inherit; }
 .round-hat { flex: none; width: 22px; height: 22px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
 .round-hat:hover, .round-hat:focus-visible { background: var(--hover); }
 li.task .round-hat { margin-inline-start: 2px; }
 .b-todos li .round-hat { margin-top: -1px; }
 .at-meta .round-hat { width: 18px; height: 18px; margin-inline-end: 2px; }
-.round-chip { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 6px; font: inherit; font-size: 12px; color: var(--ink-soft); background: rgba(0, 0, 0, .18); border: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); cursor: pointer; }
+.round-chip { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; height: 22px; padding: 0 6px; font: inherit; font-size: 12px; color: var(--ink-soft); background: rgba(0, 0, 0, .18); border: 0; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); cursor: pointer; }
 .round-chip:hover, .round-chip:focus-visible { color: var(--ink); background: rgba(0, 0, 0, .3); outline: none; }
 /* The card in the task panel (P1), like What is next; teal edged once the round is answered. */
 .pv-round { display: grid; gap: 8px; padding: 10px 12px 12px; background: #2E2748; box-shadow: inset 0 0 0 2px #40376A; }
@@ -2601,23 +2608,18 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .atk-task.off { background: transparent; box-shadow: inset 0 0 0 1px var(--line); }
 .atk-task.off .atk-task-text { color: var(--muted); }
 .atk-task.off .cb { opacity: .4; cursor: not-allowed; }
-/* a task's round, in view picked or not: Needs a round to press (off: a dashed outline; on: Think's lavender, filled,
-   with a tick), else the round it has */
-.atk-need, .atk-rtag { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 9px; white-space: nowrap;
-  font: 400 12px/1 var(--f-pixel); font-variant-ligatures: no-common-ligatures; }
-.atk-need { border: 0; background: transparent; color: var(--muted); box-shadow: inset 0 0 0 1px #5A5073; cursor: pointer; }
-.atk-need:hover, .atk-need:focus-visible { color: var(--ink); box-shadow: inset 0 0 0 1px #8A83A3; background: var(--hover); }
-.atk-need .hat-need { display: inline-flex; }
-.atk-need-tick { display: none; }
+/* what a task needs first, picked or not, as small icons to press: the hat for a round, the page for a mock (off: a
+   gray outline; on: Think's lavender, filled), else the hat of the round it has, which opens it */
+.atk-needs { flex: none; display: inline-flex; align-items: center; gap: 4px; }
+.atk-need, .atk-rtag { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 28px; height: 28px; padding: 0; border: 0; background: transparent; cursor: pointer; }
+.atk-need .hat, .atk-need .mock-ic, .atk-rtag .hat { display: inline-flex; }
+.atk-need:hover, .atk-need:focus-visible, .atk-rtag:hover, .atk-rtag:focus-visible { background: var(--hover); box-shadow: inset 0 0 0 1px #8A83A3; }
+.atk-rtag.need { background: #B7A5F0; box-shadow: 0 0 0 2px #0A0812; }
+.atk-rtag.need .hat-need { color: #2B2542; }
 .atk-need.on { background: #B7A5F0; color: #2B2542; box-shadow: 0 0 0 2px #0A0812; }
 .atk-need.on:hover, .atk-need.on:focus-visible { background: #C9BBF5; color: #2B2542; }
-.atk-need.on .hat-need { color: #2B2542; }
+.atk-need.on .hat-need, .atk-need.on .mock-ic { color: #2B2542; }
 .atk-need.on .hat-need svg path { fill: currentColor; }
-.atk-need.on .atk-need-tick { display: inline-flex; color: #2B2542; }
-.atk-rtag { color: var(--ink-soft); background: var(--panel); box-shadow: var(--px-edge); cursor: default; }
-.atk-rtag.open { color: #CFC9E3; }
-.atk-rtag.done { color: #7FE0D6; }
-.atk-rtag.need { color: #CFC9E3; box-shadow: inset 0 0 0 1px #8A83A3; background: transparent; }
 /* the folder, the agent and Attack, at the panel's foot while it scrolls */
 .atk-foot { position: sticky; bottom: 0; z-index: 2; margin: 4px -20px 0; padding: 12px 20px 14px; display: flex; flex-direction: column; gap: 8px;
   background: var(--paper); box-shadow: 0 -2px 0 0 var(--line); }

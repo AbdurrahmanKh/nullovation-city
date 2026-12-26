@@ -1,7 +1,7 @@
 """Pass 97: the Attack panel (1.0.0, his task "The new attack system"; The New Attack System, Round 1, and the chat;
 docs/attack-plan.md; since his task "Attack system improvements" a level 1 panel docked on the map's left, like the
 project view). Attack, at the side bar's top after + New project and + Task, opens it: a building, then several of its
-open tasks by milestone, each with its round in view (Needs a round to press on a task with none), and Attack. A task's
+open tasks by milestone, each with what it needs first in view (a round and a mock, small icons to press), and Attack. A task's
 title opens it in the project view over the panel. The click writes the attack into the Claude folder as
 t3/attack-<id>.json and follows nullovation-t3:attack/<id>; the helper's answer keeps each task's thread; the T3
 watcher's view of the attack (in t3/watch.json) gives each task's row its state; rounds this attack waits on line up in
@@ -209,14 +209,13 @@ with sync_playwright() as p:
     ok('Needs a round keeps the focus on itself', ev(f"() => document.activeElement && document.activeElement.dataset.key === 'n-{tid(T2)}'"))
     pg.mouse.move(5, 5)
     look = ev(f"""() => {{ const b = k => document.querySelector('[data-key="n-' + k + '"]'), on = b('{tid(T2)}'), off = b('{tid(T1)}'), cs = getComputedStyle;
-      const tick = x => cs(x.querySelector('.atk-need-tick')).display;
-      return {{ on: cs(on).backgroundColor, off: cs(off).backgroundColor, onInk: cs(on).color, tickOn: tick(on), tickOff: tick(off) }}; }}""")
-    ok(f'on, it is filled in Think\'s lavender with a tick; off, an outline with none (his note: "I can barely tell when the needs a round is on") ({look})',
-       look['on'] == 'rgb(183, 165, 240)' and look['off'] in ('rgba(0, 0, 0, 0)', 'transparent') and look['tickOn'] != 'none' and look['tickOff'] == 'none')
+      return {{ on: cs(on).backgroundColor, off: cs(off).backgroundColor, words: on.textContent + off.textContent }}; }}""")
+    ok(f'a small icon with no words, filled in Think\'s lavender while it is on, an outline while off (his note: "I can barely tell when the needs a round is on") ({look})',
+       look['on'] == 'rgb(183, 165, 240)' and look['off'] in ('rgba(0, 0, 0, 0)', 'transparent') and look['words'] == '')
     # a task with a round: its round in view, and no Needs a round (his note: "The ones with unanswered or answered round, you cannot do the needs a wizard")
     T4 = 'Tune the watering reminders'
     ev(f"""(r) => {{ const t = {task(T4)}; giveRound(t, {{ title: r.config.title, file: 'tune-round1.json', folder: '', q: r, a: null, marked: false, at: Date.now() - 86400e3 }}); changed(getProject('{gp}'), {{ touch: false }}); }}""", round_of('Tune Watering, Round 1', 2))
-    tag = lambda k: ev(f"() => {{ const r = document.querySelector('[data-key=\"c-' + {json.dumps(k)} + '\"]').closest('.atk-task'); const g = r.querySelector('.atk-rtag'); return {{ need: !!r.querySelector('.atk-need'), tag: g ? g.textContent : null, kind: g ? g.dataset.round : null }}; }}")
+    tag = lambda k: ev(f"() => {{ const r = document.querySelector('[data-key=\"c-' + {json.dumps(k)} + '\"]').closest('.atk-task'); const g = r.querySelector('.atk-rtag'); return {{ need: !!r.querySelector('[data-key^=n-]'), tag: g ? g.getAttribute('aria-label').split(':')[0] : null, kind: g ? g.dataset.round : null }}; }}")
     got = tag(tid(T4))
     ok(f'a round waiting for answers shows as such, with no Needs a round ({got})', got == {'need': False, 'tag': 'Round waits', 'kind': 'open'})
     ev(f"""() => {{ const t = {task(T4)}; t.round.a = {{ meta: {{ tool: 'decision-wizard', total: 2, answered: 1, open: 1 }}, answers: [{{ id: 'A1', status: 'picked', answer: 'Yes' }}] }}; changed(getProject('{gp}'), {{ touch: false }}); }}""")

@@ -391,7 +391,8 @@ const FullView = (() => {
         : p.milestones.length ? 'Every task is done. Add a task to a milestone to plan what comes next.' : 'No milestones yet. Add one under Tasks to plan what is next.'));
       return box;
     }
-    marks.append(...[Rounds.chip(p, t)].filter(Boolean), ...markButtons(p, t, 'next-mark', { chip: true }),
+    /* a round waiting or answered keeps its chip, and the mock its mark beside it */
+    marks.append(...[Rounds.chip(p, t), t.round && !needsRound(t) ? mockMark(t) : null].filter(Boolean), ...markButtons(p, t, 'next-mark', { chip: true }),
       ...(starred ? [h('span', { class: 'pv-starred', title: 'Starred for the city: set it in the task' }, iconEl('star', 12), 'Starred')] : []));
     const g = groupsOf(p).find(x => x.ms && x.ms.id === t.milestoneId) || currentGroup(p), ms = g.ms;
     const d = dueInfo(t), late = d && d.tone === 'late';
@@ -528,10 +529,11 @@ const FullView = (() => {
       changed(p); render();
       const again = $(`.task[data-id="${t.id}"] .task-title`, root); if (again) again.focus();
     });
-    li.addEventListener('pointerdown', e => { if (e.target.closest('.cb, .task-mark, .round-hat, .t3-open, .shift-mark')) return; dragTask(e, p, li); });
+    li.addEventListener('pointerdown', e => { if (e.target.closest('.cb, .task-mark, .round-hat, .mock-mark, .t3-open, .shift-mark')) return; dragTask(e, p, li); });
     const d = t.done || wait ? null : dueInfo(t);
     li.append(...[cb, title, (t.description || '').trim() ? h('span', { class: 'task-has-desc', title: 'Has a description', html: iconSvg('doc', 12) }) : null,
       Rounds.hatButton(p, t, 'row-round'),                                      // its wizard round (0.1.55)
+      mockMark(t),                                                              // Needs a mock
       T3.rowButton(p, t, 'row-t3'),                                             // its T3 thread, saying where it lands (0.1.90)
       t.repeat && !wait ? h('span', { class: 'repeat-mark', title: 'Repeats: ' + repeatText(t.repeat), html: iconSvg('repeat', 12) }) : null,
       shiftTag(t, 'row-shift') || (wait ? null : shiftHollow(p, t, id => { setShift(p, t, id); render(); Bubble.refresh(); const b = $(`.task[data-id="${t.id}"] .task-title`, root); if (b) b.focus(); }, 'row-shift')),
@@ -804,7 +806,7 @@ const FullView = (() => {
      notes and its T3 threads, as pins stay. A description kept is an edit, as the x would have written it. */
   /* Esc keeps what you wrote by hand, the description (0.2.3) and since 0.3.15 the title too (UX inspection, X11, the
      knowledge file's open question), and what came while the panel was open; it undoes the rest. */
-  const LEFT_BY_ESC = ['description', 'text', 'round', 'needRound', 'notes', 'threads', 'left'];   // Needs a round stays, as pins do (0.3.25)
+  const LEFT_BY_ESC = ['description', 'text', 'round', 'needRound', 'needMock', 'notes', 'threads', 'left'];   // Needs a round and Needs a mock stay, as pins do (0.3.25)
   function cancelTask() {
     const p = P(); if (!p || !sideTask) return;
     const i = p.todos.findIndex(x => x.id === sideTask);
@@ -821,7 +823,7 @@ const FullView = (() => {
       taskSnap.text = now.text;
       p.todos[i] = taskSnap;
       if (live) taskSnap.round = live; else delete taskSnap.round;
-      setNeedRound(taskSnap, now.needRound === true);
+      setNeedRound(taskSnap, now.needRound === true); setNeedMock(taskSnap, now.needMock === true);
       if (liveThreads) taskSnap.threads = liveThreads; else delete taskSnap.threads;
       if (liveNotes) taskSnap.notes = liveNotes; else delete taskSnap.notes;
       if (now.left) taskSnap.left = now.left; else delete taskSnap.left;
@@ -1726,7 +1728,18 @@ const FullView = (() => {
         onchange: e => { setNeedRound(t, e.target.checked); changed(p, { touch: false }); render(); const b = side && $('#pvTaskNeed', side); if (b) b.focus(); } }),
       h('span', { class: 'hat-need', 'aria-hidden': 'true', html: hatSvg(16) }), 'Needs a round');
   }
-  const roundSlot = (p, t) => [Rounds.card(p, t, { readOnly: !!t.archived }), needBox(p, t)].filter(Boolean);
+  /* Needs a mock, beside it (Needs a Mock, Round 1, M1, 1): on any open task, a round waiting or not. */
+  function mockBox(p, t) {
+    if (!isOpenTask(t) || isSchedule(t)) return null;
+    return h('label', { class: 'pv-need-row', title: 'It asks Claude for a mock before it builds anything. With a wizard round, the round comes with its mock' },
+      h('input', { id: 'pvTaskMock', type: 'checkbox', checked: needsMock(t),
+        onchange: e => { setNeedMock(t, e.target.checked); changed(p, { touch: false }); render(); const b = side && $('#pvTaskMock', side); if (b) b.focus(); } }),
+      mockSpan(16), 'Needs a mock');
+  }
+  const roundSlot = (p, t) => {
+    const boxes = [needBox(p, t), mockBox(p, t)].filter(Boolean);
+    return [Rounds.card(p, t, { readOnly: !!t.archived }), boxes.length ? h('div', { class: 'pv-need-line' }, boxes) : null].filter(Boolean);
+  };
   /* A round came, changed or went: its card and its hats, redrawn in place, so a description being typed keeps its place. */
   function refreshRounds() {
     const p = P(); if (!p || (!root && !side)) return;
@@ -1735,6 +1748,7 @@ const FullView = (() => {
     const t = sideMode === 'task' && p.todos.find(x => x.id === sideTask), slot = side && $('.pv-round-slot', side);
     if (t && slot) slot.replaceChildren(...roundSlot(p, t));
     if (root) for (const b of $$('li.task .round-hat', root)) { const x = p.todos.find(y => y.id === b.dataset.task), nu = x && Rounds.hatButton(p, x, 'row-round'); if (nu) b.replaceWith(nu); else b.remove(); }
+    if (root) for (const b of $$('li.task .mock-mark', root)) if (!needsMock(p.todos.find(y => y.id === b.dataset.task))) b.remove();   // its mock came
     refreshThreads();
   }
   /* A T3 thread kept on a task (0.1.90): its list in the panel, and the mark on each row, redrawn in place, so the focus
@@ -1748,7 +1762,7 @@ const FullView = (() => {
     for (const li of $$('li.task', root)) {
       if (li.classList.contains('pv-now-row')) continue;                     // Working now is drawn again below
       const x = p.todos.find(y => y.id === li.dataset.id), had = $('.t3-open', li), nu = x && T3.rowButton(p, x, 'row-t3');
-      if (had && nu) had.replaceWith(nu); else if (had) had.remove(); else if (nu) { const after = $('.round-hat', li) || $('.task-has-desc', li) || $('.task-title', li); if (after) after.after(nu); }
+      if (had && nu) had.replaceWith(nu); else if (had) had.remove(); else if (nu) { const after = $('.mock-mark', li) || $('.round-hat', li) || $('.task-has-desc', li) || $('.task-title', li); if (after) after.after(nu); }
       if (x) T3.dressRow(li, p, x);                                            // and how the whole task moves (0.2.9)
     }
     /* Working now, in place: what Claude works on comes and goes, and the focus stays where it is */

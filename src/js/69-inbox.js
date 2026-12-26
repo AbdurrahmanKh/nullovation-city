@@ -254,15 +254,21 @@ const ClaudeInbox = (() => {
         const named = str(c.task, 500) || task;
         const t = kind && kind !== 'how' && named ? taskNamed(p, named) || taskNamed(p, named, false) : null;
         if (!t && TASK_KINDS.includes(kind)) continue;
+        /* its mock came, so Needs a mock comes off by itself (Needs a Mock, Round 1, B1); taking that note back out, with
+           Undo or Delete, brings the mark back */
+        const mocked = !!t && kind === 'mocks' && t.needMock === true;
+        if (mocked) setNeedMock(t, false);
         const list = t ? (t.notes || (t.notes = [])) : p.notes;
         const same = kind ? list.find(n => byClaude(n) && n.kind === kind && (t || keyOf(n.title) === keyOf(title))) : null;
         if (same) {
           added.updated.push({ id: same.id, was: JSON.parse(JSON.stringify(same)) });
+          if (mocked) mockedBy.set(same.id, t.id);
           Object.assign(same, { title, text, updatedAt: Date.now() });
           continue;
         }
         const n = { id: uid('n'), title, text, at: Date.now(), icon: NOTE_ICONS.includes(c.icon) ? c.icon : KIND_ICON[kind] || 'sticky', by: 'claude', ...(kind ? { kind } : {}) };
         list.push(n); added.notes.push(n.id);
+        if (mocked) mockedBy.set(n.id, t.id);
       } else if (c.do === 'add-link') {
         const url = str(c.url, 2000);
         if (!url || p.links.some(l => addressKey(l.url) === addressKey(url))) continue;
@@ -291,12 +297,20 @@ const ClaudeInbox = (() => {
     if (what && (tasks || added.notes.length || added.updated.length || added.links.length || added.rounds.length)) { window.changed(p); if ((tasks || added.links.length || added.rounds.length || added.notes.length || added.updated.length) && typeof FullView !== 'undefined' && FullView.live()) FullView.refreshRounds(); }
     return { what, todos: p.todos.filter(t => !before.todos.has(t.id)).map(t => t.id), ms: p.milestones.filter(m => !before.ms.has(m.id)).map(m => m.id), ...added };
   }
+  /* Which note took Needs a mock off which task, while the page stays open, as an Undo lasts; the mark comes back with it. */
+  const mockedBy = new Map();
+  function unmock(p, noteId) {
+    const t = p.todos.find(x => x.id === mockedBy.get(noteId));
+    if (t && !t.done) setNeedMock(t, true);
+    return t && !t.done ? () => setNeedMock(t, false) : () => {};
+  }
   function undoNow(p, u) {
     const said = tookBack(p, u);
     /* the toast has its own Undo, which puts it all back as it was, a round with its answers (UX inspection, F8.1):
        taken back after its answers came in, the answers lived only in the file */
     const was = snapProject(p);
     const drop = new Set(u.todos), notes = new Set(u.notes), links = new Set(u.links);
+    for (const id of [...u.notes, ...(u.updated || []).map(w => w.id)]) unmock(p, id);
     p.todos = p.todos.filter(t => !drop.has(t.id));
     p.notes = p.notes.filter(n => !notes.has(n.id));
     for (const t of p.todos) if (Array.isArray(t.notes)) { t.notes = t.notes.filter(n => !notes.has(n.id)); if (!t.notes.length) delete t.notes; }   // a note Claude put in a task (0.1.71)
@@ -437,5 +451,5 @@ const ClaudeInbox = (() => {
     return changeWords(c) + (t && t.repeat ? ', on to its next date' : '');
   }
   return { poll, gist, readable, openIdx, taskNamed, planSize: plan => plural(plan.milestones.length, 'milestone', 'milestones') + ' and ' + plural(plan.milestones.reduce((n, m) => n + m.tasks.length, 0), 'task', 'tasks'),
-    apply, dismiss, commit, madeByHand, ticked, readCommits, undo: undoNow, count: p => forProject(p).length, total: () => pending.length, pending: () => pending, AT_ONCE, ASK };
+    apply, dismiss, commit, madeByHand, ticked, readCommits, undo: undoNow, unmock, count: p => forProject(p).length, total: () => pending.length, pending: () => pending, AT_ONCE, ASK };
 })();

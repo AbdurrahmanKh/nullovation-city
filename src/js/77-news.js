@@ -1645,7 +1645,8 @@ const News = (() => {
       if (i < 0) return;
       const n = list[i]; name = noteHead(n); list.splice(i, 1);
       if (t && !t.notes.length) delete t.notes;
-      back = () => { const l = t ? (t.notes = t.notes || []) : p.notes; l.splice(Math.min(i, l.length), 0, n); };
+      const mocked = ClaudeInbox.unmock(p, id);                  // the Mocks note that took Needs a mock off
+      back = () => { mocked(); const l = t ? (t.notes = t.notes || []) : p.notes; l.splice(Math.min(i, l.length), 0, n); };
     }
     const redo = () => { window.changed(p); if (typeof FullView !== 'undefined' && FullView.live()) FullView.render(); redrawTalk(); };
     redo();

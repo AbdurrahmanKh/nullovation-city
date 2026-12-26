@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.35 (2026-12-27)
+
+Needs a mock: have Claude mock a task first, or send its round with a mock (his task "Needs Mock when thinking").
+- **Needs a mock:** a box beside Needs a round in a task's panel. On Build it Claude makes a mock and waits for your yes before building; with a round, the round comes with its mock.
+- **Its mark:** a small page beside the wizard's hat on the task's rows, the hover and What is next, and a line in Claude's panel saying what it adds.
+- **Off by itself:** it comes off once Claude's Mocks note is on the task; deleting that note brings it back.
+- **The Attack panel:** the round and the mock are small icons to press at the end of each task's row, their tooltips saying what they do, in place of the words. A task's round shows its hat there, which opens it.
+- **A running attack** says when a task is making its mock, sending it with a round, or has it ready for you.
+- **The city skill (0.1.14):** how a mock is made, where it goes, and that an attack's task waits for your yes to it.
+
 ## 1.0.34 (2026-12-27)
 
 The Attack button on a status card belongs to any building under attack (his task "The Attack under in the preview of Nullovation City is not what I want").

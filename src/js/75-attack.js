@@ -869,7 +869,7 @@ const Attack = (() => {
     });
     const docOf = x => ({ key: x.key, title: x.t.text, kind: x.kind, branch: x.fresh, ...(x.left ? { left: x.left } : {}), thread: x.thread, ...agentDoc(x.own), message: x.message });
     /* ra: the round already answered as it joins, whose answers go in its copy, so the attack never waits on it */
-    const recOf = x => ({ id: x.t.id, key: x.key, title: x.t.text.slice(0, 200), branch: x.branch, ra: x.t.round && roundState(x.t).done ? x.t.round.title.slice(0, 200) : '' });
+    const recOf = x => ({ id: x.t.id, key: x.key, title: x.t.text.slice(0, 200), branch: x.branch, ra: x.t.round && roundState(x.t).done ? x.t.round.title.slice(0, 200) : '', ...(needsMock(x.t) ? { mock: true } : {}) });   // mock: asked for one as it joined
     const asked = askFor(tasks, new Set(adding ? r.a.tasks.map(x => x.key) : []));
     /* the groups after it, with the toggle on, go with this click: the watcher starts each once the one before is pushed */
     const then = adding ? [] : following(p, tasks).map(g => ({ id: newId(), name: g.name, asked: askFor(g.tasks, new Set()) }));
@@ -974,6 +974,8 @@ const Attack = (() => {
   function asksState(thread, why) {
     const w = T3.watchedThread(thread), req = w && w.asks && w.asks[0], qs = (req && req.questions) || [];
     if (qs.length) return { word: 'Waiting on you', sub: plural(qs.length, 'question', 'questions'), questions: qs.length, tone: 'ask', icon: 'tAnswer', why: qs[0].question, say: 'waits for your answer.' };
+    /* its mock made, Claude waits for your yes in its conversation (Needs a Mock, Round 1, C1; the skill's attack file) */
+    if (/^The mock is ready\b/i.test(why || '')) return { word: 'Waiting on you', sub: 'Its mock is ready', tone: 'ask', icon: 'tAnswer', why, say: 'has a mock for you.' };
     if (!why && w && w.status === 'waiting') return { word: 'Waiting for your OK', tone: 'ask', icon: 'tApproval', say: 'waits for your OK.' };
     return { word: 'Waiting on you', tone: 'ask', icon: 'tAnswer', why, say: 'waits for your answer.' };         // asked in plain words, its turn over
   }
@@ -1082,7 +1084,10 @@ const Attack = (() => {
           : { word: 'Waiting for your answers', tone: 'ask', icon: 'tWizard', say: 'waits for your answers.', thread };
         return { word: 'Handed back to you', tone: 'ask', icon: 'chat', why: vt.why, say: 'came back to you.', thread };
       /* a task that needs a round: Claude is building it, until it comes (his note: "it should say building a wizard round") */
-      default: return { word: vt.kind === 'think' && !roundCame(a, x, t) ? 'Building a wizard round' : 'Working', ...WORK, thread };
+      default: {
+        const round = vt.kind === 'think' && !roundCame(a, x, t), mock = x.mock && needsMock(t);     // a mock it was asked for, until its Mocks note comes
+        return { word: round ? 'Building a wizard round' : mock ? 'Making a mock' : 'Working', ...(round && mock ? { sub: 'With its mock' } : {}), ...WORK, thread };
+      }
     }
   }
   const openIn = (env, thread) => (env && thread ? h('button', { class: 'icon-btn atk-open', type: 'button', title: 'Opens its T3 thread', 'aria-label': 'Open its T3 thread',
@@ -1393,7 +1398,7 @@ const Attack = (() => {
       test && !folded ? h('p', { class: 'atk-test', dir: 'auto' }, h('b', null, 'To test:'), ' ' + test) : null, folded ? null : h('ul', { class: 'atk-task-list' }, todos.map(t => taskRow(p, t, adding))));
   }
   /* A task: its box, its title, which opens it in the project view (his note: "when you click a task it opens the task
-     for you, like the normal task view"), and its round, in view picked or not: Needs a round to press on a task with
+     for you, like the normal task view"), and what it needs first, in view picked or not: a round to press on a task with
      no round (his notes: "I can barely tell when the needs a round is on" and "The round situation foreach task should
      be visible without checking it"), else the round it has, which cannot be marked here ("The ones with unanswered
      or answered round, you cannot do the needs a wizard"). An errand is greyed and cannot be picked ("Errands should
@@ -1419,20 +1424,30 @@ const Attack = (() => {
     return h('span', { class: 'atk-wait' + (on ? ' warn' : ''), dir: 'auto' }, on ? h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('alert', 12) }) : null,
       h('span', null, 'Waits for ' + (names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0]) + (w.why ? ': ' + w.why.replace(/[.\s]+$/, '') : '') + '.' + (both ? ' In one attack they are built at the same time.' : '')));
   }
+  /* What it needs first, as the small icons its row in the building wears (Needs a Mock, Round 1, A2, his words: "I need a
+     small icons like the ones in the task view. but here I can click them and they will change. no more needs a: the tool
+     tip will tell me what these small icons do."): the hat for a round, the page for a mock, each pressed on and off,
+     filled while it is on. A task with a round wears its round's own hat, gray or teal, which opens it in the wizard as
+     on any row; that one is not marked here. */
   function roundCell(p, t) {
-    if (!t.round) {
-      const need = needsRound(t);
-      return h('button', { class: 'atk-need' + (need ? ' on' : ''), type: 'button', 'aria-pressed': String(need), 'data-key': 'n-' + t.id,
-        title: need ? 'Claude writes its wizard round first, as Think does. Click to have Claude build it instead' : 'Claude builds it. Click so Claude writes its wizard round first, as Think does',
-        onclick: () => { setNeedRound(t, !needsRound(t)); changed(p, { touch: false }); draw(); } },
-        h('span', { class: 'hat hat-need', 'aria-hidden': 'true', html: hatSvg(12) }), 'Needs a round', h('span', { class: 'ic atk-need-tick', 'aria-hidden': 'true', html: iconSvg('tick', 12) }));
+    const press = (key, on, icon, name, title, set) => h('button', { class: 'atk-need' + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on), 'data-key': key + t.id, 'aria-label': name + ': ' + t.text, title,
+      onclick: () => { set(t, !on); changed(p, { touch: false }); draw(); } }, icon);
+    const need = needsRound(t), mock = needsMock(t);
+    let hat;
+    if (!t.round) hat = press('n-', need, h('span', { class: 'hat hat-need', 'aria-hidden': 'true', html: hatSvg(16) }), 'Needs a round',
+      need ? 'Needs a round: Claude writes its wizard round first. Click to take it off' : 'Click if it needs a round: Claude then writes its wizard round first', setNeedRound);
+    else {
+      const rs = roundState(t), kind = need ? 'need' : rs.done ? 'done' : 'open';
+      const word = need ? 'Needs its next round' : rs.done ? 'Round answered' : 'Round waits' + (rs.answered ? ', ' + rs.answered + ' of ' + rs.total : '');
+      const does = need ? 'Claude writes its next wizard round first.' : rs.done ? 'Claude builds it with your answers.' : 'Claude waits for your answers before building it.';
+      hat = h('button', { class: 'atk-rtag ' + kind, type: 'button', 'data-round': kind, 'data-key': 'r-' + t.id, 'aria-label': word + ': ' + t.text,
+        title: word + '. ' + t.round.title + ': ' + roundWords(rs) + '. ' + does + ' Click to open it in your wizard', onclick: () => Rounds.wizard(p, t) },
+        h('span', { class: 'hat ' + HAT_CLASS[kind], 'aria-hidden': 'true', html: hatSvg(16) }));
     }
-    const rs = roundState(t), next = needsRound(t);
-    const kind = next ? 'need' : rs.done ? 'done' : 'open';
-    const word = next ? 'Needs its next round' : rs.done ? 'Round answered' : 'Round waits' + (rs.answered ? ', ' + rs.answered + ' of ' + rs.total : '');
-    const does = next ? 'Claude writes its next wizard round first.' : rs.done ? 'Claude builds it with your answers.' : 'Claude waits for your answers before building it.';
-    return h('span', { class: 'atk-rtag ' + kind, 'data-round': kind, title: 'Its wizard round, ' + t.round.title + ': ' + roundWords(rs) + '. ' + does },
-      h('span', { class: 'hat ' + HAT_CLASS[kind], 'aria-hidden': 'true', html: hatSvg(12) }), word);
+    const withRound = need || (t.round && !roundState(t).done);
+    return h('span', { class: 'atk-needs' }, hat, press('k-', mock, mockSpan(16), 'Needs a mock',
+      mock ? 'Needs a mock: ' + (need ? 'its round comes with a mock' : withRound ? 'Claude makes a mock after your answers, before it builds' : 'Claude makes a mock first, before it builds') + '. Click to take it off'
+        : 'Click if it needs a mock: Claude then ' + (need ? 'sends a mock with its round' : 'makes a mock first, before it builds'), setNeedMock));
   }
   /* the folder, the agent, and Attack */
   function footer(p, adding) {
