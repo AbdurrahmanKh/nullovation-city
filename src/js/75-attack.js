@@ -170,7 +170,11 @@ const Attack = (() => {
       }
     } else if (T3.attacking() && !starting.has(r.a.id) && Date.now() - r.a.at > 5 * 60e3) { r.a.end = Date.now(); moved = true; }
     if (moved) changed(r.p, { touch: false });
-    if (moved && r.a.end) ended(r, next);
+    if (moved && r.a.end) {
+      /* pushed: its building's rocket, with the newest version its tasks or its last commit name */
+      if (r.a.pushed && typeof Rocket !== 'undefined') Rocket.push(r.p, { id: 'attack:' + r.a.id, versions: [...r.a.tasks.filter(x => x.merged).map(x => x.version), v && Rocket.versionOf(v.last)] });
+      ended(r, next);
+    }
     return { left, fresh, over: !!r.a.end };
   }
   /* An attack that is over: said, its reviews as one report by its building's leader (1.0.24), and its street party, as a

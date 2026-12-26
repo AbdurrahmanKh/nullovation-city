@@ -968,6 +968,15 @@ def same_path(a, b):
     return bool(a) and bool(b) and k(a) == k(b)
 
 
+def last_of(run, pushed):
+    """The newest commit's Summary on the branch an attack pushed, so the city's rocket names its version, a fix made
+    at the finish included. Its own field: a run's head is where the attack started."""
+    if not pushed:
+        return {}
+    code, summary, _ = git(run['folder'], 'log', '-1', '--format=%s', run['base'])
+    return {'last': summary[:200]} if code == 0 and summary else {}
+
+
 def folder_state(folder):
     """What an attack needs of a building's folder: its own git repository, a commit, a branch, and no change left
     uncommitted, since every merge lands there."""
@@ -2804,7 +2813,7 @@ class Watcher:
             self.let(run, key)
         up = git(run['folder'], 'rev-parse', '--abbrev-ref', run['base'] + '@{upstream}')
         pushed = s.get('was') == 'finishing' and up[0] == 0 and git(run['folder'], 'rev-parse', run['base'])[1] == git(run['folder'], 'rev-parse', up[1])[1]
-        run.update({'state': 'finished', 'ended': now, 'pushed': pushed, 'stopped': True, 'finish': {}, **({'dirty': dirty} if dirty else {})})
+        run.update({'state': 'finished', 'ended': now, 'pushed': pushed, 'stopped': True, 'finish': {}, **({'dirty': dirty} if dirty else {}), **last_of(run, pushed)})
 
     def just_cleaned(self, run, m, now):
         """A stuck merge goes on by itself once your folder is clean (his task "Move a running attack along from inside the
@@ -2905,7 +2914,7 @@ class Watcher:
                 if here != there:
                     f['state'], f['why'] = 'stuck', 'It says pushed, but ' + run['base'] + ' is not on ' + up + '.'
                     return
-            run.update({'state': 'finished', 'ended': now, 'pushed': r['result'] == 'pushed'})
+            run.update({'state': 'finished', 'ended': now, 'pushed': r['result'] == 'pushed', **last_of(run, r['result'] == 'pushed')})
             f['state'] = r['result']
             f.pop('why', None)
         elif st in ACTIVE:
@@ -2968,7 +2977,7 @@ class Watcher:
             keep_attacks(put)
         env, resumes = environment_id(), resumes_limited()
         view = lambda d, keys: {k: d[k] for k in keys if d.get(k) not in (None, '', {})}
-        return [{**view(r, ('id', 'project', 'folder', 'base', 'started', 'ended', 'state', 'pushed', 'stopped', 'dirty')), 'env': env, 'line': list(r.get('line') or []), **view({'on': runs_on(r)}, ('on',)),
+        return [{**view(r, ('id', 'project', 'folder', 'base', 'started', 'ended', 'state', 'pushed', 'last', 'stopped', 'dirty')), 'env': env, 'line': list(r.get('line') or []), **view({'on': runs_on(r)}, ('on',)),
                  **({'resumes': True} if resumes else {}),        # T3 goes on by itself once the usage is back (1.0.20)
                  **({'review': True} if r.get('review') else {}), 'reviewer': runs_on(r.get('reviewAgent') or r),        # Extra review, and what it runs on (1.0.24)
                  **({'readFirst': True} if r.get('readFirst') else {}),        # each merge waits to be read before its commit

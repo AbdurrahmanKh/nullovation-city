@@ -115,6 +115,9 @@ const ClaudeInbox = (() => {
       commits: made.flatMap(m => m.commits.map(x => ({ ...x, branch: m.branch, pushed: m.pushed, why: m.why }))) });
     if (made.length) committed(p, made, str(data.thread, 80), str(data.task, 500));
     for (const m of made) sameCommits(p, m);
+    /* a push sends a rocket up from the building, the newest version its Summaries name in its smoke */
+    const pushed = made.filter(m => m.pushed).flatMap(m => m.commits);
+    if (pushed.length && typeof Rocket !== 'undefined') Rocket.push(p, { id: 'commits:' + pushed.map(x => x.id).join(','), versions: pushed.map(x => Rocket.versionOf(x.summary)) });
     /* the tasks it added keep the T3 thread it came from (0.2.10): the one it names, else its session's */
     if (undo && undo.todos.length && typeof T3 !== 'undefined') T3.fromUpdate(p, undo.todos, { thread: str(data.thread, 80), session: rep && rep.sid ? rep.sid : '' });
   }

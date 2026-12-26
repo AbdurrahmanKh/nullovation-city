@@ -196,6 +196,19 @@ const Sound = (() => {
     gusAlarm: (A, t) => { horn(A, t, 0.35); horn(A, t + 0.45, 0.35); return 1; },
   };
 
+  /* ---------- a push's rocket: the liftoff he picked from its board (Push Rocket, Round 1, B2), the 8-bit one ----------
+     The party's instruments through the alerts' echo, as the board played it: a sputter while it shakes, a rising tone as
+     it climbs, and four quick notes as the version appears. */
+  function liftoffSound(A, t) {
+    const level = A.ctx.createGain(); level.gain.value = 0.4; level.connect(A.out);       // about as loud as a tick
+    const C = { ...A, out: level, style: 'chip' };
+    for (let i = 0; i < 10; i++) noise(C, t + i * 0.12, 0.11, { type: 'lowpass', f: 420 + i * 30, vol: 0.14 + i * 0.012, a: 0.01 });
+    noise(C, t + 1.25, 2.3, { type: 'lowpass', f: 900, fTo: 2200, fDur: 1.5, vol: 0.2, a: 0.15, curve: 'lin' });
+    tone(C, t + 1.25, 110, 1.9, { type: 'triangle', vol: 0.3, to: 5, curve: 'lin', hold: 0.7 });
+    [72, 76, 79, 84].forEach((m, i) => note(C, t + 3.05 + i * 0.07, m2f(m), 0.16, { vol: 0.1 }));
+    return 4;
+  }
+
   /* ---------- the street party, in the 8-bit chip style: a cheer, then its music for the party's 30 seconds ---------- */
   function kick(A, t, vol = 0.45) {
     const s = mkOsc(A, 'triangle', 150, t, t + 0.3); s.frequency.exponentialRampToValueAtTime(48, t + 0.12);
@@ -434,6 +447,8 @@ const Sound = (() => {
     const pl = placeOf(p), id = t.repeat ? 'repeat' : COIN_KINDS.has(p.particles) ? 'coins' : 'tick';
     play(id, 'alerts', TASKS[id], { pan: pl.pan, gain: pl.zoom });
   }
+  /* A push's rocket leaving its building, from its side. */
+  function liftoff(p) { const pl = placeOf(p); play('liftoff', 'alerts', liftoffSound, { pan: pl.pan, gain: pl.zoom }); }
   /* A task added from the line over the map, starred or archived by hand. */
   function task(id, p) { const pl = placeOf(p); play(id, 'alerts', TASKS[id], { pan: pl.pan * 0.5, gain: pl.zoom }); }
   /* Claude Code finishing, waiting for you or stopping on an error: out of view too (C4), from its building's side. */
@@ -844,7 +859,7 @@ const Sound = (() => {
 
   return { init, OPTIONS, GROUPS, mode: () => set.mode, setMode, vol: g => set.vol[g], setVol, VOL_DEF, onChange: fn => listeners.push(fn),
     OFTEN_OPTIONS, OFTEN_DEF, often: () => set.often, setOften,
-    ticked, task, claude, bubble, gusAlarm, say, party, stopParty, truck,
+    ticked, task, claude, bubble, gusAlarm, liftoff, say, party, stopParty, truck,
     /* the voices (31 October): the presets, a leader's own, a speaker's, its speed, and a picked voice's gain */
     voices: { presets: PRESETS, make: V, own: ownVoice, start: startVoice, nearest: nearestPick, of: voiceOf, speed: who => voiceOf(who).speed || 1, loudness },
     /* whether a voice can be heard now, and why not: off, or Character voices at 0% */
@@ -858,7 +873,7 @@ const Sound = (() => {
       city: () => city && { dark: Math.round(city.dark * 100) / 100, street: Math.round(STREET * city.zl * 100) / 100, work: city.zl, layers: city.layersOn, claude: !!city.power, counts: { ...counts },
         f: city.f, ahead: city.layers.map(at => Math.round((at - ctx.currentTime) * 100) / 100), relayAhead: Math.round((city.relayAt - ctx.currentTime) * 100) / 100 },
       zoomLevel: () => zoomLevel(),
-      ids: () => [...Object.keys(TASKS), ...Object.keys(ALERTS), 'party', 'voice:gus', 'voice:proxima', 'voice:quill', 'voice:ld:x1', ...CITY_IDS],
+      ids: () => [...Object.keys(TASKS), ...Object.keys(ALERTS), 'liftoff', 'party', 'voice:gus', 'voice:proxima', 'voice:quill', 'voice:ld:x1', ...CITY_IDS],
       render: async (id, secs = 6) => {
         const sr = 44100, c = new OfflineAudioContext(2, Math.ceil(sr * secs), sr), m = masterChain(c, MASTER * VOL_DEF);
         if (CITY_IDS.has(id)) {                               // the city's own, alone, at the street's level (the hum and buildings at full)
@@ -878,10 +893,11 @@ const Sound = (() => {
           else if (id === 'crickets') crickets(A, st, 0, secs);
           return measure(id, await c.startRendering(), sr);
         }
-        const group = TASKS[id] ? 'alerts' : ALERTS[id] ? 'alerts' : id === 'party' ? 'music' : 'voices';
+        const group = TASKS[id] || ALERTS[id] || id === 'liftoff' ? 'alerts' : id === 'party' ? 'music' : 'voices';
         const v = voiceFor(group, 0, 1, hash(id), c, chain(c, m, STYLE[group]));
         if (TASKS[id]) TASKS[id](v.A, 0.02);
         else if (ALERTS[id]) ALERTS[id](v.A, 0.02);
+        else if (id === 'liftoff') liftoffSound(v.A, 0.02);
         else if (id === 'party') { cheer(v.A, 0.02, 0.35); const g = c.createGain(); g.gain.value = 0.4; g.connect(v.g); const M = { ...v.A, out: g }; for (let k = 0; 0.27 + k * STEP < secs - 0.3; k++) partyStep(M, 0.27 + k * STEP, k); }
         else talk(v.A, 0.02, voiceOf(id.slice(6)), [...'Took you long enough. 3 tasks waiting. Sound Plan for the city first.'], 0.026);
         return measure(id, await c.startRendering(), sr);

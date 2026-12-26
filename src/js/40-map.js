@@ -667,6 +667,7 @@ const MapView = (() => {
       return null;
     });
     Lanterns.drawAir(ctx);                                      // a lantern over its building for each task finished today
+    if (typeof Rocket !== 'undefined') Rocket.drawAir(ctx);        // a push's rocket, with the traffic on or off
     if (moving) Airship.drawAir();                              // Claude's airship over it all, under the bubbles (1.0.18)
     if (!noBubbles) { drawUrgency(); if (!pin) placeHoverLabel(); }
   }
@@ -1006,6 +1007,7 @@ const MapView = (() => {
     if (Airship.on()) { if (Airship.step(t)) dirty = true; due(Airship.nextIn(t)); }
     if (typeof Garbage !== 'undefined') { if (Garbage.step(t)) dirty = true; if (Garbage.busy() && !still) due(Garbage.nextIn(t)); }
     if (typeof Celebrate !== 'undefined' && Celebrate.step(t)) { dirty = true; more = true; }
+    if (typeof Rocket !== 'undefined') { if (Rocket.step(t)) { dirty = true; more = true; } else if (Rocket.waiting() && !still) due(250); }   // a waiting one looks for its building
     if (typeof Lamps !== 'undefined' && Lamps.step(t)) { dirty = true; more = true; }   // a lamp just come on
     if (typeof Ghosts !== 'undefined') { if (Ghosts.step(t)) dirty = true; if (Ghosts.busy()) due(Ghosts.nextIn(t)); }
     { const hx = vw / (2 * cam.z), hy = vh / (2 * cam.z);
@@ -1878,7 +1880,7 @@ const MapView = (() => {
       c.className = 'thumb';
       return c;
     },
-    artFor, roofOf, topAt, _signAt: (p, u, v) => signAt(p, u, v),
+    artFor, roofOf, topAt, plotTop, _signAt: (p, u, v) => signAt(p, u, v),
     dropCache: id => { bcache.delete(id); flat.delete(id); roofs.delete(id); tops.delete(id); },
     plotCss: (u, v) => { const [X, Y] = plotTop(u, v); return worldToCss(X, Y + 32); },
     worldCss: (wx, wy) => worldToCss(wx, wy), cssWorld: (cx, cy) => cssToWorld(cx, cy),

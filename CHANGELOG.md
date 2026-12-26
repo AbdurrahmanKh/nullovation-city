@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.36 (2026-12-27)
+
+A rocket for each push (his task "Launch a rocket for each push").
+- **The rocket:** a rocket takes off from the building Claude pushed, with the push's newest version written in its smoke; a push with no version is the rocket and its smoke alone.
+- **A push you did not see:** a push made while its building is off screen waits as one rocket, with the newest version, until you look at the building.
+- **Sound:** the rocket lifts off with an 8-bit sound, at the Alerts volume.
+- **The commit rules (skill 0.1.15):** Claude raises a project's version with every commit and reports every push.
+- **The T3 watcher** names an attack's last commit, so a fix made at the finish shows its version (the T3 setup needs running again).
+
 ## 1.0.35 (2026-12-27)
 
 Needs a mock: have Claude mock a task first, or send its round with a mock (his task "Needs Mock when thinking").

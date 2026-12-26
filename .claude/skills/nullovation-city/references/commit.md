@@ -10,7 +10,7 @@ Everywhere else the user commits himself: send the commit message (below) and st
 
 ## The rules, for every commit Claude makes
 
-1. **Summary:** one line saying what the work changed, as anyone would write it in a repo's history. Where the history puts the version after it, as Nullovation City's does, the version too: `Beds on a grid (1.0.4)`.
+1. **Summary:** one line saying what the work changed, as anyone would write it in a repo's history, with the version after it (rule 9): `Beds on a grid (1.0.4)`.
 2. **Description:** bullet points, one per addition or change, each saying what it is and what it does. No test counts or check numbers.
 3. **Several commits:** when the work is best split, one Summary and Description per commit, each naming its files; one press commits them all, in order.
 4. **Never credit Claude:** no `Co-Authored-By` line, no "Generated with" line, and never Claude as author or committer. The author is the repository's own git user: never pass `--author`, and never change git's config.
@@ -18,6 +18,7 @@ Everywhere else the user commits himself: send the commit message (below) and st
 6. **Only its own files:** commit only the files the work changed, the ones the message names (`git add -- <files>`), never other changes in the folder: the user's, or another session's. Never `git add -A` or `git add .`.
 7. **Where it pushes:** the branch it is on, to its own upstream (`git push`). A branch with no upstream is committed and not pushed, and you say so. Never a force push.
 8. **The message as shown:** commit with exactly the Summary and Description the card showed, then tell the city it is done, with the commit's id.
+9. **Raise the version:** every commit raises the project's version, so each push has one the city's rocket can write. Raise the number the project keeps (a `VERSION` file, `version` in `package.json`, Unity's `bundleVersion` in `ProjectSettings/ProjectSettings.asset`, or wherever its docs or history put it), the last part by one unless the user or the project says otherwise, and name that file among the commit's files. A project that keeps none starts a `VERSION` file at its root with `0.1.0`. Once per commit: raise it as part of the work, before you send the commit message, and not again while that raise is still uncommitted. The project's own rules come first: where its history writes the version another way, or gives a change of this kind none, keep to that. The user's own commits stay as they write them.
 
 ## Sending the commit message
 
@@ -33,6 +34,10 @@ When your work leaves changes for the user to commit, send the commit message in
 - The city shows it read only. To change it, the user replies in the box under it: send the whole message again, and the newer replaces the older on the card.
 - None in an attack: its tasks and its merge thread never send `commit`, since the merge commits by itself.
 - None when there is nothing to commit, or when you already committed because he told you to.
+
+## After any push
+
+However a push was asked, by the button or in his own words, tell the city once it went: an update with a `committed` change listing every commit that went up, newest first (`git push` prints the range; `git log --format='%H %s' <old>..<new>` lists it), so the building's rocket flies and its leader says it. Commits he made himself count when you push them. Never in an attack: the watcher tells the city. When there is no city to reach, skip it.
 
 ## When the button asks
 
