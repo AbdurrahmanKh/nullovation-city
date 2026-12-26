@@ -364,9 +364,9 @@ const ArtMore = (() => {
     blueprint: ['blue', 'blue'], walker: ['coral', 'coral'], sound: ['white', 'lav'], soundEvents: ['white', 'lav'], soundOff: ['white', 'lav'],
     tCritical: ['pink', 'pink'], tApproval: ['white', 'green'], tAnswer: ['blue', 'blue'], tWizard: ['lav', 'lav'], tHeadsup: ['gold', 'gold'],
     tAttach: ['lav', 'lav'], tNews: ['white', 'lav'], shiftCreate: ['lav', 'lav'], shiftThink: ['white', 'white'], shiftErrand: ['coral', 'coral'],
-    download: ['teal', 'teal'], repeat: ['teal', 'teal'], tick: ['green', 'green'],
+    download: ['teal', 'teal'], branch: ['blue', 'white'], repeat: ['teal', 'teal'], tick: ['green', 'green'],
   };
-  const SOLID = new Set(['sun', 'moon', 'dusk', 'github', 'gear', 'claude', 'tCritical', 'tAnswer', 'tWizard', 'tHeadsup', 'shiftCreate', 'shiftThink', 'shiftErrand', 'walker', 'tick', 'download', 'repeat', 'flag', 'sound', 'soundEvents', 'soundOff']);   // their strokes are the body itself
+  const SOLID = new Set(['sun', 'moon', 'dusk', 'github', 'gear', 'claude', 'tCritical', 'tAnswer', 'tWizard', 'tHeadsup', 'shiftCreate', 'shiftThink', 'shiftErrand', 'walker', 'tick', 'download', 'repeat', 'branch', 'flag', 'sound', 'soundEvents', 'soundOff']);   // their strokes are the body itself
   function iconCells(name, rows, sign) {
     return memo('ic:' + name + (sign ? ':sign' : ''), () => {
       const H = rows.length, W = rows[0].length, mat = sign ? null : ICON_MAT[name];

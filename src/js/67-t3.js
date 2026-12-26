@@ -361,16 +361,17 @@ const T3 = (() => {
         /* an attack's state and the folder checks for its popup (1.0.0), from a watcher that runs attacks */
         const attacks = Array.isArray(d.attacks) ? d.attacks.filter(x => x && typeof x.id === 'string' && Array.isArray(x.tasks)) : [];
         const folders = d.folders && typeof d.folders === 'object' ? d.folders : null;
+        const branches = Array.isArray(d.branches) ? d.branches.filter(x => x && typeof x.branch === 'string' && typeof x.folder === 'string') : [];   // what waits on the branches attacks left (1.0.21)
         /* T3's models and its default, from a watcher since 1.0.13: the list follows T3, and is kept for when it is away */
         const models = Array.isArray(d.models) ? d.models : null, defs = d.defaults && typeof d.defaults === 'object' ? d.defaults : null;
         const msig = JSON.stringify([models, defs]);
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, msig]), moved = !watched || watched.sig !== sig;
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig]), moved = !watched || watched.sig !== sig;
         watched = { at: d.at, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, going: d.going === 1, using: d.using === 1, attacks, folders, msig };
+          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, using: d.using === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
         if (moved) { fillKept(); watchMoved(); }
@@ -1032,25 +1033,30 @@ const T3 = (() => {
   /* Carry on and Merge it now, in a running attack (Moving an Attack Along, Round 1, rows 5 and 6): the city asks the
      watcher with t3/go-<id>.json, which names the attack and the task (or finish, its last step) and nothing to say; the
      watcher takes it at its next look and sends its own words into the conversation that stopped. */
-  async function goOn(attack, key) {
+  const goOn = (attack, key) => askWatcher('go', { attack, key }, 'going', 'so a task can carry on from here');
+  /* Letting go of a task in a running attack, or with no key stopping the whole attack (1.0.21), asked the same way with
+     t3/let-<id>.json: a name of its own, so a watcher from before never takes it for an ask to carry on. */
+  const letGo = (attack, key = '') => askWatcher('let', key ? { do: 'let', attack, key } : { do: 'stop', attack }, 'letting', 'so the city can let go of a task and stop an attack');
+  async function askWatcher(name, doc, knows, so) {
     const no = why() || (!watchLive() ? 'The T3 watcher is not running. The T3 setup starts it, in Settings, Links' : !watched.running ? 'T3 is closed: open it, then try again'
-      : !watched.going ? 'Run the T3 setup again, in Settings, Links, so a task can carry on from here' : '');
+      : !watched[knows] ? 'Run the T3 setup again, in Settings, Links, ' + so : '');
     if (no) { toast(no + '.', 'error'); return false; }
     const id = newId();
-    try { await ClaudeWork.write(SUB + '/go-' + id + '.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-attack-go', version: 1, id, at: Date.now(), attack, key })); } catch (e) {
+    try { await ClaudeWork.write(SUB + '/' + name + '-' + id + '.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-attack-' + name, version: 1, id, at: Date.now(), ...doc })); } catch (e) {
       toast('The city could not write it into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.', 'error');
       return false;
     }
     return true;
   }
   /* The Attack popup asks the watcher whether each building's folder can be attacked: t3/attack-check.json, written
-     again while the popup is open, and the watcher answers in watch.json for as long as the ask is fresh. */
+     again while the popup is open, and the watcher answers in watch.json for as long as the ask is fresh. Since 1.0.21
+     the same ask names the branches attacks left behind, for what still waits on each. */
   let checkedAt = 0, checkedSig = '';
-  async function checkFolders(list) {
-    const sig = JSON.stringify(list);
+  async function checkFolders(list, branches = []) {
+    const sig = JSON.stringify([list, branches]);
     if (why() || (sig === checkedSig && Date.now() - checkedAt < 30e3)) return;
     checkedAt = Date.now(); checkedSig = sig;
-    try { await ClaudeWork.write(SUB + '/attack-check.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-attack-check', version: 1, at: Date.now(), folders: list })); } catch (e) { checkedSig = ''; }
+    try { await ClaudeWork.write(SUB + '/attack-check.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-attack-check', version: 1, at: Date.now(), folders: list, branches })); } catch (e) { checkedSig = ''; }
   }
   const folderState = f => (watchLive() && watched.folders && f && watched.folders[f] && typeof watched.folders[f] === 'object' ? watched.folders[f] : null);
   /* Settings' Test T3 link: the helper answers, saying whether T3's command is there and T3 is running. */
@@ -1197,7 +1203,7 @@ const T3 = (() => {
     openNew: () => follow('t3code://new'),             // Check T3 with no thread to name: T3 Code itself (0.1.97, F1)
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
     fromUpdate, link, unlink, keepers, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
-    attack, checkFolders, folderState, keepThread, follow, goOn,             // an attack (1.0.0), and what moves it along (1.0.20)
+    attack, checkFolders, folderState, keepThread, follow, goOn, letGo,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
     talkOf, settleThread, agentEls,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), watchedAttacks: () => (watchLive() && watched.attacks) || [],
     MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, dressRow, sample,   // T3 at work (0.2.9)

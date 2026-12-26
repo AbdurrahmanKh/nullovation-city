@@ -18,6 +18,10 @@
    simpler ... what I want is to show the things needed on the tasks themselves"): where it stands is a tile that opens
    its conversation, with how many questions wait there; Carry on on one that stopped; Merge it now on a merge that got
    stuck, which also goes again by itself once the folder is clean; Go on without my answers beside a round.
+   Since 1.0.21 (his task "Let go of a task in a running attack, or stop the whole attack") a task can be let go of on
+   its row, so the rest merge and get pushed without it, and Stop the attack ends all of it, both only when he says so;
+   each asks first, in its place, saying what comes of it. What is merged stays, what is not keeps its branch; its task
+   says so until an attack goes on from there (t.left, leftWork in 20-model.js).
    Since 1.0.14 (his task "Attack : enhance the experience": "the attack button show status, it becomes active when the
    attack is active. the panel will show the leader. make it more alive"; Attack Experience, Rounds 1 and 2) the button
    wears the attack while it runs, the building's leader stands at the panel's top, and the end throws a street party. */
@@ -30,7 +34,8 @@ const Attack = (() => {
   const MOVE_MS = 20000;                                   // how long a press of Carry on or Merge it now waits for the watcher
   let waveAt = 0;                                          // when a task last merged with the panel in view: the leader stops to wave
   let looking = '';                                        // the task whose round shows what Claude would take (Go on without my answers)
-  const moving = new Map();                                // task key, or finish -> { at, sig }: pressed, until the watcher moves it
+  let sure = '';                                           // the task's key, or stop, that asks whether you mean it (1.0.21)
+  const moving = new Map();                                // task key, finish or stop -> { at, sig, let }: pressed, until the watcher moves it
   const starting = new Map();                             // attack id -> when the helper was asked, until it answers
   const view = () => $('#attackView');
   const isOpen = () => !!view() && !view().hidden;
@@ -47,8 +52,11 @@ const Attack = (() => {
   const runningOn = p => { const r = running(); return !!(r && p && r.p.id === p.id); };
   const viewOf = a => (a ? T3.watchedAttacks().find(x => x.id === a.id) || null : null);
   const taskOf = (p, x) => (p && x ? p.todos.find(t => t.id === x.id) || null : null);
+  /* A record's tasks as they show: one let go of and taken up again in the same attack is there once, as it is now. */
+  const rowsOf = a => a.tasks.filter(x => !(x.let && a.tasks.some(y => y !== x && y.id === x.id && (!y.let || y.let > x.let))));
+  const inIt = a => a.tasks.filter(x => !x.let);                                    // those not let go of (1.0.21)
   /* a task the running attack still works on */
-  const has = t => { const r = t && running(); return !!r && r.a.tasks.some(x => x.id === t.id && !x.merged); };
+  const has = t => { const r = t && running(); return !!r && r.a.tasks.some(x => x.id === t.id && !x.merged && !x.let); };
   /* A round this attack waits on for the task: not closed with Done Answering, and not one answered before the task
      joined the attack, whose answers went in its copy (his note: "the done answering in the side round panel after an
      attack appeared even though it was already done"). The record keeps the title of the round answered when the task
@@ -75,25 +83,40 @@ const Attack = (() => {
      attack the watcher no longer knows, asked of the helper long ago, ended without a word: it ends here too. */
   function fromWatch() {
     const r = running(), fresh = [];
+    let leftNow = fromBranches();
     if (r) {
       const v = viewOf(r.a);
       let moved = false;
       if (v) {
         for (const vt of v.tasks) {
           const x = r.a.tasks.find(y => y.key === vt.key);
-          if (x && vt.state === 'merged' && !x.merged) { x.merged = vt.mergedAt || Date.now(); if (vt.version) x.version = String(vt.version).slice(0, 30); moved = true; fresh.push(x); }
+          if (x && vt.state === 'merged' && !x.merged) {
+            x.merged = vt.mergedAt || Date.now(); if (vt.version) x.version = String(vt.version).slice(0, 30); moved = true; fresh.push(x);
+            const t = taskOf(r.p, x); if (t && t.left) { delete t.left; leftNow = true; }                     // nothing waits on a branch any more
+          }
+          if (x && vt.state === 'let' && !x.let) { x.let = vt.letAt || Date.now(); keepLeft(r, v, x, vt); moved = leftNow = true; }
         }
-        if (v.state === 'finished') { r.a.end = v.ended || Date.now(); if (v.pushed) r.a.pushed = true; moved = true; }
+        if (v.state === 'finished') {
+          r.a.end = v.ended || Date.now(); if (v.pushed) r.a.pushed = true;
+          if (v.stopped) r.a.stopped = true;
+          if (v.dirty > 0) r.a.dirty = v.dirty;
+          moved = true;
+        }
       } else if (T3.attacking() && !starting.has(r.a.id) && Date.now() - r.a.at > 5 * 60e3) { r.a.end = Date.now(); moved = true; }
       if (moved) changed(r.p, { touch: false });
       if (moved && r.a.end) {
-        toast('The attack on ' + r.p.name + ' is over: ' + plural(r.a.tasks.filter(x => x.merged).length, 'task', 'tasks') + ' merged'
-          + (r.a.pushed ? ' and pushed.' : '.'), '', [], { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(r.p) : null });
+        toast(overWords(r.p, r.a), '', [], { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(r.p) : null });
         /* its street party, as a finished milestone's, the reports' holder saying it (L3, party; Round 2, M1: none with
-           nothing merged) */
-        if (typeof Celebrate !== 'undefined') Celebrate.attackParty(r.p, r.a);
+           nothing merged); none for one he stopped */
+        if (typeof Celebrate !== 'undefined' && !r.a.stopped) Celebrate.attackParty(r.p, r.a);
+        sure = ''; moving.clear();                                // nothing pressed in it carries on to the next
         if (shown()) markSeen();
       }
+    }
+    if (leftNow) {                                               // the tasks say what waits on their branches, on their rows (1.0.21)
+      if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshRounds();
+      if (typeof AllTasks !== 'undefined') AllTasks.refresh();
+      Bubble.refresh();
     }
     if (shown()) {
       draw(true);
@@ -105,6 +128,43 @@ const Attack = (() => {
       }
     }
     paintButton();
+  }
+
+  /* ---------- the branches an attack leaves behind (1.0.21, B2 of Better Attack System, Round 1: "Its task") ----------
+     A task let go of keeps where its work is; the watcher is asked after it as the panel opens or its building does, so
+     it stops saying so once the branch is merged or gone, and says so once Claude has gone on there outside an attack. */
+  function keepLeft(r, v, x, vt) {
+    const t = taskOf(r.p, x);
+    if (!t) return;
+    const left = readLeft({ left: { branch: vt.branch || x.branch, base: v.base, folder: r.a.folder, env: v.env, thread: vt.thread, at: x.let, work: vt.work } }).left;
+    if (left) t.left = left;
+  }
+  function fromBranches() {
+    const w = T3.watched();
+    let any = false;
+    if (w && w.branches.length) for (const p of DB.projects) {
+      let here = false;
+      for (const t of p.todos) {
+        const l = t.left, b = l && !has(t) && (!l.env || l.env === w.env) && w.branches.find(y => y.branch === l.branch && y.folder === l.folder);   // another PC's branches are not here
+        if (!b || (b.there && b.work === l.work)) continue;
+        if (b.there) l.work = b.work; else delete t.left;
+        here = any = true;
+      }
+      if (here) changed(p, { touch: false });
+    }
+    return any;
+  }
+  const lefts = () => DB.projects.flatMap(p => p.todos.filter(t => t.left && !t.done && t.left.base).map(t => ({ folder: t.left.folder, branch: t.left.branch, base: t.left.base })));
+  function askLefts(p) {                                         // a building with one opens: only those, unless the panel asks after folders too
+    if (p.todos.some(t => t.left && !t.done)) { if (isOpen()) askChecks(); else T3.checkFolders([], lefts()); }
+  }
+  /* An attack over, in words: his Stop pushes nothing, so it says where the work is. */
+  function overWords(p, a) {
+    const rows = rowsOf(a), n = rows.filter(x => x.merged).length, k = rows.filter(x => x.let).length;
+    const kept = k ? ' ' + plural(k, 'task keeps its branch.', 'tasks keep their branches.') : '';
+    const dirty = a.dirty ? ' Your folder still holds ' + plural(a.dirty, 'change', 'changes') + ' of the merge it stopped in.' : '';
+    if (a.stopped) return 'The attack on ' + p.name + ' is stopped: ' + (n ? plural(n, 'task', 'tasks') + ' merged' + (a.pushed ? ' and pushed.' : ', on this PC and not pushed.') : 'nothing was merged.') + kept + dirty;
+    return 'The attack on ' + p.name + ' is over: ' + plural(n, 'task', 'tasks') + ' merged' + (a.pushed ? ' and pushed.' : '.') + kept;
   }
 
   /* ---------- the Attack button while an attack runs (Attack Experience, Round 1, B1 and B2; Round 2, B3 and B6, as drawn) ----------
@@ -122,12 +182,14 @@ const Attack = (() => {
      stopped or a merge that got stuck, which wait for their button, and the last step when it does. */
   function waitsOf(r, v) {
     if (!r) return [];
-    const { p, a } = r, out = a.tasks.filter(x => !x.merged).map(x => ({ title: x.title, s: stateOf(p, a, x, v) }));
+    if (v && v.state === 'stopping') { const m = v.merge || {}; return m.state === 'asks' && !ownWait(m.thread) ? [{ title: '', s: asksState(m.thread, m.why) }] : []; }
+    const { p, a } = r, out = inIt(a).filter(x => !x.merged).map(x => ({ title: x.title, s: stateOf(p, a, x, v) }));
     if (v && v.state === 'finishing') out.push({ title: '', s: finishState(v) });
     return out.filter(o => o.s.tone === 'ask' || o.s.act);
   }
   const asks = (r, v) => waitsOf(r, v).length > 0;
   function doing(r, v) {
+    if (v && v.state === 'stopping') return 'stopping';
     if (v && v.state === 'finishing') return 'finishing';
     if (asks(r, v)) return 'waiting on you';
     return v && v.tasks.some(t => t.state === 'merging') ? 'merging' : 'working';
@@ -136,7 +198,7 @@ const Attack = (() => {
     const b = $('#btnAttack');
     if (!b) return;
     const r = running(), v = r ? viewOf(r.a) : null, e = r ? null : lastEnded(), ended = !!e && e.a.id !== seenId();
-    const rec = r ? r.a : ended ? e.a : null, n = rec ? rec.tasks.length : 0, m = rec ? rec.tasks.filter(x => x.merged).length : 0, ask = asks(r, v);
+    const rec = r ? r.a : ended ? e.a : null, n = rec ? inIt(rec).length : 0, m = rec ? inIt(rec).filter(x => x.merged).length : 0, ask = asks(r, v);
     b.classList.toggle('atk-on', !!r);
     b.classList.toggle('atk-ended', ended);
     const key = [!!r, ended, m, n, ask].join();
@@ -146,7 +208,7 @@ const Attack = (() => {
         rec ? h('span', { class: 'atk-btn-count' }, m + '/' + n) : null, ask ? h('span', { class: 'atk-btn-dot', 'aria-hidden': 'true' }) : null].filter(Boolean));
     }
     b.title = r ? 'Attack on ' + r.p.name + ': ' + doing(r, v) + ', ' + took(Date.now() - r.a.at) + ' so far. ' + m + ' of ' + n + ' merged.'
-      : ended ? 'The attack on ' + e.p.name + ' is over: ' + m + ' merged' + (e.a.pushed ? ' and pushed' : '') + '. Open it to see.' : TITLE;
+      : ended ? 'The attack on ' + e.p.name + ' is ' + (e.a.stopped ? 'stopped' : 'over') + ': ' + m + ' merged' + (e.a.pushed ? ' and pushed' : '') + '. Open it to see.' : TITLE;
   }
 
   /* ---------- the building's leader at the panel's top (Attack Experience, Round 1, L1 to L3; Round 2, L4, as drawn) ----------
@@ -161,6 +223,7 @@ const Attack = (() => {
       const last = recordsOf(p).filter(a => a.end).sort((a, b) => b.end - a.end)[0];
       if (last && Date.now() - last.end < 5 * 60e3) {
         const n = last.tasks.filter(x => x.merged).length;
+        if (last.stopped) return n ? 'Stopped: ' + countWord(n) + ' merged' + (last.pushed ? ' and pushed.' : ', on this PC for you to push.') : 'Stopped, with nothing merged.';
         return n ? 'Done: ' + countWord(n) + ' merged' + (last.pushed ? ' and pushed' : '') + '. Party\u2019s on!' : 'Done, with nothing merged.';
       }
       if (greyed(p)) return 'We can\u2019t attack from here yet.';
@@ -168,18 +231,19 @@ const Attack = (() => {
       if (n) return cap1(countWord(n)) + ' picked. Press Attack and we go.';
       return open ? 'Pick what we take on. ' + cap1(countWord(open)) + (open === 1 ? ' task is' : ' tasks are') + ' open here.' : 'Nothing open here to take on.';
     }
-    const { a } = r, merged = a.tasks.filter(x => x.merged).length, left = a.tasks.length - merged;
+    const { a } = r, all = inIt(a), merged = all.filter(x => x.merged).length, left = all.length - merged;
+    if (v && v.state === 'stopping' && !waitsOf(r, v).length) return 'Stopping. ' + (merged ? 'What\u2019s merged stays on this PC.' : 'Every branch stays.');
     const title = key => { const x = a.tasks.find(y => y.key === key); return x ? lineTitle(x.title) : 'a task'; };
     const waits = waitsOf(r, v), qs = waits.reduce((n, o) => n + (o.s.questions || 0), 0);
     if (waits.length > 1) return 'We need you on ' + countWord(waits.length) + ' tasks' + (qs ? ', ' + plural(qs, 'question', 'questions') + ' in all.' : '.');
-    if (waits.length) return waits[0].title ? 'We need you: ' + lineTitle(waits[0].title) + ' ' + waits[0].s.say : 'Every task is in, and we need you before the push.';
+    if (waits.length) return waits[0].title ? 'We need you: ' + lineTitle(waits[0].title) + ' ' + waits[0].s.say : v && v.state === 'stopping' ? 'We need you before we can stop.' : 'Every task is in, and we need you before the push.';
     if (v && v.state === 'finishing' && finishState(v).tone !== 'out') return 'Every task is in. Claude runs the full tests, then pushes.';
     const out = v && [...v.tasks, v.merge || {}, v.finish || {}].filter(x => x.state === 'stopped' && x.back > Date.now()).sort((x, y) => y.back - x.back)[0];
     if (out) return 'We\u2019re out of usage' + (v.resumes ? '. Everyone carries on ' + backAt(out.back) + '.' : ' until ' + backAt(out.back).replace(/^at /, '') + '.');
     const togo = left ? countWord(left) + ' to go' : 'none to go';
     const mg = v && v.tasks.find(t => t.state === 'merging');
     if (mg) return 'Merging ' + title(mg.key) + ' now. ' + (merged ? cap1(countWord(merged)) + ' merged, ' + togo + '.' : 'The first to go in.');
-    if (!merged) return cap1(countWord(a.tasks.length)) + ' at work. The first to finish goes in first.';
+    if (!merged) return cap1(countWord(left)) + ' at work. The first to finish goes in first.';
     const next = v && v.line && v.line[0];
     return cap1(countWord(merged)) + ' merged, ' + togo + '.' + (next ? ' Next in line: ' + title(next) + '.' : '');
   }
@@ -243,8 +307,8 @@ const Attack = (() => {
   const errand = t => t.shift === 'errand';                // an errand is away from the screen (Attack System, Round 1)
   const pickable = t => isOpenTask(t) && !errand(t);
   function askChecks() {
-    const list = [...new Set(DB.projects.map(p => OpenInClaude.folderFor(p)).filter(Boolean))].slice(0, 40);
-    if (list.length) T3.checkFolders(list);
+    const list = [...new Set(DB.projects.map(p => OpenInClaude.folderFor(p)).filter(Boolean))].slice(0, 40), left = lefts();
+    if (list.length || left.length) T3.checkFolders(list, left);
   }
   /* A folder as its link is called, then its path (his note: "folders should show what they are called in links, +
      the path"): the link's label, else the name read from its address, as the link itself shows. */
@@ -274,13 +338,17 @@ const Attack = (() => {
     const folder = adding ? r.a.folder : OpenInClaude.folderFor(p), agent = T3.agentOf(p), effort = agent.provider ? T3.effortOf(p) : null;
     const id = adding ? r.a.id : 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
     const used = new Set(adding ? r.a.tasks.map(x => x.key) : []);
+    /* A task an attack left on a branch goes on from there (1.0.21): in the conversation whose copy of the folder it is,
+       on that branch, or with that one gone from the task, in a new one that starts from the branch. */
     const asked = tasks.map(t => {
-      const key = keyOf(t, used), think = needsRound(t), th = T3.latest(t);
-      return { t, key, kind: think ? 'think' : 'build', branch: branchOf(t, key), thread: th && th.env ? th.id : '',
+      const key = keyOf(t, used), think = needsRound(t), left = t.left && t.left.folder === folder ? t.left : null;
+      const th = left ? T3.threadsOf(t).find(x => x.id === left.thread) : T3.latest(t), on = !!(th && th.env);
+      const fresh = branchOf(t, key) + (left ? '-' + Date.now().toString(36).slice(-4) : '');   // never the branch it starts from; the helper takes it too, should that conversation be gone from T3
+      return { t, key, kind: think ? 'think' : 'build', branch: left && on ? left.branch : fresh, fresh, left: left ? left.branch : '', thread: on ? th.id : '',
         message: taskForClaude(p, t, Date.now(), { ask: think }) };
     });
     const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, ...(effort ? { effort: effort.id } : {}) } : {}),
-      tasks: asked.map(x => ({ key: x.key, title: x.t.text, kind: x.kind, branch: x.branch, thread: x.thread, message: x.message })) };
+      tasks: asked.map(x => ({ key: x.key, title: x.t.text, kind: x.kind, branch: x.fresh, ...(x.left ? { left: x.left } : {}), thread: x.thread, message: x.message })) };
     const rec = adding ? r.a : { id, at: Date.now(), folder, tasks: [] };
     /* ra: the round already answered as it joins, whose answers go in its copy, so the attack never waits on it */
     rec.tasks.push(...asked.map(x => ({ id: x.t.id, key: x.key, title: x.t.text.slice(0, 200), branch: x.branch,
@@ -320,7 +388,8 @@ const Attack = (() => {
     }
     const failed = [];
     for (const x of asked) {
-      const got = (a.tasks || []).find(y => y.key === x.key);
+      const got = (a.tasks || []).find(y => y.key === x.key), at = p.attacks && recordsOf(p).find(y => y.id === id), row = at && at.tasks.find(y => y.key === x.key);
+      if (got && got.ok && row && typeof got.branch === 'string' && got.branch !== row.branch) { row.branch = got.branch.slice(0, 80); changed(p, { touch: false }); }
       if (got && got.ok && got.thread) {
         T3.keepThread({ pid, tid: x.t.id }, { thread: got.thread, env: a.env }, { agent: agent.short, effort: effort ? effort.id : '', kind: x.kind,
           title: (x.kind === 'think' ? 'Think: ' : '') + x.t.text });
@@ -351,6 +420,7 @@ const Attack = (() => {
      (its own, or the merge's while it merges), why it stands there, how many questions wait there, the leader's say of
      it, and act, the button that moves it along. */
   const CARRY = { label: 'Carry on', title: 'Claude picks up where it stopped, in the same conversation' };
+  const BACK = { label: 'Carry on', title: 'Asks Claude once more to take its merge back out of your folder' };
   const MERGE = { label: 'Merge it now', title: 'Claude goes on with this merge, in the merge conversation' };
   /* One that stopped: on an error, in T3's own words, or out of usage (row 7), which asks nothing of you until the usage is
      back; T3 then goes on by itself when its own switch is on (Settings, Threads, Resume after usage limits). */
@@ -391,9 +461,9 @@ const Attack = (() => {
   const sigOf = s => [s.state, s.why, s.back].join('|');
   function movingNow(key, s) {
     const m = moving.get(key);
-    if (m && m.sig === sigOf(s) && Date.now() - m.at < MOVE_MS) return true;
+    if (m && m.sig === sigOf(s) && Date.now() - m.at < MOVE_MS) return m.let ? 'Letting go' : 'Going on';
     if (m) moving.delete(key);
-    return false;
+    return '';
   }
   async function moveOn(key, s) {
     const r = running();
@@ -401,13 +471,31 @@ const Attack = (() => {
     moving.set(key, { at: Date.now(), sig: sigOf(s) });
     refresh();
   }
+  /* Let go, or Stop the attack, meant: asked of the watcher, and said at once until it moves. */
+  async function letGo(key, s) {
+    const r = running();
+    sure = '';
+    if (r && !moving.has(key) && await T3.letGo(r.a.id, key === 'stop' ? '' : key)) moving.set(key, { at: Date.now(), sig: sigOf(s), let: true });
+    refresh();
+    view().focus({ preventScroll: true });
+  }
+  const stopping = v => !!v && (v.state === 'stopping' || !!movingNow('stop', { state: v.state }));
   function stateOf(p, a, x, v) {
     const vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x), thread = vt ? vt.thread : '';
     if (x.merged) return { word: 'Merged' + (x.version ? ', ' + x.version : ''), tone: 'merged', icon: 'tick', thread };
+    if (x.let) return { word: 'Let go', sub: t && t.left && t.left.branch === x.branch && t.left.work ? 'Its branch keeps the work' : '', tone: 'let', icon: 'branch', thread };
     if (!vt) return { word: starting.size ? 'Starting' : 'Waiting for the T3 watcher', tone: 'wait', icon: 'clock' };
-    const m = v.merge || {};
-    if (movingNow(x.key, vt.state === 'merging' ? m : vt)) return { word: 'Going on', ...WORK, thread: vt.state === 'merging' ? m.thread : thread };
+    const m = v.merge || {}, src = m.current === x.key ? m : vt, press = movingNow(x.key, src);
+    if (stopping(v) && vt.state !== 'merged') return { word: 'Stopping', ...WORK, thread };
+    if (press) return { word: press, ...WORK, thread: src === m ? m.thread : thread };
     switch (vt.state) {
+      case 'let': return { word: 'Let go', tone: 'let', icon: 'branch', thread };
+      /* being let go of: Claude stops there, and a merge of it is taken back out of the building's folder first */
+      case 'letting':
+        if (src === m && m.state === 'asks' && !ownWait(m.thread)) return { ...asksState(m.thread, m.why), thread: m.thread };
+        if (src === m && m.state === 'stuck') return { word: 'Letting go, waiting on you', tone: 'ask', icon: 'tHeadsup', why: m.why, act: BACK, say: 'can\u2019t be let go of yet.', thread: m.thread };
+        if (src === m && m.state === 'stopped') return { ...stoppedState(m, v, BACK), thread: m.thread };
+        return { word: 'Letting go', sub: src === m ? 'Claude puts your folder back' : '', ...WORK, thread: src === m ? m.thread : thread };
       case 'merged': return { word: 'Merged' + (vt.version ? ', ' + vt.version : ''), tone: 'merged', icon: 'tick', thread };
       case 'merging': return { ...mergeState(v), thread: m.thread || thread };
       case 'done': { const n = v.line.indexOf(x.key); return { word: n <= 0 ? 'Done, next in line' : 'Done, ' + ORD(n + 1) + ' in line', tone: 'done', icon: 'tick', thread }; }
@@ -437,6 +525,34 @@ const Attack = (() => {
     if (!env || !s.thread) return h('span', { class: 'atk-tile' }, kids);
     return h('button', { class: 'atk-tile', type: 'button', 'data-key': 'k-' + x.key, title: 'Opens its conversation, in T3', 'aria-label': s.word + (s.sub ? ', ' + s.sub : '') + '. Open the conversation of ' + x.title + ' in T3',
       onclick: () => T3.follow(T3.threadHref(env, s.thread)) }, kids, h('span', { class: 'ic atk-tile-t3', 'aria-hidden': 'true', html: iconSvg('t3', 12) }));
+  }
+  /* Let go of a task (his word in the brainstorm: only "when I say so"): beside what moves it along on a row that waits on
+     you, and on one at work only while it is pointed at. Not on one going into the folder at that moment, which is in
+     within minutes. Pressed, the row asks first, saying what comes of it. */
+  function letBtn(x, s, v, vt) {
+    const m = (v && v.merge) || {};
+    if (!v || v.state !== 'running' || stopping(v) || !vt || x.let || x.merged || vt.state === 'let' || vt.state === 'letting' || moving.has(x.key) || (m.current === x.key && m.state === 'merging') || sure === x.key) return null;
+    return h('button', { class: 'btn btn-small btn-quiet atk-let', type: 'button', 'data-key': 'let-' + x.key, 'aria-label': 'Let go of ' + x.title, title: 'Takes this task out of the attack, so the rest go on without it. Its branch keeps the work',
+      onclick: () => ask(x.key) }, 'Let go');
+  }
+  function ask(key) { sure = key; draw(); focusIn('[data-key="sure-' + CSS.escape(key) + '"]'); }
+  function sureEl(key, words, label, s) {
+    const back = () => { sure = ''; draw(); focusIn('[data-key="' + (key === 'stop' ? 'stop' : 'let-' + CSS.escape(key)) + '"]'); };
+    return h('div', { class: 'atk-sure', role: 'group', 'aria-label': label, onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); back(); } } },
+      h('p', null, words), h('span', { class: 'atk-round-acts' },
+        h('button', { class: 'btn btn-small atk-sure-yes', type: 'button', 'data-key': 'sure-' + key, onclick: () => letGo(key, s) }, label),
+        h('button', { class: 'btn btn-small btn-quiet', type: 'button', 'data-key': 'not-' + key, onclick: back }, 'Not yet')));
+  }
+  function letWords(a, x, s, v) {
+    const m = (v && v.merge) || {}, rest = inIt(a).filter(y => y !== x && !y.merged).length;
+    return (m.current === x.key ? 'Claude takes its merge back out of your folder, and its branch keeps the work. ' : s.tone === 'work' ? 'Claude stops where it is, and its branch keeps the work. ' : 'Its branch keeps the work. ')
+      + (rest ? (rest === 1 ? 'The other task goes on without it.' : 'The other ' + countWord(rest) + ' go on without it.')
+        : inIt(a).some(y => y.merged) ? 'Everything else is merged, so Claude runs the full tests and pushes next.' : 'It is the last one here, so the attack ends with nothing to push.');
+  }
+  function stopWords(a) {
+    const n = inIt(a).filter(x => x.merged).length, k = inIt(a).length - n;
+    return 'Claude stops everywhere, and nothing is pushed.' + (n ? (n === 1 ? ' The merged task stays as a commit' : ' The ' + countWord(n) + ' merged tasks stay as commits') + ' on this PC, to test and push when you like.' : '')
+      + (k ? (k === 1 ? (n ? ' The other one keeps its branch' : ' The task keeps its branch') : (n ? ' The other ' : ' All ') + countWord(k) + ' keep their branches') + ', with the work on ' + (k === 1 ? 'it.' : 'them.') : '');
   }
   const actBtn = (key, s, was) => (s.act ? h('button', { class: 'btn btn-small atk-act', type: 'button', 'data-key': 'go-' + key, title: s.act.title, onclick: () => moveOn(key, was) }, s.act.label) : null);
   function took(ms) {
@@ -549,8 +665,8 @@ const Attack = (() => {
      milestones, like the normal list"), each with its round in view; errands greyed; in a running attack those in it
      already are left out. A milestone folds as it does in the list, with the list's own fold. */
   function tasksCol(p, adding) {
-    const inIt = new Set(adding ? running().a.tasks.map(x => x.id) : []);
-    const fits = t => isOpenTask(t) && !inIt.has(t.id);
+    const here = new Set(adding ? inIt(running().a).map(x => x.id) : []);          // one let go of can be taken up again
+    const fits = t => isOpenTask(t) && !here.has(t.id);
     const groups = groupsOf(p).filter(g => !(g.ms && milestoneArchived(p, g.ms))).map(g => ({ ms: g.ms, todos: g.todos.filter(fits) })).filter(g => g.todos.length);
     const why = !adding && greyed(p) ? whyNot(p) : '';
     const head = h('h3', { class: 'atk-h' }, adding ? 'Add more of its tasks' : 'Tasks', adding ? null : h('span', { class: 'atk-h-of', dir: 'auto' }, p.name));
@@ -586,7 +702,7 @@ const Attack = (() => {
       title: off ? 'An errand is done away from the screen: it cannot be attacked' : 'Pick it for the attack',
       onchange: e => { if (e.target.checked) st.picked.add(t.id); else st.picked.delete(t.id); draw(); } });
     const title = h('button', { class: 'atk-task-text', type: 'button', dir: 'auto', 'data-key': 't-' + t.id, title: 'Open this task', onclick: () => openTask(p, t) }, t.text);
-    const meta = off ? h('span', { class: 'atk-task-meta' }, shiftTag(t, '', true), 'Done away from the screen') : null;
+    const meta = off ? h('span', { class: 'atk-task-meta' }, shiftTag(t, '', true), 'Done away from the screen') : leftMark(t);   // work an attack left on a branch: picked, it goes on from there (1.0.21)
     return h('li', { class: 'atk-task' + (on ? ' on' : '') + (off ? ' off' : ''), 'data-id': t.id }, box, h('span', { class: 'atk-task-body' }, title, meta), off ? null : roundCell(p, t));
   }
   function roundCell(p, t) {
@@ -632,32 +748,46 @@ const Attack = (() => {
   function runView(r, v) {
     const { p, a } = r, m = (v && v.merge) || {}, f = (v && v.finish) || {}, env = v && v.env;
     /* what a task needs shows on its row: why it stands there and its button under its title, its state on its tile */
-    const rows = a.tasks.map(x => {
-      const s = stateOf(p, a, x, v), vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x);
+    const rows = rowsOf(a).map(x => {
+      const s = stateOf(p, a, x, v), vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x), src = m.current === x.key ? m : vt;
+      const acts = [actBtn(x.key, s, src), letBtn(x, s, v, vt)].filter(Boolean);
       return h('li', { class: 'atk-row t-' + s.tone, 'data-row': x.key },
         h('span', { class: 'atk-dot', 'aria-hidden': 'true' }),
         h('span', { class: 'atk-row-text' }, t ? h('button', { class: 'atk-row-title', type: 'button', dir: 'auto', 'data-key': 'r-' + t.id, title: 'Open this task', onclick: () => openTask(p, t) }, x.title)
           : h('span', { class: 'atk-row-title', dir: 'auto' }, x.title), h('span', { class: 'atk-branch', dir: 'ltr' }, x.branch),
-          s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, actBtn(x.key, s, vt && vt.state === 'merging' ? m : vt)),
+          s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, acts.length ? h('span', { class: 'atk-acts' }, acts) : null,
+          sure === x.key && vt && !x.let && !x.merged ? sureEl(x.key, letWords(a, x, s, v), 'Let it go', src) : null),
         tileOf(x, s, env));
     });
     const since = 'Started ' + fmtStamp(a.at) + ', ' + took(Date.now() - a.at) + ' so far.';
-    const into = v && v.base ? ' Merging into ' + v.base + ', one task at a time, in the order they finish.' : '';
+    const stops = stopping(v);
+    const into = stops ? ' ' + stopLine(v) : v && v.base ? ' Merging into ' + v.base + ', one task at a time, in the order they finish.' : '';
     /* the last step: the full tests, then the push, with what it needs in its place too */
     const fs = v && v.state === 'finishing' ? finishState(v) : null;
     const fin = fs ? h('div', { class: 'atk-finish t-' + fs.tone, role: 'status' },
       h('p', null, fs.tone === 'work' ? 'Every task is merged: Claude runs the full tests, then pushes.' : fs.tone === 'out' ? 'Every task is merged, and you are out of usage. ' + fs.sub + '.'
         : (fs.tone === 'fail' ? 'Finishing stopped' : 'Finishing, waiting on you') + (fs.why ? ': ' + fs.why : '.')), actBtn('finish', fs, f), openIn(env, m.thread)) : null;
     const mergeLine = m.thread && !fs ? h('p', { class: 'atk-line atk-merge' }, h('b', null, 'Merge thread:'), ' ',
-      m.state === 'merging' || (m.state === 'asks' && ownWait(m.thread)) ? 'merging' : m.state === 'asks' || m.state === 'stuck' ? 'waiting on you' : m.state === 'stopped' ? (m.back > Date.now() ? 'out of usage' : 'stopped')
+      m.state === 'taking' ? 'putting your folder back' : m.state === 'merging' || (m.state === 'asks' && ownWait(m.thread)) ? 'merging' : m.state === 'asks' || m.state === 'stuck' ? 'waiting on you' : m.state === 'stopped' ? (m.back > Date.now() ? 'out of usage' : 'stopped')
         : 'waiting for the next task', openIn(env, m.thread)) : null;
     const warn = blocked() ? h('p', { class: 'atk-blocked', role: 'status' }, blocked() + '.') : null;
     const side = roundsPanel(r, v);
     const folderLine = a.folder ? h('p', { class: 'atk-line atk-run-folder' }, h('b', null, 'Folder:'), ' ', folderEl(p, a.folder)) : null;
-    const main = h('div', { class: 'atk-run-main' }, h('p', { class: 'atk-since' }, since + into), folderLine, h('ol', { class: 'atk-rows' }, rows), mergeLine, fin);
-    const finishing = v && v.state === 'finishing';
+    const stopBtn = v && !stops && sure !== 'stop' && ['running', 'finishing'].includes(v.state) ? h('button', { class: 'btn btn-small btn-quiet atk-stop', type: 'button', 'data-key': 'stop',
+      title: 'Ends the whole attack: what is merged stays, not pushed, and the rest keep their branches', onclick: () => ask('stop') }, 'Stop the attack') : null;
+    const main = h('div', { class: 'atk-run-main' }, h('div', { class: 'atk-since-row' }, h('p', { class: 'atk-since', role: stops ? 'status' : null }, since + into), stopBtn),
+      sure === 'stop' && v && !stops ? sureEl('stop', stopWords(a), 'Stop it', { state: v.state }) : null, folderLine, h('ol', { class: 'atk-rows' }, rows), mergeLine, fin);
+    const finishing = stops || (v && v.state === 'finishing');
     return [warn, h('div', { class: 'atk-run' + (side ? ' with-side' : '') }, side, main),
       finishing ? null : h('div', { class: 'atk-add' }, tasksCol(p, true)), finishing ? null : footer(p, true)];
+  }
+
+  /* An attack stopping, in words: Claude stops, what it had begun in the building's folder is taken back, and it is over. */
+  function stopLine(v) {
+    const m = v.merge || {};
+    if (v.stop && v.stop.why) return 'Stopping: ' + v.stop.why.replace(/\.?$/, '.');
+    if (m.state === 'asks' && !ownWait(m.thread)) return 'Stopping, waiting on you: Claude asks something before it puts your folder back.';
+    return m.state === 'taking' ? 'Stopping: Claude puts your folder back as it was before the merge.' : 'Stopping: Claude stops where it is.';
   }
 
   /* Unanswered wizard rounds (his description: "all rounds that needs answering will be on the side panel ... if you
@@ -667,7 +797,8 @@ const Attack = (() => {
      done answering"), and what is left open goes as Claude recommends. */
   function roundsPanel(r, v) {
     const { p, a } = r;
-    const rows = a.tasks.filter(x => !x.merged).map(x => ({ x, t: taskOf(p, x) })).filter(({ x, t }) => roundPending(a, x, t, v)).map(({ t }) => {
+    if (stopping(v)) return null;
+    const rows = inIt(a).filter(x => !x.merged).map(x => ({ x, t: taskOf(p, x) })).filter(({ x, t }) => roundPending(a, x, t, v)).map(({ t }) => {
       const rs = roundState(t), left = News.leftOf(t, rs), look = looking === t.id && !rs.answered;
       return h('li', { class: 'atk-round' },
         h('span', { class: 'atk-round-head' }, hatEl(t, 14), h('span', { class: 'atk-round-title', dir: 'auto' }, t.round.title)),
@@ -706,12 +837,14 @@ const Attack = (() => {
     if (!past.length) return null;
     return h('section', { class: 'atk-past', 'aria-label': 'Past attacks' }, h('h3', { class: 'atk-h' }, 'Past attacks'),
       h('ul', { class: 'atk-past-list' }, past.map(({ p, a }) => {
-        const done = a.tasks.filter(x => x.merged), left = a.tasks.filter(x => !x.merged);
+        const done = rowsOf(a).filter(x => x.merged), left = rowsOf(a).filter(x => !x.merged);
+        const work = x => { const t = taskOf(p, x); return !!(t && t.left && t.left.branch === x.branch && leftWork(t)); };
         return h('li', { class: 'atk-past-item' },
           h('p', { class: 'atk-past-head' }, h('b', null, p.name), ', ' + fmtStamp(a.at) + ', took ' + took(a.end - a.at) + '. '
-            + plural(done.length, 'task', 'tasks') + ' finished' + (left.length ? ', ' + left.length + ' not' : '') + (done.length ? (a.pushed ? ', pushed.' : ', not pushed.') : '.')),
+            + plural(done.length, 'task', 'tasks') + ' finished' + (left.length ? ', ' + left.length + ' not' : '') + (a.stopped ? ', stopped' : '') + (done.length ? (a.pushed ? ', pushed.' : ', not pushed.') : '.')
+            + (a.dirty ? ' Your folder was left with ' + plural(a.dirty, 'change', 'changes') + ' of the merge it stopped in.' : '')),
           h('ul', { class: 'atk-past-tasks' }, [...done.map(x => h('li', { class: 'atk-past-done', dir: 'auto' }, x.title + (x.version ? ', ' + x.version : ''))),
-            ...left.map(x => h('li', { class: 'atk-past-left', dir: 'auto' }, x.title + ': not finished'))]));
+            ...left.map(x => h('li', { class: 'atk-past-left', dir: 'auto' }, x.title + (x.let ? ': let go' + (work(x) ? ', its work waits on a branch' : '') : ': not finished')))]));
       })));
   }
 
@@ -728,6 +861,6 @@ const Attack = (() => {
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
-  return { init, open, close, toggle, isOpen, shown, refresh, backFrom, fromWatch, running, runningOn, has, crewMood, pacing, waveAt: () => waveAt, paintButton,
+  return { init, open, close, toggle, isOpen, shown, refresh, backFrom, askLefts, fromWatch, running, runningOn, has, crewMood, pacing, waveAt: () => waveAt, paintButton,
     _test: { starting: () => starting.size, pick: (pid, ids) => { st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();

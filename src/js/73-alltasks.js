@@ -115,7 +115,7 @@ const AllTasks = (() => {
     const cw = x => { const s = typeof ClaudeWork !== 'undefined' ? ClaudeWork.onTask(x.p, x.t) : null; return s ? s.state + (s.wait || '') + s.since : ''; };
     const sig = JSON.stringify([ymd(now), shift, building, words, picking, [...unfolded], FullView.besideTask(), all.map(x => [x.t.id, x.t.text, x.due, x.t.shift || '',
       !!x.t.repeat, ticking.has(x.t.id), x.pin, x.star, (msOf(x.p, x.t) || {}).name || '', x.t.round ? roundStateText(roundState(x.t)) : '', needsRound(x.t),
-      x.t.threads ? T3.openTitle(x.p, x.t) : '', cw(x)]),                            // its T3 thread (0.1.90), and Claude at work on it (Round 4)
+      x.t.threads ? T3.openTitle(x.p, x.t) : '', cw(x), leftWork(x.t) ? leftWords(x.t) : '']),                            // its T3 thread (0.1.90), and Claude at work on it (Round 4)
       DB.projects.map(p => [p.id, p.name, p.generic, p.art.has, p.flip, urgencyOf(p, now).color || '']), T3.look()]);   // and how a task Claude works on moves (0.2.9)
     if (!force && sig === lastSig) return;
     lastSig = sig;
@@ -223,7 +223,7 @@ const AllTasks = (() => {
     const where = proj ? p.name + (ms ? ' · ' + ms.name : '') : ms ? ms.name : '';
     const mark = shift && shift !== 'none' ? null : held ? shiftTag(t, '', true) : shiftButton(p, t);
     const meta = h('span', { class: 'at-meta' }, held ? null : claudeMark(p, t), held ? null : Rounds.hatButton(p, t, 'at-round'), held ? null : T3.rowButton(p, t, 'at-t3'),
-      mark, due, where ? h('span', { class: 'at-where', dir: 'auto' }, where) : null);
+      mark, due, held ? null : leftMark(t), where ? h('span', { class: 'at-where', dir: 'auto' }, where) : null);
     const open = FullView.besideTask() === t.id;
     const li = h('li', { class: 'at-row' + (held ? ' ticked' : '') + (open ? ' on' : ''), 'data-id': t.id, 'data-p': p.id,
       onpointerenter: () => MapView.light(p.id), onpointerleave: () => MapView.light(null) });

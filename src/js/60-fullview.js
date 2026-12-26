@@ -122,6 +122,7 @@ const FullView = (() => {
     if (switching) { allNotes = false; editing = null; adding = null; closeMenu(); closeSide(); }
     render();
     if (switching) root.scrollTop = 0;
+    if (switching && typeof Attack !== 'undefined') Attack.askLefts(getProject(id));   // what still waits on the branches attacks left (1.0.21)
     if (App.selectedId !== id) MapView.select(id, { glide: false });
     Bubble.position();
     MapView.glideBeside(id, rightEdge());
@@ -538,7 +539,8 @@ const FullView = (() => {
       d ? h('span', { class: 'due ' + (d.tone || '') }, (d.tone === 'late' ? '! ' : '') + d.text) : null, ...markButtons(p, t, 'row-mark'),
       canArchive(t) ? h('button', { class: 'icon-btn task-mark mark-archive', type: 'button', 'data-task': t.id, 'aria-label': 'Archive: ' + t.text,
         title: 'Archive it now. Done tasks go there by themselves 7 days after their tick', html: iconSvg('archive', 14),
-        onclick: e => { e.stopPropagation(); rowArchive(p, t); } }) : null].filter(Boolean));
+        onclick: e => { e.stopPropagation(); rowArchive(p, t); } }) : null,
+      leftMark(t, { cls: 'row-left' })].filter(Boolean));                       // work an attack left on a branch, on a line of its own (1.0.21)
     T3.dressRow(li, p, t);                                                      // moving while Claude works on it in T3 (0.2.9)
     return li;
   }
@@ -802,7 +804,7 @@ const FullView = (() => {
      notes and its T3 threads, as pins stay. A description kept is an edit, as the x would have written it. */
   /* Esc keeps what you wrote by hand, the description (0.2.3) and since 0.3.15 the title too (UX inspection, X11, the
      knowledge file's open question), and what came while the panel was open; it undoes the rest. */
-  const LEFT_BY_ESC = ['description', 'text', 'round', 'needRound', 'notes', 'threads'];   // Needs a round stays, as pins do (0.3.25)
+  const LEFT_BY_ESC = ['description', 'text', 'round', 'needRound', 'notes', 'threads', 'left'];   // Needs a round stays, as pins do (0.3.25)
   function cancelTask() {
     const p = P(); if (!p || !sideTask) return;
     const i = p.todos.findIndex(x => x.id === sideTask);
@@ -822,6 +824,7 @@ const FullView = (() => {
       setNeedRound(taskSnap, now.needRound === true);
       if (liveThreads) taskSnap.threads = liveThreads; else delete taskSnap.threads;
       if (liveNotes) taskSnap.notes = liveNotes; else delete taskSnap.notes;
+      if (now.left) taskSnap.left = now.left; else delete taskSnap.left;
       /* a tick undone with Esc undoes its T3 threads' settle too, and a reopen undone settles them again (0.1.98) */
       if (wasTicked !== T3.isTicked(taskSnap)) { if (wasTicked) T3.unticked(p, taskSnap); else T3.ticked(p, taskSnap); }
       if (kept.length) logActivity(p, 'Edited task: ' + taskSnap.text);
@@ -984,6 +987,7 @@ const FullView = (() => {
       isSchedule(t) ? h('p', { class: 'pv-task-back', title: 'A new copy of it comes on every date, done or not. Due moves the next one' }, iconEl('repeat', 14),
           'Copies itself ' + repeatText(t.repeat).toLowerCase() + '. Next copy ' + backWhen(t) + '.')
         : wait ? h('p', { class: 'pv-task-back', title: 'Esc undoes the tick; a nearer due date brings it back sooner' }, iconEl('repeat', 14), 'Ticked. ' + backText(t) + ', due that day.') : null,
+      leftWork(t) ? h('p', { class: 'pv-task-left' }, leftMark(t), h('span', { class: 'pv-left-name', dir: 'ltr' }, t.left.branch)) : null,   // work an attack left on a branch (1.0.21)
       h('div', { class: 'pv-fields' },
         h('span', { class: 'pv-flbl', 'aria-hidden': 'true' }, 'Due'), due,
         t.done ? null : h('span', { class: 'pv-flbl', 'aria-hidden': 'true' }, 'Repeat'), t.done ? null : repeatEditor(p, t),

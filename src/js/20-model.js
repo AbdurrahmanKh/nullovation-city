@@ -331,6 +331,7 @@ function taskForClaude(p, t, now = Date.now(), { kind = '', ask = false } = {}) 
   if (t.shift) L.push('Shift: ' + shiftName(t.shift));
   L.push('State: ' + (t.done ? (t.archived ? 'done, in the archive' : 'done') : isSchedule(t) ? 'a schedule: a new copy of it comes on every date, done or not; the next ' + backWhen(t, now) : isWaiting(t, now) ? 'ticked; it comes back ' + backWhen(t, now) : 'open'));
   if (needWords(t)) L.push(needWords(t));                     // Needs a round (0.3.25)
+  if (leftWork(t)) L.push(leftForClaude(t));                  // work an attack left on a branch (1.0.21)
   L.push('');
   L.push('## Description');
   L.push((t.description || '').trim() || 'No description yet.');
@@ -450,10 +451,37 @@ function readThreads(t) {
   }
   return out.length ? { threads: out.sort((a, b) => a.last - b.last).slice(-THREADS_MAX) } : {};
 }
+/* The branch an attack left a task's work on (1.0.21, his task "Let go of a task in a running attack, or stop the whole
+   attack"; Better Attack System, Round 1, B2: "Its task" says it): when it was let go of, or its attack stopped or ended
+   without it. The branch, the one the attack merged into (base), the folder, whose PC it is on (env, T3's environment),
+   its thread, whose copy of the folder it is, and how much waits there (work: commits and files not committed). The
+   watcher says it again while the city asks (Attack.askChecks), and it goes once the branch is merged or gone. */
+const LEFT_BRANCH = /^attack\/[a-z0-9][a-z0-9-]{0,70}$/;
+function readLeft(t) {
+  const x = t.left;
+  if (!x || typeof x !== 'object' || !LEFT_BRANCH.test(x.branch) || typeof x.at !== 'number' || !isFinite(x.at) || typeof x.folder !== 'string' || !x.folder) return {};
+  return { left: { branch: x.branch, base: typeof x.base === 'string' ? x.base.slice(0, 120) : '', folder: x.folder.slice(0, 500), env: threadSlug(x.env), thread: threadSlug(x.thread), at: x.at,
+    work: typeof x.work === 'number' && x.work > 0 ? Math.min(Math.round(x.work), 99999) : 0 } };
+}
+/* Work waiting there: on an open task, and not while an attack works on it. */
+const leftWork = t => !!(t && !t.done && t.left && t.left.work > 0 && !(typeof Attack !== 'undefined' && Attack.has(t)));
+function leftWords(t, now = Date.now()) {
+  const n = Math.max(0, daysBetween(t.left.at, now));
+  return 'Work waiting on a branch, ' + (n ? plural(n, 'day', 'days') + ' old' : 'from today');
+}
+const leftTip = t => 'An attack left its work on ' + t.left.branch + ', ' + fmtStamp(t.left.at) + '. Picked in the next attack, it goes on from there';
+/* On a task's row: the words, or its icon alone where a row has only marks (the status card). */
+const leftMark = (t, { full = true, cls = '' } = {}) => (leftWork(t) ? h('span', { class: 'left-mark' + (cls ? ' ' + cls : ''), title: (full ? '' : leftWords(t) + '. ') + leftTip(t), ...(full ? {} : { role: 'img', 'aria-label': leftWords(t) }) },
+  iconEl('branch', 12), full ? leftWords(t) : null) : null);
+/* What a copy for Claude says of it, whoever takes the task up. */
+const leftForClaude = t => 'Work so far: on the branch ' + t.left.branch + ' of ' + t.left.folder + ', in its own copy of the folder, left there by an attack on ' + fmtDate(t.left.at)
+  + '. It is not merged' + (t.left.base ? ' into ' + t.left.base : '') + '.';
 /* A building's attacks (1.0.0, The New Attack System; docs/attack-plan.md), kept with the city so Past attacks travel
    with it: each its id, when it started and ended, the folder it ran in, whether it was pushed, and its tasks, each with
    its key for the T3 helper, its title and branch, the title of the round it had answered as it joined (ra, '' with
-   none: the attack never waits on that round), and once merged, when and its version. Only what the record needs:
+   none: the attack never waits on that round), and once merged, when and its version; since 1.0.21 when it was let go
+   of (let), and whether the attack was stopped (stopped, with how many changes a merge it stopped in left in the folder,
+   dirty). Only what the record needs:
    what a running attack is doing now comes from the T3 watcher, never kept, so the city syncs a handful of times an
    attack, not every few seconds. At most ATTACKS_MAX, the latest kept. */
 const ATTACKS_MAX = 30, ATTACK_ID = /^[A-Za-z0-9_-]{1,40}$/;
@@ -467,8 +495,10 @@ function readAttacks(r) {
     const keys = new Set();
     const tasks = (Array.isArray(a.tasks) ? a.tasks : []).filter(t => t && typeof t.id === 'string' && ATTACK_ID.test(t.key) && !keys.has(t.key) && keys.add(t.key)).slice(0, 40)
       .map(t => ({ id: t.id.slice(0, 80), key: t.key, title: str(t.title, 200), branch: str(t.branch, 80), ...(typeof t.ra === 'string' ? { ra: str(t.ra, 200) } : {}),
-        ...(typeof t.merged === 'number' && isFinite(t.merged) ? { merged: t.merged } : {}), ...(str(t.version, 30) ? { version: str(t.version, 30) } : {}) }));
-    out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}), tasks });
+        ...(typeof t.merged === 'number' && isFinite(t.merged) ? { merged: t.merged } : {}), ...(str(t.version, 30) ? { version: str(t.version, 30) } : {}),
+        ...(typeof t.let === 'number' && isFinite(t.let) ? { let: t.let } : {}) }));
+    out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}),
+      ...(a.stopped === true ? { stopped: true } : {}), ...(typeof a.dirty === 'number' && a.dirty > 0 ? { dirty: Math.round(a.dirty) } : {}), tasks });
   }
   return out.length ? { attacks: out.sort((x, y) => x.at - y.at).slice(-ATTACKS_MAX) } : {};
 }
@@ -494,7 +524,7 @@ function sanitizeProjects(raw) {
         id: typeof t.id === 'string' && t.id ? t.id : uid('t'), text: t.text.slice(0, 500), description: typeof t.description === 'string' ? t.description.slice(0, 8000) : '',
         done: !!t.done, doneAt: typeof t.doneAt === 'number' ? t.doneAt : null,
         due: parseYmd(t.due) != null ? t.due : '', milestoneId: typeof t.milestoneId === 'string' ? t.milestoneId : null,
-        ...readRepeat(t), ...readArchive(t), ...(shiftOf(t.shift) ? { shift: t.shift } : {}), ...readRound(t), ...(t.needRound === true ? { needRound: true } : {}), ...readThreads(t),
+        ...readRepeat(t), ...readArchive(t), ...(shiftOf(t.shift) ? { shift: t.shift } : {}), ...readRound(t), ...(t.needRound === true ? { needRound: true } : {}), ...readThreads(t), ...readLeft(t),
         ...(Array.isArray(t.notes) && t.notes.some(isNote) ? { notes: oneOfEachKind(t.notes.filter(isNote).map(readNote)) } : {}),      // its notes (0.1.71), Claude's one of each kind (0.3.24)
       })),
       milestones: (Array.isArray(r.milestones) ? r.milestones : []).filter(m => m && typeof m.name === 'string').map(m => ({

@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.21 (2026-12-26)
+
+A task can be let go of in a running attack, and the whole attack stopped (his task "Let go of a task in a running attack, or stop the whole attack": "One task that waits on me for days holds back the push of all the others."; Better Attack System, Round 1, B1 and B2).
+- **Let go,** on a task's own row in the Attack panel: the task leaves the attack, and the rest merge and get pushed without it. It shows on the rows that wait on you, and on one at work while it is pointed at. It asks first, in the row, saying what comes of it.
+- **Stop the attack,** on the line over the rows: Claude stops everywhere and nothing is pushed. What is merged stays as commits on the PC, to test and push by hand, and every other task keeps its branch. No street party for it.
+- **No work is lost:** the branch and its copy of the folder stay as they are, files not committed included. A merge that had begun is taken back out of the building's folder by Claude, which leaves your own changes there alone.
+- **Its task says so:** "Work waiting on a branch, 12 days old", on its row in the building and in All tasks, in its panel, on the status card as an icon, and in the Attack panel while you pick. It goes once the branch is merged or deleted.
+- **Picked in the next attack, it goes on from that work,** in the same conversation, its branch brought up to date with what was merged since; or in a new conversation from that branch, when the old one is gone.
+- **Past attacks** says which tasks were let go of, and which attack was stopped.
+- An attack that ends while the city is closed is told for two weeks, a day until now.
+- The nullovation-city skill (0.1.9): in an attack, how to go on from earlier work, and how to take a merge back.
+- The T3 setup has to run again, in Settings, Links, for the watcher that does this.
+- Tests: test109 checks the watcher's side against a real git repository, every way of letting go and stopping included; test110 plays the panel and the reminder on every row.
+
 ## 1.0.20 (2026-12-26)
 
 A running attack moves along from inside the city (his task "Move a running attack along from inside the city": "When a task in an attack waits for me, nothing happens and I have to go to T3 to move it."; Moving an Attack Along, Round 1, from a mock).
