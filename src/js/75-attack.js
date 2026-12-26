@@ -31,6 +31,11 @@
    change nothing else in the project. Each task runs on a model and effort of its own, and so do the merges, picked by
    that analysis or by hand on the row, before an attack and while it runs. The next group starts by itself only with
    the toggle on, which is off.
+   Since 1.0.24 (his task "Add Extra review to an attack") Extra review, a box beside Attack for the whole attack, has a
+   second Claude that never saw the work review each finished task and try it out while the others still build. What is
+   critical is fixed before the task merges, once; the rest is a report, on the task's row, in its panel and in Past
+   attacks, and said once by the building's leader as the attack ends: with a picture, things to turn into tasks, and the
+   few places in the code worth reading yourself.
    Since 1.0.14 (his task "Attack : enhance the experience": "the attack button show status, it becomes active when the
    attack is active. the panel will show the leader. make it more alive"; Attack Experience, Rounds 1 and 2) the button
    wears the attack while it runs, the building's leader stands at the panel's top, and the end throws a street party. */
@@ -86,7 +91,7 @@ const Attack = (() => {
     if (!t || !t.round || t.done || News.roundDone(t) || !roundCame(a, x, t)) return false;
     const vt = v && v.tasks.find(y => y.key === x.key);
     if (!vt) return true;
-    if (['trying', 'clash', 'done', 'merging', 'merged'].includes(vt.state)) return false;
+    if (['reviewing', 'fixing', 'trying', 'clash', 'done', 'merging', 'merged'].includes(vt.state)) return false;
     if (!(vt.went && (t.round.at || 0) < vt.went)) return true;
     return (vt.state === 'idle' || vt.state === 'round') && !roundState(t).done;
   }
@@ -102,6 +107,7 @@ const Attack = (() => {
       if (v) {
         if (r.a.then && v.state === 'running' && !v.then) { delete r.a.then; moved = true; }        // he said not by itself
         saidModels(r, v);
+        if (reviewing() && v.state === 'running' && !!v.review !== !!r.a.review && Date.now() - boxAt > MOVE_MS) { if (v.review) r.a.review = true; else delete r.a.review; moved = true; }
         for (const vt of v.tasks) {
           const x = r.a.tasks.find(y => y.key === vt.key);
           if (x && x.soon && vt.thread && v.env) {               // one of a group that started by itself keeps its thread, as a send's does
@@ -109,6 +115,12 @@ const Attack = (() => {
             if (vt.branch) x.branch = String(vt.branch).slice(0, 80);
             delete x.soon; moved = true;
             if (t) T3.keepThread({ pid: r.p.id, tid: t.id }, { thread: vt.thread, env: v.env }, { agent: T3.agentFor(on.model), effort: on.effort || '', repick: !!on.model, kind: vt.kind, title: (vt.kind === 'think' ? 'Think: ' : '') + x.title });
+          }
+          if (x && vt.review && vt.review.at && (!x.review || x.review.at !== vt.review.at || (vt.review.fixedAt && !x.review.fixedAt))) {     // its review is in, or what it found is fixed
+            const had = x.review && x.review.at === vt.review.at ? x.review.rest : [];
+            Object.assign(x, readReview({ review: { ...vt.review, env: v.env } }));
+            had.forEach((y, i) => { if (y.task && x.review.rest[i]) x.review.rest[i].task = y.task; });
+            moved = leftNow = true;
           }
           if (x && vt.state === 'merged' && !x.merged) {
             x.merged = vt.mergedAt || Date.now(); if (vt.version) x.version = String(vt.version).slice(0, 30); moved = true; fresh.push(x);
@@ -127,6 +139,9 @@ const Attack = (() => {
       if (moved) changed(r.p, { touch: false });
       if (moved && r.a.end) {
         toast(overWords(r.p, r.a) + (next ? ' ' + next : ''), '', [], { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(r.p) : null });
+        /* its reviews, as one report, said once by the building's leader (1.0.24) */
+        const seen = reviewsOf(r.a);
+        if (seen.length && typeof News !== 'undefined') News.add(r.p, 'review', { what: reviewWords(seen) }, { ref: { attack: r.a.id }, key: 'review:' + r.a.id });
         /* its street party, as a finished milestone's, the reports' holder saying it (L3, party; Round 2, M1: none with
            nothing merged); none for one he stopped */
         if (typeof Celebrate !== 'undefined' && !r.a.stopped) Celebrate.attackParty(r.p, r.a);
@@ -160,7 +175,7 @@ const Attack = (() => {
     if (!then.length) return '';
     const g = then[0], nv = T3.watchedAttacks().find(x => x.id === g.id);
     if (!nv || recordsOf(r.p).some(a => a.id === g.id)) return nv ? '' : 'The next group waits for you.';
-    r.p.attacks = [...recordsOf(r.p), { id: g.id, at: nv.started || Date.now(), folder: r.a.folder, tasks: g.tasks.map(x => ({ ...x, soon: true })), ...(then.length > 1 ? { then: then.slice(1) } : {}) }].slice(-ATTACKS_MAX);
+    r.p.attacks = [...recordsOf(r.p), { id: g.id, at: nv.started || Date.now(), folder: r.a.folder, tasks: g.tasks.map(x => ({ ...x, soon: true })), ...(r.a.review ? { review: true } : {}), ...(then.length > 1 ? { then: then.slice(1) } : {}) }].slice(-ATTACKS_MAX);
     return 'The next group started by itself: ' + g.name + '.';
   }
 
@@ -392,10 +407,16 @@ const Attack = (() => {
     }
     return null;
   }
-  /* The model and effort picked for a task, or for the merges: by you, or by the analysis. A model T3 no longer lists is
-     the newest of its kind, as a building's own is. */
+  /* What an attack runs besides its tasks, each on a model of its own: its merges, and its reviews (1.0.24). at: where the
+     plan keeps it. */
+  const PARTS = {
+    merge: { at: 'merge', as: 'As the tasks', tip: 'The merges run on the attack\u2019s agent', runs: 'The merges run as the tasks do. ' },
+    review: { at: 'reviewer', as: 'As the tasks', tip: 'The reviews run on the attack\u2019s agent', runs: 'The reviews run as the tasks do. ' },
+  };
+  /* The model and effort picked for a task, for the merges or the reviews: by you, or by the analysis. A model T3 no longer
+     lists is the newest of its kind, as a building's own is. */
   function ownAgent(p, key) {
-    const x = key === 'merge' ? planOf(p).merge : (planOf(p).agents || {})[key], a = x ? T3.resolve(x.model) : null;
+    const x = PARTS[key] ? planOf(p)[PARTS[key].at] : (planOf(p).agents || {})[key], a = x ? T3.resolve(x.model) : null;
     if (!a || !a.provider) return null;
     return { a, effort: T3.effortsOf(a).find(e => e.id === x.effort) || T3.effortOf(p, a), own: !!x.own };
   }
@@ -414,7 +435,7 @@ const Attack = (() => {
     const v = adding ? viewOf(running().a) : null, on = (v && v.on) || {}, b = T3.agentOf(p), f = OpenInClaude.folderFor(p), d = T3.defaultFor(f);
     const label = v ? (on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort)) : 'T3\u2019s default') : b.provider ? nameOn(b.short, (T3.effortOf(p) || {}).label)
       : d ? nameOn(T3.agentFor(d.model), T3.effortName(d.effort)) : 'T3\u2019s default';
-    return { label, title: (key === 'merge' ? 'The merges run as the tasks do. ' : 'It runs as the whole attack does. ') + 'Click to pick a model of its own' };
+    return { label, title: (PARTS[key] ? PARTS[key].runs : 'It runs as the whole attack does. ') + 'Click to pick a model of its own' };
   }
   function agentChip(key, r, name) {
     const on = st.agent === key;
@@ -432,8 +453,8 @@ const Attack = (() => {
   }
   function pickList(p, key, t) {
     const own = ownAgent(p, key), rows = T3.AGENTS.filter(a => a.provider), th = t ? T3.latest(t) : null;
-    const none = key === 'merge' ? { id: '', label: 'As the tasks', title: 'The merges run on the attack\u2019s agent' } : th && th.env ? { id: '', label: 'As it is', title: 'Its conversation keeps the model it has' } : { id: '', label: 'As the attack', title: 'It runs on the attack\u2019s agent' };
-    const put = x => setPlan(p, plan => { if (key === 'merge') { if (x) plan.merge = x; else delete plan.merge; } else { plan.agents = plan.agents || {}; if (x) plan.agents[key] = x; else delete plan.agents[key]; } });
+    const none = PARTS[key] ? { id: '', label: PARTS[key].as, title: PARTS[key].tip } : th && th.env ? { id: '', label: 'As it is', title: 'Its conversation keeps the model it has' } : { id: '', label: 'As the attack', title: 'It runs on the attack\u2019s agent' };
+    const put = x => setPlan(p, plan => { if (PARTS[key]) { if (x) plan[PARTS[key].at] = x; else delete plan[PARTS[key].at]; } else { plan.agents = plan.agents || {}; if (x) plan.agents[key] = x; else delete plan.agents[key]; } });
     return agentList(key, { rows: [none, ...rows.map(a => ({ id: a.id, label: a.label, title: a.hint }))], on: own ? own.a.id : '', efforts: effortsFor(own ? own.a : null, key), effort: own && own.effort ? own.effort.id : '',
       off: own ? null : { head: 'Effort', why: 'Pick a model first' },
       onModel: id => { put(id ? { model: id, effort: own && own.effort ? own.effort.id : (T3.effortOf(p, T3.resolve(id)) || {}).id, own: true } : null); if (id) draw(); else closeAgent(key); },
@@ -470,7 +491,7 @@ const Attack = (() => {
   /* The watcher's word on a model asked for: on it now, or why T3 would not, said once. */
   function saidModels(r, v) {
     for (const [key, s] of [...tuned]) {
-      const z = key === 'merge' ? v.merge : v.tasks.find(t => t.key === key);
+      const z = key === 'merge' ? v.merge : key === 'review' ? { on: v.reviewer } : v.tasks.find(t => t.key === key);
       if (!z) continue;
       if (z.agentWhy && z.agentAt >= s.at - 1000) { tuned.delete(key); toast(cap1(s.name) + ' keeps the model it has. ' + z.agentWhy, 'error'); }
       else if (z.on && z.on.model === s.model && (z.on.effort || '') === s.effort) tuned.delete(key);
@@ -572,6 +593,115 @@ const Attack = (() => {
     return out;
   }
 
+  /* ---------- Extra review (1.0.24, his task "Add Extra review to an attack"; Better Attack System, Brainstorm 1: "it just
+     suggests critical tasks, and we fix these, the rest are a report that I can turn into a task. and it arrives once (we
+     don't keep looping) also, this will be called []Extra review", and Round 1, D1: "One for the attack") ----------
+     The box beside Attack, one for the whole attack, kept on the building as you left it. In a running attack it is that
+     attack's, for the tasks not reviewed yet; one whose review stopped goes on without it once it is off. */
+  let boxAt = 0;                                             // when the box was last changed in a running attack: the watcher's word waits for it
+  const reviewing = () => { const w = T3.watched(); return !!(w && w.reviewing); };
+  const BOX_TIP = 'As each task is done, a second Claude that never saw the work reviews it and tries it out, while the others still build. What is critical is fixed before it merges, the rest comes to you as a report. '
+    + 'It uses more of your usage: one more conversation for each task';
+  const boxOn = (p, r) => !!(r ? r.a.review : planOf(p).review);
+  function reviewBox(p, r) {
+    const on = boxOn(p, r), can = reviewing(), v = r ? viewOf(r.a) : null;
+    return h('span', { class: 'atk-extra' }, h('label', { title: can ? BOX_TIP : 'Run the T3 setup again first, in Settings, Links' },
+      h('input', { id: 'atkReview', type: 'checkbox', class: 'cb', checked: on, disabled: !can && !on, onchange: async e => {
+        const now = e.target.checked;
+        if (!r) setPlan(p, x => { if (now) x.review = true; else delete x.review; });
+        else if (await T3.tune(r.a.id, { do: 'review', on: now })) { boxAt = Date.now(); if (now) r.a.review = true; else delete r.a.review; changed(p, { touch: false }); }
+        draw();
+      } }), h('span', null, 'Extra review')),
+      !on || !can ? null : r ? (v ? runChip('review', { on: v.reviewer }, 'the reviews') : null) : agentChip('review', runsAs(p, 'review', null, false), 'the reviews'));
+  }
+  const reviewList = (p, r) => (!boxOn(p, r) || !reviewing() ? null : r ? (viewOf(r.a) ? runList(p, r, 'review', { on: viewOf(r.a).reviewer }, 'The next review') : null) : st.agent === 'review' ? pickList(p, 'review', null) : null);
+
+  /* What reviews came to, in a few words: "2 problems fixed and 3 things to look at". */
+  const reviewsOf = a => rowsOf(a).filter(x => x.review);
+  function reviewWords(rows) {
+    const all = k => rows.flatMap(x => x.review[k]), open = rows.filter(x => !x.review.fixedAt).flatMap(x => x.review.critical), done = rows.filter(x => x.review.fixedAt).flatMap(x => x.review.critical);
+    const n = done.filter(c => !c.left).length, kept = done.length - n, rest = all('rest').length;
+    const bits = [n ? plural(n, 'problem', 'problems') + ' fixed' : '', open.length ? plural(open.length, 'problem', 'problems') + ' to fix' : '', kept ? plural(kept, 'problem', 'problems') + ' left as ' + (kept > 1 ? 'they are' : 'it is') : '',
+      rest ? plural(rest, 'thing', 'things') + ' to look at' : ''].filter(Boolean);
+    if (!bits.length) return 'nothing to fix';
+    return bits.length > 1 ? bits.slice(0, -1).join(', ') + ' and ' + bits[bits.length - 1] : bits[0];
+  }
+  const readIt = (p, a, key, label = 'Read the review') => h('button', { class: 'btn btn-small btn-quiet atk-read-it', type: 'button', 'data-key': 'rv-' + a.id + '-' + (key || 'all'),
+    title: 'What it tried, what it had fixed, and what is left for you, to turn into tasks', onclick: e => { e.stopPropagation(); openReview(p, a, key); } }, label);
+  const reviewSaid = rows => h('span', null, iconEl('review', 14), 'Reviewed: ' + reviewWords(rows) + '.');
+  /* on the task's own row, from the moment its review is in */
+  const reviewLine = (p, a, x) => (x.review ? h('span', { class: 'atk-reviewed' }, reviewSaid([x]), readIt(p, a, x.key)) : null);
+  /* and in the task's panel, where you are as you test it: its latest review */
+  function reviewOf(p, t) {
+    const a = [...recordsOf(p)].reverse().find(y => y.tasks.some(x => x.id === t.id && x.review)), x = a && a.tasks.filter(y => y.id === t.id && y.review).pop();
+    return x ? h('p', { class: 'pv-task-reviewed', title: 'By a second Claude, ' + fmtStamp(x.review.at) }, reviewLine(p, a, x)) : null;
+  }
+  /* The report: one task's, or every task's of an attack. Its picture is read from the Claude folder, so it shows on the PC
+     the attack ran on. */
+  function openReview(p, a, key = '') {
+    const rows = reviewsOf(a).filter(x => !key || x.key === key), urls = [];
+    if (!rows.length) return;
+    const one = rows.length === 1, body = h('div', { class: 'cr-body rv-body' });
+    const paint = () => body.replaceChildren(...rows.map(x => reviewEl(p, a, x, one, () => inPlace(paint, body), urls)));
+    paint();
+    Panel.open(one ? rows[0].title : 'The attack on ' + p.name + ', reviewed', body, 'cr rv', { above: h('p', { class: 'pv-task-ms' }, iconEl('review', 14), 'Reviewed by a second Claude, ' + fmtStamp(Math.max(...rows.map(x => x.review.at)))),
+      onClose: () => {
+        for (const u of urls) URL.revokeObjectURL(u);
+        setTimeout(() => { if (lostFocus()) focusIn('[data-key="rv-' + CSS.escape(a.id + '-' + (key || 'all')) + '"]'); }, 0);   // the panel was drawn again under it
+      } });
+  }
+  function reviewEl(p, a, x, one, again, urls) {
+    const rv = x.review, t = taskOf(p, x), sec = (head, ...kids) => h('section', { class: 'cr-sec' }, h('h3', { class: 'cr-h' }, head), ...kids);
+    const fixed = rv.critical.filter(c => !c.left), left = rv.critical.filter(c => c.left), item = (c, more) => h('li', null, h('b', { dir: 'auto' }, c.title), c.why ? h('span', { dir: 'auto' }, c.why) : null, more);
+    const open = rv.rest.filter(y => !madeOf(p, y));
+    return h('article', { class: 'rv-task', 'data-id': x.key },
+      one ? null : h('h3', { class: 'rv-name' }, t ? h('button', { class: 'atk-row-title', type: 'button', dir: 'auto', title: 'Open this task', onclick: () => { Panel.close(); openTask(p, t); } }, x.title) : x.title),
+      rv.picture ? pictureEl(a, x, urls) : null,
+      rv.tried ? sec('What it tried', h('p', { class: 'cr-text', dir: 'auto' }, rv.tried)) : null,
+      fixed.length ? sec(rv.fixedAt ? 'Fixed before the merge' : 'To fix before the merge', h('ul', { class: 'rv-list' }, fixed.map(c => item(c)))) : null,
+      left.length ? sec('Left as ' + (left.length > 1 ? 'they are' : 'it is'), h('ul', { class: 'rv-list' }, left.map(c => item(c, h('span', { class: 'rv-left', dir: 'auto' }, 'Claude looked again: ' + c.left))))) : null,
+      rv.rest.length ? sec('For you to look at', h('ul', { class: 'rv-list rv-rest' }, rv.rest.map((y, i) => {
+        const made = madeOf(p, y);
+        return h('li', { 'data-id': x.key + '-' + i }, h('span', { class: 'rv-rest-text' }, h('b', { dir: 'auto' }, y.title), y.text ? h('span', { dir: 'auto' }, y.text) : null),
+          made ? h('button', { class: 'btn btn-small btn-quiet rv-made', type: 'button', title: 'Open the task you made of it', onclick: () => { Panel.close(); openTask(p, made); } }, iconEl('tick', 10), made.done ? 'Done' : 'In your tasks')
+            : h('button', { class: 'btn btn-small rv-make', type: 'button', 'aria-label': 'Make a task of ' + y.title, onclick: () => makeTasks(p, x, [y], again) }, 'Make it a task'));
+      })), open.length > 1 ? h('button', { class: 'btn btn-small btn-quiet rv-all', type: 'button', onclick: () => makeTasks(p, x, open, again) }, 'Make tasks of all ' + countWord(open.length)) : null) : null,
+      rv.read.length ? sec('Worth reading yourself', h('ul', { class: 'rv-list' }, rv.read.map(y => h('li', null, placeEl(a, y.place), y.why ? h('span', { dir: 'auto' }, y.why) : null)))) : null,
+      !rv.critical.length && !rv.rest.length ? h('p', { class: 'cr-text' }, 'It found nothing to fix.') : null,
+      rv.thread && rv.env ? h('p', { class: 'lc-link' }, h('a', { class: 'ld-t3-link', href: '#', title: 'Opens the review\u2019s conversation, in T3', onclick: e => { e.preventDefault(); T3.follow(T3.threadHref(rv.env, rv.thread)); } }, 'Check T3')) : null);
+  }
+  const madeOf = (p, y) => (y.task && p.todos.find(t => t.id === y.task)) || null;
+  function pictureEl(a, x, urls) {
+    const box = h('figure', { class: 'rv-pic' }, h('span', { class: 'note' }, 'Getting its picture.'));
+    const gone = () => box.replaceChildren(h('span', { class: 'note' }, 'Its picture is on the PC the attack ran on.'));
+    ClaudeWork.file('t3/attack-' + a.id + '/review-' + x.key + '.png').then(file => {
+      if (!file) return gone();
+      const url = URL.createObjectURL(new Blob([file], { type: 'image/png' }));
+      urls.push(url);
+      box.replaceChildren(h('a', { href: url, target: '_blank', rel: 'noopener', title: 'Open the picture in its full size' }, h('img', { src: url, alt: 'What it built, at work: ' + x.title, onerror: gone })));
+    });
+    return box;
+  }
+  /* A place in the code, in the building's folder: a click opens it as a folder link does. Anything that is not a plain path
+     in there stays words. */
+  function placeEl(a, place) {
+    const m = place.match(/^([^:*?"<>|]+?)(?::(\d+(?:-\d+)?))?$/), path = m ? m[1].replace(/\//g, '\\') : '';
+    if (!path || !a.folder || /^\\|(^|\\)\.\.(\\|$)/.test(path)) return h('span', { class: 'rv-place', dir: 'ltr' }, place);
+    const to = linkTarget({ url: a.folder.replace(/\\+$/, '') + '\\' + path, label: place });
+    return h('a', { class: 'rv-place', dir: 'ltr', href: to.href, target: to.blank ? '_blank' : null, rel: 'noopener', title: to.title, onclick: linkClick(to) }, place);
+  }
+  /* What the review left, as tasks of the building, in the reviewed task's milestone. */
+  function makeTasks(p, x, items, again) {
+    const was = snapProject(p), from = taskOf(p, x), ms = from && liveMilestones(p).find(m => m.id === from.milestoneId);
+    const made = items.map(y => { const t = addTaskLine({ p, msId: ms ? ms.id : defaultMilestone(p), title: y.title, due: '' }); if (y.text) t.description = y.text; y.task = t.id; return t; });
+    const redraw = () => { changed(p); if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshRounds(); if (body()) again(); refresh(); };
+    const body = () => $('.rv-body');
+    redraw();
+    toast(made.length > 1 ? plural(made.length, 'task', 'tasks') + ' added to ' + p.name + '.' : 'Task added: ' + made[0].text + '.', '', [
+      { label: 'Open', run: () => { if (p.todos.some(t => t.id === made[0].id)) { Panel.close(); openTask(p, p.todos.find(t => t.id === made[0].id)); } } },
+      { label: 'Undo', run: () => { restoreProject(p, was); for (const y of items) delete y.task; redraw(); toast('Took back the ' + (made.length > 1 ? plural(made.length, 'task', 'tasks') : 'task') + '.'); } }], { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(p) : null });
+  }
+
   /* ---------- starting it ---------- */
   const keyOf = (t, used) => { let k = (String(t.id).replace(/[^A-Za-z0-9_-]/g, '') || 'task').slice(-40); while (used.has(k)) k = ('x' + k).slice(-40); used.add(k); return k; };
   const slug = s => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'task';
@@ -601,10 +731,12 @@ const Attack = (() => {
     const asked = askFor(tasks, new Set(adding ? r.a.tasks.map(x => x.key) : []));
     /* the groups after it, with the toggle on, go with this click: the watcher starts each once the one before is pushed */
     const then = adding ? [] : following(p, tasks).map(g => ({ id: newId(), name: g.name, asked: askFor(g.tasks, new Set()) }));
+    const extra = !adding && boxOn(p, null) && reviewing();    // Extra review, for all of it and the groups after it
     const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, ...(effort ? { effort: effort.id } : {}) } : {}),
-      ...(!adding && ownAgent(p, 'merge') ? { merge: agentDoc(ownAgent(p, 'merge')) } : {}), tasks: asked.map(docOf),
+      ...(!adding && ownAgent(p, 'merge') ? { merge: agentDoc(ownAgent(p, 'merge')) } : {}),
+      ...(!adding && ownAgent(p, 'review') ? { reviewer: agentDoc(ownAgent(p, 'review')) } : {}), ...(extra ? { review: true } : {}), tasks: asked.map(docOf),
       ...(then.length ? { then: then.map(g => ({ attack: g.id, tasks: g.asked.map(docOf) })) } : {}) };
-    const rec = adding ? r.a : { id, at: Date.now(), folder, tasks: [], ...(then.length ? { then: then.map(g => ({ id: g.id, name: g.name.slice(0, 120), tasks: g.asked.map(recOf) })) } : {}) };
+    const rec = adding ? r.a : { id, at: Date.now(), folder, tasks: [], ...(extra ? { review: true } : {}), ...(then.length ? { then: then.map(g => ({ id: g.id, name: g.name.slice(0, 120), tasks: g.asked.map(recOf) })) } : {}) };
     rec.tasks.push(...asked.map(recOf));
     if (!adding) p.attacks = [...recordsOf(p), rec].slice(-ATTACKS_MAX);
     changed(p, { touch: false });                              // asking is not work: Updated and urgency stay
@@ -687,8 +819,9 @@ const Attack = (() => {
         sub: left <= 0 ? 'Carrying on by itself' : (v.resumes ? 'Carries on by itself ' : 'Back ') + backAt(s.back) };
       return { word, tone: 'fail', icon: 'tCritical', why: s.back ? 'Your usage is back.' : 'Your usage ran out.', act, say: s.back ? 'can carry on, your usage is back.' : 'stopped: your usage ran out.' };
     }
-    return { word: s.why ? word : word + ' on an error', tone: 'fail', icon: 'tCritical', why: s.why, act, say: act === MERGE ? 'stopped while merging.' : 'stopped before it was done.' };
+    return { word: s.why ? word : word + ' on an error', tone: 'fail', icon: 'tCritical', why: s.why, act, say: act === MERGE ? 'stopped while merging.' : word === REVIEW_STOP ? 'stopped in its review.' : 'stopped before it was done.' };
   }
+  const REVIEW_STOP = 'Review stopped';
   /* What a thread that waits asks: its question, with how many, or your OK, which only T3's own window can give. */
   function asksState(thread, why) {
     const w = T3.watchedThread(thread), req = w && w.asks && w.asks[0], qs = (req && req.questions) || [];
@@ -723,9 +856,11 @@ const Attack = (() => {
   }
   /* A finished task's try that ends, or ended well, is nothing to hear of (his words: "I only hear of it when two tasks
      want opposite things"): that turn's finish shows no tick on the building, chimes nothing and is no news. The task's
-     own finish came before doneAt; a try that waits on you or stopped is told as any hand-back. */
+     own finish came before doneAt; a try that waits on you or stopped is told as any hand-back. The same for the fix of what
+     its review found. */
   const quietTry = s => s.state === 'done' && !!s.thread && T3.attacksSaid().some(a => a.tasks.some(t => t.thread === s.thread && t.doneAt && s.at > t.doneAt
-    && (t.state === 'trying' || s.at <= (t.triedAt || 0) + 5000)));
+    && (t.state === 'trying' || t.state === 'fixing' || s.at <= Math.max(t.triedAt || 0, (t.review && t.review.fixedAt) || 0) + 5000)
+    || t.review && t.review.thread === s.thread && !(t.step === 'review' && ['stopped', 'waiting'].includes(t.state))));     // and a review's, which its row says (1.0.24)
   /* Pressed a moment ago: it says so until the watcher moves it, or gives it back after a while. */
   const sigOf = s => [s.state, s.why, s.back].join('|');
   function movingNow(key, s) {
@@ -750,7 +885,7 @@ const Attack = (() => {
   }
   const stopping = v => !!v && (v.state === 'stopping' || !!movingNow('stop', { state: v.state }));
   function stateOf(p, a, x, v) {
-    const vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x), thread = vt ? vt.thread : '';
+    const vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x), thread = vt ? vt.thread : '', rvThread = (vt && vt.review && vt.review.thread) || '';
     if (x.merged) return { word: 'Merged' + (x.version ? ', ' + x.version : ''), tone: 'merged', icon: 'tick', thread };
     if (x.let) return { word: 'Let go', sub: t && t.left && t.left.branch === x.branch && t.left.work ? 'Its branch keeps the work' : '', tone: 'let', icon: 'branch', thread };
     if (!vt) return { word: starting.size ? 'Starting' : 'Waiting for the T3 watcher', tone: 'wait', icon: 'clock' };
@@ -770,12 +905,19 @@ const Attack = (() => {
       case 'merging': return { ...mergeState(v), thread: m.thread || thread };
       case 'done': { const n = v.line.indexOf(x.key); return { word: n <= 0 ? 'Done, next in line' : 'Done, ' + ORD(n + 1) + ' in line', tone: 'done', icon: 'tick', thread }; }
       case 'failed': return { word: 'Did not start', tone: 'fail', icon: 'tCritical', why: vt.why, thread };
-      case 'stopped': return { ...stoppedState(vt, v, CARRY), thread };
+      /* a second Claude's review of the finished task, and the fix of what it found critical (1.0.24, Extra review) */
+      case 'reviewing': return { word: 'Being reviewed', sub: vt.why || 'By a second Claude', tone: 'work', icon: 'review', thread: rvThread };
+      case 'fixing': return { word: 'Fixing ' + plural(((vt.review || {}).critical || []).length, 'problem', 'problems'), sub: vt.why || 'Found in its review', ...WORK, thread };
+      case 'stopped':
+        if (vt.step === 'review') { const s = stoppedState(vt, v, CARRY, REVIEW_STOP); return { ...s, skip: s.tone !== 'out', thread: rvThread }; }
+        return { ...stoppedState(vt, v, CARRY, vt.step === 'fix' ? 'Fix stopped' : 'Stopped'), thread };
       /* finished, and tried in its own copy with what is merged already, its tests included: nothing for you to do */
       case 'trying': return { word: 'Trying it out', sub: vt.why || 'With what is merged so far', ...WORK, thread };
       case 'clash': return { ...clashState(vt), thread };
       case 'background': return { word: 'Running in the background', sub: vt.why, ...WORK, thread };
-      case 'waiting': return !vt.why && ownWait(vt.thread) ? { word: 'Running in the background', ...WORK, thread } : { ...asksState(vt.thread, vt.why), thread };
+      case 'waiting':
+        if (vt.step === 'review') return { ...asksState(rvThread, vt.why), skip: true, thread: rvThread };
+        return !vt.why && ownWait(vt.thread) ? { word: 'Running in the background', ...WORK, thread } : { ...asksState(vt.thread, vt.why), thread };
       case 'round': case 'idle':
         if (roundPending(a, x, t, v)) {
           const rs = roundState(t), what = rs.brainstorm ? ['card', 'cards'] : ['question', 'questions'], open = rs.done ? 0 : rs.open;
@@ -828,6 +970,10 @@ const Attack = (() => {
       + (k ? (k === 1 ? (n ? ' The other one keeps its branch' : ' The task keeps its branch') : (n ? ' The other ' : ' All ') + countWord(k) + ' keep their branches') + ', with the work on ' + (k === 1 ? 'it.' : 'them.') : '');
   }
   const actBtn = (key, s, was) => (s.act ? h('button', { class: 'btn btn-small atk-act', type: 'button', 'data-key': 'go-' + key, title: s.act.title, onclick: () => moveOn(key, was) }, s.act.label) : null);
+  /* A review that stopped, or asks you something, left out: the task goes on to its merge without it. */
+  const skipBtn = (a, key, s, was) => (s.skip ? h('button', { class: 'btn btn-small btn-quiet', type: 'button', 'data-key': 'skip-' + key, title: 'It goes on to its merge with no review', onclick: async () => {
+    if (!moving.has(key) && await T3.tune(a.id, { do: 'skip', key })) { moving.set(key, { at: Date.now(), sig: sigOf(was) }); refresh(); }
+  } }, 'Go on without it') : null);
   function took(ms) {
     const m = Math.max(0, Math.round(ms / 60000));
     if (m < 1) return 'under a minute';
@@ -1064,20 +1210,21 @@ const Attack = (() => {
         T3.effortsOf(agent).map(x => h('option', { value: x.id, selected: !!effort && x.id === effort.id }, effort ? x.label : "T3's setting"))),
       h('span', { class: 'atk-merges' }, h('b', null, 'Merges:'), ' ', agentChip('merge', runsAs(p, 'merge', null, false), 'the merges')));
     const cantRead = adding ? '' : whyNotRead(p), nRead = adding ? 0 : toRead(p).length;
-    const then = adding ? [] : following(p, p.todos.filter(t => st.picked.has(t.id) && pickable(t))), owns = !tuning() && T3.watched() && (ownAgent(p, 'merge') || p.todos.some(t => st.picked.has(t.id) && ownAgent(p, t.id)));
+    const then = adding ? [] : following(p, p.todos.filter(t => st.picked.has(t.id) && pickable(t))), noReview = !adding && boxOn(p, null) && !reviewing() && !!T3.watched(), owns = !tuning() && T3.watched() && (ownAgent(p, 'merge') || p.todos.some(t => st.picked.has(t.id) && ownAgent(p, t.id)));
     const why = no ? no + '.' : !n ? 'Pick the tasks to attack.' : n > PICK_MAX ? 'An attack starts at most ' + PICK_MAX + ' tasks at once: take ' + (n - PICK_MAX) + ' out.' : '';
     /* what is worth knowing with nothing in the way: the groups that follow by themselves, and a watcher from before models */
-    const also = why ? '' : owns ? 'Run the T3 setup again, in Settings, Links: until then every task runs on the attack\u2019s agent.'
+    const also = why ? '' : noReview ? 'Run the T3 setup again, in Settings, Links: until then nothing is reviewed.' : owns ? 'Run the T3 setup again, in Settings, Links: until then every task runs on the attack\u2019s agent.'
       : then.length ? 'Then ' + (then.length === 1 ? 'the next group starts by itself' : 'the next ' + countWord(then.length) + ' groups start by themselves, one after another') + ', once this is pushed.' : '';
     return h('div', { class: 'atk-foot' }, folderLine, agentLine, !adding && st.agent === 'merge' ? pickList(p, 'merge', null) : null, Usage.attackLine(),   // where Claude's session stands (1.0.18, D1)
       h('div', { class: 'atk-go-row' },
         h('button', { id: 'atkGo', class: 'btn btn-accent atk-go', type: 'button', 'aria-disabled': String(!!why), 'aria-describedby': 'atkWhy',
           onclick: () => { if (!why) go(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('attack', 16, '#FFFFFF') }),
           adding ? (n ? 'Add ' + plural(n, 'task', 'tasks') : 'Add to the attack') : n ? 'Attack with ' + plural(n, 'task', 'tasks') : 'Attack'),
+        reviewBox(p, adding ? running() : null),
         adding ? null : h('button', { id: 'atkAnalyze', class: 'btn atk-analyze', type: 'button', 'aria-disabled': String(!!cantRead),
           title: cantRead ? cantRead + '.' : 'Claude reads ' + (n ? 'the ' + nRead + ' picked tasks' : 'all ' + nRead + ' open tasks') + ' together, in T3, and says which should wait for others. It starts nothing and changes nothing', onclick: () => { const no = whyNotRead(p); if (no) $('#atkWhy', view()).textContent = no + '.'; else analyze(); } },
           h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }), 'Analyze'),
-        h('p', { id: 'atkWhy', class: 'note atk-why', role: 'status' }, why || also)));
+        h('p', { id: 'atkWhy', class: 'note atk-why', role: 'status' }, why || also)), reviewList(p, adding ? running() : null));
   }
 
   /* the running attack: a row per task, its merge thread, the rounds waiting for you beside them, and more tasks to add */
@@ -1087,19 +1234,19 @@ const Attack = (() => {
     const canTune = (x, vt) => tuning() && !!vt && !x.merged && !x.let && !['merged', 'let', 'letting', 'failed', 'merging'].includes(vt.state) && !stopping(v);
     const rows = rowsOf(a).map(x => {
       const s = stateOf(p, a, x, v), vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x), src = m.current === x.key ? m : vt;
-      const acts = [actBtn(x.key, s, src), letBtn(x, s, v, vt)].filter(Boolean);
+      const acts = [actBtn(x.key, s, src), skipBtn(a, x.key, s, src), letBtn(x, s, v, vt)].filter(Boolean);
       return h('li', { class: 'atk-row t-' + s.tone, 'data-row': x.key },
         h('span', { class: 'atk-dot', 'aria-hidden': 'true' }),
         h('span', { class: 'atk-row-text' }, t ? h('button', { class: 'atk-row-title', type: 'button', dir: 'auto', 'data-key': 'r-' + t.id, title: 'Open this task', onclick: () => openTask(p, t) }, x.title)
           : h('span', { class: 'atk-row-title', dir: 'auto' }, x.title),
           h('span', { class: 'atk-row-under' }, h('span', { class: 'atk-branch', dir: 'ltr' }, x.branch), canTune(x, vt) ? runChip(x.key, vt, x.title) : null), canTune(x, vt) ? runList(p, r, x.key, vt, x.title) : null,
-          s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, s.then ? h('span', { class: 'atk-state-why atk-state-then', dir: 'auto' }, s.then) : null, acts.length ? h('span', { class: 'atk-acts' }, acts) : null,
+          s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, s.then ? h('span', { class: 'atk-state-why atk-state-then', dir: 'auto' }, s.then) : null, reviewLine(p, a, x), acts.length ? h('span', { class: 'atk-acts' }, acts) : null,
           sure === x.key && vt && !x.let && !x.merged ? sureEl(x.key, letWords(a, x, s, v), 'Let it go', src) : null),
         tileOf(x, s, env));
     });
     const since = 'Started ' + fmtStamp(a.at) + ', ' + took(Date.now() - a.at) + ' so far.';
     const stops = stopping(v);
-    const into = stops ? ' ' + stopLine(v) : v && v.base ? ' Each finished task is tried with what is merged, then merged into ' + v.base + ', one at a time.' : '';
+    const into = stops ? ' ' + stopLine(v) : v && v.base ? (a.review ? ' A second Claude reviews each finished task, then it is tried with what is merged and merged into ' : ' Each finished task is tried with what is merged, then merged into ') + v.base + ', one at a time.' : '';
     /* the last step: the full tests, then the push, with what it needs in its place too */
     const fs = v && v.state === 'finishing' ? finishState(v) : null;
     const fin = fs ? h('div', { class: 'atk-finish t-' + fs.tone, role: 'status' },
@@ -1185,6 +1332,7 @@ const Attack = (() => {
           h('p', { class: 'atk-past-head' }, h('b', null, p.name), ', ' + fmtStamp(a.at) + ', took ' + took(a.end - a.at) + '. '
             + plural(done.length, 'task', 'tasks') + ' finished' + (left.length ? ', ' + left.length + ' not' : '') + (a.stopped ? ', stopped' : '') + (done.length ? (a.pushed ? ', pushed.' : ', not pushed.') : '.')
             + (a.dirty ? ' Your folder was left with ' + plural(a.dirty, 'change', 'changes') + ' of the merge it stopped in.' : '')),
+          reviewsOf(a).length ? h('p', { class: 'atk-reviewed' }, reviewSaid(reviewsOf(a)), readIt(p, a, '')) : null,
           h('ul', { class: 'atk-past-tasks' }, [...done.map(x => h('li', { class: 'atk-past-done', dir: 'auto' }, x.title + (x.version ? ', ' + x.version : ''))),
             ...left.map(x => h('li', { class: 'atk-past-left', dir: 'auto' }, x.title + (x.let ? ': let go' + (work(x) ? ', its work waits on a branch' : '') : ': not finished')))]));
       })));
@@ -1203,6 +1351,6 @@ const Attack = (() => {
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
-  return { init, open, openOn, close, toggle, isOpen, shown, refresh, backFrom, askLefts, fromWatch, running, runningOn, has, takeGroups, dropGroups, quietTry, crewMood, pacing, waveAt: () => waveAt, paintButton,
+  return { init, open, openOn, close, toggle, isOpen, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, running, runningOn, has, takeGroups, dropGroups, quietTry, crewMood, pacing, waveAt: () => waveAt, paintButton,
     _test: { starting: () => starting.size, pick: (pid, ids) => { st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();

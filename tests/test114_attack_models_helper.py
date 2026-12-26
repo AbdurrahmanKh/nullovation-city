@@ -214,6 +214,9 @@ try:
     k, t = two('c4', 'd4'); whole('c4', k, t, '2.0.5'); ok('(one that starts by itself)', view('d4')['state'] == 'running')
     write('let', 't3-attack-let', {'attack': 'd4', 'do': 'let', 'key': 'd4x'}); look(2)
     ok('one not started yet can be let go of: it never starts', view('d4')['state'] == 'finished' and not any('attack/20261226-d4x' in c['args'] for c in starts()), view('d4'))
+    k, t = two('c5', 'd5', merge=ON('claude-sonnet-5-6', 'high')); (copy(k) / 'r.txt').write_text('r', encoding='utf-8'); commit(copy(k), 'r'); done('c5', k, t); status[view('c5')['merge']['thread']] = 'running'
+    tune('c5', do='review', on=True); tune('c5', do='agent', key='review', **ON('claude-opus-5-6', 'low')); merged('c5', k, '2.0.6'); result('c5', 'finish.json', {'result': 'committed'}); status[view('c5')['merge']['thread']] = 'idle'; look()
+    ok('Extra review goes on with the groups that follow, on the model picked for it', view('d5').get('review') is True and view('d5')['reviewer'] == {'model': 'claude-opus-5-6', 'effort': 'low'}, view('d5'))
 finally:
     httpd.shutdown()
     subprocess.run(['git', '-C', str(repo), 'worktree', 'prune'], capture_output=True)

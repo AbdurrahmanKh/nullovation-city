@@ -485,6 +485,20 @@ const leftForClaude = t => 'Work so far: on the branch ' + t.left.branch + ' of 
    what a running attack is doing now comes from the T3 watcher, never kept, so the city syncs a handful of times an
    attack, not every few seconds. At most ATTACKS_MAX, the latest kept. */
 const ATTACKS_MAX = 30, ATTACK_ID = /^[A-Za-z0-9_-]{1,40}$/;
+/* The review of an attack's task by a second Claude (1.0.24, his task "Add Extra review to an attack"), as the watcher
+   read it: what Claude tried, what had to be fixed before the merge (left, with why, for one the builder found is none),
+   the rest, each with the task you made of it, and the places in the code worth your own eyes. Its picture stays in the
+   Claude folder, on the PC the attack ran on; picture says there is one. thread and env: its conversation in T3. */
+const REVIEW_MOST = { critical: 6, rest: 8, read: 5 };
+function readReview(t) {
+  const x = t && t.review;
+  if (!x || typeof x !== 'object' || typeof x.at !== 'number' || !isFinite(x.at)) return {};
+  const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
+  const rows = (k, a, b, also) => (Array.isArray(x[k]) ? x[k] : []).filter(r => r && str(r[a], 200)).slice(0, REVIEW_MOST[k])
+    .map(r => ({ [a]: str(r[a], 200), ...(str(r[b], 600) ? { [b]: str(r[b], 600) } : {}), ...(also && str(r[also], 400) ? { [also]: str(r[also], 400) } : {}) }));
+  return { review: { at: x.at, tried: str(x.tried, 800), critical: rows('critical', 'title', 'why', 'left'), rest: rows('rest', 'title', 'text', 'task'), read: rows('read', 'place', 'why'),
+    ...(x.picture ? { picture: true } : {}), ...(typeof x.fixedAt === 'number' && isFinite(x.fixedAt) ? { fixedAt: x.fixedAt } : {}), thread: threadSlug(x.thread), env: threadSlug(x.env) } };
+}
 function readAttacks(r) {
   if (!Array.isArray(r.attacks)) return {};
   const out = [], seen = new Set();
@@ -496,12 +510,12 @@ function readAttacks(r) {
     const tasks = (Array.isArray(a.tasks) ? a.tasks : []).filter(t => t && typeof t.id === 'string' && ATTACK_ID.test(t.key) && !keys.has(t.key) && keys.add(t.key)).slice(0, 40)
       .map(t => ({ id: t.id.slice(0, 80), key: t.key, title: str(t.title, 200), branch: str(t.branch, 80), ...(typeof t.ra === 'string' ? { ra: str(t.ra, 200) } : {}),
         ...(typeof t.merged === 'number' && isFinite(t.merged) ? { merged: t.merged } : {}), ...(str(t.version, 30) ? { version: str(t.version, 30) } : {}),
-        ...(typeof t.let === 'number' && isFinite(t.let) ? { let: t.let } : {}), ...(t.soon === true ? { soon: true } : {}) }));
+        ...(typeof t.let === 'number' && isFinite(t.let) ? { let: t.let } : {}), ...(t.soon === true ? { soon: true } : {}), ...readReview(t) }));
     /* the groups that start by themselves after it (1.0.23), each an attack of its own */
     const then = (Array.isArray(a.then) ? a.then : []).filter(g => g && ATTACK_ID.test(g.id) && Array.isArray(g.tasks)).slice(0, PLAN_GROUPS).map(g => ({ id: g.id, name: str(g.name, 120),
       tasks: g.tasks.filter(t => t && typeof t.id === 'string' && ATTACK_ID.test(t.key)).slice(0, 40).map(t => ({ id: t.id.slice(0, 80), key: t.key, title: str(t.title, 200), branch: str(t.branch, 80), ra: str(t.ra, 200) })) })).filter(g => g.tasks.length);
     out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}),
-      ...(a.stopped === true ? { stopped: true } : {}), ...(typeof a.dirty === 'number' && a.dirty > 0 ? { dirty: Math.round(a.dirty) } : {}), ...(then.length ? { then } : {}), tasks });
+      ...(a.stopped === true ? { stopped: true } : {}), ...(a.review === true ? { review: true } : {}), ...(typeof a.dirty === 'number' && a.dirty > 0 ? { dirty: Math.round(a.dirty) } : {}), ...(then.length ? { then } : {}), tasks });
   }
   return out.length ? { attacks: out.sort((x, y) => x.at - y.at).slice(-ATTACKS_MAX) } : {};
 }
@@ -510,7 +524,8 @@ function readAttacks(r) {
    sitting, saved in the Attack panel and changing nothing else in the project (his words in Better Attack System,
    Brainstorm 1: "a wave is just a suggestion of group of tasks that are recommended to be built together"); the model
    and effort of a task, and of the merges, picked by the analysis or by hand (own); whether the next group starts by
-   itself; and the analysis asked for, until its groups come. */
+   itself; and the analysis asked for, until its groups come. Since 1.0.24 also Extra review, ticked or not, as you left
+   it, and what the reviews run on (reviewer). */
 const PLAN_GROUPS = 20, MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/;
 function readAttackPlan(r) {
   const x = r.attackPlan;
@@ -524,8 +539,9 @@ function readAttackPlan(r) {
     .filter(g => g.tasks.length);
   const agents = Object.fromEntries(Object.entries(x.agents && typeof x.agents === 'object' ? x.agents : {}).slice(0, 400).map(([k, v]) => [k.slice(0, 80), agent(v)]).filter(([, v]) => v));
   const q = x.asked && typeof x.asked === 'object' && num(x.asked.at) ? { at: x.asked.at, n: Math.round(num(x.asked.n)), thread: threadSlug(x.asked.thread), env: threadSlug(x.asked.env) } : null;
-  const merge = agent(x.merge);
-  const out = { ...(groups.length ? { groups, at: num(x.at) || Date.now() } : {}), ...(Object.keys(agents).length ? { agents } : {}), ...(merge ? { merge } : {}), ...(x.auto === true ? { auto: true } : {}), ...(q ? { asked: q } : {}) };
+  const merge = agent(x.merge), reviewer = agent(x.reviewer);
+  const out = { ...(groups.length ? { groups, at: num(x.at) || Date.now() } : {}), ...(Object.keys(agents).length ? { agents } : {}), ...(merge ? { merge } : {}), ...(x.auto === true ? { auto: true } : {}), ...(q ? { asked: q } : {}),
+    ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}) };
   return Object.keys(out).length ? { attackPlan: out } : {};
 }
 /* Makes any loaded or imported data safe to use: fills gaps, fixes types, resolves plot clashes. */

@@ -2,8 +2,8 @@
 name: nullovation-city
 description: For Nullovation City, the user's pixel-city project tracker. Writes tasks or a whole plan as a JSON file the tool loads with Load plan or tasks, sends an update straight into the city's inbox from Claude Code, or designs a project's building as three concepts with image and animation prompts. Use it whenever the user says "create nullovation tasks", "nullovation tasks", "add this to nullovation", "update the city", or "nullovation-city"; when a copy from the city ends with "When you finish, send Nullovation City an update"; asks to build, plan, set up, or restructure a project for their city; pastes a project export (app "nullovation-city", kind "project") or a builder card; or asks for a building, block, or block art for a project, a redesign, or describes the building they want, even without naming the skill; and when a message says it is part of an attack. Not for changes to the city tool's own code, Asana tasks (create-asana-task), or to-do lists not meant for the city.
 metadata:
-  version: "0.1.11"
-compatibility: Needs Nullovation City 0.1.36 or later for updates through the inbox, 0.1.53 for a task's shift, 0.1.55 for wizard rounds, 0.1.68 for an update to name its task, 0.1.71 for notes in a task, their kinds and icons, 0.2.10 for an update to name its T3 thread, 0.2.17 for mocks and attachments notes and one decisions note per task, 0.3.24 for a task's notes never landing with the user's notes, 1.0.0 for an attack, 1.0.7 for a commit message and Commit and push, 1.0.21 for a task let go of in an attack and gone on from later, 1.0.22 for a finished task tried early in an attack, 1.0.23 for reading an attack's tasks together and sending its groups
+  version: "0.1.12"
+compatibility: Needs Nullovation City 0.1.36 or later for updates through the inbox, 0.1.53 for a task's shift, 0.1.55 for wizard rounds, 0.1.68 for an update to name its task, 0.1.71 for notes in a task, their kinds and icons, 0.2.10 for an update to name its T3 thread, 0.2.17 for mocks and attachments notes and one decisions note per task, 0.3.24 for a task's notes never landing with the user's notes, 1.0.0 for an attack, 1.0.7 for a commit message and Commit and push, 1.0.21 for a task let go of in an attack and gone on from later, 1.0.22 for a finished task tried early in an attack, 1.0.23 for reading an attack's tasks together and sending its groups, 1.0.24 for an attack's Extra review
 ---
 
 # Nullovation City
@@ -222,6 +222,8 @@ Claude commits and pushes only when the user tells it to: when he presses Commit
 ## An attack
 
 When a message says it is part of an attack (a task's copy followed by an `## Attack` section, or a message headed `# Attack merge:`), read `references/attack.md` and follow it. It says how an attack's task and its merge thread work, where each writes its result, and how Claude commits and pushes in an attack, by the rules in `references/commit.md`. The rest of this skill still holds, with the changes it names.
+
+A message headed `# Attack review: <task>` asks you to review another Claude's finished task before it merges. Read `references/review.md` then, and only then, and follow it: you try the task out, change nothing, and write one result file.
 
 ## Hand it over
 

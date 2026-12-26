@@ -1,6 +1,6 @@
 # An attack
 
-An attack works on many tasks of one building at once (Nullovation City 1.0.0; the plan is `docs/attack-plan.md` in the city's repository). The city starts every task in its own T3 thread, each in its own copy of the building's folder (a git worktree T3 made) on its own branch. The T3 watcher has each finished task tried with what is merged already, in the task's own copy, then puts it in line, in the order the tasks finish, and sends one merge at a time into the attack's merge thread, which works in the building's folder itself. Once every task is merged, it asks the merge thread to finish: the full tests, then the push.
+An attack works on many tasks of one building at once (Nullovation City 1.0.0; the plan is `docs/attack-plan.md` in the city's repository). The city starts every task in its own T3 thread, each in its own copy of the building's folder (a git worktree T3 made) on its own branch. With Extra review ticked, a second Claude reviews each finished task first (`references/review.md`). The T3 watcher has each finished task tried with what is merged already, in the task's own copy, then puts it in line, in the order the tasks finish, and sends one merge at a time into the attack's merge thread, which works in the building's folder itself. Once every task is merged, it asks the merge thread to finish: the full tests, then the push.
 
 Your message says which part you are:
 - **An attack task:** your copy of a task, then a `## Attack` section naming your branch, what it is based on, and your result file.
@@ -19,6 +19,7 @@ The watcher never takes your word alone: it reads your result file only once you
 - `done`: the task is built and committed on your branch.
 - `round`: you attached a wizard round and wait for the user's answers.
 - `waiting`, with `why`: you stopped to ask something only the user can decide. Ask it in your reply too.
+- `fixed`: what a review found is fixed, below.
 - `fits`, or `clash`: a finished task tried with what is merged, below.
 - `merged`, `stuck`, `pushed`, `committed`, `back`: the merge thread's, below.
 
@@ -44,6 +45,18 @@ The user can let go of a task in a running attack, or stop the attack: Claude st
 3. **Only then go on with the task,** and hand back as any other. A branch that is finished already only needs the two steps above, its tests, and its result file.
 
 When your message says your branch starts from an earlier one, that one's copy of the folder may still hold files never committed: bring over what belongs to the task, and change nothing there.
+
+### Fixing what the review found
+
+With Extra review ticked for the attack, a second Claude that never saw your work tried your finished task and read its change. When it found something that has to be fixed before the merge, the watcher sends you its review file. It comes once: nobody reviews the fix.
+
+1. **Read `critical` in the review file,** and see each problem happen yourself before you change anything.
+2. **Fix those, and only those,** in your own copy: the cause, not the one case the review met. Run the tests for what you changed (in Nullovation City, `python tests/run_tests.py --changed`), leave the shared bookkeeping alone, and commit.
+3. **Leave `rest` and `read` alone:** they are the user's to decide on.
+4. **A problem that is none stays as it is:** the reviewer misread it, or the task or its round decided it so. Name it under `left` with why, in plain words the user reads. When it is a matter of taste, the task's own words win.
+5. **Write the result** in the fix's own file, `fix-<key>.json`: `{ "result": "fixed", "left": [ { "title": "The grid hides the paths", "why": "The paths are drawn over the grid." } ] }`, with `left` out when you fixed them all. Bring `task-<key>.json` up to date only if your task's changes now read differently. Reply in a few words.
+
+When only the user can say how a problem should be fixed, write `waiting` with why, and ask it in your reply.
 
 ### Trying it with what is merged
 

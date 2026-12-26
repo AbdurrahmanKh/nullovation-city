@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.24 (2026-12-26)
+
+Extra review, a box beside Attack for the whole attack: a second Claude that never saw the work reviews each finished task and tries it out (his task "Add Extra review to an attack": "Critical problems are fixed before the task merges. The rest is a report I can turn into tasks, and it names the few places in the code worth reading myself. It comes once, with no looping."; Better Attack System, Brainstorm 1 and Round 1, D1).
+- **As each task is done,** while the others still build, a second Claude in a conversation and a copy of the folder of its own reads what changed, uses the feature and takes a picture of it. It changes nothing in the work.
+- **What is critical is fixed before the merge,** by the Claude that built it, which may say why a problem is not one. Then the task goes on to its merge and is never reviewed again.
+- **The rest is a report:** what it tried with its picture, what was fixed, things to look at, each a task with one click, and up to five places in the code worth reading yourself, each a link to its file. Read the review opens it, on the task's row in the attack, in the task's panel and in Past attacks; the building's leader says it once, as the attack ends.
+- **A review that stops or asks** says so on its task's row, with Carry on and Go on without it.
+- **A model and effort of its own,** beside the box. The box stays as you left it on each building, and can be changed while the attack runs, for the tasks not reviewed yet.
+- The nullovation-city skill (0.1.12): `references/review.md`, how to review and what counts as critical, and in the attack file how to fix what a review found.
+- The T3 setup has to run again, in Settings, Links; the box says so until then.
+- Fixed: a model picked for a stopped task together with Carry on reached Claude a turn late.
+- Tests: test115 checks the watcher's side against a real git repository; test116 plays the box, the rows and the report.
+
 ## 1.0.23 (2026-12-26)
 
 Before an attack Claude can read the tasks together and say what goes with what, and each task runs on a model of its own (his task "Analyze an attack's tasks before it starts, and suggest what goes together": "It is about the nature of the tasks, not about two of them changing the same file: building the game before the multiplayer engine it needs makes no sense."; Better Attack System, Brainstorm 1 and Round 1).

@@ -988,6 +988,7 @@ const FullView = (() => {
           'Copies itself ' + repeatText(t.repeat).toLowerCase() + '. Next copy ' + backWhen(t) + '.')
         : wait ? h('p', { class: 'pv-task-back', title: 'Esc undoes the tick; a nearer due date brings it back sooner' }, iconEl('repeat', 14), 'Ticked. ' + backText(t) + ', due that day.') : null,
       leftWork(t) ? h('p', { class: 'pv-task-left' }, leftMark(t), h('span', { class: 'pv-left-name', dir: 'ltr' }, t.left.branch)) : null,   // work an attack left on a branch (1.0.21)
+      typeof Attack !== 'undefined' ? Attack.reviewOf(p, t) : null,           // what a second Claude found in its latest attack (1.0.24)
       h('div', { class: 'pv-fields' },
         h('span', { class: 'pv-flbl', 'aria-hidden': 'true' }, 'Due'), due,
         t.done ? null : h('span', { class: 'pv-flbl', 'aria-hidden': 'true' }, 'Repeat'), t.done ? null : repeatEditor(p, t),

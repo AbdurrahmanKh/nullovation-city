@@ -91,6 +91,12 @@ running attack the city changes one with t3/tune-<id>.json. And with the city's 
 attack carries the groups after it: the watcher starts the next one by itself once the one before is merged whole and
 pushed, one task a look. A task let go of or not started, a stop, or a folder that is not ready, and they wait for you.
 
+Since 1.0.24, with Extra review ticked for an attack, a second Claude that never saw the work reviews each finished task
+once, in a conversation and a copy of the folder of its own, while the other tasks still build. It uses what was built,
+and saves a picture of it. What is critical goes back to the task's own conversation to be fixed before its merge; the
+rest comes to the city as a report, with the few places in the code worth your own eyes. It is not reviewed again after
+the fix. Its copy goes once the task is merged or let go of, and its conversation is settled in T3.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -830,7 +836,9 @@ HANDED = ('round', 'waiting', 'idle', 'stopped', 'clash')   # the states of a ta
 OLD_BY = 5000                                 # ms: a word this much older than a thread's return to work is its last turn's
 CLEAN_EVERY = 5000                            # ms between two looks at a stuck merge's folder
 MERGE_KEY = 'merge'                           # the attack's merges, as an ask to change a model names them (1.0.23)
+REVIEW_KEY = 'review'                         # and its reviews (1.0.24)
 FOLLOWING = 20                                # the most groups one ask carries to start by themselves
+PICTURE_MAX = 12 * 1024 * 1024                # bytes: a review's picture larger than this is left out
 FINISH_KEY = 'finish'                         # the attack's last step, as an ask to carry on names it
 LIMIT_LEFT = re.compile(r'\bresets? in\s+(?:(\d+)\s*d\w*\s*)?(?:(\d+)\s*h\w*\s*)?(?:(\d+)\s*m\w*)?', re.I)
 
@@ -985,8 +993,9 @@ def read_attack_ask(d, ident):
         return None, 'The building\'s folder was not found on this PC: ' + str(where)
     agent, why = read_agent(d, 'The attack')
     merge, mwhy = read_agent(d['merge'] if isinstance(d.get('merge'), dict) else {}, 'The attack\'s merge conversation')
-    if why or mwhy:
-        return None, why or mwhy
+    reviewer, rwhy = read_agent(d['reviewer'] if isinstance(d.get('reviewer'), dict) else {}, 'The attack\'s review')
+    if why or mwhy or rwhy:
+        return None, why or mwhy or rwhy
     branches = set()
     tasks, why = read_attack_tasks(d.get('tasks'), branches)
     if why:
@@ -1002,7 +1011,8 @@ def read_attack_ask(d, ident):
         names.add(name)
         then.append({'attack': name, 'tasks': after})
     project = re.sub(r'\s+', ' ', d.get('project') if isinstance(d.get('project'), str) else '').strip()[:120] or 'its building'
-    return {'attack': attack, 'folder': where, **agent, 'project': project, 'tasks': tasks, 'merge': merge if merge['provider'] else None, 'then': then}, None
+    return {'attack': attack, 'folder': where, **agent, 'project': project, 'tasks': tasks, 'merge': merge if merge['provider'] else None, 'then': then,
+            'review': d.get('review') is True, 'reviewer': reviewer if reviewer['provider'] else None}, None
 
 
 def results_dir(claude, attack):
@@ -1080,6 +1090,7 @@ def new_run(a, fs, now):
     """An attack about to start, as the watcher keeps it."""
     return {'id': a['attack'], 'project': a['project'], 'folder': a['folder'], 'base': fs['branch'], 'head': fs['head'], 'provider': a['provider'],
             'model': a['model'], 'effort': a['effort'], **({'mergeAgent': a['merge']} if a.get('merge') else {}), **({'then': a['then']} if a.get('then') else {}),
+            **({'review': True} if a.get('review') else {}), **({'reviewAgent': a['reviewer']} if a.get('reviewer') else {}),
             'started': now, 'tasks': {}, 'order': [], 'line': [], 'merge': {}, 'finish': {}, 'state': 'running'}
 
 
@@ -1119,6 +1130,7 @@ def start_one(run, t, results, now):
         res = fresh()
     ok, on = bool(res.get('ok')), runs_on(agent) if new or (own.get('provider') and not kept) else {}
     rec = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': res.get('thread', '') if ok else '', **({'from': came} if came else {}),
+           **({'ask': t['message']} if ok else {}),                   # what the task asked, for the one who reviews it (1.0.24)
            **({'agent': own} if own.get('provider') else {}), **({'on': on} if on else {}), **({'agentWhy': kept, 'agentAt': now} if ok and kept else {}),
            'state': 'working' if ok else 'failed', 'since': now, **({} if ok else {'why': str(res.get('error') or '')[:300]})}
     return rec, res
@@ -1268,6 +1280,69 @@ def settle_prompt(run, t, key, results):
                       '- Your result file: ' + str(results / ('try-' + key + '.json'))])
 
 
+def review_prompt(run, t, key, results, again=False):
+    """A finished task looked at by a second Claude that never saw the work (1.0.24, his task "Add Extra review to an
+    attack"), in a copy of the folder of its own; again: the same review once more, after its turn ended without one."""
+    rv, base = t['review'], run['base']
+    asked = str(t.get('ask') or '').strip()
+    return '\n'.join(['# Attack review: ' + t['title'], 'Project: ' + run['project'], '',
+                      *(['Go on with this review: your last turn ended before it was done.', ''] if again else []),
+                      'Another Claude built this task, in an attack that works on several tasks at once. You never saw the work: review it once, before it merges, as the '
+                      'nullovation-city skill\'s references/review.md says. You are in a copy of the folder of your own, which holds the finished work and is thrown away after. '
+                      'Never touch ' + run['folder'] + ', and commit, merge and push nothing.', '',
+                      '- What the task changed: git diff ' + base + '...HEAD',
+                      '- Use it too: open the project the way its own docs say, with no window on the user\'s screen, try each thing the task promised, and save one picture of it at work.',
+                      '- Your picture: ' + str(results / ('review-' + key + '.png')),
+                      '- Your result file: ' + str(results / ('review-' + key + '.json')), '',
+                      'Write the result last, as JSON, in words the user reads: plain and short, with no file names outside "read".', '',
+                      '{ "result": "reviewed", "tried": "<what you tried and what came of it, in one to three sentences>", "critical": [ { "title": "<what is wrong, in a few '
+                      'words>", "why": "<what happens to someone using it>" } ], "rest": [ { "title": "<a task to do later, in a few words>", "text": "<what it is, in one or two sentences>" } ], '
+                      '"read": [ { "place": "<path from the folder>:<line>", "why": "<why these lines deserve the user\'s own eyes>" } ] }', '',
+                      '- critical: only what has to be fixed before it merges. It does not do what the task asked, it breaks something that worked, or it loses the user\'s work. It goes '
+                      'back to be fixed at once, and nobody reviews it again, so be sure of each. Most tasks have none.',
+                      '- rest: what is worth doing and can wait, at most ' + str(REVIEW_ROWS['rest']) + '. Nothing you would not do yourself.',
+                      '- read: the few places where a mistake would cost the most, at most ' + str(REVIEW_ROWS['read']) + '.', '',
+                      'What the task asked, as the user sent it. It was not sent to you: build nothing, and send the city no update.'
+                      + (' The answers to its wizard round are part of what was asked: city/summary.json, in the city\'s own folder, names the round\'s file under the task.'
+                         if t.get('kind') == 'think' or 'wizard round' in asked.lower() else ''), '',
+                      *(['> ' + line if line.strip() else '>' for line in asked.splitlines()] or ['> ' + t['title']])])
+
+
+def fix_prompt(run, t, key, results, again=False):
+    """What its review found critical, back to the Claude that built the task (1.0.24)."""
+    n = len((t.get('review') or {}).get('critical') or [])
+    return '\n'.join([('Go on fixing what the review of this task found: your last turn ended before that was done. Look at your copy of the folder as it is now first.' if again else
+                       'A second Claude that never saw this task\'s work reviewed it. It found ' + (str(n) + ' problems' if n != 1 else '1 problem') + ' to fix before it merges.')
+                      + ' They are under "critical" in its review file. Fix them in your own copy of the folder, as the nullovation-city skill\'s references/attack.md says under '
+                      'Fixing what the review found, run the tests for what you changed, and commit. Leave the rest of the review alone: the user decides about it.', '',
+                      '- The review: ' + str(results / ('review-' + key + '.json')),
+                      '- Your branch: ' + t['branch'],
+                      '- Your result file: ' + str(results / ('fix-' + key + '.json')), '',
+                      'Then write { "result": "fixed", "left": [ { "title": "<the problem\'s title, as the review has it>", "why": "<why it is not one, in plain words>" } ] }. '
+                      'Under left goes only a problem you looked at and found is not one; leave it out otherwise. Reply in a few words.'])
+
+
+# What of a review the city keeps, at most: how many of each, and how long a line.
+REVIEW_ROWS = {'critical': 6, 'rest': 8, 'read': 5}
+
+
+def plain(v, most):
+    return re.sub(r'\s+', ' ', v if isinstance(v, str) else '').strip()[:most]
+
+
+def read_review(d, picture):
+    """A review as Claude wrote it, checked and cut to what the city keeps: what it tried, what has to be fixed first, the
+    rest, the places in the code to read, and the name of its picture when there is one."""
+    rows = lambda k, a, b, na, nb: [{a: plain(x.get(a), na), **({b: plain(x.get(b), nb)} if plain(x.get(b), nb) else {})}
+                                    for x in (d.get(k) if isinstance(d.get(k), list) else []) if isinstance(x, dict) and plain(x.get(a), na)][:REVIEW_ROWS[k]]
+    try:
+        seen = 0 < picture.stat().st_size <= PICTURE_MAX
+    except OSError:
+        seen = False
+    return {'tried': plain(d.get('tried'), 800), 'critical': rows('critical', 'title', 'why', 160, 400), 'rest': rows('rest', 'title', 'text', 160, 600),
+            'read': rows('read', 'place', 'why', 200, 300), **({'picture': picture.name} if seen else {})}
+
+
 def take_asks(folder, name, kind, fine):
     """The city's asks of one kind (t3/<name>-<id>.json), each taken once, oldest first. An ask names what to move, never
     what to say: the words are the watcher's own."""
@@ -1308,8 +1383,10 @@ def take_lets(folder):
 
 def take_tunes(folder):
     """The asks about how a running attack goes on (t3/tune-<id>.json, 1.0.23): a task's model and effort, or its merges'
-    (do agent), or the groups after it no longer starting by themselves (do alone)."""
+    or its reviews' (do agent), or the groups after it no longer starting by themselves (do alone); since 1.0.24 Extra
+    review on or off for what is not reviewed yet (do review), and one task on without its review (do skip)."""
     return take_asks(folder, 'tune', 't3-attack-tune', lambda d: d.get('do') == 'alone' and named(d, 'attack')
+                     or d.get('do') == 'review' and named(d, 'attack') and isinstance(d.get('on'), bool) or d.get('do') == 'skip' and named(d, 'attack', 'key')
                      or d.get('do') == 'agent' and named(d, 'attack', 'key') and bool(d.get('model')) and not read_agent(d, '')[1])
 
 
@@ -1335,7 +1412,24 @@ def drop_branch(run, t):
     if had and had['there'] and had['changes']:
         watch_log('Kept the branch ' + old + ': its copy holds files never committed.')
         old = None
-    for branch in [t['branch']] + ([old] if had and had['there'] and old else []):
+    drop_copies(folder, [t['branch']] + ([old] if had and had['there'] and old else []))
+
+
+def drop_review(run, t, now):
+    """A review's own copy of the folder goes, with its branch, since nothing in it is anyone's work; and its
+    conversation is settled in T3, as a ticked task's are. Once its task is merged or let go of."""
+    rv = t.get('review') or {}
+    branch = rv.pop('branch', None)
+    if branch and git(run['folder'], 'rev-parse', '--verify', '-q', 'refs/heads/' + branch)[0] == 0:
+        drop_copies(run['folder'], [branch])
+    if branch and rv.get('thread'):
+        items, done = read_organize()
+        items[rv['thread']] = {'do': 'settle', 'at': now}
+        write_organize(items, done)
+
+
+def drop_copies(folder, branches):
+    for branch in branches:
         path = copy_of(folder, branch)
         if path:
             c, _, err = git(folder, 'worktree', 'remove', '--force', path, timeout=120)
@@ -1927,7 +2021,20 @@ class Watcher:
         if d['do'] == 'alone':
             run.pop('then', None)
             return
+        if d['do'] == 'review':                   # for what is not reviewed yet; one that stopped goes on without (1.0.24)
+            run.pop('review', None)
+            if d['on']:
+                run['review'] = True
+            for k in [] if d['on'] else run['order']:
+                self.skip_review(run, k, now)
+            return
+        if d['do'] == 'skip':
+            self.skip_review(run, d['key'], now)
+            return
         agent, key, t = read_agent(d, '')[0], d['key'], run['tasks'].get(d['key'])
+        if key == REVIEW_KEY and not t:           # each review is a conversation of its own: the next one takes it
+            run['reviewAgent'] = agent
+            return
         x = t if t else run.setdefault('merge', {}) if key == MERGE_KEY else None
         if x is None or (t and t['state'] in ENDED):
             return
@@ -1976,7 +2083,7 @@ class Watcher:
             return None
         g = then[0]
         nxt = new_run({'attack': g['attack'], 'project': run['project'], 'folder': run['folder'], 'provider': run.get('provider', ''), 'model': run.get('model', ''), 'effort': run.get('effort', ''),
-                       'merge': run.get('mergeAgent'), 'then': then[1:]}, fs, now)
+                       'merge': run.get('mergeAgent'), 'then': then[1:], 'review': run.get('review'), 'reviewer': run.get('reviewAgent')}, fs, now)
         nxt['queue'] = g['tasks']
         for t in g['tasks']:
             nxt['order'].append(t['key'])
@@ -1988,29 +2095,35 @@ class Watcher:
             t = run['tasks'][key]
             if t['state'] in ENDED + ('done', 'merging', 'letting'):
                 continue
-            st = self.status(t.get('thread'))
+            step = t.get('step')                  # review or fix, between done and the line (1.0.24)
+            tid = (t.get('review') or {}).get('thread') if step == 'review' else t.get('thread')
+            st = self.status(tid)
             if not st:
                 continue                          # T3 has not listed it yet: it is starting
             again, r = False, None
             if st in ACTIVE:
                 for k in ('back', 'asked', 'with', 'settle'):       # its turn began, so what it was told is on its way
                     t.pop(k, None)
-                waits = self.waits(t.get('thread'))
+                waits = self.waits(tid)
                 if waits:                         # its own command in the background, such as the tests
                     state, t['why'] = 'background', '; '.join(waits)
                 else:
                     state = 'waiting' if st == 'waiting' else 'working'
                     t.pop('why', None)
-                if t.get('trying') and state != 'waiting':
-                    state = 'trying'              # at the same, with what is merged (1.0.22): its tests are its why
+                if (t.get('trying') or step) and state != 'waiting':
+                    state = {'review': 'reviewing', 'fix': 'fixing'}.get(step, 'trying')      # at the same, with what is merged (1.0.22): its tests are its why
             else:
-                latest = str((self.all.get(t.get('thread')) or {}).get('latestRunId') or '')
+                latest = str((self.all.get(tid) or {}).get('latestRunId') or '')
                 again = bool(t.get('ran')) and latest != t['ran']       # a turn began since it last handed over
                 if again and t['state'] in HANDED:                      # and ended between two looks, as one the usage limit stops at once
                     t['went'] = t.get('handed', now) + OLD_BY
                 t['ran'] = latest
-                r = None if t.get('trying') else self.result(run, 'task-' + key + '.json', t.get('went'))
-                if t.get('trying'):
+                r = None if t.get('trying') or step else self.result(run, 'task-' + key + '.json', t.get('went'))
+                if step:
+                    state = (self.reviewed if step == 'review' else self.fixed)(run, key, st, again, now)
+                    if not state:
+                        continue                  # reviewed, and being fixed or on its way to the line
+                elif t.get('trying'):
                     state = self.tried(run, key, st, again, now)
                     if not state:
                         continue                  # it fits: in line, or tried with what was merged meanwhile
@@ -2019,7 +2132,8 @@ class Watcher:
                     if code == 0 and n.isdigit() and int(n) > 0:
                         t['doneAt'] = now
                         t.pop('why', None)
-                        self.place(run, key, now)
+                        if not (run.get('review') and self.review_it(run, key, now)):
+                            self.place(run, key, now)
                         continue
                     else:
                         state, t['why'] = 'idle', 'It says done, but its branch has no commits.'
@@ -2037,7 +2151,7 @@ class Watcher:
                 else:
                     state = t['state']
             if state != t['state'] or again:
-                if state in ('working', 'background', 'trying') and t['state'] in HANDED:
+                if state in ('working', 'background', 'trying', 'reviewing', 'fixing') and t['state'] in HANDED:
                     t['went'] = now               # at it again after it handed over: with your answers, or on what you said (1.0.20)
                 elif state == 'round':
                     t.pop('went', None)           # a round waits for you again
@@ -2046,6 +2160,123 @@ class Watcher:
                 if state == 'round' or (state == 'idle' and not (r and r['result'] == 'done')):
                     t.pop('why', None)            # what an error or a question said is over
                 t['state'] = state
+
+    # ---------- a second Claude's review of each finished task (1.0.24, Extra review) ----------
+    def review_it(self, run, key, now, again=False):
+        """Asks for a task's review: a conversation of its own, in a copy of the folder made from the task's branch, on the
+        agent picked for the reviews, else the attack's. It comes once: False when the task had its review. A review T3 does
+        not start waits on you, since the task may only merge once it is reviewed: Carry on asks again."""
+        t, results = run['tasks'][key], results_dir(self.folder, run['id'])
+        rv = t.setdefault('review', {})
+        if rv.get('at'):
+            return False
+        if again and rv.get('thread'):
+            got = self.prompt(run, rv['thread'], review_prompt(run, t, key, results, True), '')
+        else:
+            for end in ('.json', '.png'):         # what a review before it left
+                try:
+                    (results / ('review-' + key + end)).unlink()
+                except OSError:
+                    pass
+            branch, agent = t['branch'] + '-review', run.get('reviewAgent') or run
+            if git(run['folder'], 'rev-parse', '--verify', '-q', 'refs/heads/' + branch)[0] == 0:
+                drop_copies(run['folder'], [branch])
+            got = start_thread({'folder': run['folder'], 'message': review_prompt(run, t, key, results), 'title': ('Attack review: ' + t['title'])[:80], 'provider': agent.get('provider', ''),
+                                'model': agent.get('model', ''), 'effort': agent.get('effort', ''), 'worktree': t['branch'], 'branch': branch})
+            if got.get('down') and not again:
+                return True                       # T3 closed meanwhile: asked again at the next look
+            if got.get('ok'):
+                rv.update({'thread': got['thread'], 'branch': branch})
+        for k in ('why', 'back', 'ran'):
+            t.pop(k, None)
+        t['step'] = 'review'
+        if got.get('ok'):
+            t.update({'state': 'reviewing', 'asked': now, 'went': now})
+        else:
+            t.update({'state': 'stopped', 'why': str(got.get('error') or 'T3 did not start it.')[:300]})
+        return True
+
+    def reviewed(self, run, key, st, again, now):
+        """What a review came to, its turn over: the task's state, or None once the review is in and the task goes on: to
+        what has to be fixed, else to the line."""
+        t, results = run['tasks'][key], results_dir(self.folder, run['id'])
+        r = self.result(run, 'review-' + key + '.json', t.get('went'))
+        said = r['result'] if r else ''
+        if said == 'reviewed':
+            t['review'].update({**read_review(r, results / ('review-' + key + '.png')), 'at': now})
+            for k in ('step', 'asked', 'why', 'back', 'ran'):
+                t.pop(k, None)
+            if t['review']['critical']:
+                self.fix_it(run, key, now)
+            else:
+                self.place(run, key, now)
+            return None
+        return self.not_yet(t, t['review'].get('thread'), st, again, now, plain(r.get('why'), 300) if said == 'waiting' else None, 'Its turn ended without a review.')
+
+    def fix_it(self, run, key, now, again=False):
+        """What has to be fixed before the merge, sent to the task's own conversation, once: it is not reviewed again."""
+        t, results = run['tasks'][key], results_dir(self.folder, run['id'])
+        if not again:
+            try:
+                (results / ('fix-' + key + '.json')).unlink()
+            except OSError:
+                pass
+            t['review']['head'] = git(run['folder'], 'rev-parse', 'refs/heads/' + t['branch'])[1]
+        got = self.prompt(run, t.get('thread'), fix_prompt(run, t, key, results, again), '')
+        t['step'] = 'fix'
+        if got.get('ok'):
+            for k in ('why', 'back'):
+                t.pop(k, None)
+            t.update({'state': 'fixing', 'asked': now, 'went': now})
+        else:
+            t.update({'state': 'stopped', 'why': str(got.get('error') or 'T3 did not take it.')[:300]})
+
+    def fixed(self, run, key, st, again, now):
+        """What the fix came to, its turn over: the task's state, or None once it is fixed and goes on to the line. A
+        problem Claude found is none stays in the report, with why."""
+        t, rv = run['tasks'][key], run['tasks'][key]['review']
+        r = self.result(run, 'fix-' + key + '.json', t.get('went'))
+        said, words = r['result'] if r else '', 'Its turn ended without saying the problems are fixed.'
+        if said == 'fixed':
+            left = {plain(x.get('title'), 160).lower(): plain(x.get('why'), 400) or 'Claude looked again and found it is none.'
+                    for x in (r.get('left') if isinstance(r.get('left'), list) else []) if isinstance(x, dict)}
+            stay = [c for c in rv['critical'] if c['title'].lower() in left]
+            if len(stay) == len(rv['critical']) or git(run['folder'], 'rev-parse', 'refs/heads/' + t['branch'])[1] != rv.get('head'):
+                for c in stay:
+                    c['left'] = left[c['title'].lower()]
+                rv['fixedAt'] = now
+                rv.pop('head', None)
+                for k in ('step', 'asked', 'why', 'back'):
+                    t.pop(k, None)
+                self.place(run, key, now)
+                return None
+            words = 'It says fixed, but nothing was committed on its branch since the review.'
+        return self.not_yet(t, t.get('thread'), st, again, now, plain(r.get('why'), 300) if said == 'waiting' else None, words)
+
+    def not_yet(self, t, tid, st, again, now, asks, words):
+        """A review or a fix whose turn is over with nothing to go on from: it asks you something, T3 has not begun the
+        turn just asked for, or it stopped, with why."""
+        if asks is not None:
+            t['why'] = asks
+            return 'waiting'
+        if not again and now - t.get('asked', 0) <= ATTACK_GRACE:
+            return t['state']
+        if st in FAILED:
+            self.stopped_words(t, tid)
+        else:
+            t.pop('back', None)
+            t['why'] = words
+        return 'stopped'
+
+    def skip_review(self, run, key, now):
+        """A task whose review waits on you, or stopped, goes on to the line without it. One at work is left to finish."""
+        t = run['tasks'].get(key)
+        if not t or t.get('step') != 'review' or t['state'] not in ('stopped', 'waiting') or run.get('state') != 'running':
+            return
+        for k in ('step', 'asked', 'why', 'back', 'ran'):
+            t.pop(k, None)
+        t['review']['skipped'] = True
+        self.place(run, key, now)
 
     # ---------- each finished task tried early with what is merged (1.0.22) ----------
     def place(self, run, key, now):
@@ -2181,7 +2412,9 @@ class Watcher:
         """The merge under way is in: its task merged, its copy and branch gone, the merge thread free for the next."""
         m, t = run['merge'], run['tasks'][key]
         t.update({'state': 'merged', 'mergedAt': now, 'commit': str(r.get('commit') or '')[:40], 'version': str(r.get('version') or '')[:30]})
+        t.pop('ask', None)
         drop_branch(run, t)
+        drop_review(run, t, now)
         self.free(m)
 
     @staticmethod
@@ -2201,7 +2434,7 @@ class Watcher:
         if run.get('queue'):                      # one not started yet never does (1.0.23)
             run['queue'] = [q for q in run['queue'] if q['key'] != key]
         t.update({'state': 'letting', 'letAt': now})
-        for k in ('why', 'back', 'asked', 'trying', 'against', 'with', 'settle'):
+        for k in ('why', 'back', 'asked', 'trying', 'against', 'with', 'settle', 'step'):
             t.pop(k, None)
         if m.get('current') == key:
             m['state'] = 'taking'
@@ -2242,6 +2475,11 @@ class Watcher:
 
     def at_it(self, tid):
         return bool(tid) and self.status(tid) in ACTIVE
+
+    @staticmethod
+    def talks(t):
+        """A task's conversations: its own, and its review's."""
+        return [t.get('thread'), (t.get('review') or {}).get('thread')]
 
     def take_back(self, run, now):
         """What a merge, or the last step, left in the building's folder, taken back out of it, so the folder is as it was
@@ -2300,9 +2538,10 @@ class Watcher:
     def let(self, run, key):
         """A task out of the attack: its branch and its copy stay as they are, and what waits there is counted."""
         t = run['tasks'][key]
-        for k in ('trying', 'against', 'with', 'settle'):
+        for k in ('trying', 'against', 'with', 'settle', 'step', 'ask'):
             t.pop(k, None)
         t.update({'state': 'let', 'work': (branch_work(run['folder'], t['branch'], run['base']) or {}).get('work', 0)})
+        drop_review(run, t, int(time.time() * 1000))
 
     def step_let(self, run, now):
         """Each task being let go of, once Claude has stopped in its thread and its merge, if any, is taken back."""
@@ -2310,13 +2549,13 @@ class Watcher:
         if not keys:
             return
         cur = m.get('current') if m.get('current') in keys else None
-        tids = [run['tasks'][k].get('thread') for k in keys] + ([m.get('thread')] if cur and not m.get('taking') else [])
+        tids = [x for k in keys for x in self.talks(run['tasks'][k])] + ([m.get('thread')] if cur and not m.get('taking') else [])
         self.halt(run, [x for x in tids if self.at_it(x)], now)
         for key in keys:
             t = run['tasks'][key]
             if key == cur and not self.take_back(run, now):
                 continue
-            if t['state'] == 'merged' or (self.at_it(t.get('thread')) and now - t.get('letAt', now) <= STOP_WAIT):
+            if t['state'] == 'merged' or (any(self.at_it(x) for x in self.talks(t)) and now - t.get('letAt', now) <= STOP_WAIT):
                 continue
             self.let(run, key)
 
@@ -2327,13 +2566,13 @@ class Watcher:
         m, f, s = run.setdefault('merge', {}), run.setdefault('finish', {}), run['stop']
         left = lambda: [k for k in run['order'] if run['tasks'][k]['state'] not in ENDED]
         mine = m.get('current') or f.get('sent')  # the merge thread was at something in the folder
-        tids = [run['tasks'][k].get('thread') for k in left()] + ([m.get('thread')] if mine and not m.get('taking') else [])
+        tids = [x for k in left() for x in self.talks(run['tasks'][k])] + ([m.get('thread')] if mine and not m.get('taking') else [])
         why = self.halt(run, [x for x in tids if self.at_it(x)], now)
         if why:
             s['why'] = 'T3 did not stop Claude: ' + why[:200]
         elif why == '':
             s.pop('why', None)
-        if any(self.at_it(run['tasks'][k].get('thread')) for k in left()) and now - s['at'] <= STOP_WAIT:
+        if any(self.at_it(x) for k in left() for x in self.talks(run['tasks'][k])) and now - s['at'] <= STOP_WAIT:
             return
         if mine and not self.take_back(run, now) and m.get('state') not in ('stuck', 'stopped'):
             return
@@ -2396,6 +2635,8 @@ class Watcher:
             m['state'] = 'taking'
         elif t and m.get('current') == key and m.get('state') in ('stuck', 'stopped'):
             self.merge_again(run, now)
+        elif t and t.get('step') and t.get('state') == 'stopped':      # its review, or the fix of what it found (1.0.24)
+            (self.review_it if t['step'] == 'review' else self.fix_it)(run, key, now, True)
         elif t and t.get('trying') and (t.get('state') == 'stopped' or (t.get('state') == 'clash' and t.get('settle'))):
             text = settle_prompt(run, t, key, results) if t['state'] == 'clash' else try_prompt(run, t, key, results, True)
             if not self.try_it(run, key, now, t.get('against'), text) and t['state'] == 'stopped':
@@ -2460,14 +2701,14 @@ class Watcher:
             if step and run.get('state') in ('running', 'finishing', 'stopping'):
                 for key in dict.fromkeys(k for a, k in lets if a == run.get('id')):
                     self.stop(run, now) if key is None else self.let_go(run, key, now)
+                for d in tunes:                   # before what carries on, so it goes on with the model just picked
+                    if d['attack'] == run.get('id'):
+                        self.tune(run, d, now)
                 for key in dict.fromkeys(k for a, k in goes if a == run.get('id')):
                     try:
                         self.carry_on(run, key, now)
                     except Exception as e:
                         watch_log('Carrying on with ' + key + ' failed: ' + str(e))
-                for d in tunes:
-                    if d['attack'] == run.get('id'):
-                        self.tune(run, d, now)
                 try:
                     if run['state'] == 'stopping':
                         self.step_stop(run, now)
@@ -2491,11 +2732,13 @@ class Watcher:
         view = lambda d, keys: {k: d[k] for k in keys if d.get(k) not in (None, '', {})}
         return [{**view(r, ('id', 'project', 'folder', 'base', 'started', 'ended', 'state', 'pushed', 'stopped', 'dirty')), 'env': env, 'line': list(r.get('line') or []), **view({'on': runs_on(r)}, ('on',)),
                  **({'resumes': True} if resumes else {}),        # T3 goes on by itself once the usage is back (1.0.20)
+                 **({'review': True} if r.get('review') else {}), 'reviewer': runs_on(r.get('reviewAgent') or r),        # Extra review, and what it runs on (1.0.24)
                  'merge': {**view({'on': runs_on(r.get('mergeAgent') or r)}, ('on',)), **view(r.get('merge') or {}, ('thread', 'state', 'current', 'why', 'back', 'dirty', 'on', 'agentWhy', 'agentAt'))},
                  **({'then': [g['attack'] for g in r['then']]} if r.get('then') else {}),        # the groups that start by themselves after it (1.0.23)
                  'finish': view(r.get('finish') or {}, ('state', 'why', 'back')),
                  **({'stop': view(r['stop'], ('at', 'why'))} if r.get('stop') else {}),
-                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'why', 'with', 'settle', 'back', 'went', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work', 'on', 'agentWhy', 'agentAt'))}
+                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'why', 'with', 'settle', 'back', 'went', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work', 'on', 'agentWhy', 'agentAt', 'step')),
+                            **({'review': view(r['tasks'][k]['review'], ('thread', 'at', 'tried', 'critical', 'rest', 'read', 'picture', 'fixedAt', 'skipped'))} if r['tasks'][k].get('review') else {})}
                            for k in r.get('order') or [] if k in r['tasks']]}
                 for r in sorted(runs.values(), key=lambda r: r.get('started', 0))]
 
@@ -2564,6 +2807,7 @@ class Watcher:
         settles['attacking'] = 1
         settles['tuning'] = 1                     # each task of an attack on a model of its own, and the next group (1.0.23)
         settles['trying'] = 1                     # it tries each finished task early with what is merged (1.0.22)
+        settles['reviewing'] = 1                  # and has a second Claude review it first, when asked to (1.0.24)
         settles['going'] = 1                      # this watcher takes the city's asks to carry on (1.0.20)
         try:
             usage = self.usage.now()              # how much of Claude is used (1.0.18), T3 open or closed

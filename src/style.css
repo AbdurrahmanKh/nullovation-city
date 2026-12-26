@@ -2620,6 +2620,37 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .atk-merge .atk-agent { height: 24px; }
 .atk-next { margin: 0 0 8px; }
 .atk-analyze { display: inline-flex; align-items: center; gap: 7px; }
+/* Extra review (1.0.24): the box beside Attack with what the reviews run on, what a review came to on its task's row, in the
+   task's panel and in Past attacks, and its report */
+.atk-extra { display: inline-flex; align-items: center; gap: 8px; }
+.atk-extra label { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
+.atk-extra .cb { margin: 0; }
+.atk-extra label:has(.cb:disabled) { opacity: .55; cursor: not-allowed; }
+.atk-reviewed { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; margin: 5px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-soft); }
+.atk-reviewed .ic { margin-right: 6px; vertical-align: -2px; }
+.atk-past-item .atk-reviewed { margin: 0 0 4px; }
+.pv-task-reviewed { margin: 0; }
+.pv-task-reviewed .atk-reviewed { margin: 0; }
+.modal.panel.rv { width: min(720px, 100%); }
+.rv-body { gap: 20px; }
+.rv-task { display: grid; gap: 14px; min-width: 0; }
+.rv-task + .rv-task { padding-top: 18px; border-top: 2px solid var(--line); }
+.rv-name { margin: 0; }
+.rv-name, .rv-name .atk-row-title { font: 600 16px/1.35 var(--f-body); color: var(--ink); }
+.rv-pic { margin: 0; min-height: 40px; display: grid; place-items: center; background: var(--field); box-shadow: var(--px-edge); }
+.rv-pic a { display: block; line-height: 0; cursor: zoom-in; }
+.rv-pic img { max-width: 100%; max-height: min(420px, 52vh); }
+.rv-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.rv-list li { display: grid; gap: 1px; padding: 7px 10px; font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); background: var(--field); box-shadow: var(--px-edge); overflow-wrap: anywhere; }
+.rv-list b { font-weight: 600; color: var(--ink); }
+.rv-left { color: var(--muted); }
+.rv-rest li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 10px; }
+.rv-rest-text { display: grid; gap: 1px; min-width: 0; }
+.rv-made { display: inline-flex; align-items: center; gap: 6px; }
+.rv-all { justify-self: end; }
+.rv-place { justify-self: start; font: 500 12.5px/1.45 ui-monospace, Consolas, monospace; color: var(--ink); }
+a.rv-place { color: #FFD27A; text-decoration: underline dotted; text-underline-offset: 3px; }
+@media (max-width: 560px) { .rv-rest li { grid-template-columns: minmax(0, 1fr); } .rv-rest li .btn { justify-self: start; } }
 .atk-analyze .ic { display: inline-flex; color: #FF9A78; }
 .atk-analyze[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 /* the running attack: one row per task, with what its branch is doing; the rounds waiting for you beside them */

@@ -23,6 +23,7 @@ LINES = {
     'failed': 'Claude stopped on an error while working on {task}.',
     'finished': 'Claude handed {task} back to you.',                         # since 0.1.69 (Leader Bubbles, Round 2, C1)
     'answers': 'Your answers are in for {round}: {n} of {total}.',
+    'review': 'A second Claude reviewed the attack: {what}.',                  # Extra review's report (1.0.24)
     'week': 'Last week we finished {n} tasks. Next up: {task}.',
     'week_quiet': 'Quiet week: nothing finished. {task} is a good start.',
     'working': 'Claude is working on {task}. Started {ago}.',

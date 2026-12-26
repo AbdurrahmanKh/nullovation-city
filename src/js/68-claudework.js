@@ -205,7 +205,7 @@ const ClaudeWork = (() => {
     if (s.thread && typeof T3 !== 'undefined') {
       const k = T3.keepers(s.thread)[0];
       if (k) return k.p;
-      const a = T3.watchedAttacks().find(x => x.merge && x.merge.thread === s.thread);
+      const a = T3.watchedAttacks().find(x => (x.merge && x.merge.thread === s.thread) || x.tasks.some(t => t.review && t.review.thread === s.thread));   // or a review's (1.0.24)
       const p = a && DB.projects.find(x => (x.attacks || []).some(y => y.id === a.id));
       if (p) return p;
     }
@@ -422,6 +422,16 @@ const ClaudeWork = (() => {
       return await (await (await d.getFileHandle(parts[parts.length - 1])).getFile()).text();
     } catch (e) { return null; }
   }
+  /* A file as it is, or null: a review's picture, in the Attack panel's report (1.0.24). */
+  async function fileAt(path) {
+    if (!dir) return null;
+    const parts = path.split('/');
+    try {
+      let d = dir;
+      for (const part of parts.slice(0, -1)) d = await d.getDirectoryHandle(part);
+      return await (await d.getFileHandle(parts[parts.length - 1])).getFile();
+    } catch (e) { return null; }
+  }
   async function removeFile(path) {
     let d = dir;
     const parts = path.split('/');
@@ -518,6 +528,6 @@ const ClaudeWork = (() => {
   const replace = () => { if (place()) redraw(); };
   return { init, poll, pollNow, render, redraw, replace, statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, folderIndex, folderOwner: (cwd, index = folderIndex()) => owner({ cwd, thread: '', project: '' }, index), taskOf, onTask, what, cityChanged, citySummary, writeSummary, waitingCount,
     canWrite: () => canWrite, folder: () => (state === 'on' && canWrite ? dir : null), state: () => state,
-    read: readFile, write: writeIn, remove: removeFile,
+    read: readFile, file: fileAt, write: writeIn, remove: removeFile,
     sessions: () => [...files.values()].map(f => f.s).filter(Boolean), unplaced: () => unplaced, LASTS };
 })();

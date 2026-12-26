@@ -68,7 +68,7 @@ function newsType(moment, v = {}) {
   if (moment === 'waiting') return v && (v.wait === 'question' || v.wait === 'form' || v.asking) ? 'answer' : 'approval';
   if (moment === 'round' || moment === 'answers') return 'wizard';
   if (/^(behind|due)/.test(moment)) return 'headsup';
-  if (moment === 'added') return 'attach';
+  if (moment === 'added' || moment === 'review') return 'attach';
   return 'news';
 }
 const NEWS_OPENS = new Set(['behind', 'behind_more', 'behind_day', 'due', 'due_many', 'round', 'waiting', 'asks', 'failed', 't3closed']);
@@ -280,6 +280,7 @@ const News = (() => {
       return true;
     }
     if (it.moment === 'one_left') return oneLeft(p, it.ref.mid) != null;
+    if (it.moment === 'review') return !!reviewedAttack(p, it);  // while the attack it is about is kept (1.0.24)
     /* groups for an attack that newer ones replaced, or that were let go of, with nothing else on their page (1.0.23) */
     if (it.moment === 'added') { const rs = addRepsOf(it); return !rs.length || !rs.every(r => r.add && r.add.groups && !addLive(p, r.add)); }
     if (it.moment === 'week' || it.moment === 'week_quiet') {
@@ -290,6 +291,7 @@ const News = (() => {
     }
     return true;
   }
+  const reviewedAttack = (p, it) => (p.attacks || []).find(a => a.id === it.ref.attack) || null;
   function dueToday(p, today = ymd()) {
     const pin = pinnedTask(p);
     const ts = openTasks(p).filter(t => t.due === today);
@@ -1731,6 +1733,10 @@ const News = (() => {
     if (it.moment === 't3closed' && typeof T3 !== 'undefined' && T3.held(it.ref.held)) {
       out.push(act(p, pg, where, 'Open T3', 'ld-t3', 'Opens T3 Code, so the send can go', () => T3.openApp(it.ref.held), true));
       out.push(act(p, pg, where, 'Send it', 'ld-open', 'Sends it to T3 again, now T3 is open', () => { readIds([it.id]); T3.retry(it.ref.held); }));
+    }
+    /* the report of an attack's reviews (1.0.24), which reading settles */
+    if (it.moment === 'review' && reviewedAttack(p, it)) {
+      out.push(act(p, pg, where, 'Read the review', 'btn-quiet ld-read', 'What it tried, what it had fixed, and what is left for you, to turn into tasks', () => Attack.openReview(p, reviewedAttack(p, it))));
     }
     /* a round's answers: Read, Done (0.2.2) and Check T3; Open is gone since 0.2.0, as the task's title in the line
        opens it (Leader Card Commands, Round 1, O1: "no need to open the task button since we can click on it") */

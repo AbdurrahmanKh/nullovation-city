@@ -93,6 +93,7 @@ const LEADER_LINES = {
   failed: 'Claude stopped on an error while working on {task}.',
   finished: 'Claude handed {task} back to you.',                             // whether it is done is yours to say (0.1.69)
   answers: 'Your answers are in for {round}: {n} of {total}.',
+  review: 'A second Claude reviewed the attack: {what}.',                       // Extra review's report, once, as the attack ends (1.0.24)
   week: 'Last week we finished {n} tasks. Next up: {task}.',
   week_quiet: 'Quiet week: nothing finished. {task} is a good start.',
   working: 'Claude is working on {task}. Started {ago}.',                       // the status card only
