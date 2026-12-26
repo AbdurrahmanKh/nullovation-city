@@ -68,8 +68,38 @@ ok(f'the city\'s skill names a version of its own, as the d-wizard skill does ({
 ok(f'one skill for the city (0.1.72): tasks, plans, updates and building designs, where Claude Code loads it ({skills})',
    skills == ['nullovation-city'] and all(n and n.group(1) == s for n, s in zip(names, skills))
    and (ROOT / '.claude' / 'skills' / 'nullovation-city' / 'references' / 'builder.md').exists() and 'references/builder.md' in skill_md)
+
+# what claude.ai takes (26 December 2026): it turned 0.1.12 down for a compatibility line of 684 characters, 500 at most
+sys.path.insert(0, str(ROOT / 'tools'))
+import pack_skill
+head = pack_skill.header(skill_md)
+ok('the skill keeps to claude.ai\'s limits: ' + ', '.join(f'{k} {len(head.get(k, ""))} of {most}' for k, most in pack_skill.LIMITS.items())
+   + f' ({pack_skill.problems() or "nothing it would turn down"})', not pack_skill.problems() and all(head.get(k) for k in pack_skill.LIMITS))
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp)
+    good = '---\nname: a-skill\ndescription: What it does.\nmetadata:\n  version: "0.1.0"\ncompatibility: Any\n---\n\n# A skill\n'
+    def says(text):
+        (tmp / 'SKILL.md').write_text(text, encoding='utf-8', newline='\n')
+        return pack_skill.problems(tmp)
+    ok('a good header has nothing against it, at each limit too', not says(good)
+       and not says(good.replace('Any', 'x' * 500).replace('What it does.', 'x' * 1024).replace('a-skill', 'a' * 64)))
+    bad = {'a compatibility line of 501': good.replace('Any', 'x' * 501), 'a description of 1,025': good.replace('What it does.', 'x' * 1025),
+           'a name of 65': good.replace('a-skill', 'a' * 65), 'a name with capitals': good.replace('a-skill', 'A-Skill'),
+           'angle brackets': good.replace('it does', '<it> does'), 'a key it does not know': good.replace('metadata:', 'version: 1\nmetadata:'),
+           'a value YAML would split': good.replace('Any', 'Needs: any'), 'no description': good.replace('description: What it does.\n', ''),
+           'no header': '# A skill\n'}
+    passed = [k for k, text in bad.items() if len(says(text)) != 1]
+    ok(f'each thing claude.ai turns down is caught and named ({len(bad)} tried; missed {passed or "none"})', not passed)
+    r = py(['tools/pack_skill.py', str(tmp / 'out')], ROOT)
+    made_skill = tmp / 'out' / 'nullovation-city.skill'
+    held = {n: zipfile.ZipFile(made_skill).read(n) for n in zipfile.ZipFile(made_skill).namelist()} if made_skill.exists() else {}
+    folder = ROOT / '.claude' / 'skills' / 'nullovation-city'
+    ok(f'pack_skill.py writes nullovation-city.skill, the folder at its top, every file whole with LF line ends ({len(held)} files)', r.returncode == 0
+       and held == {f'nullovation-city/{p.relative_to(folder).as_posix()}': p.read_bytes().replace(b'\r\n', b'\n') for p in pack_skill.files(folder)})
+
 texts = [ROOT / 'CLAUDE.md', ROOT / 'README.md', ROOT / 'CHANGELOG.md', ROOT / 'requirements.txt', knowledge,
-         ROOT / 'tests' / 'testkit.py', ROOT / 'tests' / 'run_tests.py', ROOT / 'tools' / 'pack.py', ROOT / 'build.py',
+         ROOT / 'tests' / 'testkit.py', ROOT / 'tests' / 'run_tests.py', ROOT / 'tools' / 'pack.py',
+         ROOT / 'tools' / 'pack_skill.py', ROOT / 'build.py',
          ROOT / 'tests' / 'test17_source.py', ROOT / 'art' / 'sources' / 'README.md',
          *(ROOT / '.claude' / 'skills').rglob('*.md')]
 dashed = [p.relative_to(ROOT).as_posix() for p in texts if p.exists() and DASHES.search(p.read_text(encoding='utf-8'))]

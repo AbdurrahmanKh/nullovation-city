@@ -10,7 +10,7 @@ The file imported above is the knowledge file: features, code, data, art, skills
 
 - `src/`: everything the page is built from, and nothing else: `VERSION`, `body.html`, `style.css`, the modules in `src/js/`, the shipped buildings and lots in `src/buildings/`, the characters' portraits in `src/portraits/`, Claude's airship in `src/air/`, the fonts, the setups for folder links and Claude Code at work in `src/setup/`, and the installed app's manifest, icons and service worker source in `src/app/`.
 - `art/`: how the buildings are drawn. `art/kit/` is the 256 px kit, `art/buildings/` has one script per building, `art/lots/` the park lots, `art/props/` the street props, `art/canon/` the original 128 px designs, `art/sources/` the stills a script starts from, and `art/projects/` the art for Abdurrahman's own projects, which git leaves out, and `art/app/` the app's icon. Scripts render into `art/out/`.
-- `tests/`: the passes, `tests/testkit.py` and `tests/run_tests.py`. `tools/`: `tools/pack.py`, and `tools/open_c.py`, which opens the pixel font's c in the city's copy from the upstream file in `tools/fonts/`.
+- `tests/`: the passes, `tests/testkit.py` and `tests/run_tests.py`. `tools/`: `tools/pack.py`, `tools/pack_skill.py`, which packs the city's skill for claude.ai, and `tools/open_c.py`, which opens the pixel font's c in the city's copy from the upstream file in `tools/fonts/`.
 - The root keeps `build.py`, `index.html` (the page it builds), `sw.js` (the app's service worker, built beside the page since a worker only looks after its own folder), the docs and the config. New files go in their folder, never the root.
 
 ## Setup, once per machine
@@ -71,7 +71,8 @@ The source travels as `nullovation-city-source-v<version>.zip`, with one `nc/` f
 
 The city's skill is in `.claude/skills/nullovation-city/`, where Claude Code loads it: one skill (since 0.1.72 in the repo; on claude.ai since 0.1.38) that writes a tasks file or a whole plan as JSON, which the tool loads with Load plan or tasks, sends updates into the city's inbox, and designs a project's building as three concepts (`.claude/skills/nullovation-city/references/builder.md`).
 
-- It has a version of its own, `metadata.version` in its header, apart from the city's: bump it with every change to the skill. Its `compatibility` line says which city versions its parts need.
-- It is also the source of the skill on claude.ai, which Claude Code sessions outside this repo load. After changing it, zip the folder as `nullovation-city.skill` (the folder at its top, LF line ends) into `AI-nullovation-city/`, one folder up, for Abdurrahman to upload.
+- It has a version of its own, `metadata.version` in its header, apart from the city's: bump it with every change to the skill. Its `compatibility` line says which city versions its parts need, a few words each.
+- claude.ai turns a skill down past its limits: the description at most 1,024 characters, the `compatibility` line 500, the name 64. test17 checks them, and `tools/pack_skill.py` packs nothing past them. When a line is full, shorten what is there rather than leave a version out.
+- It is also the source of the skill on claude.ai, which Claude Code sessions outside this repo load. After changing it, `python3 tools/pack_skill.py` packs it as `nullovation-city.skill` into `AI-nullovation-city/`, one folder up, for Abdurrahman to upload; never zip it by hand.
 
 `d-wizard`, for decision rounds, is not part of this repo: it has its own. Claude Code gets it from the personal skills folder (`~/.claude/skills/d-wizard/`), chats and Cowork from the claude.ai plugin.
