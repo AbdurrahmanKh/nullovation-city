@@ -49,5 +49,5 @@ const Hold = (() => {
     try { if (v) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch (e) { /* this visit only */ }
     subs.forEach(fn => { try { fn(v); } catch (e) { /* one listener failing leaves the rest */ } });
   }
-  return { busy, why, doing, quiet: () => quiet, setQuiet, onQuiet: fn => subs.add(fn) };
+  return { busy, why, doing, covered: () => panel() || card(), quiet: () => quiet, setQuiet, onQuiet: fn => subs.add(fn) };
 })();

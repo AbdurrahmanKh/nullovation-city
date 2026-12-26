@@ -112,6 +112,7 @@ function tickTask(p, t, { now = Date.now(), log = true } = {}) {
   if (typeof Sound !== 'undefined') Sound.ticked(p, t);             // its chime, or a repeat moving on (0.1.78)
   if (typeof Celebrate !== 'undefined') Celebrate.ticked(p, t);     // its particles, and a party for a finished milestone
   if (typeof Ghosts !== 'undefined') Ghosts.ticked(p, t);           // its ghost, if it haunts, rises and fades
+  if (typeof Lanterns !== 'undefined') Lanterns.refresh();          // its lantern goes up over its building
   if (typeof Traffic !== 'undefined') Traffic.ticked(p, t);         // a free Flutter ships it, with the new art (0.3.22)
   if (typeof News !== 'undefined') News.ticked(p, t);               // a milestone one task from done is its leader's news
   return was;
@@ -121,6 +122,7 @@ function untickTask(p, t, was = null, { log = true } = {}) {
   else { t.done = false; t.doneAt = null; delete t.archiveFrom; }
   if (log) logActivity(p, 'Reopened: ' + t.text);
   if (typeof T3 !== 'undefined') T3.unticked(p, t);                 // and are active again (0.1.98)
+  if (typeof Lanterns !== 'undefined') Lanterns.refresh();          // and its lantern comes down
 }
 /* After a repeat is ticked: where it went, with Undo; said by the building's leader when lead is given (Tick it, 0.1.63). */
 function repeatToast(p, t, was, lead = null) {

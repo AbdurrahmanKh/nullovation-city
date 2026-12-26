@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.33 (2026-12-27)
+
+Lanterns for the tasks you finish (his task "Add lanterns for the tasks I finish").
+- **Lanterns:** each task finished goes up over its building as a paper lantern, glowing after dark, a repeat for each time it is ticked. Reopening a task takes its lantern down.
+- **The next day:** they stay past midnight, and let go and fly away the first time you are at the city after 5 in the morning, waiting until no panel or status card covers the map.
+- **12 to a building:** one more, and its oldest lets go to make room.
+- **Pointing at a lantern** says its task, and a click opens it.
+- **Settings, Look:** Lanterns turns them off, kept on this computer.
+
 ## 1.0.32 (2026-12-27)
 
 Read each task's code in your folder before an attack commits it (his task "Attack System for building real apps").

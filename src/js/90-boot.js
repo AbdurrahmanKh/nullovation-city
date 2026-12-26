@@ -35,6 +35,7 @@
   Reports.init();
   AllTasks.init();
   Garbage.refresh();                                       // the garbage already lying there, with no truck
+  Lanterns.init();                                         // the tasks finished today, up over their buildings
   Gus.init();                                              // the Garbage Man, and his first word of the day
   Proxima.init();                                          // the Productivity Inspector: a weekly or monthly report, after Gus
   Usage.init();                                            // how much of Claude is used: the gauge, and what Proxima says of it (1.0.18)

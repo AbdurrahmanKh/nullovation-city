@@ -666,6 +666,7 @@ const MapView = (() => {
       for (const [k, q] of lay) if (q.id === id) { const [u, v] = k.split(',').map(Number); return blockGeom(q, u, v); }
       return null;
     });
+    Lanterns.drawAir(ctx);                                      // a lantern over its building for each task finished today
     if (moving) Airship.drawAir();                              // Claude's airship over it all, under the bubbles (1.0.18)
     if (!noBubbles) { drawUrgency(); if (!pin) placeHoverLabel(); }
   }
@@ -1007,6 +1008,8 @@ const MapView = (() => {
     if (typeof Celebrate !== 'undefined' && Celebrate.step(t)) { dirty = true; more = true; }
     if (typeof Lamps !== 'undefined' && Lamps.step(t)) { dirty = true; more = true; }   // a lamp just come on
     if (typeof Ghosts !== 'undefined') { if (Ghosts.step(t)) dirty = true; if (Ghosts.busy()) due(Ghosts.nextIn(t)); }
+    { const hx = vw / (2 * cam.z), hy = vh / (2 * cam.z);
+      if (Lanterns.moving(cam.x - hx, cam.x + hx, cam.y - hy, cam.y + hy)) { if (Lanterns.step(t)) dirty = true; due(Lanterns.nextIn(t)); } }
     if (planting) {
       dirty = true; more = true;
       if (t - planting.t0 >= planting.dur) { const done = planting.then; planting = null; if (done) setTimeout(done, 0); }
@@ -1345,6 +1348,13 @@ const MapView = (() => {
       if (Usage.isOpen()) hideTip(); else showTip(Usage.title(), x, y);
       return;
     }
+    const lamp = lanternAt(x, y);                           // a lantern: the task it stands for, a click opens it
+    if (lamp) {
+      if (hoverId) { hoverId = null; invalidate(); }
+      armHover(null); canvas.classList.add('over-building');
+      showTip(lamp.t.text, x, y);
+      return;
+    }
     const fl = floatAt(x, y);                               // a float of Saturday's parade: its count in words, a click opens the week's report
     if (fl) {
       if (hoverId) { hoverId = null; invalidate(); }
@@ -1360,19 +1370,26 @@ const MapView = (() => {
     else if (hit && hit.id !== App.selectedId) showTip(hit.name, x, y); else hideTip();
   }
 
+  const bubbleOver = (wx, wy) => eachBubble(b => wx >= b.x - 1 && wx <= b.x + b.w + 1 && wy >= b.y - 1 && wy <= b.y + b.h + 3);
   /* Whether a point on a building's place is on its street lamp, which stands in front of it. */
   const onLamp = (p, cx, cy) => Lamps.hit(p, ...cssToWorld(cx, cy));
   /* Claude's airship under a point on the canvas; a bubble in front of it comes first. */
   function shipAt(cx, cy) {
     if (editing || mode.name !== 'idle') return false;
     const [wx, wy] = cssToWorld(cx, cy);
-    return Airship.at(wx, wy) && !eachBubble(b => wx >= b.x - 1 && wx <= b.x + b.w + 1 && wy >= b.y - 1 && wy <= b.y + b.h + 3);
+    return Airship.at(wx, wy) && !bubbleOver(wx, wy);
+  }
+  /* The lantern under a point on the canvas, the same way. */
+  function lanternAt(cx, cy) {
+    if (editing || mode.name !== 'idle') return null;
+    const [wx, wy] = cssToWorld(cx, cy), l = Lanterns.at(wx, wy);
+    return l && !bubbleOver(wx, wy) ? l : null;
   }
   /* The parade's float under a point on the canvas; a bubble in front of it comes first, as before the airship. */
   function floatAt(cx, cy) {
     if (editing || mode.name !== 'idle') return null;
     const [wx, wy] = cssToWorld(cx, cy), fl = Parade.floatAt(wx, wy);
-    return fl && !eachBubble(b => wx >= b.x - 1 && wx <= b.x + b.w + 1 && wy >= b.y - 1 && wy <= b.y + b.h + 3) ? fl : null;
+    return fl && !bubbleOver(wx, wy) ? fl : null;
   }
   /* The ghost task under a point on the canvas, when the ghosts show. */
   function ghostAt(cx, cy) {
@@ -1393,9 +1410,9 @@ const MapView = (() => {
     cancelGlide();
     if (pointers.size === 2) { beginPinch(); return; }
     if (pointers.size > 2) return;
-    const ghost = ghostAt(x, y), ship = !ghost && shipAt(x, y), float = !ghost && !ship && floatAt(x, y), hit = mode.name === 'place' || ghost || ship || float ? null : hitProject(x, y);
+    const ghost = ghostAt(x, y), ship = !ghost && shipAt(x, y), lamp = !ghost && !ship && lanternAt(x, y), float = !ghost && !ship && !lamp && floatAt(x, y), hit = mode.name === 'place' || ghost || ship || lamp || float ? null : hitProject(x, y);
     armHover(null);                                          // a press ends the hover; letting go starts it again
-    gesture = { type: 'maybe', id: e.pointerId, sx: x, sy: y, lx: x, ly: y, hit, ghost, ship, float, hold: null };
+    gesture = { type: 'maybe', id: e.pointerId, sx: x, sy: y, lx: x, ly: y, hit, ghost, ship, lamp, float, hold: null };
     if (hit && mode.name === 'idle' && !editing) gesture.hold = e.pointerType === 'mouse'
       ? setTimeout(() => beginMove(hit, x, y), 380)
       : setTimeout(() => holdWheel(hit, x, y), LONG_MS);
@@ -1432,11 +1449,12 @@ const MapView = (() => {
     canvas.classList.remove('panning');
     if (e.type === 'pointercancel') { if (g.type === 'move') finishMove(false); return; }
     if (g.type === 'maybe' && g.ship) { hideTip(); lastTap = null; Usage.open(); }   // the airship opens the usage panel
+    else if (g.type === 'maybe' && g.lamp) { hideTip(); lastTap = null; FullView.openTask(g.lamp.p.id, g.lamp.t.id); }   // a lantern opens its task
     else if (g.type === 'maybe' && g.float) { hideTip(); lastTap = null; Parade.openReport(); }   // a float opens the week's report
     else if (g.type === 'maybe') click(x, y, g.hit, g.ghost);
     else if (g.type === 'move') finishMove(true);
     if (e.pointerType === 'mouse' && mode.name === 'idle' && !editing) {     // the building under the pointer now
-      const hit = ghostAt(x, y) || shipAt(x, y) || floatAt(x, y) ? null : hitProject(x, y);
+      const hit = ghostAt(x, y) || shipAt(x, y) || lanternAt(x, y) || floatAt(x, y) ? null : hitProject(x, y);
       hoverId = hit ? hit.id : null; invalidate(); armHover(hoverId);
     }
   }
@@ -1843,7 +1861,7 @@ const MapView = (() => {
     previewScale, profileScene, signScene, glideBeside,
     bubbleMode: () => bubblesNow(), bubbleAt: id => eachBubble(b => b.p.id === id && b.kind !== 'claude'), claudeBubbleAt: (id, state) => eachBubble(b => b.p.id === id && b.kind === 'claude' && (!state || b.state === state)),
     _bubblesOf: id => { const out = []; eachBubble(b => { if (b.p.id === id) out.push({ kind: b.kind, color: b.color, text: b.text, x: b.x, y: b.y - b.bob, w: b.w, frame: b.frame || 0 }); }); return out; },   // for the tests
-    crossMark, layout: () => displayLayout(), tileToWorld, drawHalf,
+    plotTop, crossMark, layout: () => displayLayout(), tileToWorld, drawHalf,
     props: () => propPlan(), propsDrawn: () => lastProps,
     _depthOrder: sprites => depthSort([], sprites),                // for the tests: figures among themselves, back to front
     lotInfo: (u, v) => (typeof LOTS !== 'undefined' && LOTS.length ? { id: LOTS[lotIndex(u, v)].id, flip: lotFlip(u, v) } : null),
