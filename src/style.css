@@ -2362,7 +2362,7 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .lc-more { display: grid; gap: 2px; min-width: 0; }
 .lc .b-claude-said { margin: 5px 0 0 10px; align-items: flex-start; }
 .lc .b-claude-said .ic { margin-top: 2px; }
-.lc .b-claude-said.whole > span:last-child { white-space: normal; overflow: visible; }
+.lc .b-claude-said.whole > span:last-child { min-width: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .lc .ld-acts { margin: 8px 0 0 10px; }
 .lc .ld-part { margin: 7px 0 0 10px; }
 .lc-link { margin: 6px 0 0 10px; font: 400 13px var(--f-pixel); }
@@ -2442,6 +2442,10 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .lc-att-note { flex-direction: column; align-items: flex-start; }
 .lc .pv-tnote.lc-note { width: calc(100% - 4px); }
 .lc-flat { display: grid; gap: 10px; }
+/* The card's columns are the card's width, never their widest line's: a grid's column grows to its content's
+   min-content, so one code block or table in Claude's message pushed the whole page far past the card (his task "Keep
+   the status card's contents inside the card", 1.0.29). What cannot wrap scrolls or is cut inside its own box. */
+.lc :is(.lc-more, .lc-parts, .lc-commits, .lc-atts, .lc-flat, .ld-ask, .ld-q, .ld-say-more) { grid-template-columns: minmax(0, 1fr); }
 /* where it shows */
 .lc-say { padding: 0; background: none; box-shadow: none; display: block; width: min(420px, calc(100% - 44px)); max-width: none; }
 .lc-say::before { display: none; }

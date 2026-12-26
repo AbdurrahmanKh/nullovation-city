@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.29 (2026-12-26)
+
+The leader's card keeps its contents inside it (his task "Keep the status card's contents inside the card").
+- **Leader's card:** a code block, a table or another wide line in Claude's message no longer pushes the page past the card's edge, on the status card, in the leader's bubble and inside the building.
+- **Claude's summary inside the building:** a long file path in it wraps.
+
 ## 1.0.28 (2026-12-26)
 
 Ultrathink is out of the efforts, and T3's Ultracode switch is in (his task "Ultra Think : is not a thing").

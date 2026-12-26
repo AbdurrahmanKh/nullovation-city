@@ -238,6 +238,45 @@ with sync_playwright() as p:
        and js("() => window.__sub.has('inbox/done/2026-12-19-1041-garden.json') && !window.__sub.has('inbox/pending/2026-12-19-1041-garden.json')"), tt)
     js("() => MapView.deselect()"); pg.wait_for_timeout(200)
 
+    # ---------- long lines stay inside the card (his task "Keep the status card's contents inside the card") ----------
+    long = {'summary': 'Teach the lesson planner to keep every answer a student has given across all of their sessions (1.0.7)',
+            'description': '- Answers: kept per student, so a lesson picks up where it stopped\n- Store: src/lessons/planner/answers/history/student_answer_history_repository.py',
+            'files': ['src/lessons/planner/answers/history/student_answer_history_repository.py', 'src/lessons/planner/answers/history/test_student_answer_history_repository.py', 'CHANGELOG.md']}
+    said = 'The history is in src/lessons/planner/answers/history/student_answer_history_repository.py, with its tests beside it.'
+    js(S('r2', 'working', task=beds, project='Garden planner'))
+    settle()
+    drop('2026-12-19-1050-garden.json', beds, [{'do': 'done', 'task': beds}, {'do': 'commit', 'commits': [long]}], summary=said, thread='cli:t-9')
+    settle(900)
+    wordy = said + '\n\nhttps://claude.ai/artifact/' + 'JDYEmXutDm8bEd1iL3Gigz' * 4 + '\n\n```\n' + 'python tests/run_tests.py --changed ' * 6 + '\n```\n\n| Lesson | Where it is | What it holds |\n|---|---|---|\n| Two | src/lessons/planner/answers/history/student_answer_history_repository.py | Everything |'
+    js(S('r2', 'done', task=beds, project='Garden planner', reply=wordy))
+    settle(900)
+    def outside(sel):
+        """What runs past the box's right edge: whatever is not cut off by a box of its own inside it."""
+        return js("""sel => { const box = document.querySelector(sel); if (!box) return null; const edge = box.getBoundingClientRect().right;
+          const cut = e => { for (let a = e.parentElement; a && a !== box; a = a.parentElement) if (getComputedStyle(a).overflowX !== 'visible' && a.getBoundingClientRect().right <= edge + 1) return true; return false; };
+          return [...box.querySelectorAll('*')].filter(e => !e.closest('.tail') && e.getBoundingClientRect().width && e.getBoundingClientRect().right > edge + 1 && !cut(e))
+            .map(e => (e.className.baseVal ?? e.className) + ' +' + Math.round(e.getBoundingClientRect().right - edge)).slice(0, 8); }""", sel)
+    def to_commit(where, root):
+        for _ in range(8):
+            if js(f"() => !!document.querySelector('{root} .lc-commit')"): return
+            js(f"() => {{ const n = document.querySelector('#ldFlipNext-{where}'); if (n) n.click(); }}"); pg.wait_for_timeout(250)
+    def inside(label, root, shot):
+        got = js(f"() => ({{ commits: document.querySelectorAll('{root} .lc-commit').length, width: Math.round(document.querySelector('{root}').getBoundingClientRect().width) }})")
+        o = outside(root)
+        wide = js("sel => { const b = document.querySelector(sel); return [b, ...b.querySelectorAll('.lc')].map(x => x.scrollWidth - x.clientWidth).filter(n => n > 1); }", root)
+        ok(f'{label}: a long commit message, summary and reply all stay inside it, nothing to scroll sideways ({got}, {o}, {wide})', got['commits'] == 1 and o == [] and wide == [], (got, o, wide))
+        pg.screenshot(path=str(SH / shot), clip=pg.query_selector(root).bounding_box())
+    inside('the leader\'s bubble', '#ldSay', '993-long-bubble.png')
+    mini()
+    js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
+    to_commit('card', '#bubble')
+    inside('the status card', '#bubble', '994-long-card.png')
+    w = js("() => document.querySelector('#bubble').getBoundingClientRect().width")
+    ok(f'and the status card keeps its normal width ({w})', abs(w - 320) <= 1, w)
+    js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(900)
+    to_commit('view', '.ld-card.lc-place')
+    inside('the leader card inside the building', '.ld-card.lc-place', '995-long-view.png')
+
     # ---------- the city keeps nothing new ----------
     keys = js("() => Object.keys(getProject(DB.projects.find(p => p.name === 'Garden planner').id))")
     ok(f'nothing new in the city: the commit waits in the Claude folder ({sorted(keys)})', 'commit' not in keys and 'commits' not in keys)
