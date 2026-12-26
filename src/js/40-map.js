@@ -1103,6 +1103,13 @@ const MapView = (() => {
     anim.glide = { fx: cam.x, fy: cam.y, tx, ty, t0: performance.now(), dur: 380 };
     kick();
   }
+  /* A spot of the streets to the middle of the map: the parade's Watch it. */
+  function glideToTile(i, j) {
+    const [tx, ty] = tileToWorld(i, j);
+    if (reducedMotion()) { cam.x = tx; cam.y = ty; clampCam(); invalidate(); return; }
+    anim.glide = { fx: cam.x, fy: cam.y, tx, ty, t0: performance.now(), dur: 600 };
+    kick();
+  }
   function glideTo(id) {
     const p = getProject(id); if (!p) return;
     const g = blockGeom(p, p.plot.u, p.plot.v);
@@ -1335,6 +1342,13 @@ const MapView = (() => {
       if (Usage.isOpen()) hideTip(); else showTip(Usage.title(), x, y);
       return;
     }
+    const fl = floatAt(x, y);                               // a float of Saturday's parade: its count in words, a click opens the week's report
+    if (fl) {
+      if (hoverId) { hoverId = null; invalidate(); }
+      armHover(null); canvas.classList.add('over-building');
+      showTip(Parade.words(fl), x, y);
+      return;
+    }
     const hit = hitProject(x, y);
     const id = hit ? hit.id : null;
     if (id !== hoverId) { hoverId = id; invalidate(); armHover(id); }
@@ -1347,6 +1361,12 @@ const MapView = (() => {
     if (editing || mode.name !== 'idle') return false;
     const [wx, wy] = cssToWorld(cx, cy);
     return Airship.at(wx, wy) && !eachBubble(b => wx >= b.x - 1 && wx <= b.x + b.w + 1 && wy >= b.y - 1 && wy <= b.y + b.h + 3);
+  }
+  /* The parade's float under a point on the canvas; a bubble in front of it comes first, as before the airship. */
+  function floatAt(cx, cy) {
+    if (editing || mode.name !== 'idle') return null;
+    const [wx, wy] = cssToWorld(cx, cy), fl = Parade.floatAt(wx, wy);
+    return fl && !eachBubble(b => wx >= b.x - 1 && wx <= b.x + b.w + 1 && wy >= b.y - 1 && wy <= b.y + b.h + 3) ? fl : null;
   }
   /* The ghost task under a point on the canvas, when the ghosts show. */
   function ghostAt(cx, cy) {
@@ -1367,9 +1387,9 @@ const MapView = (() => {
     cancelGlide();
     if (pointers.size === 2) { beginPinch(); return; }
     if (pointers.size > 2) return;
-    const ghost = ghostAt(x, y), ship = !ghost && shipAt(x, y), hit = mode.name === 'place' || ghost || ship ? null : hitProject(x, y);
+    const ghost = ghostAt(x, y), ship = !ghost && shipAt(x, y), float = !ghost && !ship && floatAt(x, y), hit = mode.name === 'place' || ghost || ship || float ? null : hitProject(x, y);
     armHover(null);                                          // a press ends the hover; letting go starts it again
-    gesture = { type: 'maybe', id: e.pointerId, sx: x, sy: y, lx: x, ly: y, hit, ghost, ship, hold: null };
+    gesture = { type: 'maybe', id: e.pointerId, sx: x, sy: y, lx: x, ly: y, hit, ghost, ship, float, hold: null };
     if (hit && mode.name === 'idle' && !editing) gesture.hold = e.pointerType === 'mouse'
       ? setTimeout(() => beginMove(hit, x, y), 380)
       : setTimeout(() => holdWheel(hit, x, y), LONG_MS);
@@ -1406,10 +1426,11 @@ const MapView = (() => {
     canvas.classList.remove('panning');
     if (e.type === 'pointercancel') { if (g.type === 'move') finishMove(false); return; }
     if (g.type === 'maybe' && g.ship) { hideTip(); lastTap = null; Usage.open(); }   // the airship opens the usage panel
+    else if (g.type === 'maybe' && g.float) { hideTip(); lastTap = null; Parade.openReport(); }   // a float opens the week's report
     else if (g.type === 'maybe') click(x, y, g.hit, g.ghost);
     else if (g.type === 'move') finishMove(true);
     if (e.pointerType === 'mouse' && mode.name === 'idle' && !editing) {     // the building under the pointer now
-      const hit = ghostAt(x, y) || shipAt(x, y) ? null : hitProject(x, y);
+      const hit = ghostAt(x, y) || shipAt(x, y) || floatAt(x, y) ? null : hitProject(x, y);
       hoverId = hit ? hit.id : null; invalidate(); armHover(hoverId);
     }
   }
@@ -1809,7 +1830,7 @@ const MapView = (() => {
   /* Lights a building with the hover ring, the map left where it is (All tasks, D1); null puts it out. */
   function light(id) { if (id !== lightId) { lightId = id || null; invalidate(); } }
   return {
-    init, invalidate, frameAll, setCam, select, deselect, glideTo, startPlace, cancelMode, anchors, blockPreview, light, _lit: () => lightId,
+    init, invalidate, frameAll, setCam, select, deselect, glideTo, glideToTile, startPlace, cancelMode, anchors, blockPreview, light, _lit: () => lightId,
     resizeWorld, outerRingEmpty, canResize, addLine, canLine, lineEmpty, hop, postcard, applyWorld, blockPng,
     moving: () => mode.name === 'move', placing: () => mode.name === 'place', _aim: () => (mode.target ? { ...mode.target } : null), closeDrop: () => { const was = !!openDrop; closeDrop(); return was; }, dropUp,
     genericPreview: (id, scale = 2) => livePreview({ id: '__pick_' + id, art: { has: false, includesPlot: false }, generic: id }, scale),

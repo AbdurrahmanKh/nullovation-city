@@ -32,8 +32,9 @@ const Hold = (() => {
   }
   const card = () => typeof Bubble !== 'undefined' && Bubble.isOpen();
   /* Why a bubble would wait now, or '' when it may open. */
-  function why() {
-    if (quiet) return 'quiet';
+  const why = () => (quiet ? 'quiet' : doing());
+  /* What you are at, whatever Quiet says: Saturday's parade waits for the map to be in view, and is no bubble. */
+  function doing() {
     if (document.hidden) return 'away';
     if (panel()) return 'panel';
     if (card()) return 'card';
@@ -48,5 +49,5 @@ const Hold = (() => {
     try { if (v) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch (e) { /* this visit only */ }
     subs.forEach(fn => { try { fn(v); } catch (e) { /* one listener failing leaves the rest */ } });
   }
-  return { busy, why, quiet: () => quiet, setQuiet, onQuiet: fn => subs.add(fn) };
+  return { busy, why, doing, quiet: () => quiet, setQuiet, onQuiet: fn => subs.add(fn) };
 })();

@@ -101,6 +101,56 @@ const WalkArt = (() => {
   function leader(color, frame, flip = false, back = false) {
     return memo('ld' + color + frame + flip + back, () => ArtStyle.person(LEADER_LOOK, frame, back, flip, { ...Traffic.PALETTE, SHIRTS: [color] }));
   }
+  /* A leader as itself, for Saturday's parade: the map's own person in the hair, skin and clothes of its portrait, long
+     hair when the portrait's falls past the jaw. Read once per portrait, from what its face shows; a leader with none,
+     or not loaded yet, is the leader above. */
+  const looks = new Map();
+  const LONG = 0.3;                                             // of a side of the jaw
+  function readLook(img, f) {
+    const N = 48, [c, g] = mkCanvas(N, N), k = N / f.s;
+    g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+    g.drawImage(img, -f.x * k, -f.y * k, f.w * k, f.h * k);
+    const d = g.getImageData(0, 0, N, N).data;
+    /* the color most of a box is, in shares of the frame: the fullest bucket of close colors, its mean */
+    const most = (x0, x1, y0, y1, skip = null) => {
+      const m = new Map();
+      for (let y = Math.floor(y0 * N); y < y1 * N; y++) for (let x = Math.floor(x0 * N); x < x1 * N; x++) {
+        const q = (y * N + x) * 4; if (d[q + 3] < 200) continue;
+        const v = [d[q], d[q + 1], d[q + 2]]; if (skip && skip(v)) continue;
+        const key = v.map(a => a >> 5).join(), e = m.get(key) || [0, 0, 0, 0];
+        for (let a = 0; a < 3; a++) e[a] += v[a]; e[3]++; m.set(key, e);
+      }
+      const e = [...m.values()].sort((a, b) => b[3] - a[3])[0];
+      return e ? e.slice(0, 3).map(a => a / e[3]) : null;
+    };
+    const off = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), dark = v => Math.max(...v) < 60;
+    /* how much of a box is the hair, in its light or its shade */
+    const share = (x0, x1, of) => {
+      let n = 0, all = 0;
+      for (let y = Math.floor(0.46 * N); y < 0.62 * N; y++) for (let x = Math.floor(x0 * N); x < x1 * N; x++) {
+        const q = (y * N + x) * 4, v = [d[q], d[q + 1], d[q + 2]]; all++;
+        if (d[q + 3] >= 200 && (off(v, of) < 45 || off(v, of.map(c => c * 0.6)) < 45)) n++;
+      }
+      return n / all;
+    };
+    const skin = most(0.4, 0.6, 0.34, 0.54, dark), hair = most(0.34, 0.66, 0.04, 0.17, dark) || most(0.34, 0.66, 0.04, 0.17), shirt = most(0.2, 0.8, 0.82, 1, dark) || most(0.2, 0.8, 0.82, 1);
+    if (!skin || !hair || !shirt) return null;
+    return { hair: rgbToHex(hair), skin: rgbToHex(skin), shirt: rgbToHex(shirt), long: Math.min(share(0.22, 0.38, hair), share(0.62, 0.78, hair)) > LONG };
+  }
+  function lookOf(l) {
+    const url = l.portrait && Leaders.url(l.id), f = url && Leaders.frame(url);
+    if (!f) return null;
+    if (!looks.has(url)) {
+      looks.set(url, null);                                       // read once its picture is ready
+      loadImage(url).then(img => { looks.set(url, readLook(img, f)); cache.clear(); }, () => {});
+    }
+    return looks.get(url);
+  }
+  function figure(l, frame, flip = false, back = false) {
+    const k = lookOf(l);
+    if (!k) return leader(l.color, frame, flip, back);
+    return memo(['fig', k.hair, k.skin, k.shirt, +k.long, frame, flip, back].join(), () => ArtStyle.person({ ...LEADER_LOOK, long: k.long }, frame, back, flip, { ...Traffic.PALETTE, HAIR: [k.hair], SKIN: [k.skin], SHIRTS: [k.shirt] }));
+  }
   /* one of Gus's crew, as the garbage truck's: coral overalls, a gold cap */
   const crew = (frame, flip = false) => memo('crew' + frame + flip, () => ArtStyle.person(Garbage.CREW_LOOK, frame, false, flip, Traffic.PALETTE));
   /* the crew sweeping, the map's broom in its hands swinging: `k` 0 or 1 */
@@ -116,5 +166,5 @@ const WalkArt = (() => {
   }
 
   ArtStyle.onChange(() => cache.clear());
-  return { paint, cat, snail, ant, ANT_BITS, pigeon, duck, duckling, leader, crew, sweeper };
+  return { paint, cat, snail, ant, ANT_BITS, pigeon, duck, duckling, leader, figure, lookOf, crew, sweeper };
 })();

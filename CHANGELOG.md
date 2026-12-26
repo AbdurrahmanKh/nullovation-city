@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.27 (2026-12-26)
+
+Saturday's parade: once a week the buildings that finished tasks last week roll down the front avenue, each with its count (his task "Add Saturday's parade").
+- **Saturday's parade:** the buildings that finished tasks last week roll down the front avenue, the busiest last, each float with the building in small, its leader waving and its count on a lit board.
+- **When:** on Saturday, once the map is in view; a Saturday the city stayed closed gives it the next day it opens. Once a week in each browser.
+- **The avenue:** cars, buses and garbage trucks leave it to the parade until it ends, and people dance along both sidewalks.
+- **Watch it:** a toast by whoever holds the reports says how many tasks and buildings, and takes the map there.
+- **On a float:** the pointer says its building and count, and a click opens the weekly report on that week.
+- **The leaders on the floats** wear the hair or hat, skin and clothes of their portraits.
+
 ## 1.0.26 (2026-12-26)
 
 Claude's thought on a leader at work is set smaller, so more of it shows (his task "the News where people think, needs a bit smaller text to show more text").

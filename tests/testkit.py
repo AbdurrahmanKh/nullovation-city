@@ -46,12 +46,14 @@ _CITY = {'app': 'nullovation-city', 'version': 2, 'world': {'size': 5}, 'project
      'links': [{'label': 'Design chat', 'url': 'https://example.com/chat/design', 'icon': 'chat'},
                {'label': 'Planning chat', 'url': 'https://example.com/chat/planning', 'icon': 'chat'}]},
 ]}
-TEST_CITY = ("try { if (!sessionStorage.getItem('nc-test-city')) { sessionStorage.setItem('nc-test-city', '1'); "
+# Saturday's parade counts as seen, so no pass finds the front avenue closed; test126 takes the mark away.
+_NO_PARADE = "try { if (!localStorage.getItem('nullovation-city:parade')) localStorage.setItem('nullovation-city:parade', '9999-12-31'); } catch (e) {} "
+TEST_CITY = (_NO_PARADE + "try { if (!sessionStorage.getItem('nc-test-city')) { sessionStorage.setItem('nc-test-city', '1'); "
              "if (!localStorage.getItem('nullovation-city:v1')) localStorage.setItem('nullovation-city:v1', "
              + json.dumps(json.dumps(_CITY)) + "); } } catch (e) {}")
 # The same city with its council seated once and since let go (0.2.15): no Gus, Proxima or Quill among its leaders and
 # no one in any position, as a city where the three were deleted. For the passes about leaders as you make them.
-TEST_CITY_NO_COUNCIL = ("try { if (!sessionStorage.getItem('nc-test-city')) { sessionStorage.setItem('nc-test-city', '1'); "
+TEST_CITY_NO_COUNCIL = (_NO_PARADE + "try { if (!sessionStorage.getItem('nc-test-city')) { sessionStorage.setItem('nc-test-city', '1'); "
                         "if (!localStorage.getItem('nullovation-city:v1')) localStorage.setItem('nullovation-city:v1', "
                         + json.dumps(json.dumps({**_CITY, 'city': {'council': True}})) + "); } } catch (e) {}")
 

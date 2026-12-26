@@ -261,10 +261,13 @@ const Garbage = (() => {
     const j = b1 + 1 - LANE, stop = a0 + 2;                  // the south-west street, driving away
     return { h: 'i-', at: s => [s, j], s0: TI + 0.8, stop, s1: -0.8, door: [stop, b1 + 0.44], q0: 2 * SIDE() + ((a0 - SWK / 2 + SIDE()) - stop), u, v };
   }
+  const avenue = r => r.h === 'i-' && r.v === WORLD.NV - 1;      // a truck's street, when it is the avenue in front
   const truckActive = () => Traffic.isOn() && !Motion.still() && on;
   function startJobs(t) {
     while (queue.length && jobs.filter(j => j.phase !== 'gone').length < MAX_TRUCKS) {
-      const id = queue.shift(), p = getProject(id);
+      const free = queue.findIndex(id => { const p = getProject(id); return !(p && Parade.on() && avenue(routeFor(p))); });   // the avenue is the parade's until it ends
+      if (free < 0) return;
+      const id = queue.splice(free, 1)[0], p = getProject(id);
       if (!p || !doomed.get(id)) continue;
       const r = routeFor(p);
       jobs.push({ id, r, phase: 'in', s: r.s0, t0: t, phaseT: t, crew: crewFor(r) });
@@ -617,10 +620,10 @@ const Garbage = (() => {
     isOn: () => on, setOn, items, prepare, drawGround, drawOnPlot, step, busy, nextIn, refresh, rulesOf, CEILING, CREW_LOOK: LOOKS[0],
     shownOf: id => shown.get(id) || 0, waitingOf: id => (doomed.get(id) || new Set()).size, totals: () => ({ ...lastTargets }), breakdown,
     onMap: () => [...shown.values()].reduce((a, n) => a + n, 0) + [...doomed.values()].reduce((a, d) => a + d.size, 0),
-    trucks: () => jobs.filter(j => j.phase !== 'gone').length, queued: () => queue.length, onChange: f => subs.push(f),
+    onAvenue: () => jobs.some(j => j.phase !== 'gone' && avenue(j.r)), trucks: () => jobs.filter(j => j.phase !== 'gone').length, queued: () => queue.length, onChange: f => subs.push(f),
     /* for the tests: counts set by hand, the spots, the drawn art, and what is on the map now */
     _test: { force: (id, n) => { if (n == null) forced.delete(id); else forced.set(id, n); refresh(); }, spots: id => spotsFor(getProject(id)),
-      truck: h => truck(h).c, art: () => artSet(), visible: () => visibleNow().length,
+      route: id => routeFor(getProject(id)).h, truck: h => truck(h).c, art: () => artSet(), visible: () => visibleNow().length,
       builds: () => builds, layers: id => (layers.get(id) || { parts: [] }).parts.length, cache: on => { caching = !!on; MapView.invalidate(); },
       gust: () => { const t = performance.now(); gust(t); nextGust = t + 60000; MapView.kick(); }, hops: () => hops.map(h => h.key), live: () => live,
       drift: key => drift.get(key) || null, jobs: () => jobs.map(j => ({ id: j.id, phase: j.phase, s: j.s, r: j.r, crew: j.crew.map(c => ({ state: c.state, at: c.at })) })),

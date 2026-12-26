@@ -53,6 +53,18 @@ const Traffic = (() => {
   };
   const edgeW = (ri, rj, h) => 0.08 + 2 * edgeLots(ri, rj, h).reduce((s, [u, v]) => s + wAt(u, v), 0);
   const validEdge = (ri, rj, h) => { const [a, b] = HEADS[h]; const ti = ri + a, tj = rj + b; return ti >= 0 && tj >= 0 && ti <= NU && tj <= NV; };
+  /* Saturday's parade (46-parade.js) has the avenue in front: until it ends no car turns into it, nor into the last
+     stretch of a street that leads to it, where the only way on is the avenue. */
+  const closed = (ri, rj, h) => typeof Parade !== 'undefined' && Parade.on() && (h[0] === 'i' ? rj === NV : h === 'j+' && rj === NV - 1);
+  const openEdge = (ri, rj, h) => validEdge(ri, rj, h) && !closed(ri, rj, h);
+  const onAvenue = c => closed(c.ri, c.rj, c.h);
+  /* Whether every car and bus is off it; one told to turn into it picks again. Waited for too long, those left drive
+     on from another street. */
+  function avenueClear(hurry = false) {
+    for (const c of cars) if (c.next && !onAvenue(c)) { const [a, b] = HEADS[c.h]; if (closed(c.ri + a, c.rj + b, c.next)) c.next = null; }
+    if (hurry) cars = cars.map(c => (onAvenue(c) ? spawnCar(c.type) : c)).filter(Boolean);
+    return !cars.some(onAvenue) && !(typeof Garbage !== 'undefined' && Garbage.onAvenue());
+  }
   function carPos(c) {
     const [a, b] = HEADS[c.h], [ra, rb] = rightOf(c.h);
     return [roadC(c.ri) + a * c.t + ra * LANE, roadC(c.rj) + b * c.t + rb * LANE];
@@ -71,7 +83,7 @@ const Traffic = (() => {
   }
   function spawnCar(type) {
     const edges = [];
-    for (let ri = 0; ri <= NU; ri++) for (let rj = 0; rj <= NV; rj++) for (const h of Object.keys(HEADS)) if (validEdge(ri, rj, h)) edges.push([[ri, rj, h], edgeW(ri, rj, h)]);
+    for (let ri = 0; ri <= NU; ri++) for (let rj = 0; rj <= NV; rj++) for (const h of Object.keys(HEADS)) if (openEdge(ri, rj, h)) edges.push([[ri, rj, h], edgeW(ri, rj, h)]);
     for (let tries = 0; tries < 30; tries++) {
       const [ri, rj, h] = pickW(edges);
       const c = { type, ri, rj, h, t: 0.6 + R() * (PITCH() - 2), next: null, wait: 0, stopped: false,
@@ -87,11 +99,11 @@ const Traffic = (() => {
     const r = rightOf(c.h), l = [-r[0], -r[1]];
     if (c.party) {                                             // on its way to a party: the shortest way to its curb
       let best = null, bd = Infinity;
-      for (const h of [c.h, keyOf(r), keyOf(l)]) if (validEdge(ti, tj, h)) { const d = segsTo(c.party.targets, ti, tj, h); if (d < bd) { bd = d; best = h; } }
+      for (const h of [c.h, keyOf(r), keyOf(l)]) if (openEdge(ti, tj, h)) { const d = segsTo(c.party.targets, ti, tj, h); if (d < bd) { bd = d; best = h; } }
       if (best) return best;
     }
-    const opts = [[c.h, 1.6], [keyOf(r), 1], [keyOf(l), 1]]
-      .filter(([h]) => validEdge(ti, tj, h)).map(([h, bias]) => [h, bias * edgeW(ti, tj, h)]);
+    const ways = [[c.h, 1.6], [keyOf(r), 1], [keyOf(l), 1]].filter(([h]) => validEdge(ti, tj, h)), free = ways.filter(([h]) => openEdge(ti, tj, h));
+    const opts = (free.length ? free : ways).map(([h, bias]) => [h, bias * edgeW(ti, tj, h)]);
     return opts.length ? pickW(opts) : keyOf([-a, -b]);        // a dead end at the map's edge: turn back
   }
   let stopCache = { from: null, list: [] };                  // the map's bus stops, rebuilt when its prop plan changes
@@ -1070,6 +1082,7 @@ const Traffic = (() => {
       } });
       crowd.push([i, j]);
     }
+    out.push(...Parade.items());                                   // Saturday's parade, down the avenue in front
     out.push(...Critters.items(crowd));                            // pigeons, ducks and fireflies, among the people (1.0.11)
     return out;
   }
@@ -1128,14 +1141,15 @@ const Traffic = (() => {
       updateParties(h, tk);
     }
     if (fine) crewMoods(t); else crew(t);
+    Parade.step(dt);
     if (beatOf(t) !== beatOf(lastDraw)) { lastDraw = t; return true; }      // drawn on the city's beat
     return false;
   }
   const STEP_MAX = 0.0175;
   return {
     /* Still: nothing moves, whatever the button says */
-    active: () => on && !Motion.still(), isOn: () => on, step, nextIn: toBeat, items, reset, party, PALETTE,
-    drawGround: g => (ArtStyle.isNew() ? drawGroundNew : drawGroundOld)(g), drawAir: g => (ArtStyle.isNew() ? drawAirNew : drawAirOld)(g),
+    active: () => on && !Motion.still(), isOn: () => on, step, nextIn: toBeat, items, reset, party, PALETTE, avenueClear,
+    drawGround: g => { Parade.drawGround(g); (ArtStyle.isNew() ? drawGroundNew : drawGroundOld)(g); }, drawAir: g => { Parade.drawAir(g); (ArtStyle.isNew() ? drawAirNew : drawAirOld)(g); },
     /* a task ticked: a free Flutter ships it; Claude's update landed: a Copter brings it (new art only) */
     ticked: p => jShip(p), mail: p => jMail(p),
     setOn: v => { on = !!v; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { /* this visit only */ } last = 0; },
