@@ -30,6 +30,7 @@ const Settings = (() => {
     bubbles: { tab: 'look', get: () => MapView.bubbleMode(), def: () => 'all', set: v => { MapView.setBubbleMode(v); MapView.syncBar(); } },
     garbage: { tab: 'look', get: () => Garbage.isOn(), def: () => true, set: v => Garbage.setOn(v) },
     ghosts: { tab: 'look', get: () => Ghosts.isOn(), def: () => true, set: v => Ghosts.setOn(v) },
+    lamps: { tab: 'look', get: () => Lamps.isOn(), def: () => true, set: v => Lamps.setOn(v) },
     /* Quiet (0.1.91, City as My Terminal): every bubble waits in News until it is turned off */
     quiet: { tab: 'look', get: () => Hold.quiet(), def: () => false, set: v => Hold.setQuiet(v) },
     motion: { tab: 'look', get: () => Motion.mode(), def: () => Motion.dflt(), set: v => { Motion.set(v); MapView.invalidate(); MapView.kick(); } },
@@ -161,6 +162,7 @@ const Settings = (() => {
     ["Auto's hours.", 'When Auto turns to night and to day.'],
     ['Litter round buildings', 'Litter round buildings left alone.'],
     ['Overdue tasks, and the next task', 'Overdue and behind tasks, as ghosts round their blocks.'],
+    ['A lamp by each building', 'A lamp for what a building finished.'],
     ['Bubbles that would open by themselves', 'News waits in News while it is on.'],
     ["The city's 32 colors", 'The palette, for image tools.'],
     ['Sound starts with your first click', 'Starts with your first click, tap or key.'],
@@ -252,6 +254,7 @@ const Settings = (() => {
     $('#optCaption').addEventListener('change', e => set('caption', e.target.checked));
     check('optGarbage', 'garbage');
     check('optGhosts', 'ghosts');
+    check('optLamps', 'lamps');
     check('optQuiet', 'quiet');
     /* Sound */
     for (const [id, key] of [['optVolCity', 'volCity'], ['optVolAlerts', 'volAlerts'], ['optVolVoices', 'volVoices'], ['optVolMusic', 'volMusic']]) {
@@ -310,7 +313,7 @@ const Settings = (() => {
   const TAB_RESET = {
     city: () => { for (const k of PROPS_KEYS) DEFS[k].set(DEFS[k].def()); },
     life: () => { DEFS.traffic.set(true); for (const k of LIFE) DEFS[k].set(DEFS[k].def()); },
-    look: () => { for (const k of ['art', 'light', 'hours', 'bubbles', 'garbage', 'ghosts', 'quiet', 'caption', 'cardSize']) DEFS[k].set(DEFS[k].def()); Motion.set(null); MapView.invalidate(); MapView.kick(); },
+    look: () => { for (const k of ['art', 'light', 'hours', 'bubbles', 'garbage', 'ghosts', 'lamps', 'quiet', 'caption', 'cardSize']) DEFS[k].set(DEFS[k].def()); Motion.set(null); MapView.invalidate(); MapView.kick(); },
     sound: () => { for (const k of ['sound', 'often', 'volCity', 'volAlerts', 'volVoices', 'volMusic']) DEFS[k].set(DEFS[k].def()); },
     projects: () => { DEFS.rest.set([]); DEFS.away.set(''); },
     links: () => { DEFS.explorer.set(false); DEFS.wizard.set(''); DEFS.wizardOpen.set('app'); DEFS.tiles.set('both'); DEFS.t3Settle.set(true); },
@@ -372,6 +375,7 @@ const Settings = (() => {
     $('#optCaption').checked = MapView.card().caption;
     $('#optGarbage').checked = Garbage.isOn();
     $('#optGhosts').checked = Ghosts.isOn();
+    $('#optLamps').checked = Lamps.isOn();
     $('#optQuiet').checked = Hold.quiet();
     choiceRow($('#optCardSize'), SIZES, MapView.card().size, v => set('cardSize', v));
     choiceRow($('#optSound'), Sound.OPTIONS, Sound.mode(), v => set('sound', v));

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.31 (2026-12-26)
+
+One street lamp a building, finer with each milestone it finishes (his task "Rethink the street lamps so they don't overwhelm").
+- **Street lamps:** a building with a finished milestone has one lamp on its block, and only ever one. It grows finer at 2, 5, 10 and 25 milestones, and its light reaches a little further with each one between.
+- **Finishing a milestone:** the lamp flickers and comes on as the street party starts. Milestones finished before count from the first day.
+- **Pointing at a lamp** says how many milestones its building finished and the last one, and a click opens the building's card.
+- **By day and night:** lit after dark with a pool of light on the street, unlit by day, in both art styles.
+- **Settings, Look:** Street lamps turns them off, kept on this computer.
+
 ## 1.0.30 (2026-12-26)
 
 A commit you made yourself leaves the leader's card (his task "remove the commit option if I manually commit").

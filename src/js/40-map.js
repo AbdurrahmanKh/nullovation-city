@@ -641,6 +641,8 @@ const MapView = (() => {
     const slots = mode.name === 'place' || mode.name === 'move';
     const T = mode.target;
     const moving = typeof Traffic !== 'undefined' && Traffic.active();
+    const lamps = typeof Lamps !== 'undefined';                   // a lamp by each building with a finished milestone, and its light
+    if (lamps) { Lamps.place(lay, p => clean || matchesFilter(p)); Lamps.drawGround(ctx); }
     if (moving) { Airship.drawGround(ctx); Traffic.drawGround(ctx); }
     const junk = typeof Garbage !== 'undefined';                   // garbage lies flat: with the ground, or on its plot
     if (junk) { Garbage.prepare(clean ? null : { x0: cam.x - vw / (2 * z), x1: cam.x + vw / (2 * z), y0: cam.y - vh / (2 * z), y1: cam.y + vh / (2 * z) }); Garbage.drawGround(ctx); }
@@ -655,7 +657,7 @@ const MapView = (() => {
     }
     const party = typeof Celebrate !== 'undefined';               // a street party's lights, sorted with the figures
     const haunt = typeof Ghosts !== 'undefined';               // ghost tasks creeping round their blocks, sorted with the figures
-    const items = (moving ? Traffic.items() : []).concat(propItems(), junk ? Garbage.items() : [], party ? Celebrate.items() : [], haunt ? Ghosts.items() : []);
+    const items = (moving ? Traffic.items() : []).concat(propItems(), junk ? Garbage.items() : [], party ? Celebrate.items() : [], haunt ? Ghosts.items() : [], lamps ? Lamps.items() : []);
     for (const it of items.length ? depthSort(plots, items) : plots) {
       if (it.plot) { drawPlot(it.u, it.v, lay, slots, T); if (junk) Garbage.drawOnPlot(ctx, it.u, it.v); } else it.draw(ctx);
     }
@@ -1003,6 +1005,7 @@ const MapView = (() => {
     if (Airship.on()) { if (Airship.step(t)) dirty = true; due(Airship.nextIn(t)); }
     if (typeof Garbage !== 'undefined') { if (Garbage.step(t)) dirty = true; if (Garbage.busy() && !still) due(Garbage.nextIn(t)); }
     if (typeof Celebrate !== 'undefined' && Celebrate.step(t)) { dirty = true; more = true; }
+    if (typeof Lamps !== 'undefined' && Lamps.step(t)) { dirty = true; more = true; }   // a lamp just come on
     if (typeof Ghosts !== 'undefined') { if (Ghosts.step(t)) dirty = true; if (Ghosts.busy()) due(Ghosts.nextIn(t)); }
     if (planting) {
       dirty = true; more = true;
@@ -1178,7 +1181,7 @@ const MapView = (() => {
     if (onBubble) return onBubble.p;
     const list = [...displayLayout().entries()].map(([k, p]) => { const [u, v] = k.split(',').map(Number); return { p, u, v }; });
     list.sort((a, b) => (b.u + b.v) - (a.u + a.v));
-    for (const { p, u, v } of list) if (hitGeom(blockGeom(p, u, v), wx, wy) || hitSign(p, u, v, wx, wy)) return p;
+    for (const { p, u, v } of list) if (hitGeom(blockGeom(p, u, v), wx, wy) || hitSign(p, u, v, wx, wy) || Lamps.hit(p, wx, wy)) return p;
     return null;
   }
   /* Forgiving: the gap around a plot still counts as that plot. */
@@ -1353,9 +1356,12 @@ const MapView = (() => {
     const id = hit ? hit.id : null;
     if (id !== hoverId) { hoverId = id; invalidate(); armHover(id); }
     canvas.classList.toggle('over-building', !!hit);
-    if (hit && hit.id !== App.selectedId) showTip(hit.name, x, y); else hideTip();
+    if (hit && onLamp(hit, x, y)) showTip(Lamps.words(hit), x, y);   // its street lamp: what it finished
+    else if (hit && hit.id !== App.selectedId) showTip(hit.name, x, y); else hideTip();
   }
 
+  /* Whether a point on a building's place is on its street lamp, which stands in front of it. */
+  const onLamp = (p, cx, cy) => Lamps.hit(p, ...cssToWorld(cx, cy));
   /* Claude's airship under a point on the canvas; a bubble in front of it comes first. */
   function shipAt(cx, cy) {
     if (editing || mode.name !== 'idle') return false;
