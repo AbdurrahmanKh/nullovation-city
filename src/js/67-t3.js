@@ -374,11 +374,12 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode]]), moved = !watched || watched.sig !== sig;
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing]]), moved = !watched || watched.sig !== sig;
         watched = { at: d.at, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
+          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
+        if (typeof ClaudeInbox !== 'undefined' && Array.isArray(d.commits)) ClaudeInbox.madeByHand(d.commits);   // a commit you made yourself leaves the card
         if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
         if (moved) { fillKept(); watchMoved(); }
       }
@@ -420,7 +421,7 @@ const T3 = (() => {
     return 'Watcher: sees ' + plural(n, 'Claude thread', 'Claude threads') + (watched.t3 ? ' in T3 v' + watched.t3 : ' in T3') + ', looking every few seconds.'
       + (watched.organizeError ? ' Settling threads failed: ' + watched.organizeError : '')
       + (!watched.using ? " Run the T3 setup again, and it reads Claude's usage too." : !watched.trying ? ' Run the T3 setup again, and in an attack each finished task is tried early with what is merged.' : !watched.tuning ? ' Run the T3 setup again, and in an attack each task runs on a model of its own.'
-        : !watched.reviewing ? ' Run the T3 setup again, and in an attack a second Claude can review each finished task.' : !watched.several ? ' Run the T3 setup again, and several attacks can run at once.' : watched.ultracode ? '' : ' Run the T3 setup again, and Ultracode reaches T3.');
+        : !watched.reviewing ? ' Run the T3 setup again, and in an attack a second Claude can review each finished task.' : !watched.several ? ' Run the T3 setup again, and several attacks can run at once.' : !watched.ultracode ? ' Run the T3 setup again, and Ultracode reaches T3.' : watched.committing ? '' : ' Run the T3 setup again, and a commit you make yourself leaves the leader’s card.');
   }
 
   /* ---------- settling a task's threads (0.1.98, "Ticking the task also closes the T3") ---------- */
@@ -1086,6 +1087,15 @@ const T3 = (() => {
     checkedAt = Date.now(); checkedSig = sig;
     try { await ClaudeWork.write(SUB + '/attack-check.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-attack-check', version: 1, at: Date.now(), folders: list, branches })); } catch (e) { checkedSig = ''; }
   }
+  /* The commit messages waiting on the cards, for the watcher to look for in git (Commits You Made Yourself, Round 1):
+     t3/commit-check.json, written again while any waits, and answered in watch.json's commits. */
+  let commitsAt = 0, commitsSig = '[]';
+  async function checkCommits(list) {
+    const sig = JSON.stringify(list);
+    if (why() || !watchLive() || !watched.committing || (sig === commitsSig && (!list.length || Date.now() - commitsAt < 30e3))) return;
+    commitsAt = Date.now(); commitsSig = sig;
+    try { await ClaudeWork.write(SUB + '/commit-check.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-commit-check', version: 1, at: Date.now(), commits: list })); } catch (e) { commitsSig = ''; }
+  }
   const folderState = f => (watchLive() && watched.folders && f && watched.folders[f] && typeof watched.folders[f] === 'object' ? watched.folders[f] : null);
   /* Settings' Test T3 link: the helper answers, saying whether T3's command is there and T3 is running. */
   async function test() {
@@ -1229,7 +1239,7 @@ const T3 = (() => {
 
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
     effortsOf, offersCode, ultracodeOf, agentLabel, agentHint, defaultFor, shortOf, KNOWN,                // T3's models from T3 itself (1.0.13)
-    threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText,
+    threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits,
     watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     openNew: () => follow('t3code://new'),             // Check T3 with no thread to name: T3 Code itself (0.1.97, F1)

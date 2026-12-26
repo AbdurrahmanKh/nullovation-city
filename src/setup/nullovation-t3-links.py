@@ -819,6 +819,7 @@ SHA = re.compile(r'^[0-9a-f]{7,40}$')
 FAILED = {'failed', 'interrupted', 'cancelled', 'rolled_back'}
 BASE = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9_./-]{0,119}$')   # a branch an attack merges into, as the city names it
 STOP_WAIT = 60000                             # ms T3 is given to stop a task's turn before it is let go of anyway: it works only in its own copy
+COMMIT_LOG = 200                              # the most new commits looked at for a commit message
 LEFT_EVERY = 20.0                             # seconds between two looks at the same branch left behind
 ENDED = ('merged', 'failed', 'let')           # the states of a task the attack no longer waits for
 
@@ -985,6 +986,42 @@ def folder_state(folder):
     if dirty:
         out['why'] = 'Its folder has ' + (str(dirty) + ' changes' if dirty != 1 else '1 change') + ' not committed: commit ' + ('them' if dirty != 1 else 'it') + ' first.'
     return out
+
+
+def commit_made(folder, summary, files, since):
+    """Whether a commit message Claude sent is in git already, made by hand or in the chat (Commits You Made Yourself,
+    Round 1): {'id', 'summary', 'branch'}, else None. A commit made since the message was written counts when it has the
+    message's Summary, on any branch here; else when the new commits on the folder's branch hold every file the message
+    names and none of them has a change left, since a commit made by hand may have words of its own. Files that are only
+    clean do not count: undoing the work is not committing it. It reads git and changes nothing."""
+    code, top, _ = git(folder, 'rev-parse', '--show-toplevel')
+    if code != 0 or not top:
+        return None
+    words = lambda s: re.sub(r'\s+', ' ', str(s or '')).strip().rstrip('.').casefold()
+
+    def new(*args):
+        code, out, _ = git(top, '-c', 'core.quotepath=false', 'log', '--since=@%d' % since, '-n', str(COMMIT_LOG), '--format=%x1e%H%x1f%ct%x1f%s', *args)
+        got = []
+        for one in out.split('\x1e') if code == 0 else []:
+            head, *names = one.strip('\n').split('\n')
+            part = head.split('\x1f')
+            if len(part) == 3 and SHA.match(part[0]) and part[1].isdigit() and int(part[1]) >= since:
+                got.append({'id': part[0], 'summary': part[2].strip()[:200], 'files': [n for n in names if n]})
+        return got
+
+    hit = next((c for c in new('HEAD', '--branches') if words(c['summary']) == words(summary)), None)
+    if not hit and files:
+        mine = new('HEAD', '--diff-merges=first-parent', '--name-only')
+        holds = lambda c, f: any(n == f or n.startswith(f.rstrip('/') + '/') for n in c['files'])
+        if mine and all(any(holds(c, f) for c in mine) for f in files):
+            code, left, _ = git(top, '--literal-pathspecs', 'status', '--porcelain', '--untracked-files=all', '--', *files)
+            if code == 0 and not left:
+                hit = max(mine, key=lambda c: sum(holds(c, f) for f in files))   # the newest of those that hold the most of it
+    if not hit:
+        return None
+    here = git(top, 'symbolic-ref', '--short', '-q', 'HEAD')[1]
+    on = git(top, 'branch', '--contains', hit['id'], '--format=%(refname:short)')[1].split('\n')
+    return {'id': hit['id'], 'summary': hit['summary'], 'branch': here if here in on else on[0]}
 
 
 def read_agent(d, whose):
@@ -1803,6 +1840,7 @@ class Watcher:
         self.pending = {}                         # how many requests wait for you, by thread, as last read
         self.checked = {}                         # folder -> (when, its state): the city's folder checks (1.0.0)
         self.lefts = {}                           # (folder, branch) -> (when, what waits on it): branches left behind (1.0.21)
+        self.made = {}                            # (commit message, its place) -> (when, the commit that holds it): commits made by hand
         self.rt = None                            # T3's address at the last look, for a turn to stop there (1.0.21)
         self.stops = {}                           # why a thread stopped, by thread, as last read (1.0.20)
         self.lost = (set(), 0)                    # the attacks' threads T3 did not list, and when they were last looked for (1.0.25)
@@ -2852,6 +2890,30 @@ class Watcher:
                 out.append({'folder': folder, 'branch': branch, 'there': had[1]['there'], 'work': had[1]['work']})
         return out
 
+    def commits_made(self):
+        """The commit messages waiting on the city's cards (t3/commit-check.json) that are in git already, each looked for
+        at most every few seconds, in every folder its building links, while the city asked in the last two minutes."""
+        d, out, asked = load_json(self.folder / SUB / 'commit-check.json'), [], set()
+        at = d.get('at') if d else None
+        if not d or d.get('app') != APP or d.get('kind') != 't3-commit-check' or not isinstance(at, (int, float)) or abs(time.time() * 1000 - at) > CHECK_STALE:
+            self.made = {}
+            return out
+        for c in (d.get('commits') if isinstance(d.get('commits'), list) else [])[:40]:
+            if not isinstance(c, dict) or not isinstance(c.get('key'), str) or not isinstance(c.get('n'), int) or not isinstance(c.get('since'), (int, float)):
+                continue
+            files = [f.replace('\\', '/') for f in c['files'] if isinstance(f, str) and f.strip()][:60] if isinstance(c.get('files'), list) else []
+            folders = [f for f in c['folders'] if isinstance(f, str) and os.path.isabs(f) and os.path.isdir(f)][:8] if isinstance(c.get('folders'), list) else []
+            k = (c['key'][:300], c['n'])
+            asked.add(k)
+            had = self.made.get(k)
+            if not had or (not had[1] and time.time() - had[0] > CHECK_EVERY):
+                hit = next((x for x in (commit_made(f, c.get('summary'), files, int(c['since'] // 1000)) for f in folders) if x), None)
+                had = self.made[k] = (time.time(), hit)
+            if had[1]:
+                out.append({'key': k[0], 'n': k[1], **had[1]})
+        self.made = {k: v for k, v in self.made.items() if k in asked}
+        return out
+
     def checks(self):
         """The city's folder checks for the Attack popup (t3/attack-check.json): each folder's state, each at most every
         few seconds, while the city asked in the last two minutes."""
@@ -2889,6 +2951,13 @@ class Watcher:
                 settles['branches'] = left
         except Exception as e:
             watch_log('Reading the branches left behind failed: ' + str(e))
+        settles['committing'] = 1                 # this watcher sees a commit made by hand (Commits You Made Yourself, Round 1)
+        try:
+            made = self.commits_made()
+            if made:
+                settles['commits'] = made
+        except Exception as e:
+            watch_log('Looking for commits failed: ' + str(e))
         settles['env'] = environment_id()         # whose branches they are: this PC's (1.0.21)
         settles['letting'] = 1                    # this watcher lets go of a task, and stops an attack (1.0.21)
         settles['attacking'] = 1
@@ -3072,7 +3141,8 @@ ends. It also says how much of Claude's session and week is used, and each folde
 and Claude Code keep on this PC. An attack is written as attack-<id>.json; its tasks and its merge thread write how
 each ended into attack-<attack>/, which the watcher reads before it moves the attack on, and go-<id>.json,
 let-<id>.json and tune-<id>.json are the city's asks to carry on with a task, to let go of one or stop the attack, and
-to change the model a task runs on. Nothing here needs keeping.
+to change the model a task runs on. commit-check.json names the commit messages waiting on the city's cards, and the
+watcher says which are in git already, reading it only. Nothing here needs keeping.
 """
 
 

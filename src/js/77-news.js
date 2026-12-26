@@ -491,6 +491,13 @@ const News = (() => {
     flush = true;
     return rep;
   }
+  /* A commit you made yourself, which the watcher found in git (Commits You Made Yourself, Round 1, A1): kept with the
+     update that asked for it, so its finish says it as it says one of Claude's. */
+  function madeByHand(p, entry, c) {
+    const rep = st.reports.find(r => r.pid === p.id && r.entry === entry);
+    if (!rep || (rep.commits || []).some(x => x.id === c.id)) return;
+    edit(() => { const r = st.reports.find(x => x.id === rep.id); if (r) r.commits = [...(r.commits || []), c]; });
+  }
   /* Under its finish: the finish's news carries its summary, with any other report of the same turn; what it added,
      each round and what it asks are pages of their own (One Leader Card, Round 2, M2: never one mixed message), so
      what asks opens the bubble by itself and the finish waits in News. A session with no task of its own names the
@@ -995,9 +1002,14 @@ const News = (() => {
     h('p', { class: 'lc-commit-sum', dir: 'auto' }, c.summary),
     h('p', { class: 'lc-commit-desc', dir: 'auto' }, c.description),
     c.files.length ? h('p', { class: 'lc-commit-files', title: c.files.join('\n') }, plural(c.files.length, 'file', 'files') + ': ' + c.files.join(', ')) : null)));
-  /* What Claude committed when the button asked, under its finish (R1, r8): the Summary, the commit's id, and where it went. */
-  const committedEls = rep => (rep && Array.isArray(rep.commits) ? rep.commits : []).map(c => h('p', { class: 'lc-committed', dir: 'auto', title: 'Commit ' + c.id },
-    iconEl('tick', 12), h('span', null, (c.pushed ? 'Committed and pushed: ' : 'Committed, not pushed: ') + (c.summary || 'its commit') + ', ' + String(c.id).slice(0, 7)
+  /* What Claude committed when the button asked, under its finish (R1, r8): the Summary, the commit's id, and where it
+     went; and what you committed yourself, by its own name, said once when Claude said it too. */
+  const commitsOf = reps => {
+    const all = reps.flatMap(r => (r && Array.isArray(r.commits) ? r.commits : [])), claudes = new Set(all.filter(c => !c.hand).map(c => c.id));
+    return all.filter(c => !c.hand || !claudes.has(c.id));
+  };
+  const committedEls = reps => commitsOf(reps).map(c => h('p', { class: 'lc-committed', dir: 'auto', title: 'Commit ' + c.id },
+    iconEl('tick', 12), h('span', null, (c.hand ? 'Committed: ' : c.pushed ? 'Committed and pushed: ' : 'Committed, not pushed: ') + (c.summary || 'its commit') + ', ' + String(c.id).slice(0, 7)
       + (c.branch ? (c.pushed ? ' to ' : ' on ') + c.branch : '') + (!c.pushed && c.why ? ' (' + c.why.replace(/[.\s]+$/, '') + ')' : '') + '.')));
   /* A button. It acts, then the item is read and the bubble goes on to the next one; a part's button (stay) keeps the
      item while it has something left to act on, drawn again without what was done. */
@@ -1438,7 +1450,7 @@ const News = (() => {
     const sk = s || (it && it.ref && it.ref.session ? { session: it.ref.session } : null);
     const go = t3Go(p, t, sk, w, repThreads(reps), cardTask(pg));
     if (moment === 'finished') {
-      const more = [whole ? timesEl(s, reps) : null, ...reps.map(rep => wordsEl(rep.summary, whole)), ...reps.flatMap(committedEls)];
+      const more = [whole ? timesEl(s, reps) : null, ...reps.map(rep => wordsEl(rep.summary, whole)), ...committedEls(reps)];
       const raw = w && typeof T3 !== 'undefined' && T3.lastOf(w) ? T3.lastOf(w) : s && s.reply, link = t3Link(go);
       if (raw && plainReply(raw)) more.push(lastEl(raw, link, v.talk ? 'Claude’s answer' : 'Claude’s last message', cutOf(w)));
       else more.push(link);
@@ -2033,7 +2045,7 @@ const News = (() => {
   }
   /* Check T3 for a task named outside the leaders' cards (Gus's word): a link, or null while it has no T3 conversation. */
   const t3LinkFor = (p, t) => (p && t ? t3Link(t3GoOpen(p, t)) : null);
-  return { init, check, claude, ticked, add, report, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor, speakerOf,
+  return { init, check, claude, ticked, add, report, madeByHand, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor, speakerOf,
     roundDone, doneAnswering, withoutAnswers, leftOf,                      // the Attack popup's Unanswered wizard rounds (1.0.0)
     namedThreads,                                                          // the T3 threads a session's updates named, for its pairing
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,

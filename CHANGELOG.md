@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.30 (2026-12-26)
+
+A commit you made yourself leaves the leader's card (his task "remove the commit option if I manually commit").
+- **The leader's card:** once the work is committed by hand, or by asking Claude in the chat, its Commit and push goes by itself, pushed or not, and Claude's finish keeps a line with the commit's name and id.
+- **Several commits in one message:** only the ones not made yet stay on the card, and the button sends only those.
+- **The T3 watcher** looks in the building's linked folders for a commit made since the message, by its Summary or by its files, only reading git.
+- **Settings, Links** says to run the T3 setup again until the watcher does this.
+
 ## 1.0.29 (2026-12-26)
 
 The leader's card keeps its contents inside it (his task "Keep the status card's contents inside the card").
