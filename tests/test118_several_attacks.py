@@ -2,8 +2,8 @@
 building"; Several Attacks at Once, Round 1). A tile for each across the panel's top, with how many of its tasks need you
 and a red mark, its building filling the tile's end; one shown at a time, each keeping what was picked in it; New attack
 beside running ones, a building under attack marked and never attacked twice, nor one whose folder another attack works
-in; one that is over keeping its tile until it is looked at; the button adding them together; the city hall's status card
-opening the panel; what is pressed in one leaving the others alone; and on the map each building's own drones. Played with
+in; one that is over keeping its tile until it is looked at; the button adding them together; an attacked building's status card
+opening its attack; what is pressed in one leaving the others alone; and on the map each building's own drones. Played with
 the Claude folder held in memory and the watcher's file written by hand; the watcher's side is test117's."""
 import json
 from playwright.sync_api import sync_playwright
@@ -82,18 +82,14 @@ with sync_playwright() as p:
     tiles = lambda: ev("""() => [...document.querySelectorAll('.atk-t')].map(t => ({ name: t.querySelector('.atk-t-name').textContent, say: (t.querySelector('.atk-t-say') || {}).textContent || '', n: (t.querySelector('.atk-t-n') || {}).textContent || '', dot: !!t.querySelector('.atk-t-dot'), on: t.getAttribute('aria-selected') === 'true' }))""")
     shown = lambda: next((t['name'] for t in tiles() if t['on']), None)
     btn = lambda: ev("() => { const b = document.querySelector('#btnAttack'); return { on: b.classList.contains('atk-on'), over: b.classList.contains('atk-ended'), n: (b.querySelector('.atk-btn-count') || {}).textContent || '', dot: !!b.querySelector('.atk-btn-dot'), title: b.title }; }")
-    card = lambda: ev("() => { const b = document.querySelector('#bAttack'); return b ? { say: b.querySelector('.b-atk-say').textContent, dot: !!b.querySelector('.b-atk-dot') } : null; }")
+    card = lambda: ev("() => { const b = document.querySelector('#bAttack'); return b ? { say: b.querySelector('.b-atk-say').textContent, n: b.querySelector('.b-atk-n').textContent, dot: !!b.querySelector('.b-atk-dot') } : null; }")
+    on_card = lambda key: (ev("() => Attack.close()"), ev("(id) => MapView.select(id)", ID[key]), pg.wait_for_timeout(350), card())[-1]
     tile = lambda name: pg.click(f'.atk-t:has-text("{name}")')
     open_settings(pg, 'links'); pg.click('#btnClaudeConnect'); pg.wait_for_timeout(500); close_settings(pg); watch()
 
-    # ---------- the city hall's status card, with none running ----------
-    ev("(id) => MapView.select(id)", ID['hall']); pg.wait_for_timeout(400)
-    ok('the city hall\'s status card has a button for the Attack panel, with none running too (M1, row 4)', card() == {'say': 'None running', 'dot': False}, card())
-    pg.click('#bAttack'); pg.wait_for_timeout(250)
-    ok('it opens the panel', ev("() => Attack.shown()"))
-    ok('with no attack the panel is the picking, with no tiles', not tiles() and has('.atk-pick'))
-    pg.click('#atkClose'); ev("(id) => MapView.select(id)", ID['garden']); pg.wait_for_timeout(300)
-    ok('no other building\'s card has it', card() is None and has('#bubble .b-title'))
+    # ---------- a building with no attack ----------
+    ev("(id) => MapView.select(id)", ID['garden']); pg.wait_for_timeout(400)
+    ok('a status card with no attack running has no Attack button, the city hall\'s neither', card() is None and has('#bubble .b-title') and on_card('hall') is None)
     ev("() => MapView.deselect()")
 
     # ---------- one runs, and another is started ----------
@@ -167,13 +163,17 @@ with sync_playwright() as p:
     pg.keyboard.press('ArrowRight'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
     ok('and Enter shows one, the focus staying on its tile', shown() == 'Recipe box' and ev("() => document.activeElement.dataset.key") == 'tile-' + rb)
 
-    # ---------- the city hall's card ----------
-    ev("() => Attack.close()"); ev("(id) => MapView.select(id)", ID['hall']); pg.wait_for_timeout(400)
-    ok('the city hall\'s card says how many run and how many tasks need you', card() == {'say': '3 running, 1 task needs you', 'dot': True}, card())
-    pg.screenshot(path=str(SHOTS / 'test118_hall.png'))
+    # ---------- the attacked buildings' cards ----------
+    c = on_card('garden')
+    ok('an attacked building\'s card has a button saying what its own attack is at', c == {'say': '1 task needs you', 'n': '1/3', 'dot': True}, c)
+    pg.screenshot(path=str(SHOTS / 'test118_card.png'))
+    ok('a building that is not under attack has none, the city hall as any', on_card('hall') is None and on_card('shed') is None)
+    ev("(id) => MapView.select(id)", ID['garden']); pg.wait_for_timeout(300)
     view('ga', 'Garden planner', 'garden', {'ga1': {'state': 'merged', 'version': '1.0.1'}, 'ga2': 'working', 'ga3': 'working'}); view('bu', 'Home budget', 'budget', {'bu1': 'working', 'bu2': 'working'}); watch()
-    ok('and follows the watcher while it is open', card() == {'say': '3 running', 'dot': False}, card())
-    ev("() => MapView.deselect()")
+    ok('and it follows the watcher while it is open', card() == {'say': '2 at work', 'n': '1/3', 'dot': False}, card())
+    pg.click('#bAttack'); pg.wait_for_timeout(250)
+    ok('it opens the panel on that building\'s attack', ev("() => Attack.shown()") and shown() == 'Garden planner', tiles())
+    ev("() => MapView.deselect()"); tile('Recipe box'); pg.wait_for_timeout(150)
 
     # ---------- on the map ----------
     ev("() => { DB.city.drones = true; Traffic.setOn && Traffic.setOn(true); }"); pg.wait_for_timeout(1600)

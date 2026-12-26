@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.34 (2026-12-27)
+
+The Attack button on a status card belongs to any building under attack (his task "The Attack under in the preview of Nullovation City is not what I want").
+- **Status card:** a building with a running attack has an Attack button under its leader, saying what the attack is at and how many of its tasks are merged, with the red mark when it needs you. It opens that attack.
+- **The city hall's card** no longer has a button of its own: "None running" is gone, and a building with no attack has none.
+
 ## 1.0.33 (2026-12-27)
 
 Lanterns for the tasks you finish (his task "Add lanterns for the tasks I finish").

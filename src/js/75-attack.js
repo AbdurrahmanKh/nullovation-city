@@ -40,7 +40,7 @@
    several run at once, never two on one building or in one folder, each with its own merges, tests and push. The panel
    shows one at a time (A1): a tile for each across its top, with how many of its tasks need you and a red mark (A2: "How
    many, on each attack"), and New attack, where you pick as before. One that is over keeps its tile, with a tick, until
-   you have looked at it. The button adds them together, and the city hall's status card has a button that opens the panel.
+   you have looked at it. The button adds them together, and an attacked building's status card has a button that opens its attack.
    Since 1.0.14 (his task "Attack : enhance the experience": "the attack button show status, it becomes active when the
    attack is active. the panel will show the leader. make it more alive"; Attack Experience, Rounds 1 and 2) the button
    wears the attack while it runs, the building's leader stands at the panel's top, and the end throws a street party. */
@@ -287,6 +287,7 @@ const Attack = (() => {
   function paintButton() {
     const b = $('#btnAttack');
     if (!b) return;
+    paintCard();
     const all = live(), over = all.length ? [] : unseen(), recs = (all.length ? all : over).map(r => r.a), waits = needing();
     const n = recs.reduce((k, a) => k + inIt(a).length, 0), m = recs.reduce((k, a) => k + mergedOf(a), 0);
     b.classList.toggle('atk-on', all.length > 0);
@@ -296,8 +297,6 @@ const Attack = (() => {
       b.dataset.state = key;
       b.replaceChildren(...[h('span', { id: 'attackIcon', 'aria-hidden': 'true', html: iconSvg(over.length ? 'tick' : 'attack', 16) }), 'Attack',
         recs.length ? h('span', { class: 'atk-btn-count' }, m + '/' + n) : null, waits ? h('span', { class: 'atk-btn-dot', 'aria-hidden': 'true' }) : null].filter(Boolean));
-      const hall = cityHall();
-      if (hall && Bubble.openId() === hall.id) Bubble.refresh();   // its card has the same button (M1, row 4)
     }
     const state = r => r.p.name + ': ' + doing(r, viewOf(r.a)) + ', ' + mergedOf(r.a) + ' of ' + inIt(r.a).length + ' merged';
     const one = all[0], e = over[0];
@@ -306,14 +305,29 @@ const Attack = (() => {
         : over.length > 1 ? over.length + ' attacks are over. Open it to see.\n' + over.map(x => x.p.name + ': ' + mergedOf(x.a) + ' merged' + (x.a.pushed ? ' and pushed' : '')).join('\n')
           : e ? 'The attack on ' + e.p.name + ' is ' + (e.a.stopped ? 'stopped' : 'over') + ': ' + m + ' merged' + (e.a.pushed ? ' and pushed' : '') + '. Open it to see.' : TITLE;
   }
-  /* The city hall's status card opens the panel too (his task: "The city hall's card gets a button that opens it"; M1, row
-     4, as drawn): how many attacks run and how many tasks need you, there with none running as well. */
-  function hallButton(p) {
-    if (touchScreen() || p !== cityHall()) return null;
-    const n = live().length, k = needing();
-    return h('button', { id: 'bAttack', class: 'b-atk' + (k ? ' ask' : n ? ' on' : ''), type: 'button', title: 'Opens the Attack panel', onclick: () => open() },
+  /* The status card of a building under attack opens the panel on its attack, any building's alike (his task "The Attack
+     under in the preview of Nullovation City is not what I want": "when The Attack is running and it is not a special case
+     for the NC building"): what that attack is at, as its tile says it, and how many of its tasks are merged. A building
+     with no attack running has none. Until 1.0.25 the city hall's card alone had it, saying "None running" with none. */
+  function cardOf(p) {
+    const r = touchScreen() ? null : runOf(p);
+    if (!r) return null;
+    const b = brief(r);
+    return { ...b, n: mergedOf(r.a) + '/' + inIt(r.a).length, key: [b.tone, b.words, mergedOf(r.a), inIt(r.a).length].join() };
+  }
+  function cardButton(p) {
+    const c = cardOf(p);
+    if (!c) return null;
+    return h('button', { id: 'bAttack', class: 'b-atk' + (c.tone === 'ask' ? ' ask' : ''), type: 'button', title: 'Opens its attack in the Attack panel', 'data-state': c.key, onclick: () => open(p) },
       h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('attack', 16) }), h('span', { class: 'b-atk-name' }, 'Attack'),
-      h('span', { class: 'b-atk-say' }, n ? n + ' running' + (k ? ', ' + needSay(k) : '') : 'None running'), k ? h('span', { class: 'b-atk-dot', 'aria-hidden': 'true' }) : null);
+      h('span', { class: 'b-atk-say' }, c.words), h('span', { class: 'b-atk-n' }, c.n), c.tone === 'ask' ? h('span', { class: 'b-atk-dot', 'aria-hidden': 'true' }) : null);
+  }
+  /* the open card is drawn again once what its button says is no longer so */
+  function paintCard() {
+    const id = Bubble.openId(), p = id ? getProject(id) : null;
+    if (!p) return;
+    const has = $('#bAttack'), c = cardOf(p);
+    if ((has ? has.dataset.state : '') !== (c ? c.key : '')) Bubble.refresh();
   }
   const needSay = k => (k === 1 ? '1 task needs you' : k + ' tasks need you');
 
@@ -1579,6 +1593,6 @@ const Attack = (() => {
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
-  return { init, open, openOn, close, toggle, isOpen, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, hallButton, has, takeGroups, dropGroups, quietTry, crewMood, pacing, waveAt: () => waveAt, paintButton,
+  return { init, open, openOn, close, toggle, isOpen, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, cardButton, has, takeGroups, dropGroups, quietTry, crewMood, pacing, waveAt: () => waveAt, paintButton,
     _test: { starting: () => starting.size, shows: () => cur, show, pick: (pid, ids) => { const at = runOf(getProject(pid)); turnTo(at ? at.a.id : 'new'); st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();
