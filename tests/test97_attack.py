@@ -254,7 +254,8 @@ with sync_playwright() as p:
     ok('the attack is kept on its building at once, with its tasks', bool(rec) and rec['id'] == ask.get('attack') and [x['title'] for x in rec['tasks']] == [t['title'] for t in ask['tasks']] and not rec.get('end'), rec)
     ok('the toast says it is starting', 'Starting the attack on Garden planner: 2 tasks' in toast(), toast())
     ok('the picks are cleared', ev("() => !document.querySelector('.atk-task input:checked')"))
-    ok('the panel now shows the attack on its building', text('#atkTitle') == 'Attack on Garden planner', text('#atkTitle'))
+    ok('the panel now shows the attack on its building, by its tile, with New attack beside it (Several Attacks at Once, Round 1, A1)', texts('.atk-t .atk-t-name') == ['Garden planner', 'New attack']
+       and text('.atk-t.on .atk-t-name') == 'Garden planner' and text('#atkTitle') == 'Attack', texts('.atk-t .atk-t-name'))
     ok('with its folder as its link is called, then its path', text('.atk-run-folder .atk-folder-name') == 'Garden repo' and text('.atk-run-folder .atk-path') == FOLDER, text('.atk-run-folder'))
     ok('a row per task, starting', texts('.atk-row .atk-row-title') == [T1, T2] and all(s.startswith('Starting') for s in texts('.atk-row .atk-state')), texts('.atk-row .atk-state'))
 
@@ -359,10 +360,13 @@ with sync_playwright() as p:
     rec = proj()['attacks'][-1]
     ok('a finished attack keeps its end and that it was pushed', rec.get('end') == started + 120000 and rec.get('pushed') is True, {k: rec.get(k) for k in ('end', 'pushed')})
     ok('the leader says it is over', 'The attack on Garden planner is over: 2 tasks merged and pushed.' in toast(), toast())
-    ok('the panel goes back to picking', text('#atkTitle') == 'Attack' and ev("() => !!document.querySelector('.atk-pick')"))
+    ok('it stays in view, its tile with a tick, and what it came to (Several Attacks at Once, Round 1, M1)', text('.atk-t.on .atk-t-say') == 'Over, 2 merged' and ev("() => document.querySelector('.atk-t.on').classList.contains('t-over') && !document.querySelector('.atk-pick')"), text('.atk-t.on'))
     past = text('.atk-past-item .atk-past-head')
     ok(f'Past attacks lists it: its building, how long it took and what it finished ({past})', past and past.startswith('Garden planner') and 'took 2 minutes' in past and '2 tasks finished' in past and 'pushed' in past)
     ok('with each task and its version', texts('.atk-past-tasks li') == [T1 + ', 1.0.2', T2 + ', 1.0.1'], texts('.atk-past-tasks li'))
+    pg.screenshot(path=str(SHOTS / 'test97_over.png'))
+    pg.click('.atk-t.t-new'); pg.wait_for_timeout(200)
+    ok('New attack goes back to picking: with none running its tile goes, and it is in Past attacks', ev("() => !!document.querySelector('.atk-pick') && !document.querySelector('.atk-t')") and len(texts('.atk-past .atk-past-item')) == 1, texts('.atk-t'))
     pg.screenshot(path=str(SHOTS / 'test97_past.png'))
 
     # ---------- the record travels with the city, and is read back as written ----------
@@ -375,7 +379,7 @@ with sync_playwright() as p:
     t4 = tid(T4)
     ok('a task joins with the round it has answered noted, none for the rest', all(x.get('ra') == '' for x in proj()['attacks'][-1]['tasks']), proj()['attacks'][-1]['tasks'])
     ev(f"""() => {{ getProject('{gp}').attacks.push({{ id: 'aRound1', at: Date.now() - 1000, folder: {json.dumps(FOLDER)}, tasks: [{{ id: '{t4}', key: 'k4', title: {json.dumps(T4)}, branch: 'attack/x-k4', ra: 'Tune Watering, Round 1' }}] }});
-      changed(getProject('{gp}'), {{ touch: false }}); }}""")
+      changed(getProject('{gp}'), {{ touch: false }}); Attack._test.show('aRound1'); }}""")
     v4 = lambda st: {'id': 'aRound1', 'project': 'Garden planner', 'folder': FOLDER, 'base': 'main', 'started': started, 'state': 'running', 'env': 'env-1234', 'line': [], 'merge': {}, 'finish': {},
                      'tasks': [{'key': 'k4', 'title': T4, 'branch': 'attack/x-k4', 'kind': 'build', 'thread': 'mcp:th-4', 'state': st}]}
     watch([v4('idle')], ok_folder)

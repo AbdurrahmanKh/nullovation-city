@@ -233,12 +233,14 @@ with sync_playwright() as p:
     ok(f'the leader says it too ({line()})', line() == 'Stopped: one merged, on this PC for you to push.', line())
     h = text('.atk-past-item .atk-past-head')
     ok('and Past attacks', '1 task finished, 2 not, stopped, not pushed.' in h and 'Your folder was left with 2 changes' in h, h)
+    pg.click('.atk-t.t-new'); pg.wait_for_timeout(150)
+    ev(f"() => Attack.openOn(getProject('{gp}'))"); pg.wait_for_timeout(150)
     ok('both tasks say work waits on a branch', [left(t)['work'] for t in (T3t, T4)] == [1, 4] and len(texts('.atk-task .left-mark')) == 2, texts('.atk-task .left-mark'))
     pg.screenshot(path=str(SHOTS / 'test110_stopped.png'))
     ok('it is read back as stopped', ev(f"() => sanitizeProjects([getProject('{gp}')])[0].p.attacks.at(-1).stopped === true && sanitizeProjects([getProject('{gp}')])[0].p.attacks.at(-1).dirty === 2"))
 
     # ---------- a watcher from before, and T3 closed ----------
-    record('aZ', {T1: 'z1', T5: 'z2'}, ago=3); za = lambda **o: view({'z1': 'waiting', 'z2': 'working'}, aid='aZ', ks={T1: 'z1', T5: 'z2'}, **o)
+    record('aZ', {T1: 'z1', T5: 'z2'}, ago=3); ev("() => Attack._test.show('aZ')"); za = lambda **o: view({'z1': 'waiting', 'z2': 'working'}, aid='aZ', ks={T1: 'z1', T5: 'z2'}, **o)
     ev("() => { for (const k of [...window.__sub.keys()]) if (k.startsWith('t3/let-')) window.__sub.delete(k); }")
     watch([za()], letting=0); quiet(); pg.click('[data-key="let-z1"]'); pg.click('[data-key="sure-z1"]'); pg.wait_for_timeout(200)
     ok('a watcher from before 1.0.21: it says to run the T3 setup again, and nothing is written', 'Run the T3 setup again, in Settings, Links, so the city can let go of a task and stop an attack.' in toast() and not files('^t3/let-'), toast())

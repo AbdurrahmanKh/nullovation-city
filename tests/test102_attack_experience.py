@@ -116,7 +116,7 @@ with sync_playwright() as p:
     ok('how many tasks are merged, after its word (B1)', b1['count'] == '0/3' and text('#btnAttack') == 'Attack0/3', (b1['count'], text('#btnAttack')))
     ok('no red dot while nothing waits on you', not b1['dot'])
     ok(f'its tooltip: what it is doing, the building and how long it has run ({b1["title"]})', b1['title'] == 'Attack on Garden planner: working, 38 minutes so far. 0 of 3 merged.', b1['title'])
-    ok('the panel shows the attack, the building\'s leader at its top', text('#atkTitle') == 'Attack on Garden planner' and text('.atk-lead-who b') == sp['name'])
+    ok('the panel shows the attack, the building\'s leader at its top', text('.atk-t.on .atk-t-name') == 'Garden planner' and text('.atk-lead-who b') == sp['name'])
     ok(f'its line says where the attack stands ({line()})', line() == 'Three at work. The first to finish goes in first.', line())
     pg.screenshot(path=str(SHOTS / 'test102_running.png'))
 
@@ -179,7 +179,7 @@ with sync_playwright() as p:
        and ev(f"() => Traffic._state().cdrones.filter(d => d.plot === '{plot}').length") == 4, c)
 
     # ---------- a Copter comes and goes by the Attack button, over it and out over the map (B4, B5) ----------
-    cop = lambda: ev("""() => { const w = Walkers._test.live().find(w => w.key.startsWith('atk-copter:')); if (!w) return null;
+    cop = lambda: ev("""() => { const w = Walkers._test.live().find(w => w.key === 'atk-copter'); if (!w) return null;
       const c = document.querySelector('canvas.walker.sky'), b = document.querySelector('#btnAttack').getBoundingClientRect(), m = document.querySelector('#menu').getBoundingClientRect();
       return { phase: w.phase, x: w.box[0] + w.at[0], y: w.box[1] + w.at[1], b: [b.left, b.top, b.right, b.bottom], menu: m.right, fixed: c && getComputedStyle(c).position === 'fixed',
         over: c ? c.getBoundingClientRect().right > m.right : false }; }""")
@@ -217,7 +217,7 @@ with sync_playwright() as p:
     ok('the crew loops once and flies home', until(pg, lambda: crew()['visors'] == 0, 20000), crew())
     ok('the Copter by the button goes', until(pg, lambda: cop() is None, 15000), cop())
     ev("() => Attack.open()"); pg.wait_for_timeout(300)
-    ok('opening the panel takes the tick away, and it stays away', not btn()['ended'] and btn()['icon'] == 'attack' and ev("() => localStorage.getItem('nullovation-city:attackSeen')") == 'aX', btn())
+    ok('opening the panel takes the tick away, and it stays away', not btn()['ended'] and btn()['icon'] == 'attack' and ev("() => JSON.parse(localStorage.getItem('nullovation-city:attackSeen')).ids") == ['aX'], btn())
     ok(f'the leader says it is done ({line()})', line() == "Done: six merged and pushed. Party\u2019s on!", line())
     ev(f"() => Celebrate.attackParty(getProject('{gp}'), {{ id: 'aNone', tasks: [{{ id: 'z', key: 'z' }}] }})")
     ok('an attack that merged nothing throws no party', not ev("() => Proxima._test.state().parties.some(x => x.key === 'attack:aNone')"))

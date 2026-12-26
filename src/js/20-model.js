@@ -103,6 +103,9 @@ const App = {
 };
 
 function getProject(id) { return DB.projects.find(p => p.id === id) || null; }
+/* The city hall: the building on the city hall's generic art, else the one named for it. An attack's drones lift off it
+   (1.0.0), and its status card opens the Attack panel (1.0.25). */
+const cityHall = () => DB.projects.find(p => p.generic === 'city-hall') || DB.projects.find(p => /city hall/i.test(p.name)) || null;
 function projectAt(u, v, list = DB.projects) { return list.find(p => p.plot.u === u && p.plot.v === v) || null; }
 function freePlots() {
   const out = [];

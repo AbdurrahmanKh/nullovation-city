@@ -191,6 +191,7 @@ const Bubble = (() => {
       h('button', { class: 'icon-btn b-close', type: 'button', 'aria-label': 'Close status', html: iconSvg('close', 16), onclick: () => MapView.deselect() }),
       h('h2', { class: 'b-title', dir: 'auto' }, p.name),
       Leaders.statusLine(p),                                   // who leads it (0.1.51, L1), and what it says (0.1.59): its news and Claude's
+      typeof Attack !== 'undefined' ? Attack.hallButton(p) : null,        // the city hall's, which opens the Attack panel (1.0.25)
     ];
     const urg = urgencyOf(p);
     if (urg.color) kids.push(h('p', { class: 'b-urg ' + urg.color }, h('span', { class: 'b-urg-dot', 'aria-hidden': 'true' }),

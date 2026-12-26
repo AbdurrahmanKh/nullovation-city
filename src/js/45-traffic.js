@@ -403,13 +403,12 @@ const Traffic = (() => {
     return [R() * TI, TJ + 3];
   }
   /* Where a crew drone comes from (Tasks, Round 2, K5; 1.0.0): a building under attack gets its crew from the city
-     hall, lifting off its roof, where any other's flies in high from just past the map's edge. The city hall is the
-     building on the city hall's generic art, else the one named for it. */
+     hall (cityHall, 20-model.js), lifting off its roof, where any other's flies in high from just past the map's edge. */
   function crewStart(k) {
     const lay = MapView.layout(), p = lay.get(k), high = 120 + Math.round(R() * 16);
     if (p && typeof Attack !== 'undefined' && Attack.runningOn(p)) {
-      const all = [...lay], hall = all.find(([, x]) => x.generic === 'city-hall') || all.find(([, x]) => /city hall/i.test(x.name));
-      if (hall) { const [u, v] = hall[0].split(',').map(Number), [i, j] = plotMid(u, v); return { i, j, alt: 34, altTo: high }; }
+      const hall = cityHall();
+      if (hall && hall.plot) { const [i, j] = plotMid(hall.plot.u, hall.plot.v); return { i, j, alt: 34, altTo: high }; }
     }
     const [i, j] = mapEdge();
     return { i, j, alt: high, altTo: high };
@@ -432,25 +431,24 @@ const Traffic = (() => {
      as drawn): 2 for every task in the attack, merged ones too, so their count only grows, 12 drones at most with the
      crew; in its building's particle colors, lifting off the city hall with the crew, then looping round the building,
      rising and dipping, as a party's do. When the attack ends they stay for its street party in place of the party's
-     own, else they fly off. Once a second, with the crew. */
+     own, else they fly off. Once a second, with the crew. Every attack has its own (1.0.25). */
   const ATTACK_MAX = 12;
   function attackCopters() {
-    const r = typeof Attack !== 'undefined' ? Attack.running() : null;
-    const k = r && r.p.plot ? r.p.plot.u + ',' + r.p.plot.v : '', key = 'atk:' + k;
-    const want = k && DB.city.drones ? Math.min(2 * r.a.tasks.length, ATTACK_MAX - CREW) : 0;
+    const want = new Map();
+    for (const r of DB.city.drones && typeof Attack !== 'undefined' ? Attack.live() : []) if (r.p.plot) want.set('atk:' + r.p.plot.u + ',' + r.p.plot.v, r);
     for (const d of pdrones) {
-      if (!d.atk || d.leaving || (want && d.key === key)) continue;
+      if (!d.atk || d.leaving || want.has(d.key)) continue;
       const pk = pkey(d.u, d.v);
       if (parties.has(pk)) { d.key = pk; d.atk = false; }      // the party took them on
       else { d.leaving = true; d.to = mapEdge(); d.altTo = 120 + Math.round(R() * 16); }
     }
-    if (!want) return;
-    const [u, v] = k.split(',').map(Number), colors = Celebrate.colorsOf(Celebrate.kindOf(r.p));
-    let n = pdrones.filter(d => d.key === key && !d.leaving).length;
-    for (; n < want; n++) {
-      const { i, j, alt } = crewStart(k);
-      pdrones.push({ key, atk: true, u, v, i, j, color: colors[n % colors.length], ang: (n / want) * Math.PI * 2 + R(), r: 1.7 + R() * 0.9,
-        w: (0.45 + R() * 0.35) * (n % 2 ? -1 : 1), alt, base: 40 + (n % 4) * 13, sp: 2.4 + R() * 0.6, spin: R() * 5, arriving: true, leaving: false });
+    for (const [key, r] of want) {
+      const { u, v } = r.p.plot, colors = Celebrate.colorsOf(Celebrate.kindOf(r.p)), most = Math.min(2 * r.a.tasks.length, ATTACK_MAX - CREW);
+      for (let n = pdrones.filter(d => d.key === key && !d.leaving).length; n < most; n++) {
+        const { i, j, alt } = crewStart(u + ',' + v);
+        pdrones.push({ key, atk: true, u, v, i, j, color: colors[n % colors.length], ang: (n / most) * Math.PI * 2 + R(), r: 1.7 + R() * 0.9,
+          w: (0.45 + R() * 0.35) * (n % 2 ? -1 : 1), alt, base: 40 + (n % 4) * 13, sp: 2.4 + R() * 0.6, spin: R() * 5, arriving: true, leaving: false });
+      }
     }
   }
   function crew(t) {                                            // once a second: send drones in, or home

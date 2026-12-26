@@ -1827,9 +1827,9 @@ const MapView = (() => {
       return x >>> 0;
     },
     kick: () => kick(),
-    thumb: p => {                                          // a still, full building, for the side bar
+    thumb: (p, scale = 1) => {                             // a still, full building, for the side bar; at 2, each of its pixels whole
       let c;
-      try { c = flatBlock(p, 0, 1).canvas; } catch (e) { c = mkCanvas(128, 96)[0]; }   // before the map is ready: an empty frame, redrawn later
+      try { c = flatBlock(p, 0, scale).canvas; } catch (e) { c = mkCanvas(128, 96)[0]; }   // before the map is ready: an empty frame, redrawn later
       c.className = 'thumb';
       return c;
     },

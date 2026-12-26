@@ -97,6 +97,10 @@ and saves a picture of it. What is critical goes back to the task's own conversa
 rest comes to the city as a report, with the few places in the code worth your own eyes. It is not reviewed again after
 the fix. Its copy goes once the task is merged or let go of, and its conversation is settled in T3.
 
+Since 1.0.25 several attacks run at once, each on its own building and never two in one folder: each has its own merge
+conversation, line, full tests and push, and the next group follows its own attack whatever the others do. Starting one
+while the watcher moves another along loses nothing of either.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -501,7 +505,8 @@ WATCH_EVERY = 3.0                             # seconds between looks while T3 i
 REST_EVERY = 10.0                             # and while it is closed
 BEAT = 30.0                                   # an unchanged file is written again this often, so the city knows the watcher is there
 RECENT_MS = 24 * 3600 * 1000                  # a thread shows while it works or waits, or was busy this recently
-MAX_THREADS = 40
+MAX_THREADS = 40                              # besides those of the attacks still going, which are all kept (1.0.25)
+LIST_PAGES = 5                                # the most pages of T3's thread list one look reads
 LAST_MAX = 20000                              # characters of a thread's latest message one read gives, T3's most
 WHOLE_MAX = 60000                             # read on past it to here, for the whole message (Talk Without a Task, R1a)
 TOKEN_TTL = '30d'
@@ -803,6 +808,9 @@ def full_access(origin, call):
 # attack merges into; a commit that credits Claude is sent back to be fixed. Once every task is merged it asks Claude to
 # finish: the full tests, then the push. Every prompt the watcher sends is its own words with names it checked; nothing
 # a file says is ever passed on as a prompt.
+# Several run at once since 1.0.25 (his task "Run several attacks at once, each on its own building"), never two in one
+# folder, which both would merge into: each has its own merge conversation, line, full tests and push, so one that is
+# stuck holds back only itself.
 
 ATTACK_FILE = 't3-attacks.json'               # in AppData: the attacks the watcher runs
 ATTACK_KEEP = 14 * 86400 * 1000               # a finished attack is said in watch.json for two weeks: the city may be closed as it ends
@@ -879,6 +887,54 @@ def write_attacks(runs):
     tmp = out.with_suffix('.tmp')
     tmp.write_text(json.dumps({'attacks': runs}), encoding='utf-8')
     os.replace(tmp, out)
+
+
+def keep_attacks(change):
+    """The attacks' file changed in one go (1.0.25). The helper that starts an attack and the watcher that moves the others
+    along are two programs, each at its own for a minute or more, and either would write over what the other did
+    meanwhile. So each reads the file again at the end, puts in what is its own, and leaves the rest as it finds it. The
+    lock is held for that moment only, and goes with the program that holds it."""
+    local_dir().mkdir(parents=True, exist_ok=True)
+    with open(local_dir() / 't3-attacks.lock', 'a+') as lock:
+        held = False
+        try:
+            if sys.platform == 'win32':
+                import msvcrt
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_LOCK, 1)
+            else:
+                import fcntl
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+            held = True
+        except OSError:
+            watch_log('Another program held the attacks\' file for long: written without waiting for it.')
+        try:
+            runs = read_attacks()
+            change(runs)
+            write_attacks(runs)
+        finally:
+            if held and sys.platform == 'win32':
+                lock.seek(0)
+                msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def take_in(run, other):
+    """Tasks that joined an attack in another program's copy of it, put into this one, which is right about the rest. One
+    that joined as the attack was finishing opens it again: it is finished once that task is in too."""
+    came = [k for k in other.get('order') or [] if k in other['tasks'] and (k not in run['tasks'] or (run['tasks'][k]['state'] == 'failed' and other['tasks'][k]['state'] != 'failed'))]
+    for k in came:
+        run['tasks'][k] = other['tasks'][k]
+        if k not in run['order']:
+            run['order'].append(k)
+    if run.get('state') in ('finishing', 'finished') and not run.get('stopped') and any(run['tasks'][k]['state'] != 'failed' for k in came):
+        run.update({'state': 'running', 'finish': {}})
+        for k in ('ended', 'pushed'):
+            run.pop(k, None)
+
+
+def running_in(runs, folder):
+    """The attack that works in a folder now, or None: two there would merge into each other (1.0.25)."""
+    return next((r for r in runs.values() if r.get('state') != 'finished' and same_path(r.get('folder'), folder)), None)
 
 
 def git_command():
@@ -1149,9 +1205,9 @@ def start_attack(claude, a):
         return {'ok': False, 'error': 'The attack runs in another folder.'}
     new = not run
     if new:
-        busy = [x for x in runs.values() if x.get('state') != 'finished']
+        busy = running_in(runs, a['folder'])
         if busy:
-            return {'ok': False, 'error': 'An attack is running already, on ' + str(busy[0].get('project') or 'another building') + '.'}
+            return {'ok': False, 'error': 'An attack works in this folder already, the one on ' + str(busy.get('project') or 'another building') + '.'}
         fs = folder_state(a['folder'])
         if not fs.get('ok'):
             return {'ok': False, 'error': fs.get('why') or 'Its folder cannot be attacked.'}
@@ -1179,8 +1235,13 @@ def start_attack(claude, a):
     if new and not started:
         first = next((x.get('error') for x in out if x.get('error')), '') or 'T3 started none of its tasks.'
         return {'ok': False, 'error': first, **({'down': True} if down else {})}
-    runs[run['id']] = run
-    write_attacks(runs)
+
+    def join(kept):                               # the file as it is now: the other attacks moved on while this one started
+        if run['id'] in kept:
+            take_in(kept[run['id']], run)
+        else:
+            kept[run['id']] = run
+    keep_attacks(join)
     return {'ok': True, 'attack': run['id'], 'env': environment_id(), 'base': run['base'], 'tasks': out}
 
 
@@ -1750,6 +1811,7 @@ class Watcher:
         self.lefts = {}                           # (folder, branch) -> (when, what waits on it): branches left behind (1.0.21)
         self.rt = None                            # T3's address at the last look, for a turn to stop there (1.0.21)
         self.stops = {}                           # why a thread stopped, by thread, as last read (1.0.20)
+        self.lost = (set(), 0)                    # the attacks' threads T3 did not list, and when they were last looked for (1.0.25)
         self.cleaned = {}                         # attack -> when its stuck merge's folder was last looked at (1.0.20)
         self.project_defaults = {}                # a project's folder -> its own default model, when it has one (1.0.13)
         self.models, self.modeled = None, 0       # Claude's models as T3 last listed them, and when (1.0.13)
@@ -1832,16 +1894,39 @@ class Watcher:
                 'multi': bool(x.get('multiSelect')), 'custom': x.get('allowCustomAnswer') is not False} for x in qs if isinstance(x, dict)]})
         return out
 
+    @staticmethod
+    def attack_threads():
+        """The conversations of the attacks still going: each task's, its review's and the merges'."""
+        out = set()
+        for r in read_attacks().values():
+            if r.get('state') != 'finished':
+                out |= {x for t in r['tasks'].values() for x in (t.get('thread'), (t.get('review') or {}).get('thread'))} | {(r.get('merge') or {}).get('thread')}
+        return out - {None, ''}
+
+    def listed(self, mine):
+        """Claude's threads as T3 lists them, newest first, a hundred at a time: read on while a thread of an attack is not
+        among them, since one that waits on you for a day is far down once several attacks work (1.0.25). One T3 no
+        longer has is looked for once a minute."""
+        threads, cursor = {}, None
+        for _ in range(LIST_PAGES):
+            got = self.mcp.tool('t3_thread_list', {'allProjects': True, 'limit': 100, **({'cursor': cursor} if cursor else {})})
+            for t in got.get('threads', []) if isinstance(got, dict) else []:
+                if isinstance(t, dict) and t.get('threadId') and str(t.get('providerInstanceId') or '').startswith('claude'):       # Claude only (W2b)
+                    threads.setdefault(t['threadId'], t)
+            left, cursor = mine - set(threads), got.get('nextCursor') if isinstance(got, dict) else None
+            if not left or not isinstance(cursor, int) or (left == self.lost[0] and time.time() - self.lost[1] < 60):
+                break
+        if left != self.lost[0] or time.time() - self.lost[1] >= 60:
+            self.lost = (left, time.time())
+        return threads
+
     def snapshot(self, rt):
-        got = self.mcp.tool('t3_thread_list', {'allProjects': True, 'limit': 100})
-        now = int(time.time() * 1000)
-        threads = [t for t in (got.get('threads', []) if isinstance(got, dict) else []) if isinstance(t, dict) and t.get('threadId')
-                   and str(t.get('providerInstanceId') or '').startswith('claude')]                 # Claude only (W2b)
-        self.all = {t['threadId']: t for t in threads}
-        keep = [t for t in threads if t.get('status') in ACTIVE or now - iso_ms(t.get('updatedAt')) < RECENT_MS]
-        keep.sort(key=lambda t: iso_ms(t.get('updatedAt')), reverse=True)
+        now, mine = int(time.time() * 1000), self.attack_threads()
+        self.all = self.listed(mine)
+        keep = [t for t in self.all.values() if t['threadId'] in mine or t.get('status') in ACTIVE or now - iso_ms(t.get('updatedAt')) < RECENT_MS]
+        keep.sort(key=lambda t: (t['threadId'] in mine, iso_ms(t.get('updatedAt'))), reverse=True)       # an attack's come first, and are never left out
         roots, env, out = self.projects(), environment_id(), []
-        for t in keep[:MAX_THREADS]:
+        for t in keep[:MAX_THREADS + sum(t['threadId'] in mine for t in keep)]:
             if t.get('projectId') not in roots:
                 self.rooted = 0
                 roots = self.projects()
@@ -1868,6 +1953,7 @@ class Watcher:
                 except Exception as e:
                     watch_log('Reading ' + t['threadId'] + ': ' + str(e))
             out.append(row)
+        out.sort(key=lambda r: r['updated'], reverse=True)
         alive = {r['id'] for r in out}
         for k in [k for k in self.last if k not in alive]:
             del self.last[k]
@@ -2071,11 +2157,10 @@ class Watcher:
     @staticmethod
     def follow_on(run, runs, now):
         """The group after a finished attack, started by itself (his toggle in the Attack panel, off until he turns it on): only
-        when the one before is merged whole and over in order, and its folder is ready. Anything less, and it waits for
-        him: what comes after would be built on it."""
+        when the one before is merged whole and over in order, and its folder is ready, whatever the attacks on other
+        buildings are doing. Anything less, and it waits for him: what comes after would be built on it."""
         then = run.pop('then')
-        if run.get('stopped') or not all(t['state'] == 'merged' for t in run['tasks'].values()) or then[0]['attack'] in runs \
-                or any(r.get('state') != 'finished' for r in runs.values()):
+        if run.get('stopped') or not all(t['state'] == 'merged' for t in run['tasks'].values()) or then[0]['attack'] in runs or running_in(runs, run['folder']):
             return None
         fs = folder_state(run['folder'])
         if not fs.get('ok') or fs.get('branch') != run['base']:
@@ -2696,7 +2781,7 @@ class Watcher:
         runs = read_attacks()
         if not runs:
             return []
-        now, was = int(time.time() * 1000), json.dumps(runs, sort_keys=True)
+        now, was, had = int(time.time() * 1000), json.dumps(runs, sort_keys=True), set(runs)
         for run in runs.values():
             if step and run.get('state') in ('running', 'finishing', 'stopping'):
                 for key in dict.fromkeys(k for a, k in lets if a == run.get('id')):
@@ -2727,7 +2812,15 @@ class Watcher:
         for k in [k for k, r in runs.items() if r.get('state') == 'finished' and now - r.get('ended', now) > ATTACK_KEEP]:
             del runs[k]
         if json.dumps(runs, sort_keys=True) != was:
-            write_attacks(runs)
+            def put(kept):                        # with what the helper started, or added to one, during this look (1.0.25)
+                for k, other in list(kept.items()):
+                    if k in runs:
+                        take_in(runs[k], other)
+                    elif k not in had:
+                        runs[k] = other
+                kept.clear()
+                kept.update(runs)
+            keep_attacks(put)
         env, resumes = environment_id(), resumes_limited()
         view = lambda d, keys: {k: d[k] for k in keys if d.get(k) not in (None, '', {})}
         return [{**view(r, ('id', 'project', 'folder', 'base', 'started', 'ended', 'state', 'pushed', 'stopped', 'dirty')), 'env': env, 'line': list(r.get('line') or []), **view({'on': runs_on(r)}, ('on',)),
@@ -2809,6 +2902,7 @@ class Watcher:
         settles['trying'] = 1                     # it tries each finished task early with what is merged (1.0.22)
         settles['reviewing'] = 1                  # and has a second Claude review it first, when asked to (1.0.24)
         settles['going'] = 1                      # this watcher takes the city's asks to carry on (1.0.20)
+        settles['several'] = 1                    # and runs several attacks at once, one to a folder (1.0.25)
         try:
             usage = self.usage.now()              # how much of Claude is used (1.0.18), T3 open or closed
             if usage:

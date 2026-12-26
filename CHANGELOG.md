@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.0.25 (2026-12-26)
+
+Several attacks run at once, each on its own building (his task "Run several attacks at once, each on its own building": "never two on the same building, each merging on its own. The Attack panel holds them all"; Several Attacks at Once, Round 1).
+- **Each attack is on its own:** its own merge conversation, line, full tests and push. One that is stuck holds back only itself. Two buildings that share a folder count as one.
+- **A tile for each across the Attack panel's top,** with its building, how many tasks are merged and how many need you, and a red mark. The one you press shows below. Opening the panel shows one that needs you first.
+- **New attack** is where you pick, as before. A building already under attack is marked with how far it is, and a click shows its attack.
+- **An attack that is over** keeps its tile, with a tick, until you have looked at it, then goes to Past attacks.
+- **The Attack button** adds them together, 3/15, and its tooltip lists each.
+- **The city hall's status card** has a button that opens the panel, saying how many run and how many tasks need you.
+- **On the map** each attacked building has its own drones and its own street party.
+- Fixed: an attack's task could slip out of sight once a hundred newer T3 conversations were busy, and what the watcher did while an attack was starting, or a task was being added to one, could be lost.
+- The T3 setup has to run again, in Settings, Links; until then one attack runs at a time, and New attack says so.
+- Tests: test117 checks the helper's and the watcher's side against two real git repositories; test118 plays the panel, the button and the card.
+
 ## 1.0.24 (2026-12-26)
 
 Extra review, a box beside Attack for the whole attack: a second Claude that never saw the work reviews each finished task and tries it out (his task "Add Extra review to an attack": "Critical problems are fixed before the task merges. The rest is a report I can turn into tasks, and it names the few places in the code worth reading myself. It comes once, with no looping."; Better Attack System, Brainstorm 1 and Round 1, D1).

@@ -200,7 +200,7 @@ try:
     s = state().get('att1')
     ok('the watcher keeps the attack in AppData, not the Claude folder', s and s['folder'] == str(repo) and s['base'] == 'main' and s['head'] == head0 and s['order'] == ['t_beds', 't_save', 't_icon'] and s['state'] == 'running', s)
     r = ask('attack02', attack='att2', tasks=[dict(TASKS[0], key='t_other', branch='attack/20261218-other-oth1')])
-    ok('a second attack while one runs is refused', answer('attack02')['ok'] is False and 'running already' in answer('attack02')['error'], answer('attack02'))
+    ok('a second attack in the same folder is refused, naming the one there', answer('attack02') and answer('attack02')['ok'] is False and answer('attack02')['error'] == 'An attack works in this folder already, the one on Garden planner.', answer('attack02'))
 
     # ---------- the watcher moves it on ----------
     status.update({'mcp:th-1': 'running', 'mcp:th-2': 'running', 'mcp:old-1': 'running'})

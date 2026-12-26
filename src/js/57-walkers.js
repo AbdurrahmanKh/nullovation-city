@@ -212,7 +212,8 @@ const Walkers = (() => {
   }
   /* One of the attack's Copters, at the walkers' size (Round 2, B5): in over the map from past the side bar, over the
      Attack button itself, down beside it on the floor of its row, a while hovering there, and off over the map; every 20
-     to 40 seconds, the first a few seconds after the attack starts. Its canvas lies over the side bar and the map's edge. */
+     to 40 seconds, the first a few seconds after the attack starts. Its canvas lies over the side bar and the map's edge.
+     With several attacks it is still one at a time, each visit in the next attacked building's color (1.0.25). */
   function skyRegion() {
     const b = $('#btnAttack'), m = $('#menu');
     if (!shown(b) || !m) return null;
@@ -222,7 +223,7 @@ const Walkers = (() => {
     return { x, y, w, h: Math.round(r.bottom + 8 - y), L: w, bx0: 24, bx1: 24 + Math.round(r.width), top: 64, floor: 64 + Math.round(r.height) };
   }
   function skyCopter(colorOf) {
-    let ph = 'wait', T = rnd(4, 8), x = 0, y = 0, u = 0, fade = 0, lean = 0, path = [], spot = null;
+    let ph = 'wait', color = null, visits = 0, T = rnd(4, 8), x = 0, y = 0, u = 0, fade = 0, lean = 0, path = [], spot = null;
     const SP = 34;
     return { kind: 'sky', region: skyRegion, phase: () => ph, at: () => [Math.round(x), Math.round(y)],
       step(dt) {
@@ -230,7 +231,7 @@ const Walkers = (() => {
         if (ph === 'wait') {
           if (this.ending) { this.done = true; return false; }
           if ((T -= dt) > 0) return false;
-          ph = 'in'; fade = 0; x = g.w + 8; y = rnd(2, 10);
+          ph = 'in'; fade = 0; x = g.w + 8; y = rnd(2, 10); color = colorOf(visits++) || color;
           spot = [g.bx1 + rnd(18, 46), g.floor];
           path = [[g.bx0 + (g.bx1 - g.bx0) * rnd(0.35, 0.7), g.top - rnd(6, 14)], spot];   // over the button itself, then beside it
         }
@@ -252,7 +253,7 @@ const Walkers = (() => {
       draw(g, W, Ht, t) {
         if (ph === 'wait') return;
         const hover = ph === 'stay', f = Math.floor(t / (hover ? 125 : 62)) % 4;
-        const img = day(() => ArtStyle.drone('copter', 'party', colorOf(), f, t, lean, hover, ArtStyle.tone, {}));
+        const img = day(() => ArtStyle.drone('copter', 'party', color, f, t, lean, hover, ArtStyle.tone, {}));
         put(g, img, x, y - (img.height - img.at.y) + (hover ? Math.round(Math.sin(t / 260)) - 1 : 0), fade);
       } };
   }
@@ -303,8 +304,9 @@ const Walkers = (() => {
       const L = typeof Attack !== 'undefined' ? Attack.pacing() : null;
       return L ? [{ key: 'atk-pace:' + L.key, host: L.host, color: L.color, line: onTop(L.host, () => [L.rows], 6, 2), make: () => wavePacer(L.color) }] : []; } },
     { id: 'atk-copter', find() {                               // an attack running: a Copter now and then by the Attack button
-      const r = typeof Attack !== 'undefined' ? Attack.running() : null;
-      return r ? [{ key: 'atk-copter:' + r.a.id, host: document.body, make: () => skyCopter(() => Celebrate.colorsOf(Celebrate.kindOf(r.p))[0]) }] : []; } },
+      const n = typeof Attack !== 'undefined' ? Attack.live().length : 0;
+      const colorOf = i => { const rs = Attack.live(); return rs.length ? Celebrate.colorsOf(Celebrate.kindOf(rs[i % rs.length].p))[0] : null; };
+      return n ? [{ key: 'atk-copter', host: document.body, make: () => skyCopter(colorOf) }] : []; } },
   ];
 
   /* ---------- placing, stepping and drawing ---------- */

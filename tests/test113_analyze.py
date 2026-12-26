@@ -67,7 +67,7 @@ with sync_playwright() as p:
     plan = lambda: ev(f"() => JSON.parse(JSON.stringify(getProject('{gp}').attackPlan || null))")
     row = lambda t: ev(f"""() => {{ const r = document.querySelector('.atk-task[data-id="{ids[t]}"]'), q = s => {{ const e = r && r.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }};
       return r && {{ model: q('.atk-agent'), own: !!r.querySelector('.atk-agent.own'), wait: q('.atk-wait'), warn: !!r.querySelector('.atk-wait.warn') }}; }}""")
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'env': 'env-1'}
     def watch(attacks=None, threads=None, **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': threads or [], 'attacking': 1,
             'attacks': attacks or [], 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **{**ON, **kw}})
@@ -272,7 +272,8 @@ with sync_playwright() as p:
     ok('Not by itself lets the rest wait for you', t.get('do') == 'alone' and t.get('attack') == then[0]['attack'] and not has('.atk-next') and not ev(f"() => getProject('{gp}').attacks[1].then"), t)
     quiet(); ev(f"() => {{ getProject('{gp}').attacks[1].then = [{{ id: 'azz', name: 'Out in the world', tasks: [{{ id: '{ids[T5]}', key: 'kz', title: 'x', branch: 'attack/x-9', ra: '' }}] }}]; }}")
     watch([over, view({T2: 'merged', T3t: 'let'}, 1, (T2, T3t), state='finished', ended=started + 2000, pushed=True, then_ids=[])])
-    ok('one that did not start by itself, after a task let go of, waits, and the end says so', 'The next group waits for you.' in toast() and not ev("() => Attack.running()"), toast())
+    ok('one that did not start by itself, after a task let go of, waits, and the end says so', 'The next group waits for you.' in toast() and not ev("() => Attack.live().length"), toast())
+    ev(f"() => Attack.openOn(getProject('{gp}'))"); pg.wait_for_timeout(150)
     ok('built tasks are waited for no more', ev(f"() => document.querySelector('.atk-task[data-id=\"{ids[T5]}\"] .atk-wait')?.textContent") == 'Waits for ' + T3t + ': there is nothing to show before.', row(T5))
     ev(f"() => {{ for (const a of getProject('{gp}').attacks) a.end -= 3600e3; Attack.refresh(); }}"); pg.wait_for_timeout(100)
     ok('its leader starts at the first group with something to build', 'We start with A plan you can keep' in text('#atkLeadLine'), text('#atkLeadLine'))
