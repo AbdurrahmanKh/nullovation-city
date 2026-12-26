@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.26 (2026-12-26)
+
+Claude's thought on a leader at work is set smaller, so more of it shows (his task "the News where people think, needs a bit smaller text to show more text").
+- **Leaders at work:** the thought in News and on the Attack panel's leader is set at 11 px (was 12), its lines a little closer, so its three lines hold more text.
+
 ## 1.0.25 (2026-12-26)
 
 Several attacks run at once, each on its own building (his task "Run several attacks at once, each on its own building": "never two on the same building, each merging on its own. The Attack panel holds them all"; Several Attacks at Once, Round 1).

@@ -2272,7 +2272,7 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .news-work-face:focus-visible { outline: none; }
 .news-work-spark { position: absolute; right: -4px; bottom: -4px; width: 18px; height: 18px; display: grid; place-items: center; background: #FF8B6B; color: #FFFFFF; box-shadow: 0 0 0 2px var(--panel); }
 /* the thought bubble: a cloud, two small bubbles trailing to the face, as the Think shift's icon draws it */
-.news-thought { position: relative; flex: 1; min-width: 0; margin: 2px 0 0 8px; padding: 6px 9px; font-size: 12px; line-height: 1.35; font-style: italic; color: var(--ink-soft);
+.news-thought { position: relative; flex: 1; min-width: 0; margin: 2px 0 0 8px; padding: 6px 9px; font-size: 11px; line-height: 1.3; font-style: italic; color: var(--ink-soft);
   background: #2E2748; border-radius: 12px; overflow-wrap: anywhere; }
 .news-thought > span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .news-thought::before, .news-thought::after { content: ''; position: absolute; background: #2E2748; border-radius: 50%; }

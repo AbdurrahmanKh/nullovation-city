@@ -142,7 +142,8 @@ window.showDirectoryPicker = async () => window.__cdir;
         ok('the same thought drawn again stays put', 'new' not in rows()[0]['cls'])
         long = 'A ' + 'very ' * 80 + 'long thought.'
         put('c-1', garden, thought=long, thoughtAt=int(time.time() * 1000))
-        ok('a long thought keeps to three lines', ev("() => { const s = document.querySelector('#newsWork .news-thought > span'); return s.getBoundingClientRect().height <= 3 * 12 * 1.35 + 2; }"))
+        ok('a long thought keeps to three lines', ev("() => { const s = document.querySelector('#newsWork .news-thought > span'); return s.getBoundingClientRect().height <= 3 * 11 * 1.3 + 2; }"))
+        ok('the thought is set at 11 px, so three lines hold more (1.0.26)', ev("() => getComputedStyle(document.querySelector('#newsWork .news-thought')).fontSize") == '11px')
         # no thought: the working line
         put('c-1', garden, thought='', thoughtAt=None)
         r = rows()
