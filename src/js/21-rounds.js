@@ -74,7 +74,7 @@ function readRound(t) {
   const q = readWizardFile(r.q), a = r.a ? readWizardFile(r.a) : null;
   if (!q || !q.round) return {};
   const out = { title: roundTitleOf(q.round), file: safeRoundFile(r.file) || roundFileName(q.round.config.title), folder: typeof r.folder === 'string' ? r.folder.slice(0, 400) : '',
-    q: q.round, a: a && a.answers ? a.answers : null, marked: r.marked === true, at: typeof r.at === 'number' ? r.at : Date.now() };
+    q: q.round, a: a && a.answers ? a.answers : null, marked: r.marked === true, ...(r.went === true ? { went: true } : {}), at: typeof r.at === 'number' ? r.at : Date.now() };
   try { if (JSON.stringify(out).length > ROUND_MAX) return {}; } catch (e) { return {}; }
   return { round: out };
 }
@@ -83,7 +83,8 @@ function readRound(t) {
 const isBatchDone = a => a.status === 'batch' && a.total_items > 0 && a.answered_items >= a.total_items;
 const isAnswered = a => !!a && (['picked', 'custom', 'ranked'].includes(a.status) || isBatchDone(a));
 /* How many questions, how many answered, how many open, and whether it counts as answered: nothing open (A1), or
-   marked answered with the rest skipped on purpose (S1). */
+   marked answered with the rest skipped on purpose (S1). went: Claude went on without any answer (Go on without my
+   answers, in an attack, 1.0.20), so it waits for none either. */
 function roundState(t) {
   const r = t && t.round;
   if (!r) return null;
@@ -96,7 +97,7 @@ function roundState(t) {
   }
   answered = clamp(answered, 0, total);
   const open = total - answered;
-  const done = (open === 0 && total > 0) || (r.marked && answered > 0);
+  const done = (open === 0 && total > 0) || (r.marked && (answered > 0 || !!r.went));
   return { total, answered, open, done, marked: r.marked && open > 0, skipped: r.marked ? open : 0 };
 }
 /* A brainstorm's progress: its cards seen, of the cards the wizard counts (or those it holds, before any answers); it
@@ -112,13 +113,14 @@ function brainstormState(r) {
     last = list.some(a => (a.step === 'recap' || a.step === 'order') && a.seen === true);
   }
   answered = clamp(answered, 0, total);
-  const open = total - answered, done = last || (open === 0 && total > 0) || (r.marked && answered > 0);
+  const open = total - answered, done = last || (open === 0 && total > 0) || (r.marked && (answered > 0 || !!r.went));
   return { total, answered, open, done, marked: r.marked && !last && open > 0, skipped: r.marked && !last ? open : 0, brainstorm: brainstormRound(r) };
 }
 /* In the card: "Waiting: 3 of 8 answered", "Answered: 8 of 8", "Answered: 6 of 8, 2 skipped"; for a brainstorm, cards
    seen: "Waiting: 5 of 17 cards seen", "Answered: 17 of 17 cards seen". */
 function roundStateText(st) {
   const of = st.answered + ' of ' + st.total + (st.brainstorm ? ' cards seen' : '');
+  if (st.done && !st.answered) return 'Skipped: Claude went on without your answers';
   if (!st.done) return 'Waiting: ' + of + (st.brainstorm ? '' : ' answered');
   return 'Answered: ' + of + (st.skipped ? ', ' + st.skipped + ' skipped' : '');
 }
@@ -207,6 +209,35 @@ function roundAnswerLines(r) {
   const st = roundState({ round: r }), byId = new Map((r.a ? r.a.answers : []).filter(a => a && a.id).map(a => [a.id, a]));
   const out = [];
   for (const q of r.q.questions) out.push(...answerLine(byId.get(q.id) || { id: q.id, status: 'open' }, q, st.marked));
+  return out;
+}
+/* What Claude takes for each question you leave open, when a task in an attack goes on without your answers (Moving an
+   Attack Along, Round 1, G1: "Show me the list first"): what the round recommends, a table's rows each by its own, and
+   nothing ('') where it recommends nothing, which Claude thinks through itself. A follow-up counts when what is taken, or
+   what you answered, opens it. */
+function pickWords(q, a) {
+  if (q.type === 'batch') {
+    const had = new Set(((a && a.items) || []).filter(x => x && String(x.answer || '').trim()).map(x => x.id)), by = new Map();
+    for (const it of q.items || []) if (!had.has(it.id)) by.set(it.recommend || '', (by.get(it.recommend || '') || 0) + 1);
+    if (!by.size || (by.size === 1 && by.has(''))) return '';
+    if (by.size === 1) { const [k, n] = [...by][0]; return k + (n > 1 ? ' (all ' + n + ')' : ''); }
+    return [...by].sort((x, y) => (x[0] ? 0 : 1) - (y[0] ? 0 : 1) || y[1] - x[1]).map(([k, n]) => (k || 'its own pick') + ' (' + n + ')').join(', ');
+  }
+  if (q.recommend == null) return '';
+  return Array.isArray(q.recommend) ? 'In this order: ' + q.recommend.join(', ') : q.recommend + (typeof q.recommend === 'number' && q.unit ? ' ' + q.unit : '');
+}
+function roundPicks(t) {
+  const r = t && t.round;
+  if (!r || isBrainstorm(r)) return [];                        // a brainstorm recommends nothing
+  const byId = new Map((r.a ? r.a.answers : []).filter(a => a && a.id).map(a => [a.id, a])), out = [];
+  const put = (q, a) => out.push({ q: String(q.title || q.question || q.id || '').trim(), pick: pickWords(q, a) });
+  for (const q of r.q.questions) {
+    const a = byId.get(q.id), subs = Array.isArray(q.followups) ? q.followups.filter(f => f && typeof f === 'object') : [];
+    if (!isAnswered(a)) {
+      put(q, a);
+      for (const f of subs) if (q.recommend != null && (!Array.isArray(f.when) || f.when.includes(q.recommend))) put(f);
+    } else for (const x of Array.isArray(a.followups) ? a.followups : []) { const f = x && x.status === 'open' && subs.find(y => y.id === x.id); if (f) put(f, x); }
+  }
   return out;
 }
 /* The round's full path, when the round named its folder (Claude Code writes it so); else ''. */

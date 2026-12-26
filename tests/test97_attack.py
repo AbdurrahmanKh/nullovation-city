@@ -284,23 +284,24 @@ with sync_playwright() as p:
     st = texts('.atk-row .atk-state')
     ok(f'working, and the one that needs a round is building its round (his note: "it should say building a wizard round") ({st})', st == ['Working', 'Building a wizard round'])
     ok('each row shows its branch', texts('.atk-row .atk-branch') == [br[T1], br[T2]])
-    ok('each row opens its T3 thread', ev("() => document.querySelectorAll('.atk-row .atk-open').length") == 2)
-    pg.click('.atk-row .atk-open'); pg.wait_for_timeout(100)
+    ok('each row ends in its conversation\'s tile, which says its state (Moving an Attack Along, Round 1, row 8: "a tile with states")',
+       ev("() => document.querySelectorAll('.atk-row > button.atk-tile .atk-state').length") == 2)
+    pg.click('.atk-row .atk-tile'); pg.wait_for_timeout(100)
     ok('a click on it opens the thread in T3', ev("() => window.__opened.slice(-1)[0]") == 't3code://threads/env-1234/mcp%3Ath-1', ev("() => window.__opened.slice(-1)[0]"))
     watch([view({T1: 'waiting', T2: 'working'}, extra={T1: {'why': 'Which grid size?'}})], ok_folder)
-    st = texts('.atk-row .atk-state')
-    ok(f'a task that stopped to ask says it waits on you, with what it asks ({st[0]})', st[0].startswith('Waiting on you') and 'Which grid size?' in st[0])
+    st, why = texts('.atk-row .atk-state'), texts('.atk-row .atk-state-why')
+    ok(f'a task that stopped to ask says it waits on you, with what it asks ({st[0]}, {why})', st[0] == 'Waiting on you' and why == ['Which grid size?'])
     # a task whose turn waits on its own command, the tests, runs in the background (his note: "it shows waiting on you
     # while its running test ... I should know that it is running tests")
     watch([view({T1: 'background', T2: 'working'}, extra={T1: {'why': 'Run the passes the change needs'}})], ok_folder)
-    st = texts('.atk-row .atk-state')
-    ok(f'a task running its tests in the background says so, with what it runs ({st[0]})', st[0].startswith('Running in the background') and 'Run the passes the change needs' in st[0]
+    st, sub = texts('.atk-row .atk-state'), texts('.atk-row .atk-tile-sub')
+    ok(f'a task running its tests in the background says so, with what it runs ({st[0]}, {sub})', st[0] == 'Running in the background' and sub == ['Run the passes the change needs']
        and ev("() => document.querySelector('.atk-row').classList.contains('t-work')"))
     th = lambda tid, status, bgn: {'id': tid, 'env': 'env-1234', 'title': tid, 'status': status, 'folder': FOLDER, 'model': 'claude-opus-5-5', 'updated': ev('() => Date.now()'), 'created': 0, 'background': bgn, 'approval': True}
     watch([view({T1: 'waiting', T2: 'working'})], ok_folder, threads=[th('mcp:th-1', 'waiting', 1)])
     ok('from a watcher before it, a thread waiting with its own command pending and no question reads the same', texts('.atk-row .atk-state')[0] == 'Running in the background', texts('.atk-row .atk-state'))
     watch([view({T1: 'waiting', T2: 'working'})], ok_folder, threads=[th('mcp:th-1', 'waiting', 0)])
-    ok('with no command of its own, it waits on you', texts('.atk-row .atk-state')[0] == 'Waiting on you', texts('.atk-row .atk-state'))
+    ok('with no command of its own, it waits for your OK', texts('.atk-row .atk-state')[0] == 'Waiting for your OK', texts('.atk-row .atk-state'))
     ok('it says when it started and how it merges', 'so far' in text('.atk-since') and 'one task at a time, in the order they finish' in text('.atk-since'), text('.atk-since'))
     ok('no side panel while no round waits', ev("() => !document.querySelector('.atk-side')"))
     # a round arrives for the task that needed one: it lines up beside the attack
@@ -308,7 +309,7 @@ with sync_playwright() as p:
     watch([view({T1: 'working', T2: 'round'})], ok_folder)
     ok('a round waiting for answers lines up in Unanswered wizard rounds', text('.atk-side .atk-h') == 'Unanswered wizard rounds' and texts('.atk-round-title') == ['Save Plan, Round 1'], texts('.atk-round-title'))
     ok('its row says it waits for your answers', texts('.atk-row .atk-state')[1] == 'Waiting for your answers', texts('.atk-row .atk-state'))
-    ok('the round says how far it is, with Wizard it and no Done Answering yet', 'Waiting for answers (3 questions)' in text('.atk-round-state') and texts('.atk-round-acts button') == ['Wizard it'], texts('.atk-round-acts button'))
+    ok('the round says how far it is, with Wizard it, Go on without my answers and no Done Answering yet', 'Waiting for answers (3 questions)' in text('.atk-round-state') and texts('.atk-round-acts button') == ['Wizard it', 'Go on without my answers'], texts('.atk-round-acts button'))
     pg.screenshot(path=str(SHOTS / 'test97_running.png'))
     pg.click('.atk-round-acts button'); pg.wait_for_timeout(200)
     ok('Wizard it opens the round in your wizard', any('dwizard' in x or 'decision-wizard' in x for x in ev("() => window.__opened.slice()")) or ev("() => document.querySelectorAll('a[target=_blank]').length >= 0"))
@@ -329,7 +330,7 @@ with sync_playwright() as p:
     ok('one merges at a time', texts('.atk-row .atk-state') == ['Done, next in line', 'Merging'], texts('.atk-row .atk-state'))
     ok('the merge thread shows, with Open', 'Merge thread: merging' in text('.atk-merge') and ev("() => !!document.querySelector('.atk-merge .atk-open')"), text('.atk-merge'))
     watch([view({T1: 'done', T2: 'merging'}, line=(T1,), merge={'thread': 'mcp:merge', 'state': 'stuck', 'current': key[T2], 'why': 'Two tasks changed the same line.'})], ok_folder)
-    ok('a merge that needs you says so, with why', texts('.atk-row .atk-state')[1].startswith('Merging, waiting on you') and 'Two tasks changed the same line.' in texts('.atk-row .atk-state')[1], texts('.atk-row .atk-state'))
+    ok('a merge that needs you says so in its place, with why', texts('.atk-row .atk-state')[1] == 'Merge stuck' and texts('.atk-row .atk-state-why') == ['Two tasks changed the same line.'], (texts('.atk-row .atk-state'), texts('.atk-row .atk-state-why')))
     watch([view({T1: 'done', T2: 'merged'}, line=(T1,), merge={'thread': 'mcp:merge', 'state': 'idle'}, extra={T2: {'version': '1.0.1', 'commit': 'abc1234', 'mergedAt': started + 60000}})], ok_folder)
     rec = proj()['attacks'][-1]
     ok('a merged task keeps its version on the record', [x.get('version') for x in rec['tasks']] == [None, '1.0.1'] and isinstance(rec['tasks'][1].get('merged'), (int, float)), rec['tasks'])

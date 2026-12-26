@@ -13,6 +13,11 @@
    none. A finished attack stays in Past attacks.
    What an attack is doing now comes from the watcher (T3.watchedAttacks()); the city keeps only its record, on its
    building (p.attacks, read by readAttacks in 20-model.js), so it travels with the city.
+   Since 1.0.20 (his task "Move a running attack along from inside the city"; Moving an Attack Along, Round 1) a task's
+   row says what it needs and moves it along in its place, no section of its own (his note: "The old UI was much
+   simpler ... what I want is to show the things needed on the tasks themselves"): where it stands is a tile that opens
+   its conversation, with how many questions wait there; Carry on on one that stopped; Merge it now on a merge that got
+   stuck, which also goes again by itself once the folder is clean; Go on without my answers beside a round.
    Since 1.0.14 (his task "Attack : enhance the experience": "the attack button show status, it becomes active when the
    attack is active. the panel will show the leader. make it more alive"; Attack Experience, Rounds 1 and 2) the button
    wears the attack while it runs, the building's leader stands at the panel's top, and the end throws a street party. */
@@ -21,7 +26,11 @@ const Attack = (() => {
   const st = { pid: '', picked: new Set(), grey: false };  // the building picked, the tasks picked in it, and No folder ready opened
   const SEEN_KEY = 'nullovation-city:attackSeen';          // the last attack over that the panel was opened after, on this computer (the button's tick)
   const TITLE = "Attack: work on many of a building's tasks at once, in T3";
+  const PICK_MAX = 20;                                     // the most tasks one ask starts (ATTACK_TASKS in the helper)
+  const MOVE_MS = 20000;                                   // how long a press of Carry on or Merge it now waits for the watcher
   let waveAt = 0;                                          // when a task last merged with the panel in view: the leader stops to wave
+  let looking = '';                                        // the task whose round shows what Claude would take (Go on without my answers)
+  const moving = new Map();                                // task key, or finish -> { at, sig }: pressed, until the watcher moves it
   const starting = new Map();                             // attack id -> when the helper was asked, until it answers
   const view = () => $('#attackView');
   const isOpen = () => !!view() && !view().hidden;
@@ -38,14 +47,28 @@ const Attack = (() => {
   const runningOn = p => { const r = running(); return !!(r && p && r.p.id === p.id); };
   const viewOf = a => (a ? T3.watchedAttacks().find(x => x.id === a.id) || null : null);
   const taskOf = (p, x) => (p && x ? p.todos.find(t => t.id === x.id) || null : null);
+  /* a task the running attack still works on */
+  const has = t => { const r = t && running(); return !!r && r.a.tasks.some(x => x.id === t.id && !x.merged); };
   /* A round this attack waits on for the task: not closed with Done Answering, and not one answered before the task
      joined the attack, whose answers went in its copy (his note: "the done answering in the side round panel after an
      attack appeared even though it was already done"). The record keeps the title of the round answered when the task
-     joined (ra, '' with none); a record from before it takes a round answered and attached before the attack as that. */
-  function roundPending(a, x, t) {
-    if (!t || !t.round || t.done || News.roundDone(t)) return false;
+     joined (ra, '' with none); a record from before it takes a round answered and attached before the attack as that.
+     Nor one Claude went on from (1.0.20, his task "You can remove the round from an attack if its answered and the
+     thread is working": "sometimes I tell claude I am done in a conversation"): the watcher says when its thread was at
+     it again after it handed the round over (went), so it leaves by itself however Claude was told. It is back when
+     Claude hands back with questions of it still open: it was at it for something else. */
+  function roundCame(a, x, t) {
+    if (!t || !t.round) return false;
     if (typeof x.ra === 'string') return x.ra !== t.round.title;
     return !(roundState(t).done && (t.round.at || 0) < a.at);
+  }
+  function roundPending(a, x, t, v = viewOf(a)) {
+    if (!t || !t.round || t.done || News.roundDone(t) || !roundCame(a, x, t)) return false;
+    const vt = v && v.tasks.find(y => y.key === x.key);
+    if (!vt) return true;
+    if (['done', 'merging', 'merged'].includes(vt.state)) return false;
+    if (!(vt.went && (t.round.at || 0) < vt.went)) return true;
+    return (vt.state === 'idle' || vt.state === 'round') && !roundState(t).done;
   }
 
   /* The watcher moved on: a task merged keeps its version, an attack finished its end; drawn again while open. An
@@ -95,13 +118,15 @@ const Attack = (() => {
     return best;
   }
   function markSeen() { const e = lastEnded(); if (e && e.a.id !== seenId()) try { localStorage.setItem(SEEN_KEY, e.a.id); } catch (err) { /* this visit only */ } }
-  /* the attack waits on you: a task's row waits (an OK, your answers, handed back), the merge is stuck, or the finish asks */
-  function asks(r, v) {
-    if (!r) return false;
-    const { p, a } = r, m = (v && v.merge) || {}, f = (v && v.finish) || {};
-    if (a.tasks.some(x => !x.merged && stateOf(p, a, x, v).tone === 'ask')) return true;
-    return !!(v && v.state === 'finishing' && (f.state === 'stuck' || (f.state === 'asks' && !ownWait(m.thread))));
+  /* What waits on you, in the rows' order: a task that asks (an OK, a question, your answers, handed back), one that
+     stopped or a merge that got stuck, which wait for their button, and the last step when it does. */
+  function waitsOf(r, v) {
+    if (!r) return [];
+    const { p, a } = r, out = a.tasks.filter(x => !x.merged).map(x => ({ title: x.title, s: stateOf(p, a, x, v) }));
+    if (v && v.state === 'finishing') out.push({ title: '', s: finishState(v) });
+    return out.filter(o => o.s.tone === 'ask' || o.s.act);
   }
+  const asks = (r, v) => waitsOf(r, v).length > 0;
   function doing(r, v) {
     if (v && v.state === 'finishing') return 'finishing';
     if (asks(r, v)) return 'waiting on you';
@@ -145,9 +170,12 @@ const Attack = (() => {
     }
     const { a } = r, merged = a.tasks.filter(x => x.merged).length, left = a.tasks.length - merged;
     const title = key => { const x = a.tasks.find(y => y.key === key); return x ? lineTitle(x.title) : 'a task'; };
-    if (v && v.state === 'finishing') return 'Every task is in. Claude runs the full tests, then pushes.';
-    const wait = a.tasks.filter(x => !x.merged).map(x => ({ x, s: stateOf(p, a, x, v) })).find(o => o.s.tone === 'ask');
-    if (wait) return 'We need you: ' + lineTitle(wait.x.title) + ' waits for your ' + (/answers/.test(wait.s.word) ? 'answers.' : 'OK.');
+    const waits = waitsOf(r, v), qs = waits.reduce((n, o) => n + (o.s.questions || 0), 0);
+    if (waits.length > 1) return 'We need you on ' + countWord(waits.length) + ' tasks' + (qs ? ', ' + plural(qs, 'question', 'questions') + ' in all.' : '.');
+    if (waits.length) return waits[0].title ? 'We need you: ' + lineTitle(waits[0].title) + ' ' + waits[0].s.say : 'Every task is in, and we need you before the push.';
+    if (v && v.state === 'finishing' && finishState(v).tone !== 'out') return 'Every task is in. Claude runs the full tests, then pushes.';
+    const out = v && [...v.tasks, v.merge || {}, v.finish || {}].filter(x => x.state === 'stopped' && x.back > Date.now()).sort((x, y) => y.back - x.back)[0];
+    if (out) return 'We\u2019re out of usage' + (v.resumes ? '. Everyone carries on ' + backAt(out.back) + '.' : ' until ' + backAt(out.back).replace(/^at /, '') + '.');
     const togo = left ? countWord(left) + ' to go' : 'none to go';
     const mg = v && v.tasks.find(t => t.state === 'merging');
     if (mg) return 'Merging ' + title(mg.key) + ' now. ' + (merged ? cap1(countWord(merged)) + ' merged, ' + togo + '.' : 'The first to go in.');
@@ -318,30 +346,99 @@ const Attack = (() => {
     return !!(w && w.bgWait);
   }
   const ORD = n => n + (n % 100 >= 11 && n % 100 <= 13 ? 'th' : ['th', 'st', 'nd', 'rd'][n % 10] || 'th');
-  function stateOf(p, a, x, v) {
-    const vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x);
-    if (x.merged) return { word: 'Merged' + (x.version ? ', ' + x.version : ''), tone: 'merged' };
-    if (!vt) return { word: starting.size ? 'Starting' : 'Waiting for the T3 watcher', tone: 'wait' };
+  const backAt = ms => (ymd(ms) === ymd() ? 'at ' + Usage.clock(ms) : Usage.dayAt(ms));      // at 03:30, or Monday at 18:00
+  /* What a row says, on its tile and beside it: word and sub on the tile, its tone and icon, the thread the tile opens
+     (its own, or the merge's while it merges), why it stands there, how many questions wait there, the leader's say of
+     it, and act, the button that moves it along. */
+  const CARRY = { label: 'Carry on', title: 'Claude picks up where it stopped, in the same conversation' };
+  const MERGE = { label: 'Merge it now', title: 'Claude goes on with this merge, in the merge conversation' };
+  /* One that stopped: on an error, in T3's own words, or out of usage (row 7), which asks nothing of you until the usage is
+     back; T3 then goes on by itself when its own switch is on (Settings, Threads, Resume after usage limits). */
+  function stoppedState(s, v, act, word = 'Stopped') {
+    if (s.back != null) {
+      const left = s.back - Date.now();
+      if (left > 0 || (v.resumes && s.back && left > -10 * 60e3)) return { word: 'Out of usage', tone: 'out', icon: 'clock',
+        sub: left <= 0 ? 'Carrying on by itself' : (v.resumes ? 'Carries on by itself ' : 'Back ') + backAt(s.back) };
+      return { word, tone: 'fail', icon: 'tCritical', why: s.back ? 'Your usage is back.' : 'Your usage ran out.', act, say: s.back ? 'can carry on, your usage is back.' : 'stopped: your usage ran out.' };
+    }
+    return { word: s.why ? word : word + ' on an error', tone: 'fail', icon: 'tCritical', why: s.why, act, say: act === MERGE ? 'stopped while merging.' : 'stopped before it was done.' };
+  }
+  /* What a thread that waits asks: its question, with how many, or your OK, which only T3's own window can give. */
+  function asksState(thread, why) {
+    const w = T3.watchedThread(thread), req = w && w.asks && w.asks[0], qs = (req && req.questions) || [];
+    if (qs.length) return { word: 'Waiting on you', sub: plural(qs.length, 'question', 'questions'), questions: qs.length, tone: 'ask', icon: 'tAnswer', why: qs[0].question, say: 'waits for your answer.' };
+    if (!why && w && w.status === 'waiting') return { word: 'Waiting for your OK', tone: 'ask', icon: 'tApproval', say: 'waits for your OK.' };
+    return { word: 'Waiting on you', tone: 'ask', icon: 'tAnswer', why, say: 'waits for your answer.' };         // asked in plain words, its turn over
+  }
+  const WORK = { tone: 'work', icon: 'claude' };
+  /* The merge while it does not move (row 6: "in place with a button to kick it off"). */
+  function mergeState(v) {
     const m = v.merge || {};
+    if (m.state === 'asks' && !ownWait(m.thread)) return { ...asksState(m.thread, m.why), word: 'Merging, waiting on you' };
+    if (m.state === 'stuck') return { word: 'Merge stuck', tone: 'ask', icon: 'tHeadsup', why: [m.why, m.dirty ? 'It goes on by itself once your folder is clean.' : ''].filter(Boolean).join(' '), act: MERGE, say: 'can\u2019t merge yet.' };
+    if (m.state === 'stopped') return stoppedState(m, v, MERGE, 'Merge stopped');
+    return { word: 'Merging', ...WORK };
+  }
+  function finishState(v) {
+    const f = v.finish || {}, th = v.merge && v.merge.thread;
+    if (movingNow('finish', f)) return { word: 'Going on', ...WORK };
+    if (f.state === 'asks' && !ownWait(th)) return asksState(th, f.why);
+    if (f.state === 'stuck') return { word: 'Waiting on you', tone: 'ask', icon: 'tHeadsup', why: f.why, act: CARRY };
+    if (f.state === 'stopped') return stoppedState(f, v, CARRY);
+    return { word: 'Finishing', ...WORK };
+  }
+  /* Pressed a moment ago: it says so until the watcher moves it, or gives it back after a while. */
+  const sigOf = s => [s.state, s.why, s.back].join('|');
+  function movingNow(key, s) {
+    const m = moving.get(key);
+    if (m && m.sig === sigOf(s) && Date.now() - m.at < MOVE_MS) return true;
+    if (m) moving.delete(key);
+    return false;
+  }
+  async function moveOn(key, s) {
+    const r = running();
+    if (!r || moving.has(key) || !(await T3.goOn(r.a.id, key))) return;
+    moving.set(key, { at: Date.now(), sig: sigOf(s) });
+    refresh();
+  }
+  function stateOf(p, a, x, v) {
+    const vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x), thread = vt ? vt.thread : '';
+    if (x.merged) return { word: 'Merged' + (x.version ? ', ' + x.version : ''), tone: 'merged', icon: 'tick', thread };
+    if (!vt) return { word: starting.size ? 'Starting' : 'Waiting for the T3 watcher', tone: 'wait', icon: 'clock' };
+    const m = v.merge || {};
+    if (movingNow(x.key, vt.state === 'merging' ? m : vt)) return { word: 'Going on', ...WORK, thread: vt.state === 'merging' ? m.thread : thread };
     switch (vt.state) {
-      case 'merged': return { word: 'Merged' + (vt.version ? ', ' + vt.version : ''), tone: 'merged' };
-      case 'merging':
-        if ((m.state === 'asks' && !ownWait(m.thread)) || m.state === 'stuck') return { word: 'Merging, waiting on you', tone: 'ask', why: m.why };
-        if (m.state === 'stopped') return { word: 'Merge stopped', tone: 'fail', why: m.why };
-        return { word: 'Merging', tone: 'work' };
-      case 'done': { const n = v.line.indexOf(x.key); return { word: n <= 0 ? 'Done, next in line' : 'Done, ' + ORD(n + 1) + ' in line', tone: 'done' }; }
-      case 'failed': return { word: 'Did not start', tone: 'fail', why: vt.why };
-      case 'stopped': return { word: 'Stopped on an error', tone: 'fail' };
-      case 'background': return { word: 'Running in the background', tone: 'work', why: vt.why };
-      case 'waiting': return !vt.why && ownWait(vt.thread) ? { word: 'Running in the background', tone: 'work' } : { word: 'Waiting on you', tone: 'ask', why: vt.why };
-      case 'round': return { word: 'Waiting for your answers', tone: 'ask' };
-      case 'idle': return roundPending(a, x, t) ? { word: 'Waiting for your answers', tone: 'ask' } : { word: 'Handed back to you', tone: 'ask', why: vt.why };
+      case 'merged': return { word: 'Merged' + (vt.version ? ', ' + vt.version : ''), tone: 'merged', icon: 'tick', thread };
+      case 'merging': return { ...mergeState(v), thread: m.thread || thread };
+      case 'done': { const n = v.line.indexOf(x.key); return { word: n <= 0 ? 'Done, next in line' : 'Done, ' + ORD(n + 1) + ' in line', tone: 'done', icon: 'tick', thread }; }
+      case 'failed': return { word: 'Did not start', tone: 'fail', icon: 'tCritical', why: vt.why, thread };
+      case 'stopped': return { ...stoppedState(vt, v, CARRY), thread };
+      case 'background': return { word: 'Running in the background', sub: vt.why, ...WORK, thread };
+      case 'waiting': return !vt.why && ownWait(vt.thread) ? { word: 'Running in the background', ...WORK, thread } : { ...asksState(vt.thread, vt.why), thread };
+      case 'round': case 'idle':
+        if (roundPending(a, x, t, v)) {
+          const rs = roundState(t), what = rs.brainstorm ? ['card', 'cards'] : ['question', 'questions'], open = rs.done ? 0 : rs.open;
+          return { word: 'Waiting for your answers', sub: open ? plural(open, ...what) + (rs.answered ? ' left' : '') : 'All answered', questions: rs.brainstorm ? 0 : open, tone: 'ask', icon: 'tWizard', say: 'waits for your answers.', thread };
+        }
+        if (vt.state === 'round') return t && t.round && News.roundDone(t) ? { word: 'Going on', ...WORK, thread }       // told so a moment ago
+          : { word: 'Waiting for your answers', tone: 'ask', icon: 'tWizard', say: 'waits for your answers.', thread };
+        return { word: 'Handed back to you', tone: 'ask', icon: 'chat', why: vt.why, say: 'came back to you.', thread };
       /* a task that needs a round: Claude is building it, until it comes (his note: "it should say building a wizard round") */
-      default: return vt.kind === 'think' && !roundPending(a, x, t) ? { word: 'Building a wizard round', tone: 'work' } : { word: 'Working', tone: 'work' };
+      default: return { word: vt.kind === 'think' && !roundCame(a, x, t) ? 'Building a wizard round' : 'Working', ...WORK, thread };
     }
   }
   const openIn = (env, thread) => (env && thread ? h('button', { class: 'icon-btn atk-open', type: 'button', title: 'Opens its T3 thread', 'aria-label': 'Open its T3 thread',
     onclick: () => T3.follow(T3.threadHref(env, thread)), html: iconSvg('t3', 14) }) : null);
+  /* A task's conversation: a tile with its state (rows 1 and 8: "just make the conversation button have status (maybe a
+     full tile for it)", "a tile with states"). It opens in T3 until the large panel to talk to a leader is built. */
+  function tileOf(x, s, env) {
+    const kids = [h('span', { class: 'ic atk-tile-ic', 'aria-hidden': 'true', html: iconSvg(s.icon, 16) }),
+      h('span', { class: 'atk-tile-words' }, h('span', { class: 'atk-state' }, s.word), s.sub ? h('span', { class: 'atk-tile-sub', dir: 'auto' }, s.sub) : null)];
+    if (!env || !s.thread) return h('span', { class: 'atk-tile' }, kids);
+    return h('button', { class: 'atk-tile', type: 'button', 'data-key': 'k-' + x.key, title: 'Opens its conversation, in T3', 'aria-label': s.word + (s.sub ? ', ' + s.sub : '') + '. Open the conversation of ' + x.title + ' in T3',
+      onclick: () => T3.follow(T3.threadHref(env, s.thread)) }, kids, h('span', { class: 'ic atk-tile-t3', 'aria-hidden': 'true', html: iconSvg('t3', 12) }));
+  }
+  const actBtn = (key, s, was) => (s.act ? h('button', { class: 'btn btn-small atk-act', type: 'button', 'data-key': 'go-' + key, title: s.act.title, onclick: () => moveOn(key, was) }, s.act.label) : null);
   function took(ms) {
     const m = Math.max(0, Math.round(ms / 60000));
     if (m < 1) return 'under a minute';
@@ -462,14 +559,20 @@ const Attack = (() => {
     return h('div', { class: 'atk-col atk-tasks' }, head, cant, h('div', { class: 'atk-groups' }, groups.map(g => msGroup(p, g, groups.length))));
   }
   function msGroup(p, { ms, todos }, n) {
-    const folded = !!(ms && ms.collapsed), picked = todos.filter(t => st.picked.has(t.id)).length;
+    const folded = !!(ms && ms.collapsed), picked = todos.filter(t => st.picked.has(t.id)).length, can = todos.filter(pickable);
     const name = ms ? ms.name : 'No milestone';
+    /* one click picks every task of the milestone, and you take out the ones you don't want (row 9); errands stay out */
+    const all = can.length > 0 && can.every(t => st.picked.has(t.id));
+    const whole = h('input', { type: 'checkbox', class: 'cb atk-ms-cb', checked: all, disabled: !can.length, 'data-key': 'a-' + (ms ? ms.id : 'none'), 'aria-label': 'Pick all of ' + name,
+      title: !can.length ? 'Only errands here: they are done away from the screen' : all ? 'Take them all out' : 'Pick ' + (can.length === 1 ? 'its task' : 'all ' + can.length),
+      onchange: e => { for (const t of can) if (e.target.checked) st.picked.add(t.id); else st.picked.delete(t.id); draw(); } });
+    whole.indeterminate = !all && picked > 0;
     const head = ms ? h('button', { class: 'atk-ms', type: 'button', 'data-key': 'm-' + ms.id, 'aria-expanded': String(!folded), title: (folded ? 'Expand ' : 'Collapse ') + name,
       onclick: () => { ms.collapsed = !ms.collapsed; changed(p, { touch: false }); draw(); } },     // the list's own fold: not work
       h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg(folded ? 'caretR' : 'caretD', 10) }), h('span', { class: 'ic atk-flag', 'aria-hidden': 'true', html: iconSvg('flag', 12) }),
       h('span', { class: 'atk-ms-name', dir: 'auto' }, name), h('span', { class: 'n' }, String(todos.length)), picked ? h('span', { class: 'atk-ms-picked' }, picked + ' picked') : null)
       : n > 1 ? h('p', { class: 'atk-ms atk-ms-none' }, h('span', { class: 'atk-ms-name' }, name), h('span', { class: 'n' }, String(todos.length))) : null;
-    return h('section', { class: 'atk-msg', 'aria-label': name }, head, folded ? null : h('ul', { class: 'atk-task-list' }, todos.map(t => taskRow(p, t))));
+    return h('section', { class: 'atk-msg', 'aria-label': name }, head ? h('div', { class: 'atk-ms-row' }, whole, head) : null, folded ? null : h('ul', { class: 'atk-task-list' }, todos.map(t => taskRow(p, t))));
   }
   /* A task: its box, its title, which opens it in the project view (his note: "when you click a task it opens the task
      for you, like the normal task view"), and its round, in view picked or not: Needs a round to press on a task with
@@ -516,7 +619,7 @@ const Attack = (() => {
       h('select', { id: 'atkEffort', class: 'field atk-select', 'aria-label': 'Effort', disabled: !effort, title: effort ? 'The effort its threads start on' : "T3's default keeps the effort T3's settings give it",
         onchange: e => { T3.keepEffort(p, e.target.value); draw(); } },
         T3.effortsOf(agent).map(x => h('option', { value: x.id, selected: !!effort && x.id === effort.id }, effort ? x.label : "T3's setting"))));
-    const why = no ? no + '.' : !n ? 'Pick the tasks to attack.' : '';
+    const why = no ? no + '.' : !n ? 'Pick the tasks to attack.' : n > PICK_MAX ? 'An attack starts at most ' + PICK_MAX + ' tasks at once: take ' + (n - PICK_MAX) + ' out.' : '';
     return h('div', { class: 'atk-foot' }, folderLine, agentLine, Usage.attackLine(),   // where Claude's session stands (1.0.18, D1)
       h('div', { class: 'atk-go-row' },
         h('button', { id: 'atkGo', class: 'btn btn-accent atk-go', type: 'button', 'aria-disabled': String(!!why), 'aria-describedby': 'atkWhy',
@@ -528,24 +631,28 @@ const Attack = (() => {
   /* the running attack: a row per task, its merge thread, the rounds waiting for you beside them, and more tasks to add */
   function runView(r, v) {
     const { p, a } = r, m = (v && v.merge) || {}, f = (v && v.finish) || {}, env = v && v.env;
+    /* what a task needs shows on its row: why it stands there and its button under its title, its state on its tile */
     const rows = a.tasks.map(x => {
       const s = stateOf(p, a, x, v), vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x);
-      return h('li', { class: 'atk-row t-' + s.tone },
+      return h('li', { class: 'atk-row t-' + s.tone, 'data-row': x.key },
         h('span', { class: 'atk-dot', 'aria-hidden': 'true' }),
         h('span', { class: 'atk-row-text' }, t ? h('button', { class: 'atk-row-title', type: 'button', dir: 'auto', 'data-key': 'r-' + t.id, title: 'Open this task', onclick: () => openTask(p, t) }, x.title)
-          : h('span', { class: 'atk-row-title', dir: 'auto' }, x.title), h('span', { class: 'atk-branch', dir: 'ltr' }, x.branch)),
-        h('span', { class: 'atk-state' }, s.word, s.why ? h('span', { class: 'atk-state-why' }, String(s.why)) : null),
-        openIn(env, vt && vt.thread));
+          : h('span', { class: 'atk-row-title', dir: 'auto' }, x.title), h('span', { class: 'atk-branch', dir: 'ltr' }, x.branch),
+          s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, actBtn(x.key, s, vt && vt.state === 'merging' ? m : vt)),
+        tileOf(x, s, env));
     });
     const since = 'Started ' + fmtStamp(a.at) + ', ' + took(Date.now() - a.at) + ' so far.';
     const into = v && v.base ? ' Merging into ' + v.base + ', one task at a time, in the order they finish.' : '';
-    const fin = v && v.state === 'finishing' ? h('p', { class: 'atk-finish', role: 'status' },
-      f.state === 'stuck' || (f.state === 'asks' && !ownWait(m.thread)) ? 'Finishing, waiting on you' + (f.why ? ': ' + f.why : '.') : f.state === 'stopped' ? 'Finishing stopped' + (f.why ? ': ' + f.why : '.')
-        : 'Every task is merged: Claude runs the full tests, then pushes.', openIn(env, m.thread)) : null;
-    const mergeLine = m.thread ? h('p', { class: 'atk-line atk-merge' }, h('b', null, 'Merge thread:'), ' ',
-      m.state === 'merging' || (m.state === 'asks' && ownWait(m.thread)) ? 'merging' : m.state === 'asks' || m.state === 'stuck' ? 'waiting on you' : m.state === 'stopped' ? 'stopped' : 'waiting for the next task', openIn(env, m.thread)) : null;
+    /* the last step: the full tests, then the push, with what it needs in its place too */
+    const fs = v && v.state === 'finishing' ? finishState(v) : null;
+    const fin = fs ? h('div', { class: 'atk-finish t-' + fs.tone, role: 'status' },
+      h('p', null, fs.tone === 'work' ? 'Every task is merged: Claude runs the full tests, then pushes.' : fs.tone === 'out' ? 'Every task is merged, and you are out of usage. ' + fs.sub + '.'
+        : (fs.tone === 'fail' ? 'Finishing stopped' : 'Finishing, waiting on you') + (fs.why ? ': ' + fs.why : '.')), actBtn('finish', fs, f), openIn(env, m.thread)) : null;
+    const mergeLine = m.thread && !fs ? h('p', { class: 'atk-line atk-merge' }, h('b', null, 'Merge thread:'), ' ',
+      m.state === 'merging' || (m.state === 'asks' && ownWait(m.thread)) ? 'merging' : m.state === 'asks' || m.state === 'stuck' ? 'waiting on you' : m.state === 'stopped' ? (m.back > Date.now() ? 'out of usage' : 'stopped')
+        : 'waiting for the next task', openIn(env, m.thread)) : null;
     const warn = blocked() ? h('p', { class: 'atk-blocked', role: 'status' }, blocked() + '.') : null;
-    const side = roundsPanel(r);
+    const side = roundsPanel(r, v);
     const folderLine = a.folder ? h('p', { class: 'atk-line atk-run-folder' }, h('b', null, 'Folder:'), ' ', folderEl(p, a.folder)) : null;
     const main = h('div', { class: 'atk-run-main' }, h('p', { class: 'atk-since' }, since + into), folderLine, h('ol', { class: 'atk-rows' }, rows), mergeLine, fin);
     const finishing = v && v.state === 'finishing';
@@ -554,24 +661,44 @@ const Attack = (() => {
   }
 
   /* Unanswered wizard rounds (his description: "all rounds that needs answering will be on the side panel ... if you
-     finish all the wizard rounds the side panel will close"): the rounds this attack waits on (roundPending) */
-  function roundsPanel(r) {
+     finish all the wizard rounds the side panel will close"): the rounds this attack waits on (roundPending). Since
+     1.0.20 one with no answer yet has Go on without my answers, which first lists what Claude would take (G1); with the
+     first answer in it is Done Answering (his note on row 2: "in the old way. as soon as I answer 1 question it becomes
+     done answering"), and what is left open goes as Claude recommends. */
+  function roundsPanel(r, v) {
     const { p, a } = r;
-    const rows = a.tasks.filter(x => !x.merged).map(x => ({ x, t: taskOf(p, x) })).filter(({ x, t }) => roundPending(a, x, t)).map(({ t }) => {
-      const rs = roundState(t);
+    const rows = a.tasks.filter(x => !x.merged).map(x => ({ x, t: taskOf(p, x) })).filter(({ x, t }) => roundPending(a, x, t, v)).map(({ t }) => {
+      const rs = roundState(t), left = News.leftOf(t, rs), look = looking === t.id && !rs.answered;
       return h('li', { class: 'atk-round' },
         h('span', { class: 'atk-round-head' }, hatEl(t, 14), h('span', { class: 'atk-round-title', dir: 'auto' }, t.round.title)),
         h('button', { class: 'atk-round-task', type: 'button', dir: 'auto', 'data-key': 'rt-' + t.id, title: 'Open this task', onclick: () => openTask(p, t) }, t.text),
         h('span', { class: 'atk-round-state' }, roundWords(rs)),
-        h('span', { class: 'atk-round-acts' },
+        look ? lookEl(p, t, rs) : h('span', { class: 'atk-round-acts' },
           h('button', { class: 'btn btn-small', type: 'button', 'data-key': 'w-' + t.id, title: rs.done ? 'Opens it in your wizard' : 'Answers it in your wizard',
             onclick: () => Rounds.wizard(p, t) }, h('span', { class: 'hat ' + (rs.done ? 'hat-done' : 'hat-open'), 'aria-hidden': 'true', html: hatSvg(12) }), rs.done ? 'Open in wizard' : 'Wizard it'),
-          rs.answered ? h('button', { class: 'btn btn-small atk-done', type: 'button', 'data-key': 'd-' + t.id, title: 'Sends “done” to Claude in its T3 thread, so it goes on with your answers',
-            onclick: () => { if (News.doneAnswering(p, t)) draw(); } }, 'Done Answering') : null));
+          rs.answered ? h('button', { class: 'btn btn-small atk-done', type: 'button', 'data-key': 'd-' + t.id, title: 'Sends “done” to Claude in its T3 thread, so it goes on with your answers' + (left.open ? '. ' + left.tip : ''),
+            onclick: () => { if (News.doneAnswering(p, t)) draw(); } }, 'Done Answering')
+            : h('button', { class: 'btn btn-small btn-quiet atk-without', type: 'button', 'data-key': 'g-' + t.id, title: 'Shows what Claude would go with, before anything is sent',
+              onclick: () => { looking = t.id; draw(); focusIn('[data-key="y-' + CSS.escape(t.id) + '"]'); } }, 'Go on without my answers')),
+        rs.answered && left.open ? h('span', { class: 'atk-round-left' }, left.say) : null);
     });
     if (!rows.length) return null;
     return h('aside', { class: 'atk-side', 'aria-label': 'Unanswered wizard rounds' }, h('h3', { class: 'atk-h' }, 'Unanswered wizard rounds'), h('ul', { class: 'atk-round-list' }, rows));
   }
+  /* What Claude would go with, question by question, before it goes on without your answers (G1). */
+  function lookEl(p, t, rs) {
+    const picks = roundPicks(t);
+    const back = () => { looking = ''; draw(); focusIn('[data-key="g-' + CSS.escape(t.id) + '"]'); };
+    return h('div', { class: 'atk-look', onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); back(); } } },
+      h('p', { class: 'atk-look-h' }, picks.length ? 'Claude would go with:' : 'A brainstorm recommends no answers: Claude would think it through itself.'),
+      picks.length ? h('ol', { 'data-scroll': 'look' }, picks.map(x => h('li', null, h('span', { class: 'q', dir: 'auto' }, x.q),
+        h('span', { class: 'a' + (x.pick ? '' : ' own'), dir: 'auto' }, x.pick || 'Claude thinks this one through itself')))) : null,
+      h('span', { class: 'atk-round-acts' },
+        h('button', { class: 'btn btn-small atk-done', type: 'button', 'data-key': 'y-' + t.id, title: 'Tells Claude, in its T3 thread, to go on with these',
+          onclick: () => { if (News.withoutAnswers(p, t)) { looking = ''; draw(); } } }, picks.length ? 'Go on with these' : 'Go on'),
+        h('button', { class: 'btn btn-small btn-quiet', type: 'button', 'data-key': 'z-' + t.id, title: 'The round keeps waiting for you', onclick: back }, 'Not yet')));
+  }
+  const focusIn = sel => { const b = $(sel, view()); if (b) b.focus({ preventScroll: true }); };
 
   /* Past attacks (C1), newest first, every building's */
   function pastView() {
@@ -601,6 +728,6 @@ const Attack = (() => {
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
-  return { init, open, close, toggle, isOpen, shown, refresh, backFrom, fromWatch, running, runningOn, crewMood, pacing, waveAt: () => waveAt, paintButton,
+  return { init, open, close, toggle, isOpen, shown, refresh, backFrom, fromWatch, running, runningOn, has, crewMood, pacing, waveAt: () => waveAt, paintButton,
     _test: { starting: () => starting.size, pick: (pid, ids) => { st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();

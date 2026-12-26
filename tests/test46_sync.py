@@ -546,6 +546,7 @@ with sync_playwright() as p:
     A.screenshot(path=str(SH / '467-sync-paused.png'))
     A.click('#btnSyncResume')
     until(A, lambda: 'calm' not in (A.get_attribute('#syncAlert', 'class') or ''))      # the alert clears a moment after the click
+    until(A, lambda: ev("() => document.activeElement.id") == 'btnSyncPause')           # and the box is drawn again a moment after that
     ok('Resume sync leaves it on Pause sync (f3)', ev("() => document.activeElement.id") == 'btnSyncPause' and not A.get_attribute('#syncAlert', 'class').count('calm'), ev("() => document.activeElement.id"))
     A.click('#btnSyncPause')
     reqs = gh.count('tok-pc')
@@ -566,6 +567,10 @@ with sync_playwright() as p:
     A.wait_for_timeout(1200)
     ev(f"() => {{ const p = getProject('{gp}'); p.todos.push({{ ...p.todos[0], id: uid('t'), text: 'Added while nothing saved' }}); p.todos[1].text = 'Renamed while nothing saved'; changed(p); const f = freePlots()[0]; createProject('Planted while nothing saved', f); }}")
     ok('the changes reach the shared copy', until(A, lambda: 'Renamed while nothing saved' in named(0) and any(json.loads(d).get('name') == 'Planted while nothing saved' for f, d in gh.files().items() if f.startswith('projects/')), 15000))
+    # the phone answers with the new task put among its milestone's, and the PC may answer that: counted once both are quiet
+    commits, n = lambda: gh.count('tok-pc', 'POST', 'git/commits') + gh.count('tok-phone-2', 'POST', 'git/commits'), -1
+    while n != commits():
+        n = commits(); A.wait_for_timeout(2000)
     newest, sent = ev("() => DB.projects.map(p => p.name).sort()"), gh.count('tok-pc', 'POST', 'git/commits')
     ev("async (old) => { await Store.settled(); await Store._test.drop(); window.__old = old; }", old)
     A.goto('about:blank'); A.goto(FILE.replace('index.html', 'src/VERSION'))                       # the same browser, no city open: the older city in the box, as 1.0.16 left it

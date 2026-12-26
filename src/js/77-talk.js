@@ -43,7 +43,7 @@ const Talk = (() => {
           if (no) { whyFor = p.id; redraw(p); focusOn('#pvTalkBtn'); return; }     // greyed, it says why (as the T3 tile does, F6.5)
           openFor = p.id; agents = false; whyFor = ''; redraw(p); focusOn('#pvTalkIn');
         } }, iconEl('chat', 14), 'Talk to ' + name)),
-        whyFor === p.id && no ? h('p', { class: 'note pv-talk-why', role: 'status' }, no + '.') : null);
+        ...(whyFor === p.id && no ? [h('p', { class: 'note pv-talk-why', role: 'status' }, no + '.')] : []));   // append writes a null as the word (until 1.0.19 under every Talk)
       return el;
     }
     const f = OpenInClaude.folderFor(p);

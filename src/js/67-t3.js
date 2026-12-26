@@ -370,7 +370,7 @@ const T3 = (() => {
         const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, msig]), moved = !watched || watched.sig !== sig;
         watched = { at: d.at, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, using: d.using === 1, attacks, folders, msig };
+          attacking: d.attacking === 1, going: d.going === 1, using: d.using === 1, attacks, folders, msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
         if (moved) { fillKept(); watchMoved(); }
@@ -972,8 +972,16 @@ const T3 = (() => {
   /* Done Answering on a round's page (0.2.2, Done until 0.2.15): the word "done", as a reply, so Claude reads the
      round's answers and goes on. An idle thread starts on it; a busy one takes it as its next turn, interrupting
      nothing. A thread the task keeps needs no watcher: t3 thread send names it alone. also: what else the click did,
-     said after it ("2 questions count as skipped."). */
-  const done = (p, w, also = '') => talk(p, w, { action: 'reply', mode: 'auto', message: 'done' }, 'Telling Claude you are done.' + (also ? ' ' + also : ''), { done: true });
+     said after it ("2 questions count as skipped."). failed: what to put back when T3 did not take it (1.0.20). */
+  const done = (p, w, { also = '', message = 'done', failed = null } = {}) => talk(p, w, { action: 'reply', mode: 'auto', message }, 'Telling Claude you are done.' + (also ? ' ' + also : ''), { done: true, failed });
+  /* In an attack, a round moves on with what you leave open (Moving an Attack Along, Round 1, row 2): Go on without my
+     answers, or Done Answering on one you answered in part. Claude takes what it recommended, and thinks through
+     itself what it recommended nothing for. */
+  const TAKE = 'For each of them go with what you recommended, and where you recommended nothing think it through yourself and decide. Do not ask me about them again.';
+  const leftText = (title, left, what) => 'done. I left ' + left + ' ' + what + ' of ' + title + ' open on purpose. ' + TAKE;
+  const without = (p, w, title, { brainstorm = false, failed = null } = {}) => talk(p, w, { action: 'reply', mode: 'auto', message: 'Go on without my answers to ' + title + '. '
+    + (brainstorm ? 'Take what is in it so far and think the rest through yourself.' : TAKE.replace('For each of them', 'For each question')) + ' Then go on with the task.' },
+    'Telling Claude to go on without your answers.', { without: true, failed });
   /* Commit and push (his task "Allow Committing by adding commit and Push button", Commit and Push Button, Round 1): the
      commit message Claude sent, as it showed on the card (R1, r8), sent into the thread as a reply, as Done Answering
      sends "done"; Claude commits and pushes by the skill's commit rules and says so with a committed change. Its first
@@ -994,10 +1002,11 @@ const T3 = (() => {
     const open = s.env && s.thread ? [{ label: 'Check T3', run: () => follow(threadHref(s.env, s.thread)) }] : [];        // Check T3, Round 1, M2: the name everywhere
     if (!a.ok) {
       if (s.request && typeof News !== 'undefined') News.unanswer(s.request);
+      if (s.failed) s.failed();
       toast(String(a.error || 'T3 did not take it.'), 'error', a.down ? [{ label: 'Open T3', run: () => follow(s.env && s.thread ? threadHref(s.env, s.thread) : 't3code://new') }] : open);
       return;
     }
-    const words = s.done ? 'Told Claude you are done on ' + s.name + '.' : s.commit ? 'Told Claude to commit and push on ' + s.name + '.' : s.action === 'answer' ? 'Answered Claude on ' + s.name + '.'
+    const words = s.done ? 'Told Claude you are done on ' + s.name + '.' : s.without ? 'Told Claude to go on without your answers on ' + s.name + '.' : s.commit ? 'Told Claude to commit and push on ' + s.name + '.' : s.action === 'answer' ? 'Answered Claude on ' + s.name + '.'
       : a.queued && s.mode === 'steer' ? 'T3 took it as Claude’s next turn on ' + s.name + ': the turn could not be steered.'
       : s.mode === 'steer' ? 'Steered Claude on ' + s.name + '.' : s.mode === 'queue' ? 'Queued for Claude’s next turn on ' + s.name + '.' : 'Sent to Claude on ' + s.name + '.';
     toast(words, '', open, { lead });
@@ -1018,6 +1027,20 @@ const T3 = (() => {
     follow('nullovation-t3:attack/' + id);
     pending.set(id, { p: null, title: 'the attack', name: 'the attack', at: Date.now(), test: false, taken: false, attack: true, file, onAnswer });
     watch(0);
+    return true;
+  }
+  /* Carry on and Merge it now, in a running attack (Moving an Attack Along, Round 1, rows 5 and 6): the city asks the
+     watcher with t3/go-<id>.json, which names the attack and the task (or finish, its last step) and nothing to say; the
+     watcher takes it at its next look and sends its own words into the conversation that stopped. */
+  async function goOn(attack, key) {
+    const no = why() || (!watchLive() ? 'The T3 watcher is not running. The T3 setup starts it, in Settings, Links' : !watched.running ? 'T3 is closed: open it, then try again'
+      : !watched.going ? 'Run the T3 setup again, in Settings, Links, so a task can carry on from here' : '');
+    if (no) { toast(no + '.', 'error'); return false; }
+    const id = newId();
+    try { await ClaudeWork.write(SUB + '/go-' + id + '.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-attack-go', version: 1, id, at: Date.now(), attack, key })); } catch (e) {
+      toast('The city could not write it into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.', 'error');
+      return false;
+    }
     return true;
   }
   /* The Attack popup asks the watcher whether each building's folder can be attacked: t3/attack-check.json, written
@@ -1063,6 +1086,7 @@ const T3 = (() => {
           pending.delete(id);
           try { await ClaudeWork.remove(SUB + '/' + file); } catch (e) { /* the helper clears it after a day */ }
           const words = 'T3 did not pick up ' + s.title + '. Has the T3 setup run on this PC? It is in Settings, Links.';
+          if (s.failed) s.failed();
           if (s.attack) s.onAnswer({ ok: false, error: words }); else toast(words, 'error');
           continue;
         }
@@ -1167,13 +1191,13 @@ const T3 = (() => {
 
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
     effortsOf, agentLabel, agentHint, defaultFor, shortOf, KNOWN,                // T3's models from T3 itself (1.0.13)
-    threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, commit, commitText,
+    threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText,
     watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     openNew: () => follow('t3code://new'),             // Check T3 with no thread to name: T3 Code itself (0.1.97, F1)
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
     fromUpdate, link, unlink, keepers, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
-    attack, checkFolders, folderState, keepThread, follow,                   // an attack (1.0.0)
+    attack, checkFolders, folderState, keepThread, follow, goOn,             // an attack (1.0.0), and what moves it along (1.0.20)
     talkOf, settleThread, agentEls,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), watchedAttacks: () => (watchLive() && watched.attacks) || [],
     MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, dressRow, sample,   // T3 at work (0.2.9)

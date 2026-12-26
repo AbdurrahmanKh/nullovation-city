@@ -6,7 +6,9 @@ puts each task in line once its turn has ended, its result file says done and gi
 merge at a time into the attack's merge thread in the building's folder itself, the next only once Claude says merged
 and git shows the commit on main; it sends back a commit that credits Claude; it drops a merged task's copy and branch;
 and once every task is merged it asks Claude to finish, and ends the attack on its word. It also answers the Attack
-popup's folder checks. Against a fake t3 command that makes real git worktrees, a fake T3 server for the watcher's look,
+popup's folder checks. Since 1.0.20 it says why a task stopped, in T3's own words, or when your usage is back; a merge
+stuck on changes in your folder goes again by itself once it is clean; and it takes the city's asks to carry on
+(t3/go-<id>.json), sending its own words. Against a fake t3 command that makes real git worktrees, a fake T3 server for the watcher's look,
 and a real git repository."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
 from testkit import ROOT
@@ -73,6 +75,8 @@ now_iso = lambda: time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime())
 status = {}                                               # thread id -> its status, as the test plays it
 bg = {}                                                   # thread id -> its pendingBackgroundTasks
 pend = {}                                                 # thread id -> its requests waiting for you, as a read counts them
+acts = {}                                                 # thread id -> its latest items, as a read of its activity gives them
+runid = {}                                                # thread id -> its latest run
 class H(http.server.BaseHTTPRequestHandler):
     def log_message(self, *a): pass
     def reply(self, code, body=None, sse=False, headers=None):
@@ -92,9 +96,9 @@ class H(http.server.BaseHTTPRequestHandler):
         name, args = body['params']['name'], body['params'].get('arguments', {})
         if name == 't3_project_list': out = {'projects': [{'id': 'p-g', 'workspaceRoot': str(repo)}]}
         elif name == 't3_thread_list': out = {'threads': [{'threadId': k, 'title': k, 'status': v, 'providerInstanceId': 'claudeAgent', 'model': 'claude-opus-5-5', 'projectId': 'p-g',
-                                                          'updatedAt': now_iso(), 'createdAt': now_iso(), 'itemCount': 0, 'pendingBackgroundTasks': bg.get(k, [])} for k, v in status.items()]}
+                                                          'updatedAt': now_iso(), 'createdAt': now_iso(), 'itemCount': 0, 'pendingBackgroundTasks': bg.get(k, []), 'latestRunId': runid.get(k, 'run-1')} for k, v in status.items()]}
         elif name == 't3_pending_request': out = {'requestIds': []}
-        elif name == 't3_thread_read': out = {'thread': {'threadId': args['threadId'], 'pendingRequestCount': pend.get(args['threadId'], 0)}, 'items': []}
+        elif name == 't3_thread_read': out = {'thread': {'threadId': args['threadId'], 'pendingRequestCount': pend.get(args['threadId'], 0)}, 'items': acts.get(args['threadId'], []) if args.get('view') == 'activity' else []}
         else: out = {'items': []}
         return self.reply(200, {'jsonrpc': '2.0', 'id': rid, 'result': {'content': [{'type': 'text', 'text': json.dumps(out)}]}})
 httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
@@ -313,6 +317,142 @@ try:
     ok('every attack branch is gone from the repository', not left, left)
     ok('a new attack can start once it is finished', ask('attack03', attack='att3', tasks=[dict(TASKS[0], key='t_new', branch='attack/20261218-new-task-new1')]).returncode == 0 and answer('attack03')['ok'], answer('attack03'))
 
+    # ---------- moved along from inside the city (1.0.20, Moving an Attack Along, Round 1) ----------
+    runs = state(); runs.pop('att3', None); put_state(runs)
+    MOVE = [{'key': k, 'title': t, 'kind': kind, 'branch': 'attack/20261226-' + k.replace('_', '-'), 'thread': '', 'message': '# Task: ' + t + '\nProject: Garden planner'}
+            for k, t, kind in (('m_err', 'Tune the reminders', 'build'), ('m_rnd', 'Plan the seasons', 'think'), ('m_mrg', 'Publish the app', 'build'))]
+    ask('attack05', attack='att5', tasks=MOVE)
+    th = {t['key']: t['thread'] for t in answer('attack05')['tasks']}
+    mv = lambda k: task_view(k, 'att5')
+    sent = lambda: t3_calls('send')
+    asked = []
+    def go(key, attack='att5', at=None, **kw):
+        ident = 'go%06d' % len(asked); asked.append(ident)
+        p = claude / 't3' / ('go-' + ident + '.json')
+        p.write_text(json.dumps({'app': 'nullovation-city', 'kind': 't3-attack-go', 'version': 1, 'id': ident, 'at': at if at is not None else int(time.time() * 1000), 'attack': attack, 'key': key, **kw}), encoding='utf-8')
+        return p
+    def back(name, by=60000, attack='att5'):              # as if what the watcher sent, or a task's start, were a minute ago
+        runs = state(); (runs[attack][name] if name in ('merge', 'finish') else runs[attack]['tasks'][name])['since' if name not in ('merge', 'finish') else 'sent'] -= by; put_state(runs)
+    def older(name, by=600):                              # a result file written ten minutes ago
+        p = claude / 't3' / 'attack-att5' / name; os.utime(p, (time.time() - by, time.time() - by))
+    status.update({v: 'running' for v in th.values()}); look()
+    ok('the watcher says it takes the city\'s asks to carry on', watch().get('going') == 1, watch().get('going'))
+    ok('three at work', [t['state'] for t in view('att5')['tasks']] == ['working'] * 3)
+
+    # why one stopped, in T3's own words
+    err = th['m_err']
+    status[err] = 'failed'
+    acts[err] = [{'type': 'error', 'status': 'failed', 'title': 'Provider error', 'text': 'API Error: 529\n  Overloaded', 'updatedAt': now_iso()},
+                 {'type': 'error', 'status': 'completed', 'title': 'Retrying', 'text': 'Lost for a moment', 'updatedAt': now_iso()}]
+    look()
+    ok('a task that stopped says why, in T3\'s words, not an error it got over', mv('m_err')['state'] == 'stopped' and mv('m_err').get('why') == 'API Error: 529 Overloaded' and 'back' not in mv('m_err'), mv('m_err'))
+    status[err], runid[err], acts[err] = 'interrupted', 'run-2', [{'type': 'run_interrupt_result', 'text': 'Run interrupted by user', 'updatedAt': now_iso()}]
+    look()
+    ok('one you stopped in T3 says that', mv('m_err').get('why') == 'You stopped it in T3.', mv('m_err'))
+    status[err], runid[err], acts[err] = 'failed', 'run-3', []
+    look()
+    ok('with nothing written there, it says its turn ended', mv('m_err').get('why') == 'T3 ended its turn before the work was done.', mv('m_err'))
+    t0 = int(time.time()) - 3600
+    acts[err] = [{'type': 'system_notice', 'text': 'Claude usage limit reached. This turn is paused until the 5-hour limit resets in 4h 8m.', 'updatedAt': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(t0))},
+                 {'type': 'error', 'status': 'failed', 'title': 'Usage limit reached', 'text': 'Usage limit reached', 'updatedAt': now_iso()}]
+    runid[err] = 'run-4'
+    look()
+    ok('one the usage limit stopped says when it is back, from T3\'s notice and its time, and no error', mv('m_err').get('back') == t0 * 1000 + (4 * 60 + 8) * 60000 and 'why' not in mv('m_err'), mv('m_err'))
+    ok('T3 does not carry on by itself until its own switch is on', 'resumes' not in view('att5'))
+    settings = t3home / 'userdata' / 'settings.json'
+    settings.write_text(json.dumps({'autoResumeLimitedThreads': True}), encoding='utf-8'); look()
+    ok('with Resume after usage limits on in T3, the attack says so', view('att5').get('resumes') is True, view('att5').get('resumes'))
+    settings.unlink()
+
+    # Carry on: the city's ask, the watcher's words
+    n = len(sent()); p = go('m_err'); look()
+    ok('Carry on goes into the task\'s own conversation, in the watcher\'s words: from where it stopped, its branch, its result file', len(sent()) == n + 1 and sent()[-1]['args'][2] == err
+       and sent()[-1]['message'].startswith('Carry on with this task from where you stopped') and '- Your branch: attack/20261226-m-err' in sent()[-1]['message'] and 'task-m_err.json' in sent()[-1]['message'], sent()[-1])
+    ok('the ask is taken once, and the task is at work, its stop forgotten', not p.exists() and mv('m_err')['state'] == 'working' and 'back' not in mv('m_err') and 'why' not in mv('m_err'), mv('m_err'))
+    look()
+    ok('until T3 starts its turn it stays so, and nothing is sent twice', mv('m_err')['state'] == 'working' and len(sent()) == n + 1, mv('m_err'))
+    status[err], runid[err] = 'running', 'run-5'; look()
+    n = len(sent())
+    left = [go('m_err'), go('m_err', at=int(time.time() * 1000) - 900000), go('m_rnd', app='another-app'), go('nobody'), go('m_err', attack='att1'), go('../x')]
+    look()
+    ok('one at work is left alone; an ask too old, another app\'s, for no task of it or an attack over does nothing, each file taken', len(sent()) == n and not any(x.exists() for x in left) and mv('m_err')['state'] == 'working',
+       ([x.name for x in left if x.exists()], len(sent()) - n))
+    status[err], runid[err] = 'failed', 'run-6'; acts[err] = []; look()
+    ok('carried on and stopped again a moment later: it says so at once', mv('m_err')['state'] == 'stopped', mv('m_err'))
+    t3_open(False); p = go('m_err'); look()
+    ok('with T3 closed the ask waits', p.exists() and len(sent()) == n)
+    t3_open(); look()
+    ok('and goes once T3 is open', not p.exists() and len(sent()) == n + 1 and mv('m_err')['state'] == 'working', mv('m_err'))
+    status[err], runid[err] = 'running', 'run-7'
+
+    # a round, and what an earlier turn wrote
+    rnd = th['m_rnd']
+    status[rnd] = 'idle'; result('att5', 'task-m_rnd.json', {'result': 'round'}); look()
+    ok('a round attached waits for your answers', mv('m_rnd')['state'] == 'round' and 'went' not in mv('m_rnd'), mv('m_rnd'))
+    status[rnd] = 'running'; look()
+    ok('Claude at it again, with your answers or without: it says since when', mv('m_rnd')['state'] == 'working' and isinstance(mv('m_rnd').get('went'), int), mv('m_rnd'))
+    older('task-m_rnd.json'); back('m_rnd'); status[rnd] = 'idle'; look()
+    ok('its turn ended with no new word: handed back, not waiting for the round it had written before', mv('m_rnd')['state'] == 'idle' and isinstance(mv('m_rnd').get('went'), int), mv('m_rnd'))
+    result('att5', 'task-m_rnd.json', {'result': 'round'}); look()
+    ok('a new round waits again', mv('m_rnd')['state'] == 'round' and 'went' not in mv('m_rnd'), mv('m_rnd'))
+    # a turn that came and went between two looks, as one the usage limit stops at once
+    status[rnd], runid[rnd], acts[rnd] = 'failed', 'run-1b', [{'type': 'error', 'status': 'failed', 'title': 'Provider error', 'text': 'Gone in a second'}]; look()
+    ok('a turn over before the watcher saw it at work: it says it stopped, not that the round still waits', mv('m_rnd')['state'] == 'stopped' and mv('m_rnd').get('why') == 'Gone in a second' and isinstance(mv('m_rnd').get('went'), int), mv('m_rnd'))
+    status[rnd], runid[rnd] = 'idle', 'run-1c'; result('att5', 'task-m_rnd.json', {'result': 'round'}); look()
+    ok('one that attached another round in it waits on that', mv('m_rnd')['state'] == 'round' and 'went' not in mv('m_rnd'), mv('m_rnd'))
+    look()
+    ok('and goes on waiting while nothing new happens there', mv('m_rnd')['state'] == 'round' and 'went' not in mv('m_rnd'))
+    runid[rnd] = 'run-1d'; result('att5', 'task-m_rnd.json', {'result': 'round'}); look()
+    ok('a second round in a short turn waits as the first did', mv('m_rnd')['state'] == 'round' and 'went' not in mv('m_rnd'), mv('m_rnd'))
+    status[rnd] = 'running'; look(); older('task-m_rnd.json'); status[rnd], runid[rnd] = 'failed', 'run-2'; acts[rnd] = [{'type': 'error', 'status': 'failed', 'title': 'Provider error', 'text': 'Boom'}]; look()
+    ok('one that stopped after its round says it stopped, not that it waits for answers', mv('m_rnd')['state'] == 'stopped' and mv('m_rnd').get('why') == 'Boom', mv('m_rnd'))
+    status[rnd], runid[rnd] = 'running', 'run-3'; look()
+
+    # a merge stuck on what waits in your folder
+    wt = trees / 'attack-20261226-m-mrg'; commit_in(wt, 'publish.txt', 'publish\n', 'Publish')
+    status[th['m_mrg']] = 'idle'; result('att5', 'task-m_mrg.json', {'result': 'done'}); look()
+    mt = view('att5')['merge'].get('thread'); status[mt] = 'running'; look()
+    ok('its merge starts', mv('m_mrg')['state'] == 'merging' and view('att5')['merge']['state'] == 'merging', view('att5')['merge'])
+    was = (repo / 'app.txt').read_text(encoding='utf-8'); (repo / 'app.txt').write_text('yours\n', encoding='utf-8')
+    status[mt] = 'idle'; result('att5', 'merge-m_mrg.json', {'result': 'stuck', 'why': 'Your folder has a change that is not mine.'}); back('merge'); look()
+    m = view('att5')['merge']
+    ok('stuck on a change of yours: why, and how many wait in your folder', m['state'] == 'stuck' and m['why'] == 'Your folder has a change that is not mine.' and m.get('dirty') == 1, m)
+    n = len(sent()); look()
+    ok('while they wait there, nothing is sent', len(sent()) == n and view('att5')['merge']['state'] == 'stuck')
+    (repo / 'app.txt').write_text(was, encoding='utf-8'); look()
+    m = view('att5')['merge']
+    ok('once the folder is clean the merge goes on by itself, in the same conversation', len(sent()) == n + 1 and sent()[-1]['args'][2] == mt and 'Go on with this merge: it did not end.' in sent()[-1]['message']
+       and '- Merge this branch now: attack/20261226-m-mrg' in sent()[-1]['message'] and m['state'] == 'merging' and 'dirty' not in m and 'why' not in m, (m, sent()[-1]['message'][-400:]))
+    look()
+    ok('once, not at every look', len(sent()) == n + 1)
+    older('merge-m_mrg.json'); back('merge'); look()
+    m = view('att5')['merge']
+    ok('handed back with no new word: it says that, not what the try before it said', m['state'] == 'stuck' and m['why'] == 'The merge thread handed back without saying merged.' and 'dirty' not in m, m)
+    n = len(sent()); look()
+    ok('a folder that was clean all along moves nothing by itself', len(sent()) == n)
+    go('m_mrg'); look()
+    ok('Merge it now sends it again', len(sent()) == n + 1 and 'Go on with this merge' in sent()[-1]['message'] and view('att5')['merge']['state'] == 'merging', view('att5')['merge'])
+    status[mt], runid[mt] = 'failed', 'run-2'; acts[mt] = [{'type': 'system_notice', 'text': 'Claude usage limit reached. This turn is paused until the weekly limit resets in 1d 2h.', 'updatedAt': now_iso()},
+                                                            {'type': 'error', 'status': 'failed', 'title': 'Usage limit reached', 'text': 'x'}]
+    back('merge'); look()
+    m = view('att5')['merge']
+    ok('a merge the usage limit stopped says when it is back too', m['state'] == 'stopped' and abs(m.get('back', 0) - (time.time() + 26 * 3600) * 1000) < 120000 and 'why' not in m, m)
+
+    # the last step
+    runs = state(); r5 = runs['att5']
+    for k in r5['tasks']: r5['tasks'][k]['state'] = 'merged'
+    r5['merge'], r5['line'] = {'thread': mt, 'state': 'idle'}, []; put_state(runs)
+    status[mt], runid[mt] = 'idle', 'run-3'; look()
+    ok('every task in: the watcher asks Claude to finish', view('att5')['state'] == 'finishing' and 'Finish the attack, as the nullovation-city skill' in sent()[-1]['message'], sent()[-1]['message'])
+    result('att5', 'finish.json', {'result': 'stuck', 'why': 'One of the full tests fails.'}); back('finish'); look()
+    ok('stuck there it says why', view('att5')['finish'] == {'state': 'stuck', 'why': 'One of the full tests fails.'}, view('att5')['finish'])
+    n = len(sent()); go('finish'); look()
+    ok('Carry on goes on with the last step from where it is', len(sent()) == n + 1 and sent()[-1]['args'][2] == mt and 'Go on with finishing the attack from where it is now: as the nullovation-city skill' in sent()[-1]['message']
+       and 'finish.json' in sent()[-1]['message'] and view('att5')['finish'] == {'state': 'working'}, (view('att5')['finish'], sent()[-1]['message']))
+    status[mt] = 'running'; look(); status[mt] = 'idle'; result('att5', 'finish.json', {'result': 'committed'}); look()
+    ok('and the attack ends on its word', view('att5')['state'] == 'finished', view('att5')['state'])
+    for k in ('m_err', 'm_rnd', 'm_mrg'): status.pop(th[k], None)
+
     # ---------- T3 closed ----------
     (trees / 'DOWN').write_text('x')
     runs = state(); runs.pop('att3', None); put_state(runs)
@@ -320,7 +460,7 @@ try:
     ok('with T3 closed, nothing starts and it says T3 is not running', answer('attack04')['ok'] is False and answer('attack04').get('down') is True and 'not running' in answer('attack04')['error'], answer('attack04'))
     ok('and no attack is kept', 'att4' not in state())
     t3_open(False); look()
-    ok('with T3 closed the watcher still says the attacks it keeps, moving none', watch()['running'] is False and [a['id'] for a in watch()['attacks']] == ['att1'])
+    ok('with T3 closed the watcher still says the attacks it keeps, moving none', watch()['running'] is False and [a['id'] for a in watch()['attacks']] == ['att1', 'att5'])
 finally:
     httpd.shutdown()
     shutil.rmtree(work, ignore_errors=True)

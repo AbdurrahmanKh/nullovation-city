@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.0.20 (2026-12-26)
+
+A running attack moves along from inside the city (his task "Move a running attack along from inside the city": "When a task in an attack waits for me, nothing happens and I have to go to T3 to move it."; Moving an Attack Along, Round 1, from a mock).
+- **On the task itself:** what a task needs shows on its own row in the Attack panel: Claude's question, why it stopped in T3's own words, or why its merge is stuck, with the button that moves it along under it.
+- **Its conversation is a tile with its state,** at the end of the row: an icon, the words, and how many questions wait there. A click opens the conversation, in T3 for now; a click on the title still opens the task in its building.
+- **Carry on,** on a task that stopped: Claude picks up where it stopped, in the same conversation. The last tests and the push have it too.
+- **Merge it now,** on a merge that got stuck or stopped. One stuck on changes left in the building's folder also goes on by itself once the folder is clean.
+- **Out of usage** in place of an error, with when it is back; then Carry on, or by itself when T3's own switch, Resume after usage limits, is on.
+- **Go on without my answers,** beside a round with no answer yet: it first lists what Claude would go with, question by question, then tells Claude to go on with that and to think through itself what it recommended nothing for. With the first answer in it is Done Answering, as before, and in an attack Claude takes what it recommends for the ones left, which counted as skipped until now.
+- **A round leaves the box by itself** once Claude works with your answers, however you told it, and is back when Claude hands back with questions of it still open.
+- **A message T3 did not take,** closed or refusing it, puts the round back with its buttons, wherever Done Answering is pressed. Until now it stayed closed.
+- **A milestone's box** picks all its tasks at once, errands left out. Past the 20 tasks an attack starts at once, Attack says how many to take out.
+- **The leader** at the panel's top says how much waits on you, with how many questions.
+- Fixed: the word "null" under Talk on every building, there since 1.0.15; and a task that stopped or came back after its round no longer says it still waits for your answers.
+- The T3 setup has to run again, in Settings, Links, for the watcher that does this.
+- Tests: test108 plays the panel in every state and every way along; test98 checks the watcher's side of each, against a real git repository; test65 a Done Answering T3 did not take; test46 waits until both cities are quiet before it counts what they sent.
+
 ## 1.0.19 (2026-12-26)
 
 A building shows Claude working whatever else is true there (his task "Show claude working when stops": "sometimes when the building has question but claude is still working I see static [Claude]? which makes me think no work is going on"; Claude at Work, Round 1).

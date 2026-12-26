@@ -222,14 +222,16 @@ const Rounds = (() => {
 
   /* ---------- marking and removing ---------- */
   /* quiet: Done Answering marks it so (0.2.16, Received Round, Round 1, A2a) and says it in its own toast */
-  function mark(p, t, quiet = false) {
+  function mark(p, t, quiet = false, went = false) {
     const r = t.round; if (!r) return;
     r.marked = true;
+    if (went) r.went = true;                                    // Claude goes on without your answers (1.0.20): none is waited for
     changed(p, { touch: false }); refresh(p);
     const st = roundState(t);
     if (quiet) return;
-    toast('Marked answered: ' + (st.brainstorm ? plural(st.skipped, 'card', 'cards') : plural(st.skipped, 'question', 'questions')) + ' skipped.', '', { label: 'Undo', run: () => { r.marked = false; changed(p, { touch: false }); refresh(p); } });
+    toast('Marked answered: ' + (st.brainstorm ? plural(st.skipped, 'card', 'cards') : plural(st.skipped, 'question', 'questions')) + ' skipped.', '', { label: 'Undo', run: () => unmark(p, r) });
   }
+  function unmark(p, r) { r.marked = false; delete r.went; changed(p, { touch: false }); refresh(p); }
   function remove(p, t) {
     if (!t.round) return;
     const was = { round: t.round, need: t.needRound === true };
@@ -243,7 +245,7 @@ const Rounds = (() => {
   function refresh() { if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshRounds(); }
 
   /* ---------- what shows it ---------- */
-  const hatTitle = st => (st.brainstorm ? (st.done ? 'Brainstorm answered. Click to open it in your wizard' : 'Brainstorm: ' + st.answered + ' of ' + st.total + ' cards seen. Click to answer it in your wizard')
+  const hatTitle = st => (st.done && !st.answered ? 'Claude went on without your answers. Click to open it in your wizard' : st.brainstorm ? (st.done ? 'Brainstorm answered. Click to open it in your wizard' : 'Brainstorm: ' + st.answered + ' of ' + st.total + ' cards seen. Click to answer it in your wizard')
     : st.done ? 'Wizard round answered. Click to open it in your wizard' : 'Wizard round: ' + st.answered + ' of ' + st.total + ' answered. Click to answer it in your wizard');
   const kindOf = st => (st.brainstorm ? 'Brainstorm' : 'Wizard round');
   /* The hat on a task's row: gray until the round is answered, teal after (A2, H1); a click is Wizard it (X1). A task
@@ -255,7 +257,7 @@ const Rounds = (() => {
     if (kind === 'need') return h('span', { class: 'round-hat hat-need' + (cls ? ' ' + cls : ''), role: 'img', 'data-task': t.id, 'aria-label': NEED_TITLE + ': ' + t.text, title: NEED_TITLE, html: hatSvg(14) });
     const st = roundState(t);
     return h('button', { class: 'icon-btn round-hat ' + HAT_CLASS[kind] + (cls ? ' ' + cls : ''), type: 'button', 'data-task': t.id,
-      'aria-label': (st.done ? kindOf(st) + ' answered, for ' : kindOf(st) + ', ' + st.answered + ' of ' + st.total + (st.brainstorm ? ' cards seen, for ' : ' answered, for ')) + t.text + '. Open it in your wizard',
+      'aria-label': (st.done ? kindOf(st) + (st.answered ? ' answered, for ' : ' skipped, for ') : kindOf(st) + ', ' + st.answered + ' of ' + st.total + (st.brainstorm ? ' cards seen, for ' : ' answered, for ')) + t.text + '. Open it in your wizard',
       title: hatTitle(st), html: hatSvg(14), onclick: e => { e.stopPropagation(); wizard(p, t); } });
   }
   /* What is next's chip, beside Pinned and Starred: the count while open, Answered after; Needs a round (C2). */
@@ -265,7 +267,7 @@ const Rounds = (() => {
     if (kind === 'need') return h('span', { id: 'pvNextRound', class: 'round-chip need', title: NEED_TITLE }, hatSpan('need', 12), NEED_TITLE);
     const st = roundState(t);
     return h('button', { id: 'pvNextRound', class: 'round-chip', type: 'button', title: hatTitle(st), onclick: () => wizard(p, t) },
-      hatSpan(kind, 12), st.done ? 'Answered' : st.answered + ' of ' + st.total);
+      hatSpan(kind, 12), st.done ? (st.answered ? 'Answered' : 'Skipped') : st.answered + ' of ' + st.total);
   }
   /* The card in the task panel, under Pin and Star (P1): the state, the title, the file, Wizard it, Mark answered,
      Remove, and Show the answers, which opens the round in its popup since 0.1.69 (it unfolded them in place until
@@ -332,6 +334,6 @@ const Rounds = (() => {
   /* The round's file for Cowork, when its full path is known. */
   const files = t => (t && t.round && roundPath(t.round) ? [roundPath(t.round)] : []);
 
-  return { wizard, openWizard, openLink, appLink, take, dropFile, poll, fromChange, mark, remove, hatButton, chip, card, view, dropLine, files, fileText, writeFile, readFile,
+  return { wizard, openWizard, openLink, appLink, take, dropFile, poll, fromChange, mark, unmark, remove, hatButton, chip, card, view, dropLine, files, fileText, writeFile, readFile,
     answersLine, ANNOUNCE_MS };
 })();

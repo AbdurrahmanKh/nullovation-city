@@ -132,7 +132,7 @@ with sync_playwright() as p:
     b2 = btn()
     ok('a red dot on the button while the attack waits on you (B1)', b2['dot'] and 'waiting on you' in b2['title'], b2)
     ok('a red ! on the leader\'s face', ev("() => !!document.querySelector('.atk-lead-face .atk-lead-alert')"))
-    ok(f'its line says what waits ({line()})', line() == 'We need you: ' + T[0] + ' waits for your OK.', line())
+    ok(f'its line says what waits ({line()})', line() == 'We need you: ' + T[0] + ' waits for your answer.', line())
     watch([view({'k1': 'round', 'k2': 'working', 'k3': 'working'})])
     ok(f'a round to answer: waits for your answers ({line()})', line() == 'We need you: ' + T[0] + ' waits for your answers.', line())
 

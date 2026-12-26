@@ -67,6 +67,11 @@ got, and the sessions that ran out; and each folder's part of the week, worked o
 keeps (~/.claude/projects), each message counted once by what it cost at the model's price. It only reads: nothing asks
 Claude, so it costs no usage. The history it needs is kept in %LOCALAPPDATA%\\Nullovation City\\t3-usage.json.
 
+Since 1.0.20 an attack moves along from inside the city (Moving an Attack Along, Round 1): a task that stopped says why,
+in T3's own words, or when your usage is back; a merge stuck on changes left in the building's folder goes again by
+itself once the folder is clean; and Carry on and Merge it now in the Attack panel are asks the city writes as
+t3/go-<id>.json, naming only the attack and the task: the watcher takes each once and sends its own words.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -785,6 +790,33 @@ def awaited(t):
         return []
     return [str(x.get('description') or x.get('kind') or 'a command')[:160] for x in (t.get('pendingBackgroundTasks') or [])
             if isinstance(x, dict) and x.get('awaited')][:3]
+
+
+GO_STALE = 600000                             # ms: an ask to carry on older than this is left out (1.0.20)
+HANDED = ('round', 'waiting', 'idle', 'stopped')   # the states of a task whose turn is over: it waits on something
+OLD_BY = 5000                                 # ms: a word this much older than a thread's return to work is its last turn's
+CLEAN_EVERY = 5000                            # ms between two looks at a stuck merge's folder
+FINISH_KEY = 'finish'                         # the attack's last step, as an ask to carry on names it
+LIMIT_LEFT = re.compile(r'\bresets? in\s+(?:(\d+)\s*d\w*\s*)?(?:(\d+)\s*h\w*\s*)?(?:(\d+)\s*m\w*)?', re.I)
+
+
+def limit_back(text, at):
+    """When the usage is back, in ms, from T3's notice ("... until the 5-hour limit resets in 4h 8m") and its time; None
+    when it says none."""
+    m = LIMIT_LEFT.search(str(text or ''))
+    if not m or not at or not any(m.groups()):
+        return None
+    d, h, mi = (int(x or 0) for x in m.groups())
+    return at + ((d * 24 + h) * 60 + mi) * 60000
+
+
+def resumes_limited():
+    """Whether T3 goes on by itself with a thread its usage limit stopped, once the usage is back: its own setting,
+    Resume after usage limits (Settings, Threads), off until it is turned on."""
+    d = load_json(t3_home() / 'userdata' / 'settings.json')
+    return isinstance(d, dict) and d.get('autoResumeLimitedThreads') is True
+
+
 CREDIT = re.compile(r'co-authored-by:[^\n]*(claude|anthropic)|generated with \[?claude|noreply@anthropic\.com', re.I)
 
 
@@ -1004,20 +1036,55 @@ def open_attack(claude, ident):
     return 0 if answer.get('ok') else 1
 
 
-def merge_prompt(run, t, key, results):
+def merge_prompt(run, t, key, results, again=False):
+    """One branch to merge; again: the same merge once more, after it got stuck or stopped (1.0.20)."""
     return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
                       'This thread merges the attack\'s branches into ' + run['base'] + ', one branch per prompt, in ' + run['folder'] + '. Follow the '
                       'nullovation-city skill\'s references/attack.md, its part for the merge thread.', '',
+                      *(['Go on with this merge: it did not end. Look at the folder as it is now first. What an earlier try of yours left there is yours to go on '
+                         'from, and a branch that is merged already only needs its result written.', ''] if again else []),
                       '- Merge this branch now: ' + t['branch'],
                       '- Its task: ' + t['title'],
                       '- Your result file: ' + str(results / ('merge-' + key + '.json'))])
 
 
-def finish_prompt(run, results):
+def finish_prompt(run, results, again=False):
     return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
-                      'Every task of the attack is merged into ' + run['base'] + '. Finish the attack, as the nullovation-city skill\'s references/attack.md says: '
+                      ('Go on with finishing the attack from where it is now: ' if again else 'Every task of the attack is merged into ' + run['base'] + '. Finish the attack, ')
+                      + 'as the nullovation-city skill\'s references/attack.md says: '
                       'the full tests, a fix for what fails as one more commit, the check that no commit credits Claude, then the push.', '',
                       '- Your result file: ' + str(results / 'finish.json')])
+
+
+def carry_prompt(run, t, key, results):
+    """Carry on, for an attack's task whose turn stopped before it ended (Moving an Attack Along, Round 1)."""
+    return '\n'.join(['Carry on with this task from where you stopped: your last turn ended before the work did. Look at your copy of the folder as it is '
+                      'now, then go on as before, by the nullovation-city skill\'s references/attack.md.', '',
+                      '- Your branch: ' + t['branch'],
+                      '- Your result file: ' + str(results / ('task-' + key + '.json'))])
+
+
+def take_goes(folder):
+    """The city's asks to carry on (t3/go-<id>.json: the attack, and the task's key or finish), each taken once, oldest
+    first. An ask names what to move, never what to say: the words are the watcher's own."""
+    try:
+        files = sorted((folder / SUB).glob('go-*.json'))
+    except Exception:
+        files = []
+    out, now = [], time.time() * 1000
+    for f in files:
+        d = load_json(f)
+        try:
+            f.unlink()
+        except Exception:
+            continue
+        at = d.get('at') if d else None
+        if not d or d.get('app') != APP or d.get('kind') != 't3-attack-go' or not isinstance(at, (int, float)) or abs(now - at) > GO_STALE \
+                or not all(isinstance(d.get(k), str) and TASK_KEY.match(d[k]) for k in ('attack', 'key')):
+            watch_log('Left out ' + f.name + ': not an ask Nullovation City wrote, or too old.')
+            continue
+        out.append((at, d['attack'], d['key']))
+    return [(a, k) for _, a, k in sorted(out)]
 
 
 def credit_prompt(run, sha, key, results):
@@ -1359,6 +1426,8 @@ class Watcher:
         self.all = {}                             # every Claude thread T3 listed at the last look, by id: an attack's threads (1.0.0)
         self.pending = {}                         # how many requests wait for you, by thread, as last read
         self.checked = {}                         # folder -> (when, its state): the city's folder checks (1.0.0)
+        self.stops = {}                           # why a thread stopped, by thread, as last read (1.0.20)
+        self.cleaned = {}                         # attack -> when its stuck merge's folder was last looked at (1.0.20)
         self.project_defaults = {}                # a project's folder -> its own default model, when it has one (1.0.13)
         self.models, self.modeled = None, 0       # Claude's models as T3 last listed them, and when (1.0.13)
 
@@ -1552,10 +1621,56 @@ class Watcher:
         return done
 
     # ---------- an attack (1.0.0) ----------
-    def result(self, run, name):
-        """What Claude wrote in one of the attack's result files: { result, why, ... }, or None."""
-        d = load_json(results_dir(self.folder, run['id']) / name)
-        return d if d and isinstance(d.get('result'), str) else None
+    def result(self, run, name, since=0):
+        """What Claude wrote in one of the attack's result files: { result, why, ... }, or None. since: a word that waits
+        or got stuck, written before the thread was at it again, is its last turn's and says nothing of this one."""
+        f = results_dir(self.folder, run['id']) / name
+        d = load_json(f)
+        if not d or not isinstance(d.get('result'), str):
+            return None
+        try:
+            old = bool(since) and f.stat().st_mtime * 1000 + OLD_BY < since
+        except OSError:
+            old = False
+        return None if old and d['result'] in ('round', 'waiting', 'stuck') else d
+
+    def stopped(self, tid):
+        """Why an attack's thread stopped (1.0.20, Moving an Attack Along, Round 1): { why } in T3's own words, or { back },
+        when your usage is back, for one the usage limit stopped. Read once a stop, from the thread's latest items."""
+        t = self.all.get(tid) or {}
+        stamp = str(t.get('updatedAt')) + ':' + str(t.get('latestRunId')) + ':' + str(t.get('status'))
+        had = self.stops.get(tid)
+        if had and had[0] == stamp:
+            return had[1]
+        out = {'why': 'T3 ended its turn before the work was done.'}
+        try:
+            got = self.mcp.tool('t3_thread_read', {'threadId': tid, 'view': 'activity', 'limit': 12, 'maxCharsPerItem': 400})
+            items = [i for i in (got.get('items', []) if isinstance(got, dict) else []) if isinstance(i, dict)]
+            last = lambda *types: next((i for i in reversed(items) if i.get('type') in types), None)
+            words = lambda i: re.sub(r'\s+', ' ', str((i or {}).get('text') or '')).strip()
+            err, cut = next((i for i in reversed(items) if i.get('type') == 'error' and i.get('status') == 'failed'), None), last('run_interrupt_result')
+            if t.get('status') == 'failed' and err:
+                if 'usage limit' in str(err.get('title') or '').lower():
+                    notice = next((i for i in reversed(items) if i.get('type') == 'system_notice' and 'limit' in words(i).lower()), None)
+                    out = {'back': limit_back(words(notice), iso_ms((notice or {}).get('updatedAt'))) or self.usage_back() or 0}
+                else:
+                    out = {'why': words(err)[:300] or out['why']}
+            elif t.get('status') == 'interrupted' and cut and 'user' in words(cut).lower():
+                out = {'why': 'You stopped it in T3.'}
+        except Exception as e:
+            watch_log('Reading why ' + str(tid) + ' stopped: ' + str(e))
+            return out                            # read again at the next look
+        self.stops[tid] = (stamp, out)
+        return out
+
+    def usage_back(self):
+        """When a window of Claude's that is used up starts over, by the usage the watcher reads (1.0.18), or None."""
+        try:
+            u = self.usage.now() or {}
+        except Exception:
+            return None
+        out = [w['resets'] for w in (u.get('week'), u.get('session')) if isinstance(w, dict) and w.get('resets') and (w.get('used') or 0) >= 100]
+        return max(out) if out else None
 
     def status(self, tid):
         """An attack's thread as T3's window shows it: a task or the merge waiting on its own command is at work."""
@@ -1583,7 +1698,10 @@ class Watcher:
             st = self.status(t.get('thread'))
             if not st:
                 continue                          # T3 has not listed it yet: it is starting
+            again = False
             if st in ACTIVE:
+                for k in ('back', 'asked'):       # its turn began, so what it was told is on its way
+                    t.pop(k, None)
                 waits = self.waits(t.get('thread'))
                 if waits:                         # its own command in the background, such as the tests
                     state, t['why'] = 'background', '; '.join(waits)
@@ -1591,7 +1709,12 @@ class Watcher:
                     state = 'waiting' if st == 'waiting' else 'working'
                     t.pop('why', None)
             else:
-                r = self.result(run, 'task-' + key + '.json')
+                latest = str((self.all.get(t.get('thread')) or {}).get('latestRunId') or '')
+                again = bool(t.get('ran')) and latest != t['ran']       # a turn began since it last handed over
+                if again and t['state'] in HANDED:                      # and ended between two looks, as one the usage limit stops at once
+                    t['went'] = t.get('handed', now) + OLD_BY
+                t['ran'] = latest
+                r = self.result(run, 'task-' + key + '.json', t.get('went'))
                 if r and r['result'] == 'done':
                     code, n, _ = git(run['folder'], 'rev-list', '--count', run['base'] + '..' + t['branch'])
                     if code == 0 and n.isdigit() and int(n) > 0:
@@ -1605,21 +1728,41 @@ class Watcher:
                     state = 'round'
                 elif r and r['result'] == 'waiting':          # Claude stopped to ask what only you can decide
                     state, t['why'] = 'waiting', str(r.get('why') or '')[:300]
+                elif not again and now - t.get('asked', 0) <= ATTACK_GRACE:
+                    state = t['state']            # told to carry on a moment ago: T3 has not started its turn yet
                 elif st in FAILED:
                     state = 'stopped'
+                    self.stopped_words(t, t.get('thread'))
                 elif now - t.get('since', 0) > ATTACK_GRACE:
                     state = 'idle'
                 else:
                     state = t['state']
-            if state != t['state']:
+            if state != t['state'] or again:
+                if state in ('working', 'background') and t['state'] in HANDED:
+                    t['went'] = now               # at it again after it handed over: with your answers, or on what you said (1.0.20)
+                elif state == 'round':
+                    t.pop('went', None)           # a round waits for you again
+                if state in HANDED:
+                    t['handed'] = now
+                if state == 'round' or (state == 'idle' and not (r and r['result'] == 'done')):
+                    t.pop('why', None)            # what an error or a question said is over
                 t['state'] = state
+
+    def stopped_words(self, x, tid):
+        """A task, the merge or the finish that stopped says why, or when your usage is back."""
+        said = self.stopped(tid)
+        for k in ('why', 'back'):
+            if k in said:
+                x[k] = said[k]
+            else:
+                x.pop(k, None)
 
     def step_merge(self, run, now):
         m, results = run.setdefault('merge', {}), results_dir(self.folder, run['id'])
         cur = m.get('current')
         if cur:
             t, st = run['tasks'][cur], self.status(m.get('thread'))
-            r = self.result(run, 'merge-' + cur + '.json')
+            r = self.result(run, 'merge-' + cur + '.json', m.get('sent'))
             sha = str(r.get('commit') or '') if r and r['result'] == 'merged' else ''
             fine = bool(sha) and SHA.match(sha) and git(run['folder'], 'merge-base', '--is-ancestor', sha, run['base'])[0] == 0 \
                 and git(run['folder'], 'merge-base', '--is-ancestor', sha, run['head'])[0] != 0
@@ -1633,18 +1776,26 @@ class Watcher:
             if fine and st not in ACTIVE:
                 t.update({'state': 'merged', 'mergedAt': now, 'commit': sha[:40], 'version': str(r.get('version') or '')[:30]})
                 drop_branch(run, t)
-                m.pop('current', None)
-                m.pop('why', None)
+                for k in ('current', 'why', 'back', 'dirty'):
+                    m.pop(k, None)
                 m['state'] = 'idle'
                 cur = None
             elif st in ACTIVE:
                 m['state'] = 'asks' if st == 'waiting' and not self.waits(m.get('thread')) else 'merging'
-                m.pop('why', None)
+                for k in ('why', 'back', 'dirty'):
+                    m.pop(k, None)
             elif now - m.get('sent', 0) > ATTACK_GRACE:
-                m['state'] = 'stopped' if st in FAILED else 'stuck'
-                m['why'] = (str(r.get('why') or '')[:300] if r and r['result'] == 'stuck' else
-                            'It says merged, but its commit is not on ' + run['base'] + '.' if r and r['result'] == 'merged' else
-                            'The merge thread handed back without saying merged.')
+                if st in FAILED and not (r and r['result'] == 'stuck'):
+                    m['state'] = 'stopped'
+                    self.stopped_words(m, m.get('thread'))
+                else:
+                    m['state'] = 'stuck'
+                    m.pop('back', None)
+                    m['why'] = (str(r.get('why') or '')[:300] if r and r['result'] == 'stuck' else
+                                'It says merged, but its commit is not on ' + run['base'] + '.' if r and r['result'] == 'merged' else
+                                'The merge thread handed back without saying merged.')
+                    if self.just_cleaned(run, m, now):
+                        self.merge_again(run, now)
         if not cur and run['line'] and run.get('state') == 'running':
             key = run['line'][0]
             t = run['tasks'][key]
@@ -1656,6 +1807,62 @@ class Watcher:
                 t['state'] = 'merging'
             else:
                 m['state'], m['why'] = 'stopped', str(got.get('error') or 'T3 did not take the merge.')[:300]
+
+    def just_cleaned(self, run, m, now):
+        """A stuck merge goes on by itself once your folder is clean (his task "Move a running attack along from inside the
+        city"): how many changes wait in it is kept as dirty, and one that had some and has none now was just cleaned.
+        Only on the branch the attack merges into."""
+        if now - self.cleaned.get(run['id'], 0) < CLEAN_EVERY:
+            return False
+        self.cleaned[run['id']] = now
+        fs = folder_state(run['folder'])
+        if fs.get('branch') != run['base'] or not isinstance(fs.get('dirty'), int):
+            return False
+        had = m.get('dirty') or 0
+        if fs['dirty']:
+            m['dirty'] = fs['dirty']
+        else:
+            m.pop('dirty', None)
+        return bool(had) and not fs['dirty']
+
+    def merge_again(self, run, now):
+        """The merge that got stuck or stopped, sent once more into its thread."""
+        m, results = run['merge'], results_dir(self.folder, run['id'])
+        key = m['current']
+        t, r = run['tasks'][key], self.result(run, 'merge-' + key + '.json')
+        sha = str(r.get('commit') or '') if r else ''
+        text = credit_prompt(run, sha, key, results) if sha and m.get('credited') == sha and credits_claude(run['folder'], sha) else merge_prompt(run, t, key, results, True)
+        got = self.prompt(run, m.get('thread'), text, 'Attack merge: ' + run['project'])
+        if got.get('ok'):
+            m.update({'thread': got.get('thread') or m.get('thread'), 'sent': now, 'state': 'merging'})
+            for k in ('why', 'back', 'dirty'):
+                m.pop(k, None)
+        else:
+            m['why'] = str(got.get('error') or 'T3 did not take it.')[:300]
+
+    def carry_on(self, run, key, now):
+        """What the city asked to move along (t3/go-<id>.json), by where it stands now: the merge or the last step sent
+        again, or a task that stopped told to carry on, each in its own conversation. One that moved since is left."""
+        m, f, t = run.setdefault('merge', {}), run.setdefault('finish', {}), run['tasks'].get(key)
+        results = results_dir(self.folder, run['id'])
+        if key == FINISH_KEY and run.get('state') == 'finishing' and f.get('state') in ('stuck', 'stopped'):
+            got = self.prompt(run, m.get('thread'), finish_prompt(run, results, True), 'Attack merge: ' + run['project'])
+            if got.get('ok'):
+                f.update({'sent': now, 'state': 'working'})
+                for k in ('why', 'back'):
+                    f.pop(k, None)
+            else:
+                f['why'] = str(got.get('error') or 'T3 did not take it.')[:300]
+        elif t and m.get('current') == key and m.get('state') in ('stuck', 'stopped'):
+            self.merge_again(run, now)
+        elif t and t.get('state') == 'stopped' and t.get('thread'):
+            got = self.prompt(run, t['thread'], carry_prompt(run, t, key, results), '')
+            if got.get('ok'):
+                t.update({'state': 'working', 'asked': now, 'went': now})
+                for k in ('why', 'back'):
+                    t.pop(k, None)
+            else:
+                t['why'] = str(got.get('error') or 'T3 did not take it.')[:300]
 
     def step_finish(self, run, now):
         m, f = run.setdefault('merge', {}), run.setdefault('finish', {})
@@ -1674,7 +1881,7 @@ class Watcher:
             else:
                 f['state'], f['why'] = 'stopped', str(got.get('error') or 'T3 did not take it.')[:300]
             return
-        st, r = self.status(m.get('thread')), self.result(run, 'finish.json')
+        st, r = self.status(m.get('thread')), self.result(run, 'finish.json', f.get('sent'))
         if st not in ACTIVE and r and r['result'] in ('pushed', 'committed'):
             code, up, _ = git(run['folder'], 'rev-parse', '--abbrev-ref', run['base'] + '@{upstream}')
             if r['result'] == 'pushed' and code == 0 and up:
@@ -1687,18 +1894,31 @@ class Watcher:
             f.pop('why', None)
         elif st in ACTIVE:
             f['state'] = 'asks' if st == 'waiting' and not self.waits(m.get('thread')) else 'working'
+            for k in ('why', 'back'):
+                f.pop(k, None)
         elif now - f.get('sent', 0) > ATTACK_GRACE:
-            f['state'] = 'stopped' if st in FAILED else 'stuck'
-            f['why'] = str(r.get('why') or '')[:300] if r and r['result'] == 'stuck' else 'The merge thread handed back without saying pushed.'
+            if st in FAILED and not (r and r['result'] == 'stuck'):
+                f['state'] = 'stopped'
+                self.stopped_words(f, m.get('thread'))
+            else:
+                f['state'] = 'stuck'
+                f.pop('back', None)
+                f['why'] = str(r.get('why') or '')[:300] if r and r['result'] == 'stuck' else 'The merge thread handed back without saying pushed.'
 
-    def attacks(self, step):
-        """Each attack moved on (while T3 is open), kept in AppData, and said for watch.json."""
+    def attacks(self, step, goes=()):
+        """Each attack moved on (while T3 is open), what the city asked to carry on first, kept in AppData, and said for
+        watch.json."""
         runs = read_attacks()
         if not runs:
             return []
         now, was = int(time.time() * 1000), json.dumps(runs, sort_keys=True)
         for run in runs.values():
             if step and run.get('state') in ('running', 'finishing'):
+                for key in dict.fromkeys(k for a, k in goes if a == run.get('id')):
+                    try:
+                        self.carry_on(run, key, now)
+                    except Exception as e:
+                        watch_log('Carrying on with ' + key + ' failed: ' + str(e))
                 try:
                     self.step_tasks(run, now)
                     self.step_merge(run, now)
@@ -1709,11 +1929,12 @@ class Watcher:
             del runs[k]
         if json.dumps(runs, sort_keys=True) != was:
             write_attacks(runs)
-        env = environment_id()
+        env, resumes = environment_id(), resumes_limited()
         view = lambda d, keys: {k: d[k] for k in keys if d.get(k) not in (None, '')}
         return [{**view(r, ('id', 'project', 'folder', 'base', 'started', 'ended', 'state', 'pushed')), 'env': env, 'line': list(r.get('line') or []),
-                 'merge': view(r.get('merge') or {}, ('thread', 'state', 'current', 'why')), 'finish': view(r.get('finish') or {}, ('state', 'why')),
-                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'why', 'version', 'commit', 'doneAt', 'mergedAt'))}
+                 **({'resumes': True} if resumes else {}),        # T3 goes on by itself once the usage is back (1.0.20)
+                 'merge': view(r.get('merge') or {}, ('thread', 'state', 'current', 'why', 'back', 'dirty')), 'finish': view(r.get('finish') or {}, ('state', 'why', 'back')),
+                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'why', 'back', 'went', 'version', 'commit', 'doneAt', 'mergedAt'))}
                            for k in r.get('order') or [] if k in r['tasks']]}
                 for r in sorted(runs.values(), key=lambda r: r.get('started', 0))]
 
@@ -1750,6 +1971,7 @@ class Watcher:
         if settles.get('folders') is None:
             settles.pop('folders', None)
         settles['attacking'] = 1
+        settles['going'] = 1                      # this watcher takes the city's asks to carry on (1.0.20)
         try:
             usage = self.usage.now()              # how much of Claude is used (1.0.18), T3 open or closed
             if usage:
@@ -1778,7 +2000,7 @@ class Watcher:
             else:
                 settles.pop('organizeError', None)
             try:
-                settles['attacks'] = self.attacks(True)
+                settles['attacks'] = self.attacks(True, take_goes(self.folder))
             except Exception as e:
                 watch_log('Running the attacks failed: ' + str(e))
             self.write({**snap, **settles})

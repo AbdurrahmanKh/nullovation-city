@@ -219,6 +219,6 @@ const Usage = (() => {
     setInterval(() => { gauge(); draw(); }, 20000);                       // "as of", and the time left
     window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { try { fromWatch(JSON.parse(e.newValue)); } catch (_) { /* the next one */ } } });
   }
-  return { init, fromWatch, has, now, level, clock, title, attackLine, notices, rows, parts, partWords, bubble, meters, weekFrom, weeks: () => (raw ? raw.weeks : []), outs: () => (raw ? raw.outs : []),
+  return { init, fromWatch, has, now, level, clock, dayAt, title, attackLine, notices, rows, parts, partWords, bubble, meters, weekFrom, weeks: () => (raw ? raw.weeks : []), outs: () => (raw ? raw.outs : []),
     open, close, isOpen, COL, _test: { raw: () => raw, moved, forget: () => { raw = null; sig = ''; owned.at = 0; try { localStorage.removeItem(KEY); } catch (e) { /* none */ } moved(); } } };
 })();

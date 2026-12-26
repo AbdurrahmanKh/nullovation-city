@@ -1067,7 +1067,8 @@ const News = (() => {
      leader card kept its page, Done and all, until Claude worked again.
      Done Answering since 0.2.16 (Received Round, Round 1, A2 and his note: "Lets call it "Done Answering""): it shows
      once the first answer is in, never on a round just received, and a click with questions still open counts them
-     as skipped, as Mark answered does (A2a), so the hat turns teal. */
+     as skipped, as Mark answered does (A2a), so the hat turns teal. On a task in a running attack, Claude takes what it
+     recommended for them (since 1.0.20; Moving an Attack Along, Round 1, row 2), wherever it is pressed. */
   const rdKey = t => t.id + '\n' + (t.round ? t.round.title : '');
   /* Done Answering closes its round's messages for good (0.3.33, his note: "I want the done answering to remove it.
      like I closed it, if I answer another round it should appear again, but for that round specifically if I clicked
@@ -1078,29 +1079,60 @@ const News = (() => {
     if (!go || !go.th || !t || !t.round || t.archived || T3.isTicked(t) || T3.why() || roundDone(t)) return null;
     const rs = roundState(t);
     if (!rs || rs.answered < 1) return null;                                 // nothing answered yet: Wizard it, not Done Answering (A2)
-    const th = go.th, open = rs.done ? 0 : rs.open, what = rs.brainstorm ? ['card', 'cards'] : ['question', 'questions'];
-    const skips = open ? plural(open, ...what) + (open === 1 ? ' counts' : ' count') + ' as skipped.' : '';
+    const th = go.th, left = leftOf(t, rs);
     return act(p, pg, where, 'Done Answering', 'b-claude-tick ld-done', 'Sends “done” to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', so it goes on with your answers'
-      + (open ? '. The ' + plural(open, 'open ' + what[0], 'open ' + what[1]) + (open === 1 ? ' counts' : ' count') + ' as skipped' : ''), () => answerDone(p, t, th, skips, open));
+      + (left.open ? '. ' + left.tip : ''), () => answerDone(p, t, failed => T3.done(getProject(p.id), th, { also: left.say, message: left.text, failed }), left.open));
   }
-  /* What Done Answering does, wherever it is pressed: here, and since 1.0.0 the Attack popup's Unanswered wizard rounds. */
-  function answerDone(p, t, th, skips, open) {
+  /* What becomes of the questions left open at Done Answering: skipped, or in an attack taken as Claude recommended. */
+  function leftOf(t, rs) {
+    const open = rs.done ? 0 : rs.open, what = rs.brainstorm ? ['card', 'cards'] : ['question', 'questions'];
+    if (!open) return { open: 0, say: '', tip: '', text: 'done' };
+    if (typeof Attack !== 'undefined' && Attack.has(t)) {
+      const say = 'For the ' + (open === 1 ? 'one' : open) + ' left it goes with what it recommends';
+      return { open, say: say + '.', tip: say, text: T3.leftText(t.round.title, open, open === 1 ? what[0] : what[1]) };
+    }
+    const count = open === 1 ? ' counts' : ' count';
+    return { open, say: plural(open, ...what) + count + ' as skipped.', tip: 'The ' + plural(open, 'open ' + what[0], 'open ' + what[1]) + count + ' as skipped', text: 'done' };
+  }
+  /* What Done Answering does, wherever it is pressed: here, and since 1.0.0 the Attack popup's Unanswered wizard rounds;
+     Go on without my answers does the same with no answer in (went). send writes it to the round's thread. With T3
+     closed, or a send it did not take, nothing reached Claude: the round waits on you again, with its buttons and its
+     messages (1.0.20; until then it stayed closed, and only T3 could move it). */
+  function answerDone(p, t, send, open, went = false) {
+    const key = rdKey(t), r = t.round, also = st.items.filter(x => x.pid === p.id && ROUND_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id);
+    const failed = () => {
+      edit(() => { delete st.rdone[key]; for (const x of also) if (!st.items.some(y => y.id === x.id)) st.items.push(x); });
+      if (open) Rounds.unmark(getProject(p.id), r);
+      after();
+      if (typeof Attack !== 'undefined') Attack.refresh();
+    };
     /* the rest skipped on purpose (A2a), once the send is written */
-    Promise.resolve(T3.done(getProject(p.id), th, skips)).then(sent => { if (sent && open && t.round) Rounds.mark(getProject(p.id), t, true); });
-    edit(() => { st.rdone[rdKey(t)] = Date.now(); });
-    const also = st.items.filter(x => x.pid === p.id && ROUND_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id).map(x => x.id);
-    readIds(also);
-    for (const id of also) dropHeld(p.id, id);
+    Promise.resolve(send(failed)).then(sent => { if (!sent) failed(); else if (open && t.round) Rounds.mark(getProject(p.id), t, true, went); });
+    edit(() => { st.rdone[key] = Date.now(); });
+    readIds(also.map(x => x.id));
+    for (const x of also) dropHeld(p.id, x.id);
   }
-  /* Done Answering from outside News (1.0.0): the task's own thread, the latest it keeps, else the one News would find. */
+  /* The thread a round's word goes to from outside News (1.0.0): the task's own, the latest it keeps, else the one News
+     would find. */
+  function roundThread(p, t) {
+    const go = t3GoFor(p, t), th = (go && go.th) || T3.latest(t);
+    return th && th.id ? th : null;
+  }
   function doneAnswering(p, t) {
     if (!t || !t.round || roundDone(t) || T3.why()) return false;
-    const rs = roundState(t);
-    if (!rs || rs.answered < 1) return false;
-    const go = t3GoFor(p, t), th = (go && go.th) || T3.latest(t);
-    if (!th || !th.id) return false;
-    const open = rs.done ? 0 : rs.open, what = rs.brainstorm ? ['card', 'cards'] : ['question', 'questions'];
-    answerDone(p, t, th, open ? plural(open, ...what) + (open === 1 ? ' counts' : ' count') + ' as skipped.' : '', open);
+    const rs = roundState(t), th = rs && rs.answered > 0 ? roundThread(p, t) : null;
+    if (!th) return false;
+    const left = leftOf(t, rs);
+    answerDone(p, t, failed => T3.done(getProject(p.id), th, { also: left.say, message: left.text, failed }), left.open);
+    return true;
+  }
+  /* Go on without my answers, in the Attack panel (1.0.20): the round goes on with none, so it waits no more, and its
+     messages close as Done Answering closes them. */
+  function withoutAnswers(p, t) {
+    if (!t || !t.round || roundDone(t) || T3.why()) return false;
+    const rs = roundState(t), th = roundThread(p, t);
+    if (!th) return false;
+    answerDone(p, t, failed => T3.without(getProject(p.id), th, t.round.title, { brainstorm: !!rs.brainstorm, failed }), rs.total, true);
     return true;
   }
   /* Wizard it, on a round's page (0.2.16, Received Round, Round 1, B1: the name the task panel uses): opens the round in
@@ -1982,7 +2014,7 @@ const News = (() => {
   /* Check T3 for a task named outside the leaders' cards (Gus's word): a link, or null while it has no T3 conversation. */
   const t3LinkFor = (p, t) => (p && t ? t3Link(t3GoOpen(p, t)) : null);
   return { init, check, claude, ticked, add, report, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor, speakerOf,
-    roundDone, doneAnswering,                                              // the Attack popup's Unanswered wizard rounds (1.0.0)
+    roundDone, doneAnswering, withoutAnswers, leftOf,                      // the Attack popup's Unanswered wizard rounds (1.0.0)
     namedThreads,                                                          // the T3 threads a session's updates named, for its pairing
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,
     showing: id => !!bub && bub.list.some(e => { const pg = resolve(e); return !!pg && pg.items.some(it => it.id === id); }),
