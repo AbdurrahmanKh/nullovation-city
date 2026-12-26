@@ -132,11 +132,12 @@ try:
     OLD = {**T('icons', 'Add plant icons'), 'thread': 'mcp:old-1', **ON('claude-opus-5-6', 'max')}
     KEEP = {**T('water', 'Tune the watering'), 'thread': 'mcp:old-2'}
     GONE = {**T('gate', 'Paint the gate'), 'thread': 'mcp:old-3', **ON('claude-gone-1', 'low')}
-    a = ask('at1', [{**T('beds', 'Draw the beds on a grid'), **ON('claude-haiku-5-5', 'low')}, T('size', 'Drag a bed to any size'), OLD, KEEP, GONE, {**T('deep', 'Dig deep'), **ON('claude-opus-5-6', 'ultrathink')}],
+    a = ask('at1', [{**T('beds', 'Draw the beds on a grid'), **ON('claude-haiku-5-5', 'low')}, T('size', 'Drag a bed to any size'), OLD, KEEP, GONE, {**T('deep', 'Dig deep'), **ON('claude-opus-5-6', 'low'), 'ultracode': True}],
             **ON('claude-sonnet-5-6', 'high'), merge=ON('claude-fable-5-2', 'xhigh'))
     th = {t['key']: t['thread'] for t in a['tasks']}
-    ok('a task with a model of its own starts on it, the rest on the attack\'s', [runs_on(c) for c in starts()] == [('claude-haiku-5-5', 'effort=low'), ('claude-sonnet-5-6', 'effort=high'), ('claude-opus-5-6', '')], [runs_on(c) for c in starts()])
-    ok('Ultrathink is said in the message, as T3\'s own window does', starts()[2]['message'].startswith('Ultrathink:\n# Task: Dig deep'), starts()[2]['message'][:60])
+    ok('a task with a model of its own starts on it, the rest on the attack\'s', [runs_on(c) for c in starts()] == [('claude-haiku-5-5', 'effort=low'), ('claude-sonnet-5-6', 'effort=high'), ('claude-opus-5-6', 'effort=low')], [runs_on(c) for c in starts()])
+    ok('a task picked with Ultracode starts with T3\'s switch on, and no other does', 'ultracode=true' in starts()[2]['args'] and starts()[2]['message'].startswith('# Task: Dig deep')
+       and not any('ultracode=true' in c['args'] for c in starts()[:2]), starts()[2]['args'])
     ok('a task that has a conversation goes on in it, on the model picked for it, changed there first', confs()[0] == ['mcp:old-1', '--provider', 'claudeAgent', '--model', 'claude-opus-5-6', '--option', 'effort=max', '--json']
        and [c['args'][:3] for c in calls() if c['args'][2:3] == ['mcp:old-1']] == [['thread', 'configure', 'mcp:old-1'], ['thread', 'send', 'mcp:old-1']], confs())
     ok('one with none picked keeps the model it has', not any(c[0] == 'mcp:old-2' for c in confs()) and len(to('mcp:old-2')) == 1)
@@ -144,8 +145,8 @@ try:
     ok('one T3 will not change goes on with what it has, and says why', got['ok'] and 'Unknown model' in got.get('agentError', '') and len(to('mcp:old-3')) == 1, got)
     status.update({v: 'running' for v in th.values()}); look()
     on = {t['key']: t.get('on') for t in view('at1')['tasks']}
-    ok('the city is told what each runs on', on == {'beds': {'model': 'claude-haiku-5-5', 'effort': 'low'}, 'size': {'model': 'claude-sonnet-5-6', 'effort': 'high'}, 'icons': {'model': 'claude-opus-5-6', 'effort': 'max'}, 'water': None, 'gate': None, 'deep': {'model': 'claude-opus-5-6', 'effort': 'ultrathink'}}, on)
-    ok('and the attack and its merges, and that this watcher can change them', view('at1')['on'] == {'model': 'claude-sonnet-5-6', 'effort': 'high'} and view('at1')['merge']['on'] == {'model': 'claude-fable-5-2', 'effort': 'xhigh'} and json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))['tuning'] == 1)
+    ok('the city is told what each runs on', on == {'beds': {'model': 'claude-haiku-5-5', 'effort': 'low'}, 'size': {'model': 'claude-sonnet-5-6', 'effort': 'high'}, 'icons': {'model': 'claude-opus-5-6', 'effort': 'max'}, 'water': None, 'gate': None, 'deep': {'model': 'claude-opus-5-6', 'effort': 'low', 'ultracode': True}}, on)
+    ok('and the attack and its merges, and that this watcher can change them', view('at1')['on'] == {'model': 'claude-sonnet-5-6', 'effort': 'high'} and view('at1')['merge']['on'] == {'model': 'claude-fable-5-2', 'effort': 'xhigh'} and json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))['tuning'] == 1 and json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))['ultracode'] == 1)
 
     # ---------- changed while it runs ----------
     n = len(sends())

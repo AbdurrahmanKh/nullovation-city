@@ -28,8 +28,8 @@ it rather than starting another:
 with the copy on its input: an idle thread starts on it at once, and a busy one gets it as its next turn.
 
 Since 0.2.11 a send that names a model names its effort too: low, medium, high, xhigh or max, passed as
---option effort=<effort>. Ultrathink is not an effort T3 passes on: as T3's own window does, the helper starts the
-message with "Ultrathink:" and names no effort. T3's default names no model, so T3 keeps the effort its settings give.
+--option effort=<effort>, and with T3's Ultracode switch on, --option ultracode=true. T3's default names no model, so T3
+keeps the effort its settings give.
 
 Since 0.1.93 it also watches T3 (T3 Connection Research, Round 2, W2): a small program that starts when you sign in,
 reads Claude's T3 threads every few seconds while T3 is open, through T3's own agent tools, and writes what it sees
@@ -122,7 +122,7 @@ WAIT_FOR_FILE = 5.0                              # seconds the helper waits for 
 KEEP_DAYS = 1                                    # answers the city never read are cleared after this
 LINK = re.compile(r'^' + SCHEME + r':(?://)?(send|test|attack)/([A-Za-z0-9-]{8,64})/?$', re.I)
 SLUG = re.compile(r'^[A-Za-z0-9._:-]{1,80}$')
-EFFORTS = ('low', 'medium', 'high', 'xhigh', 'max', 'ultrathink')   # T3's efforts for Claude's models (0.2.11)
+EFFORTS = ('low', 'medium', 'high', 'xhigh', 'max')   # T3's efforts for Claude's models (0.2.11)
 NO_WINDOW = 0x08000000                           # CREATE_NO_WINDOW: T3's command runs with no console showing
 
 
@@ -315,16 +315,8 @@ def read_send(d, ident):
         return None, 'The send names an effort T3 would not know.'
     title = re.sub(r'\s+', ' ', d.get('title') if isinstance(d.get('title'), str) else '').strip()[:80]
     return {'folder': where if isinstance(where, str) else '', 'message': message, 'title': title, 'provider': str(provider), 'model': str(model),
-            'effort': effort, 'thread': thread, 'action': action, 'mode': mode if action == 'reply' else ''}, None
-
-
-def ultrathink(message):
-    """The message asking Claude to ultrathink, as T3's own window writes it: "Ultrathink:" on a line of its own first,
-    unless it starts with a slash command or says so already."""
-    text = message.strip()
-    if not text or re.match(r'^/[^\s/]+(?:\s|$)', text) or text.startswith('Ultrathink:'):
-        return message
-    return 'Ultrathink:\n' + text
+            'effort': effort, 'thread': thread, 'action': action, 'mode': mode if action == 'reply' else '',
+            **({'ultracode': True} if provider and d.get('ultracode') is True else {})}, None
 
 
 # ---------- a reply and an answer (0.1.94, City as My Terminal, Round 1, R1 to R3) ----------
@@ -396,8 +388,10 @@ def configure_thread(tid, agent):
     """Runs t3 thread configure: a conversation that has started goes on, with all it knows, on another model and effort
     (1.0.23; Better Attack System, Round 1, F1: "Let me change it"). Returns why T3 would not, or ''."""
     args = ['thread', 'configure', tid, '--provider', agent['provider'], '--model', agent['model']]
-    if agent.get('effort') and agent['effort'] != 'ultrathink':
+    if agent.get('effort') in EFFORTS:
         args += ['--option', 'effort=' + agent['effort']]
+    if agent.get('ultracode'):                    # left out, T3 takes the switch off: the choice named is the whole of it
+        args += ['--option', 'ultracode=true']
     code, _, err = run_t3(args + ['--json'], timeout=60)
     return '' if code == 0 else plain_error(code, err, 'change its model')
 
@@ -407,25 +401,26 @@ def start_thread(s):
     args = ['thread', 'start', s['folder'], '-'] + (['--title', s['title']] if s['title'] else [])
     if s.get('worktree'):                         # an attack's task: its own copy of the folder, on its own branch (1.0.0)
         args += ['--worktree', s['worktree'], '--branch', s['branch']]
-    message, effort = s['message'], s.get('effort') if s['provider'] else ''
+    effort = s.get('effort') if s['provider'] and s.get('effort') in EFFORTS else ''
+    code = bool(s['provider'] and s.get('ultracode'))
     if s['provider']:
         args += ['--provider', s['provider'], '--model', s['model']]
-        if effort == 'ultrathink':
-            message = ultrathink(message)
-        elif effort:
+        if effort:
             args += ['--option', 'effort=' + effort]
+        if code:
+            args += ['--option', 'ultracode=true']
     args.append('--json')
-    stdin = message.encode('utf-8')
-    code, out, err = run_t3(args, stdin)
+    stdin = s['message'].encode('utf-8')
+    code_, out, err = run_t3(args, stdin)
     added = False
-    if code not in (None, 0) and 'No T3 Code project matches' in err:
+    if code_ not in (None, 0) and 'No T3 Code project matches' in err:
         acode, _, aerr = run_t3(['project', 'add', s['folder']])
         if acode != 0:
             return failed(acode, aerr)
         added = True
-        code, out, err = run_t3(args, stdin)
-    if code != 0:
-        return {**failed(code, err), **({'added': True} if added else {})}
+        code_, out, err = run_t3(args, stdin)
+    if code_ != 0:
+        return {**failed(code_, err), **({'added': True} if added else {})}
     launched = None
     for line in reversed(out.strip().splitlines()):
         try:
@@ -436,7 +431,7 @@ def start_thread(s):
     if not isinstance(launched, dict) or not launched.get('threadId'):
         return {'ok': False, 'error': 'T3 started something but gave no thread id back.'}
     return {'ok': True, 'thread': str(launched['threadId']), 'project': str(launched.get('projectId') or ''),
-            'env': environment_id(), **({'added': True} if added else {}), **({'effort': effort} if effort else {})}
+            'env': environment_id(), **({'added': True} if added else {}), **({'effort': effort} if effort else {}), **({'ultracode': True} if code else {})}
 
 
 def open_link(link):
@@ -1000,7 +995,7 @@ def read_agent(d, whose):
         return None, whose + ' names an agent T3 would not know.'
     if effort and (not provider or effort not in EFFORTS):
         return None, whose + ' names an effort T3 would not know.'
-    return {'provider': str(provider), 'model': str(model), 'effort': effort}, None
+    return {'provider': str(provider), 'model': str(model), 'effort': effort, **({'ultracode': True} if provider and d.get('ultracode') is True else {})}, None
 
 
 def read_attack_tasks(raw, branches):
@@ -1151,8 +1146,8 @@ def new_run(a, fs, now):
 
 
 def runs_on(agent):
-    """What a conversation runs on, for its row: the model and effort, or nothing on T3's default."""
-    return {k: agent[k] for k in ('model', 'effort') if agent.get(k)}
+    """What a conversation runs on, for its row: the model, effort and Ultracode, or nothing on T3's default."""
+    return {k: agent[k] for k in ('model', 'effort', 'ultracode') if agent.get(k)}
 
 
 def start_one(run, t, results, now):
@@ -1163,15 +1158,13 @@ def start_one(run, t, results, now):
 
     def fresh(how='', base=run['base'], had=None):
         return start_thread({'folder': run['folder'], 'message': task_message(run, t, results, how, had), 'title': t['title'][:80], 'provider': agent.get('provider', ''),
-                             'model': agent.get('model', ''), 'effort': agent.get('effort', ''), 'worktree': base, 'branch': t['branch']})
+                             'model': agent.get('model', ''), 'effort': agent.get('effort', ''), 'ultracode': agent.get('ultracode'), 'worktree': base, 'branch': t['branch']})
 
     def on_in(task, how):                         # on in its own conversation, which takes the model picked for it first
         nonlocal kept
         message = task_message(run, task, results, how)
         if own.get('provider'):
             kept = configure_thread(t['thread'], own)
-            if own.get('effort') == 'ultrathink':
-                message = ultrathink(message)
         return send_to_thread({'thread': t['thread'], 'message': message})
     had, came, new = branch_work(run['folder'], t['left'], run['base']) if t['left'] else None, '', True
     if had and had['there']:                      # work an earlier attack left: on in its own conversation and copy, else a new one from its branch
@@ -1520,7 +1513,7 @@ def model_selection(sel):
 
 def claude_models(caps):
     """Claude's models from T3's orchestrator_capabilities, in T3's order (T3 New Models, Round 1, C1: Claude only):
-    each one's id, label, the efforts T3 offers for it and its default effort."""
+    each one's id, label, the efforts T3 offers for it, its default effort and whether it takes Ultracode."""
     out = []
     for p in (caps.get('providers') if isinstance(caps, dict) else None) or []:
         if not isinstance(p, dict) or p.get('driverKind') != 'claudeAgent' or not SLUG.match(str(p.get('providerInstanceId') or '')):
@@ -1530,6 +1523,7 @@ def claude_models(caps):
                 continue
             eff = next((o for o in m.get('options') or [] if isinstance(o, dict) and o.get('id') == 'effort'), None)
             out.append({'provider': p['providerInstanceId'], 'id': m['id'], 'label': str(m.get('label') or m['id'])[:60],
+                        'ultracode': any(isinstance(o, dict) and o.get('id') == 'ultracode' for o in m.get('options') or []),
                         **({'efforts': [v for v in eff.get('values') or [] if v in EFFORTS], 'effort': eff.get('default') if eff.get('default') in EFFORTS else ''}
                            if eff else {'efforts': []})})
     return out[:60]
@@ -2098,7 +2092,7 @@ class Watcher:
             return send_to_thread({'thread': thread, 'message': message})
         agent = run.get('mergeAgent') or run
         return start_thread({'folder': run['folder'], 'message': message, 'title': title, 'provider': agent.get('provider', ''), 'model': agent.get('model', ''),
-                             'effort': agent.get('effort', '')})
+                             'effort': agent.get('effort', ''), 'ultracode': agent.get('ultracode')})
 
     # ---------- a model for each task, and the next group (1.0.23) ----------
     def tune(self, run, d, now):
@@ -2267,7 +2261,7 @@ class Watcher:
             if git(run['folder'], 'rev-parse', '--verify', '-q', 'refs/heads/' + branch)[0] == 0:
                 drop_copies(run['folder'], [branch])
             got = start_thread({'folder': run['folder'], 'message': review_prompt(run, t, key, results), 'title': ('Attack review: ' + t['title'])[:80], 'provider': agent.get('provider', ''),
-                                'model': agent.get('model', ''), 'effort': agent.get('effort', ''), 'worktree': t['branch'], 'branch': branch})
+                                'model': agent.get('model', ''), 'effort': agent.get('effort', ''), 'ultracode': agent.get('ultracode'), 'worktree': t['branch'], 'branch': branch})
             if got.get('down') and not again:
                 return True                       # T3 closed meanwhile: asked again at the next look
             if got.get('ok'):
@@ -2903,6 +2897,7 @@ class Watcher:
         settles['reviewing'] = 1                  # and has a second Claude review it first, when asked to (1.0.24)
         settles['going'] = 1                      # this watcher takes the city's asks to carry on (1.0.20)
         settles['several'] = 1                    # and runs several attacks at once, one to a folder (1.0.25)
+        settles['ultracode'] = 1                  # and passes T3's Ultracode switch on
         try:
             usage = self.usage.now()              # how much of Claude is used (1.0.18), T3 open or closed
             if usage:

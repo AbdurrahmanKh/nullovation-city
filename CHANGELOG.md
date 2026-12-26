@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.28 (2026-12-26)
+
+Ultrathink is out of the efforts, and T3's Ultracode switch is in (his task "Ultra Think : is not a thing").
+- **Effort list:** Ultrathink is gone, since it is a word added to the message and not an effort level; T3's five levels stay, Low to Max. A thread started on it still says so, and a building that had it picked is at Extra high.
+- **Ultracode:** a switch across the agent list, in Open in Claude and Talk, usable with any effort, off again after each send. The line, the toast and the thread say it.
+- **Ultracode in attacks:** picked by hand on a task, the merges or the reviews, never by Analyze, and off again once the attack has it.
+- **The T3 setup** runs again, in Settings, Links, so the switch reaches T3 and attacks can offer it; until then the switch is greyed and says so.
+
 ## 1.0.27 (2026-12-26)
 
 Saturday's parade: once a week the buildings that finished tasks last week roll down the front avenue, each with its count (his task "Add Saturday's parade").

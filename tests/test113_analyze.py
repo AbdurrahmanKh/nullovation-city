@@ -67,7 +67,7 @@ with sync_playwright() as p:
     plan = lambda: ev(f"() => JSON.parse(JSON.stringify(getProject('{gp}').attackPlan || null))")
     row = lambda t: ev(f"""() => {{ const r = document.querySelector('.atk-task[data-id="{ids[t]}"]'), q = s => {{ const e = r && r.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }};
       return r && {{ model: q('.atk-agent'), own: !!r.querySelector('.atk-agent.own'), wait: q('.atk-wait'), warn: !!r.querySelector('.atk-wait.warn') }}; }}""")
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'env': 'env-1'}
     def watch(attacks=None, threads=None, **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': threads or [], 'attacking': 1,
             'attacks': attacks or [], 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **{**ON, **kw}})
@@ -219,9 +219,17 @@ with sync_playwright() as p:
     over = ev("() => { const m = document.querySelector('#attackView'); return [m.scrollWidth - m.clientWidth, [...m.querySelectorAll('.atk-task, .atk-agent, .atk-by')].some(e => e.getBoundingClientRect().right > m.getBoundingClientRect().right + 1)]; }")
     ok('on a narrow window nothing runs off the panel', over == [0, False], over)
     pg.screenshot(path=str(SHOTS / 'test113_narrow.png')); pg.set_viewport_size({'width': 1440, 'height': 1000}); pg.wait_for_timeout(200)
+    # Ultracode, picked by hand on a row (Ultra Think is not a thing, Round 1, A2c)
+    pg.click(f'[data-key="ag-{ids[T1]}"]'); pg.wait_for_timeout(100)
+    pg.click('.atk-agents [data-ultra]'); pg.wait_for_timeout(150)
+    ok('a row\'s list has the Ultracode switch: ticked, the row says it, the list open, and it is his pick', row(T1)['model'] == 'Opus 5.6, High, Ultracode' and row(T1)['own']
+       and ev("() => document.activeElement.dataset.ultra") == '1' and plan()['agents'][ids[T1]] == {'model': 'claude-opus-5-6', 'effort': 'high', 'ultracode': True, 'own': True}, (row(T1), plan()['agents'].get(ids[T1])))
+    pg.screenshot(path=str(SHOTS / 'test113_ultracode.png'))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
     quiet(); pg.click('#atkGo'); pg.wait_for_timeout(400)
     a = next((f for f in files(r'^t3/attack-') if f.get('kind') == 't3-attack'), {}); at = {t['title']: t for t in a.get('tasks', [])}
     pick = lambda t: (t.get('provider'), t.get('model'), t.get('effort'))
+    ok('the ask names Ultracode for that task alone', at[T1].get('ultracode') is True and 'ultracode' not in at[T4] and 'ultracode' not in a and 'ultracode' not in a['merge'])
     ok('the ask names each task\'s model and effort, the attack\'s own, and the merges\'', pick(at[T1]) == ('claudeAgent', 'claude-opus-5-6', 'high') and pick(at[T4]) == ('claudeAgent', 'claude-opus-5-6', 'low') and at[T4]['thread'] == 'mcp:old-4'
        and pick(a) == ('claudeAgent', 'claude-sonnet-5-6', 'high') and pick(a['merge']) == ('claudeAgent', 'claude-fable-5-2', 'max'), {k: v for k, v in a.items() if k not in ('tasks', 'then')})
     then = a.get('then', [])
@@ -230,6 +238,8 @@ with sync_playwright() as p:
     k = {t: x['key'] for t, x in at.items()}; k.update({t['title']: t['key'] for g in then for t in g['tasks']})
     answers('attack', {'id': a['id']}, ok=True, attack=a['attack'], env='env-1', base='main', tasks=[{'key': k[T1], 'ok': True, 'thread': 'mcp:th-1', 'branch': at[T1]['branch']},
         {'key': k[T4], 'ok': True, 'thread': 'mcp:old-4', 'branch': at[T4]['branch'], 'agentError': 'T3 could not change its model: no such model.'}])
+    ok('once T3 has it, the switch is off again, the model picked staying (A2b); its thread keeps it', plan()['agents'][ids[T1]] == {'model': 'claude-opus-5-6', 'effort': 'high', 'own': True}
+       and ev(f"() => getProject('{gp}').todos.find(t => t.id === '{ids[T1]}').threads[0].ultracode") is True, plan()['agents'][ids[T1]])
     got = ev(f"() => Object.fromEntries(getProject('{gp}').todos.filter(t => t.threads).map(t => [t.text, t.threads.map(x => [x.id, x.agent, x.effort || ''])]))")
     ok('each task keeps its conversation with the model it runs on', got == {T1: [['mcp:th-1', 'Opus 5.6', 'high']], T4: [['mcp:old-4', 'Sonnet 5.5', '']]}, got)
     ok('one T3 kept on its model is said, with why', T4 + ' goes on with the model it has. T3 could not change its model: no such model.' in toast(), toast())
@@ -258,6 +268,11 @@ with sync_playwright() as p:
     ok('T3 not taking it is said, and the row says what it has', T4 + ' keeps the model it has. T3 could not change its model: x.' in toast() and rrow(T4) == 'Opus 5.5', (toast(), rrow(T4)))
     watch([view({T1: 'merged'}, on=O, merge={'thread': 'mcp:mg', 'state': 'idle', 'on': {'model': 'claude-fable-5-2', 'effort': 'max'}})], [th('mcp:old-4', 'running')])
     ok('a merged one has none to change; the merges have, on their line', rrow(T1) is None and text('.atk-merge .atk-agent') == 'Fable 5.2, Max', (rrow(T1), text('.atk-merge')))
+
+    pg.click('.atk-merge .atk-agent'); pg.wait_for_timeout(120); pg.click('.atk-agents [data-ultra]'); pg.wait_for_timeout(250)
+    t = [x for x in files(r'^t3/tune-') if x.get('ultracode')]
+    ok('ticked on the running merges, the watcher is asked for it, and the line says it', len(t) == 1 and t[0]['key'] == 'merge' and t[0]['effort'] == 'max' and text('.atk-merge .atk-agent') == 'Fable 5.2, Max, Ultracode', (t, text('.atk-merge')))
+    pg.keyboard.press('Escape')
 
     # ---------- the next group starts by itself ----------
     over = view({T1: 'merged', T4: 'merged'}, on=O, state='finished', ended=started + 900, pushed=True, then_ids=[])

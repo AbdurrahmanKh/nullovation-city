@@ -61,7 +61,8 @@ const Talk = (() => {
       ...T3.agentEls(p, f, { id: 'pvTalkAgent', open: agents,
         toggle: () => { agents = !agents; redraw(p); focusOn('#pvTalkAgent'); },
         onModel: id => { redraw(p); focusOn('#pvTalk [data-agent="' + id + '"]'); },
-        onEffort: () => { agents = false; redraw(p); focusOn('#pvTalkAgent'); } }),
+        onEffort: () => { agents = false; redraw(p); focusOn('#pvTalkAgent'); },
+        onCode: () => { redraw(p); focusOn('#pvTalk [data-ultra]'); } }),
       h('p', { class: 'note pv-talk-note' }, 'A new T3 thread in ' + base(f) + '.', h('span', { class: 'kb-only' }, ' Enter sends.')));
     arrowKeys(el, '.oc-folders .oc-folder-opt');                 // the agent list moves with the arrows, as in Open in Claude
     /* Esc closes the agent list first, then the box, before the project view */

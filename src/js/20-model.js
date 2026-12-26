@@ -448,7 +448,7 @@ function readThreads(t) {
     if (!id || seen.has(id)) continue;
     seen.add(id);
     const at = typeof x.at === 'number' && isFinite(x.at) ? x.at : Date.now();
-    out.push({ id, env: threadSlug(x.env), agent: typeof x.agent === 'string' ? x.agent.slice(0, 40) : '', ...(THREAD_EFFORTS.includes(x.effort) ? { effort: x.effort } : {}), kind: THREAD_KINDS.includes(x.kind) ? x.kind : 'build',
+    out.push({ id, env: threadSlug(x.env), agent: typeof x.agent === 'string' ? x.agent.slice(0, 40) : '', ...(THREAD_EFFORTS.includes(x.effort) ? { effort: x.effort } : {}), ...(x.ultracode === true ? { ultracode: true } : {}), kind: THREAD_KINDS.includes(x.kind) ? x.kind : 'build',
       title: typeof x.title === 'string' ? x.title.slice(0, 120) : '', at, last: typeof x.last === 'number' && isFinite(x.last) ? Math.max(x.last, at) : at,
       ...(typeof x.settled === 'number' && isFinite(x.settled) && x.settled > 0 ? { settled: x.settled } : {}) });   // when a tick asked T3 to settle it (0.1.98)
   }
@@ -534,7 +534,7 @@ function readAttackPlan(r) {
   const x = r.attackPlan;
   if (!x || typeof x !== 'object' || Array.isArray(x)) return {};
   const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : ''), num = v => (typeof v === 'number' && isFinite(v) ? v : 0);
-  const agent = a => (a && typeof a.model === 'string' && MODEL_ID.test(a.model) ? { model: a.model, ...(THREAD_EFFORTS.includes(a.effort) ? { effort: a.effort } : {}), ...(a.own === true ? { own: true } : {}) } : null);
+  const agent = a => (a && typeof a.model === 'string' && MODEL_ID.test(a.model) ? { model: a.model, ...(THREAD_EFFORTS.includes(a.effort) ? { effort: a.effort } : {}), ...(a.ultracode === true ? { ultracode: true } : {}), ...(a.own === true ? { own: true } : {}) } : null);
   const seen = new Set();
   const groups = (Array.isArray(x.groups) ? x.groups : []).filter(g => g && str(g.name, 120)).slice(0, PLAN_GROUPS).map(g => ({ name: str(g.name, 120), ...(str(g.test, 400) ? { test: str(g.test, 400) } : {}),
     tasks: (Array.isArray(g.tasks) ? g.tasks : []).filter(t => t && typeof t.id === 'string' && !seen.has(t.id) && seen.add(t.id)).map(t => ({ id: t.id.slice(0, 80),

@@ -38,6 +38,7 @@ sys.exit(2)
 
 # ---------- the fake T3 server ----------
 SIX = ['low', 'medium', 'high', 'xhigh', 'max', 'ultrathink']
+FIVE = SIX[:5]                                     # T3 lists Ultrathink too: the city leaves it out
 def model(mid, label, efforts=SIX, default='medium'):
     return {'id': mid, 'label': label, 'options': [{'id': 'effort', 'values': efforts, 'default': default}, {'id': 'ultracode', 'values': [False, True]}]}
 srv = {'calls': [], 'nolist': False, 'claude': [model('claude-opus-5-6', 'Claude Opus 5.6'), model('claude-sonnet-5-6', 'Claude Sonnet 5.6'), model('claude-opus-5-5', 'Claude Opus 5.5'),
@@ -89,7 +90,7 @@ try:
     ms = w.get('models') or []
     ok('Claude\'s models only, in T3\'s order: no Codex, no other agent (C1)', [m['id'] for m in ms] == ['claude-opus-5-6', 'claude-sonnet-5-6', 'claude-opus-5-5', 'claude-sonnet-5-5', 'claude-fable-5-2', 'claude-haiku-5-5']
        and all(m['provider'] == 'claudeAgent' for m in ms), ms)
-    ok('each with its name, the efforts T3 offers for it and its default effort', ms and ms[0]['label'] == 'Claude Opus 5.6' and ms[0]['efforts'] == SIX and ms[0]['effort'] == 'medium' and ms[3]['effort'] == 'high', ms[:4])
+    ok('each with its name, the efforts T3 offers for it and its default effort', ms and ms[0]['label'] == 'Claude Opus 5.6' and ms[0]['efforts'] == FIVE and ms[0]['ultracode'] is True and ms[0]['effort'] == 'medium' and ms[3]['effort'] == 'high', ms[:4])
     d = w.get('defaults') or {}
     ok('T3\'s default for the PC, from T3\'s settings: Opus 5.5 at Extra high', d.get('global') == {'provider': 'claudeAgent', 'model': 'claude-opus-5-5', 'effort': 'xhigh'}, d)
     ok('and a project\'s own default, by its folder; a project with none is left out', d.get('projects') == [{'folder': str(garden), 'provider': 'claudeAgent', 'model': 'claude-sonnet-5-6', 'effort': 'high'}], d)
@@ -196,8 +197,8 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         pg.click('.oc-agents [data-effort="high"]'); pg.wait_for_timeout(150)
         pg.click('#ocAgentPick'); pg.wait_for_timeout(150)
         pg.click('.oc-agents [data-agent="claude-opus-5-7"]'); pg.wait_for_timeout(150)
-        ok('the building keeps its effort where the next model offers it: Opus 5.7 at High, its six efforts listed', line() == 'T3 agent: Claude Opus 5.7, High∨'
-           and ev("() => document.querySelectorAll('.oc-agents [data-effort]').length") == 6, line())
+        ok('the building keeps its effort where the next model offers it: Opus 5.7 at High, its five efforts listed', line() == 'T3 agent: Claude Opus 5.7, High∨'
+           and ev("() => document.querySelectorAll('.oc-agents [data-effort]').length") == 5, line())
         # B1 and B2: a pick T3 no longer lists
         ev("() => OpenInClaude.close()")
         ev(f"() => localStorage.setItem('nullovation-city:t3Agent', JSON.stringify({{ '{gp}': 'claude-opus-5-5' }}))")

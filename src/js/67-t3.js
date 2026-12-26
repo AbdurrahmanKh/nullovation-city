@@ -24,12 +24,12 @@ const T3 = (() => {
      this browser, else the city's own (KNOWN). */
   const MODELS_KEY = 'nullovation-city:t3Models';    // the last list and defaults the watcher gave, in this browser
   const KIND_ORDER = ['fable', 'opus', 'sonnet', 'haiku'];
-  const SIX = ['low', 'medium', 'high', 'xhigh', 'max', 'ultrathink'];
+  const FIVE = ['low', 'medium', 'high', 'xhigh', 'max'];   // T3 lists Ultrathink as a sixth, but it is a word added to the message, not an effort
   const KNOWN = [                                     // as T3 v0.1.17 listed them on 24 December 2026, the newest of each
-    { provider: 'claudeAgent', id: 'claude-fable-5-2', label: 'Claude Fable 5.2', efforts: SIX, effort: 'medium' },
-    { provider: 'claudeAgent', id: 'claude-opus-5-6', label: 'Claude Opus 5.6', efforts: SIX, effort: 'medium' },
-    { provider: 'claudeAgent', id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', efforts: SIX, effort: 'medium' },
-    { provider: 'claudeAgent', id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', efforts: SIX, effort: 'medium' },
+    { provider: 'claudeAgent', id: 'claude-fable-5-2', label: 'Claude Fable 5.2', efforts: FIVE, effort: 'medium' },
+    { provider: 'claudeAgent', id: 'claude-opus-5-6', label: 'Claude Opus 5.6', efforts: FIVE, effort: 'medium' },
+    { provider: 'claudeAgent', id: 'claude-sonnet-5-6', label: 'Claude Sonnet 5.6', efforts: FIVE, effort: 'medium' },
+    { provider: 'claudeAgent', id: 'claude-haiku-5-5', label: 'Claude Haiku 5.5', efforts: FIVE, effort: 'medium' },
   ];
   const AGENTS = [
     { id: 'default', label: "T3's default", short: 'default', hint: "The agent and model T3 starts a new thread with, and its effort, as T3's settings say" },
@@ -49,7 +49,8 @@ const T3 = (() => {
   function readModels(list) {
     return (Array.isArray(list) ? list : []).filter(m => m && SLUG_RE.test(String(m.id)) && SLUG_RE.test(String(m.provider))).slice(0, 60).map(m => ({
       provider: String(m.provider), id: String(m.id), label: typeof m.label === 'string' && m.label.trim() ? m.label.trim().slice(0, 60) : 'Claude ' + shortOf(m.id),
-      efforts: Array.isArray(m.efforts) ? m.efforts.filter(e => SIX.includes(e)) : SIX, effort: SIX.includes(m.effort) ? m.effort : '' }));
+      efforts: Array.isArray(m.efforts) ? m.efforts.filter(e => FIVE.includes(e)) : FIVE, effort: FIVE.includes(m.effort) ? m.effort : '',
+      ultracode: m.ultracode !== false }));          // a watcher from before says nothing: offered, and the helper's answer tells
   }
   function pickModels(list) {
     const best = new Map();
@@ -63,12 +64,12 @@ const T3 = (() => {
     if (!ms.length) return false;
     AGENTS.splice(1, AGENTS.length, ...ms.map(m => {
       const short = m.label.replace(/^Claude /, '');
-      return { id: m.id, provider: m.provider, model: m.id, label: m.label, short, hint: 'Claude, in T3, on ' + short, efforts: m.efforts, effort: m.effort };
+      return { id: m.id, provider: m.provider, model: m.id, label: m.label, short, hint: 'Claude, in T3, on ' + short, efforts: m.efforts, effort: m.effort, ultracode: m.ultracode };
     }));
     if (defs) defaults = readDefaults(defs);
     return true;
   }
-  const readSel = x => (x && SLUG_RE.test(String(x.model)) ? { provider: SLUG_RE.test(String(x.provider)) ? String(x.provider) : '', model: String(x.model), effort: SIX.includes(x.effort) ? x.effort : '' } : null);
+  const readSel = x => (x && SLUG_RE.test(String(x.model)) ? { provider: SLUG_RE.test(String(x.provider)) ? String(x.provider) : '', model: String(x.model), effort: FIVE.includes(x.effort) ? x.effort : '' } : null);
   function readDefaults(d) {
     return { global: readSel(d && d.global), projects: (d && Array.isArray(d.projects) ? d.projects : []).slice(0, 200)
       .map(x => x && typeof x.folder === 'string' && readSel(x) ? { folder: x.folder, ...readSel(x) } : null).filter(Boolean) };
@@ -289,11 +290,11 @@ const T3 = (() => {
     if (id && id !== AGENTS[0].id && AGENTS.some(a => a.id === id)) v[p.id] = id; else delete v[p.id];
     try { localStorage.setItem(AGENT_KEY, JSON.stringify(v)); } catch (e) { /* this visit only */ }
   }
-  /* How hard Claude thinks on a new thread (0.2.11, T3 Models and Effort, Round 1): T3's six, picked beside the model in
+  /* How hard Claude thinks on a new thread (0.2.11, T3 Models and Effort, Round 1): T3's levels, picked beside the model in
      the agent list (E1), kept per building as the model is, Extra high until another is picked (E2). T3 takes an effort
      only with a model named, so on T3's default T3 keeps the one its settings give, and the pick waits greyed (E3). A
-     thread gone on in keeps its own. Ultrathink is not an effort T3 passes on: as T3's own window does, the helper starts
-     the message with "Ultrathink:" and names none. */
+     thread gone on in keeps its own. T3 also lists Ultrathink, but it is no level, only a word at a message's start, so
+     the city leaves it out (Ultra Think is not a thing, Round 1, A1). */
   const EFFORT_KEY = 'nullovation-city:t3Effort';     // the effort picked in each building, in this browser
   const EFFORTS = [                                   // T3's own, in its order; a thread keeps one of THREAD_EFFORTS (20-model.js)
     { id: 'low', label: 'Low', hint: 'Thinks least, answers quickest' },
@@ -301,7 +302,6 @@ const T3 = (() => {
     { id: 'high', label: 'High', hint: 'Thinks it through' },
     { id: 'xhigh', label: 'Extra high', hint: 'Thinks harder: where a building starts' },
     { id: 'max', label: 'Max', hint: 'Thinks as long as it needs' },
-    { id: 'ultrathink', label: 'Ultrathink', hint: "T3's deepest setting" },
   ];
   const EFFORT_DEF = 'xhigh';
   function savedEfforts() { try { const v = JSON.parse(localStorage.getItem(EFFORT_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
@@ -319,7 +319,13 @@ const T3 = (() => {
     if (id && id !== EFFORT_DEF && EFFORTS.some(x => x.id === id)) v[p.id] = id; else delete v[p.id];
     try { localStorage.setItem(EFFORT_KEY, JSON.stringify(v)); } catch (e) { /* this visit only */ }
   }
-  const effortName = id => (EFFORTS.find(x => x.id === id) || {}).label || '';
+  /* A thread started on Ultrathink before the city left it out still says so. */
+  const effortName = id => (id === 'ultrathink' ? 'Ultrathink' : (EFFORTS.find(x => x.id === id) || {}).label || '');
+  /* Ultracode (A2): T3's switch beside the effort, at any level, which has Claude plan many agents for the work. Ticked
+     for a building, it lasts for one send (A2b: "Off again after the send"), and is kept nowhere. */
+  const codeOn = new Set();
+  const offersCode = a => !!(a && a.provider && a.ultracode !== false);
+  const ultracodeOf = (p, a) => !!p && codeOn.has(p.id) && offersCode(a || agentOf(p));
   /* Why a send cannot go now, or '' when it can: it goes through the Claude folder, which the city must be let to
      write in. */
   function why() {
@@ -368,10 +374,10 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several]]), moved = !watched || watched.sig !== sig;
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode]]), moved = !watched || watched.sig !== sig;
         watched = { at: d.at, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
+          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
         if (moved) { fillKept(); watchMoved(); }
@@ -414,7 +420,7 @@ const T3 = (() => {
     return 'Watcher: sees ' + plural(n, 'Claude thread', 'Claude threads') + (watched.t3 ? ' in T3 v' + watched.t3 : ' in T3') + ', looking every few seconds.'
       + (watched.organizeError ? ' Settling threads failed: ' + watched.organizeError : '')
       + (!watched.using ? " Run the T3 setup again, and it reads Claude's usage too." : !watched.trying ? ' Run the T3 setup again, and in an attack each finished task is tried early with what is merged.' : !watched.tuning ? ' Run the T3 setup again, and in an attack each task runs on a model of its own.'
-        : !watched.reviewing ? ' Run the T3 setup again, and in an attack a second Claude can review each finished task.' : watched.several ? '' : ' Run the T3 setup again, and several attacks can run at once.');
+        : !watched.reviewing ? ' Run the T3 setup again, and in an attack a second Claude can review each finished task.' : !watched.several ? ' Run the T3 setup again, and several attacks can run at once.' : watched.ultracode ? '' : ' Run the T3 setup again, and Ultracode reaches T3.');
   }
 
   /* ---------- settling a task's threads (0.1.98, "Ticking the task also closes the T3") ---------- */
@@ -621,7 +627,7 @@ const T3 = (() => {
     /* (settled for the tick and busy again since, in T3 itself: as it is) */
     else if (th.settled && !(w && (orgDone.get(th.id) || 0) >= th.settled)) words = st === 'working' || st === 'waiting' || st === 'approval' ? words + ', settles when its turn ends' : w ? 'settling' : 'settled';
     /* the effort it started on, which the building's pick may no longer say (0.2.11, N1): "Fable 5.2 at High" */
-    const who = !th.agent ? '' : th.agent === 'default' ? "T3's default agent" : th.agent + (effortName(th.effort) ? ' at ' + effortName(th.effort) : '');
+    const who = !th.agent ? '' : th.agent === 'default' ? "T3's default agent" : th.agent + (effortName(th.effort) ? ' at ' + effortName(th.effort) : '') + (th.ultracode ? ', Ultracode' : '');
     return (who ? who + ', ' : '') + words;
   }
   function openThread(th) { if (th && th.id && th.env) follow(threadHref(th.env, th.id)); }
@@ -875,9 +881,9 @@ const T3 = (() => {
     const had = list.find(x => x.id === a.thread);
     if (had) {
       had.last = now; if (a.env) had.env = a.env; delete had.settled;             // sent to again: active, and a new tick settles it
-      if (s.repick) { had.agent = s.agent || ''; if (s.effort) had.effort = s.effort; else delete had.effort; }   // on a model of its own from here (1.0.23)
+      if (s.repick) { had.agent = s.agent || ''; if (s.effort) had.effort = s.effort; else delete had.effort; if (s.ultracode) had.ultracode = true; else delete had.ultracode; }   // on a model of its own from here (1.0.23)
     }
-    else list.push({ id: String(a.thread), env: String(a.env || ''), agent: s.agent || '', ...(s.effort ? { effort: s.effort } : {}), kind: s.kind || 'build', title: s.title.slice(0, 120), at: now, last: now });
+    else list.push({ id: String(a.thread), env: String(a.env || ''), agent: s.agent || '', ...(s.effort ? { effort: s.effort } : {}), ...(s.ultracode ? { ultracode: true } : {}), kind: s.kind || 'build', title: s.title.slice(0, 120), at: now, last: now });
     t.threads = readThreads({ threads: list }).threads || [];
     changed(p, { touch: false });
     if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshThreads();
@@ -905,20 +911,21 @@ const T3 = (() => {
      naming them, and while open the list, the models on the left and the efforts on the right. T3's default names no
      model, so T3 keeps its own effort and the column stays greyed, saying so (E3). Open in Claude's panel and the talk
      box share it; each says what a pick does next (onModel, onEffort). */
-  function agentEls(p, folder, { id, open, toggle, onModel, onEffort }) {
-    const agent = agentOf(p), effort = agent.provider ? effortOf(p) : null;
+  function agentEls(p, folder, { id, open, toggle, onModel, onEffort, onCode }) {
+    const agent = agentOf(p), effort = agent.provider ? effortOf(p) : null, code = ultracodeOf(p, agent);
     const line = h('div', { class: 'oc-folder oc-agent' }, h('button', { id, class: 'oc-folder-pick', type: 'button', 'aria-expanded': String(!!open),
       title: 'Pick the agent, model and effort T3 runs it on', onclick: toggle },
-      h('b', null, 'T3 agent:'), ' ', h('span', { class: 'oc-folder-path' }, agentLabel(agent, folder) + (effort ? ', ' + effort.label : '')),
+      h('b', null, 'T3 agent:'), ' ', h('span', { class: 'oc-folder-path' }, agentLabel(agent, folder) + (effort ? ', ' + effort.label : '') + (code ? ', Ultracode' : '')),
       h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, open ? '∨' : '>')));
     if (!open) return [line];
     return [line, agentCols({ rows: AGENTS.map(x => ({ id: x.id, label: agentLabel(x, folder), title: agentHint(x, folder) })), on: agent.id, efforts: effortsOf(agent), effort: effort ? effort.id : '',
       off: effort ? null : { head: "Effort: T3's setting", why: "T3's default keeps the effort T3's settings give it: pick a model to pick one" },
+      code: !agent.provider ? { off: 'Pick a model to use it' } : offersCode(agent) ? { on: code, set: v => { if (v) codeOn.add(p.id); else codeOn.delete(p.id); onCode(); } } : null,
       onModel: x => { keepAgent(p, x); onModel(x); }, onEffort: x => { keepEffort(p, x); onEffort(x); } })];
   }
   /* The list itself: the models on the left, the efforts on the right, greyed with why while there is none to pick. An
      attack's rows open the same list for one task (1.0.23), each button with a name of its own there (keys). */
-  function agentCols({ rows, on, efforts, effort, off = null, keys = '', onModel, onEffort }) {
+  function agentCols({ rows, on, efforts, effort, off = null, code = null, keys = '', onModel, onEffort }) {
     return h('div', { class: 'oc-folders oc-agents oc-two' },
       h('div', { class: 'oc-col', role: 'listbox', 'aria-label': 'T3 agents' }, h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, 'Model'), rows.map(x =>
         h('button', { class: 'oc-folder-opt' + (x.id === on ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(x.id === on), 'data-agent': x.id, 'data-key': keys ? keys + 'm-' + x.id : null, title: x.title,
@@ -927,30 +934,38 @@ const T3 = (() => {
         h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, off ? off.head : 'Effort'), efforts.map(x =>
           h('button', { class: 'oc-folder-opt' + (!off && x.id === effort ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(!off && x.id === effort),
             'aria-disabled': off ? 'true' : null, 'data-effort': x.id, 'data-key': keys ? keys + 'e-' + x.id : null, title: off ? off.why : x.label + ': ' + x.hint,
-            onclick: () => { if (!off) onEffort(x.id); } }, h('span', { class: 'oc-folder-name' }, x.label)))));
+            onclick: () => { if (!off) onEffort(x.id); } }, h('span', { class: 'oc-folder-name' }, x.label)))),
+      /* Ultracode, a row across both columns (A2a, B): apart from the efforts, saying what it costs */
+      code ? h('div', { class: 'oc-ultra' + (code.off ? ' off' : '') },
+        h('label', { title: code.off || 'T3\u2019s Ultracode: Claude plans workflows of many agents for bigger work, at the effort picked' },
+          h('input', { type: 'checkbox', class: 'cb', 'data-ultra': '1', 'data-key': keys ? keys + 'u' : null, checked: !!code.on, disabled: !!code.off,
+            onchange: e => code.set(e.target.checked) }), h('span', null, 'Ultracode')),
+        h('p', null, code.off ? code.off + '.' : 'Claude plans many agents for it. Uses your limit faster.')) : null);
   }
 
   /* Writes the send, then follows its link while the click still counts as the user's, as a browser asks before it
      opens a link type of the PC's. With a thread, the helper sends it into that thread (t3 thread send) rather than
      starting one; a task's send names the task, so the thread it lands in is kept on it. A talk (kind 'talk') names
      its question (ask), which its thread is kept with. */
-  async function send({ project: p, folder, text, title, agent, effort, task = null, thread = null, kind = 'build', ask = '', onThread = null }) {
+  async function send({ project: p, folder, text, title, agent, effort, ultracode, task = null, thread = null, kind = 'build', ask = '', onThread = null }) {
     const no = why();
     if (no) { toast(no + '.', 'error'); return false; }
     if (!folder && !thread) { toast("T3 starts a thread in the building's folder: add a link to a folder on this computer.", 'error'); return false; }
     const a = agent || agentOf(p), e = !thread && a.provider ? effort || effortOf(p) : null, id = newId(), name = String(title || '').trim() || 'the task';
+    const u = !thread && offersCode(a) && (ultracode === undefined ? ultracodeOf(p, a) : ultracode);
     const doc = { app: 'nullovation-city', kind: 't3-send', version: 1, id, at: Date.now(), project: p ? p.name : '', folder, title: name.slice(0, 80), message: text,
-      ...(thread ? { thread: thread.id } : a.provider ? { provider: a.provider, model: a.model, effort: e.id } : {}) };
+      ...(thread ? { thread: thread.id } : a.provider ? { provider: a.provider, model: a.model, effort: e.id, ...(u ? { ultracode: true } : {}) } : {}) };
     try { await ClaudeWork.write(SUB + '/send-' + id + '.json', JSON.stringify(doc)); } catch (e) {
       toast('The city could not write the send into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.', 'error');
       return false;
     }
     follow('nullovation-t3:send/' + id);
+    if (u && ultracode === undefined) codeOn.delete(p.id);          // off again after the send (A2b)
     const tname = task ? task.text : name;
     pending.set(id, { p, title: name, at: Date.now(), test: false, taken: false, name: tname, kind, ask, onThread, thread: thread ? thread.id : '',
-      agent: thread ? thread.agent : a.short, effort: thread ? thread.effort || '' : e ? e.id : '', ref: task && p ? { pid: p.id, tid: task.id } : null,
-      args: { project: p, folder, text, title, agent: a, effort: e, task, thread, kind, ask } });
-    const on = !thread && a.provider && e ? ', on ' + a.label + ' at ' + e.label + ' effort' : '';
+      agent: thread ? thread.agent : a.short, effort: thread ? thread.effort || '' : e ? e.id : '', ultracode: thread ? !!thread.ultracode : u,
+      ref: task && p ? { pid: p.id, tid: task.id } : null, args: { project: p, folder, text, title, agent: a, effort: e, ultracode: u, task, thread, kind, ask } });
+    const on = !thread && a.provider && e ? ', on ' + a.label + ' at ' + e.label + ' effort' + (u ? ' with Ultracode' : '') : '';
     toast(thread ? 'Sending ' + tname + ' to its T3 thread.' : kind === 'talk' ? 'Sending your question to T3' + on + '.' : 'Sending ' + name + ' to T3' + on + '.');
     watch(0);
     return true;
@@ -1143,13 +1158,13 @@ const T3 = (() => {
     const task = x.tid ? p.todos.find(t => t.id === x.tid) || null : null;
     const thread = x.thread && task ? threadsOf(task).find(w => w.id === x.thread.id) || x.thread : x.thread || null;
     return { project: p, folder: x.folder, text: x.text, title: x.title, agent: x.agent ? resolve(x.agent) : agentOf(p),
-      effort: x.effort ? EFFORTS.find(e => e.id === x.effort) || null : null, task, thread, kind: x.kind, ask: x.ask || '' };
+      effort: x.effort ? EFFORTS.find(e => e.id === x.effort) || null : null, ultracode: !!x.ultracode, task, thread, kind: x.kind, ask: x.ask || '' };
   }
   function holdSend(s) {
     const hid = newId(), a = s.args, t = a.task, p = s.p;
     const key = 't3closed:' + p.id + ':' + (t ? t.id : s.name);
     for (const [k, v] of heldSends) if (v.key === key) heldSends.delete(k);   // the same send again replaces the one waiting
-    heldSends.set(hid, { pid: p.id, tid: t ? t.id : '', folder: a.folder, text: a.text, title: a.title, agent: a.agent ? a.agent.id : '', effort: a.effort ? a.effort.id : '',
+    heldSends.set(hid, { pid: p.id, tid: t ? t.id : '', folder: a.folder, text: a.text, title: a.title, agent: a.agent ? a.agent.id : '', effort: a.effort ? a.effort.id : '', ...(a.ultracode ? { ultracode: true } : {}),
       thread: a.thread || null, kind: a.kind, ...(a.ask ? { ask: a.ask } : {}), name: s.name, key });
     keepHeld();
     const it = typeof News !== 'undefined' ? News.add(p, 't3closed', { task: s.name }, { ref: { held: hid, tid: t ? t.id : '', direct: true }, key }) : null;
@@ -1185,6 +1200,10 @@ const T3 = (() => {
        and the thread keeps no effort it does not run on. */
     const noEffort = !s.thread && !!s.effort && a.effort !== s.effort;
     if (noEffort) s.effort = '';
+    const noCode = !s.thread && !!s.ultracode && a.ultracode !== true;   // the same for Ultracode
+    if (noCode) s.ultracode = false;
+    const oldHelper = (noEffort ? ' T3 started it at its own effort: run the T3 setup again, in Settings, Links, so the effort picked reaches T3.' : '')
+      + (noCode ? ' T3 started it without Ultracode: run the T3 setup again, in Settings, Links, so the switch reaches T3.' : '');
     if (s.ref) keepThread(s.ref, a, s);
     if (s.onThread && a.thread) s.onThread({ thread: String(a.thread), env: String(a.env || '') });   // whose groups the Attack panel waits for (1.0.23)
     if (s.kind === 'talk' && a.thread) keepTalk(a.thread, { pid: s.p ? s.p.id : '', ask: s.ask || s.title, env: String(a.env || ''), at: Date.now() });
@@ -1199,18 +1218,17 @@ const T3 = (() => {
     const old = s.thread && a.thread !== s.thread;
     if (s.thread && !old) { toast('Sent to its T3 thread: ' + s.name + '.', '', open, { lead }); return; }
     if (s.kind === 'talk') {                         // a talk: its answer comes to the leader's card, waiting in News
-      toast('Sent your question to Claude: “' + cutWord(s.ask || s.title, 80) + '”.' + (a.added ? ' T3 has its folder as a project now.' : '')
-        + (noEffort ? ' T3 started it at its own effort: run the T3 setup again, in Settings, Links, so the effort picked reaches T3.' : ''), '', open, { lead });
+      toast('Sent your question to Claude: “' + cutWord(s.ask || s.title, 80) + '”.' + (a.added ? ' T3 has its folder as a project now.' : '') + oldHelper, '', open, { lead });
       readWatch();
       return;
     }
     toast('Sent to T3: ' + s.title + '.' + (a.added ? ' T3 has its folder as a project now.' : '')
       + (old ? ' It started a new thread: run the T3 setup again, in Settings, Links, so the city can send into a task\'s thread.' : '')
-      + (noEffort ? ' T3 started it at its own effort: run the T3 setup again, in Settings, Links, so the effort picked reaches T3.' : ''), '', open, { lead });
+      + oldHelper, '', open, { lead });
   }
 
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
-    effortsOf, agentLabel, agentHint, defaultFor, shortOf, KNOWN,                // T3's models from T3 itself (1.0.13)
+    effortsOf, offersCode, ultracodeOf, agentLabel, agentHint, defaultFor, shortOf, KNOWN,                // T3's models from T3 itself (1.0.13)
     threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText,
     watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,

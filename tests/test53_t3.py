@@ -128,14 +128,16 @@ try:
     c, a = calls()[-1], answer('effort01')
     ok('a model with its effort: T3 gets --option effort=high after Fable 5.2, and the answer names the effort', a['ok'] and a.get('effort') == 'high'
        and c['args'][c['args'].index('--model') + 1] == 'claude-fable-5-2' and c['args'][c['args'].index('--option') + 1] == 'effort=high' and c['args'][-1] == '--json', c['args'])
-    put_send('ultra001', provider='claudeAgent', model='claude-opus-5-5', effort='ultrathink')
+    # Ultracode (Ultra Think is not a thing, Round 1): T3's switch, at any effort
+    put_send('ultra001', provider='claudeAgent', model='claude-opus-5-5', effort='low', ultracode=True)
     helper('open', 'nullovation-t3:send/ultra001')
     c, a = calls()[-1], answer('ultra001')
-    ok('Ultrathink names no effort: the message starts with Ultrathink: on a line of its own, as T3\'s window writes it', a['ok'] and a.get('effort') == 'ultrathink'
-       and '--option' not in c['args'] and c['stdin'] == 'Ultrathink:\n# Task: Draw the beds\n\nProject: Garden planner', c)
-    put_send('ultra002', provider='claudeAgent', model='claude-opus-5-5', effort='ultrathink', message='Ultrathink:\n# Task: Draw the beds')
+    ok('Ultracode goes beside Low as --option ultracode=true, the message untouched, and the answer says so', a['ok'] and a.get('effort') == 'low' and a.get('ultracode') is True
+       and [c['args'][i + 1] for i, x in enumerate(c['args']) if x == '--option'] == ['effort=low', 'ultracode=true'] and c['stdin'].startswith('# Task: Draw the beds'), c)
+    n = len(calls())
+    put_send('ultra002', provider='claudeAgent', model='claude-opus-5-5', effort='ultrathink')
     helper('open', 'nullovation-t3:send/ultra002')
-    ok('a message saying so already is left as it is', calls()[-1]['stdin'] == 'Ultrathink:\n# Task: Draw the beds', calls()[-1]['stdin'])
+    ok('Ultrathink is no effort: a send naming it is refused', answer('ultra002')['ok'] is False and len(calls()) == n, answer('ultra002'))
 
     # a folder no T3 project holds yet: added to T3 first
     put_send('noproj01', folder=str(work / 'Not in T3'))
@@ -300,9 +302,10 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
           side: (() => { const [m, f] = [...document.querySelectorAll('.oc-agents .oc-col')].map(c => c.getBoundingClientRect()); return Math.abs(m.top - f.top) < 1 && m.right <= f.left + 1; })() })""")
         ok('one list, the models on the left: T3\'s default, then Fable 5.2, Opus, Sonnet and Haiku, the one in use picked', cols['models'] == [['default', "T3's default", 'true'],
            ['claude-fable-5-2', 'Claude Fable 5.2', 'false'], ['claude-opus-5-6', 'Claude Opus 5.6', 'false'], ['claude-sonnet-5-6', 'Claude Sonnet 5.6', 'false'], ['claude-haiku-5-5', 'Claude Haiku 5.5', 'false']], cols['models'])
-        ok('the effort on the right, side by side: T3\'s six, greyed on T3\'s default and saying so', cols['side'] and cols['heads'] == ['Model', "Effort: T3's setting"] and cols['off']
-           and [e[1] for e in cols['efforts']] == ['Low', 'Medium', 'High', 'Extra high', 'Max', 'Ultrathink'] and all(e[2] == 'true' and e[3] == 'false' for e in cols['efforts']), cols)
-        ok('the city keeps the same six a thread may hold', ev("() => T3.EFFORTS.map(x => x.id).join() === THREAD_EFFORTS.join()"))
+        ok('the effort on the right, side by side: T3\'s five levels, greyed on T3\'s default and saying so', cols['side'] and cols['heads'] == ['Model', "Effort: T3's setting"] and cols['off']
+           and [e[1] for e in cols['efforts']] == ['Low', 'Medium', 'High', 'Extra high', 'Max'] and all(e[2] == 'true' and e[3] == 'false' for e in cols['efforts']), cols)
+        ok('a thread may hold each of them, and Ultrathink for one started before', ev("() => T3.EFFORTS.map(x => x.id).concat('ultrathink').join() === THREAD_EFFORTS.join() && T3.effortName('ultrathink') === 'Ultrathink'"))
+        ok('on T3\'s default the Ultracode switch is greyed, saying to pick a model', ev("() => { const c = document.querySelector('.oc-ultra input'); return c.disabled && !c.checked && document.querySelector('.oc-ultra p').textContent === 'Pick a model to use it.'; }"))
         ok('a greyed effort says why in its tooltip', "T3's default keeps the effort" in ev("() => document.querySelector('.oc-agents [data-effort=\"high\"]').title"))
         pg.screenshot(path=str(SHOTS / '531-t3-agents.png'))
         pg.click('.oc-agents [data-effort="high"]', force=True); pg.wait_for_timeout(100)   # aria-disabled: a person can still click it
@@ -313,6 +316,24 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
            and not ev("() => document.querySelector('.oc-efforts').classList.contains('off')") and ev("() => document.querySelector('.oc-efforts .oc-col-head').textContent") == 'Effort'
            and ev("() => [...document.querySelectorAll('.oc-agents [data-effort][aria-selected=\"true\"]')].map(e => e.dataset.effort)") == ['xhigh'], line())
         pg.screenshot(path=str(SHOTS / '534-t3-effort.png'))
+        # Ultracode: a row across the list, on at any effort, off again after the send (A2, A2a B, A2b)
+        ultra = lambda: ev("() => { const u = document.querySelector('.oc-ultra'), c = u && u.querySelector('input'), l = document.querySelector('.oc-agents'); return u ? { on: c.checked, off: c.disabled, text: u.textContent, across: Math.abs(u.getBoundingClientRect().width - l.clientWidth) < 14 } : null; }")
+        ok('the switch sits across both columns, off, saying what it costs', ultra() == {'on': False, 'off': False, 'text': 'UltracodeClaude plans many agents for it. Uses your limit faster.', 'across': True}, ultra())
+        pg.click('.oc-ultra input'); pg.wait_for_timeout(150)
+        ok('ticked, the list stays, the focus on the switch, the line naming it', listed() and ultra()['on'] and ev("() => document.activeElement.dataset.ultra") == '1'
+           and line() == 'T3 agent: Claude Sonnet 5.6, Extra high, Ultracode∨' and 'with Ultracode' in tiles()[0]['title'], (line(), ultra()))
+        pg.screenshot(path=str(SHOTS / '536-t3-ultracode.png'))
+        ev("() => { window.__opened.length = 0; }")
+        pg.click('.oc-panel .oc-tile[data-kind="t3"]'); pg.wait_for_timeout(300)
+        s = ev("() => [...window.__sub].filter(([k]) => /^t3\\/send-/.test(k)).map(([k, f]) => JSON.parse(f.text))[0]")
+        ok('the send names Ultracode, and the toast says it', s.get('ultracode') is True and said() == 'Sending ' + task + ' to T3, on Claude Sonnet 5.6 at Extra high effort with Ultracode.', (s, said()))
+        run_link(); pg.wait_for_timeout(1400)
+        ok('the thread keeps it, and its line says so', ev(f"() => getProject('{gp}').todos.find(t => t.id === '{tid}').threads[0].ultracode") is True
+           and ev(f"() => T3.whereOf(getProject('{gp}'), getProject('{gp}').todos.find(t => t.id === '{tid}'))").startswith('Sonnet 5.6 at Extra high, Ultracode, '),
+           ev(f"() => T3.whereOf(getProject('{gp}'), getProject('{gp}').todos.find(t => t.id === '{tid}'))"))
+        quiet(); open_task_panel()
+        ok('off again after the send', line() == 'T3 agent: Claude Sonnet 5.6, Extra high>', line())
+        pg.click('#ocAgentPick'); pg.wait_for_timeout(150)
         pg.click('.oc-agents [data-effort="high"]'); pg.wait_for_timeout(150)
         ok('picking High closes the list, the focus back on the line, which names both; the tile names the model only (N1)', not listed() and ev("() => document.activeElement.id") == 'ocAgentPick'
            and line() == 'T3 agent: Claude Sonnet 5.6, High>' and tiles()[0]['note'] == 'Sonnet 5.6', line())

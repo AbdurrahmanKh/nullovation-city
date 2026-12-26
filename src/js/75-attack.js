@@ -145,7 +145,7 @@ const Attack = (() => {
           const t = taskOf(r.p, x), on = vt.on || {};
           if (vt.branch) x.branch = String(vt.branch).slice(0, 80);
           delete x.soon; moved = true;
-          if (t) T3.keepThread({ pid: r.p.id, tid: t.id }, { thread: vt.thread, env: v.env }, { agent: T3.agentFor(on.model), effort: on.effort || '', repick: !!on.model, kind: vt.kind, title: (vt.kind === 'think' ? 'Think: ' : '') + x.title });
+          if (t) T3.keepThread({ pid: r.p.id, tid: t.id }, { thread: vt.thread, env: v.env }, { agent: T3.agentFor(on.model), effort: on.effort || '', ultracode: !!on.ultracode, repick: !!on.model, kind: vt.kind, title: (vt.kind === 'think' ? 'Think: ' : '') + x.title });
         }
         if (x && vt.review && vt.review.at && (!x.review || x.review.at !== vt.review.at || (vt.review.fixedAt && !x.review.fixedAt))) {     // its review is in, or what it found is fixed
           const had = x.review && x.review.at === vt.review.at ? x.review.rest : [];
@@ -488,22 +488,35 @@ const Attack = (() => {
   function ownAgent(p, key) {
     const x = PARTS[key] ? planOf(p)[PARTS[key].at] : (planOf(p).agents || {})[key], a = x ? T3.resolve(x.model) : null;
     if (!a || !a.provider) return null;
-    return { a, effort: T3.effortsOf(a).find(e => e.id === x.effort) || T3.effortOf(p, a), own: !!x.own };
+    return { a, effort: T3.effortsOf(a).find(e => e.id === x.effort) || T3.effortOf(p, a), code: !!x.ultracode && T3.offersCode(a), own: !!x.own };
   }
-  const agentDoc = o => (o ? { provider: o.a.provider, model: o.a.model, ...(o.effort ? { effort: o.effort.id } : {}) } : {});
-  const nameOn = (short, effort) => short + (effort ? ', ' + effort : '');
+  const agentDoc = o => (o ? { provider: o.a.provider, model: o.a.model, ...(o.effort ? { effort: o.effort.id } : {}), ...(o.code ? { ultracode: true } : {}) } : {});
+  const nameOn = (short, effort, code) => short + (effort ? ', ' + effort : '') + (code ? ', Ultracode' : '');
+  /* Ultracode in an attack is picked by hand, on a task, the merges or the reviews (A2c), for this attack alone: once T3
+     has it, it is off again (A2b). */
+  const codeGate = () => { const w = T3.watched(); return w && !w.ultracode ? 'Run the T3 setup again first, in Settings, Links' : ''; };
+  function codeRow(a, on, set) {
+    if (!a || !a.provider) return { off: 'Pick a model first' };
+    if (!T3.offersCode(a)) return null;
+    return codeGate() && !on ? { off: codeGate() } : { on, set };
+  }
+  function dropCode(p, ids) {
+    const plan = planOf(p), has = x => !!(x && x.ultracode);
+    if (!(has(plan.merge) || has(plan.reviewer) || ids.some(id => has((plan.agents || {})[id])))) return;
+    setPlan(p, x => { for (const o of [x.merge, x.reviewer, ...ids.map(id => (x.agents || {})[id])]) if (o) delete o.ultracode; });
+  }
   /* What a row says it runs on, before the attack: the model of its own, else the one its conversation has, else the
      attack's. adding: the running attack's own. */
   function runsAs(p, key, t, adding) {
     const own = ownAgent(p, key);
-    if (own) return { label: nameOn(own.a.short, own.effort && own.effort.label), own: true, model: own.a.id, effort: own.effort ? own.effort.id : '', title: (own.own ? 'You picked it. ' : 'Claude\u2019s analysis picked it. ') + 'Click to change it' };
+    if (own) return { label: nameOn(own.a.short, own.effort && own.effort.label, own.code), own: true, model: own.a.id, effort: own.effort ? own.effort.id : '', title: (own.own ? 'You picked it. ' : 'Claude\u2019s analysis picked it. ') + 'Click to change it' };
     const th = t ? T3.latest(t) : null;
     if (th && th.env) {
       const w = T3.watchedThread(th.id), m = (w && T3.agentFor(w.model)) || (th.agent && th.agent !== 'default' ? th.agent : '');
-      return { label: m ? nameOn(m, th.effort ? T3.effortName(th.effort) : '') : 'Its own model', title: 'Its conversation goes on with the model it has. Click to pick another: it keeps all it knows' };
+      return { label: m ? nameOn(m, th.effort ? T3.effortName(th.effort) : '', th.ultracode) : 'Its own model', title: 'Its conversation goes on with the model it has. Click to pick another: it keeps all it knows' };
     }
     const v = adding ? viewOf(here().a) : null, on = (v && v.on) || {}, b = T3.agentOf(p), f = OpenInClaude.folderFor(p), d = T3.defaultFor(f);
-    const label = v ? (on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort)) : 'T3\u2019s default') : b.provider ? nameOn(b.short, (T3.effortOf(p) || {}).label)
+    const label = v ? (on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort), on.ultracode) : 'T3\u2019s default') : b.provider ? nameOn(b.short, (T3.effortOf(p) || {}).label)
       : d ? nameOn(T3.agentFor(d.model), T3.effortName(d.effort)) : 'T3\u2019s default';
     return { label, title: (PARTS[key] ? PARTS[key].runs : 'It runs as the whole attack does. ') + 'Click to pick a model of its own' };
   }
@@ -525,38 +538,38 @@ const Attack = (() => {
     const own = ownAgent(p, key), rows = T3.AGENTS.filter(a => a.provider), th = t ? T3.latest(t) : null;
     const none = PARTS[key] ? { id: '', label: PARTS[key].as, title: PARTS[key].tip } : th && th.env ? { id: '', label: 'As it is', title: 'Its conversation keeps the model it has' } : { id: '', label: 'As the attack', title: 'It runs on the attack\u2019s agent' };
     const put = x => setPlan(p, plan => { if (PARTS[key]) { if (x) plan[PARTS[key].at] = x; else delete plan[PARTS[key].at]; } else { plan.agents = plan.agents || {}; if (x) plan.agents[key] = x; else delete plan.agents[key]; } });
-    return agentList(key, { rows: [none, ...rows.map(a => ({ id: a.id, label: a.label, title: a.hint }))], on: own ? own.a.id : '', efforts: effortsFor(own ? own.a : null, key), effort: own && own.effort ? own.effort.id : '',
+    const code = own && own.code ? { ultracode: true } : {};
+    return agentList(key, { rows: [none, ...rows.map(a => ({ id: a.id, label: a.label, title: a.hint }))], on: own ? own.a.id : '', efforts: T3.effortsOf(own ? own.a : null), effort: own && own.effort ? own.effort.id : '',
       off: own ? null : { head: 'Effort', why: 'Pick a model first' },
-      onModel: id => { put(id ? { model: id, effort: own && own.effort ? own.effort.id : (T3.effortOf(p, T3.resolve(id)) || {}).id, own: true } : null); if (id) draw(); else closeAgent(key); },
-      onEffort: id => { put({ model: own.a.id, effort: id, own: true }); closeAgent(key); } });
+      code: codeRow(own && own.a, !!(own && own.code), v => { put({ model: own.a.id, effort: own.effort ? own.effort.id : '', own: true, ...(v ? { ultracode: true } : {}) }); draw(); focusIn('.atk-agents [data-ultra]'); }),
+      onModel: id => { put(id ? { model: id, effort: own && own.effort ? own.effort.id : (T3.effortOf(p, T3.resolve(id)) || {}).id, own: true, ...code } : null); if (id) draw(); else closeAgent(key); },
+      onEffort: id => { put({ model: own.a.id, effort: id, own: true, ...code }); closeAgent(key); } });
   }
-  /* Ultrathink is a word at a message's start, so only a task that is about to be sent can have it. */
-  const effortsFor = (a, key) => T3.effortsOf(a).filter(e => e.id !== 'ultrathink' || (key !== 'merge' && !String(key).startsWith('run:')));
 
   /* A row of the running attack, or its merges: what it runs on, changed there (F1: "The model on the row works for every
      task. The conversation goes on with all it knows, on the model you pick"). The watcher does it in T3. */
   function runningOnModel(key, z) {
     const s = tuned.get(inOne(cur, key)), w = z && z.thread ? T3.watchedThread(z.thread) : null;
-    if (s && Date.now() - s.at < MOVE_MS) return { model: s.model, effort: s.effort };
-    if (z && z.on && z.on.model) return { model: z.on.model, effort: z.on.effort || '' };
-    return { model: (w && w.model) || '', effort: '' };
+    if (s && Date.now() - s.at < MOVE_MS) return { model: s.model, effort: s.effort, ultracode: s.ultracode };
+    if (z && z.on && z.on.model) return { model: z.on.model, effort: z.on.effort || '', ultracode: !!z.on.ultracode };
+    return { model: (w && w.model) || '', effort: '', ultracode: false };
   }
   function runChip(key, z, name) {
     const on = runningOnModel(key, z);
-    return agentChip('run:' + key, { label: on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort)) : 'T3\u2019s default', title: 'What it runs on. Click to change it: its conversation goes on with it from its next turn' }, name);
+    return agentChip('run:' + key, { label: on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort), on.ultracode) : 'T3\u2019s default', title: 'What it runs on. Click to change it: its conversation goes on with it from its next turn' }, name);
   }
   function runList(p, r, key, z, name) {
     const id = 'run:' + key;
     if (st.agent !== id) return null;
     const on = runningOnModel(key, z), a = on.model ? T3.resolve(on.model) : null, cur = a && a.provider ? a : null;
-    const send = async (m, e, done) => {
-      if (!await T3.tune(r.a.id, { do: 'agent', key, provider: m.provider, model: m.model, ...(e ? { effort: e } : {}) })) return;
-      tuned.set(inOne(r.a.id, key), { model: m.model, effort: e || '', at: Date.now(), name });
+    const send = async (m, e, done, code = on.ultracode && T3.offersCode(m)) => {
+      if (!await T3.tune(r.a.id, { do: 'agent', key, provider: m.provider, model: m.model, ...(e ? { effort: e } : {}), ...(code ? { ultracode: true } : {}) })) return;
+      tuned.set(inOne(r.a.id, key), { model: m.model, effort: e || '', ultracode: !!code, at: Date.now(), name });
       if (done) closeAgent(id); else draw();
     };
-    const list = cur ? effortsFor(cur, id) : effortsFor(null, id), fit = m => { const es = effortsFor(m, id); return (es.find(e => e.id === on.effort) || es.find(e => e.id === (T3.effortOf(p, m) || {}).id) || es[0] || {}).id || ''; };
+    const list = T3.effortsOf(cur), fit = m => { const es = T3.effortsOf(m); return (es.find(e => e.id === on.effort) || es.find(e => e.id === (T3.effortOf(p, m) || {}).id) || es[0] || {}).id || ''; };
     return agentList(id, { rows: T3.AGENTS.filter(x => x.provider).map(x => ({ id: x.id, label: x.label, title: x.hint })), on: cur ? cur.id : '', efforts: list, effort: on.effort,
-      off: cur ? null : { head: 'Effort', why: 'Pick a model first' }, onModel: x => { const m = T3.resolve(x); send(m, fit(m), false); }, onEffort: e => send(cur, e, true) });
+      off: cur ? null : { head: 'Effort', why: 'Pick a model first' }, code: codeRow(cur, !!on.ultracode, v => send(cur, on.effort, false, v)), onModel: x => { const m = T3.resolve(x); send(m, fit(m), false); }, onEffort: e => send(cur, e, true) });
   }
   /* The watcher's word on a model asked for: on it now, or why T3 would not, said once. */
   function saidModels(r, v) {
@@ -565,7 +578,7 @@ const Attack = (() => {
       const key = k.slice(r.a.id.length + 1), z = key === 'merge' ? v.merge : key === 'review' ? { on: v.reviewer } : v.tasks.find(t => t.key === key);
       if (!z) continue;
       if (z.agentWhy && z.agentAt >= s.at - 1000) { tuned.delete(k); toast(cap1(s.name) + ' keeps the model it has. ' + z.agentWhy, 'error'); }
-      else if (z.on && z.on.model === s.model && (z.on.effort || '') === s.effort) tuned.delete(k);
+      else if (z.on && z.on.model === s.model && (z.on.effort || '') === s.effort && !!z.on.ultracode === !!s.ultracode) tuned.delete(k);
     }
   }
 
@@ -596,11 +609,11 @@ const Attack = (() => {
   /* What Claude is asked: enough by itself for a skill from before this version, whose references/analysis.md says more. */
   function analysisText(p, list) {
     const models = T3.AGENTS.filter(a => a.provider), plan = planOf(p), cap = Math.max(300, Math.floor(90000 / list.length));
-    const hand = o => (o && o.own ? o.a.label + (o.effort ? ', ' + o.effort.label : '') + ', picked by hand: leave it out of your answer' : '');
+    const hand = o => (o && o.own ? o.a.label + (o.effort ? ', ' + o.effort.label : '') + (o.code ? ', Ultracode' : '') + ', picked by hand: leave it out of your answer' : '');
     const L = ['# Attack analysis: ' + p.name, 'Project: ' + p.name, ...(leaderLine(p) ? [leaderLine(p)] : []), '',
       'Read these ' + list.length + ' tasks together, before any of them is built, and say which belong in one attack and which should wait for others. An attack builds several tasks at once, each in its own copy of the folder, so none of them sees what the others build until they are merged. Follow the nullovation-city skill\'s references/analysis.md. Read as much of the project as it takes, change nothing in it, and start none of the tasks.', '',
       'What counts is what the tasks are, not whether two of them change the same file: a task that needs what another one builds waits for it. Put them in groups to build one after another, each group something I can test in one sitting, with at most ' + PICK_MAX + ' tasks. Pick a model and effort for each task by its size, with the strongest for the heavy builds and for the merges.', '',
-      '## Models T3 offers, strongest first', ...models.map(a => '- ' + a.id + ' (' + a.short + '): ' + effortsFor(a, 'merge').map(e => e.id).join(', ')),
+      '## Models T3 offers, strongest first', ...models.map(a => '- ' + a.id + ' (' + a.short + '): ' + T3.effortsOf(a).map(e => e.id).join(', ')),
       ...(hand(ownAgent(p, 'merge')) ? ['The merges: ' + hand(ownAgent(p, 'merge')) + '.'] : [])];
     if (plan.groups) L.push('', '## The groups so far', ...plan.groups.map((g, i) => (i + 1) + '. ' + g.name + ': ' + g.tasks.map(x => p.todos.find(t => t.id === x.id)).filter(Boolean).map(t => t.text + (isBuilt(p, t.id) ? ' (built)' : '')).join('; ')));
     L.push('', '## The tasks');
@@ -845,13 +858,14 @@ const Attack = (() => {
       if (shown()) draw();
       return;
     }
+    dropCode(p, [...asked.map(x => x.t.id), ...(recordsOf(p).find(y => y.id === id) || { then: [] }).then?.flatMap(g => g.tasks.map(x => x.id)) || []]);
     const failed = [], stays = [];
     for (const x of asked) {
       const got = (a.tasks || []).find(y => y.key === x.key), at = p.attacks && recordsOf(p).find(y => y.id === id), row = at && at.tasks.find(y => y.key === x.key);
       if (got && got.ok && row && typeof got.branch === 'string' && got.branch !== row.branch) { row.branch = got.branch.slice(0, 80); changed(p, { touch: false }); }
       if (got && got.ok && got.thread) {
         const on = x.own || { a: agent, effort };
-        T3.keepThread({ pid, tid: x.t.id }, { thread: got.thread, env: a.env }, { agent: on.a.short, effort: on.effort ? on.effort.id : '', repick: !!x.own && !got.agentError, kind: x.kind,
+        T3.keepThread({ pid, tid: x.t.id }, { thread: got.thread, env: a.env }, { agent: on.a.short, effort: on.effort ? on.effort.id : '', ultracode: !!on.code, repick: !!x.own && !got.agentError, kind: x.kind,
           title: (x.kind === 'think' ? 'Think: ' : '') + x.t.text });
         if (got.agentError) stays.push(x.t.text + ' goes on with the model it has. ' + got.agentError);
       } else if (!(got && got.ok)) failed.push({ x, why: (got && got.error) || 'T3 did not start it.' });

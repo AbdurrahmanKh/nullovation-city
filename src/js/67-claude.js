@@ -145,7 +145,7 @@ const OpenInClaude = (() => {
       const row = [
         withT3 ? tile('t3', 'T3', 't3', { note: on ? 'its thread' : agent.short, ok: !t3why, off: t3why, title: on
           ? "T3 Code, the app that runs Claude threads: into this task's T3 thread, " + (st.thread.title || 'its thread') + ' (' + T3.whereOf(p, opts.task, st.thread) + '), ' + asks
-          : 'T3 Code, the app that runs Claude threads: a new T3 thread in ' + f + ', on ' + T3.agentLabel(agent, f) + (effort ? ' at ' + effort.label + ' effort' : '') + ', ' + asks }) : null,
+          : 'T3 Code, the app that runs Claude threads: a new T3 thread in ' + f + ', on ' + T3.agentLabel(agent, f) + (effort ? ' at ' + effort.label + ' effort' : '') + (T3.ultracodeOf(p, agent) ? ' with Ultracode' : '') + ', ' + asks }) : null,
         withClaude ? tile('chat', 'Chat', 'chat', { note: 'no folder', title: 'A new Claude chat ' + what() }) : null,
         withClaude ? tile('cowork', 'Cowork', 'cowork', { title: 'A new Cowork task ' + what() + (f ? ', in ' + f : '') }) : null,
         withClaude ? tile('code', 'Code', 'code', { ok: !!f, off: need, title: 'A new Claude Code session in ' + f + ', ' + what() }) : null,
@@ -201,7 +201,8 @@ const OpenInClaude = (() => {
         kids.push(...T3.agentEls(p, f, { id: 'ocAgentPick', open: st.agents,
           toggle: () => { st.agents = !st.agents; st.listing = false; render(); focusOn('#ocAgentPick'); },
           onModel: id => { render(); focusOn('.oc-agents [data-agent="' + id + '"]'); },
-          onEffort: () => { st.agents = false; render(); focusOn('#ocAgentPick'); } }));
+          onEffort: () => { st.agents = false; render(); focusOn('#ocAgentPick'); },
+          onCode: () => { render(); focusOn('.oc-agents [data-ultra]'); } }));
       }
       panel.replaceChildren(...kids);
       /* a list opening (folders, agents, the thread's more) makes it taller: placed again, so it stays on the screen */
