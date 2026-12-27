@@ -1528,6 +1528,8 @@ const MapView = (() => {
     /* a card over the map with more than fits scrolls itself: a status card taller than the map (0.1.95), Gus's report,
        and since 0.3.5 the leaders' card, whose reply box and Check T3 the wheel could not reach (UX inspection, F7.1) */
     if (e.target !== canvas && scrollerOf(e.target)) return;
+    const say = e.target.closest && e.target.closest('.lc-say'), page = say && scrollerOf($('.lc-body', say));
+    if (page) { e.preventDefault(); page.scrollTop += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1); return; }   // over a bubble's head, which stays while its page scrolls (1.0.37)
     if (FullView.isOpen()) {
       if (e.target.closest && e.target.closest('#pv, #pvSide')) return;   // the panels scroll themselves
       e.preventDefault();

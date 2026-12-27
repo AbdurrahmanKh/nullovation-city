@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.37 (2026-12-28)
+
+The leader card's arrows stay where they are (his task "The arrows of the leader should not move").
+- **No x under the pointer:** a page that waits on you, which has no x inside the building, keeps the x's place, so flipping never puts the x where the arrow was.
+- **The status card keeps its top** once you flip or take a page away: a longer page grows down, a shorter one ends higher. Opened again, it stands on its building as before.
+- **A page that scrolls** no longer pushes the arrows aside: in the bubble the head stays in view while the page scrolls under it, and the status card's scrollbar takes its room from the card's edge.
+- **Ten pages or more:** the count is as wide on every page, and a long name such as Decision Wizard stays on one line beside the arrows.
+
 ## 1.0.36 (2026-12-27)
 
 A rocket for each push (his task "Launch a rocket for each push").

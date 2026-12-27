@@ -1394,6 +1394,7 @@ const News = (() => {
     if (!pg.ask) letGo(p, pg);
     if (where === 'say') { dropCur(); return; }
     renderSection();
+    if (where === 'card') Bubble.keepTop();                  // the next page's x where this one was (1.0.37)
     Bubble.refresh(); Leaders.redrawCard();
     const again = $('#ldFlipNext-' + where) || $('#ldX-' + where);
     if (again) again.focus({ preventScroll: true });
@@ -1944,6 +1945,7 @@ const News = (() => {
     const go = d => {
       const j = (i + d + pages.length) % pages.length;
       flipAt.set(key, { k: pages[j].gk, i: j });
+      if (where === 'card') Bubble.keepTop();
       again();
       const b = $('#ldFlip' + (d < 0 ? 'Prev' : 'Next') + '-' + where); if (b) b.focus({ preventScroll: true });
     };
@@ -1963,6 +1965,10 @@ const News = (() => {
   }
 
   /* ---------- the card: one page, the same in the bubble, the status card and the leader card ---------- */
+  /* The arrows stay where they are as you flip (1.0.37, "The arrows of the leader should not move"): a page with no x,
+     one that waits on you inside the building, keeps the x's place, so the x never comes up under the pointer; the count
+     is as wide on every page; the status card keeps its top (Bubble.keepTop), and a card that scrolls keeps its head out
+     of it. */
   /* The head: the type's icon and name in its color, the pages, and the x (Minimize too in the bubble). Then the face
      (100 px in the bubble and on the leader card, 48 on the status card, C2), the name and role, and the task's line,
      which stays put as you page (in the bubble the building before it); then the leader's words, what goes under them,
@@ -1981,7 +1987,7 @@ const News = (() => {
       const b = e.currentTarget.querySelector(d < 0 ? '.lc-pg:not(.next)' : '.lc-pg.next');
       if (b && !b.disabled) b.click();
     };
-    const pager = n > 1 && go ? h('span', { class: 'ld-flip lc-pager', role: 'group', 'aria-label': 'Pages', onkeydown: flipKey }, pgBtn(-1, dots[0]), h('span', { id: say ? 'ldSayCount' : null, class: 'ld-flip-n lc-pgn' }, (i + 1) + ' / ' + n), pgBtn(1, dots[1])) : null;
+    const pager = n > 1 && go ? h('span', { class: 'ld-flip lc-pager', role: 'group', 'aria-label': 'Pages', onkeydown: flipKey }, pgBtn(-1, dots[0]), h('span', { id: say ? 'ldSayCount' : null, class: 'ld-flip-n lc-pgn', style: n > 9 ? 'min-width: ' + (16 + 16 * String(n).length) + 'px' : null }, (i + 1) + ' / ' + n), pgBtn(1, dots[1])) : null;
     const noX = !ty || (where === 'view' && pg.ask);
     const x = noX ? null : h('button', { id: say ? 'ldSayClose' : 'ldX-' + where, class: 'icon-btn lc-x', type: 'button',
       'aria-label': pg.ask ? 'Take it off here' : pg.closes ? 'Close it' : 'Take it away',
@@ -1989,7 +1995,7 @@ const News = (() => {
       html: iconSvg('close', 12), onclick: e => { e.stopPropagation(); xOut(p, pg, where); } });
     const mini = say ? h('button', { id: 'ldSayMin', class: 'icon-btn lc-min', type: 'button', 'aria-label': 'Minimize', title: 'Minimize: it waits in News', html: iconSvg('minus', 12), onclick: e => { e.stopPropagation(); minimize(); } }) : null;
     const head = ty || say ? h('div', { class: 'lc-head' }, ty ? h('span', { class: 'lc-type' }, h('span', { class: 'lc-ticon', 'aria-hidden': 'true', html: iconSvg(ty.icon, 14) }), h('b', { class: 'lc-tname' }, ty.name)) : null,
-      h('span', { class: 'lc-head-end' }, pager, mini, x)) : null;
+      h('span', { class: 'lc-head-end' }, pager, mini, x || (pager ? h('span', { class: 'lc-xgap', 'aria-hidden': 'true' }) : null))) : null;
     const bits = [];
     if (say) bits.push(h('button', { class: 'ld-say-bld', type: 'button', title: 'Show ' + p.name + ' on the map', onclick: () => { hold(); goTo(p.id); } }, h('bdi', null, p.name)));
     if (pg.t) { if (bits.length) bits.push(h('span', { class: 'lc-sep', 'aria-hidden': 'true' }, '·')); bits.push(taskA(p, pg.t, pg.t.text, 'Open ' + pg.t.text, where, pg)); }

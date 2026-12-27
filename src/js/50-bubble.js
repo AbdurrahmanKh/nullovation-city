@@ -101,6 +101,10 @@ function metaRow(p) {
 
 const Bubble = (() => {
   let el, enter, tail = null, openId = null;
+  /* How far the card's top sits from its building's, once you flip its leader's pages (1.0.37): the card stands on its
+     building by its foot, so a longer or shorter page moved its head, arrows and all, up or down under the pointer. From
+     the first flip its top stays, the page growing down or ending higher, until the card opens again. */
+  let lift = null, topNow = null;
   let shownIds = new Set();
   const ticking = new Map();
   const was = new Map();                    // a ticked repeat's date and state before the tick, for unticking it
@@ -123,7 +127,7 @@ const Bubble = (() => {
     const was = openId;
     minimizeSpeech();
     if (openId !== id) { shownIds = new Set(); clearTicks(); }
-    openId = id;
+    openId = id; lift = null;
     if (was && was !== id) News.release(was);               // the news the last card held, read
     el.hidden = false; enter.hidden = false;
     el.classList.remove('show');
@@ -141,6 +145,10 @@ const Bubble = (() => {
     if (!openId) return;
     if (!getProject(openId)) { close(); return; }
     render(false); position();
+  }
+  function keepTop() {
+    const a = openId && lift == null && topNow != null ? MapView.anchors(openId) : null;
+    if (a) lift = topNow - a.topY;
   }
   function height() { return el && !el.hidden ? el.offsetHeight : 0; }
   /* Opened by a tap (0.1.74), the card lets taps through to the map for a moment, so a second tap of a double tap
@@ -257,12 +265,19 @@ const Bubble = (() => {
        Round 1, E1) */
     const tools = $('.map-tools'), foot = tools && tools.offsetParent ? tools.offsetTop - 8 : wrap.clientHeight;
     const floor = Math.min(wrap.clientHeight, foot), ew = enter.offsetWidth, eh = enter.offsetHeight;
-    const room = Math.max(160, floor - topRoom() - 12 - eh - 8), tall = el.scrollHeight > room;
+    const kept = lift == null ? null : Math.max(topRoom(), a.topY + lift);
+    const room = Math.max(160, floor - (kept == null ? topRoom() : kept) - 12 - eh - 8);
+    const tall = el.scrollHeight > room, turned = tall !== el.classList.contains('tall');
     el.classList.toggle('tall', tall);
     el.style.maxHeight = tall ? room + 'px' : '';
+    if (turned) {                                            // its scrollbar takes its room from the card's edge, never from what it holds (1.0.37)
+      el.style.paddingRight = '';
+      const bar = tall ? el.offsetWidth - el.clientWidth : 0;
+      if (bar) el.style.paddingRight = Math.max(3, parseFloat(getComputedStyle(el).paddingRight) - bar) + 'px';
+    }
     const bw = el.offsetWidth, bh = el.offsetHeight;
     const left = clamp(a.topX - bw / 2, 12, Math.max(12, W - bw - 12));
-    const top = Math.max(topRoom(), a.topY - bh - 20);
+    const top = topNow = kept == null ? Math.max(topRoom(), a.topY - bh - 20) : kept;
     el.style.transform = `translate(${Math.round(left)}px, ${Math.round(top)}px)`;
     if (tail) tail.style.left = Math.round(clamp(a.topX - left, 24, bw - 24) - 12) + 'px';
     /* Enter at the building's door while the door is in the map and clear of the card; else right under the card, below
@@ -279,7 +294,7 @@ const Bubble = (() => {
     enter.style.transform = `translate(${Math.round(ex)}px, ${Math.round(ey)}px)`;
   }
 
-  return { init, open, close, refresh, position, height, letThrough, isOpen: () => !!openId, openId: () => openId };
+  return { init, open, close, refresh, position, height, keepTop, letThrough, isOpen: () => !!openId, openId: () => openId };
 })();
 
 const Confirm = (() => {

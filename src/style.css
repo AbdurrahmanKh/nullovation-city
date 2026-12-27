@@ -1881,7 +1881,6 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-say { box-shadow: 0 -2px 0 0 var(--ld), 0 2px 0 0 var(--ld), -2px 0 0 0 var(--ld), 2px 0 0 0 var(--ld), var(--px-drop-sm); }
 .ld-say::before { border-right-color: var(--ld); }
 .ld-say:focus { outline: none; }
-.ld-say, .ld-say .lc { scrollbar-width: thin; overscroll-behavior: contain; }   /* more than fits: a thin bar says so (F7.1) */
 .ld-say-face { flex: none; display: block; }
 .ld-say-face .ld-face { --ld-ring: transparent; }
 .ld-say-name b { color: color-mix(in srgb, var(--ld, #ECE8F6) 55%, #FFFFFF); }
@@ -2341,7 +2340,7 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
    colors") */
 .lc-type { display: inline-flex; align-items: center; gap: 6px; padding: 3px 7px 2px 5px; background: color-mix(in srgb, var(--t) 24%, var(--paper)); color: color-mix(in srgb, var(--t) 72%, #FFFFFF); }
 .lc-ticon { display: inline-flex; flex: none; color: color-mix(in srgb, var(--t) 72%, #FFFFFF); }
-.lc-tname { font: 400 13.5px/1 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--t) 72%, #FFFFFF); letter-spacing: .2px; }
+.lc-tname { white-space: nowrap; font: 400 13.5px/1 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--t) 72%, #FFFFFF); letter-spacing: .2px; }
 .lc-head-end { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
 .lc-head-end:empty { display: none; }
 .lc .ld-flip.lc-pager, .lc-say .ld-flip.lc-pager { display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 0 0; }
@@ -2353,6 +2352,8 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .lc-dot { position: absolute; top: -5px; right: -5px; width: 8px; height: 8px; background: #FF4D5E; box-shadow: 0 0 0 2px var(--paper); pointer-events: none; }
 .lc-pgn { font: 400 13px/1 var(--f-pixel); color: var(--ink-soft); min-width: 34px; text-align: center; }
 .lc-x, .lc-min { width: 24px; height: 24px; padding: 0; flex: none; color: var(--ink-soft); }
+.lc[data-where="card"] > .lc-head { gap: 5px; padding-left: 6px; }   /* 320 px across: the longest name and ten pages or more on one line, the arrows not pushed (1.0.37) */
+.lc-xgap { width: 24px; flex: none; }   /* the x's place on a page with none, so the arrows stay put (1.0.37) */
 .lc-body { padding: 10px 12px 12px; }
 .lc-who { display: flex; gap: 10px; align-items: flex-start; }
 .lc-face { flex: none; display: block; }
@@ -2456,7 +2457,11 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 /* where it shows */
 .lc-say { padding: 0; background: none; box-shadow: none; display: block; width: min(420px, calc(100% - 44px)); max-width: none; }
 .lc-say::before { display: none; }
-.lc-say > .lc { box-shadow: 0 -2px 0 0 var(--lc-edge), 0 2px 0 0 var(--lc-edge), -2px 0 0 0 var(--lc-edge), 2px 0 0 0 var(--lc-edge), var(--px-drop-sm); max-height: calc(100vh - 120px); overflow-y: auto; }
+.lc-say > .lc { box-shadow: 0 -2px 0 0 var(--lc-edge), 0 2px 0 0 var(--lc-edge), -2px 0 0 0 var(--lc-edge), 2px 0 0 0 var(--lc-edge), var(--px-drop-sm); max-height: calc(100vh - 120px); display: flex; flex-direction: column; }
+/* more than fits scrolls under the head, which stays with its arrows (1.0.37); the whole card scrolled until 1.0.36, its
+   scrollbar pushing them aside */
+.lc-say > .lc > .lc-head { flex: none; }
+.lc-say > .lc > .lc-body { min-height: 0; overflow-y: auto; scrollbar-width: thin; overscroll-behavior: contain; }
 .lc-say .gus-more { margin: 6px 0 0 10px; }
 .lc-say .gus-more:empty { display: none; }
 .b-leader.lc-place { display: block; margin: -2px 0 12px; }
