@@ -270,8 +270,33 @@ try:
     v = view('at2b')
     ok('and it ends with nothing of it committed, its branch kept', v['state'] == 'finished' and v.get('stopped') is True and 'dirty' not in v and head() == H3 and not dirty() and tv('at2b', 'late')['state'] == 'let' and 'attack/20261226-late' in branches(), v)
 
+    # ---------- the order lists only what the task changed (his task "Show only changed code in What to read") ----------
+    long = ''.join('line %d\n' % n for n in range(1, 61))
+    (repo / 'long.txt').write_text(long, encoding='utf-8'); commit(repo, 'A long file')
+    th = attack('at3', [T('one', 'Rename a bed')], readFirst=True); status[th['one']] = 'running'; look()
+    asked = starts()[-1]['message']
+    ok('the task is asked for places it changed, context inside them', 'only code you changed' in asked and 'in the why of the place it explains' in asked, asked)
+    edit_long = copy('one') / 'long.txt'
+    edit_long.write_text(edit_long.read_text(encoding='utf-8').replace('line 30\n', 'bed 30\n'), encoding='utf-8'); commit(copy('one'), 'one')
+    status[th['one']] = 'idle'
+    result('at3', 'task-one.json', {'result': 'done', 'reading': {'order': [{'place': 'long.txt:55', 'why': 'Not changed.'}, {'place': 'long.txt:30', 'why': 'The builder\'s own.'}]}}); look()
+    p = to(mth('at3'))[-1] if to(mth('at3')) else starts()[-1]['message']
+    ok('so is the merge thread', 'Only code the task changed' in p and 'never as a place of its own' in p, p)
+    git(repo, 'merge', '--squash', '-q', 'attack/20261226-one'); (repo / 'VERSION').write_text('1.0.6\n', encoding='utf-8'); git(repo, 'add', '-A')
+    says_ready('at3', 'one', '1.0.6', order=[{'place': 'long.txt:30', 'why': 'The bed is renamed here.'}, {'place': 'long.txt:5', 'why': 'Not changed.'}, {'place': 'app.txt:2', 'why': 'Not changed.'}])
+    r = mv('at3').get('ready') or {}
+    ok('a task that changes one file and lists three places shows one', r.get('size') == {'files': 1, 'added': 1, 'removed': 1} and r.get('order') == [{'place': 'long.txt:30', 'why': 'The bed is renamed here.'}], r)
+    time.sleep(0.05); says_ready('at3', 'one', '1.0.6', order=[{'place': 'long.txt:31'}, {'place': '.\\long.txt:30-32'}, {'place': 'long.txt'}, {'place': 'VERSION:1'}, {'place': '../elsewhere.js:3'}])
+    r = mv('at3')['ready']
+    ok('one line changed is one place, the one on it: not one beside it, the file again, the merge\'s bookkeeping or a file elsewhere', r['order'] == [{'place': '.\\long.txt:30-32'}], r['order'])
+    time.sleep(0.05); says_ready('at3', 'one', '1.0.6', order=[{'place': 'long.txt:5', 'why': 'Not changed.'}])
+    r = mv('at3')['ready']
+    ok('with none left from the merge thread, the builder\'s own are checked and shown', r['order'] == [{'place': 'long.txt:30', 'why': 'The builder\'s own.'}], r['order'])
+
     # ---------- the skill says the same ----------
     skill = ROOT / '.claude' / 'skills' / 'nullovation-city'; text = (skill / 'references' / 'attack.md').read_text(encoding='utf-8'); import re
+    parts = [text.split(h)[1].split('\n##')[0] for h in ('### Reading notes', '### Reading it first')]
+    ok('the skill says it for the task and for the merge', all('only code' in part and 'of the entry it explains' in part for part in parts), parts)
     ex = json.loads(re.search(r'```json\n\s*(\{ "result": "ready".*?)```', text, re.S).group(1))
     ok('the skill\'s attack file asks the merge thread for what the watcher reads, and as many of each', set(ex) == {'result', 'version', 'order', 'doubts', 'try'} and '### Reading it first' in text and 'at most 8' in text and 'at most 6' in text and 'at most 8.' in p and 'at most 6.' in p, list(ex))
     ok('and the one who builds a task for its notes', '### Reading notes' in text and '"reading"' in text and '`ready`' in text)

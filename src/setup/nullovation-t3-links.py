@@ -1176,7 +1176,9 @@ def task_message(run, t, results, how='', had=None):
     if run.get('readFirst'):                      # the one who built it knows best how to read it
         lines.append('- The user reads this task\'s code before it lands: add "reading" to your result, as references/attack.md says under Reading notes: '
                      '{ "order": [ { "place": "<path from the folder>:<line>", "why": "<what to look at there>" } ], "doubts": [ "<what you are least sure of>" ], '
-                     '"try": [ "<one step to try it by hand>" ] }, the order the one that makes your change easiest to follow.')
+                     '"try": [ "<one step to try it by hand>" ] }, the order the one that makes your change easiest to follow. It lists only code you changed, each '
+                     'place on a changed line, so one line changed is one place; what you did not change and helps to understand it, say in a few words in the why of '
+                     'the place it explains.')
     if how == 'kept':
         lines = ['This task goes on in this thread, now as part of a new attack, from the work it has already: an earlier attack let go of it, and its '
                  'branch and your copy of the folder are as you left them. First bring your branch up to date, as references/attack.md says under Going on '
@@ -1343,7 +1345,9 @@ READ_FIRST = [
     'result as JSON:', '',
     '{ "result": "ready", "version": "<the version you gave it>", "order": [ { "place": "<path from the folder>:<line>", "why": "<what to look at there>" } ], '
     '"doubts": [ "<what you are least sure of, in a sentence>" ], "try": [ "<one step to try it by hand>" ] }', '',
-    '- order: the files in the order that makes the change easiest to follow, the heart of it first, at most 8. Leave out what a build writes.',
+    '- order: the files in the order that makes the change easiest to follow, the heart of it first, at most 8. Only code the task changed, each place on a changed '
+    'line, so one line changed is one place: never the version, the changelog or what a build writes. What did not change and helps to understand it, say in a few words '
+    'in the why of the place it explains, never as a place of its own.',
     '- doubts: where a mistake is most likely, or what you decided without being told, at most 6. None is a fine answer.',
     '- try: how the user sees it work, step by step, at most 6.',
     '- The task\'s own result file, task-<key>.json beside yours, may hold these under "reading", from the Claude that built it: start from them, and put right what '
@@ -1368,17 +1372,81 @@ def commit_prompt(run, t, key, results):
 READY_ROWS = {'order': 8, 'doubts': 6, 'try': 6}
 
 
-def read_ready(d, other=None):
+def read_ready(d, other=None, merged=None, built=None):
     """The reading notes of a merge that waits to be read, as Claude wrote them, checked and cut: the order to read the code
-    in, what Claude is unsure of, and how to try it. What the merge thread left out comes from the task's own result."""
-    def notes(x):
+    in, what Claude is unsure of, and how to try it. What the merge thread left out comes from the task's own result. The
+    order holds only what the task changed: merged and built look its places up (changes_of), the merge thread's in the
+    building's folder and the task's on its branch, whose lines each of them counted."""
+    def notes(x, lines_of):
         x = x if isinstance(x, dict) else {}
         lines = lambda k: [plain(v, 300) for v in (x.get(k) if isinstance(x.get(k), list) else []) if plain(v, 300)][:READY_ROWS[k]]
         order = [{'place': plain(v.get('place'), 200), **({'why': plain(v.get('why'), 300)} if plain(v.get('why'), 300) else {})}
-                 for v in (x.get('order') if isinstance(x.get('order'), list) else []) if isinstance(v, dict) and plain(v.get('place'), 200)][:READY_ROWS['order']]
-        return {'order': order, 'doubts': lines('doubts'), 'try': lines('try')}
-    mine, theirs = notes(d), notes((other or {}).get('reading'))
+                 for v in (x.get('order') if isinstance(x.get('order'), list) else []) if isinstance(v, dict) and plain(v.get('place'), 200)]
+        if lines_of:
+            order = only_changed(order, lines_of)
+        return {'order': order[:READY_ROWS['order']], 'doubts': lines('doubts'), 'try': lines('try')}
+    mine, theirs = notes(d, merged), notes((other or {}).get('reading'), built)
     return {k: mine[k] or theirs[k] for k in mine}
+
+
+# A place in the reading order: a file, and the line or lines to start at. "The line to start at" may sit a little off the
+# change: a few lines under it, or some above, as the line that names what holds it.
+PLACE = re.compile(r'^(.*?)(?::(\d+)(?:-(\d+))?)?(?::\d+)?$')
+HUNK = re.compile(r'^@@ -\S+ \+(\d+)(?:,(\d+))? @@', re.M)
+NEAR_UNDER, NEAR_ABOVE = 3, 10
+
+
+def only_changed(order, lines_of):
+    """Read it in this order, only what the task changed (his task "Show only changed code in What to read"): a place in a
+    file it did not change, or nowhere near a changed line, is left out, and so is a second place on the same change. A
+    place on a changed line is weighed first, then one near it, then a file named whole; what stays keeps Claude's order.
+    lines_of: the changed lines of a path, empty when it changed with none to point at, None when it did not change."""
+    found = []
+    for i, y in enumerate(order):
+        m = PLACE.match(y['place'].replace('\\', '/').strip())
+        path = m[1][2:] if m[1].startswith('./') else m[1]
+        changed = lines_of(path)
+        if changed is None:
+            continue
+        first = int(m[2]) if m[2] and changed else None
+        last = max(first, int(m[3] or first)) if first is not None else None
+        rank = 2 if first is None else 0 if any(first <= n <= last for n in changed) else 1
+        found.append((rank, i, path.casefold(), first, last, changed))
+    taken, keep = {}, set()
+    for rank, i, path, first, last, changed in sorted(found, key=lambda x: x[:2]):
+        near = changed or {0} if first is None else {n for n in changed if first - NEAR_UNDER <= n <= last + NEAR_ABOVE}
+        if near - taken.get(path, set()):
+            taken.setdefault(path, set()).update(near)
+            keep.add(i)
+    return [y for i, y in enumerate(order) if i in keep]
+
+
+def lines_changed(folder, rev, name):
+    """The lines of a file that the diff against rev leaves changed, numbered as it reads after it, both sides of a spot
+    where lines were only taken out: empty when it changed with no line to point at (binary, deleted), None when it did
+    not change."""
+    code, out, _ = git(folder, '--literal-pathspecs', 'diff', '--no-color', '--no-ext-diff', '-U0', rev, '--', name)
+    if code != 0 or not out:
+        return None
+    lines = set()
+    if not re.search(r'^deleted file mode ', out, re.M):
+        for m in HUNK.finditer(out):
+            at, n = int(m[1]), int(m[2] or 1)
+            lines.update(range(at, at + n) if n else (at, at + 1))
+    return lines
+
+
+def changes_of(folder, base, branch):
+    """What a task changed, to check the places of its reading order against: a look-up of a path's changed lines in the
+    building's folder as the merge left it, and one on the task's branch. Only the files its branch changed count, not what
+    the merge adds (the version, the changelog, what a build writes). Both None when git cannot say."""
+    own = base + '...refs/heads/' + branch
+    code, out, _ = git(folder, 'diff', '--name-only', '-z', own)
+    if code != 0:
+        return None, None
+    files = {n.casefold(): n for n in out.split('\0') if n}
+    look = lambda rev: lambda path: lines_changed(folder, rev, files[path.casefold()]) if path.casefold() in files else None
+    return look(base), look(own)
 
 
 def change_size(folder, base, branch):
@@ -2624,8 +2692,9 @@ class Watcher:
             return False                          # written before this merge was asked for: an earlier try's word
         had = m.get('ready') or {}
         if had.get('stamp') != stamp or not had:  # read once for each word of ready
-            m['ready'] = {'at': had.get('at') or now, 'stamp': stamp, 'version': plain(r.get('version'), 30), 'size': change_size(run['folder'], m.get('from') or run['base'], t['branch']),
-                          **read_ready(r, load_json(results_dir(self.folder, run['id']) / ('task-' + key + '.json')))}
+            base = m.get('from') or run['base']
+            m['ready'] = {'at': had.get('at') or now, 'stamp': stamp, 'version': plain(r.get('version'), 30), 'size': change_size(run['folder'], base, t['branch']),
+                          **read_ready(r, load_json(results_dir(self.folder, run['id']) / ('task-' + key + '.json')), *changes_of(run['folder'], base, t['branch']))}
         if m.get('state') != 'ready':
             for k in ('why', 'back', 'dirty'):
                 m.pop(k, None)

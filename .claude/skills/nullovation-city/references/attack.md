@@ -47,7 +47,7 @@ When your message says the user reads this task's code before it lands, your res
     "doubts": ["A bed dragged off the grid snaps back. Nobody said what should happen."], "try": ["Open a plan.", "Drag a bed across the grid."] } }
 ```
 
-- `order`: the files in the order that makes your change easiest to follow, the heart of it first, each with the line to start at and what to look at there. At most 8. Leave out tests unless they are the point, and anything a build writes.
+- `order`: only code you changed, in the order that makes your change easiest to follow, the heart of it first, each with a changed line to start at and what to look at there. One line changed is one entry. What you did not change but helps to understand it, say in a few words in the `why` of the entry it explains, never as an entry of its own. At most 8. Leave out tests unless they are the point, and anything a build writes. The city checks each entry against git and leaves out one that is not on a change of yours.
 - `doubts`: where a mistake is most likely, and what you decided without being told. At most 6, each one sentence the user reads. An honest "none" is an empty list.
 - `try`: how the user sees it work by hand, one step a line, at most 6.
 
@@ -120,7 +120,8 @@ When the prompt says the user reads this task's code before it lands, the merge 
    ```
 
    - `order`, at most 8, `doubts` and `try`, at most 6 each, as under Reading notes above. The task's own result file may hold them under `reading`: start from those, and put right what the merge changed, a line that moved or a clash you settled.
-   - Paths are from the folder, with the line to start at. Words are for the user: plain and short.
+   - `order` lists only code the task changed, here too: never a place you only read, the version, the changelog or what a build writes. One line changed is one entry, and what did not change but helps goes in the `why` of the entry it explains. Something you had to change outside the task's files goes under `doubts`. The city leaves out an entry that is not on a change of the task's.
+   - Paths are from the folder, with a changed line to start at. Words are for the user: plain and short.
 3. **Reply in a few words** that it is ready to read, and end your turn. The city shows the user how much the task changed, your notes, and Commit it.
 4. **A change they ask for here** is yours to make, in the folder: make it, run the tests for what changed again, keep your result true (`ready`, with the notes as they are now), and still commit nothing.
 5. **Commit only when the watcher's message says they have read it.** Commit the folder as it stands, with what they changed themselves: build again and run the tests for what changed if anything did since your last run, then steps 5 to 9 above, the commit, the check that it credits nobody, `merged`, and `done` for the city.

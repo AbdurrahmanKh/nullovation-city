@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.38 (2026-12-28)
+
+What to read lists only the code a task changed (his task "Show only changed code in What to read").
+- **Read it in this order:** the T3 watcher checks each entry against git and leaves out one that is not on a line the task changed, so one line changed is one entry.
+- **No repeats, no bookkeeping:** a second entry on the same change is left out, and so are the version, the changelog and any file the task's branch did not change.
+- **The city skill (0.1.16)** and the watcher's messages say the same for the task and for the merge: what did not change but helps goes in a few words inside the entry it explains, never as an entry of its own.
+- **Needs the T3 setup run again,** in Settings, Links, for the watcher's check, and the skill 0.1.16 uploaded to claude.ai.
+
 ## 1.0.37 (2026-12-28)
 
 The leader card's arrows stay where they are (his task "The arrows of the leader should not move").
