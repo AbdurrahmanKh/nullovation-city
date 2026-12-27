@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.39 (2026-12-28)
+
+Every task of an attack opens a conversation of its own (his task "Open every attack task in its own conversation").
+- **The conversation that added a task** is only a link to where it came from: the task no longer lights up when Claude works there, and Build it, Think and an attack open a new conversation for it.
+- **An attack** never sends two tasks into the same conversation: when two of them share one, each opens its own, and so does a task added while another is in its conversation.
+- **Going on in an old conversation:** only when the task was sent there, when you linked it by hand, or when that conversation ticked the task off or committed for it. Link a thread can pick the conversation that added the task too.
+- **Tasks already tied** come loose by themselves as the city opens, with nothing to unlink.
+- **Ticking a task** no longer settles the conversation that only added it.
+
 ## 1.0.38 (2026-12-28)
 
 What to read lists only the code a task changed (his task "Show only changed code in What to read").

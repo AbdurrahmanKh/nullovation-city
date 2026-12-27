@@ -113,6 +113,11 @@ const ClaudeInbox = (() => {
     const rep = News.report(p, { task: str(data.task, 500) || data.changes.map(named).find(Boolean) || '', named: !!str(data.task, 500), thread: str(data.thread, 80),
       summary: str(data.summary, 300), undo: undo && undo.what ? undo : null, entry: later.length ? name : '', written,
       commits: made.flatMap(m => m.commits.map(x => ({ ...x, branch: m.branch, pushed: m.pushed, why: m.why }))) });
+    /* one that ticks a task off, or commits for its own task, worked on it, not only added it */
+    if (typeof T3 !== 'undefined') {
+      const names = [...data.changes.filter(c => c && c.do === 'done').map(c => str(c.task, 500)), data.changes.some(c => c && (c.do === 'commit' || c.do === 'committed')) ? str(data.task, 500) : ''];
+      T3.workedOn(p, names.filter(Boolean).map(n => taskNamed(p, n, false)).filter(Boolean), { thread: str(data.thread, 80), session: rep && rep.sid ? rep.sid : '' });
+    }
     if (made.length) committed(p, made, str(data.thread, 80), str(data.task, 500));
     for (const m of made) sameCommits(p, m);
     /* a push sends a rocket up from the building, the newest version its Summaries name in its smoke */

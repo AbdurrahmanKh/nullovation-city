@@ -203,7 +203,7 @@ const ClaudeWork = (() => {
     /* a session in an attack's copy of a folder (1.0.0), which no folder link holds: its thread's task's building, or
        the building of the attack whose merge thread it is */
     if (s.thread && typeof T3 !== 'undefined') {
-      const k = T3.keepers(s.thread)[0];
+      const k = T3.keepers(s.thread)[0] || T3.addedIn(s.thread)[0];
       if (k) return k.p;
       const a = T3.watchedAttacks().find(x => (x.merge && x.merge.thread === s.thread) || x.tasks.some(t => t.review && t.review.thread === s.thread));   // or a review's (1.0.24)
       const p = a && DB.projects.find(x => (x.attacks || []).some(y => y.id === a.id));
@@ -329,7 +329,7 @@ const ClaudeWork = (() => {
      watcher; the most pressing, as the building's bubble picks it: waiting, working, stopped, handed back. A finish
      counts for its 12 hours, seen or not, as the status card shows it. */
   function onTask(p, t) {
-    const kept = new Set((Array.isArray(t.threads) ? t.threads : []).map(x => x && x.id).filter(Boolean));
+    const kept = new Set((Array.isArray(t.threads) ? t.threads : []).filter(x => x && x.id && !isOrigin(x)).map(x => x.id));   // never the one that only added it
     const mine = s => {
       if (taskOf(p, s) === t) return true;
       if (!kept.size) return false;

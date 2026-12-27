@@ -529,8 +529,8 @@ const Attack = (() => {
   function runsAs(p, key, t, adding) {
     const own = ownAgent(p, key);
     if (own) return { label: nameOn(own.a.short, own.effort && own.effort.label, own.code), own: true, model: own.a.id, effort: own.effort ? own.effort.id : '', title: (own.own ? 'You picked it. ' : 'Claude\u2019s analysis picked it. ') + 'Click to change it' };
-    const th = t ? T3.latest(t) : null;
-    if (th && th.env) {
+    const th = t ? goesOnIn(p, t) : null;
+    if (th) {
       const w = T3.watchedThread(th.id), m = (w && T3.agentFor(w.model)) || (th.agent && th.agent !== 'default' ? th.agent : '');
       return { label: m ? nameOn(m, th.effort ? T3.effortName(th.effort) : '', th.ultracode) : 'Its own model', title: 'Its conversation goes on with the model it has. Click to pick another: it keeps all it knows' };
     }
@@ -554,8 +554,8 @@ const Attack = (() => {
     return box;
   }
   function pickList(p, key, t) {
-    const own = ownAgent(p, key), rows = T3.AGENTS.filter(a => a.provider), th = t ? T3.latest(t) : null;
-    const none = PARTS[key] ? { id: '', label: PARTS[key].as, title: PARTS[key].tip } : th && th.env ? { id: '', label: 'As it is', title: 'Its conversation keeps the model it has' } : { id: '', label: 'As the attack', title: 'It runs on the attack\u2019s agent' };
+    const own = ownAgent(p, key), rows = T3.AGENTS.filter(a => a.provider), th = t ? goesOnIn(p, t) : null;
+    const none = PARTS[key] ? { id: '', label: PARTS[key].as, title: PARTS[key].tip } : th ? { id: '', label: 'As it is', title: 'Its conversation keeps the model it has' } : { id: '', label: 'As the attack', title: 'It runs on the attack\u2019s agent' };
     const put = x => setPlan(p, plan => { if (PARTS[key]) { if (x) plan[PARTS[key].at] = x; else delete plan[PARTS[key].at]; } else { plan.agents = plan.agents || {}; if (x) plan.agents[key] = x; else delete plan.agents[key]; } });
     const code = own && own.code ? { ultracode: true } : {};
     return agentList(key, { rows: [none, ...rows.map(a => ({ id: a.id, label: a.label, title: a.hint }))], on: own ? own.a.id : '', efforts: T3.effortsOf(own ? own.a : null), effort: own && own.effort ? own.effort.id : '',
@@ -855,6 +855,27 @@ const Attack = (() => {
     const d = new Date(), day = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
     return 'attack/' + day + '-' + slug(t.text) + '-' + (key.toLowerCase().replace(/[^a-z0-9]/g, '').slice(-4) || 'x');
   }
+  /* The conversation each task goes on in: its own, or with a branch an attack left, the one whose copy of the folder it
+     is (1.0.21). None for a new one of its own: with no conversation that worked on it, and always when another task of
+     the attack, or of one running, has the same (his task "Open every attack task in its own conversation": "An attack
+     should never send two tasks into the same conversation. If two of them share one, each opens its own."). */
+  const leftIn = (t, folder) => (t.left && t.left.folder === folder ? t.left : null);
+  function conversations(tasks, folder) {
+    const own = t => { const left = leftIn(t, folder), th = left ? T3.threadsOf(t).find(x => x.id === left.thread && !isOrigin(x)) : T3.latest(t); return th && th.env ? th : null; };
+    const at = new Map();                                      // thread id -> the ids of the tasks in it
+    const put = (id, tid) => { if (id) at.set(id, (at.get(id) || new Set()).add(tid)); };
+    for (const t of tasks) put((own(t) || {}).id, t.id);
+    for (const r of live()) for (const x of r.a.tasks) {       // as the watcher says, else, just asked, the one the task goes on in
+      const v = viewOf(r.a), vt = v && v.tasks.find(y => y.key === x.key), y = taskOf(r.p, x);
+      put((vt && vt.thread) || ((y && T3.latest(y)) || {}).id, x.id);
+    }
+    return t => { const th = own(t); return th && at.get(th.id).size === 1 ? th : null; };
+  }
+  /* The same for a row before the attack, among the tasks picked. */
+  function goesOnIn(p, t) {
+    const r = here(), folder = r && r.p === p ? r.a.folder : OpenInClaude.folderFor(p);
+    return conversations([t, ...p.todos.filter(x => x !== t && st.picked.has(x.id) && pickable(x))], folder)(t);
+  }
   async function go() {
     const p = getProject(st.pid), r = here(), adding = !!r && r.p === p;
     const tasks = p ? p.todos.filter(t => st.picked.has(t.id) && pickable(t)) : [];
@@ -864,9 +885,10 @@ const Attack = (() => {
     const id = adding ? r.a.id : newId();
     /* A task an attack left on a branch goes on from there (1.0.21): in the conversation whose copy of the folder it is,
        on that branch, or with that one gone from the task, in a new one that starts from the branch. */
+    const next = adding ? [] : following(p, tasks), talkOf = conversations([...tasks, ...next.flatMap(g => g.tasks)], folder);
     const askFor = (list, used) => list.map(t => {
-      const key = keyOf(t, used), think = needsRound(t), left = t.left && t.left.folder === folder ? t.left : null;
-      const th = left ? T3.threadsOf(t).find(x => x.id === left.thread) : T3.latest(t), on = !!(th && th.env);
+      const key = keyOf(t, used), think = needsRound(t), left = leftIn(t, folder);
+      const th = talkOf(t), on = !!th;
       const fresh = branchOf(t, key) + (left ? '-' + Date.now().toString(36).slice(-4) : '');   // never the branch it starts from; the helper takes it too, should that conversation be gone from T3
       return { t, key, kind: think ? 'think' : 'build', branch: left && on ? left.branch : fresh, fresh, left: left ? left.branch : '', thread: on ? th.id : '', own: ownAgent(p, t.id),
         message: taskForClaude(p, t, Date.now(), { ask: think }) };
@@ -876,7 +898,7 @@ const Attack = (() => {
     const recOf = x => ({ id: x.t.id, key: x.key, title: x.t.text.slice(0, 200), branch: x.branch, ra: x.t.round && roundState(x.t).done ? x.t.round.title.slice(0, 200) : '', ...(needsMock(x.t) ? { mock: true } : {}) });   // mock: asked for one as it joined
     const asked = askFor(tasks, new Set(adding ? r.a.tasks.map(x => x.key) : []));
     /* the groups after it, with the toggle on, go with this click: the watcher starts each once the one before is pushed */
-    const then = adding ? [] : following(p, tasks).map(g => ({ id: newId(), name: g.name, asked: askFor(g.tasks, new Set()) }));
+    const then = next.map(g => ({ id: newId(), name: g.name, asked: askFor(g.tasks, new Set()) }));
     const extra = !adding && boxOn(p, null) && reviewing();    // Extra review, for all of it and the groups after it
     const first = !adding && firstOn(p, null) && readsFirst(); // and I read the code first
     const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, ...(effort ? { effort: effort.id } : {}) } : {}),

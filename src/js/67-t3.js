@@ -346,9 +346,13 @@ const T3 = (() => {
   /* Every task keeps the threads its sends started (t.threads, read by readThreads in 20-model.js), so Build it goes on
      in the task's thread, Think's included, and Open on the task, its row and its leader's news reaches it. A thread
      started in T3 itself belonged to no task until 0.2.10 (A2); since then the tasks Claude adds in it keep it, and Link
-     a thread in the task panel links any thread by hand (Linking threads, below). */
+     a thread in the task panel links any thread by hand (Linking threads, below). The one that added a task is only its
+     origin (isOrigin): latest, where the task goes on and whose work it shows, never takes it; linkOf, what a click
+     opens, does when the task has no other. */
   const threadsOf = t => (t && Array.isArray(t.threads) ? [...t.threads].sort((a, b) => b.last - a.last) : []);
-  const latest = t => threadsOf(t)[0] || null;
+  const latest = t => threadsOf(t).find(th => !isOrigin(th)) || null;
+  const originOf = t => threadsOf(t).find(isOrigin) || null;
+  const linkOf = t => [latest(t), originOf(t)].find(th => th && th.env) || null;
   /* ---------- what the watcher sees (0.1.93, T3 Connection Research, Round 2, W2) ---------- */
   /* The watcher, a small program the T3 setup starts at sign-in (W2a), writes Claude's T3 threads into the Claude
      folder as t3/watch.json every few seconds while T3 is open: each thread's state, its folder, its latest message,
@@ -438,9 +442,8 @@ const T3 = (() => {
     if (!settles() || !t || !Array.isArray(t.threads) || !t.threads.length || typeof ClaudeWork === 'undefined' || !ClaudeWork.folder()) return;
     const now = Date.now();
     for (const th of t.threads) {
-      if (!th || !th.id || !!th.settled === settle) continue;
-      /* a thread another open task keeps waits for that one's tick (0.2.10: tasks Claude added in one conversation, or a
-         thread linked to two tasks, share it) */
+      if (!th || !th.id || !!th.settled === settle || (settle && isOrigin(th))) continue;   // where it was added is not this task's to settle
+      /* a thread another open task goes on in waits for that one's tick (0.2.10: a thread linked to two tasks) */
       if (settle && keepers(th.id, t).some(k => !k.t.archived && !isTicked(k.t))) continue;
       if (settle) th.settled = now; else delete th.settled;
       organizing.set(th.id, settle ? 'settle' : 'unsettle');
@@ -453,7 +456,7 @@ const T3 = (() => {
   function resettle(p, t, id) {
     if (!settles() || !isTicked(t) || !Array.isArray(t.threads) || typeof ClaudeWork === 'undefined' || !ClaudeWork.folder()) return;
     const th = t.threads.find(x => x && x.id === id);
-    if (!th) return;
+    if (!th || isOrigin(th)) return;
     th.settled = Date.now();
     organizing.set(th.id, 'settle');
     clearTimeout(orgT); orgT = setTimeout(writeOrganize, 0);
@@ -621,6 +624,7 @@ const T3 = (() => {
   const stateOf = (p, t) => threadState(p, t, latest(t));
   function whereOf(p, t, th = latest(t)) {
     if (!th) return '';
+    if (isOrigin(th)) return 'where Claude added this task';
     const st = threadState(p, t, th), w = watchedThread(th.id);
     let words = st ? STATE_WORDS[st] : 'sent ' + relAgo(th.last);
     /* settled (0.1.98): as T3 says while the watcher sees it, else as the tick asked; asked while Claude is at it, it
@@ -658,12 +662,13 @@ const T3 = (() => {
     for (const p of typeof DB !== 'undefined' ? DB.projects : []) for (const t of p.todos) for (const th of Array.isArray(t.threads) ? t.threads : []) if (th && th.env) envs.add(th.env);
     return envs.size === 1 ? { id: slug, env: [...envs][0], title: (k && k.title) || '' } : null;
   }
-  const openTitle = (p, t, th = latest(t)) => 'Opens its T3 thread' + (th.title ? ', ' + th.title : '') + ': ' + whereOf(p, t, th) + '.';
-  /* The T3 mark on a task's row, as the hat is for a round: a click opens its latest thread, its tooltip saying where. */
+  const openTitle = (p, t, th = linkOf(t)) => !th ? '' : 'Opens its T3 thread' + (th.title ? ', ' + th.title : '') + ': ' + whereOf(p, t, th) + '.';
+  /* The T3 mark on a task's row, as the hat is for a round: a click opens its latest thread, its tooltip saying where.
+     With only the conversation that added it, the mark opens that one and stays plain, whatever Claude does there. */
   function rowButton(p, t, cls = '') {
-    const th = latest(t);
-    if (!th || !th.env) return null;
-    const st = stateOf(p, t), L = isWorking(p, t) ? look() : null;   // moving while Claude works on it (0.2.9)
+    const th = linkOf(t);
+    if (!th) return null;
+    const st = isOrigin(th) ? '' : stateOf(p, t), L = isWorking(p, t) ? look() : null;   // moving while Claude works on it (0.2.9)
     if (L) inStep();                                                 // in step with the mark it replaces (0.2.18)
     return h('button', { class: 'icon-btn t3-open' + (st ? ' ' + (st === 'approval' ? 'waiting' : st) : '') + (L ? ' t3m-' + L.mark : '') + (cls ? ' ' + cls : ''), type: 'button', 'data-task': t.id, 'aria-label': 'Open in T3: ' + t.text,
       title: openTitle(p, t, th), html: L ? workingMark(L) : iconSvg('t3', 12),
@@ -682,7 +687,7 @@ const T3 = (() => {
       h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('t3', 14) }),
       h('span', { class: 't3-thread-text' }, h('span', { class: 't3-thread-title', dir: 'auto' }, th.title || t.text), h('span', { class: 't3-thread-where' }, whereOf(p, t, th)),
         /* its latest message, while the watcher sees it (W2c) */
-        lastOf(watchedThread(th.id)) ? h('span', { class: 't3-thread-last', dir: 'auto' }, (typeof News !== 'undefined' ? News.plainReply(lastOf(watchedThread(th.id))) : lastOf(watchedThread(th.id)))) : null)),
+        !isOrigin(th) && lastOf(watchedThread(th.id)) ? h('span', { class: 't3-thread-last', dir: 'auto' }, (typeof News !== 'undefined' ? News.plainReply(lastOf(watchedThread(th.id))) : lastOf(watchedThread(th.id)))) : null)),
       t.archived ? null : h('button', { class: 'icon-btn t3-unlink', type: 'button', 'data-thread': th.id, 'aria-label': 'Unlink ' + (th.title || 'this T3 thread') + ' from this task',
         title: 'Unlink this T3 thread from the task. It stays as it is in T3.', onclick: () => unlinkByHand(p, t, th) }, iconEl('close', 12)));
     const head = h('div', { class: 'pv-t3-head' }, h('span', { class: 'lbl' }, all.length === 1 ? 'T3 thread' : 'T3 threads'),
@@ -707,12 +712,16 @@ const T3 = (() => {
      to a thread manually?" T3 starts every agent with its thread's id (T3CODE_THREAD_ID, in T3's server code, 5 December
      2026), so Claude's hooks name the thread a session runs in, and Claude puts it in an update as `thread`. The tasks
      an update adds keep the thread it came from, unless the city started that thread for a task: Claude's follow-ups
-     there are not that conversation's own. By hand, Link a thread in the task panel. Linking is not work, as for a pin. */
+     there are not that conversation's own. That thread is their origin, a link to open (isOrigin), until it really works
+     on the task: an update from it that ticks the task off, or commits for it (workedOn). By hand, Link a thread in the
+     task panel. Linking is not work, as for a pin. */
   const agentFor = model => (model ? (AGENTS.find(a => a.model && a.model === model) || {}).short || shortOf(model) : '');
-  /* Every task that keeps the thread, but the one given, as { p, t }. */
-  function keepers(id, but = null) {
+  /* Every task that goes on in the thread, but the one given, as { p, t }; those it only added are addedIn's. */
+  const keepers = (id, but = null) => tasksWith(id, but, x => !isOrigin(x));
+  const addedIn = id => tasksWith(id, null, isOrigin);
+  function tasksWith(id, but, fits) {
     const out = [];
-    for (const p of typeof DB !== 'undefined' ? DB.projects : []) for (const t of p.todos) if (t !== but && Array.isArray(t.threads) && t.threads.some(x => x && x.id === id)) out.push({ p, t });
+    for (const p of typeof DB !== 'undefined' ? DB.projects : []) for (const t of p.todos) if (t !== but && Array.isArray(t.threads) && t.threads.some(x => x && x.id === id && fits(x))) out.push({ p, t });
     return out;
   }
   const sentFor = id => keepers(id).some(k => k.t.threads.some(x => x.id === id && THREAD_SENT.includes(x.kind)));
@@ -721,12 +730,15 @@ const T3 = (() => {
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
   }
   /* Keeps a thread on a task, from what the watcher says of it (or its id alone): the record, or null when the task keeps
-     it already. It becomes the latest, so Build it goes on in it. */
+     it already. It becomes the latest, so Build it goes on in it, unless it is only the task's origin (added). The origin
+     linked by hand is a thread like any other from then on. */
   function link(p, t, w, kind = 'linked') {
     const id = w && threadSlug(w.id);
-    if (!p || !t || !id || (Array.isArray(t.threads) && t.threads.some(x => x.id === id))) return null;
+    if (!p || !t || !id) return null;
+    const list = Array.isArray(t.threads) ? t.threads : [], had = list.find(x => x.id === id);
+    if (had && !(isOrigin(had) && kind === 'linked')) return null;
     const now = Date.now();
-    t.threads = readThreads({ threads: [...(Array.isArray(t.threads) ? t.threads : []), { id, env: threadSlug(w.env), agent: agentFor(w.model), kind,
+    t.threads = readThreads({ threads: [...list.filter(x => x !== had), { id, env: threadSlug(w.env), agent: agentFor(w.model), kind,
       title: String(w.title || '').replace(/\s+/g, ' ').trim().slice(0, 120), at: now, last: now }] }).threads || [];
     changed(p, { touch: false });
     redrawList();
@@ -749,10 +761,11 @@ const T3 = (() => {
   const nameOf = th => (th.title ? lineTitle(th.title) : 'its T3 thread');
   function linkByHand(p, t, w) {
     pick = null;
+    const was = threadsOf(t).find(x => x.id === w.id);                    // the conversation that added it, a link again with Undo
     const th = link(p, t, w, 'linked');
     if (!th) { redrawList(); return; }
     const b = document.getElementById('pvT3Link'); if (b) b.focus({ preventScroll: true });
-    toast('Linked ' + nameOf(th) + ' to ' + lineTitle(t.text) + '.', '', [{ label: 'Undo', run: () => unlink(p, t, th.id) }]);
+    toast('Linked ' + nameOf(th) + ' to ' + lineTitle(t.text) + '.', '', [{ label: 'Undo', run: () => { unlink(p, t, th.id); if (was) relink(p, t, was); } }]);
   }
   function unlinkByHand(p, t, th) {
     const xs = [...document.querySelectorAll('.pv-t3-sec .t3-unlink')], at = xs.findIndex(x => x.dataset.thread === th.id);
@@ -763,20 +776,29 @@ const T3 = (() => {
     if (next) next.focus({ preventScroll: true });
     toast('Unlinked ' + nameOf(gone) + ' from ' + lineTitle(t.text) + '.', '', [{ label: 'Undo', run: () => relink(p, t, gone) }]);
   }
-  /* What an update added keeps the thread it came from: the one it names (`thread`, from the nullovation-city skill),
-     else its session's, which the hooks name, else the one the watcher pairs with it. Not one the city started for a
-     task. Returns how many tasks kept it. */
+  /* The thread an update came from: the one it names (`thread`, from the nullovation-city skill), else its session's,
+     which the hooks name, else the one the watcher pairs with it. */
+  function updateThread(p, thread, session) {
+    const id = threadSlug(thread), s = !id && session && typeof ClaudeWork !== 'undefined' ? ClaudeWork.sessionsOf(p).find(x => x.session === session) : null;
+    return id || (s ? s.thread || (sessionThread(p, s) || {}).id || '' : '');
+  }
+  /* What an update added keeps the thread it came from, as its origin. Not one the city started for a task. Returns how
+     many tasks kept it. */
   function fromUpdate(p, ids, { thread = '', session = '' } = {}) {
     if (!p || !Array.isArray(ids) || !ids.length) return 0;
-    let id = threadSlug(thread);
-    if (!id && session && typeof ClaudeWork !== 'undefined') {
-      const s = ClaudeWork.sessionsOf(p).find(x => x.session === session);
-      if (s) id = s.thread || (sessionThread(p, s) || {}).id || '';
-    }
+    const id = updateThread(p, thread, session);
     if (!id || sentFor(id)) return 0;
     const w = (watched && watched.byId.get(id)) || { id };
     let n = 0;
     for (const tid of ids) { const t = p.todos.find(x => x.id === tid); if (t && link(p, t, w, 'added')) n++; }
+    return n;
+  }
+  /* A conversation that added a task and then worked on it, as its update says: the task goes on in it from now on. */
+  function workedOn(p, tasks, { thread = '', session = '' } = {}) {
+    const id = p && tasks.length ? updateThread(p, thread, session) : '';
+    let n = 0;
+    if (id) for (const t of tasks) { const th = (Array.isArray(t.threads) ? t.threads : []).find(x => x.id === id && isOrigin(x)); if (th) { th.kind = 'worked'; n++; } }
+    if (n) { changed(p, { touch: false }); redrawList(); }
     return n;
   }
   /* A thread kept before the watcher saw it, from an update or the hooks with the watcher away: its environment, which
@@ -796,7 +818,7 @@ const T3 = (() => {
     }
   }
   /* Link a thread: a field whose list is the threads the watcher sees, the building's folder first, then the newest,
-     those the task keeps left out; typing narrows it, as the quick add's lists do. Up and Down move, Enter or a click
+     those the task goes on in left out; typing narrows it, as the quick add's lists do. Up and Down move, Enter or a click
      links, Esc closes it, the focus back on Link a thread. */
   let pick = null;                                    // { tid }: the task whose Link a thread field is open
   function folderOwner(folder) {
@@ -811,7 +833,7 @@ const T3 = (() => {
   function candidates(p, t, q) {
     if (!watched || !watchLive()) return { items: [], why: "The T3 watcher is not running, so the city cannot list T3's threads. The T3 setup starts it, in Settings, Links." };
     if (!watched.running) return { items: [], why: 'T3 is closed, so the city cannot list its threads. Open T3, then look again.' };
-    const own = new Set(threadsOf(t).map(x => x.id));
+    const own = new Set(threadsOf(t).filter(x => !isOrigin(x)).map(x => x.id));
     let all = watched.threads.filter(w => w.env && !own.has(w.id)).map(w => ({ w, here: folderOwner(w.folder) === p }));
     const order = (a, b) => b.here - a.here || (b.w.updated || 0) - (a.w.updated || 0);
     all.sort(order);
@@ -882,6 +904,7 @@ const T3 = (() => {
     const now = Date.now(), list = Array.isArray(t.threads) ? t.threads : [];
     const had = list.find(x => x.id === a.thread);
     if (had) {
+      if (isOrigin(had)) had.kind = 'worked';
       had.last = now; if (a.env) had.env = a.env; delete had.settled;             // sent to again: active, and a new tick settles it
       if (s.repick) { had.agent = s.agent || ''; if (s.effort) had.effort = s.effort; else delete had.effort; if (s.ultracode) had.ultracode = true; else delete had.ultracode; }   // on a model of its own from here (1.0.23)
     }
@@ -1168,7 +1191,7 @@ const T3 = (() => {
     const p = x && getProject(x.pid);
     if (!p) return null;
     const task = x.tid ? p.todos.find(t => t.id === x.tid) || null : null;
-    const thread = x.thread && task ? threadsOf(task).find(w => w.id === x.thread.id) || x.thread : x.thread || null;
+    const was = x.thread && task ? threadsOf(task).find(w => w.id === x.thread.id) || x.thread : x.thread || null, thread = isOrigin(was) ? null : was;
     return { project: p, folder: x.folder, text: x.text, title: x.title, agent: x.agent ? resolve(x.agent) : agentOf(p),
       effort: x.effort ? EFFORTS.find(e => e.id === x.effort) || null : null, ultracode: !!x.ultracode, task, thread, kind: x.kind, ask: x.ask || '' };
   }
@@ -1241,12 +1264,12 @@ const T3 = (() => {
 
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
     effortsOf, offersCode, ultracodeOf, agentLabel, agentHint, defaultFor, shortOf, KNOWN,                // T3's models from T3 itself (1.0.13)
-    threadsOf, latest, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits,
+    threadsOf, latest, originOf, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits,
     watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     openNew: () => follow('t3code://new'),             // Check T3 with no thread to name: T3 Code itself (0.1.97, F1)
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
-    fromUpdate, link, unlink, keepers, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
+    fromUpdate, workedOn, link, unlink, keepers, addedIn, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
     attack, checkFolders, folderState, keepThread, follow, goOn, letGo, tune, resolve, agentCols, agentFor,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
     talkOf, settleThread, agentEls,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), several: () => !!(watchLive() && watched.several),      // it runs several attacks at once (1.0.25)

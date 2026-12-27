@@ -437,9 +437,12 @@ function readArchive(t) {
 }
 /* The T3 threads a task's sends started (0.1.90, City as My Terminal, Round 1, A1): each its thread's id and T3's
    environment, which Open needs, the agent it runs on, how it came (Build it, Think or a brainstorm; since 0.2.10
-   added, Claude adding the task in it, or linked, by hand), its title, and when it came and was last sent to. At most
+   added, Claude adding the task in it, linked, by hand, or worked, one that added the task and then worked on it), its title, and when it came and was last sent to. At most
    THREADS_MAX, the latest kept. The city's own sends are THREAD_SENT: a thread the city started for a task. */
-const THREADS_MAX = 12, THREAD_SENT = ['build', 'think', 'brainstorm'], THREAD_KINDS = [...THREAD_SENT, 'added', 'linked'];
+const THREADS_MAX = 12, THREAD_SENT = ['build', 'think', 'brainstorm'], THREAD_KINDS = [...THREAD_SENT, 'added', 'linked', 'worked'];
+/* The conversation that added a task is only where the task came from: a link to open, nothing more (his task "Open every
+   attack task in its own conversation"). The task never goes on in it, shows no work of it, and settles nothing there. */
+const isOrigin = th => !!th && th.kind === 'added';
 const THREAD_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultrathink'];   // the effort a thread started on, when the city named one (0.2.11)
 const threadSlug = v => (typeof v === 'string' && /^[A-Za-z0-9._:-]{1,80}$/.test(v) ? v : '');
 function readThreads(t) {
@@ -455,6 +458,14 @@ function readThreads(t) {
       ...(typeof x.settled === 'number' && isFinite(x.settled) && x.settled > 0 ? { settled: x.settled } : {}) });   // when a tick asked T3 to settle it (0.1.98)
   }
   return out.length ? { threads: out.sort((a, b) => a.last - b.last).slice(-THREADS_MAX) } : {};
+}
+/* Until then the city sent a task into the conversation that added it, and an attack sent every task of one conversation
+   there at once. Such a send moved the thread's `last` on. One task sent there was worked on in it, and goes on in it;
+   several at once were only tied to it, and it is their origin again. */
+function untieOrigins(projects) {
+  const sent = new Map();
+  for (const p of projects) for (const t of p.todos) for (const th of t.threads || []) if (isOrigin(th) && th.last > th.at) sent.set(th.id, [...(sent.get(th.id) || []), th]);
+  for (const list of sent.values()) for (const th of list) if (list.length === 1) th.kind = 'worked'; else th.last = th.at;
 }
 /* The branch an attack left a task's work on (1.0.21, his task "Let go of a task in a running attack, or stop the whole
    attack"; Better Attack System, Round 1, B2: "Its task" says it): when it was let go of, or its attack stopped or ended
@@ -637,6 +648,7 @@ function sanitizeProjects(raw) {
     }
     kept.push(item);
   }
+  untieOrigins(kept.map(x => x.p));
   let starSeen = false;                                   // one star in the whole city: the first one read keeps it
   for (const { p } of kept) { if (p.star && starSeen) p.star = ''; if (p.star) starSeen = true; }
   return kept;

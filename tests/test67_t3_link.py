@@ -5,7 +5,7 @@ be linked to a thread? in addition is there a way to link a task to a thread man
 T3 starts every agent with its thread's id in T3CODE_THREAD_ID, so the hooks write it into the session file, and Claude
 names it in an update as `thread`. The tasks an update adds keep the thread it came from (the one it names, else its
 session's, else the one the watcher pairs with it), unless the city started that thread for a task. A thread two open
-tasks keep settles on the last one's tick. By hand: Link a thread in the task panel, a field over the watcher's threads,
+tasks go on in settles on the last one's tick. The conversation that added a task is only a link (test133). By hand: Link a thread in the task panel, a field over the watcher's threads,
 and an x on each thread row that unlinks it. First the hook, then the city with a Claude folder held in memory."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
@@ -136,7 +136,8 @@ with sync_playwright() as p:
     ok(f'once the watcher sees it, its environment, title and agent fill in ({th})', th and th[0]['env'] == 'env-1234' and th[0]['title'] == 'Seeds for spring' and th[0]['agent'] == 'Opus 5.5', th)
     ok('and the row wears the mark', mark(NEW5) is True)
 
-    # ---------- a shared thread settles on the last open task's tick ----------
+    # ---------- a shared thread settles on the last open task's tick, when both go on in it ----------
+    js(f"() => {{ const p = getProject('{gp}'); for (const n of [{json.dumps(NEW2)}, {json.dumps(NEW3)}]) p.todos.find(x => x.text === n).threads.forEach(x => {{ x.kind = 'linked'; }}); }}")
     orgs = lambda: js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/organize-')).map(k => JSON.parse(window.__sub.get(k).text))")
     js("() => { for (const k of [...window.__sub.keys()]) if (k.startsWith('t3/organize-')) window.__sub.delete(k); T3._test.warned(true); }")
     js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(NEW2)}); tickTask(p, t); window.changed(p); }}"); pg.wait_for_timeout(400)
@@ -151,7 +152,7 @@ with sync_playwright() as p:
     drop('2026-12-05-1040-garden.json', upd(['A task to delete'], thread='mcp:city-1'))
     ok('a thread in another building\'s folder is kept too, when the update names it', [x['id'] for x in threads_of('A task to delete') or []] == ['mcp:city-1'])
     js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === 'A task to delete'); p.todos.splice(p.todos.indexOf(t), 1); window.changed(p); }}")
-    ok('and goes with its task when it is deleted', not js("() => !!T3.keepers('mcp:city-1').length"))
+    ok('and goes with its task when it is deleted', not js("() => !!T3.keepers('mcp:city-1').length || !!T3.addedIn('mcp:city-1').length"))
 
     # ---------- by hand: Link a thread ----------
     js(f"() => FullView.openTask('{gp}', getProject('{gp}').todos.find(t => t.text === {json.dumps(ICONS)}).id)"); pg.wait_for_timeout(600)
