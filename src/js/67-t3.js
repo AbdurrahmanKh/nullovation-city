@@ -949,14 +949,15 @@ const T3 = (() => {
       onModel: x => { keepAgent(p, x); onModel(x); }, onEffort: x => { keepEffort(p, x); onEffort(x); } })];
   }
   /* The list itself: the models on the left, the efforts on the right, greyed with why while there is none to pick. An
-     attack's rows open the same list for one task (1.0.23), each button with a name of its own there (keys). */
-  function agentCols({ rows, on, efforts, effort, off = null, code = null, keys = '', onModel, onEffort }) {
+     attack's rows open the same list for one task (1.0.23), each button with a name of its own there (keys). heads: the
+     columns' names, for the least an analysis may pick. */
+  function agentCols({ rows, on, efforts, effort, heads = ['Model', 'Effort'], off = null, code = null, keys = '', onModel, onEffort }) {
     return h('div', { class: 'oc-folders oc-agents oc-two' },
-      h('div', { class: 'oc-col', role: 'listbox', 'aria-label': 'T3 agents' }, h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, 'Model'), rows.map(x =>
+      h('div', { class: 'oc-col', role: 'listbox', 'aria-label': heads[0] === 'Model' ? 'T3 agents' : heads[0] }, h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, heads[0]), rows.map(x =>
         h('button', { class: 'oc-folder-opt' + (x.id === on ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(x.id === on), 'data-agent': x.id, 'data-key': keys ? keys + 'm-' + x.id : null, title: x.title,
           onclick: () => onModel(x.id) }, h('span', { class: 'oc-folder-name' }, x.label)))),
-      h('div', { class: 'oc-col oc-efforts' + (off ? ' off' : ''), role: 'listbox', 'aria-label': off ? off.head : 'Effort', 'aria-disabled': off ? 'true' : null },
-        h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, off ? off.head : 'Effort'), efforts.map(x =>
+      h('div', { class: 'oc-col oc-efforts' + (off ? ' off' : ''), role: 'listbox', 'aria-label': off ? off.head : heads[1], 'aria-disabled': off ? 'true' : null },
+        h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, off ? off.head : heads[1]), efforts.map(x =>
           h('button', { class: 'oc-folder-opt' + (!off && x.id === effort ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(!off && x.id === effort),
             'aria-disabled': off ? 'true' : null, 'data-effort': x.id, 'data-key': keys ? keys + 'e-' + x.id : null, title: off ? off.why : x.label + ': ' + x.hint,
             onclick: () => { if (!off) onEffort(x.id); } }, h('span', { class: 'oc-folder-name' }, x.label)))),

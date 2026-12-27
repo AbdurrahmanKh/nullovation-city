@@ -37,11 +37,11 @@ The message may carry the groups so far. Keep what still holds, so the user find
 
 ## A model and effort for each task
 
-The message lists the models T3 offers, strongest first, with the efforts each takes. Pick for the size and the risk of the task:
+The message lists the models T3 offers, strongest first, with the efforts each takes. It lists only what the user allows, so never pick anything lighter or lower than the list. Pick for the size and the risk of the task:
 
 - **A heavy build,** a new system, or one many others stand on: the strongest, at a high effort.
 - **An ordinary feature:** a middle one.
-- **A small, clear fix:** a light one, at a low or medium effort, so it finishes early.
+- **A small, clear fix:** the lightest on the list, at its lowest effort there, so it finishes early.
 - **The merges:** the strongest, since they join everyone's work.
 
 A stronger model uses more of the user's session, so do not give every task the strongest. Leave out a task the message says was picked by hand.

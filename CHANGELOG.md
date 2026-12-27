@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.41 (2026-12-28)
+
+The least Claude may pick when it analyzes an attack (his task "minimum allowed model.").
+- **At least,** beside Analyze in the Attack panel: the lightest model and the lowest effort Claude may pick for an attack's tasks and merges, one for the whole city, starting at Haiku 5.5, Medium, so nothing on low.
+- **Analyze:** Claude is given only the models and efforts that allows, and a lighter pick it still sends is raised to it.
+- **Your own picks** are not limited: any model at any effort by hand.
+- **The city skill (0.1.18):** an analysis picks nothing lighter than the list it is given; upload it to claude.ai.
+
 ## 1.0.40 (2026-12-28)
 
 An attack's merge works around files you left uncommitted when it does not touch them (his task "Let an attack's merge work around uncommitted files it does not touch").

@@ -625,14 +625,41 @@ const Attack = (() => {
     T3.send({ project: p, folder: OpenInClaude.folderFor(p), text: analysisText(p, list), title: 'Attack analysis: ' + p.name, kind: 'analysis',
       onThread: x => { const q = getProject(pid); if (q) { setPlan(q, plan => { plan.asked = { at: Date.now(), n: list.length, ...x }; }); refresh(); } } });
   }
+  /* The least Claude may pick for a task or the merges when it analyzes (his task "minimum allowed model.": "I don't want
+     to allow low in general"; Minimum Allowed Model, Round 1): the lightest model and the lowest effort, beside Analyze, one
+     for the whole city (A2), at Medium with every model allowed until he changes it (A1). Only for Claude: "the minimum is
+     only for Claude when analyzing, I can pick whatever I want". */
+  const models = () => T3.AGENTS.filter(a => a.provider);
+  function least() {
+    const x = DB.city.analyzeMin, all = models(), a = x.model ? T3.resolve(x.model) : null;
+    return { a: a && a.provider ? a : all[all.length - 1], effort: x.effort };
+  }
+  const tooLight = a => models().indexOf(a) > models().indexOf(least().a);
+  const step = id => T3.EFFORTS.findIndex(e => e.id === id);
+  /* the efforts it may use on a model: a model that has none that high is left its highest */
+  const effortsFrom = a => { const all = T3.effortsOf(a), ok = all.filter(e => step(e.id) >= step(least().effort)); return ok.length ? ok : all.slice(-1); };
+  /* What the analysis picked, raised where it is under the minimum, as an analysis asked for in your own words may be. */
+  function atLeast(x) {
+    const a = T3.resolve(x.model);
+    if (!a.provider) return x;
+    const up = tooLight(a), b = up ? least().a : a, ok = effortsFrom(b), e = ok.find(y => y.id === x.effort);
+    return e ? { model: up ? b.id : x.model, effort: e.id } : { model: up ? b.id : x.model, ...(ok[0] ? { effort: ok[0].id } : {}) };
+  }
+  const leastWords = () => nameOn(least().a.short, T3.effortName(least().effort));
+  function leastList() {
+    const m = least(), put = x => { DB.city.analyzeMin = { ...DB.city.analyzeMin, ...x }; persistSoon(); };
+    return agentList('least', { heads: ['Lightest model', 'Lowest effort'], rows: models().map(a => ({ id: a.id, label: a.label, title: 'Claude picks nothing lighter than ' + a.short })), on: m.a.id, efforts: T3.EFFORTS, effort: m.effort,
+      onModel: id => { put({ model: id }); draw(); }, onEffort: id => { put({ effort: id }); closeAgent('least'); } });
+  }
   /* What Claude is asked: enough by itself for a skill from before this version, whose references/analysis.md says more. */
   function analysisText(p, list) {
-    const models = T3.AGENTS.filter(a => a.provider), plan = planOf(p), cap = Math.max(300, Math.floor(90000 / list.length));
+    const plan = planOf(p), cap = Math.max(300, Math.floor(90000 / list.length));
     const hand = o => (o && o.own ? o.a.label + (o.effort ? ', ' + o.effort.label : '') + (o.code ? ', Ultracode' : '') + ', picked by hand: leave it out of your answer' : '');
     const L = ['# Attack analysis: ' + p.name, 'Project: ' + p.name, ...(leaderLine(p) ? [leaderLine(p)] : []), '',
       'Read these ' + list.length + ' tasks together, before any of them is built, and say which belong in one attack and which should wait for others. An attack builds several tasks at once, each in its own copy of the folder, so none of them sees what the others build until they are merged. Follow the nullovation-city skill\'s references/analysis.md. Read as much of the project as it takes, change nothing in it, and start none of the tasks.', '',
       'What counts is what the tasks are, not whether two of them change the same file: a task that needs what another one builds waits for it. Put them in groups to build one after another, each group something I can test in one sitting, with at most ' + PICK_MAX + ' tasks. Pick a model and effort for each task by its size, with the strongest for the heavy builds and for the merges.', '',
-      '## Models T3 offers, strongest first', ...models.map(a => '- ' + a.id + ' (' + a.short + '): ' + T3.effortsOf(a).map(e => e.id).join(', ')),
+      '## Models T3 offers, strongest first', ...models().filter(a => !tooLight(a)).map(a => '- ' + a.id + ' (' + a.short + '): ' + effortsFrom(a).map(e => e.id).join(', ')),
+      'Pick only from these: the least I allow is ' + leastWords() + '.',
       ...(hand(ownAgent(p, 'merge')) ? ['The merges: ' + hand(ownAgent(p, 'merge')) + '.'] : [])];
     if (plan.groups) L.push('', '## The groups so far', ...plan.groups.map((g, i) => (i + 1) + '. ' + g.name + ': ' + g.tasks.map(x => p.todos.find(t => t.id === x.id)).filter(Boolean).map(t => t.text + (isBuilt(p, t.id) ? ' (built)' : '')).join('; ')));
     L.push('', '## The tasks');
@@ -653,7 +680,7 @@ const Attack = (() => {
   function takeGroups(p, c) {
     const was = p.attackPlan ? JSON.parse(JSON.stringify(p.attackPlan)) : null, find = x => ClaudeInbox.taskNamed(p, x), seen = new Set(), agents = {}, groups = [];
     for (const [id, x] of Object.entries(planOf(p).agents || {})) { const t = p.todos.find(y => y.id === id); if (t && x.own && !t.done) agents[id] = x; }
-    const asked = x => (x && typeof x.model === 'string' && x.model ? { model: x.model.trim(), effort: x.effort } : null);
+    const asked = x => (x && typeof x.model === 'string' && x.model ? atLeast({ model: x.model.trim(), effort: x.effort }) : null);
     for (const g of (Array.isArray(c.groups) ? c.groups : []).slice(0, PLAN_GROUPS)) {
       const tasks = [];
       for (const x of g && Array.isArray(g.tasks) ? g.tasks : []) {
@@ -1503,10 +1530,11 @@ const Attack = (() => {
           onclick: () => { if (!why) go(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('attack', 16, '#FFFFFF') }),
           adding ? (n ? 'Add ' + plural(n, 'task', 'tasks') : 'Add to the attack') : n ? 'Attack with ' + plural(n, 'task', 'tasks') : 'Attack'),
         reviewBox(p, adding ? here() : null), readBox(p, adding ? here() : null),
-        adding ? null : h('button', { id: 'atkAnalyze', class: 'btn atk-analyze', type: 'button', 'aria-disabled': String(!!cantRead),
+        adding ? null : h('span', { class: 'atk-analyzes' }, h('button', { id: 'atkAnalyze', class: 'btn atk-analyze', type: 'button', 'aria-disabled': String(!!cantRead),
           title: cantRead ? cantRead + '.' : 'Claude reads ' + (n ? 'the ' + nRead + ' picked tasks' : 'all ' + nRead + ' open tasks') + ' together, in T3, and says which should wait for others. It starts nothing and changes nothing', onclick: () => { const no = whyNotRead(p); if (no) $('#atkWhy', view()).textContent = no + '.'; else analyze(); } },
           h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }), 'Analyze'),
-        h('p', { id: 'atkWhy', class: 'note atk-why', role: 'status' }, why || also)), reviewList(p, adding ? here() : null));
+          h('span', { class: 'atk-least' }, 'at least'), agentChip('least', { label: leastWords(), title: 'The lightest model and lowest effort Claude may pick when it analyzes. What you pick yourself can be anything. Click to change it' }, 'the least Claude may pick')),
+        h('p', { id: 'atkWhy', class: 'note atk-why', role: 'status' }, why || also)), reviewList(p, adding ? here() : null), !adding && st.agent === 'least' ? leastList() : null);
   }
 
   /* the running attack: a row per task, its merge thread, the rounds waiting for you beside them, and more tasks to add */
@@ -1635,5 +1663,5 @@ const Attack = (() => {
   }
 
   return { init, open, openOn, close, toggle, isOpen, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, cardButton, has, takeGroups, dropGroups, quietTry, crewMood, pacing, waveAt: () => waveAt, paintButton,
-    _test: { starting: () => starting.size, shows: () => cur, show, pick: (pid, ids) => { const at = runOf(getProject(pid)); turnTo(at ? at.a.id : 'new'); st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
+    _test: { told: p => analysisText(p, toRead(p)), starting: () => starting.size, shows: () => cur, show, pick: (pid, ids) => { const at = runOf(getProject(pid)); turnTo(at ? at.a.id : 'new'); st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();

@@ -108,7 +108,7 @@ with sync_playwright() as p:
     ok('it names the skill\'s file, to be read only then, and that nothing is built', m.startswith('# Attack analysis: Garden planner\nProject: Garden planner') and 'references/analysis.md' in m and 'change nothing in it, and start none of the tasks' in m, m[:600])
     ok('what counts is what the tasks are, not the files they change (his words)', 'not whether two of them change the same file' in m)
     ok('every task with its milestone and its description, one too long cut short and saying where the rest is', all('### ' + t in m for t in (T1, T2, T3t, T4, T5)) and 'Milestone: First release' in m and "the city's summary has the whole of it" in m, len(m))
-    ok('the models T3 offers, strongest first, each with its efforts', re.search(r'- claude-fable-5-2 \(Fable 5\.2\): low, medium, high, xhigh, max\n- claude-opus-5-6', m) and 'ultrathink' not in m, m[m.find('## Models'):][:300])
+    ok('the models T3 offers, strongest first, each with its efforts', re.search(r'- claude-fable-5-2 \(Fable 5\.2\): medium, high, xhigh, max\n- claude-opus-5-6', m) and 'ultrathink' not in m, m[m.find('## Models'):][:300])
     ok('and the change to send, by its name', '"do": "attack-groups"' in m and 'one attack-groups change' in m)
     answers('send', s, ok=True, thread='mcp:read-1', env='env-1', effort='high')
     ok('no task keeps its thread', not ev(f"() => getProject('{gp}').todos.some(t => (t.threads || []).length)"))
@@ -123,6 +123,27 @@ with sync_playwright() as p:
     ok('its turn over with no groups, it says so, and Analyze can be pressed again', 'without sending any groups' in text('.atk-read') and ev("() => document.querySelector('#atkAnalyze').getAttribute('aria-disabled')") == 'false', text('.atk-read'))
     watch(threads=[th('mcp:read-1', 'running')])
 
+    # ---------- the least Claude may pick (Minimum Allowed Model, Round 1) ----------
+    least = lambda: ev("() => JSON.parse(JSON.stringify(DB.city.analyzeMin))")
+    told = lambda: ev("() => Attack._test.told(getProject('" + gp + "'))")
+    ok('beside Analyze, the least Claude may pick: every model, none on low (A1)', text('.atk-analyzes') == 'Analyzeat leastHaiku 5.5, Medium' and least() == {'model': '', 'effort': 'medium'}, (text('.atk-analyzes'), least()))
+    ok('Claude is given no low, and the least by its name', ': low' not in m and 'claude-haiku-5-5 (Haiku 5.5): medium, high, xhigh, max' in m and 'the least I allow is Haiku 5.5, Medium.' in m, m[m.find('## Models'):][:500])
+    pg.click('[data-key="ag-least"]'); pg.wait_for_timeout(120)
+    ok('its list opens at the foot: the lightest model, the lowest effort, all to pick from', texts('.atk-foot .oc-col-head') == ['Lightest model', 'Lowest effort'] and texts('.atk-foot .oc-efforts .oc-folder-opt')[0] == 'Low' and focus() == 'al-m-claude-haiku-5-5', (texts('.atk-foot .oc-col-head'), focus()))
+    pg.screenshot(path=str(SHOTS / 'test113_least.png'))
+    pg.click('.atk-foot [data-agent="claude-sonnet-5-6"]'); pg.wait_for_timeout(120)
+    ok('a model picked leaves it open for its effort', has('.atk-foot .atk-agents') and least()['model'] == 'claude-sonnet-5-6', least())
+    pg.click('.atk-foot [data-effort="high"]'); pg.wait_for_timeout(120)
+    ok('an effort picked closes it, the focus back beside Analyze', not has('.atk-foot .atk-agents') and focus() == 'ag-least' and text('[data-key="ag-least"]') == 'Sonnet 5.6, High', (focus(), text('[data-key="ag-least"]')))
+    ok('Claude is then told of nothing lighter', 'claude-haiku' not in told() and 'claude-sonnet-5-6 (Sonnet 5.6): high, xhigh, max' in told() and 'the least I allow is Sonnet 5.6, High.' in told(), told()[:1500])
+    inbox([{'do': 'attack-groups', 'groups': [{'name': 'One', 'test': 'Try.', 'tasks': [{'task': T1, 'model': 'claude-haiku-5-5', 'effort': 'low'}, {'task': T2, 'model': 'claude-sonnet-5-6', 'effort': 'medium'}, {'task': T4, 'model': 'claude-opus-5-6', 'effort': 'max'}, {'task': T3t, 'model': 'claude-opus-5-6'}]}], 'merge': {'model': 'claude-haiku-5-5', 'effort': 'max'}}])
+    ok('what Claude still picks under it is raised, the merges too, and what is over it stays', [row(t)['model'] for t in (T1, T2, T4, T3t)] == ['Sonnet 5.6, High', 'Sonnet 5.6, High', 'Opus 5.6, Max', 'Opus 5.6, High'] and text('.atk-merges') == 'Merges: Sonnet 5.6, Max', ([row(t) for t in (T1, T2, T4, T3t)], text('.atk-merges')))
+    pg.click(f'[data-key="ag-{ids[T1]}"]'); pg.click('.atk-agents [data-agent="claude-haiku-5-5"]'); pg.click('.atk-agents [data-effort="low"]'); pg.wait_for_timeout(120)
+    ok('he can pick whatever he wants, a low Haiku too', row(T1)['model'] == 'Haiku 5.5, Low' and row(T1)['own'], row(T1))
+    ok('it is one for the whole city, kept in it and read back with care', ev("() => [sanitizeCity(DB.city).analyzeMin, sanitizeCity({ analyzeMin: { model: 'x y', effort: 'tiny' } }).analyzeMin, sanitizeCity({}).analyzeMin]")
+       == [{'model': 'claude-sonnet-5-6', 'effort': 'high'}, {'model': '', 'effort': 'medium'}, {'model': '', 'effort': 'medium'}])
+    ev(f"() => {{ DB.city.analyzeMin = {{ model: '', effort: 'medium' }}; const p = getProject('{gp}'), q = p.attackPlan.asked; p.attackPlan = {{ asked: {{ at: Date.now(), n: 5, thread: 'mcp:read-1', env: 'env-1' }} }}; Attack.refresh(); }}")
+
     # ---------- the groups come back ----------
     G = [{'name': 'Beds you can draw', 'test': 'Draw two beds and drag one across the grid.', 'tasks': [{'task': T1, 'model': 'claude-opus-5-6', 'effort': 'high'}, {'task': T4, 'model': 'claude-haiku-5-5', 'effort': 'low'}]},
          {'name': 'A plan you can keep', 'test': 'Save a plan, close the app and open it again.', 'tasks': [{'task': T2, 'after': [T1], 'why': 'it saves the beds it draws', 'model': 'claude-opus-5-5', 'effort': 'medium'}, {'task': T3t, 'after': [T1], 'why': 'the icons sit in the beds'}]},
@@ -136,7 +157,7 @@ with sync_playwright() as p:
     ok('the reading is over', not has('.atk-read') and 'asked' not in plan(), plan())
     ok('a task that waits says for what, and why', row(T2)['wait'] == 'Waits for ' + T1 + ': it saves the beds it draws.' and row(T1)['wait'] is None and row(T5)['wait'] == 'Waits for ' + T2 + ' and ' + T3t + ': there is nothing to show before.', (row(T2), row(T5)))
     ok('its leader says where to start', text('#atkLeadLine') == 'Claude sorted these into three groups. We start with Beds you can draw.', text('#atkLeadLine'))
-    ok('each task wears the model picked for it', row(T1)['model'] == 'Opus 5.6, High' and row(T1)['own'] and row(T4)['model'] == 'Haiku 5.5, Low', (row(T1), row(T4)))
+    ok('each task wears the model picked for it', row(T1)['model'] == 'Opus 5.6, High' and row(T1)['own'] and row(T4)['model'] == 'Haiku 5.5, Medium', (row(T1), row(T4)))
     ok('one T3 no longer lists is the newest of its kind', row(T2)['model'] == 'Opus 5.6, Medium', row(T2))
     ok('one it picked none for wears nothing until picked', row(T3t)['model'] is None, row(T3t))
     ok('the merges run on the strongest', text('.atk-merges') == 'Merges: Fable 5.2, Max', text('.atk-merges'))
@@ -179,7 +200,7 @@ with sync_playwright() as p:
     ok('Esc closes the list before the panel', not has('.atk-agents') and ev("() => Attack.shown()"))
     ok('picking is not work: Updated stays', ev(f"() => getProject('{gp}').updatedAt") == before)
     inbox([{'do': 'attack-groups', 'groups': [{'name': 'All of it', 'test': 'Try it.', 'tasks': [{'task': t, 'model': 'claude-haiku-5-5', 'effort': 'low'} for t in (T1, T2, T3t, T4, T5)]}]}])
-    ok('new groups take the old ones\' place, a model picked by hand staying his', texts('.atk-msg .atk-ms-name') == ['All of it'] and plan()['agents'][ids[T3t]]['model'] == 'claude-opus-5-6' and plan()['agents'][ids[T1]]['model'] == 'claude-haiku-5-5', plan())
+    ok('new groups take the old ones\' place, a model picked by hand staying his', texts('.atk-msg .atk-ms-name') == ['All of it'] and plan()['agents'][ids[T3t]]['model'] == 'claude-opus-5-6' and plan()['agents'][ids[T1]] == {'model': 'claude-haiku-5-5', 'effort': 'medium'}, plan())
     ok('one group has nothing after it: no toggle', not has('.atk-auto'))
 
     # ---------- its leader says it, with Delete and Undo ----------

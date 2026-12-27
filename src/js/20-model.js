@@ -89,6 +89,9 @@ function sanitizeCity(raw, crowdFallback = null) {
     else if (k === 'away') out[k] = parseYmd(v) != null ? v : '';
   }
   out.awaySpans = Array.isArray(r.awaySpans) ? r.awaySpans.filter(x => Array.isArray(x) && x.length === 2 && x.every(d => parseYmd(d) != null) && x[0] < x[1]).slice(-12).map(x => [x[0], x[1]]) : [];
+  /* the least Claude may pick when it analyzes an attack (Minimum Allowed Model, Round 1); no model: any, down to the lightest */
+  const least = r.analyzeMin && typeof r.analyzeMin === 'object' ? r.analyzeMin : {};
+  out.analyzeMin = { model: typeof least.model === 'string' && MODEL_ID.test(least.model) ? least.model : '', effort: ['low', 'medium', 'high', 'xhigh', 'max'].includes(least.effort) ? least.effort : 'medium' };
   out.council = r.council === true;                         // the city's own three seated in it once (0.2.15)
   out.parks = {};
   if (r.parks && typeof r.parks === 'object') for (const [k, v] of Object.entries(r.parks)) if (/^-?\d+,-?\d+$/.test(k) && typeof v === 'string') out.parks[k] = v.slice(0, 60);

@@ -2676,6 +2676,8 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .atk-analyze { display: inline-flex; align-items: center; gap: 7px; }
 /* Extra review (1.0.24): the box beside Attack with what the reviews run on, what a review came to on its task's row, in the
    task's panel and in Past attacks, and its report */
+.atk-analyzes { display: inline-flex; align-items: center; gap: 6px; }
+.atk-least { margin-left: 4px; font-size: 13.5px; color: var(--muted); }
 .atk-extra { display: inline-flex; align-items: center; gap: 8px; }
 .atk-extra label { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
 .atk-extra .cb { margin: 0; }
