@@ -982,7 +982,7 @@ const Attack = (() => {
   const CARRY = { label: 'Carry on', title: 'Claude picks up where it stopped, in the same conversation' };
   const BACK = { label: 'Carry on', title: 'Asks Claude once more to take its merge back out of your folder' };
   const MERGE = { label: 'Merge it now', title: 'Claude goes on with this merge, in the merge conversation' };
-  const COMMIT = { label: 'Commit it', title: 'You have read it: Claude commits it as it stands in your folder, with what was changed there since, and the next task goes in' };
+  const COMMIT = { label: 'Commit it', title: 'You have read it: Claude commits it as it stands in your folder, with what was changed in its files since, and the next task goes in. Anything else not committed there stays as it is' };
   const SETTLE = { label: 'Settle it that way', title: 'Claude settles it as it says here, in the same conversation, then the task goes on to its merge' };
   /* One that stopped: on an error, in T3's own words, or out of usage (row 7), which asks nothing of you until the usage is
      back; T3 then goes on by itself when its own switch is on (Settings, Threads, Resume after usage limits). */
@@ -1010,7 +1010,7 @@ const Attack = (() => {
   function mergeState(v) {
     const m = v.merge || {};
     if (m.state === 'asks' && !ownWait(m.thread)) return { ...asksState(m.thread, m.why), word: 'Merging, waiting on you' };
-    if (m.state === 'stuck') return { word: 'Merge stuck', tone: 'ask', icon: 'tHeadsup', why: [m.why, m.dirty ? 'It goes on by itself once your folder is clean.' : ''].filter(Boolean).join(' '), act: MERGE, say: 'can\u2019t merge yet.' };
+    if (m.state === 'stuck') return { word: 'Merge stuck', tone: 'ask', icon: 'tHeadsup', why: [m.why, m.dirty ? 'It goes on by itself once ' + (m.dirty === 1 ? 'that file is' : 'those files are') + ' committed or put back.' : ''].filter(Boolean).join(' '), act: MERGE, say: 'can\u2019t merge yet.' };
     if (m.state === 'stopped') return stoppedState(m, v, MERGE, 'Merge stopped');
     /* merged into your folder and not committed: it waits there for you to read it (Reading an Attack's Code, Round 1, A1) */
     if (m.state === 'ready') {

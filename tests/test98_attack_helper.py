@@ -421,14 +421,15 @@ try:
     mt = view('att5')['merge'].get('thread'); status[mt] = 'running'; look()
     ok('its merge starts', mv('m_mrg')['state'] == 'merging' and view('att5')['merge']['state'] == 'merging', view('att5')['merge'])
     was = (repo / 'app.txt').read_text(encoding='utf-8'); (repo / 'app.txt').write_text('yours\n', encoding='utf-8')
-    status[mt] = 'idle'; result('att5', 'merge-m_mrg.json', {'result': 'stuck', 'why': 'Your folder has a change that is not mine.'}); back('merge'); look()
+    (repo / 'notes.txt').write_text('left there while testing\n', encoding='utf-8')
+    status[mt] = 'idle'; result('att5', 'merge-m_mrg.json', {'result': 'stuck', 'why': 'Your folder has a change that is not mine.', 'files': ['app.txt']}); back('merge'); look()
     m = view('att5')['merge']
     ok('stuck on a change of yours: why, and how many wait in your folder', m['state'] == 'stuck' and m['why'] == 'Your folder has a change that is not mine.' and m.get('dirty') == 1, m)
     n = len(sent()); look()
     ok('while they wait there, nothing is sent', len(sent()) == n and view('att5')['merge']['state'] == 'stuck')
     (repo / 'app.txt').write_text(was, encoding='utf-8'); look()
     m = view('att5')['merge']
-    ok('once the folder is clean the merge goes on by itself, in the same conversation', len(sent()) == n + 1 and sent()[-1]['args'][2] == mt and 'Go on with this merge: it did not end.' in sent()[-1]['message']
+    ok('once the file it named is put back the merge goes on by itself, whatever else waits in the folder, in the same conversation', (repo / 'notes.txt').exists() and len(sent()) == n + 1 and sent()[-1]['args'][2] == mt and 'Go on with this merge: it did not end.' in sent()[-1]['message']
        and '- Merge this branch now: attack/20261226-m-mrg' in sent()[-1]['message'] and m['state'] == 'merging' and 'dirty' not in m and 'why' not in m, (m, sent()[-1]['message'][-400:]))
     look()
     ok('once, not at every look', len(sent()) == n + 1)
@@ -436,7 +437,14 @@ try:
     m = view('att5')['merge']
     ok('handed back with no new word: it says that, not what the try before it said', m['state'] == 'stuck' and m['why'] == 'The merge thread handed back without saying merged.' and 'dirty' not in m, m)
     n = len(sent()); look()
-    ok('a folder that was clean all along moves nothing by itself', len(sent()) == n)
+    ok('a folder with nothing of the merge\'s files changed moves nothing by itself', len(sent()) == n)
+    (repo / 'publish.txt').write_text('yours\n', encoding='utf-8'); back('merge'); look()
+    ok('with no file named, one the branch changes too is what holds it, a new one as well', view('att5')['merge'].get('dirty') == 1 and view('att5')['merge']['state'] == 'stuck' and len(sent()) == n, view('att5')['merge'])
+    (repo / 'app.txt').write_text('yours\n', encoding='utf-8'); look()
+    ok('one it does not touch is not counted', view('att5')['merge'].get('dirty') == 1, view('att5')['merge'])
+    (repo / 'publish.txt').unlink(); look()
+    ok('and does not hold it back: it goes on once the other is gone', len(sent()) == n + 1 and view('att5')['merge']['state'] == 'merging' and 'dirty' not in view('att5')['merge'], view('att5')['merge'])
+    (repo / 'app.txt').write_text(was, encoding='utf-8'); (repo / 'notes.txt').unlink(); older('merge-m_mrg.json'); back('merge'); look(); n = len(sent())
     go('m_mrg'); look()
     ok('Merge it now sends it again', len(sent()) == n + 1 and 'Go on with this merge' in sent()[-1]['message'] and view('att5')['merge']['state'] == 'merging', view('att5')['merge'])
     status[mt], runid[mt] = 'failed', 'run-2'; acts[mt] = [{'type': 'system_notice', 'text': 'Claude usage limit reached. This turn is paused until the weekly limit resets in 1d 2h.', 'updatedAt': now_iso()},

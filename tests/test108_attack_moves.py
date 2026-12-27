@@ -149,7 +149,7 @@ with sync_playwright() as p:
     r = row('k4')
     ok(f'one that stopped says why in T3\'s words, with Carry on in its place (row 5) ({r})', r == {'tone': 't-fail', 'word': 'Stopped', 'sub': None, 'why': 'API Error: 529 Overloaded', 'act': 'Carry on'}, r)
     r = row('k1')
-    ok(f'a stuck merge: why, that it goes on by itself, and Merge it now (row 6) ({r})', r == {'tone': 't-ask', 'word': 'Merge stuck', 'sub': None, 'why': 'Your folder has 3 changes that are not mine. It goes on by itself once your folder is clean.', 'act': 'Merge it now'}, r)
+    ok(f'a stuck merge: why, that it goes on by itself, and Merge it now (row 6) ({r})', r == {'tone': 't-ask', 'word': 'Merge stuck', 'sub': None, 'why': 'Your folder has 3 changes that are not mine. It goes on by itself once those files are committed or put back.', 'act': 'Merge it now'}, r)
     ok('one at work asks nothing', row('k2') == {'tone': 't-work', 'word': 'Building a wizard round', 'sub': None, 'why': None, 'act': None}, row('k2'))
     ok(f'the leader says how much waits ({line()})', line() == 'We need you on four tasks, 2 questions in all.', line())
     ok('the red dot on Attack while it waits', ev("() => !!document.querySelector('#btnAttack .atk-btn-dot')"))

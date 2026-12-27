@@ -97,15 +97,20 @@ A later merge can clash too: then you are asked again.
 
 Each prompt names one branch. Merge it, and only it:
 
-1. **The folder first.** It must be on the branch the attack merges into, with nothing uncommitted. If something is uncommitted that is not yours, stop: write `stuck` with why, and say it.
+1. **The folder first.** It must be on the branch the attack merges into. Files the user left uncommitted there may stay while the merge touches none of them:
+   - List what is uncommitted, staged, untracked and deleted files too (`git status --porcelain --untracked-files=all`), and keep the list: every file on it is the user's until this merge is over, except what an earlier try of this same merge left.
+   - Compare it with the files this merge changes: the branch's (`git diff --name-only --no-renames <base>...<branch>`), and the ones the bookkeeping, the build and the tests write (step 4).
+   - **No file on both:** merge, and leave the user's files exactly as they are. Git refuses a merge while something else is staged: take those files off the index (`git restore --staged -- <files>`, which leaves them as they are in the folder) and stage them again after the commit.
+   - **A file on both:** stop before you merge, and ask in your reply what to do with it. Write `stuck` with why, naming the files, and the same files under `files`, so the merge goes on by itself once they are committed or put back: `{ "result": "stuck", "why": "Config.json is changed in your folder, and this task changes it too.", "files": ["Config.json"] }`.
+   - Never discard, stash, overwrite or commit a change that is not yours unless the user tells you to, not even to get a test to pass. When a test fails only because of what they left there, say so in `stuck`.
 2. **Merge it as one change:** `git merge --squash <branch>`. The branch was tried with what is merged, so it should go in clean; fix any clash that is left, keeping both tasks' work. When two tasks want opposite things, stop: write `stuck`, its why saying in plain words what the two disagree about and whether you can settle it.
 3. **Its words:** the task's result file, `task-<key>.json` beside yours, holds its summary and changes.
 4. **The bookkeeping, for this one task,** as the project's CLAUDE.md says: in Nullovation City, the next patch in `src/VERSION`, its entry in `CHANGELOG.md`, `python build.py`, the knowledge file kept true, and `python tests/run_tests.py --changed`; in another project, its version as `references/commit.md` raises it (rule 9). Fix what fails before you commit.
-5. **One commit for the task, written by the rules in `references/commit.md`:** a Summary, one line saying what the task changed, with the version after it the way the repository's history has it ("Beds on a grid (1.0.1)"), and a Description of bullet points, one per change, each saying what it is and what it does, with no test counts: `git commit -m "<Summary>" -m "<Description>"`.
+5. **One commit for the task, written by the rules in `references/commit.md`:** a Summary, one line saying what the task changed, with the version after it the way the repository's history has it ("Beds on a grid (1.0.1)"), and a Description of bullet points, one per change, each saying what it is and what it does, with no test counts: `git add -- <files>` for those of the merge's files not staged yet, then `git commit -m "<Summary>" -m "<Description>" -- <the merge's files>`, naming only the files this merge changed, so nothing of the user's goes in with it.
 6. **Never credit Claude,** as `references/commit.md` says: no `Co-Authored-By` line, no "Generated with" line, never Claude as the author or committer; the author is the repository's own git user. Check with `git log -1 --format=%an%n%ae%n%cn%n%ce%n%B` before you write the result. The watcher refuses a commit that credits Claude and sends it back to be fixed.
 7. **The result:** `{ "result": "merged", "commit": "<the commit's full id>", "version": "1.0.1" }`. When it cannot be merged without the user, write `stuck` with why, ask in your reply, and once it is settled, commit and write `merged`.
 8. **Tell the city:** send Nullovation City an update with `done` for the task, as this skill says, and no `commit`; it waits on the building for the user's Tick it.
-9. **Never push here:** the watcher asks for that once every task is merged. Keep your reply short: what merged, and its version.
+9. **Never push here:** the watcher asks for that once every task is merged. Keep your reply short: what merged, and its version, and when files of the user's are still uncommitted there, one line naming them ("Still uncommitted in your folder, left as they were: Environment.asset and 2 more.").
 
 ### Reading it first
 
@@ -124,7 +129,7 @@ When the prompt says the user reads this task's code before it lands, the merge 
    - Paths are from the folder, with a changed line to start at. Words are for the user: plain and short.
 3. **Reply in a few words** that it is ready to read, and end your turn. The city shows the user how much the task changed, your notes, and Commit it.
 4. **A change they ask for here** is yours to make, in the folder: make it, run the tests for what changed again, keep your result true (`ready`, with the notes as they are now), and still commit nothing.
-5. **Commit only when the watcher's message says they have read it.** Commit the folder as it stands, with what they changed themselves: build again and run the tests for what changed if anything did since your last run, then steps 5 to 9 above, the commit, the check that it credits nobody, `merged`, and `done` for the city.
+5. **Commit only when the watcher's message says they have read it.** Commit the merge's own files as they stand in the folder, with what they changed in those themselves. Every other uncommitted file stays out and as it is, one that changed while they read and tried it too, such as a setting they test with or a file an editor rewrites, unless they told you it belongs to this task. Build again and run the tests for what changed if anything did since your last run, then steps 5 to 9 above: the commit, the check that it credits nobody, `merged`, and `done` for the city.
 6. **Let go of, or the attack stopped, while it waits:** the prompt asks you to take it back, as below. Nothing is committed, so everything of the merge is yours to undo, and what they changed in a file of the merge goes with it only if it was your line too: when in doubt, leave it and say so.
 
 ### Taking it back
@@ -141,7 +146,7 @@ When the user lets go of a task whose merge you had begun, or stops the attack, 
 
 When the prompt asks you to finish the attack:
 
-1. Run the project's full tests (in Nullovation City, `python tests/run_tests.py`). Fix what fails as one more commit, with its own version and changelog entry, written and checked as above.
+1. Run the project's full tests (in Nullovation City, `python tests/run_tests.py`). Fix what fails as one more commit, with its own version and changelog entry, written and checked as above. Files the user left uncommitted stay as they are, as in step 1 of the merge, and do not hold the push.
 2. Check every commit the push would send (`git log @{upstream}..HEAD --format=%an%n%ae%n%cn%n%ce%n%B`): none may credit Claude. If one does, fix it, or stop: write `stuck` with why and push nothing.
 3. Push the branch the attack merged into (`git push`). A repository with no remote is not pushed.
 4. Write the result: `{ "result": "pushed" }`, or `{ "result": "committed" }` when there is no remote, or `stuck` with why. The watcher checks the push before it ends the attack.

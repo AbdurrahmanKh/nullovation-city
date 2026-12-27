@@ -194,7 +194,7 @@ try:
     go('at1', 'beds'); look()
     c = to(mth('at1'))[-1]
     ok('Commit it asks the merge thread for the commit, in the watcher\'s words', mv('at1')['state'] == 'merging' and mv('at1').get('committing') and c.startswith('# Attack merge: Garden planner') and 'The user has read this task\'s code: commit it now' in c
-       and 'with what the user or you changed in it since' in c and str(rfile('at1', 'merge-beds.json')) in c and 'Push nothing.' in c, c)
+       and 'with what the user or you changed in them since' in c and 'leave every other uncommitted file out' in c and str(rfile('at1', 'merge-beds.json')) in c and 'Push nothing.' in c, c)
     n = len(sends()); go('at1', 'beds'); look()
     ok('asked once: a second press sends nothing', len(sends()) == n)
     status[mth('at1')] = 'running'; look()
@@ -209,9 +209,10 @@ try:
     # ---------- a word of ready that git does not bear out ----------
     tried('at1', 'icons', th)
     ok('(the next merge is asked for)', mv('at1').get('current') == 'icons' and mv('at1')['state'] == 'merging', mv('at1'))
+    (repo / 'settings.txt').write_text('Development\n', encoding='utf-8'); runs = json.loads(STATE.read_text(encoding='utf-8')); runs['attacks']['at1']['merge']['yours'] = ['settings.txt']; STATE.write_text(json.dumps(runs), encoding='utf-8')   # left there before the merge was asked for
     H1 = head(); says_ready('at1', 'icons', '1.0.2'); later_merge('at1'); look()
-    ok('ready with nothing in your folder is not taken: it says so', mv('at1')['state'] == 'stuck' and mv('at1')['why'] == 'It says ready to read, but nothing of it is in your folder.' and 'ready' not in mv('at1'), mv('at1'))
-    go('at1', 'icons'); look()
+    ok('ready with nothing of it in your folder is not taken, and what you left there is not taken for it: it says so', mv('at1')['state'] == 'stuck' and mv('at1')['why'] == 'It says ready to read, but nothing of it is in your folder.' and 'ready' not in mv('at1'), mv('at1'))
+    (repo / 'settings.txt').unlink(); go('at1', 'icons'); look()
     again = to(mth('at1'))[-1]
     ok('Merge it now asks for the merge again, still to stop before its commit', mv('at1')['state'] == 'merging' and 'Go on with this merge' in again and 'Do everything of the merge but the commit' in again, again)
     into_folder('icons', '1.0.2'); commit(repo, 'icons, too early'); says_ready('at1', 'icons', '1.0.2'); later_merge('at1'); look()
@@ -270,6 +271,25 @@ try:
     v = view('at2b')
     ok('and it ends with nothing of it committed, its branch kept', v['state'] == 'finished' and v.get('stopped') is True and 'dirty' not in v and head() == H3 and not dirty() and tv('at2b', 'late')['state'] == 'let' and 'attack/20261226-late' in branches(), v)
 
+    # ---------- files you left in the folder, which the merge does not touch ----------
+    w = attack('atf', [T('fence', 'Add a fence')], readFirst=True); status[w['fence']] = 'running'; look()
+    (repo / 'app.txt').write_text(git(repo, 'show', 'HEAD:app.txt') + '\nDevelopment\n', encoding='utf-8'); (repo / 'scene.txt').write_text('rewritten by Unity\n', encoding='utf-8')
+    left = lambda: ((repo / 'app.txt').read_text(encoding='utf-8').endswith('Development\n'), (repo / 'scene.txt').exists())
+    built('atf', 'fence', w, 'a fence'); p = starts()[-1]['message']
+    ok('the merge is asked for with them there, told to leave them and when to ask', mv('atf')['state'] == 'merging' and 'do not hold this merge while it changes none of them' in p and 'commit only the merge\'s own files' in p and '"files": [' in p
+       and 'Never discard, stash or commit a change that is not yours' in p, p)
+    git(repo, 'merge', '--squash', '-q', 'attack/20261226-fence'); (repo / 'VERSION').write_text('1.0.5\n', encoding='utf-8')
+    ok('git takes the merge in beside them', git(repo, 'diff', '--cached', '--name-only') == 'fence.txt' and left() == (True, True), git(repo, 'status', '--porcelain'))
+    says_ready('atf', 'fence', '1.0.5'); ok('ready to read, beside them', mv('atf')['state'] == 'ready', mv('atf'))
+    go('atf', 'fence'); look(); git(repo, 'add', '--', 'fence.txt', 'VERSION'); git(repo, 'commit', '-q', '-m', 'Add a fence (1.0.5)', '--', 'fence.txt', 'VERSION')
+    result('atf', 'merge-fence.json', {'result': 'merged', 'commit': head(), 'version': '1.0.5'}); status[mth('atf')] = 'idle'; look()
+    ok('committed without them: they are still there, and the attack goes on to its end', tv('atf', 'fence')['state'] == 'merged' and git(repo, 'show', '--name-only', '--format=').split() == ['VERSION', 'fence.txt'] and left() == (True, True) and view('atf')['state'] == 'finishing', (tv('atf', 'fence'), git(repo, 'show', '--name-only', '--format=')))
+    result('atf', 'finish.json', {'result': 'stuck', 'why': 'A test fails.'}); look(); let('atf'); look(2)
+    result('atf', 'back-finish.json', {'result': 'stuck', 'why': 'x'}); status[mth('atf')] = 'idle'; look()
+    runs = json.loads(STATE.read_text(encoding='utf-8')); runs['attacks']['atf']['merge']['taking'] -= 60000; STATE.write_text(json.dumps(runs), encoding='utf-8'); look()
+    ok('stopped at its last step, what you left there is not said to be the merge\'s', view('atf')['state'] == 'finished' and view('atf').get('stopped') is True and 'dirty' not in view('atf'), view('atf'))
+    git(repo, 'checkout', '-q', '--', 'app.txt'); (repo / 'scene.txt').unlink()
+
     # ---------- the order lists only what the task changed (his task "Show only changed code in What to read") ----------
     long = ''.join('line %d\n' % n for n in range(1, 61))
     (repo / 'long.txt').write_text(long, encoding='utf-8'); commit(repo, 'A long file')
@@ -299,6 +319,7 @@ try:
     ok('the skill says it for the task and for the merge', all('only code' in part and 'of the entry it explains' in part for part in parts), parts)
     ex = json.loads(re.search(r'```json\n\s*(\{ "result": "ready".*?)```', text, re.S).group(1))
     ok('the skill\'s attack file asks the merge thread for what the watcher reads, and as many of each', set(ex) == {'result', 'version', 'order', 'doubts', 'try'} and '### Reading it first' in text and 'at most 8' in text and 'at most 6' in text and 'at most 8.' in p and 'at most 6.' in p, list(ex))
+    ok('and to leave your other uncommitted files alone, asking only over one the merge changes', '**No file on both:**' in text and '**A file on both:**' in text and '"files": ["Config.json"]' in text and 'with nothing uncommitted' not in text and 'merge\'s own files as they stand' in text)
     ok('and the one who builds a task for its notes', '### Reading notes' in text and '"reading"' in text and '`ready`' in text)
 finally:
     httpd.shutdown()

@@ -1003,6 +1003,21 @@ def folder_state(folder):
     return out
 
 
+def uncommitted(folder):
+    """The files a folder holds changed and not committed, staged, deleted and new ones too, as git names them."""
+    names = set()
+    for args in (('diff', '--name-only', '--no-renames', '-z', 'HEAD'), ('ls-files', '--others', '--exclude-standard', '-z')):
+        code, out, _ = git(folder, *args)
+        names |= {x for x in out.split('\0') if x} if code == 0 else set()
+    return names
+
+
+def branch_files(folder, base, branch):
+    """The files a branch changed since it left the base."""
+    code, out, _ = git(folder, 'diff', '--name-only', '--no-renames', '-z', base + '...refs/heads/' + branch)
+    return {x for x in out.split('\0') if x} if code == 0 else set()
+
+
 def commit_made(folder, summary, files, since):
     """Whether a commit message Claude sent is in git already, made by hand or in the chat (Commits You Made Yourself,
     Round 1): {'id', 'summary', 'branch'}, else None. A commit made since the message was written counts when it has the
@@ -1335,7 +1350,16 @@ def merge_prompt(run, t, key, results, again=False):
                       '- Merge this branch now: ' + t['branch'],
                       '- Its task: ' + t['title'],
                       '- Your result file: ' + str(results / ('merge-' + key + '.json')),
+                      '', LEFT_THERE,
                       *(['', *READ_FIRST] if run.get('readFirst') else [])])
+
+
+# What the merge thread is told of files the user left uncommitted in the folder: enough for a skill from before.
+LEFT_THERE = (
+    'Files the user left uncommitted in the folder do not hold this merge while it changes none of them: compare them with the files the branch, the bookkeeping, the '
+    'build and the tests change. None the same: merge, commit only the merge\'s own files, leave the others exactly as they are, and name them in one line of your reply. '
+    'One the same: stop before merging and ask, with the result { "result": "stuck", "why": "<why, naming them>", "files": [ "<path from the folder>" ] }. Never discard, '
+    'stash or commit a change that is not yours unless the user says so.')
 
 
 # What the merge thread is told when the user reads each task's code before it lands: enough for a skill from before.
@@ -1360,7 +1384,7 @@ def commit_prompt(run, t, key, results):
     """The user's word that a task's code is read: now its commit."""
     return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
                       'The user has read this task\'s code: commit it now, as the nullovation-city skill\'s references/attack.md says under Reading it first. Commit the '
-                      'folder as it stands, with what the user or you changed in it since: build again and run the tests for what changed if anything did, then one commit '
+                      'merge\'s own files as they stand in the folder, with what the user or you changed in them since, and leave every other uncommitted file out and as it is: build again and run the tests for what changed if anything did, then one commit '
                       'by the commit rules, never crediting Claude, the city told with done for the task, and the result { "result": "merged", "commit": "<the commit\'s full '
                       'id>", "version": "<its version>" }. Push nothing.', '',
                       '- The branch: ' + t['branch'],
@@ -2654,7 +2678,7 @@ class Watcher:
                                 'The merge thread handed back without committing it.' if m.get('committing') else
                                 'It says ready to read, but ' + ('it is committed already.' if moved else 'nothing of it is in your folder.') if r and r['result'] == 'ready' else
                                 'The merge thread handed back without saying merged.')
-                    if not m.get('committing') and self.just_cleaned(run, m, now):      # what waits to be committed is the merge itself
+                    if not m.get('committing') and self.just_cleaned(run, m, r, now):   # what waits to be committed is the merge itself
                         self.merge_again(run, now)
         if not cur and run.get('state') == 'running':
             for key in list(run['line']):         # something was merged since: each fits still, or is tried with it (1.0.22)
@@ -2662,11 +2686,11 @@ class Watcher:
         if not cur and run['line'] and run.get('state') == 'running':
             key = run['line'][0]
             t = run['tasks'][key]
-            head = git(run['folder'], 'rev-parse', run['base'])[1]
+            head, yours = git(run['folder'], 'rev-parse', run['base'])[1], sorted(uncommitted(run['folder']))    # what you left there is not the merge's
             got = self.prompt(run, m.get('thread'), merge_prompt(run, t, key, results), 'Attack merge: ' + run['project'])
             if got.get('ok'):
                 run['line'].pop(0)
-                m.update({'thread': got.get('thread') or m.get('thread'), 'current': key, 'sent': now, 'state': 'merging', 'from': head})
+                m.update({'thread': got.get('thread') or m.get('thread'), 'current': key, 'sent': now, 'state': 'merging', 'from': head, 'yours': yours})
                 m.pop('why', None)
                 t['state'] = 'merging'
             else:
@@ -2681,7 +2705,7 @@ class Watcher:
         if not r or r['result'] != 'ready' or m.get('committing'):
             return False
         fs = folder_state(run['folder'])
-        if fs.get('branch') != run['base'] or not fs.get('dirty') or (m.get('from') and fs.get('head') != m['from']):
+        if fs.get('branch') != run['base'] or not uncommitted(run['folder']) - set(m.get('yours') or []) or (m.get('from') and fs.get('head') != m['from']):
             return False
         f = results_dir(self.folder, run['id']) / ('merge-' + key + '.json')
         try:
@@ -2719,7 +2743,7 @@ class Watcher:
 
     @staticmethod
     def free(m):
-        for k in ('current', 'why', 'back', 'dirty', 'from', 'taking', 'credited', 'ready', 'committing'):
+        for k in ('current', 'why', 'back', 'dirty', 'from', 'taking', 'credited', 'ready', 'committing', 'yours', 'held'):
             m.pop(k, None)
         m['state'] = 'idle'
 
@@ -2876,7 +2900,7 @@ class Watcher:
             return
         if mine and not self.take_back(run, now) and m.get('state') not in ('stuck', 'stopped'):
             return
-        dirty = folder_state(run['folder']).get('dirty') if mine and m.get('state') in ('stuck', 'stopped') else 0
+        dirty = len(uncommitted(run['folder']) - set((m if m.get('current') else f).get('yours') or [])) if mine and m.get('state') in ('stuck', 'stopped') else 0
         for key in left():
             run['tasks'][key]['letAt'] = s['at']
             self.let(run, key)
@@ -2884,22 +2908,29 @@ class Watcher:
         pushed = s.get('was') == 'finishing' and up[0] == 0 and git(run['folder'], 'rev-parse', run['base'])[1] == git(run['folder'], 'rev-parse', up[1])[1]
         run.update({'state': 'finished', 'ended': now, 'pushed': pushed, 'stopped': True, 'finish': {}, **({'dirty': dirty} if dirty else {}), **last_of(run, pushed)})
 
-    def just_cleaned(self, run, m, now):
-        """A stuck merge goes on by itself once your folder is clean (his task "Move a running attack along from inside the
-        city"): how many changes wait in it is kept as dirty, and one that had some and has none now was just cleaned.
-        Only on the branch the attack merges into."""
+    def just_cleaned(self, run, m, r, now):
+        """A stuck merge goes on by itself once what held it is out of the way (his task "Move a running attack along from
+        inside the city"): the uncommitted files Claude named, else those its branch changes too, are kept as held and
+        counted as dirty, and one that had some and has none now was just cleaned. Any other uncommitted file holds nothing
+        (his task "Let an attack's merge work around uncommitted files it does not touch"). Only on the branch the attack
+        merges into."""
         if now - self.cleaned.get(run['id'], 0) < CLEAN_EVERY:
             return False
         self.cleaned[run['id']] = now
         fs = folder_state(run['folder'])
         if fs.get('branch') != run['base'] or not isinstance(fs.get('dirty'), int):
             return False
-        had = m.get('dirty') or 0
-        if fs['dirty']:
-            m['dirty'] = fs['dirty']
-        else:
-            m.pop('dirty', None)
-        return bool(had) and not fs['dirty']
+        named = r.get('files') if r and r['result'] == 'stuck' and isinstance(r.get('files'), list) else []
+        named = {os.path.normpath(x).replace('\\', '/') for x in named if isinstance(x, str) and x.strip()}
+        had = m.get('held')
+        m['held'] = sorted(uncommitted(run['folder']) & (named or branch_files(run['folder'], run['base'], run['tasks'][m['current']]['branch'])))
+        if m['held']:
+            m['dirty'] = len(m['held'])
+            m['yours'] = [x for x in m.get('yours') or [] if x not in m['held']]     # settled, the merge changes it too
+            return False
+        for k in ('held', 'dirty'):
+            m.pop(k, None)
+        return bool(had)
 
     def merge_again(self, run, now):
         """The merge that got stuck or stopped, sent once more into its thread."""
@@ -2966,10 +2997,11 @@ class Watcher:
             run['state'], run['ended'] = 'finished', now          # nothing started, or nothing to merge
             return
         if not f.get('sent'):
+            yours = sorted(uncommitted(run['folder']))
             got = self.prompt(run, m.get('thread'), finish_prompt(run, results_dir(self.folder, run['id'])), 'Attack merge: ' + run['project'])
             if got.get('ok'):
                 m['thread'] = got.get('thread') or m.get('thread')
-                f.update({'sent': now, 'state': 'working'})
+                f.update({'sent': now, 'state': 'working', 'yours': yours})
                 f.pop('why', None)
                 run['state'] = 'finishing'
             else:

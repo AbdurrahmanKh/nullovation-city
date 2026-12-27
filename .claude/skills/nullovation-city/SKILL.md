@@ -2,7 +2,7 @@
 name: nullovation-city
 description: For Nullovation City, the user's pixel-city project tracker. Writes tasks or a whole plan as a JSON file the tool loads with Load plan or tasks, sends an update straight into the city's inbox from Claude Code, or designs a project's building as three concepts with image and animation prompts. Use it whenever the user says "create nullovation tasks", "nullovation tasks", "add this to nullovation", "update the city", or "nullovation-city"; when a copy from the city ends with "When you finish, send Nullovation City an update"; asks to build, plan, set up, or restructure a project for their city; pastes a project export (app "nullovation-city", kind "project") or a builder card; or asks for a building, block, or block art for a project, a redesign, or describes the building they want, even without naming the skill; and when a message says it is part of an attack. Not for changes to the city tool's own code, Asana tasks (create-asana-task), or to-do lists not meant for the city.
 metadata:
-  version: "0.1.16"
+  version: "0.1.17"
 compatibility: Nullovation City 0.1.36 or later for updates, 0.1.53 for a task's shift, 0.1.55 wizard rounds, 0.1.68 an update's task, 0.1.71 notes in a task, 0.2.10 an update's T3 thread, 0.2.17 mocks, attachments and decisions notes, 0.3.24 those only on their task, 1.0.0 attacks, 1.0.7 Commit and push, 1.0.21 letting go of a task, 1.0.22 trying one early, 1.0.23 an attack's groups, 1.0.24 Extra review, 1.0.32 reading its code first, 1.0.35 Needs a mock, 1.0.36 the push rocket
 ---
 

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.40 (2026-12-28)
+
+An attack's merge works around files you left uncommitted when it does not touch them (his task "Let an attack's merge work around uncommitted files it does not touch").
+- **The merge:** files left uncommitted in the folder no longer stop it while the merge changes none of them. It commits only its own files, leaves the others as they are, and names them in one line.
+- **It asks only over a file the merge changes too,** naming it, and never discards, stashes or commits a change that is not its own unless you say so.
+- **Reading the code first:** Commit it takes the merge's own files with what you changed in them, and leaves out anything else changed in the folder.
+- **A merge stuck on your files** goes on by itself once those files are committed or put back, whatever else waits in the folder, and its row says so.
+- **Needs the T3 setup run again,** in Settings, Links: the watcher tells the merge thread the rule itself, and no longer takes files you left there for the merge's own. The city skill (0.1.17) says it in its attack file.
+
 ## 1.0.39 (2026-12-28)
 
 Every task of an attack opens a conversation of its own (his task "Open every attack task in its own conversation").
