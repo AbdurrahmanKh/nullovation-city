@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.42 (2026-12-28)
+
+A task Claude adds has no T3 linked (his task "Proper T3 linking").
+- **New tasks:** a task Claude adds has no T3 mark on its row and nothing under T3 threads, and Build it, Think or an attack opens a conversation of its own.
+- **Where it came from:** one line at the foot of its panel, "Claude added this task in ...", the conversation's name a link that opens it in T3.
+- **Linked when you ask:** tell Claude to link a task to the conversation and the city links that one. A conversation that attaches a new task's wizard round, ticks it off or commits for it is linked too, and Undo on that round takes the link back.
+- **Tasks tied before** come loose by themselves as the city opens; one whose round came with it keeps its conversation.
+- **The city skill (0.1.19):** links a new task to its conversation only when you ask, and its checker says so; upload it to claude.ai.
+
 ## 1.0.41 (2026-12-28)
 
 The least Claude may pick when it analyzes an attack (his task "minimum allowed model.").

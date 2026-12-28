@@ -10,7 +10,8 @@
     said by its leader, once Claude did it:   committed (a commit Claude made and pushed when the button asked)
     gone by itself, once it is in git:        commit, made by you or in the chat (Commits You Made Yourself, Round 1)
   A change file is { app: 'nullovation-city', kind: 'change', version: 1, project, summary, changes: [{ do, ... }] },
-  with task (the task it reports on) and, since 0.2.10, thread (the T3 thread it came from, which the tasks it adds keep).
+  with task (the task it reports on) and, since 0.2.10, thread (the T3 thread it came from, which its pages open; a task it
+  adds is linked to it only with thread: true, when he asked for that).
   What applies at once is applied, what asks first waits in inbox/pending/, and the file itself moves to inbox/done/
   (or inbox/rejected/, when the city cannot read it or has no project by that name), so nothing applies twice.
   One tab takes new files: the one that writes the data file.
@@ -113,18 +114,23 @@ const ClaudeInbox = (() => {
     const rep = News.report(p, { task: str(data.task, 500) || data.changes.map(named).find(Boolean) || '', named: !!str(data.task, 500), thread: str(data.thread, 80),
       summary: str(data.summary, 300), undo: undo && undo.what ? undo : null, entry: later.length ? name : '', written,
       commits: made.flatMap(m => m.commits.map(x => ({ ...x, branch: m.branch, pushed: m.pushed, why: m.why }))) });
-    /* one that ticks a task off, or commits for its own task, worked on it, not only added it */
+    /* The tasks it added are new, with no T3 linked but on one he asked to link to this conversation (his task "Proper T3
+       linking"); the thread it came from, the one it names, else its session's, is only where they came from. Then one that
+       gives a task its wizard round, ticks it off, or commits for its own task works on it, not only added it: after they
+       are in, since one update can add a task and do that at once ("create a task for this in NC, and attach the wizard
+       round for it"). */
     if (typeof T3 !== 'undefined') {
+      const from = { thread: str(data.thread, 80), session: rep && rep.sid ? rep.sid : '' };
+      if (undo && undo.todos.length) T3.fromUpdate(p, undo.todos, { ...from, own: undo.own });
       const names = [...data.changes.filter(c => c && c.do === 'done').map(c => str(c.task, 500)), data.changes.some(c => c && (c.do === 'commit' || c.do === 'committed')) ? str(data.task, 500) : ''];
-      T3.workedOn(p, names.filter(Boolean).map(n => taskNamed(p, n, false)).filter(Boolean), { thread: str(data.thread, 80), session: rep && rep.sid ? rep.sid : '' });
+      T3.workedOn(p, names.filter(Boolean).map(n => taskNamed(p, n, false)).filter(Boolean), from);
+      for (const r of undo ? undo.rounds : []) r.tied = T3.workedOn(p, p.todos.filter(t => t.id === r.id), from);   // which its Undo takes back too
     }
     if (made.length) committed(p, made, str(data.thread, 80), str(data.task, 500));
     for (const m of made) sameCommits(p, m);
     /* a push sends a rocket up from the building, the newest version its Summaries name in its smoke */
     const pushed = made.filter(m => m.pushed).flatMap(m => m.commits);
     if (pushed.length && typeof Rocket !== 'undefined') Rocket.push(p, { id: 'commits:' + pushed.map(x => x.id).join(','), versions: pushed.map(x => Rocket.versionOf(x.summary)) });
-    /* the tasks it added keep the T3 thread it came from (0.2.10): the one it names, else its session's */
-    if (undo && undo.todos.length && typeof T3 !== 'undefined') T3.fromUpdate(p, undo.todos, { thread: str(data.thread, 80), session: rep && rep.sid ? rep.sid : '' });
   }
   /* Claude committed what the button asked (R1, r8): its leader says it, with the commit's id, and a task ticked
      before the commit has its thread settled again once that turn ends (A3). */
@@ -237,7 +243,7 @@ const ClaudeInbox = (() => {
   /* ---------- what applies at once: adding, never removing ---------- */
   function applyNow(p, changes, summary, task = '') {
     const before = { todos: new Set(p.todos.map(t => t.id)), ms: new Set(p.milestones.map(m => m.id)) };
-    const added = { notes: [], links: [], rounds: [], updated: [] };
+    const added = { notes: [], links: [], rounds: [], updated: [], own: [] };   // own: the tasks he asked to link to the conversation
     let tasks = 0;
     for (const c of changes) {
       if (c.do === 'add-tasks') {
@@ -246,7 +252,9 @@ const ClaudeInbox = (() => {
         const name = str(c.milestone, 120), have = name && p.milestones.find(m => keyOf(m.name) === keyOf(name));
         const cur = currentGroup(p), live = liveMilestones(p);    // a milestone named in the archive comes back with them
         const target = have ? { id: have.id } : name ? { name } : cur && cur.ms ? { id: cur.ms.id } : live.length ? { id: live[live.length - 1].id } : { name: 'To do' };
+        const had = new Set(p.todos.map(t => t.id));
         addTasks(p, list, target, { log: false });              // Claude writes nothing in Activity but its rounds (0.1.69, C2)
+        added.own.push(...p.todos.filter(t => !had.has(t.id)).filter((t, i) => list[i] && list[i].thread).map(t => t.id));   // in the order they were given
         tasks += list.length;
       } else if (c.do === 'add-note') {
         const title = str(c.title, 200), text = str(c.text, 8000);
@@ -332,6 +340,7 @@ const ClaudeInbox = (() => {
       const k = r.line && Array.isArray(p.activity) ? p.activity.indexOf(r.line) : -1;
       if (k >= 0) p.activity.splice(k, 1);                      // its line goes with it
       const t = p.todos.find(x => x.id === r.id); if (!t) continue; takeBack(t, r.was);
+      if (r.tied) T3.onlyAdded(t, r.tied);
     }
     p.milestones = p.milestones.filter(m => !u.ms.includes(m.id) || p.todos.some(t => t.milestoneId === m.id));
     window.changed(p);

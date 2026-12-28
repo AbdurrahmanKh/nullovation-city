@@ -1,11 +1,12 @@
 """Pass 133: every attack task in its own conversation (his task "Open every attack task in its own conversation": "Claude
 added 15 tasks from one conversation, and the city tied all of them to it. When I attacked 5 of them, all 5 were sent
 into that one conversation instead of each opening its own. All of them also looked like they were being worked on
-whenever Claude replied there."). The conversation that added a task is only where it came from: a link to open. One
-conversation adds five tasks and keeps working: none of the five lights up, Build it starts a new thread, and an attack
-on them opens five conversations, each in its own copy of the folder, played whole: the city's own ask through the real
-helper, with a fake t3 command that makes real git worktrees. Then two tasks that share a conversation, one linked by
-hand, one whose conversation really worked on it, ticks, and the tasks tied the old way."""
+whenever Claude replied there."). The conversation that added a task is only where it came from: a link to open, at the
+foot of its panel, and no T3 of the task's (his task "Proper T3 linking", test67). One conversation adds five tasks and
+keeps working: none of the five wears a T3 mark or lights up, Build it starts a new thread, and an attack on them opens
+five conversations, each in its own copy of the folder, played whole: the city's own ask through the real helper, with a
+fake t3 command that makes real git worktrees. Then two tasks that share a conversation, one linked by hand, one whose
+conversation really worked on it, ticks, and the tasks tied the old way."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
 from testkit import FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, until
@@ -91,13 +92,13 @@ try:
     got = lit(FIVE)
     ok('it keeps working, and none of the five lights up: no row, no mark, nothing in Working now', got == {'rows': [], 'now': [], 'marks': 0}, got)
     ok('nor in All tasks', ev("(names) => { const p = getProject('%s'); return p.todos.filter(t => names.includes(t.text)).every(t => !T3.isWorking(p, t) && !ClaudeWork.onTask(p, t) && !T3.latest(t)); }" % gp, FIVE))
-    tip = ev(f"() => {{ const e = document.querySelector('#pv li.task[data-id=\"{tid(FIVE[0])}\"] .t3-open'); return e && e.title; }}")
-    ok('each still has its link, saying what it is', tip == 'Opens its T3 thread, Garden ideas: where Claude added this task.', tip)
-    pg.click(f'#pv li.task[data-id="{tid(FIVE[0])}"] .t3-open'); pg.wait_for_timeout(100)
-    ok('a click opens that conversation', ev("() => window.__opened.slice(-1)[0]") == 't3code://threads/env-1234/mcp%3Achat-1', ev("() => window.__opened.slice(-1)[0]"))
+    marks = ev("(names) => [...document.querySelectorAll('#pv .ms-list li.task')].filter(x => names.includes(x.querySelector('.task-title').textContent) && x.querySelector('.t3-open')).length", FIVE)
+    ok('nor does any wear a T3 mark: they are new, with no T3 linked', marks == 0, marks)
     ev(f"() => FullView.openTask('{gp}', '{tid(FIVE[0])}')"); pg.wait_for_timeout(400)
-    where = ev("() => [...document.querySelectorAll('#pvSide .t3-thread-row')].map(r => [r.querySelector('.t3-thread-where').textContent, !!r.querySelector('.t3-thread-last')])")
-    ok('its panel lists it the same, with nothing of what Claude does there', where == [['where Claude added this task', False]], where)
+    side = ev("() => ({ rows: document.querySelectorAll('#pvSide .t3-thread-row').length, from: (document.querySelector('#pvSide .pv-from') || {}).textContent })")
+    ok('its panel lists no thread, and says at its foot where Claude added it', side == {'rows': 0, 'from': 'Claude added this task in “Garden ideas”.'}, side)
+    pg.click('#pvSide .pv-from-link'); pg.wait_for_timeout(100)
+    ok('a click there opens that conversation', ev("() => window.__opened.slice(-1)[0]") == 't3code://threads/env-1234/mcp%3Achat-1', ev("() => window.__opened.slice(-1)[0]"))
     pg.screenshot(path=str(SHOTS / 'test133_origin.png'))
 
     # ---------- Build it opens a new conversation ----------
@@ -133,7 +134,7 @@ try:
     ok('each in its own copy of the folder, on its own branch', len(set(copies)) == 5 and len(list(trees.iterdir())) == 5, copies)
     ev("(d) => window.__subput('t3/' + d.id + '.done.json', d)", done)
     until(pg, f"() => ({task(FIVE[4])}.threads || []).length === 2", 6000)
-    ok('each task goes on in its own from now on, the one that added it kept as a link', all(ev(f"() => [T3.latest({task(t)}).id, T3.originOf({task(t)}).id]") == [got[i], CHAT] for i, t in enumerate(FIVE)), [threads(t) for t in FIVE])
+    ok('each task goes on in its own from now on, the one that added it still where it came from', all(ev(f"() => [T3.latest({task(t)}).id, T3.originOf({task(t)}).id]") == [got[i], CHAT] for i, t in enumerate(FIVE)), [threads(t) for t in FIVE])
     st = {'id': ask['attack'], 'project': 'Garden planner', 'folder': str(repo), 'base': 'main', 'started': ev('() => Date.now()') - 5000, 'state': 'running', 'env': 'env-1234', 'line': [], 'merge': {}, 'finish': {},
           'tasks': [{'key': t['key'], 'title': t['title'], 'branch': t['branch'], 'kind': 'build', 'thread': got[i], 'state': 'working'} for i, t in enumerate(ask['tasks'])]}
     watch(attacks=[st], more=[(got[0], FIVE[0], 'running')] + [(got[i], FIVE[i], 'completed') for i in range(1, 5)])
@@ -166,7 +167,7 @@ try:
     pg.click('#pvT3List .t3-find-opt'); pg.wait_for_timeout(300)
     ok('linked by hand, the task goes on in it', threads(BEDS) == [[CHAT, 'linked']] and ev(f"() => T3.latest({task(BEDS)}).id") == CHAT, threads(BEDS))
     ev("() => [...document.querySelectorAll('.toast button')].find(b => b.textContent === 'Undo').click()"); pg.wait_for_timeout(200)
-    ok('Undo makes it a link again', threads(BEDS) == [[CHAT, 'added']], threads(BEDS))
+    ok('Undo makes it only where the task came from again', threads(BEDS) == [[CHAT, 'added']], threads(BEDS))
     ev("() => FullView.close()")
     update([{'do': 'done', 'task': PLAN}], task=PLAN)
     ok('a conversation that reports a task it added as done worked on it: that one goes on there, the others do not',
@@ -183,17 +184,22 @@ try:
 
     # ---------- the tasks tied the old way ----------
     ev(f"""() => {{ const at = Date.now() - 864e5, p = getProject('{gp}'), set = (t, id, sent) => {{ t.done = false; t.doneAt = null; t.threads = [{{ id, env: 'env-1234', agent: 'Opus 5.6', kind: 'added', title: 'Garden ideas', at, last: at + sent }}]; }};
-      set({task(BEDS)}, '{CHAT}', 5000); set({task(PLAN)}, '{CHAT}', 5004); set({task(ICONS)}, 'mcp:alone', 9000); set({task(FIVE[0])}, '{CHAT}', 0); set({task(FIVE[1])}, 'mcp:alone', 0); persistNow(); }}""")
+      set({task(BEDS)}, '{CHAT}', 5000); set({task(PLAN)}, '{CHAT}', 5004); set({task(ICONS)}, 'mcp:alone', 9000); set({task(FIVE[0])}, '{CHAT}', 0); set({task(FIVE[1])}, 'mcp:alone', 0);
+      const round = (t, mins) => {{ t.round = {{ ...makeRound({{ round: {{ config: {{ title: 'Beds, Round 1', project: 'Garden planner' }}, questions: [{{ id: 'B1', title: 'Beds', question: 'Rows or a grid?', options: ['Rows', 'A grid'] }}] }}, answers: null }}, 'beds-round1.json'), at: at + mins * 60000 }}; }};
+      set({task(FIVE[2])}, 'mcp:round', 0); round({task(FIVE[2])}, 0); set({task(FIVE[3])}, 'mcp:later', 0); round({task(FIVE[3])}, 90); persistNow(); }}""")
     pg.wait_for_timeout(500); pg.reload()
     pg.wait_for_function("() => typeof Attack !== 'undefined' && typeof DB !== 'undefined' && DB.projects.length === 2", timeout=20000); pg.wait_for_timeout(500)
     got = {t: threads(t)[0] for t in (BEDS, PLAN, ICONS, FIVE[0], FIVE[1])}
     ok('several an attack sent into the conversation that added them come loose; the one task sent there alone goes on in it',
        got == {BEDS: [CHAT, 'added'], PLAN: [CHAT, 'added'], ICONS: ['mcp:alone', 'worked'], FIVE[0]: [CHAT, 'added'], FIVE[1]: ['mcp:alone', 'added']}, got)
+    got = {t: threads(t)[0] for t in (FIVE[2], FIVE[3])}
+    ok('one that came with its wizard round goes on in the conversation that wrote it, which waits for the answers; one given a round later does not',
+       got == {FIVE[2]: ['mcp:round', 'worked'], FIVE[3]: ['mcp:later', 'added']} and ev(f"() => !!{task(FIVE[2])}.round"), got)
     ev(f"() => {{ const p = getProject('{gp}'); p.todos.splice(p.todos.indexOf({task(PLAN)}), 1); persistNow(); }}"); pg.wait_for_timeout(500); pg.reload()
     pg.wait_for_function("() => typeof Attack !== 'undefined' && typeof DB !== 'undefined' && DB.projects.length === 2", timeout=20000); pg.wait_for_timeout(500)
     ok('and stay loose, the others gone', threads(BEDS) == [[CHAT, 'added']], threads(BEDS))
-    ev(f"() => News.t3LinkFor(getProject('{gp}'), {task(BEDS)}).querySelector('a').click()")
-    ok('Check T3 on a message about a task still opens the conversation that added it', ev("() => window.__opened.slice(-1)[0]") == 't3code://threads/env-1234/mcp%3Achat-1', ev("() => window.__opened.slice(-1)[0]"))
+    link = lambda t: ev(f"() => {{ const n = News.t3LinkFor(getProject('{gp}'), {task(t)}); if (n) n.querySelector('a').click(); return n ? window.__opened.slice(-1)[0] : null; }}")
+    ok('Check T3 on a message about a task never opens the conversation that only added it; the one it goes on in, it does', link(BEDS) is None and link(ICONS) == 't3code://threads/env-1234/mcp%3Aalone', [link(BEDS), link(ICONS)])
     ok('no console errors', not errors, errors[:5])
     b.close()
 finally:

@@ -440,11 +440,14 @@ function readArchive(t) {
 }
 /* The T3 threads a task's sends started (0.1.90, City as My Terminal, Round 1, A1): each its thread's id and T3's
    environment, which Open needs, the agent it runs on, how it came (Build it, Think or a brainstorm; since 0.2.10
-   added, Claude adding the task in it, linked, by hand, or worked, one that added the task and then worked on it), its title, and when it came and was last sent to. At most
-   THREADS_MAX, the latest kept. The city's own sends are THREAD_SENT: a thread the city started for a task. */
+   linked, by hand or because he told Claude to; worked, one that added the task and then worked on it; or added, which
+   is no T3 of the task's, below), its title, and when it came and was last sent to. At most THREADS_MAX, the latest
+   kept. The city's own sends are THREAD_SENT: a thread the city started for a task. */
 const THREADS_MAX = 12, THREAD_SENT = ['build', 'think', 'brainstorm'], THREAD_KINDS = [...THREAD_SENT, 'added', 'linked', 'worked'];
 /* The conversation that added a task is only where the task came from: a link to open, nothing more (his task "Open every
-   attack task in its own conversation"). The task never goes on in it, shows no work of it, and settles nothing there. */
+   attack task in its own conversation"). The task never goes on in it, shows no work of it, and settles nothing there.
+   Nor is it a T3 linked to the task (his task "Proper T3 linking": "these are new tasks and should not have a linked
+   T3"): no T3 mark, none under T3 threads and no Check T3, only a line at the panel's foot that says where. */
 const isOrigin = th => !!th && th.kind === 'added';
 const THREAD_EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max', 'ultrathink'];   // the effort a thread started on, when the city named one (0.2.11)
 const threadSlug = v => (typeof v === 'string' && /^[A-Za-z0-9._:-]{1,80}$/.test(v) ? v : '');
@@ -464,10 +467,16 @@ function readThreads(t) {
 }
 /* Until then the city sent a task into the conversation that added it, and an attack sent every task of one conversation
    there at once. Such a send moved the thread's `last` on. One task sent there was worked on in it, and goes on in it;
-   several at once were only tied to it, and it is their origin again. */
+   several at once were only tied to it, and it is their origin again. A task whose wizard round came with it, in the
+   same update, goes on in it too: that conversation wrote the round and waits for its answers (T3.workedOn does so as an
+   update comes; a minute is far more than one update takes). */
 function untieOrigins(projects) {
   const sent = new Map();
-  for (const p of projects) for (const t of p.todos) for (const th of t.threads || []) if (isOrigin(th) && th.last > th.at) sent.set(th.id, [...(sent.get(th.id) || []), th]);
+  for (const p of projects) for (const t of p.todos) for (const th of t.threads || []) {
+    if (!isOrigin(th)) continue;
+    if (t.round && Math.abs(t.round.at - th.at) < 60e3) th.kind = 'worked';
+    else if (th.last > th.at) sent.set(th.id, [...(sent.get(th.id) || []), th]);
+  }
   for (const list of sent.values()) for (const th of list) if (list.length === 1) th.kind = 'worked'; else th.last = th.at;
 }
 /* The branch an attack left a task's work on (1.0.21, his task "Let go of a task in a running attack, or stop the whole
@@ -916,7 +925,8 @@ function readTasks(data) {
   if (!data || typeof data !== 'object' || Array.isArray(data)) throw new Error('That is not a tasks file: it holds no JSON object.');
   const str = (x, n) => typeof x === 'string' ? x.trim().slice(0, n) : '';
   const tasks = (Array.isArray(data.tasks) ? data.tasks : []).filter(t => t && typeof t.text === 'string' && t.text.trim())
-    .map(t => ({ text: str(t.text, 500), description: str(t.description, 8000), due: validDue(t.due), repeat: sanitizeRepeat(t.repeat), shift: shiftOf(t.shift) }));
+    .map(t => ({ text: str(t.text, 500), description: str(t.description, 8000), due: validDue(t.due), repeat: sanitizeRepeat(t.repeat), shift: shiftOf(t.shift),
+      ...(t.thread === true ? { thread: true } : {}) }));   // in Claude's update: he asked to link it to that conversation
   if (!tasks.length) throw new Error('The file has no tasks, so there is nothing to add.');
   return { milestone: str(data.milestone, 120), tasks };
 }

@@ -3,13 +3,17 @@ task in NC from a new conversation, when the task is created it is not linked to
 be linked to a thread? in addition is there a way to link a task to a thread manually?").
 
 T3 starts every agent with its thread's id in T3CODE_THREAD_ID, so the hooks write it into the session file, and Claude
-names it in an update as `thread`. The tasks an update adds keep the thread it came from (the one it names, else its
-session's, else the one the watcher pairs with it), unless the city started that thread for a task. A thread two open
-tasks go on in settles on the last one's tick. The conversation that added a task is only a link (test133). By hand: Link a thread in the task panel, a field over the watcher's threads,
-and an x on each thread row that unlinks it. First the hook, then the city with a Claude folder held in memory."""
+names it in an update as `thread`. The tasks an update adds are new, and have no T3 linked (his task "Proper T3 linking":
+"When I tell you to create tasks, you always link their thread to the task I told that created the tasks, these are new
+tasks and should not have a linked T3"): no T3 mark, none under T3 threads, no Check T3. The thread the update came from
+(the one it names, else its session's, else the one the watcher pairs with it) is said in a line at the task panel's
+foot, which opens it. It is linked only to a task he asked Claude to link ("link it to this conversation": thread: true),
+or that it gives a wizard round, ticks off or commits for. A thread two open tasks go on in settles on the last one's
+tick. By hand: Link a thread in the task panel, a field over the watcher's threads, and an x on each thread row that
+unlinks it. First the hook and the skill's checker, then the city with a Claude folder held in memory."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -36,6 +40,25 @@ try:
     ok('outside T3 there is no thread', 'thread' not in (sess('k-2') or {'thread': 1}), sess('k-2'))
     hook('k-3', 'working', {'hook_event_name': 'UserPromptSubmit', 'prompt': 'x'}, T3CODE_THREAD_ID='bad id with spaces & "quotes"')
     ok('an id that is not a plain id is left out', 'thread' not in (sess('k-3') or {'thread': 1}), sess('k-3'))
+
+    # ---------- the skill: a new task is linked only when he asks for it ----------
+    SKILL = ROOT / '.claude' / 'skills' / 'nullovation-city'
+    def check(thread, task={}):
+        f = work / 'update.json'
+        f.write_text(json.dumps({'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'summary': 'Added a task.', **({'thread': thread} if thread else {}),
+                                 'changes': [{'do': 'add-tasks', 'tasks': [{'text': 'Go over the seed budget', 'description': 'Read it and say what to change.', **task}]}]}), encoding='utf-8')
+        r = subprocess.run([sys.executable, str(SKILL / 'scripts' / 'check_plan.py'), str(f)], env=base_env, capture_output=True, text=True, encoding='utf-8')
+        return r.returncode, r.stdout
+    rc, out = check('mcp:own-1')
+    ok('the checker takes an update that names its thread, its new task linked to nothing', rc == 0 and 'linked' not in out and 'links' not in out, out)
+    rc, out = check('mcp:own-1', {'thread': True})
+    ok('and one that links the task, saying it is only for when he asked', rc == 0 and 'WARNING' in out and 'only when the user asked for it' in out, out)
+    rc, out = check('', {'thread': True})
+    ok('linked to this conversation with no thread named: refused', rc == 1 and 'names no "thread"' in out, out)
+    rc, out = check('mcp:own-1', {'thread': 'mcp:own-1'})
+    ok('and so is an id in place of true', rc == 1 and '"thread" on a task is true' in out, out)
+    words = (SKILL / 'SKILL.md').read_text(encoding='utf-8')
+    ok('the skill says a new task gets no conversation, and when to link one', 'The tasks an update adds are new' in words and '`"thread": true`' in words and 'keep that thread, so each opens' not in words)
 finally:
     shutil.rmtree(work, ignore_errors=True)
 
@@ -44,6 +67,7 @@ FAKE = (ROOT / 'tests' / 'test24_claude_work.py').read_text(encoding='utf-8').sp
 GARDEN, CITY = 'C:\\Users\\me\\garden', 'C:\\Users\\me\\city'
 BEDS, PLAN, ICONS = 'Draw the beds on a grid', 'Save a plan as a file', 'Add plant icons'
 NEW1, NEW2, NEW3, NEW4, NEW5 = 'Sketch the compost corner', 'Price the raised beds', 'Write the watering guide', 'Measure the shed', 'List the seeds to buy'
+ASKED, PLAIN, FOLLOW, ROUNDED, TICKED = 'Go over the seed budget', 'Order the gravel', 'Check the bed heights', 'Plan the pond', 'Build the shed'
 def S(session, state, mins=0, **kw):
     at = f'Date.now() - {mins} * 60000'
     extra = ''.join(f', {k}: {json.dumps(v)}' for k, v in kw.items())
@@ -59,6 +83,8 @@ with sync_playwright() as p:
     ctx.add_init_script(TEST_CITY)
     ctx.add_init_script("try { if (!sessionStorage.getItem('nc-t67')) { sessionStorage.setItem('nc-t67', '1'); localStorage.setItem('nullovation-city:light', 'day'); localStorage.setItem('nullovation-city:traffic', '0'); localStorage.setItem('nullovation-city:garbage', '0'); } } catch (e) {}")
     ctx.add_init_script(FAKE)
+    ctx.add_init_script("""window.__opened = []; const anchorClick = HTMLAnchorElement.prototype.click;
+      HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute('href') || ''; if (/^t3code:/i.test(href)) { window.__opened.push(href); return; } return anchorClick.call(this); };""")
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
     pg.goto(FILE)
@@ -91,28 +117,82 @@ with sync_playwright() as p:
                 'changes': [{'do': 'add-tasks', 'tasks': [{'text': t, 'description': 'From the chat.'} for t in tasks]}], **kw}
     threads_of = lambda name: js(f"() => {{ const t = getProject('{gp}').todos.find(x => x.text === {json.dumps(name)}); return t ? (t.threads || []).map(x => ({{ id: x.id, env: x.env, kind: x.kind, title: x.title, agent: x.agent }})) : null; }}")
     mark = lambda name: js(f"""() => {{ const li = [...document.querySelectorAll('#pv .ms-list li.task')].find(x => x.querySelector('.task-title').textContent === {json.dumps(name)}); return li ? !!li.querySelector('.t3-open') : null; }}""")
+    tid = lambda name: js(f"() => getProject('{gp}').todos.find(t => t.text === {json.dumps(name)}).id")
+    # the conversation a task goes on in, and what its messages' Check T3 opens
+    goes = lambda name: js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(name)}), th = T3.latest(t); return [th && th.id, !!News.t3LinkFor(p, t)]; }}")
+    # the task's panel: what is under T3 threads, and the line at its foot
+    def panel(name):
+        js(f"() => FullView.openTask('{gp}', '{tid(name)}')"); pg.wait_for_timeout(350)
+        return js("""() => { const s = document.querySelector('#pvSide .pv-t3-sec'), l = document.querySelector('#pvSide .pv-from');
+          return { head: s && s.querySelector('.pv-t3-head .lbl').textContent, rows: [...document.querySelectorAll('#pvSide .t3-thread-title')].map(x => x.textContent), from: l && l.textContent }; }""")
     watch()
 
-    # ---------- an update from a new conversation names its thread ----------
+    # ---------- a task Claude adds is new: no T3 linked ----------
     drop('2026-12-05-1000-garden.json', upd([NEW1], thread='mcp:new-1'))
     th = threads_of(NEW1)
-    ok(f'a task Claude adds in a T3 conversation keeps that thread, named in the update ({th})',
+    ok(f'where a task Claude adds came from is kept, the thread the update names ({th})',
        th == [{'id': 'mcp:new-1', 'env': 'env-1234', 'kind': 'added', 'title': 'Compost ideas', 'agent': 'Opus 5.5'}], th)
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(600)
-    ok('its row wears the T3 mark, which opens the conversation', mark(NEW1) is True)
+    ok('but the task has no T3 linked: no T3 mark on its row', mark(NEW1) is False, mark(NEW1))
+    ok('no conversation it goes on in, and no Check T3 on what its leader says of it', goes(NEW1) == [None, False], goes(NEW1))
+    s = panel(NEW1)
+    ok(f'none under T3 threads in its panel, as for a task you type; a line at the foot says where it came from ({s})', s == {'head': 'T3 threads', 'rows': [], 'from': 'Claude added this task in “Compost ideas”.'}, s)
+    sp, fp = pg.query_selector('#pvSide .pv-tnotes').bounding_box(), pg.query_selector('#pvSide').bounding_box()
+    pg.screenshot(path=str(SH / '672-t3-new-task.png'), clip={'x': fp['x'], 'y': sp['y'] - 16, 'width': fp['width'], 'height': fp['y'] + fp['height'] - sp['y'] + 16})
+    pg.click('#pvSide .pv-from-link'); pg.wait_for_timeout(150)
+    ok('its name opens that conversation in T3', js("() => window.__opened.slice(-1)[0]") == 't3code://threads/env-1234/mcp%3Anew-1', js("() => window.__opened.slice(-1)[0]"))
+    ok('a task you typed has no such line', panel(ICONS)['from'] is None)
+    js("() => FullView.close()"); js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(400)
 
     # ---------- no thread named: the session's, from the hooks ----------
     js(S('s-solo', 'working', 0, entry='t3-code', thread='mcp:solo-1', ask='Add two tasks for the garden'))
     js("() => ClaudeWork.poll()"); pg.wait_for_timeout(700)
     drop('2026-12-05-1010-garden.json', upd([NEW2, NEW3]))
     a, c = threads_of(NEW2), threads_of(NEW3)
-    ok(f'an update naming no thread: its tasks keep the thread its session runs in, as the hooks name it ({a}, {c})',
+    ok(f'an update naming no thread: its tasks came from the thread its session runs in, as the hooks name it ({a}, {c})',
        [x['id'] for x in a or []] == ['mcp:solo-1'] and [x['id'] for x in c or []] == ['mcp:solo-1'] and a[0]['kind'] == 'added' and a[0]['title'] == 'A thread on its own', (a, c))
+    ok('and neither is linked to it, though Claude works there now', [mark(NEW2), mark(NEW3)] == [False, False] and goes(NEW2) == [None, False], (mark(NEW2), goes(NEW2)))
     js("() => { window.__cf.delete('s-solo.json'); }"); js("() => ClaudeWork.poll()"); pg.wait_for_timeout(500)
 
     # ---------- the thread the city started for a task: follow-ups are not its ----------
     drop('2026-12-05-1020-garden.json', upd([NEW4], thread='mcp:beds-1', task=BEDS))
-    ok(f'tasks added from a thread the city started for a task do not keep it ({threads_of(NEW4)})', threads_of(NEW4) == [], threads_of(NEW4))
+    ok(f'tasks added from a thread the city started for a task have nothing of it ({threads_of(NEW4)})', threads_of(NEW4) == [], threads_of(NEW4))
+
+    # ---------- "link it to this conversation": the task he asked it for, and no other ----------
+    watch(THREADS + [TH('mcp:own-1', 'Seed budget', mins=2), TH('mcp:own-2', 'A pond plan', mins=2), TH('mcp:own-3', 'A shed', mins=2)])
+    d = upd([ASKED, PLAIN], thread='mcp:own-1')
+    d['changes'][0]['tasks'][0]['thread'] = True
+    drop('2026-12-28-1000-garden.json', d)
+    ok(f'a task he asked Claude to link to the conversation is linked to it ({threads_of(ASKED)})', [(x['id'], x['kind'], x['title']) for x in threads_of(ASKED)] == [('mcp:own-1', 'linked', 'Seed budget')] and mark(ASKED) is True and goes(ASKED) == ['mcp:own-1', True], (threads_of(ASKED), goes(ASKED)))
+    ok('and the other task of the same update is not', mark(PLAIN) is False and goes(PLAIN) == [None, False], goes(PLAIN))
+    d = upd([FOLLOW], thread='mcp:beds-1', task=BEDS)
+    d['changes'][0]['tasks'][0]['thread'] = True
+    drop('2026-12-28-1005-garden.json', d)
+    ok('so is one he asked for in a conversation the city started for a task', [(x['id'], x['kind']) for x in threads_of(FOLLOW)] == [('mcp:beds-1', 'linked')], threads_of(FOLLOW))
+
+    # ---------- one update adds a task and works on it: its round, or its tick ----------
+    d = upd([ROUNDED], thread='mcp:own-2')
+    d['changes'].append({'do': 'add-round', 'task': ROUNDED, 'file': '2026-12-28-pond-round1.json', 'round': {'config': {'title': 'Pond, Round 1', 'project': 'Garden planner', 'needs_wizard': '0.4.0'},
+        'questions': [{'id': 'B1', 'section': 'Pond', 'title': 'Where', 'question': 'Where does the pond go?', 'options': ['By the shed', 'By the beds']}]}})
+    drop('2026-12-28-1010-garden.json', d)
+    ok(f'a task added with its wizard round goes on in that conversation, which waits for the answers ({threads_of(ROUNDED)})', [(x['id'], x['kind']) for x in threads_of(ROUNDED)] == [('mcp:own-2', 'worked')] and mark(ROUNDED) is True and goes(ROUNDED)[0] == 'mcp:own-2', threads_of(ROUNDED))
+    # its round taken back with Undo, on its leader's card: the conversation only added the task again
+    js("() => { News._test.flat(true); Leaders.redrawCard(); }"); pg.wait_for_timeout(300)
+    pressed = js("() => { const b = [...document.querySelectorAll('#pvLeader .ld-undo')].find(x => x.title === 'Take back the wizard round'); if (b) b.click(); return !!b; }"); pg.wait_for_timeout(300)
+    ok(f'Undo on that round takes the link back with it: a new task again, with no T3 ({threads_of(ROUNDED)})', pressed and [(x['id'], x['kind']) for x in threads_of(ROUNDED)] == [('mcp:own-2', 'added')] and mark(ROUNDED) is False and goes(ROUNDED) == [None, False], (pressed, threads_of(ROUNDED), goes(ROUNDED)))
+    again = js("() => { const b = [...document.querySelectorAll('.toast button')].filter(x => x.textContent.trim() === 'Undo').pop(); if (b) b.click(); return !!b; }"); pg.wait_for_timeout(300)
+    ok('and the toast\'s own Undo brings the two back', again and [(x['id'], x['kind']) for x in threads_of(ROUNDED)] == [('mcp:own-2', 'worked')] and mark(ROUNDED) is True, (again, threads_of(ROUNDED)))
+    js("() => { News._test.flat(false); Leaders.redrawCard(); }"); pg.wait_for_timeout(200)
+    d = upd([TICKED], thread='mcp:own-3', task=TICKED)
+    d['changes'].append({'do': 'done', 'task': TICKED})
+    drop('2026-12-28-1015-garden.json', d)
+    ok(f'and one added to be ticked off, its work done there ({threads_of(TICKED)})', [(x['id'], x['kind']) for x in threads_of(TICKED)] == [('mcp:own-3', 'worked')] and mark(TICKED) is True, threads_of(TICKED))
+    settles = lambda: js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/organize-')).flatMap(k => JSON.parse(window.__sub.get(k).text).settle)")
+    js("() => T3._test.warned(true)")
+    js(f"() => {{ const p = getProject('{gp}'); tickTask(p, p.todos.find(x => x.id === '{tid(TICKED)}')); window.changed(p); }}")
+    ok('ticking it settles that conversation', until(pg, lambda: 'mcp:own-3' in settles(), 4000), settles())
+    js(f"() => {{ const p = getProject('{gp}'), drop = {json.dumps([ASKED, PLAIN, FOLLOW, ROUNDED, TICKED])}; p.todos = p.todos.filter(t => !drop.includes(t.text)); window.changed(p); FullView.render(); }}")
+    watch()
 
     # ---------- the session pairs exactly, two threads at work in one folder ----------
     two = THREADS + [TH('mcp:busy-a', 'Busy A', status='running', mins=0), TH('mcp:busy-b', 'Busy B', status='running', mins=0)]
@@ -128,13 +208,20 @@ with sync_playwright() as p:
     watch(age=200000)                                                # the watcher not heard from
     drop('2026-12-05-1030-garden.json', upd([NEW5], thread='mcp:late-1'))
     th = threads_of(NEW5)
-    ok(f'with the watcher away, the task keeps the thread by its id ({th})', th and th[0]['id'] == 'mcp:late-1' and th[0]['env'] == '' and th[0]['kind'] == 'added', th)
+    ok(f'with the watcher away, where the task came from is kept by its id ({th})', th and th[0]['id'] == 'mcp:late-1' and th[0]['env'] == '' and th[0]['kind'] == 'added', th)
     m5 = mark(NEW5)
-    ok(f'the open building shows the new task at once, with no T3 mark yet, since Open needs T3\'s environment ({m5})', m5 is False, js("() => [...document.querySelectorAll('#pv .ms-list li.task .task-title')].map(x => x.textContent)"))
+    ok(f'the open building shows the new task at once ({m5})', m5 is False, js("() => [...document.querySelectorAll('#pv .ms-list li.task .task-title')].map(x => x.textContent)"))
+    said = panel(NEW5)['from']; pg.click('#pvSide .pv-from-link'); pg.wait_for_timeout(150)
+    ok(f'its panel says so with no name yet, opened in the one T3 the city knows ({said})', said == 'Claude added this task in a T3 conversation.' and js("() => window.__opened.slice(-1)[0]") == 't3code://threads/env-1234/mcp%3Alate-1', [said, js("() => window.__opened.slice(-1)[0]")])
     watch(THREADS + [TH('mcp:late-1', 'Seeds for spring', mins=2)])
     th = threads_of(NEW5)
     ok(f'once the watcher sees it, its environment, title and agent fill in ({th})', th and th[0]['env'] == 'env-1234' and th[0]['title'] == 'Seeds for spring' and th[0]['agent'] == 'Opus 5.5', th)
-    ok('and the row wears the mark', mark(NEW5) is True)
+    said = js("() => (document.querySelector('#pvSide .pv-from') || {}).textContent")
+    ok(f'and the open panel says where it came from, the row still with no mark ({said})', said == 'Claude added this task in “Seeds for spring”.' and mark(NEW5) is False, said)
+    js("() => document.querySelector('#pvSide .pv-from-link').focus()"); watch(THREADS + [TH('mcp:late-1', 'Seeds for spring', status='running', mins=0)])
+    ok('the watcher writing again leaves the focus on it', js("() => document.activeElement && document.activeElement.className") == 'pv-from-link')
+    js("() => FullView.close()"); js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(400)
+    watch(THREADS + [TH('mcp:late-1', 'Seeds for spring', mins=2)])
 
     # ---------- a shared thread settles on the last open task's tick, when both go on in it ----------
     js(f"() => {{ const p = getProject('{gp}'); for (const n of [{json.dumps(NEW2)}, {json.dumps(NEW3)}]) p.todos.find(x => x.text === n).threads.forEach(x => {{ x.kind = 'linked'; }}); }}")
@@ -150,7 +237,7 @@ with sync_playwright() as p:
 
     # ---------- a thread in another building's folder ----------
     drop('2026-12-05-1040-garden.json', upd(['A task to delete'], thread='mcp:city-1'))
-    ok('a thread in another building\'s folder is kept too, when the update names it', [x['id'] for x in threads_of('A task to delete') or []] == ['mcp:city-1'])
+    ok('a thread in another building\'s folder is where a task came from too, when the update names it', [x['id'] for x in threads_of('A task to delete') or []] == ['mcp:city-1'])
     js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === 'A task to delete'); p.todos.splice(p.todos.indexOf(t), 1); window.changed(p); }}")
     ok('and goes with its task when it is deleted', not js("() => !!T3.keepers('mcp:city-1').length || !!T3.addedIn('mcp:city-1').length"))
 

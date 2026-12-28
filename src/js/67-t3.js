@@ -345,14 +345,12 @@ const T3 = (() => {
   /* ---------- a task's threads (0.1.90, City as My Terminal, Round 1, A1) ---------- */
   /* Every task keeps the threads its sends started (t.threads, read by readThreads in 20-model.js), so Build it goes on
      in the task's thread, Think's included, and Open on the task, its row and its leader's news reaches it. A thread
-     started in T3 itself belonged to no task until 0.2.10 (A2); since then the tasks Claude adds in it keep it, and Link
-     a thread in the task panel links any thread by hand (Linking threads, below). The one that added a task is only its
-     origin (isOrigin): latest, where the task goes on and whose work it shows, never takes it; linkOf, what a click
-     opens, does when the task has no other. */
+     started in T3 itself belongs to no task (A2) until it is linked: by hand, with Link a thread in the task panel, or
+     by Claude when he asks for it (Linking threads, below). The one that added a task is only its origin (isOrigin):
+     never its T3, so latest, where the task goes on and whose work it shows, leaves it out; only originEl says it. */
   const threadsOf = t => (t && Array.isArray(t.threads) ? [...t.threads].sort((a, b) => b.last - a.last) : []);
   const latest = t => threadsOf(t).find(th => !isOrigin(th)) || null;
   const originOf = t => threadsOf(t).find(isOrigin) || null;
-  const linkOf = t => [latest(t), originOf(t)].find(th => th && th.env) || null;
   /* ---------- what the watcher sees (0.1.93, T3 Connection Research, Round 2, W2) ---------- */
   /* The watcher, a small program the T3 setup starts at sign-in (W2a), writes Claude's T3 threads into the Claude
      folder as t3/watch.json every few seconds while T3 is open: each thread's state, its folder, its latest message,
@@ -624,7 +622,6 @@ const T3 = (() => {
   const stateOf = (p, t) => threadState(p, t, latest(t));
   function whereOf(p, t, th = latest(t)) {
     if (!th) return '';
-    if (isOrigin(th)) return 'where Claude added this task';
     const st = threadState(p, t, th), w = watchedThread(th.id);
     let words = st ? STATE_WORDS[st] : 'sent ' + relAgo(th.last);
     /* settled (0.1.98): as T3 says while the watcher sees it, else as the tick asked; asked while Claude is at it, it
@@ -662,13 +659,13 @@ const T3 = (() => {
     for (const p of typeof DB !== 'undefined' ? DB.projects : []) for (const t of p.todos) for (const th of Array.isArray(t.threads) ? t.threads : []) if (th && th.env) envs.add(th.env);
     return envs.size === 1 ? { id: slug, env: [...envs][0], title: (k && k.title) || '' } : null;
   }
-  const openTitle = (p, t, th = linkOf(t)) => !th ? '' : 'Opens its T3 thread' + (th.title ? ', ' + th.title : '') + ': ' + whereOf(p, t, th) + '.';
+  const openTitle = (p, t, th = latest(t)) => !th ? '' : 'Opens its T3 thread' + (th.title ? ', ' + th.title : '') + ': ' + whereOf(p, t, th) + '.';
   /* The T3 mark on a task's row, as the hat is for a round: a click opens its latest thread, its tooltip saying where.
-     With only the conversation that added it, the mark opens that one and stays plain, whatever Claude does there. */
+     A task Claude added has none until it has a conversation of its own (his task "Proper T3 linking"). */
   function rowButton(p, t, cls = '') {
-    const th = linkOf(t);
-    if (!th) return null;
-    const st = isOrigin(th) ? '' : stateOf(p, t), L = isWorking(p, t) ? look() : null;   // moving while Claude works on it (0.2.9)
+    const th = latest(t);
+    if (!th || !th.env) return null;
+    const st = stateOf(p, t), L = isWorking(p, t) ? look() : null;   // moving while Claude works on it (0.2.9)
     if (L) inStep();                                                 // in step with the mark it replaces (0.2.18)
     return h('button', { class: 'icon-btn t3-open' + (st ? ' ' + (st === 'approval' ? 'waiting' : st) : '') + (L ? ' t3m-' + L.mark : '') + (cls ? ' ' + cls : ''), type: 'button', 'data-task': t.id, 'aria-label': 'Open in T3: ' + t.text,
       title: openTitle(p, t, th), html: L ? workingMark(L) : iconSvg('t3', 12),
@@ -679,7 +676,7 @@ const T3 = (() => {
      archived task's are to read. The section shows with no thread while a thread can be linked: T3 in use and the
      Claude folder connected, which the watcher's list comes through (so never on a phone). */
   function taskList(p, t) {
-    const all = threadsOf(t).filter(th => th.env);
+    const all = threadsOf(t).filter(th => th.env && !isOrigin(th));
     const canLink = !t.archived && tiles() !== 'claude' && !why();
     if (!all.length && !canLink) return null;
     const open = canLink && !!pick && pick.tid === t.id;
@@ -687,7 +684,7 @@ const T3 = (() => {
       h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('t3', 14) }),
       h('span', { class: 't3-thread-text' }, h('span', { class: 't3-thread-title', dir: 'auto' }, th.title || t.text), h('span', { class: 't3-thread-where' }, whereOf(p, t, th)),
         /* its latest message, while the watcher sees it (W2c) */
-        !isOrigin(th) && lastOf(watchedThread(th.id)) ? h('span', { class: 't3-thread-last', dir: 'auto' }, (typeof News !== 'undefined' ? News.plainReply(lastOf(watchedThread(th.id))) : lastOf(watchedThread(th.id)))) : null)),
+        lastOf(watchedThread(th.id)) ? h('span', { class: 't3-thread-last', dir: 'auto' }, (typeof News !== 'undefined' ? News.plainReply(lastOf(watchedThread(th.id))) : lastOf(watchedThread(th.id)))) : null)),
       t.archived ? null : h('button', { class: 'icon-btn t3-unlink', type: 'button', 'data-thread': th.id, 'aria-label': 'Unlink ' + (th.title || 'this T3 thread') + ' from this task',
         title: 'Unlink this T3 thread from the task. It stays as it is in T3.', onclick: () => unlinkByHand(p, t, th) }, iconEl('close', 12)));
     const head = h('div', { class: 'pv-t3-head' }, h('span', { class: 'lbl' }, all.length === 1 ? 'T3 thread' : 'T3 threads'),
@@ -705,16 +702,29 @@ const T3 = (() => {
     }
     return box;
   }
+  /* Where a task Claude added came from, at the foot of its panel: a line of its own, apart from its T3 threads, since
+     that conversation is none of them. Its name opens it, "a link I can open, nothing more" (his task "Open every attack
+     task in its own conversation"). One the watcher never saw is kept by its id alone, and opens as Check T3 opens one
+     (threadById). */
+  function originEl(p, t) {
+    const from = originOf(t), th = from && (from.env ? from : threadById(from.id));
+    if (!th) return null;
+    const name = cutWord(from.title || th.title || '', 60);
+    return h('p', { class: 'note pv-from' }, 'Claude added this task in ' + (name ? '“' : ''), h('a', { class: 'pv-from-link', href: '#', dir: 'auto', title: 'Opens that conversation in T3',
+      onclick: e => { e.preventDefault(); openThread(th); } }, name || 'a T3 conversation'), name ? '”.' : '.');
+  }
 
   /* ---------- linking threads (0.2.10, his task "Link T3 Back to the city") ---------- */
   /* "many times I tell Claude in T3 to create a task in NC from a new conversation, when the task is created it is not
      linked to the thread. is there a way that it will be linked to a thread? in addition is there a way to link a task
      to a thread manually?" T3 starts every agent with its thread's id (T3CODE_THREAD_ID, in T3's server code, 5 December
-     2026), so Claude's hooks name the thread a session runs in, and Claude puts it in an update as `thread`. The tasks
-     an update adds keep the thread it came from, unless the city started that thread for a task: Claude's follow-ups
-     there are not that conversation's own. That thread is their origin, a link to open (isOrigin), until it really works
-     on the task: an update from it that ticks the task off, or commits for it (workedOn). By hand, Link a thread in the
-     task panel. Linking is not work, as for a pin. */
+     2026), so Claude's hooks name the thread a session runs in, and Claude puts it in an update as `thread`.
+     The tasks an update adds are new, and get no T3 from it (his task "Proper T3 linking": "When I tell you to create
+     tasks, you always link their thread to the task I told that created the tasks, these are new tasks and should not
+     have a linked T3"): the thread is only their origin (isOrigin). It is linked to a task when he asks Claude for it
+     ("link it to this conversation": `thread: true` on that task), or once it really works on the task: an update from it
+     that gives the task its wizard round, ticks it off, or commits for it (workedOn). By hand, Link a thread in the task
+     panel. Linking is not work, as for a pin. */
   const agentFor = model => (model ? (AGENTS.find(a => a.model && a.model === model) || {}).short || shortOf(model) : '');
   /* Every task that goes on in the thread, but the one given, as { p, t }; those it only added are addedIn's. */
   const keepers = (id, but = null) => tasksWith(id, but, x => !isOrigin(x));
@@ -782,24 +792,31 @@ const T3 = (() => {
     const id = threadSlug(thread), s = !id && session && typeof ClaudeWork !== 'undefined' ? ClaudeWork.sessionsOf(p).find(x => x.session === session) : null;
     return id || (s ? s.thread || (sessionThread(p, s) || {}).id || '' : '');
   }
-  /* What an update added keeps the thread it came from, as its origin. Not one the city started for a task. Returns how
-     many tasks kept it. */
-  function fromUpdate(p, ids, { thread = '', session = '' } = {}) {
-    if (!p || !Array.isArray(ids) || !ids.length) return 0;
-    const id = updateThread(p, thread, session);
-    if (!id || sentFor(id)) return 0;
-    const w = (watched && watched.byId.get(id)) || { id };
-    let n = 0;
-    for (const tid of ids) { const t = p.todos.find(x => x.id === tid); if (t && link(p, t, w, 'added')) n++; }
-    return n;
+  /* The tasks an update added, and the thread it came from: linked to the ones he asked that of (own, their ids), and
+     only the origin of the rest, unless the city started it for a task. */
+  function fromUpdate(p, ids, { thread = '', session = '', own = [] } = {}) {
+    const id = p && ids.length ? updateThread(p, thread, session) : '';
+    if (!id) return;
+    const w = (watched && watched.byId.get(id)) || { id }, sent = sentFor(id);
+    for (const tid of ids) {
+      const t = p.todos.find(x => x.id === tid), asked = own.includes(tid);
+      if (t && (asked || !sent)) link(p, t, w, asked ? 'linked' : 'added');
+    }
   }
-  /* A conversation that added a task and then worked on it, as its update says: the task goes on in it from now on. */
+  /* A conversation that added a task and works on it, as its update says: the task goes on in it from now on. Returns the
+     thread's id when it was only where one of them came from until now, for an Undo (onlyAdded). */
   function workedOn(p, tasks, { thread = '', session = '' } = {}) {
     const id = p && tasks.length ? updateThread(p, thread, session) : '';
     let n = 0;
     if (id) for (const t of tasks) { const th = (Array.isArray(t.threads) ? t.threads : []).find(x => x.id === id && isOrigin(x)); if (th) { th.kind = 'worked'; n++; } }
     if (n) { changed(p, { touch: false }); redrawList(); }
-    return n;
+    return n ? id : '';
+  }
+  /* The round that conversation gave the task is taken back, with Undo, and nothing was sent there for it since: it only
+     added the task again. */
+  function onlyAdded(t, id) {
+    const th = (Array.isArray(t.threads) ? t.threads : []).find(x => x.id === id && x.kind === 'worked' && x.last === x.at);
+    if (th) th.kind = 'added';
   }
   /* A thread kept before the watcher saw it, from an update or the hooks with the watcher away: its environment, which
      Open needs, its title and its agent, once the watcher sees it. */
@@ -1265,12 +1282,12 @@ const T3 = (() => {
 
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
     effortsOf, offersCode, ultracodeOf, agentLabel, agentHint, defaultFor, shortOf, KNOWN,                // T3's models from T3 itself (1.0.13)
-    threadsOf, latest, originOf, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits,
+    threadsOf, latest, originOf, originEl, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits,
     watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     openNew: () => follow('t3code://new'),             // Check T3 with no thread to name: T3 Code itself (0.1.97, F1)
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
-    fromUpdate, workedOn, link, unlink, keepers, addedIn, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
+    fromUpdate, workedOn, onlyAdded, link, unlink, keepers, addedIn, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
     attack, checkFolders, folderState, keepThread, follow, goOn, letGo, tune, resolve, agentCols, agentFor,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
     talkOf, settleThread, agentEls,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), several: () => !!(watchLive() && watched.several),      // it runs several attacks at once (1.0.25)

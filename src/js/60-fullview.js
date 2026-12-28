@@ -1004,6 +1004,7 @@ const FullView = (() => {
         h('button', { id: 'pvTaskToNote', class: 'btn btn-small btn-plain', type: 'button', title: 'Keep it as an idea in Notes: its title and description stay; its date, repeat and shift go',
           onclick: () => turnIntoNote(p, t.id) }, iconEl('doc', 14), 'Turn into a note'),
         deleteTaskBtn(p, t)),
+      h('div', { class: 'pv-from-slot' }, T3.originEl(p, t)),                   // where Claude added it, when it did
       h('p', { class: 'note' }, 'Saves as you type. The × closes it', kbOnly('; Esc keeps the title and the description and undoes the rest since it opened'), '.'));
   }
   /* Delete task, plain and red under Turn into a note (his edit on the mocks). An archived task deleted from its panel
@@ -1052,6 +1053,7 @@ const FullView = (() => {
         OpenInClaude.button({ id: 'pvTaskClaude', text: kind => taskForClaude(p, t, Date.now(), { kind }), copied: 'Task copied for Claude.', files: () => Rounds.files(t), project: p,
           label: 'Claude', cls: 'btn-accent', accent: '#FFFFFF' }),
         deleteTaskBtn(p, t)),
+      h('div', { class: 'pv-from-slot' }, T3.originEl(p, t)),
       h('p', { class: 'note' }, 'To change it, restore it. Esc goes back to the archive.'));
   }
   /* A task's notes (0.1.71, Claude's Notes): under its description, newest first, each with its icon, its title, two
@@ -1758,6 +1760,8 @@ const FullView = (() => {
     const t = (sideMode === 'task' && p.todos.find(x => x.id === sideTask)) || null, t3 = t && side && $('.pv-t3-slot', side);
     const finding = t3 && document.activeElement && document.activeElement.id === 'pvT3Find' && t3.contains(document.activeElement) && T3.picking(t.id);
     if (t3 && !finding) t3.replaceChildren(...[T3.taskList(p, t)].filter(Boolean));   // not under Link a thread's field while it is used (0.2.10)
+    const from = t && side && $('.pv-from-slot', side), said = from && T3.originEl(p, t);
+    if (from && !(said && said.isEqualNode(from.firstChild))) from.replaceChildren(...[said].filter(Boolean));   // where Claude added it, left alone while it reads the same, so its link keeps the focus
     if (!root) return;                                                      // beside All tasks: the panel alone
     for (const li of $$('li.task', root)) {
       if (li.classList.contains('pv-now-row')) continue;                     // Working now is drawn again below

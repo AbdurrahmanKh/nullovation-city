@@ -1031,8 +1031,8 @@ const News = (() => {
      The thread the conversation is in for sure comes first: the one its hooks name (0.2.10), else one its updates named
      (his task "The check T3 button in the leader card often doesn't link to the right conversation": a conversation
      with no task of its own had its thread guessed by its folder, and with several conversations there, Check T3
-     opened T3 Code itself); then the task's own thread, the watcher's pairing, the pairing kept, the card's task, and last
-     the conversation that added the task, or the card's. */
+     opened T3 Code itself); then the task's own thread, the watcher's pairing, the pairing kept, and the card's task.
+     Never the conversation that only added the task, which is no T3 of the task's (his task "Proper T3 linking"). */
   function t3Go(p, t, s, w, ids = [], also = null) {
     if (typeof T3 === 'undefined' || (s && s.entry && s.entry !== 't3-code')) return null;
     for (const id of [s && s.thread, ...(s ? namedThreads(s.session) : []), ...ids].filter((x, i, a) => x && a.indexOf(x) === i)) {
@@ -1049,14 +1049,13 @@ const News = (() => {
     if (was) return { run: () => T3.openThread(was), title: 'Opens its T3 thread' + (was.title ? ', ' + was.title : '') + '.', th: was };
     const ta = also && also !== t ? T3.latest(also) : null;
     if (ta && ta.env) return threadGo(p, also, ta);
-    for (const x of [t, also]) { const from = x ? T3.originOf(x) : null; if (from && from.env) return threadGo(p, x, from); }
     if (T3.tiles() === 'claude') return null;
     return { run: () => T3.openNew(), title: 'Opens T3 Code: the city cannot tell which thread this is', bare: true };
   }
   const watchedTitle = w => { const st = T3.T3_STATE[w.status] || ''; return 'Opens its T3 thread' + (w.title ? ', ' + w.title : '') + (st ? ': ' + (w.approval ? 'waiting for your OK' : T3_SAID[st]) : '') + '.'; };
   /* Check T3 on a thread known for sure: where it lands said as the task panel says it, when the task keeps it */
   function threadGo(p, t, th) {
-    const kept = t && Array.isArray(t.threads) ? t.threads.find(x => x.id === th.id) : null, w = T3.watchedThread(th.id);
+    const kept = t && Array.isArray(t.threads) ? t.threads.find(x => x.id === th.id && !isOrigin(x)) : null, w = T3.watchedThread(th.id);
     const title = kept ? T3.openTitle(p, t, kept) : w ? watchedTitle(w) : 'Opens its T3 thread' + (th.title ? ', ' + th.title : '') + '.';
     return { run: () => T3.openThread(th), title, th: w || { id: th.id, env: th.env, title: th.title || (t ? t.text : '') } };
   }

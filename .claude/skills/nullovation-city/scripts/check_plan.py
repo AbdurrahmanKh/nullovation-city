@@ -358,6 +358,7 @@ def check_change(data, errors, warnings):
             else:
                 for j, task in enumerate(tasks):
                     check_task(task, f'{where}, task {j + 1}', errors, warnings, seen, where)
+                    check_linked(task, f'{where}, task {j + 1}', data, errors, warnings)
         if do == 'add-round':
             name = c.get('file')
             if not isinstance(name, str) or not name.strip().lower().endswith('.json') or any(x in name for x in '/\\:'):
@@ -382,6 +383,18 @@ def check_change(data, errors, warnings):
     ask = [k for k in kinds if k in ('done', 'edit-description', 'replace-plan', 'commit')]
     return report(errors, warnings, f'{len(kinds)} changes for "{data.get("project")}": {", ".join(kinds) or "none"}.'
                   + (f' {len(ask)} wait for the user to apply.' if ask else ' All apply at once, with Undo.'))
+
+
+def check_linked(t, tw, data, errors, warnings):
+    """A task the update adds is new, with no T3 conversation: "thread": true links it to this one, when the user asked."""
+    if not isinstance(t, dict) or 'thread' not in t:
+        return
+    if t['thread'] is not True:
+        errors.append(f'{tw}: "thread" on a task is true, to link it to this conversation, or left out; the thread\'s id goes in the update\'s own "thread"')
+    elif not data.get('thread'):
+        errors.append(f'{tw} is linked to this conversation, but the update names no "thread"')
+    else:
+        warnings.append(f'{tw} is linked to this conversation: only when the user asked for it; a new task has none')
 
 
 def open_titles(project):
