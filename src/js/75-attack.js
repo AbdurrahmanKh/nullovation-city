@@ -41,6 +41,8 @@
    shows one at a time (A1): a tile for each across its top, with how many of its tasks need you and a red mark (A2: "How
    many, on each attack"), and New attack, where you pick as before. One that is over keeps its tile, with a tick, until
    you have looked at it. The button adds them together, and an attacked building's status card has a button that opens its attack.
+   While Claude reads a building's tasks it is locked in the panel (his task "Analyze Lock state while analysing"; Analyze
+   Lock, Round 1): only Cancel can be pressed there, and its list is a case board (75-analyzing.js) until the groups come.
    Since 1.0.14 (his task "Attack : enhance the experience": "the attack button show status, it becomes active when the
    attack is active. the panel will show the leader. make it more alive"; Attack Experience, Rounds 1 and 2) the button
    wears the attack while it runs, the building's leader stands at the panel's top, and the end throws a street party. */
@@ -347,14 +349,16 @@ const Attack = (() => {
     if (a.stopped) return n ? 'Stopped: ' + countWord(n) + ' merged' + (a.pushed ? ' and pushed.' : ', on this PC for you to push.') : 'Stopped, with nothing merged.';
     return n ? 'Done: ' + countWord(n) + ' merged' + (a.pushed ? ' and pushed' : '') + '.' + (Date.now() - a.end < 5 * 60e3 ? ' Party\u2019s on!' : '') : 'Done, with nothing merged.';
   }
+  const sortedInto = (n, first) => (n === 1 ? 'Claude put these in one group: ' : 'Claude sorted these into ' + countWord(n) + ' groups. We start with ') + first + '.';
   function lineOf(r, p, v) {
     if (!r) {
-      if (planOf(p).asked && reading(p).busy) return 'Claude is reading our tasks together. What goes with what comes here.';
+      const said = lockLine(p, lockOf(p));
+      if (said) return said;
       if (greyed(p)) return 'We can\u2019t attack from here yet.';
       const n = st.picked.size, open = p.todos.filter(t => isOpenTask(t)).length;
       if (n) return cap1(countWord(n)) + ' picked. Press Attack and we go.';
       const gs = planGroups(p, isOpenTask), first = gs.find(g => g.todos.some(t => !isBuilt(p, t.id)));
-      if (first) return (gs.length === 1 ? 'Claude put these in one group: ' : 'Claude sorted these into ' + countWord(gs.length) + ' groups. We start with ') + first.name + '.';
+      if (first) return sortedInto(gs.length, first.name);
       return open ? 'Pick what we take on. ' + cap1(countWord(open)) + (open === 1 ? ' task is' : ' tasks are') + ' open here.' : 'Nothing open here to take on.';
     }
     const { a } = r, all = inIt(a), merged = all.filter(x => x.merged).length, left = all.length - merged;
@@ -373,10 +377,10 @@ const Attack = (() => {
     const next = v && v.line && v.line[0];
     return cap1(countWord(merged)) + ' merged, ' + togo + '.' + (next ? ' Next in line: ' + title(next) + '.' : '');
   }
-  function thoughtOf(p) {                                        // the newest thought among the threads at work on the building
+  function thoughtOf(p, thread = '') {                           // the newest thought among the threads at work on the building, or one thread's own
     if (typeof ClaudeWork === 'undefined') return '';
     let best = null;
-    for (const x of ClaudeWork.sessionsOf(p)) if (x.state === 'working' && x.thought && (!best || (x.thoughtAt || x.at) > (best.thoughtAt || best.at))) best = x;
+    for (const x of ClaudeWork.sessionsOf(p)) if (x.state === 'working' && x.thought && (!thread || (x.thread || (T3.sessionThread(p, x) || {}).id) === thread) && (!best || (x.thoughtAt || x.at) > (best.thoughtAt || best.at))) best = x;
     return best ? best.thought : '';
   }
   /* Each part's line is typed out when it changes; one read already stays whole as you go from tile to tile. */
@@ -393,10 +397,11 @@ const Attack = (() => {
   function hushLine() { if (typer) typer.hush(); saying = ''; }
   function leadBox(r, p, v, over = null) {
     if (!p || typeof News === 'undefined') return null;
-    const sp = News.speakerOf(p), l = sp.l || WORKER, line = over ? overLine(over) : lineOf(r, p, v), ask = asks(r, v), thought = r ? thoughtOf(p) : '';
-    const el = h('section', { class: 'atk-lead', 'aria-label': sp.name + (sp.role ? ', ' + sp.role : '') },
+    const sp = News.speakerOf(p), l = sp.l || WORKER, line = over ? overLine(over) : lineOf(r, p, v), lock = r || over ? null : lockOf(p);
+    const ask = asks(r, v) || !!(lock && lock.asks), thought = r ? thoughtOf(p) : lock && lock.thread && !lock.asks ? thoughtOf(p, lock.thread) : '';
+    const el = h('section', { class: 'atk-lead' + (lock ? ' beside' : ''), 'aria-label': sp.name + (sp.role ? ', ' + sp.role : '') },
       h('span', { class: 'atk-lead-face', id: 'atkLeadFace' }, Leaders.face(l, 64),
-        ask ? h('span', { class: 'atk-lead-alert', title: 'The attack waits on you', 'aria-label': 'The attack waits on you' }, '!') : null),
+        ask ? h('span', { class: 'atk-lead-alert', title: lock ? 'Claude asks you something' : 'The attack waits on you', 'aria-label': lock ? 'Claude asks you something' : 'The attack waits on you' }, '!') : null),
       h('div', { class: 'atk-lead-body' },
         h('p', { class: 'atk-lead-who' }, h('b', { dir: 'auto' }, sp.name), sp.role ? h('span', { class: 'atk-lead-role', dir: 'auto' }, sp.role) : null),
         h('p', { class: 'atk-lead-line', id: 'atkLeadLine', dir: 'auto' }, line),
@@ -607,23 +612,134 @@ const Attack = (() => {
   function whyNotRead(p) {
     if (blocked()) return blocked();
     if (!OpenInClaude.folderFor(p)) return 'It has no folder link: T3 needs one';
-    if (planOf(p).asked && reading(p).busy) return 'Claude is reading its tasks already';
+    if (lockOf(p) || (planOf(p).asked && reading(p).busy)) return 'Claude is reading its tasks already';
     return toRead(p).length < READ_MIN ? 'It takes two tasks or more to say what goes together' : '';
   }
-  /* Where the analysis stands: at it, asking you something, or its turn over with no groups sent. */
+  /* Where the analysis stands: at it, asking you something, or its turn over with no groups sent. They can come a moment
+     behind the end of its turn, so that is said once it has lasted, or at once when it ended a while ago. away: the
+     watcher says nothing now. */
+  const AT_IT = ['preparing', 'queued', 'starting', 'running'], LATE_MS = 6000;
+  const endSeen = new Map(), workSeen = new Map();         // a reading's thread -> when the city first saw its turn over, and last saw it at work
   function reading(p) {
-    const q = planOf(p).asked, w = q ? T3.watchedThread(q.thread) : null;
+    const q = planOf(p).asked, w = q ? T3.watchedThread(q.thread) : null, now = Date.now();
     if (!q) return { busy: false };
-    if (w && w.status === 'waiting') return { busy: true, asks: true };
-    if (w ? ['preparing', 'queued', 'starting', 'running'].includes(w.status) : Date.now() - q.at < 90e3) return { busy: true };
-    return { busy: !w && !T3.watched(), over: !!w || !!T3.watched() };
+    if (w && (w.status === 'waiting' || AT_IT.includes(w.status))) { endSeen.delete(q.thread); workSeen.set(q.thread, now); return { busy: true, asks: w.status === 'waiting' }; }
+    if (!w && now - q.at < 90e3) return { busy: true };
+    if (!w) return T3.watched() ? { busy: false, over: true } : { busy: true, away: true };
+    if (!endSeen.has(q.thread)) { endSeen.set(q.thread, now); setTimeout(refresh, LATE_MS + 50); }
+    return now - endSeen.get(q.thread) < LATE_MS && now - (w.updated || 0) < 60e3 ? { busy: true } : { busy: false, over: true };
   }
   function analyze() {
     const p = getProject(st.pid);
     if (!p || whyNotRead(p)) return;
-    const list = toRead(p), pid = p.id;
-    T3.send({ project: p, folder: OpenInClaude.folderFor(p), text: analysisText(p, list), title: 'Attack analysis: ' + p.name, kind: 'analysis',
-      onThread: x => { const q = getProject(pid); if (q) { setPlan(q, plan => { plan.asked = { at: Date.now(), n: list.length, ...x }; }); refresh(); } } });
+    const list = toRead(p);
+    ticks.set(p.id, [...st.picked]); switched = Date.now(); st.agent = '';
+    sendRead({ project: p, folder: OpenInClaude.folderFor(p), text: analysisText(p, list), title: 'Attack analysis: ' + p.name, kind: 'analysis', tasks: list.map(t => t.id) });
+  }
+  /* The analysis goes to T3, its building locked from here: pressed, or sent again once T3 is open (Send it, on one held
+     while it was closed). */
+  function sendRead(args) {
+    const pid = args.project.id, ids = args.tasks || [], s = { at: Date.now(), ids };
+    if (lockOf(args.project)) return Promise.resolve(false);
+    sending.set(pid, s); after.delete(pid);
+    if (inView(pid)) { Analyzing.begin(); draw(); } else refresh();
+    /* T3 did not take it, which its toast says: the list is back. False when you cancelled it meanwhile: nothing to say. */
+    const lost = () => {
+      if (s.off) return false;
+      if (sending.get(pid) === s) { if (inView(pid)) Analyzing.over('lift'); sending.delete(pid); refresh(); }
+      return true;
+    };
+    return T3.send({ ...args, failed: lost, onThread: x => {
+      const p = getProject(pid);
+      if (sending.get(pid) === s) sending.delete(pid);
+      if (!p) return;
+      if (s.off) { stopRead(p, x.thread, 60e3); return; }    // cancelled before T3 had it: it stops as it starts, its first word a moment from now
+      setPlan(p, plan => { plan.asked = { at: Date.now(), began: s.at, n: ids.length, tasks: ids, ...x }; delete plan.off; });
+      refresh();
+    } }).then(sent => { if (!sent) lost(); return sent; });
+  }
+
+  /* ---------- locked while Claude reads (his task "Analyze Lock state while analysing": "I need to lock the panel when
+     analyzing ... you cannot do anything, but you can cancel the analysis and the T3 thread will stop and settle if you
+     do"; Analyze Lock, Round 1) ----------
+     From the press on Analyze until the groups are in, and only the building Claude reads (A2: "Only the building it
+     reads"): its tasks are the case board, Analyze at the foot is Cancel, and nothing else there can be pressed. Other
+     attacks and buildings stay open, and what was ticked is there on coming back. */
+  const sending = new Map();                               // building id -> { at, ids }: Analyze pressed, until T3 has its conversation
+  const ticks = new Map();                                 // building id -> what was picked as it was pressed
+  const after = new Map();                                 // building id -> { text, picks, until }: what its leader says once it is over
+  const cut = new Map();                                   // the thread of a reading you cancelled -> when: the work it was at is told nowhere
+  const SAID_MS = 9000, AWAY_MS = 15 * 60e3, TWICE_MS = 600;
+  let switched = 0;                                        // when Analyze last became Cancel or was itself again
+  let showed = '';                                         // the building the panel last showed locked
+  const twice = () => Date.now() - switched < TWICE_MS;    // a double click does not cancel what it just started
+  const inView = pid => shown() && cur === 'new' && st.pid === pid;
+  function lockOf(p) {
+    if (!p) return null;
+    const s = sending.get(p.id), q = planOf(p).asked;
+    if (s) return { at: s.at, ids: s.ids, n: s.ids.length, asks: false };
+    const r = q ? reading(p) : null;
+    if (!r || !r.busy || (r.away && Date.now() - (workSeen.get(q.thread) || 0) > AWAY_MS)) return null;
+    const ids = q.tasks || p.todos.filter(pickable).map(t => t.id);
+    return { at: q.began || q.at, ids, n: q.n || ids.length, thread: q.thread, env: q.env, asks: !!r.asks };
+  }
+  /* What its leader says while it is locked, and for a while after, until you pick something (M1, row 7). */
+  function lockLine(p, lock) {
+    if (lock) return lock.asks ? 'Claude has a question for us before it can sort these.' : Date.now() - lock.at > 60e3 ? 'Still reading. Good things take a minute.'
+      : 'Hands off, everyone. Claude is reading ' + (lock.n === 2 ? 'both.' : 'all ' + countWord(lock.n) + '.');
+    const a = after.get(p.id);
+    if (a && a.until > Date.now() && a.picks === st.picked.size) return a.text;
+    after.delete(p.id);
+    return '';
+  }
+  function sayAfter(p, text) { if (st.pid !== p.id) return; after.set(p.id, { text, picks: st.picked.size, until: Date.now() + SAID_MS }); setTimeout(refresh, SAID_MS + 50); }
+  /* Cancel: Claude stops, its conversation settles, and the list is back with its ticks. */
+  function cancelRead(p) {
+    const lock = lockOf(p), s = sending.get(p.id);
+    if (!lock) return;
+    sayAfter(p, 'Stopped, and its conversation is settled. Everything is as you left it.');
+    Analyzing.over('lift');
+    showed = ''; switched = Date.now();
+    if (s) { s.off = true; sending.delete(p.id); } else stopRead(p, lock.thread);
+    draw(true);                                                  // passive: what it ends with may be playing already
+  }
+  /* Whatever it was at: groups it had sent already are not taken (off), and its turn's end is not told. */
+  function stopRead(p, thread, soon = 0) {
+    cut.set(thread, Date.now() + soon);
+    setPlan(p, x => { delete x.asked; x.off = thread; });
+    T3.stopThread(thread, 'the analysis of ' + p.name);
+    if (typeof ClaudeWork !== 'undefined') ClaudeWork.replace();
+  }
+  const wasCut = s => !!s.thread && (s.since || s.at) <= (cut.get(s.thread) || 0);
+  /* The panel is drawn, locked or not: one it showed locked, whose turn ended with no groups, stopped by itself. */
+  function lockSeen(p, lock) {
+    if (p && showed === p.id && !lock && planOf(p).asked && reading(p).over) { sayAfter(p, 'Claude stopped without an answer. Nothing here changed.'); Analyzing.over('lift'); }
+    if (p && !lock && ticks.has(p.id)) ticks.delete(p.id);
+    showed = lock ? p.id : '';
+  }
+  /* The heading while it is locked: what Claude is at, for how long, and its conversation, one clear way to answer while
+     it asks (M1, rows 1 and 4). */
+  function clockOf(at) {
+    const n = Math.max(0, Math.floor((Date.now() - at) / 1000)), two = x => String(x).padStart(2, '0');
+    return (n >= 3600 ? Math.floor(n / 3600) + ':' + two(Math.floor(n / 60) % 60) : Math.floor(n / 60)) + ':' + two(n % 60);
+  }
+  let clockT = 0;
+  function lockedCol(p, lock) {
+    const time = h('span', { class: 'atk-lock-time', 'aria-hidden': 'true' }, clockOf(lock.at));
+    clearInterval(clockT); clockT = setInterval(() => { if (time.isConnected) time.textContent = clockOf(lock.at); else clearInterval(clockT); }, 1000);
+    return h('div', { class: 'atk-col atk-tasks' }, h('div', { class: 'atk-h-row' }, h('h3', { class: 'atk-h' }, 'Tasks', h('span', { class: 'atk-h-of', dir: 'auto' }, p.name)),
+      h('span', { class: 'atk-lock' + (lock.asks ? ' asks' : '') }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }),
+        h('span', { role: 'status' }, lock.asks ? 'Claude asks you something' : 'Claude is reading ' + plural(lock.n, 'task', 'tasks')), time,
+        lock.asks ? h('button', { class: 'btn btn-small atk-answer', type: 'button', 'data-key': 'answer', title: 'Opens its conversation in T3', onclick: () => T3.follow(T3.threadHref(lock.env, lock.thread)) }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('t3', 13) }), 'Answer in T3')
+          : openIn(lock.env, lock.thread))),
+      Analyzing.board(p.id + ':' + lock.at));
+  }
+  /* Who watches, on the foot's top line, for Walkers: the leader's small figure, and the longer it takes, the more come by
+     (M1, row 5). It waves as the groups come. */
+  function company() {
+    const p = shown() && cur === 'new' ? getProject(st.pid) : null, lock = lockOf(p), foot = p && (lock || Analyzing.busy()) ? $('.atk-foot', view()) : null, side = foot && $('.atk-buildings', view());
+    if (!foot || !side) return null;
+    return { key: p.id, foot, side: side.getBoundingClientRect().right - foot.getBoundingClientRect().left, color: News.speakerOf(p).color, at: lock ? lock.at : 0, secs: lock ? (Date.now() - lock.at) / 1000 : 0 };
   }
   /* The least Claude may pick for a task or the merges when it analyzes (his task "minimum allowed model.": "I don't want
      to allow low in general"; Minimum Allowed Model, Round 1): the lightest model and the lowest effort, beside Analyze, one
@@ -677,7 +793,8 @@ const Attack = (() => {
   /* The groups Claude sent (the inbox's attack-groups): kept in place of the ones before, their models with them, with what
      they were for Undo. A task it names that is not open here is left out; a model you picked by hand stays yours. Null when
      nothing fits. */
-  function takeGroups(p, c) {
+  function takeGroups(p, c, thread = '') {
+    if (thread && planOf(p).off === thread) return null;
     const was = p.attackPlan ? JSON.parse(JSON.stringify(p.attackPlan)) : null, find = x => ClaudeInbox.taskNamed(p, x), seen = new Set(), agents = {}, groups = [];
     for (const [id, x] of Object.entries(planOf(p).agents || {})) { const t = p.todos.find(y => y.id === id); if (t && x.own && !t.done) agents[id] = x; }
     const asked = x => (x && typeof x.model === 'string' && x.model ? atLeast({ model: x.model.trim(), effort: x.effort }) : null);
@@ -694,7 +811,13 @@ const Attack = (() => {
       if (tasks.length) groups.push({ name: String(g.name || '').trim() || 'Group ' + (groups.length + 1), test: g.test, tasks });
     }
     if (!groups.length) return null;
-    const own = planOf(p).merge, at = Date.now();
+    const own = planOf(p).merge, at = Date.now(), lock = lockOf(p);
+    after.delete(p.id);                                          // it stopped, its leader said, and here they are
+    if (lock) {
+      sayAfter(p, sortedInto(groups.length, groups[0].name));
+      if (inView(p.id)) { waveAt = performance.now(); Analyzing.over('end', groups.flatMap(g => g.tasks.flatMap(t => (t.after || []).map(id => [t.id, id])))); }
+      sending.delete(p.id); showed = '';
+    }
     setPlan(p, plan => { Object.assign(plan, { groups, at, agents }); if (!(own && own.own)) plan.merge = asked(c.merge); delete plan.asked; });
     for (const x of [st, ...kept.values()]) if (x.pid === p.id) { x.byMs = false; x.folds.clear(); }
     return { was, at, n: groups.length, tasks: seen.size };
@@ -1068,7 +1191,7 @@ const Attack = (() => {
      want opposite things"): that turn's finish shows no tick on the building, chimes nothing and is no news. The task's
      own finish came before doneAt; a try that waits on you or stopped is told as any hand-back. The same for the fix of what
      its review found. */
-  const quietTry = s => s.state === 'done' && !!s.thread && T3.attacksSaid().some(a => a.tasks.some(t => t.thread === s.thread && t.doneAt && s.at > t.doneAt
+  const quietTry = s => wasCut(s) || s.state === 'done' && !!s.thread && T3.attacksSaid().some(a => a.tasks.some(t => t.thread === s.thread && t.doneAt && s.at > t.doneAt
     && (t.state === 'trying' || t.state === 'fixing' || s.at <= Math.max(t.triedAt || 0, (t.review && t.review.fixedAt) || 0) + 5000)
     || t.review && t.review.thread === s.thread && !(t.step === 'review' && ['stopped', 'waiting'].includes(t.state))));     // and a review's, which its row says (1.0.24)
   /* Pressed a moment ago: it says so until the watcher moves it, or gives it back after a while. */
@@ -1211,6 +1334,7 @@ const Attack = (() => {
     let to = p || had;
     if (!to || runningOn(to)) to = getProject((typeof App !== 'undefined' && App.selectedId) || '');                 // the building selected on the map, if any
     if (to && runningOn(to)) to = null;
+    if (!to) to = DB.projects.find(x => !runningOn(x) && lockOf(x)) || null;
     if (to !== had) { st.picked.clear(); st.byMs = false; st.folds.clear(); }
     st.pid = to ? to.id : '';
     if (to && greyed(to)) st.grey = true;                       // a building picked among those with no folder ready shows in its group
@@ -1282,6 +1406,7 @@ const Attack = (() => {
   function draw(passive = false) {
     const m = view();
     if (!m || m.hidden) return;
+    if (Analyzing.busy()) { if (passive) return; Analyzing.drop(); }       // the board ends on this list: what comes meanwhile waits, a press does not
     const had = document.activeElement && m.contains(document.activeElement) ? document.activeElement : null;
     if (passive && had && had.tagName === 'SELECT') return;
     const key = had && (had.id ? '#' + had.id : had.dataset.key ? '[data-key="' + CSS.escape(had.dataset.key) + '"]' : '');
@@ -1291,19 +1416,22 @@ const Attack = (() => {
       const at = runOf(getProject(st.pid));
       if (at) turnTo(at.a.id); else { cur = 'new'; picking = true; }
     }
-    if (cur === 'new' && !picking && !st.picked.size && live().length) { turnTo(firstOf()); all = tabs(); }     // started from another tab or PC, with nothing being picked here
+    if (cur === 'new' && !picking && !st.picked.size && live().length && !lockOf(getProject(st.pid))) { turnTo(firstOf()); all = tabs(); }     // started from another tab or PC, with nothing being picked or read here
     const x = all.find(y => y.a.id === cur) || null, r = x && !x.a.end ? x : null, v = r ? viewOf(r.a) : null;
     if (x) st.pid = x.p.id; else if (runningOn(getProject(st.pid))) { st.pid = ''; st.picked.clear(); }
     if (x && x.a.end && shown() && !isSeen(x.a)) { markSeen(x.a); paintButton(); }      // it ended under a task's view that covered the panel
+    const lp = x ? null : getProject(st.pid), lock = lockOf(lp);
+    lockSeen(lp, lock);
     m.replaceChildren(...[
       h('div', { class: 'pv-top' }, h('h2', { id: 'atkTitle', class: 'pv-title' }, 'Attack'),
         h('button', { id: 'atkClose', class: 'icon-btn', type: 'button', 'aria-label': 'Close Attack', title: 'Close (Esc)', html: iconSvg('close', 18), onclick: () => close() })),
       all.length ? tilesEl(all) : null,
-      ...(x && x.a.end ? overView(x) : [leadBox(r, getProject(st.pid), v), ...(r ? runView(r, v) : [...pickView(), pastView()])])].filter(Boolean));
+      ...(x && x.a.end ? overView(x) : [leadBox(r, getProject(st.pid), v), ...(r ? runView(r, v) : [...pickView(lock), lock ? null : pastView()])])].filter(Boolean));
     m.scrollTop = top;
     for (const e of $$('[data-scroll]', m)) if (tops.has(e.dataset.scroll)) e.scrollTop = tops.get(e.dataset.scroll);
     const again = key && $(key, m);
     if (again) again.focus({ preventScroll: true }); else if (had && !m.contains(document.activeElement)) m.focus({ preventScroll: true });
+    Analyzing.drawn(lock && { p: lp, ids: lock.ids, asks: lock.asks });
   }
 
   /* ---------- the tiles (Several Attacks at Once, Round 1, A1 and A2) ---------- */
@@ -1347,12 +1475,12 @@ const Attack = (() => {
   /* picking a building and its tasks */
   /* A watcher from before several attacks runs one at a time. */
   const oneOnly = () => live().length > 0 && !T3.several();
-  function pickView() {
+  function pickView(lock) {
     const no = blocked(), p = getProject(st.pid);
     return [no ? h('p', { class: 'atk-blocked', role: 'status' }, no + '.') : null,
       h('div', { class: 'atk-pick' }, buildingsCol(p),
-        p ? tasksCol(p, false) : h('div', { class: 'atk-col atk-tasks' }, h('h3', { class: 'atk-h' }, 'Tasks'), h('p', { class: 'note' }, 'Pick a building to see its unfinished tasks.'))),
-      p ? footer(p, false) : null];
+        lock ? lockedCol(p, lock) : p ? Analyzing.under(tasksCol(p, false)) : h('div', { class: 'atk-col atk-tasks' }, h('h3', { class: 'atk-h' }, 'Tasks'), h('p', { class: 'note' }, 'Pick a building to see its unfinished tasks.'))),
+      p ? footer(p, false, lock) : null];
   }
   /* The buildings, by name: those an attack can run in, then, folded under No folder ready, those it cannot, greyed
      with no words (his notes: "don't write the have no folder on every project ... it is just grayed, when you click
@@ -1368,12 +1496,13 @@ const Attack = (() => {
         onclick: () => show(at.a.id), onpointerenter: () => MapView.light(b.id), onpointerleave: () => MapView.light(null) },
         h('span', { class: 'atk-bld-pic', 'aria-hidden': 'true' }, MapView.thumb(b)), h('span', { class: 'atk-bld-name', dir: 'auto' }, b.name),
         h('span', { class: 'atk-bld-at' }, iconEl('attack', 12), mergedOf(at.a) + '/' + inIt(at.a).length));
-      const why = whyNot(b), off = greyed(b), on = p === b;
+      const why = whyNot(b), off = greyed(b), on = p === b, reads = !!lockOf(b);
       return h('button', { class: 'atk-bld' + (on ? ' on' : '') + (off ? ' off' : ''), type: 'button', role: 'option', 'aria-selected': String(on), 'data-key': 'b-' + b.id,
-        title: why ? why + '.' : b.name, 'aria-label': b.name + (off ? ', cannot be attacked' : ''),
-        onclick: () => { if (st.pid !== b.id) { st.pid = b.id; st.picked.clear(); st.agent = ''; st.byMs = false; st.folds.clear(); } draw(); },
+        title: why ? why + '.' : b.name, 'aria-label': b.name + (reads ? ', Claude is reading its tasks' : off ? ', cannot be attacked' : ''),
+        onclick: () => { if (st.pid !== b.id) { st.pid = b.id; st.picked = new Set((ticks.get(b.id) || []).filter(id => b.todos.some(t => t.id === id && pickable(t)))); st.agent = ''; st.byMs = false; st.folds.clear(); } draw(); },
         onpointerenter: () => MapView.light(b.id), onpointerleave: () => MapView.light(null) },
-        h('span', { class: 'atk-bld-pic', 'aria-hidden': 'true' }, MapView.thumb(b)), h('span', { class: 'atk-bld-name', dir: 'auto' }, b.name));
+        h('span', { class: 'atk-bld-pic', 'aria-hidden': 'true' }, MapView.thumb(b)), h('span', { class: 'atk-bld-name', dir: 'auto' }, b.name),
+        reads ? h('span', { class: 'atk-bld-reads', 'aria-hidden': 'true', html: iconSvg('claude', 14) }) : null);
     };
     const greyHead = grey.length ? h('button', { class: 'atk-grey-head', type: 'button', 'data-key': 'grey', 'aria-expanded': String(st.grey),
       title: 'Buildings with no folder an attack can run in: no folder link, or one that is not a git repository ready to merge into. Click one to see why',
@@ -1407,13 +1536,13 @@ const Attack = (() => {
     }
     return h('div', { class: 'atk-col atk-tasks' }, head, cant, read, h('div', { class: 'atk-groups' }, groups.map(g => msGroup(p, g, groups.length, adding))));
   }
-  /* The analysis asked for, while Claude reads: its conversation is one press away. Its groups take its place; ended
-     without any, it says so until you put it away. */
+  /* The analysis asked for, once its turn is over with no groups, until you put it away; or while the watcher is away and
+     cannot say. While Claude reads the building is locked, its heading saying so. */
   function readingEl(p) {
     const q = planOf(p).asked, s = reading(p);
     if (!q) return null;
-    const words = s.asks ? 'Claude asks you something about these tasks.' : s.busy ? 'Claude is reading ' + plural(q.n, 'task', 'tasks') + ' together. Started ' + relAgo(q.at) + '.' : 'Claude stopped reading without sending any groups.';
-    return h('div', { class: 'atk-read' + (s.asks || !s.busy ? ' asks' : ''), role: 'status' }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }), h('span', null, words), openIn(q.env, q.thread),
+    const words = s.busy ? 'Claude is reading ' + plural(q.n, 'task', 'tasks') + ' together. Started ' + relAgo(q.at) + '.' : 'Claude stopped reading without sending any groups.';
+    return h('div', { class: 'atk-read' + (s.busy ? '' : ' asks'), role: 'status' }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }), h('span', null, words), openIn(q.env, q.thread),
       h('button', { class: 'icon-btn atk-read-x', type: 'button', 'data-key': 'read-x', title: s.busy ? 'Stop waiting for it here. Claude goes on in T3' : 'Put this away', 'aria-label': 'Put the analysis away', html: iconSvg('close', 12),
         onclick: () => { setPlan(p, x => { delete x.asked; }); draw(); } }));
   }
@@ -1503,7 +1632,7 @@ const Attack = (() => {
         : 'Click if it needs a mock: Claude then ' + (need ? 'sends a mock with its round' : 'makes a mock first, before it builds'), setNeedMock));
   }
   /* the folder, the agent, and Attack */
-  function footer(p, adding) {
+  function footer(p, adding, lock = null) {
     const no = blocked() || (adding ? '' : oneOnly() ? 'Run the T3 setup again, in Settings, Links: until then one attack runs at a time' : greyed(p) ? 'Pick a building with a folder ready' : whyNot(p)), n = st.picked.size;
     const folders = OpenInClaude.places(p).folders, f = adding ? here().a.folder : OpenInClaude.folderFor(p);
     const agent = T3.agentOf(p), effort = agent.provider ? T3.effortOf(p) : null;
@@ -1520,21 +1649,26 @@ const Attack = (() => {
       h('span', { class: 'atk-merges' }, h('b', null, 'Merges:'), ' ', agentChip('merge', runsAs(p, 'merge', null, false), 'the merges')));
     const cantRead = adding ? '' : whyNotRead(p), nRead = adding ? 0 : toRead(p).length;
     const then = adding ? [] : following(p, p.todos.filter(t => st.picked.has(t.id) && pickable(t))), noReview = !adding && boxOn(p, null) && !reviewing() && !!T3.watched(), noFirst = !adding && firstOn(p, null) && !readsFirst() && !!T3.watched(), owns = !tuning() && T3.watched() && (ownAgent(p, 'merge') || p.todos.some(t => st.picked.has(t.id) && ownAgent(p, t.id)));
-    const why = no ? no + '.' : !n ? 'Pick the tasks to attack.' : n > PICK_MAX ? 'An attack starts at most ' + PICK_MAX + ' tasks at once: take ' + (n - PICK_MAX) + ' out.' : '';
+    const why = lock ? '' : no ? no + '.' : !n ? 'Pick the tasks to attack.' : n > PICK_MAX ? 'An attack starts at most ' + PICK_MAX + ' tasks at once: take ' + (n - PICK_MAX) + ' out.' : '';
     /* what is worth knowing with nothing in the way: the groups that follow by themselves, and a watcher from before models */
-    const also = why ? '' : noReview ? 'Run the T3 setup again, in Settings, Links: until then nothing is reviewed.' : noFirst ? 'Run the T3 setup again, in Settings, Links: until then each task is committed without waiting for you.' : owns ? 'Run the T3 setup again, in Settings, Links: until then every task runs on the attack\u2019s agent.'
+    const also = why || lock ? '' : noReview ? 'Run the T3 setup again, in Settings, Links: until then nothing is reviewed.' : noFirst ? 'Run the T3 setup again, in Settings, Links: until then each task is committed without waiting for you.' : owns ? 'Run the T3 setup again, in Settings, Links: until then every task runs on the attack\u2019s agent.'
       : then.length ? 'Then ' + (then.length === 1 ? 'the next group starts by itself' : 'the next ' + countWord(then.length) + ' groups start by themselves, one after another') + ', once this is pushed.' : '';
-    return h('div', { class: 'atk-foot' }, folderLine, agentLine, !adding && st.agent === 'merge' ? pickList(p, 'merge', null) : null, Usage.attackLine(),   // where Claude's session stands (1.0.18, D1)
+    const read = adding ? null : lock ? h('button', { id: 'atkAnalyze', class: 'btn atk-analyze atk-cancel', type: 'button', 'aria-label': 'Cancel the analysis', title: 'Stops Claude and settles its conversation in T3. Your ticks stay', onclick: () => { if (!twice()) cancelRead(p); } },
+      h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('close', 13) }), 'Cancel')
+      : h('button', { id: 'atkAnalyze', class: 'btn atk-analyze', type: 'button', 'aria-disabled': String(!!cantRead),
+        title: cantRead ? cantRead + '.' : 'Claude reads ' + (n ? 'the ' + nRead + ' picked tasks' : 'all ' + nRead + ' open tasks') + ' together, in T3, and says which should wait for others. It starts nothing and changes nothing',
+        onclick: () => { if (twice()) return; const no = whyNotRead(p); if (no) $('#atkWhy', view()).textContent = no + '.'; else analyze(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }), 'Analyze');
+    const el = h('div', { class: 'atk-foot' + (lock ? ' locked' : '') }, folderLine, agentLine, !adding && st.agent === 'merge' ? pickList(p, 'merge', null) : null, Usage.attackLine(),   // where Claude's session stands (1.0.18, D1)
       h('div', { class: 'atk-go-row' },
         h('button', { id: 'atkGo', class: 'btn btn-accent atk-go', type: 'button', 'aria-disabled': String(!!why), 'aria-describedby': 'atkWhy',
           onclick: () => { if (!why) go(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('attack', 16, '#FFFFFF') }),
           adding ? (n ? 'Add ' + plural(n, 'task', 'tasks') : 'Add to the attack') : n ? 'Attack with ' + plural(n, 'task', 'tasks') : 'Attack'),
         reviewBox(p, adding ? here() : null), readBox(p, adding ? here() : null),
-        adding ? null : h('span', { class: 'atk-analyzes' }, h('button', { id: 'atkAnalyze', class: 'btn atk-analyze', type: 'button', 'aria-disabled': String(!!cantRead),
-          title: cantRead ? cantRead + '.' : 'Claude reads ' + (n ? 'the ' + nRead + ' picked tasks' : 'all ' + nRead + ' open tasks') + ' together, in T3, and says which should wait for others. It starts nothing and changes nothing', onclick: () => { const no = whyNotRead(p); if (no) $('#atkWhy', view()).textContent = no + '.'; else analyze(); } },
-          h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }), 'Analyze'),
+        adding ? null : h('span', { class: 'atk-analyzes' }, read,
           h('span', { class: 'atk-least' }, 'at least'), agentChip('least', { label: leastWords(), title: 'The lightest model and lowest effort Claude may pick when it analyzes. What you pick yourself can be anything. Click to change it' }, 'the least Claude may pick')),
         h('p', { id: 'atkWhy', class: 'note atk-why', role: 'status' }, why || also)), reviewList(p, adding ? here() : null), !adding && st.agent === 'least' ? leastList() : null);
+    if (lock) for (const e of $$(':scope > *, .atk-go-row > *, .atk-analyzes > *', el)) if (!e.contains(read)) e.inert = true;
+    return el;
   }
 
   /* the running attack: a row per task, its merge thread, the rounds waiting for you beside them, and more tasks to add */
@@ -1662,6 +1796,6 @@ const Attack = (() => {
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
-  return { init, open, openOn, close, toggle, isOpen, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, cardButton, has, takeGroups, dropGroups, quietTry, crewMood, pacing, waveAt: () => waveAt, paintButton,
-    _test: { told: p => analysisText(p, toRead(p)), starting: () => starting.size, shows: () => cur, show, pick: (pid, ids) => { const at = runOf(getProject(pid)); turnTo(at ? at.a.id : 'new'); st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
+  return { init, open, openOn, close, toggle, isOpen, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, cardButton, has, sendRead, takeGroups, dropGroups, quietTry, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
+    _test: { lock: p => lockOf(p), picked: () => [...st.picked], told: p => analysisText(p, toRead(p)), starting: () => starting.size, shows: () => cur, show, pick: (pid, ids) => { const at = runOf(getProject(pid)); turnTo(at ? at.a.id : 'new'); st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();

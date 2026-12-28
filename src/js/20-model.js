@@ -567,9 +567,10 @@ function readAttackPlan(r) {
       ...(Array.isArray(t.after) && t.after.some(i => typeof i === 'string' && i) ? { after: t.after.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 10) } : {}), ...(str(t.why, 300) ? { why: str(t.why, 300) } : {}) })) }))
     .filter(g => g.tasks.length);
   const agents = Object.fromEntries(Object.entries(x.agents && typeof x.agents === 'object' ? x.agents : {}).slice(0, 400).map(([k, v]) => [k.slice(0, 80), agent(v)]).filter(([, v]) => v));
-  const q = x.asked && typeof x.asked === 'object' && num(x.asked.at) ? { at: x.asked.at, n: Math.round(num(x.asked.n)), thread: threadSlug(x.asked.thread), env: threadSlug(x.asked.env) } : null;
+  const q = x.asked && typeof x.asked === 'object' && num(x.asked.at) ? { at: x.asked.at, n: Math.round(num(x.asked.n)), thread: threadSlug(x.asked.thread), env: threadSlug(x.asked.env), ...(num(x.asked.began) ? { began: x.asked.began } : {}),
+    ...(Array.isArray(x.asked.tasks) && x.asked.tasks.length ? { tasks: x.asked.tasks.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 400) } : {}) } : null;
   const merge = agent(x.merge), reviewer = agent(x.reviewer);
-  const out = { ...(groups.length ? { groups, at: num(x.at) || Date.now() } : {}), ...(Object.keys(agents).length ? { agents } : {}), ...(merge ? { merge } : {}), ...(x.auto === true ? { auto: true } : {}), ...(q ? { asked: q } : {}),
+  const out = { ...(groups.length ? { groups, at: num(x.at) || Date.now() } : {}), ...(Object.keys(agents).length ? { agents } : {}), ...(merge ? { merge } : {}), ...(x.auto === true ? { auto: true } : {}), ...(q ? { asked: q } : {}), ...(threadSlug(x.off) ? { off: threadSlug(x.off) } : {}),
     ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}), ...(x.readFirst === true ? { readFirst: true } : {}) };
   return Object.keys(out).length ? { attackPlan: out } : {};
 }

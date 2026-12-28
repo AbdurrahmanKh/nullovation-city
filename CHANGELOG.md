@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.43 (2026-12-28)
+
+A building is locked while Claude reads its tasks, which hang on a case board (his task "Analyze Lock state while analysing").
+- **The lock:** from the press on Analyze until the groups are in, nothing of the building Claude reads can be pressed but Cancel. Other buildings and attacks stay open, and what was ticked is ticked still after.
+- **The case board:** the building's tasks become notes pinned on a cork board, one color a milestone. One of Claude's drones reads them with a magnifying glass, another tries string from pin to pin, and a click makes them hop.
+- **The groups arriving:** red string runs from each task to the one it waits for, then the notes fly into their groups.
+- **Cancel,** in Analyze's place: one press stops Claude in T3 and settles its conversation, and the list is back as it was. Groups that reading had sent already are not taken.
+- **While it takes:** the time counts in the heading, Claude's latest thought stands beside the leader's line, and a question of Claude's shows there with Answer in T3. On a long wait the cat, the ducks and the ants walk by.
+- **Ending another way:** an analysis that stops by itself, that T3 refuses, or that waits while T3 is closed gives the list back and says why.
+- **The T3 watcher** can stop a conversation before it settles it: run the T3 setup once more, in Settings, Links, for Cancel to stop Claude in T3.
+
 ## 1.0.42 (2026-12-28)
 
 A task Claude adds has no T3 linked (his task "Proper T3 linking").

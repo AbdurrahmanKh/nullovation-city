@@ -67,7 +67,7 @@ with sync_playwright() as p:
     plan = lambda: ev(f"() => JSON.parse(JSON.stringify(getProject('{gp}').attackPlan || null))")
     row = lambda t: ev(f"""() => {{ const r = document.querySelector('.atk-task[data-id="{ids[t]}"]'), q = s => {{ const e = r && r.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }};
       return r && {{ model: q('.atk-agent'), own: !!r.querySelector('.atk-agent.own'), wait: q('.atk-wait'), warn: !!r.querySelector('.atk-wait.warn') }}; }}""")
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'stopping': 1, 'env': 'env-1'}
     def watch(attacks=None, threads=None, **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': threads or [], 'attacking': 1,
             'attacks': attacks or [], 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **{**ON, **kw}})
@@ -113,15 +113,14 @@ with sync_playwright() as p:
     answers('send', s, ok=True, thread='mcp:read-1', env='env-1', effort='high')
     ok('no task keeps its thread', not ev(f"() => getProject('{gp}').todos.some(t => (t.threads || []).length)"))
     watch(threads=[th('mcp:read-1', 'running')])
-    ok('while Claude reads, the panel says so, its conversation one press away', (text('.atk-read') or '').startswith('Claude is reading 5 tasks together. Started ') and has('.atk-read .atk-open'), text('.atk-read'))
-    ok('its leader says it too, and Analyze waits', (text('#atkLeadLine') or '').startswith('Claude is reading our tasks together') and ev("() => document.querySelector('#atkAnalyze').getAttribute('aria-disabled')") == 'true', text('#atkLeadLine'))
-    pg.click('.atk-read .atk-open'); pg.wait_for_timeout(80)
+    ok('while Claude reads, the building is locked, saying so, its conversation one press away (test134 plays the rest of it)', (text('.atk-lock') or '').startswith('Claude is reading 5 tasks') and has('.atk-lock .atk-open') and not has('.atk-task'), text('.atk-lock'))
+    ok('its leader says it too, and Analyze is Cancel', (text('#atkLeadLine') or '').startswith('Hands off, everyone. Claude is reading all five.') and text('#atkAnalyze') == 'Cancel', text('#atkLeadLine'))
+    pg.click('.atk-lock .atk-open'); pg.wait_for_timeout(80)
     ok('that opens its T3 thread', opened() == 't3code://threads/env-1/mcp%3Aread-1', opened())
     watch(threads=[th('mcp:read-1', 'waiting', pending=1)])
-    ok('asking you something, it says that', text('.atk-read') == 'Claude asks you something about these tasks.', text('.atk-read'))
-    watch(threads=[th('mcp:read-1', 'idle')])
-    ok('its turn over with no groups, it says so, and Analyze can be pressed again', 'without sending any groups' in text('.atk-read') and ev("() => document.querySelector('#atkAnalyze').getAttribute('aria-disabled')") == 'false', text('.atk-read'))
-    watch(threads=[th('mcp:read-1', 'running')])
+    ok('asking you something, it says that', (text('.atk-lock') or '').startswith('Claude asks you something'), text('.atk-lock'))
+    watch(threads=[th('mcp:read-1', 'idle', updated=ev('() => Date.now()') - 120000)])
+    ok('its turn over with no groups, it says so, and Analyze can be pressed again', 'without sending any groups' in text('.atk-read') and text('#atkAnalyze') == 'Analyze' and ev("() => document.querySelector('#atkAnalyze').getAttribute('aria-disabled')") == 'false', text('.atk-read'))
 
     # ---------- the least Claude may pick (Minimum Allowed Model, Round 1) ----------
     least = lambda: ev("() => JSON.parse(JSON.stringify(DB.city.analyzeMin))")

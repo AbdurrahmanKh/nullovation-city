@@ -103,7 +103,7 @@ const ClaudeInbox = (() => {
     const made = data.changes.filter(c => c && c.do === 'committed').map(readCommitted).filter(m => m.commits.length);
     let undo = null;
     for (const c of now) if (c.do === 'add-round') c._got = await Rounds.fromChange(dir, c);   // its round, read from wizard-rounds
-    if (now.length) undo = applyNow(p, now, str(data.summary, 300), str(data.task, 500));
+    if (now.length) undo = applyNow(p, now, str(data.summary, 300), str(data.task, 500), str(data.thread, 80));
     if (later.length) await put(await sub(dir, 'inbox/pending'), name, JSON.stringify({ app: 'nullovation-city', kind: 'change', version: 1, project: p.name, summary: str(data.summary, 300), changes: later, received: Date.now(), written: written || Date.now() }, null, 1));
     await move(inbox, name, await sub(dir, 'inbox/done'), text);
     if (typeof Traffic !== 'undefined') Traffic.mail(p);              // a Copter brings it, with the new art (0.3.22)
@@ -241,7 +241,7 @@ const ClaudeInbox = (() => {
   }
 
   /* ---------- what applies at once: adding, never removing ---------- */
-  function applyNow(p, changes, summary, task = '') {
+  function applyNow(p, changes, summary, task = '', thread = '') {
     const before = { todos: new Set(p.todos.map(t => t.id)), ms: new Set(p.milestones.map(m => m.id)) };
     const added = { notes: [], links: [], rounds: [], updated: [], own: [] };   // own: the tasks he asked to link to the conversation
     let tasks = 0;
@@ -301,7 +301,7 @@ const ClaudeInbox = (() => {
         logActivity(p, 'Claude attached a wizard round to ' + t.text + ': ' + t.round.title);
         added.rounds.push({ id: t.id, was, line: p.activity[p.activity.length - 1] });
       } else if (c.do === 'attack-groups' && typeof Attack !== 'undefined') {
-        const g = Attack.takeGroups(p, c);                       // the analysis's groups, in place of the ones before (1.0.23)
+        const g = Attack.takeGroups(p, c, thread);               // the analysis's groups, in place of the ones before (1.0.23)
         if (g) { added.groups = g; Attack.refresh(); }
       }
     }

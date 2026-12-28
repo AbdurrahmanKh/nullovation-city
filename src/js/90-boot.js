@@ -65,6 +65,7 @@
   Backups.init();
   ClaudeWork.init();
   Attack.init();                                           // Attack, at the side bar's top (1.0.0)
+  Analyzing.init();                                        // the case board while Claude reads an attack's tasks
   Sync.init();                                             // the shared copy on GitHub, and the other tabs following (0.1.73)
 
   /* Esc backs out of one layer at a time: a leader's editor, the project view, the Attack panel, All tasks, then the

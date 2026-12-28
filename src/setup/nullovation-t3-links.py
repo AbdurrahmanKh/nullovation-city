@@ -651,10 +651,14 @@ class Mcp:
 # limit"). So for each batch the watcher signs an agent in at full access through T3's own sign-in for agents (OAuth,
 # with PKCE), approved by a short session the t3 command issues as the owner, as T3's window would approve it, and
 # revokes both keys after: none that can write is ever kept.
+# Cancel on an attack's analysis asks for a thread to be stopped and settled (his task "Analyze Lock state while
+# analysing": "the T3 thread will stop and settle if you do"): Claude's turn there is stopped first, as Stop does in T3's
+# own window, and the thread settles once that has ended.
 
 ORGANIZE_FILE = 't3-organize.json'            # in AppData: what the city asked, until T3 has done it
 ORGANIZE_DAYS = 2                             # an ask older than this is given up
 ORGANIZE_RETRY = 30.0                         # seconds before a thread T3 would not settle yet is tried again
+STOPPED_RETRY = 3.0                           # and one just stopped, whose turn is ending
 ORGANIZE_KEEP = 3600 * 1000                   # results are said in watch.json for an hour
 ORGANIZE_LABEL = 'Nullovation City settle'    # the agent signed in; its sign-in session is this, with " sign-in"
 SIGN_IN_REDIRECT = 'http://127.0.0.1:9/nullovation-city'   # never opened: T3 hands the code back in its answer
@@ -687,7 +691,8 @@ def write_organize(items, done):
 def take_organize(folder):
     """The city's asks (t3/organize-<id>.json in the Claude folder), each taken once and merged into the watcher's own
     list in AppData, oldest first, so a thread's latest ask wins. An unsettle for a thread whose settle still waits only
-    takes the settle back: it never settled. Returns whether any came."""
+    takes the settle back: it never settled. One named under stop too has Claude's turn stopped first. Returns whether any
+    came."""
     try:
         files = sorted((folder / SUB).glob('organize-*.json'))
     except Exception:
@@ -703,22 +708,23 @@ def take_organize(folder):
         if not d or d.get('app') != APP or d.get('kind') != 't3-organize' or not isinstance(at, (int, float)) or abs(now - at) > ORGANIZE_DAYS * 86400000:
             watch_log('Left out ' + f.name + ': not an ask Nullovation City wrote, or too old.')
             continue
+        stops = d.get('stop') if isinstance(d.get('stop'), list) else []
         for do in ('settle', 'unsettle'):
             ids = d.get(do)
             for tid in (ids[:40] if isinstance(ids, list) else []):
                 if isinstance(tid, str) and SLUG.match(tid):
-                    asks.append((at, do, tid))
+                    asks.append((at, do, tid, do == 'settle' and tid in stops))
     if not asks:
         return False
     items, done = read_organize()
-    for at, do, tid in sorted(asks):
+    for at, do, tid, stop in sorted(asks):
         had = items.get(tid)
         if had and had.get('at', 0) > at:
             continue
         if do == 'unsettle' and had and had.get('do') == 'settle':
             del items[tid]
         else:
-            items[tid] = {'do': do, 'at': at}
+            items[tid] = {'do': do, 'at': at, **({'stop': True} if stop else {})}
     write_organize(items, done)
     return True
 
@@ -2180,16 +2186,20 @@ class Watcher:
     def organize(self, rt, rows):
         """Settles and unsettles what the city asked (0.1.98): an unsettle at once, a settle once Claude's turn there has
         ended (the thread no longer working, waiting on you, or holding a queued message), a thread already as asked
-        left alone. One full-access sign-in for the batch. Returns the results of the last hour, for watch.json."""
+        left alone. One asked to stop has its turn stopped first, and settles at a later look. One full-access sign-in for the
+        batch. Returns the results of the last hour, for watch.json."""
         items, done = read_organize()
         now = time.time() * 1000
         seen = {r['id']: r for r in rows if isinstance(r, dict) and r.get('id')}
         was = json.dumps([items, done], sort_keys=True)
         def result(tid, do, ok, error=''):
             done.append({'thread': tid, 'do': do, 'ok': ok, 'at': int(time.time() * 1000), **({'error': error[:200]} if error else {})})
-        due = {}
+        due, halt = {}, []
         for tid, it in list(items.items()):
-            r = seen.get(tid)
+            r, stopped = seen.get(tid), it.get('stopped', 0)
+            if it.get('stop') and not (r and r.get('status') not in ACTIVE) and now - stopped >= ORGANIZE_RETRY * 1000:
+                halt.append(tid)                  # at work, or not listed yet: asked again in a while while it still is
+                continue
             if now - it.get('at', 0) > ORGANIZE_DAYS * 86400000:
                 del items[tid]
                 result(tid, it['do'], False, 'Claude\'s turn there did not end within ' + str(ORGANIZE_DAYS) + ' days.')
@@ -2198,10 +2208,15 @@ class Watcher:
                 result(tid, it['do'], True)
             elif it['do'] == 'settle' and r and r.get('status') in ACTIVE:
                 continue                          # settles when its turn ends
-            elif now - it.get('tried', 0) >= ORGANIZE_RETRY * 1000:
+            elif now - it.get('tried', 0) >= (STOPPED_RETRY if now - stopped < ORGANIZE_RETRY * 1000 else ORGANIZE_RETRY) * 1000:
                 due[tid] = it
-        if due:
+        if due or halt:
             def go(mcp):
+                for tid in halt:
+                    try:
+                        mcp.tool('t3_thread_interrupt', {'threadId': tid, 'stop': True, 'reason': 'The user cancelled it in Nullovation City.'})
+                    except Exception as e:
+                        watch_log('T3 did not stop ' + tid + ': ' + str(e))
                 for tid, it in due.items():
                     try:
                         mcp.tool('t3_thread_organize', {'threadId': tid, 'action': it['do']})
@@ -2216,6 +2231,8 @@ class Watcher:
                         else:
                             del items[tid]
                             result(tid, it['do'], any(w in why for w in NOTHING_TO_DO), '' if any(w in why for w in NOTHING_TO_DO) else why)
+            for tid in halt:
+                items[tid]['stopped'] = now
             try:
                 full_access(rt['origin'], go)
                 self.organize_error = ''
@@ -3193,6 +3210,7 @@ class Watcher:
         settles['several'] = 1                    # and runs several attacks at once, one to a folder (1.0.25)
         settles['ultracode'] = 1                  # and passes T3's Ultracode switch on
         settles['readFirst'] = 1                  # and stops a merge before its commit, for you to read it first
+        settles['stopping'] = 1                   # and stops the thread of an analysis you cancel, then settles it
         try:
             usage = self.usage.now()              # how much of Claude is used (1.0.18), T3 open or closed
             if usage:

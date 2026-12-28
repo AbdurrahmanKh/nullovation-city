@@ -18,6 +18,9 @@
      stops to wave when a task merges; and now and then one of the attack's Copters flies in over the map, over the
      Attack button, settles beside it a while and flies off (his note: "I also don't want it to be masked by its own
      space, it can move over the button itself and out of the panel"), the one walker not held to a spot of its own.
+   - While Claude reads an attack's tasks (Analyze Lock, Round 1, M1, row 5): on the foot's top line of the locked panel
+     the building's leader paces and watches, waving as the groups come; and on a long wait the cat walks by after a
+     minute, the duck and her ducklings after 3, the ants after 5, each once.
    Each is a canvas laid over its spot, one screen pixel a building pixel, in day colors (a panel has no night). They
    show only in the new art style, as the drones' jobs do, and not on Still. Nothing is kept. */
 const Walkers = (() => {
@@ -50,6 +53,8 @@ const Walkers = (() => {
     const top = Math.min(...rs.map(r => r.y0)), row = rs.filter(r => r.y0 - top < 4);
     return { x0: Math.min(...row.map(r => r.x0)) - lift + inset, x1: Math.max(...row.map(r => r.x1)) + lift - inset, y: top - lift };
   };
+  /* a box's own top line, drawn 2 px over it */
+  const onEdge = (host, x0 = 0, x1 = null) => () => ({ x0, x1: x1 == null ? host.clientWidth : x1, y: -2 });
   /* a box's own bottom line, from inside: the box is the host, its edge drawn just under it */
   const onBottom = (host, inset = 0) => () => ({ x0: inset, x1: host.clientWidth - inset, y: host.clientHeight });
 
@@ -121,9 +126,8 @@ const Walkers = (() => {
         put(g, day(() => ph === 'stay' ? still(frame) : walk(x)), x, H, fade * edge(x, L));
       } };
   }
-  const catVisit = first => visitor({ first, sp: 16, gone: [18, 34], at: [0.3, 0.62],
-    stay: u => (u > 7 ? null : u < 1.2 || u > 5.6 ? 'sit' : Math.floor(u / 0.35) % 2 ? 'wash1' : 'wash0'),
-    walk: x => WalkArt.cat(walkOf(x), false), still: f => WalkArt.cat(f, false) });
+  const catStay = u => (u > 7 ? null : u < 1.2 || u > 5.6 ? 'sit' : Math.floor(u / 0.35) % 2 ? 'wash1' : 'wash0'), catWalk = x => WalkArt.cat(walkOf(x), false);
+  const catVisit = first => visitor({ first, sp: 16, gone: [18, 34], at: [0.3, 0.62], stay: catStay, walk: catWalk, still: f => WalkArt.cat(f, false) });
   const leaderStroll = color => visitor({ first: rnd(2.5, 4.5), sp: 16, gone: [24, 40], at: [0.25, 0.45],
     stay: u => (u > 3.2 ? null : u < 0.5 || u > 2.7 ? 0 : Math.floor(u / 0.3) % 2 ? 'wave1' : 'wave0'),
     walk: x => WalkArt.leader(color, walkOf(x)), still: f => WalkArt.leader(color, f) });
@@ -167,6 +171,24 @@ const Walkers = (() => {
         for (const a of list) put(g, day(() => WalkArt.ant(Math.floor(t / 150 + a.t * 2) & 1, a.bit, a.dir !== 'out')), a.x, H, edge(a.x, L));
       } };
   }
+  /* the duck and her three ducklings, one after another, from one end to the other */
+  function ducks() {
+    let x = -8, fade = 1;
+    return { kind: 'line', phase: () => 'walk', at: () => [x],
+      step(dt, L) {
+        fade = fadeBy(this, fade, dt, 0.4);
+        x += 12 * dt;
+        if (x > L + 50 || (this.ending && fade <= 0)) this.done = true;
+        return true;
+      },
+      draw(g, L) {
+        const foot = k => 'walk' + (Math.floor(x / 3 + k) & 1);
+        put(g, day(() => WalkArt.duck(foot(0), false)), x, H, fade * edge(x, L));
+        for (let k = 0; k < 3; k++) put(g, day(() => WalkArt.duckling(foot(k), false)), x - 14 - k * 10, H, fade * edge(x - 14 - k * 10, L));
+      } };
+  }
+  const antsBy = () => { const a = ants(); a.feed({ fresh: true, going: '', dir: 'out' }); return a; };
+  const catBy = () => visitor({ first: 0, sp: 16, gone: [1e9, 1e9], at: [0.24, 0.32], stay: catStay, walk: catWalk, still: f => WalkArt.cat(f, false) });
   /* Gus's crew sweeping: a step to the next spot, then a sweep, the litter ahead of its broom going with a sparkle */
   function sweeper() {
     const STEP = 12, LEG = 1.0, SWEEP = 1.8;
@@ -265,6 +287,8 @@ const Walkers = (() => {
   const cardProject = () => (typeof Bubble !== 'undefined' && Bubble.isOpen() ? getProject(Bubble.openId()) : null);
   const viewProject = () => (typeof FullView !== 'undefined' && FullView.isOpen() ? getProject(FullView.currentId()) : null);
   const leaderBox = () => $('#bubble .b-leader .lc');
+  const LONG = [[300, 'ants', antsBy], [180, 'ducks', ducks], [60, 'cat', catBy]];   // seconds into a reading, and who comes by, each once
+  const been = new Set();                                     // those who did, by their key
   let antsSeen = null;                                        // the sync moves the ants have carried
   const SPOTS = [
     { id: 'visor', find() {                                    // Claude at work on the building
@@ -305,6 +329,12 @@ const Walkers = (() => {
     { id: 'atk-pace', find() {                                 // an attack running, its panel in view: the leader on the rows
       const L = typeof Attack !== 'undefined' ? Attack.pacing() : null;
       return L ? [{ key: 'atk-pace:' + L.key, host: L.host, color: L.color, line: onTop(L.host, () => [L.rows], 6, 2), make: () => wavePacer(L.color) }] : []; } },
+    { id: 'read-watch', find() {                               // Claude reads an attack's tasks, the panel locked: its leader watches
+      const C = typeof Attack !== 'undefined' ? Attack.company() : null;
+      return C ? [{ key: 'read-watch:' + C.key, host: C.foot, color: C.color, line: onEdge(C.foot, 12, Math.max(60, C.side)), make: () => wavePacer(C.color) }] : []; } },
+    { id: 'read-by', find() {                                  // and the longer it takes, the more come by
+      const C = typeof Attack !== 'undefined' ? Attack.company() : null, who = C && LONG.find(l => C.secs >= l[0]);
+      return who ? [{ key: 'read-' + who[1] + ':' + C.key + ':' + C.at, once: true, host: C.foot, line: onEdge(C.foot), make: who[2] }] : []; } },
     { id: 'atk-copter', find() {                               // an attack running: a Copter now and then by the Attack button
       const n = typeof Attack !== 'undefined' ? Attack.live().length : 0;
       const colorOf = i => { const rs = Attack.live(); return rs.length ? Celebrate.colorsOf(Celebrate.kindOf(rs[i % rs.length].p))[0] : null; };
@@ -317,7 +347,7 @@ const Walkers = (() => {
     c.className = 'walker'; c.setAttribute('aria-hidden', 'true'); c.dataset.walker = inst.key.split(':')[0];
     c.hidden = true;                                          // until its spot is measured
 
-    const w = Object.assign(inst.make(), { key: inst.key, c, g: c.getContext('2d'), fall: !!inst.fall, color: inst.color });
+    const w = Object.assign(inst.make(), { key: inst.key, c, g: c.getContext('2d'), fall: !!inst.fall, once: !!inst.once, color: inst.color });
     if (w.kind === 'sky') c.classList.add('sky');            // over the side bar and the map, not held to a spot
     attach(w, inst);
     live.set(inst.key, w);
@@ -380,7 +410,7 @@ const Walkers = (() => {
       place(w, geo);
       w.geo = geo;
       const moving = w.step(dt, geo.L, geo.h, t);
-      if (w.done) { drop(w); continue; }
+      if (w.done || (w.once && w.phase() === 'wait')) { if (w.once) been.add(w.key); drop(w); continue; }
       w.g.clearRect(0, 0, geo.w, geo.h);
       w.draw(w.g, geo.L, geo.h, t);
       if (w.fall) w.vp = w.c.getBoundingClientRect();
@@ -392,7 +422,7 @@ const Walkers = (() => {
     if (!allowed()) { clear(); return; }
     if (document.hidden) return;
     const found = new Map();
-    for (const s of SPOTS) for (const inst of s.find()) found.set(inst.key, inst);
+    for (const s of SPOTS) for (const inst of s.find()) if (!(inst.once && been.has(inst.key))) found.set(inst.key, inst);
     for (const w of [...live.values()]) {
       if (w.falling || found.has(w.key)) continue;
       if (w.fall && !w.host.isConnected) fall(w); else w.ending = true;

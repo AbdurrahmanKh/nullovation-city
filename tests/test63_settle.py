@@ -2,6 +2,7 @@
 it asks into the Claude folder as t3/organize-<id>.json; the T3 watcher takes it and settles each thread once Claude's
 turn there ends, signing an agent in at full access through T3's own sign-in for agents for each batch and revoking
 both keys after, since his threads run in full access and a key from t3 auth session issue acts at approval-required.
+Cancel on an attack's analysis asks for the thread to be stopped first (Analyze Lock, Round 1).
 First the watcher against a fake T3 that signs agents in and refuses as T3 v0.1.11 does, with a fake t3 command for
 its keys; then the city with a Claude folder held in memory."""
 import base64, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
@@ -62,7 +63,7 @@ now_iso = lambda ago=0: time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(time
 def thread(tid, status='completed', settled=False, **o):
     return {'threadId': tid, 'title': 'Thread ' + tid, 'status': status, 'providerInstanceId': 'claudeAgent', 'model': 'claude-opus-5-5', 'projectId': 'p-g',
             'updatedAt': now_iso(5), 'createdAt': now_iso(600), 'itemCount': 0, 'pendingBackgroundTasks': [], 'settled': settled, 'runtimeMode': 'full-access', **o}
-srv = {'calls': [], 'origins': 0, 'signins': [], 'refuse': {}, 'grants': {}, 'fail_signin': False,
+srv = {'calls': [], 'origins': 0, 'signins': [], 'refuse': {}, 'grants': {}, 'fail_signin': False, 'deaf': False,
        'threads': {t['threadId']: t for t in [thread('cli:done'), thread('cli:run', 'running'), thread('cli:ask', 'waiting'), thread('cli:old', settled=True),
                                               thread('cli:arch', archived=True), thread('cli:bad'), thread('cli:race')]}}
 class H(http.server.BaseHTTPRequestHandler):
@@ -124,6 +125,12 @@ class H(http.server.BaseHTTPRequestHandler):
         elif name == 't3_thread_list': out = {'threads': [t for t in srv['threads'].values() if not t.get('archived')]}
         elif name == 't3_thread_read': out = {'items': []}
         elif name == 't3_pending_request': out = {'requestIds': []}
+        elif name == 't3_thread_interrupt':
+            tid, t = args['threadId'], srv['threads'].get(args['threadId'])
+            if not tok.startswith('full-'): return fail(f'Thread "{tid}" runs in full-access/default, above this caller\'s approval-required/default limit.')
+            if t is None: return fail('Thread ' + tid + ' was not found.')
+            if args.get('stop') and not srv['deaf']: t['status'] = 'interrupted'
+            out = {'sequence': 7}
         elif name == 't3_thread_organize':
             tid, t = args['threadId'], srv['threads'].get(args['threadId'])
             if tok.startswith('rd-'): return fail('This tool changes the environment, and this MCP client was approved for read-only access.')
@@ -157,6 +164,7 @@ def ask(settle=(), unsettle=(), at=None, **o):
     d.update(o)
     (claude / 't3' / ('organize-' + d['id'] + '.json')).write_text(json.dumps(d), encoding='utf-8')
 organizes = lambda: [(a['threadId'], a['action'], tok) for tok, n, a in srv['calls'] if n == 't3_thread_organize']
+stops = lambda tid: [(a.get('stop'), tok[:5]) for tok, n, a in srv['calls'] if n == 't3_thread_interrupt' and a['threadId'] == tid]
 queue = lambda: json.loads((local / 'Nullovation City' / 't3-organize.json').read_text()) if (local / 'Nullovation City' / 't3-organize.json').exists() else {}
 result = lambda tid: [r for r in (watch() or {}).get('organized', []) if r['thread'] == tid]
 row = lambda tid: next((t for t in watch()['threads'] if t['id'] == tid), None)
@@ -252,6 +260,29 @@ try:
     q = queue(); q['threads']['cli:ask'] = {'do': 'settle', 'at': int(time.time() * 1000) - 3 * 86400000}; (local / 'Nullovation City' / 't3-organize.json').write_text(json.dumps(q))
     look()
     ok('a settle whose turn never ended in two days is given up, and said', result('cli:ask')[-1]['ok'] is False and 'did not end within 2 days' in result('cli:ask')[-1]['error'] and 'cli:ask' not in queue()['threads'])
+    # ---------- Cancel on an attack's analysis: its thread stopped, then settled ----------
+    srv['threads']['cli:read'] = thread('cli:read', 'running')
+    ask(settle=['cli:read'], stop=['cli:read']); look()
+    ok('an ask to stop too: Claude\'s turn there is stopped, as Stop does in T3\'s own window, by an agent at full access', stops('cli:read') == [(True, 'full-')], stops('cli:read'))
+    ok('it settles once that turn has ended, not in the same breath', not srv['threads']['cli:read']['settled'] and 'cli:read' in queue()['threads'], queue())
+    look()
+    ok('at the next look it settles, and that is said', srv['threads']['cli:read']['settled'] and not queue()['threads'] and result('cli:read')[-1] and result('cli:read')[-1]['ok'] is True and len(stops('cli:read')) == 1, (queue(), result('cli:read')))
+    ok('no key left in T3 after either', not [k for k, v in state()['active'].items() if v['label'].startswith('Nullovation City settle')], state()['active'])
+    ok('watch.json says this watcher can (stopping)', watch().get('stopping') == 1)
+    srv['threads']['cli:slow'] = thread('cli:slow', 'running'); srv['deaf'] = True
+    ask(settle=['cli:slow'], stop=['cli:slow']); look(); look()
+    ok('one still at work after that is not asked again at once', len(stops('cli:slow')) == 1 and 'cli:slow' in queue()['threads'], (stops('cli:slow'), queue()))
+    q = queue(); q['threads']['cli:slow']['stopped'] = 1; (local / 'Nullovation City' / 't3-organize.json').write_text(json.dumps(q))
+    srv['deaf'] = False; look(); look()
+    ok('it is after a while, and then settles', len(stops('cli:slow')) == 2 and srv['threads']['cli:slow']['settled'] and not queue()['threads'], (stops('cli:slow'), queue()))
+    srv['threads']['cli:idle'] = thread('cli:idle'); ask(settle=['cli:idle'], stop=['cli:idle']); look()
+    ok('one whose turn had ended by itself is only settled', stops('cli:idle') == [] and srv['threads']['cli:idle']['settled'], stops('cli:idle'))
+    srv['threads']['cli:else'] = thread('cli:else', 'running'); ask(settle=['cli:old'], stop=['cli:else', 'bad id &']); look()
+    ok('a thread named to stop and not to settle is left alone', stops('cli:else') == [] and srv['threads']['cli:else']['status'] == 'running')
+    t3_open(alive=False); srv['threads']['cli:read'] = thread('cli:read', 'running'); ask(settle=['cli:read'], stop=['cli:read']); look()
+    ok('T3 closed: the ask waits', len(stops('cli:read')) == 1 and queue()['threads'].get('cli:read', {}).get('stop') is True, queue())
+    t3_open(); look(); look()
+    ok('and is done once it opens', len(stops('cli:read')) == 2 and srv['threads']['cli:read']['settled'] and not queue()['threads'], queue())
     r = subprocess.run([sys.executable, str(SETUP), '--help'], env=env, capture_output=True, timeout=60)
     ok('--help says the watcher settles a ticked task\'s threads', b'settles a task\'s T3 threads when the task is ticked off' in r.stdout)
 
