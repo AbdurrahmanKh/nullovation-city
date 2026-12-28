@@ -8,14 +8,14 @@ watcher sees it (F3); a click on a leader at work in News opens its T3 conversat
 a session file made again after three quiet days reads its task from the transcript, so the finish names the task."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
 
 # ---------- the hooks: a session file made again keeps its task ----------
 SCRIPT = ROOT / 'src' / 'setup' / 'nullovation-claude-status.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-t62-', dir=str(DATA)))
+work = pathlib.Path(work_dir(prefix='nc-t62-', dir=str(DATA)))
 folder = work / 'Claude'
 env = dict(os.environ, HOME=str(work), USERPROFILE=str(work), PYTHONUTF8='1')
 env.pop('CLAUDE_CODE_ENTRYPOINT', None)

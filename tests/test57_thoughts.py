@@ -5,13 +5,13 @@ with Claude's spark, wearing a thought bubble with that thought. First the hook,
 transcripts written as Claude Code writes them, then the city with a Claude folder held in memory."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY
+from testkit import FILE, ROOT, SHOTS, TEST_CITY, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
 
 HOOK = ROOT / 'src' / 'setup' / 'nullovation-claude-status.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-think-'))
+work = pathlib.Path(work_dir(prefix='nc-think-'))
 home, claude = work / 'home', work / 'Claude-Hooks'
 garden = work / 'Garden planner'
 for d in (home / '.claude', claude, garden):

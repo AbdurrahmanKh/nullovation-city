@@ -7,14 +7,14 @@ Then that commit's part goes and Claude's finish keeps a line with the commit's 
 of several, only the ones left stay (A3). First the watcher against real repositories, T3 closed; then the city."""
 import json, os, pathlib, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:500] + ')'))
 
 # ---------- the watcher, against real repositories ----------
 SETUP = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-hand-'))
+work = pathlib.Path(work_dir(prefix='nc-hand-'))
 home, local, claude, repo, plain = work / 'home', work / 'local', work / 'Claude-Hooks', work / 'garden', work / 'plain'
 for d in (home / '.claude', home / '.t3' / 'userdata', local, claude / 't3', repo / 'src', plain): d.mkdir(parents=True, exist_ok=True)
 (home / '.claude' / 'nullovation-city.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 'claude-folder', 'folder': str(claude)}), encoding='utf-8')

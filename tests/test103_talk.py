@@ -7,7 +7,7 @@ task's conversation too, while Claude works), and its x closes it and settles it
 which name a talk by its question rather than its Project: line, and the watcher, which reads the whole message."""
 import importlib.util, json, os, pathlib, shutil, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, until
+from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, until, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -16,7 +16,7 @@ QUESTION = 'Which beds get the most sun in the afternoon, and should the tomatoe
 
 # ---------- the hooks: a talk is named by its question, not its head ----------
 SCRIPT = ROOT / 'src' / 'setup' / 'nullovation-claude-status.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-t103-', dir=str(DATA)))
+work = pathlib.Path(work_dir(prefix='nc-t103-', dir=str(DATA)))
 folder = work / 'Claude'
 env = dict(os.environ, HOME=str(work), USERPROFILE=str(work), PYTHONUTF8='1', T3CODE_THREAD_ID='mcp:talk-1')
 env.pop('CLAUDE_CODE_ENTRYPOINT', None)

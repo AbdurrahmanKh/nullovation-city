@@ -8,7 +8,7 @@ finish; one with no finish to sit under is said on its own. Tick it shows only w
 (B3). The city opens with a Claude folder held in memory, as in test24."""
 import json, pathlib, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings, work_dir
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -16,7 +16,7 @@ def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
 # ---------- the skill's checker: an update names the task it reports on ----------
 CHECK = SKILLS / 'nullovation-city' / 'scripts' / 'check_plan.py'
 def check(d):
-    f = pathlib.Path(tempfile.mkdtemp(dir=str(DATA))) / 'change.json'
+    f = pathlib.Path(work_dir(dir=str(DATA))) / 'change.json'
     f.write_text(json.dumps(d), encoding='utf-8')
     r = subprocess.run([sys.executable, str(CHECK), str(f)], capture_output=True, timeout=60)
     return r.returncode, r.stdout.decode('utf-8', 'replace')
@@ -30,12 +30,12 @@ ok(f'and refuses a task that is not a title ({rc})', rc == 1 and '"task"' in out
 # Claude wrote updates straight into the inbox and checked them after; the city took a file with a Windows path in single
 # backslashes, not JSON, within its 3 seconds, and said "Claude sent a file the city could not read".
 def sending(home, text, name='2026-12-18-2259-garden-planner.json'):
-    draft = pathlib.Path(tempfile.mkdtemp(dir=str(DATA))) / name
+    draft = pathlib.Path(work_dir(dir=str(DATA))) / name
     draft.write_bytes(text.encode('utf-8'))
     env = {**__import__('os').environ, 'USERPROFILE': str(home), 'HOME': str(home)}
     r = subprocess.run([sys.executable, str(CHECK), '--send', str(draft)], capture_output=True, timeout=60, env=env)
     return r.returncode, r.stdout.decode('utf-8', 'replace'), draft
-home = pathlib.Path(tempfile.mkdtemp(dir=str(DATA)))
+home = pathlib.Path(work_dir(dir=str(DATA)))
 city = home / 'city folder'
 (home / '.claude').mkdir()
 (home / '.claude' / 'nullovation-city.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 'claude-folder', 'folder': str(city), 'inbox': str(city / 'inbox')}), encoding='utf-8')

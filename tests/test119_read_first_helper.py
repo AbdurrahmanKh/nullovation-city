@@ -8,12 +8,12 @@ Letting go of the task, or stopping the attack, takes the merge back out of the 
 runs, and carried by the wave that follows. Against a fake t3 command that makes real git worktrees, a fake T3 server and
 a real git repository."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
-from testkit import ROOT
+from testkit import ROOT, work_dir
 
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
 
 SETUP = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-readfirst-'))
+work = pathlib.Path(work_dir(prefix='nc-readfirst-'))
 home, local, claude = work / 'home', work / 'local', work / 'Claude-Hooks'
 t3home, repo, trees = home / '.t3', work / 'garden', work / 'worktrees'
 for d in (home / '.claude', local, claude / 't3', t3home / 'bin', t3home / 'userdata', repo, trees):

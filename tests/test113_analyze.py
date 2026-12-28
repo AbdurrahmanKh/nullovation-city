@@ -9,7 +9,7 @@ skill's checker reads the change. Played with the Claude folder held in memory a
 what the helper does with it is test114's."""
 import json, pathlib, re, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
@@ -324,7 +324,7 @@ with sync_playwright() as p:
 
 # ---------- the skill's checker ----------
 CHECK = ROOT / '.claude' / 'skills' / 'nullovation-city' / 'scripts' / 'check_plan.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-groups-')); home = work / 'home'; (home / '.claude').mkdir(parents=True); (work / 'claude' / 'city').mkdir(parents=True)
+work = pathlib.Path(work_dir(prefix='nc-groups-')); home = work / 'home'; (home / '.claude').mkdir(parents=True); (work / 'claude' / 'city').mkdir(parents=True)
 (home / '.claude' / 'nullovation-city.json').write_text(json.dumps({'folder': str(work / 'claude')}), encoding='utf-8')
 (work / 'claude' / 'city' / 'summary.json').write_text(json.dumps({'projects': [{'name': 'Garden planner', 'milestones': [{'name': 'x', 'open': [{'task': t} for t in ('One', 'Two', 'Three', 'Four')]}]}]}), encoding='utf-8')
 def check(groups, **kw):

@@ -9,12 +9,12 @@ the side bar's foot, the leader at work pacing on its thought bubble and falling
 on his face while the truck cleans. None show in the old art style or on Still."""
 import json, pathlib, shutil, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, until
+from testkit import FILE, SHOTS, TEST_CITY, until, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:400] + ')'))
 
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-walk-'))
+work = pathlib.Path(work_dir(prefix='nc-walk-'))
 garden = work / 'Garden planner'
 garden.mkdir(parents=True)
 FAKE = """

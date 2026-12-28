@@ -13,14 +13,14 @@ tick. By hand: Link a thread in the task panel, a field over the watcher's threa
 unlinks it. First the hook and the skill's checker, then the city with a Claude folder held in memory."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until
+from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
 
 # ---------- the hook writes the session's thread ----------
 HOOK = ROOT / 'src' / 'setup' / 'nullovation-claude-status.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-link-'))
+work = pathlib.Path(work_dir(prefix='nc-link-'))
 home, claude, garden_dir = work / 'home', work / 'Claude-Hooks', work / 'garden'
 for d in (home / '.claude', claude, garden_dir):
     d.mkdir(parents=True, exist_ok=True)

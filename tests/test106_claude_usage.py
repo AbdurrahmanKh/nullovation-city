@@ -7,14 +7,14 @@ turn and its click, the Claude view in Bubbles, the Claude tab in Reports, Proxi
 the Attack panel's line, its switch in Settings, Life, and nothing of it with no watcher."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, until
+from testkit import FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, until, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:500] + ')'))
 
 # ---------- the watcher ----------
 SETUP = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-usage-'))
+work = pathlib.Path(work_dir(prefix='nc-usage-'))
 home, local, claude = work / 'home', work / 'local', work / 'Claude-Hooks'
 t3home, projects = home / '.t3', home / '.claude' / 'projects'
 logs = t3home / 'userdata' / 'logs' / 'provider'

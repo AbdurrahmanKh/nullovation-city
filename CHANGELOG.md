@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.45 (2026-12-28)
+
+The tests clean up after themselves (his task "Analyze the garbage", Storage Cleanup, Round 1, D1). Nothing in the city itself changes.
+- **Work folders:** a pass asks the test kit for its work folder (`work_dir` in `tests/testkit.py`), which is taken away when the pass ends, however it ends, git's read-only files included.
+- **No more leftovers:** until now three passes left a folder in `tests/data` for every update they checked, 3,743 by 28 December, and the passes that make git repositories left theirs in the system's temp folder, 813 of them.
+
 ## 1.0.44 (2026-12-28)
 
 An attack goes in waves you make and change (his task "Turn the attack's groups into waves I can create and change").

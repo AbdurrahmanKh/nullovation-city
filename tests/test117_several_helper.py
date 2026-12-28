@@ -6,12 +6,12 @@ an attack and the watcher that moves the rest along are two programs: started sl
 did meanwhile. An attack's threads are read however far down T3's list they are. Against a fake t3 command that makes real
 git worktrees, a fake T3 server and two real git repositories."""
 import http.server, importlib.util, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
-from testkit import ROOT
+from testkit import ROOT, work_dir
 
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
 
 SETUP = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-several-'))
+work = pathlib.Path(work_dir(prefix='nc-several-'))
 home, local, claude = work / 'home', work / 'local', work / 'Claude-Hooks'
 t3home, trees = home / '.t3', work / 'worktrees'
 REPO = {'garden': work / 'garden', 'recipes': work / 'recipes'}

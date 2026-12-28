@@ -9,7 +9,7 @@ fake t3 command that makes real git worktrees. Then two tasks that share a conve
 conversation really worked on it, ticks, and the tasks tied the old way."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, until
+from testkit import FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, until, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:500] + ')'))
@@ -17,7 +17,7 @@ FAKE = (ROOT / 'tests' / 'test97_attack.py').read_text(encoding='utf-8').split('
 
 # ---------- a real repository, the real helper, and a t3 command that makes real worktrees ----------
 SETUP = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-own-'))
+work = pathlib.Path(work_dir(prefix='nc-own-'))
 home, local, claude, repo, trees = work / 'home', work / 'local', work / 'Claude-Hooks', work / 'garden', work / 'worktrees'
 t3home = home / '.t3'
 for d in (home / '.claude', local, claude / 't3', t3home / 'bin', t3home / 'userdata', repo, trees):

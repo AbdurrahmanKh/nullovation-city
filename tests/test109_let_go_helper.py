@@ -8,12 +8,12 @@ rest merge and are pushed; after a stop nothing is. The watcher answers for the 
 such a task goes on from its work: in its own conversation and copy, else in a new one from its branch. Against a fake t3
 command that makes real git worktrees, a fake T3 server that signs agents in, and a real git repository."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
-from testkit import ROOT
+from testkit import ROOT, work_dir
 
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
 
 SETUP = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-letgo-'))
+work = pathlib.Path(work_dir(prefix='nc-letgo-'))
 home, local, claude = work / 'home', work / 'local', work / 'Claude-Hooks'
 t3home, repo, trees, remote = home / '.t3', work / 'garden', work / 'worktrees', work / 'remote.git'
 for d in (home / '.claude', local, claude / 't3', t3home / 'bin', t3home / 'userdata', repo, trees):

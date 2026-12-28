@@ -11,12 +11,12 @@ stuck on changes in your folder goes again by itself once it is clean; and it ta
 (t3/go-<id>.json), sending its own words. Against a fake t3 command that makes real git worktrees, a fake T3 server for the watcher's look,
 and a real git repository."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
-from testkit import ROOT
+from testkit import ROOT, work_dir
 
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:400] + ')'))
 
 SETUP = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-attack-'))
+work = pathlib.Path(work_dir(prefix='nc-attack-'))
 home, local, claude = work / 'home', work / 'local', work / 'Claude-Hooks'
 t3home = home / '.t3'
 repo, nogit, dirty, trees = work / 'garden', work / 'plain', work / 'dirty', work / 'worktrees'

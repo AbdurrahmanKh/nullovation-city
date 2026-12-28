@@ -11,7 +11,7 @@ commit's turn ends. With no T3 thread, the message shows with No alone. A newer 
 older. The skill's checker takes a commit and a committed change and refuses what breaks the rules. PC only (P1)."""
 import json, pathlib, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -21,7 +21,7 @@ SK = SKILLS / 'nullovation-city'
 CHECK = SK / 'scripts' / 'check_plan.py'
 def check(changes, **top):
     d = {'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'task': 'Draw the beds on a grid', 'summary': 'Beds drawn', 'changes': changes, **top}
-    f = pathlib.Path(tempfile.mkdtemp(dir=str(DATA))) / 'change.json'
+    f = pathlib.Path(work_dir(dir=str(DATA))) / 'change.json'
     f.write_text(json.dumps(d), encoding='utf-8')
     r = subprocess.run([sys.executable, str(CHECK), str(f)], capture_output=True, timeout=60)
     return r.returncode, r.stdout.decode('utf-8', 'replace')

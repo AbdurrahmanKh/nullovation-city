@@ -10,7 +10,7 @@ for a session in a terminal, on a ticked task, or while the sends cannot go thro
 the city wrote goes through the real helper against a fake t3: t3 thread send, with "done" on its input."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -238,7 +238,7 @@ with sync_playwright() as p:
 
 # ---------- the send, through the real helper: t3 thread send, with "done" on its input ----------
 SETUP = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-t65-', dir=str(DATA)))
+work = pathlib.Path(work_dir(prefix='nc-t65-', dir=str(DATA)))
 try:
     home, local, claude = work / 'home', work / 'local', work / 'Claude'
     t3home = home / '.t3'

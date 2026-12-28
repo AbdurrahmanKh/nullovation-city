@@ -7,13 +7,13 @@ First the watcher against a fake T3 that signs agents in and refuses as T3 v0.1.
 its keys; then the city with a Claude folder held in memory."""
 import base64, hashlib, http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY
+from testkit import FILE, ROOT, SHOTS, TEST_CITY, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
 
 SETUP = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-settle-'))
+work = pathlib.Path(work_dir(prefix='nc-settle-'))
 home, local, claude = work / 'home', work / 'local', work / 'Claude-Hooks'
 t3home = home / '.t3'
 garden = work / 'Garden planner'

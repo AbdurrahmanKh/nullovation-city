@@ -7,13 +7,13 @@ nothing is ever sent to a real T3; then the city with a Claude folder held in me
 wrote and its answer put back, as the folder on disk would carry it."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY, choose
+from testkit import FILE, ROOT, SHOTS, TEST_CITY, choose, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
 
 SETUP = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-t3-'))
+work = pathlib.Path(work_dir(prefix='nc-t3-'))
 home, local, claude = work / 'home', work / 'local', work / 'Claude-Hooks'
 t3home = home / '.t3'
 garden = work / 'Garden planner'                       # the building's folder, on disk

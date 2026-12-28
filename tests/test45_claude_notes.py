@@ -15,7 +15,7 @@ you can add your own there (Y1); a task's copy and the city summary carry them. 
 city opens with a Claude folder held in memory, as in test24."""
 import json, pathlib, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings, work_dir
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -23,7 +23,7 @@ def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
 # ---------- the skill's checker ----------
 CHECK = SKILLS / 'nullovation-city' / 'scripts' / 'check_plan.py'
 def check(changes, **top):
-    f = pathlib.Path(tempfile.mkdtemp(dir=str(DATA))) / 'change.json'
+    f = pathlib.Path(work_dir(dir=str(DATA))) / 'change.json'
     f.write_text(json.dumps({'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'summary': 'Notes', 'changes': changes, **top}), encoding='utf-8')
     r = subprocess.run([sys.executable, str(CHECK), str(f)], capture_output=True, timeout=60)
     return r.returncode, r.stdout.decode('utf-8', 'replace')

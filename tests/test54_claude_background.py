@@ -11,7 +11,7 @@ subagent's own tools no longer turn a finish or a question back into work. Part 
 that background shows as working, past working's 20 quiet minutes, and as finished once its time is up."""
 import datetime, json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -20,7 +20,7 @@ SCRIPT = ROOT / 'src' / 'setup' / 'nullovation-claude-status.py'
 SETUP = SCRIPT.read_text(encoding='utf-8')
 
 # ---------- part one: the hook, on transcripts ----------
-home = pathlib.Path(tempfile.mkdtemp(prefix='nc-bg-', dir=str(DATA)))
+home = pathlib.Path(work_dir(prefix='nc-bg-', dir=str(DATA)))
 env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), PYTHONUTF8='1')
 env.pop('CLAUDE_CODE_ENTRYPOINT', None)
 def run(*args, stdin=''):

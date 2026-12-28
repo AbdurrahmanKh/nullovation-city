@@ -7,12 +7,12 @@ why and can be asked again or left out; the box can be turned on and off while t
 stop a review too; its copy goes and its conversation is settled once the task is merged. Against a fake t3 command that
 makes real git worktrees, a fake T3 server and a real git repository."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
-from testkit import ROOT
+from testkit import ROOT, work_dir
 
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
 
 SETUP = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
-work = pathlib.Path(tempfile.mkdtemp(prefix='nc-review-'))
+work = pathlib.Path(work_dir(prefix='nc-review-'))
 home, local, claude = work / 'home', work / 'local', work / 'Claude-Hooks'
 t3home, repo, trees = home / '.t3', work / 'garden', work / 'worktrees'
 for d in (home / '.claude', local, claude / 't3', t3home / 'bin', t3home / 'userdata', repo, trees):

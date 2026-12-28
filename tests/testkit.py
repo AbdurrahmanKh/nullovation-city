@@ -3,7 +3,7 @@
 Every path is built from the source folder, one up from here, so the passes run wherever the source is unpacked:
 /home/claude/nc in a claude.ai chat, or any folder on Windows, macOS or Linux for Claude Code. The files the passes
 upload are drawn here on first use, into tests/data/, so a fresh copy of the source needs nothing else."""
-import json, os, pathlib, subprocess, sys, time
+import atexit, json, os, pathlib, shutil, stat, subprocess, sys, tempfile, time
 
 if os.name == 'nt' and not sys.flags.utf8_mode:      # Windows: run again in UTF-8 mode, so Arabic text reads and prints
     sys.exit(subprocess.call([sys.executable, '-X', 'utf8', *sys.argv]))
@@ -205,6 +205,25 @@ def fixture(name):
     if not path.exists():
         _DRAW[name](path)
     return str(path)
+
+
+def _clear(path):
+    """Takes a work folder away, the read-only files git writes included, which a plain rmtree leaves on Windows."""
+    def again(fn, p, _):
+        try:
+            os.chmod(p, stat.S_IWRITE)
+            fn(p)
+        except OSError:
+            pass
+    shutil.rmtree(path, onexc=again) if sys.version_info >= (3, 12) else shutil.rmtree(path, onerror=again)
+
+
+def work_dir(prefix='nc-', dir=None):
+    """A folder for a pass's own files, in place of tempfile.mkdtemp: in the system's temp folder, or in `dir`. It is
+    taken away when the pass ends, however it ends, so no pass leaves folders behind in tests/data or the temp folder."""
+    path = tempfile.mkdtemp(prefix=prefix, dir=dir)
+    atexit.register(_clear, path)
+    return path
 
 
 def until(pg, cond, timeout=10000, every=100):

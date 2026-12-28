@@ -6,7 +6,7 @@ opens the city with a folder held in memory, standing in for the one the hooks w
 session lands on, the bubbles on the map, the status card, and Settings, Links."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, until
+from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, until, work_dir
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -15,7 +15,7 @@ SCRIPT = ROOT / 'src' / 'setup' / 'nullovation-claude-status.py'
 SETUP = SCRIPT.read_text(encoding='utf-8')
 
 # ---------- part one: the script, as Claude Code runs it ----------
-home = pathlib.Path(tempfile.mkdtemp(prefix='nc-claude-', dir=str(DATA)))
+home = pathlib.Path(work_dir(prefix='nc-claude-', dir=str(DATA)))
 env = dict(os.environ, HOME=str(home), USERPROFILE=str(home), PYTHONUTF8='1')
 env.pop('CLAUDE_CODE_ENTRYPOINT', None)
 def run(*args, stdin=''):
