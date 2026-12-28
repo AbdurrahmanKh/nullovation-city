@@ -89,12 +89,12 @@ with sync_playwright() as p:
     ST = {'k1': 'merged', 'k2': 'waiting', 'k3': 'working', 'k4': 'stopped', 'k5': 'merging'}
     EX = {'k2': {'why': 'Which file format?'}, 'k4': {'why': 'API Error: 529 Overloaded'}, 'k1': {'version': '1.0.1'}}
     ev(f"() => {{ Attack.open(); }}"); watch([view(ST, merge=STUCK, extra=EX)]); pg.mouse.move(1400, 20); pg.wait_for_timeout(150)
-    ok('Let go shows on the rows that wait on you, beside what moves them along', [row(k)['let'] for k in ('k2', 'k4', 'k5')] == ['shown'] * 3 and row('k4')['act'] == 'Carry on' and row('k5')['act'] == 'Merge it now', [row(k) for k in ('k2', 'k4', 'k5')])
+    ok('Let go waits for the pointer on every row, also on those that wait on you, whose own buttons show', [row(k)['let'] for k in ('k2', 'k4', 'k5')] == ['pointed'] * 3 and row('k4')['act'] == 'Carry on' and row('k5')['act'] == 'Merge it now', [row(k) for k in ('k2', 'k4', 'k5')])
     ok('on one at work only while it is pointed at, and on a merged one not at all', row('k3')['let'] == 'pointed' and row('k1')['let'] is None, (row('k3'), row('k1')))
     pg.hover('.atk-row[data-row="k3"]'); pg.wait_for_timeout(100)
-    x = ev("""() => { const r = document.querySelector('.atk-row[data-row="k3"]'), l = r.querySelector('.atk-let').getBoundingClientRect(), t = r.querySelector('.atk-tile').getBoundingClientRect(), a = r.getBoundingClientRect(), n = r.querySelector('.atk-branch').getBoundingClientRect();
+    x = ev("""() => { const r = document.querySelector('.atk-row[data-row="k3"]'), l = r.querySelector('.atk-let').getBoundingClientRect(), t = r.querySelector('.atk-tile').getBoundingClientRect(), a = r.getBoundingClientRect(), n = r.querySelector('.atk-row-title').getBoundingClientRect();
       return { in: l.top >= a.top && l.bottom <= a.bottom && l.right <= t.left, clear: l.left > n.left + 60, h: Math.round(a.height) }; }""")
-    ok(f'there it sits in the row, clear of its tile and its branch ({x})', row('k3')['let'] == 'shown' and x['in'] and x['clear'] and x['h'] < 62, x)
+    ok(f'there it sits in the row, clear of its tile and its title ({x})', row('k3')['let'] == 'shown' and x['in'] and x['clear'] and x['h'] < 62, x)
     ok('Stop the attack sits on the line over the rows', text('.atk-since-row .atk-stop') == 'Stop the attack')
     pg.screenshot(path=str(SHOTS / 'test110_rows.png'))
 
@@ -123,6 +123,7 @@ with sync_playwright() as p:
     ok('the attack counts the four it still has', text('#btnAttack .atk-btn-count') == '1/4' and '1 of 4 merged' in ev("() => document.querySelector('#btnAttack').title"), text('#btnAttack'))
     ok(f'and no longer waits on it ({line()})', line() == 'We need you on two tasks.', line())
     ok('the attack no longer has it', not ev(f"() => Attack.has({task(T2)})") and ev(f"() => Attack.has({task(T3t)})"))
+    pg.click('[data-key="add"]'); pg.wait_for_timeout(120)
     ok('it is among the tasks to add again, saying work waits on a branch', text(f'.atk-add .atk-task[data-id="{tid(T2)}"] .left-mark') == 'Work waiting on a branch, from today', text('.atk-add'))
     pg.screenshot(path=str(SHOTS / 'test110_let.png'))
 
@@ -130,7 +131,7 @@ with sync_playwright() as p:
     TAKE = lambda st, **o: {'thread': 'mcp:merge', 'state': st, 'current': 'k5', **o}
     st5 = {**ST, 'k2': 'let', 'k5': 'letting'}
     watch([view(st5, merge=TAKE('taking'), extra={**EX, **LET})])
-    ok('a merge being taken back says so', row('k5')['word'] == 'Letting go' and row('k5')['sub'] == 'Claude puts your folder back' and 'putting your folder back' in (text('.atk-merge') or ''), (row('k5'), text('.atk-merge')))
+    ok('a merge being taken back says so', row('k5')['word'] == 'Letting go' and row('k5')['sub'] == 'Claude puts your folder back', row('k5'))
     watch([view(st5, merge=TAKE('stuck', why='One change could be yours.'), extra={**EX, **LET})])
     ok('stuck there it waits on you, with why and Carry on', row('k5') == {'tone': 't-ask', 'word': 'Letting go, waiting on you', 'sub': None, 'why': 'One change could be yours.', 'act': 'Carry on', 'let': None}, row('k5'))
 
@@ -218,7 +219,7 @@ with sync_playwright() as p:
     f = files('^t3/let-')
     ok('Stop it asks the watcher for the whole attack', len(f) == 1 and f[0]['do'] == 'stop' and f[0]['attack'] == aid and 'key' not in f[0], f)
     ok('at once: the rows say Stopping, but for the merged one', [row(n2[t])['word'] for t in (T2, T3t, T4)] == ['Merged, 1.0.2', 'Stopping', 'Stopping'] and 'Stopping: Claude stops where it is.' in text('.atk-since'), (texts('.atk-state'), text('.atk-since')))
-    ok('with nothing more to press or add', not has('.atk-stop') and not has('.atk-let') and not has('.atk-add'))
+    ok('with nothing more to press or add', not has('.atk-stop') and not has('.atk-let') and not has('.atk-add') and not has('[data-key="add"]'))
     S = {'state': 'stopping', 'stop': {'at': now}}
     watch([view2({T2: 'merged', T3t: 'working', T4: 'working'}, extra={T2: {'version': '1.0.2'}}, merge={'thread': 'mcp:merge', 'state': 'taking', 'current': n2[T4]}, **S)])
     ok(f'a merge half done: Claude puts your folder back first ({line()})', 'Stopping: Claude puts your folder back as it was before the merge.' in text('.atk-since') and line() == 'Stopping. What’s merged stays on this PC.' and 'stopping' in ev("() => document.querySelector('#btnAttack').title"), (text('.atk-since'), line()))
@@ -250,7 +251,7 @@ with sync_playwright() as p:
     # one let go of and taken up again in the same attack shows once
     watch([za()]); ev(f"""() => {{ const a = getProject('{gp}').attacks.at(-1); a.tasks[0].let = Date.now(); a.tasks.push({{ ...a.tasks[0], key: 'z3', branch: 'attack/x-z3' }}); delete a.tasks[2].let; }}""")
     v = za(); v['tasks'] = [{**v['tasks'][0], 'state': 'let', 'letAt': now, 'work': 1}, v['tasks'][1], {**v['tasks'][0], 'key': 'z3', 'branch': 'attack/x-z3', 'state': 'working'}]; watch([v])
-    ok('one let go of and taken up again in the same attack is there once', ev("() => [...document.querySelectorAll('.atk-row')].map(r => r.dataset.row)") == ['z2', 'z3'] and text('#btnAttack .atk-btn-count') == '0/2', ev("() => [...document.querySelectorAll('.atk-row')].map(r => r.dataset.row)"))
+    ok('one let go of and taken up again in the same attack is there once', ev("() => [...document.querySelectorAll('.atk-row:not(.atk-last)')].map(r => r.dataset.row)") == ['z2', 'z3'] and text('#btnAttack .atk-btn-count') == '0/2', ev("() => [...document.querySelectorAll('.atk-row:not(.atk-last)')].map(r => r.dataset.row)"))
     bad = [e for e in errors if 'favicon' not in e]
     ok('no console errors', not bad, bad[:5])
     b.close()

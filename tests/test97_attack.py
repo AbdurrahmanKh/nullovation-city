@@ -66,10 +66,14 @@ with sync_playwright() as p:
     tid = lambda text: ev(f"() => {task(text)}.id")
     proj = lambda: ev(f"() => JSON.parse(JSON.stringify(getProject('{gp}')))")
     text = lambda sel: ev(f"() => {{ const e = document.querySelector({json.dumps(sel)}); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }}")
+    def about():                                            # what the ? over the rows says (Attack UX: Intention, Round 1)
+        if not ev("() => !!document.querySelector('.atk-run-main .atk-says')"): pg.click('[data-key="more-about"]'); pg.wait_for_timeout(80)
+        return text('.atk-run-main .atk-says')
     texts = lambda sel: ev(f"() => [...document.querySelectorAll({json.dumps(sel)})].map(e => e.textContent.replace(/\\s+/g, ' ').trim())")
     quiet = lambda: ev("() => { const t = document.querySelector('#toast'); t.className = 'toast'; t.textContent = ''; }")
     toast = lambda: ev("() => document.querySelector('#toast').textContent")
     def watch(attacks=None, folders=None, running=True, attacking=1, threads=None):
+        pg.mouse.move(5, 5)                                   # no row moves while the pointer is on the list
         d = {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': running, 't3': '0.1.11', 'threads': threads or []}
         if attacking: d['attacking'] = 1
         if attacks is not None: d['attacks'] = attacks
@@ -155,10 +159,11 @@ with sync_playwright() as p:
        and 'Publish the app' not in texts('.atk-task .atk-task-text') and ev("() => document.activeElement.classList.contains('atk-ms')"))
     pg.click('.atk-ms:has-text("Launch")'); pg.wait_for_timeout(150)
     ok('Attack waits for tasks, saying so', ev("() => document.querySelector('#atkGo').getAttribute('aria-disabled') === 'true'") and 'Pick the tasks' in text('#atkWhy'))
-    ok('the watcher drawing it again leaves an open picker alone', ev("() => { const s = document.querySelector('#atkAgent'); s.focus(); Attack.fromWatch(); return document.querySelector('#atkAgent') === s; }"))
+    ev("() => { const s = document.createElement('select'); s.id = 'probeSel'; document.querySelector('.atk-foot').append(s); s.focus(); }")
+    ok('the watcher drawing it again leaves an open picker alone', ev("() => { const s = document.querySelector('#probeSel'); Attack.fromWatch(); const same = document.querySelector('#probeSel') === s; s.remove(); return same; }"))
     ok('the folder shows as its link is called, then its path (his note: "folders should show what they are called in links, + the path")',
        text('.atk-foot .atk-folder-name') == 'Garden repo' and text('.atk-foot .atk-path') == FOLDER, text('.atk-foot .atk-line'))
-    ok('the agent shows under it', ev("() => !!document.querySelector('#atkAgent') && !!document.querySelector('#atkEffort')"))
+    ok('the agent shows under it', texts('.atk-model b')[:2] == ['Tasks:', 'Merges:'] and bool(text('[data-key="ag-all"]')))
     # an errand is greyed, and cannot be picked (Attack System, Round 1; his note: "Errands should be grayed out")
     ev(f"() => {{ {task('Publish the app')}.shift = 'errand'; changed(getProject('{gp}'), {{ touch: false }}); }}"); ev("() => Attack.open()"); pg.wait_for_timeout(150)
     ok('an errand stays in its milestone, greyed, its box off', ev("""() => { const r = [...document.querySelectorAll('.atk-task')].find(x => x.textContent.includes('Publish the app'));
@@ -255,8 +260,8 @@ with sync_playwright() as p:
     ok('the picks are cleared', ev("() => !document.querySelector('.atk-task input:checked')"))
     ok('the panel now shows the attack on its building, by its tile, with New attack beside it (Several Attacks at Once, Round 1, A1)', texts('.atk-t .atk-t-name') == ['Garden planner', 'New attack']
        and text('.atk-t.on .atk-t-name') == 'Garden planner' and text('#atkTitle') == 'Attack', texts('.atk-t .atk-t-name'))
-    ok('with its folder as its link is called, then its path', text('.atk-run-folder .atk-folder-name') == 'Garden repo' and text('.atk-run-folder .atk-path') == FOLDER, text('.atk-run-folder'))
-    ok('a row per task, starting', texts('.atk-row .atk-row-title') == [T1, T2] and all(s.startswith('Starting') for s in texts('.atk-row .atk-state')), texts('.atk-row .atk-state'))
+    ok('with its folder as its link is called, then its path', (about() or True) and text('.atk-run-folder .atk-folder-name') == 'Garden repo' and text('.atk-run-folder .atk-path') == FOLDER, text('.atk-run-folder'))
+    ok('a row per task, starting', texts('.atk-row .atk-row-title') == [T1, T2] and all(s.startswith('Starting') for s in texts('.atk-row:not(.atk-last) .atk-state')), texts('.atk-row:not(.atk-last) .atk-state'))
 
     # ---------- the helper's answer: each task keeps its thread ----------
     key = {t['title']: t['key'] for t in ask['tasks']}
@@ -281,61 +286,62 @@ with sync_playwright() as p:
                 'line': [key[t] for t in line], 'merge': merge or {}, 'finish': finish or {}, 'tasks': tasks}
     ok_folder = {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}
     watch([view({T1: 'working', T2: 'working'})], ok_folder)
-    st = texts('.atk-row .atk-state')
+    st = texts('.atk-row:not(.atk-last) .atk-state')
     ok(f'working, and the one that needs a round is building its round (his note: "it should say building a wizard round") ({st})', st == ['Working', 'Building a wizard round'])
-    ok('each row shows its branch', texts('.atk-row .atk-branch') == [br[T1], br[T2]])
+    ok('each row\'s title says its branch, in its tooltip', ev("() => [...document.querySelectorAll('.atk-row:not(.atk-last) .atk-row-title')].map(e => e.title)") == ['Open this task. Its branch: ' + br[T] for T in (T1, T2)])
     ok('each row ends in its conversation\'s tile, which says its state (Moving an Attack Along, Round 1, row 8: "a tile with states")',
-       ev("() => document.querySelectorAll('.atk-row > button.atk-tile .atk-state').length") == 2)
+       ev("() => document.querySelectorAll('.atk-row:not(.atk-last) > button.atk-tile .atk-state').length") == 2)
     pg.click('.atk-row .atk-tile'); pg.wait_for_timeout(100)
     ok('a click on it opens the thread in T3', ev("() => window.__opened.slice(-1)[0]") == 't3code://threads/env-1234/mcp%3Ath-1', ev("() => window.__opened.slice(-1)[0]"))
     watch([view({T1: 'waiting', T2: 'working'}, extra={T1: {'why': 'Which grid size?'}})], ok_folder)
-    st, why = texts('.atk-row .atk-state'), texts('.atk-row .atk-state-why')
+    st, why = texts('.atk-row:not(.atk-last) .atk-state'), texts('.atk-row:not(.atk-last) .atk-state-why')
     ok(f'a task that stopped to ask says it waits on you, with what it asks ({st[0]}, {why})', st[0] == 'Waiting on you' and why == ['Which grid size?'])
     # a task whose turn waits on its own command, the tests, runs in the background (his note: "it shows waiting on you
     # while its running test ... I should know that it is running tests")
     watch([view({T1: 'background', T2: 'working'}, extra={T1: {'why': 'Run the passes the change needs'}})], ok_folder)
-    st, sub = texts('.atk-row .atk-state'), texts('.atk-row .atk-tile-sub')
-    ok(f'a task running its tests in the background says so, with what it runs ({st[0]}, {sub})', st[0] == 'Running in the background' and sub == ['Run the passes the change needs']
+    st, sub = texts('.atk-row:not(.atk-last) .atk-state'), texts('.atk-row .atk-tile-sub')
+    ok(f'a task running its tests says so, and never the words of the command ({st[0]}, {sub})', st[0] == 'Running its tests' and sub == []
        and ev("() => document.querySelector('.atk-row').classList.contains('t-work')"))
     th = lambda tid, status, bgn: {'id': tid, 'env': 'env-1234', 'title': tid, 'status': status, 'folder': FOLDER, 'model': 'claude-opus-5-5', 'updated': ev('() => Date.now()'), 'created': 0, 'background': bgn, 'approval': True}
     watch([view({T1: 'waiting', T2: 'working'})], ok_folder, threads=[th('mcp:th-1', 'waiting', 1)])
-    ok('from a watcher before it, a thread waiting with its own command pending and no question reads the same', texts('.atk-row .atk-state')[0] == 'Running in the background', texts('.atk-row .atk-state'))
+    ok('from a watcher before it, a thread waiting with its own command pending and no question reads the same', texts('.atk-row:not(.atk-last) .atk-state')[0] == 'Working', texts('.atk-row:not(.atk-last) .atk-state'))
     watch([view({T1: 'waiting', T2: 'working'})], ok_folder, threads=[th('mcp:th-1', 'waiting', 0)])
-    ok('with no command of its own, it waits for your OK', texts('.atk-row .atk-state')[0] == 'Waiting for your OK', texts('.atk-row .atk-state'))
-    ok('it says when it started and how it merges', 'so far' in text('.atk-since') and 'Each finished task is tried with what is merged, then merged into main, one at a time.' in text('.atk-since'), text('.atk-since'))
-    ok('no side panel while no round waits', ev("() => !document.querySelector('.atk-side')"))
-    # a round arrives for the task that needed one: it lines up beside the attack
+    ok('with no command of its own, it waits for your OK', texts('.atk-row:not(.atk-last) .atk-state')[0] == 'Waiting for your OK', texts('.atk-row:not(.atk-last) .atk-state'))
+    ok('it says when it started and how it merges', 'so far' in text('.atk-since') and 'Each finished task is tried with what is merged, then merged into main, one at a time.' in about(), about())
+    ok('no round on any tile while none waits', ev("() => !document.querySelector('.atk-rt')"))
+    # a round arrives for the task that needed one: it is on the task's own tile, first in the list since it waits for you
     ev(f"""(r) => {{ const t = {task(T2)}; giveRound(t, {{ title: r.config.title, file: 'x-round1.json', folder: '', q: r, a: null, marked: false, at: Date.now() }}); changed(getProject('{gp}'), {{ touch: false }}); }}""", round_of('Save Plan, Round 1', 3))
     watch([view({T1: 'working', T2: 'round'})], ok_folder)
-    ok('a round waiting for answers lines up in Unanswered wizard rounds', text('.atk-side .atk-h') == 'Unanswered wizard rounds' and texts('.atk-round-title') == ['Save Plan, Round 1'], texts('.atk-round-title'))
-    ok('its row says it waits for your answers', texts('.atk-row .atk-state')[1] == 'Waiting for your answers', texts('.atk-row .atk-state'))
-    ok('the round says how far it is, with Wizard it, Go on without my answers and no Done Answering yet', 'Waiting for answers (3 questions)' in text('.atk-round-state') and texts('.atk-round-acts button') == ['Wizard it', 'Go on without my answers'], texts('.atk-round-acts button'))
+    ok('a round waiting for answers is on its task\'s tile', texts('.atk-rt-name') == ['Save Plan, Round 1'] and ev("() => document.querySelector('.atk-rt').closest('.atk-row').classList.contains('t-ask')"), texts('.atk-rt-name'))
+    ok('its row first, since it waits for you', texts('.atk-row:not(.atk-last) .atk-row-title') == [T2, T1], texts('.atk-row .atk-row-title'))
+    ok('it says how far it is, with the hat and Done', text('.atk-rt-n') == '0/3' and texts('.atk-rt-acts button') == ['', 'Done'], texts('.atk-rt-acts button'))
     pg.screenshot(path=str(SHOTS / 'test97_running.png'))
-    pg.click('.atk-round-acts button'); pg.wait_for_timeout(200)
-    ok('Wizard it opens the round in your wizard', any('dwizard' in x or 'decision-wizard' in x for x in ev("() => window.__opened.slice()")) or ev("() => document.querySelectorAll('a[target=_blank]').length >= 0"))
+    pg.click('.atk-rt-hat'); pg.wait_for_timeout(200)
+    ok('the hat opens the round in your wizard', any('dwizard' in x or 'decision-wizard' in x for x in ev("() => window.__opened.slice()")) or ev("() => document.querySelectorAll('a[target=_blank]').length >= 0"))
     # answered: Done Answering sends done to the task's thread, and the side panel goes
     ev(f"""() => {{ const t = {task(T2)}; t.round.a = {{ meta: {{ tool: 'decision-wizard', total: 3, answered: 3, open: 0 }}, answers: t.round.q.questions.map(q => ({{ id: q.id, status: 'picked', answer: 'Yes' }})) }}; changed(getProject('{gp}'), {{ touch: false }}); Attack.fromWatch(); }}""")
     pg.wait_for_timeout(150)
-    ok('once answered it offers Done Answering', 'Done Answering' in texts('.atk-round-acts button'), texts('.atk-round-acts button'))
+    ok('once answered it says so', text('.atk-rt-n') == '3/3' and text('.atk-rt-say') == 'All answered', text('.atk-rt'))
     before = len(ev("() => [...window.__sub.keys()].filter(k => /^t3\\/send-/.test(k))"))
-    pg.click('.atk-round-acts .atk-done'); pg.wait_for_timeout(400)
+    pg.click('.atk-rt .atk-done'); pg.wait_for_timeout(400)
     sends = ev("() => [...window.__sub.keys()].filter(k => /^t3\\/send-/.test(k)).map(k => JSON.parse(window.__sub.get(k).text))")
-    ok('Done Answering sends "done" into the task\'s own thread', len(sends) == before + 1 and sends[-1].get('message') == 'done' and sends[-1].get('thread') == 'mcp:th-2', sends[-1:])
-    ok('and the side panel closes, no round left waiting', ev("() => !document.querySelector('.atk-side')"))
+    ok('Done sends "done" into the task\'s own thread', len(sends) == before + 1 and sends[-1].get('message') == 'done' and sends[-1].get('thread') == 'mcp:th-2', sends[-1:])
+    ok('and the round leaves its tile', ev("() => !document.querySelector('.atk-rt')"))
     # done, in line, merging
     watch([view({T1: 'done', T2: 'done'}, line=(T2, T1))], ok_folder)
-    st = texts('.atk-row .atk-state')
+    st = texts('.atk-row:not(.atk-last) .atk-state')
     ok(f'done tasks say their place in line, in the order they finished ({st})', st == ['Done, 2nd in line', 'Done, next in line'])
     watch([view({T1: 'done', T2: 'merging'}, line=(T1,), merge={'thread': 'mcp:merge', 'state': 'merging', 'current': key[T2]})], ok_folder)
-    ok('one merges at a time', texts('.atk-row .atk-state') == ['Done, next in line', 'Merging'], texts('.atk-row .atk-state'))
-    ok('the merge thread shows, with Open', 'Merge thread: merging' in text('.atk-merge') and ev("() => !!document.querySelector('.atk-merge .atk-open')"), text('.atk-merge'))
+    ok('one merges at a time', texts('.atk-row:not(.atk-last) .atk-state') == ['Done, next in line', 'Merging'], texts('.atk-row:not(.atk-last) .atk-state'))
+    ok('the last row opens the merges\' conversation', text('.atk-last .atk-row-title') == 'The full tests, then the push' and ev("() => document.querySelector('.atk-last .atk-tile').tagName") == 'BUTTON', text('.atk-last'))
     watch([view({T1: 'done', T2: 'merging'}, line=(T1,), merge={'thread': 'mcp:merge', 'state': 'stuck', 'current': key[T2], 'why': 'Two tasks changed the same line.'})], ok_folder)
-    ok('a merge that needs you says so in its place, with why', texts('.atk-row .atk-state')[1] == 'Merge stuck' and texts('.atk-row .atk-state-why') == ['Two tasks changed the same line.'], (texts('.atk-row .atk-state'), texts('.atk-row .atk-state-why')))
+    ok('a merge that needs you says so in its place, with why', texts('.atk-row:not(.atk-last) .atk-state')[0] == 'Merge stuck' and texts('.atk-row:not(.atk-last) .atk-state-why') == ['Two tasks changed the same line.'], (texts('.atk-row:not(.atk-last) .atk-state'), texts('.atk-row:not(.atk-last) .atk-state-why')))
     watch([view({T1: 'done', T2: 'merged'}, line=(T1,), merge={'thread': 'mcp:merge', 'state': 'idle'}, extra={T2: {'version': '1.0.1', 'commit': 'abc1234', 'mergedAt': started + 60000}})], ok_folder)
     rec = proj()['attacks'][-1]
     ok('a merged task keeps its version on the record', [x.get('version') for x in rec['tasks']] == [None, '1.0.1'] and isinstance(rec['tasks'][1].get('merged'), (int, float)), rec['tasks'])
-    ok('its row says merged, with its version', texts('.atk-row .atk-state')[1] == 'Merged, 1.0.1', texts('.atk-row .atk-state'))
+    ok('its row says merged, with its version', texts('.atk-row:not(.atk-last) .atk-state')[0] == 'Merged, 1.0.1', texts('.atk-row:not(.atk-last) .atk-state'))
     # more tasks join the running attack
+    pg.click('[data-key="add"]'); pg.wait_for_timeout(120)
     ok('the building\'s other tasks can be added', T3t in texts('.atk-add .atk-task-text') and T1 not in texts('.atk-add .atk-task-text'))
     pg.click(f'.atk-add input[data-key="c-{tid(T3t)}"]'); pg.wait_for_timeout(100)
     ok('Add names how many', text('#atkGo') == 'Add 1 task', text('#atkGo'))
@@ -351,8 +357,8 @@ with sync_playwright() as p:
     # ---------- finishing, and Past attacks ----------
     watch([view({T1: 'merged', T2: 'merged'}, state='finishing', merge={'thread': 'mcp:merge', 'state': 'idle'}, finish={'state': 'working'},
                 extra={T1: {'version': '1.0.2', 'mergedAt': started + 90000}, T2: {'version': '1.0.1', 'mergedAt': started + 60000}})], ok_folder)
-    ok('finishing says the full tests, then the push', 'the full tests, then pushes' in (text('.atk-finish') or ''), text('.atk-finish'))
-    ok('while it finishes no task can be added', ev("() => !document.querySelector('.atk-add')"))
+    ok('finishing says the full tests, then the push', text('.atk-last .atk-state') == 'Testing' and 'the full tests, then pushes' in text('#atkLeadLine'), (text('.atk-last'), text('#atkLeadLine')))
+    ok('while it finishes no task can be added', ev("() => !document.querySelector('.atk-add') && !document.querySelector('[data-key=\"add\"]')"))
     quiet()
     watch([view({T1: 'merged', T2: 'merged'}, state='finished', merge={'thread': 'mcp:merge', 'state': 'idle'}, finish={'state': 'pushed'},
                 extra={T1: {'version': '1.0.2', 'mergedAt': started + 90000}, T2: {'version': '1.0.1', 'mergedAt': started + 60000}}) | {'ended': started + 120000, 'pushed': True}], ok_folder)
@@ -382,18 +388,16 @@ with sync_playwright() as p:
     v4 = lambda st: {'id': 'aRound1', 'project': 'Garden planner', 'folder': FOLDER, 'base': 'main', 'started': started, 'state': 'running', 'env': 'env-1234', 'line': [], 'merge': {}, 'finish': {},
                      'tasks': [{'key': 'k4', 'title': T4, 'branch': 'attack/x-k4', 'kind': 'build', 'thread': 'mcp:th-4', 'state': st}]}
     watch([v4('idle')], ok_folder)
-    ok('a task that joined with its round answered: no Unanswered wizard rounds, and handed back once idle', ev("() => !document.querySelector('.atk-side')")
-       and texts('.atk-row .atk-state') == ['Handed back to you'], texts('.atk-row .atk-state'))
+    ok('a task that joined with its round answered: no round on its tile, and handed back once idle', ev("() => !document.querySelector('.atk-rt')")
+       and texts('.atk-row:not(.atk-last) .atk-state') == ['Handed back to you'], texts('.atk-row:not(.atk-last) .atk-state'))
     ok('its round shows as answered beside nothing to press', ev("() => !document.querySelector('.atk-done')"))
     ev(f"() => {{ delete getProject('{gp}').attacks.find(a => a.id === 'aRound1').tasks[0].ra; Attack.fromWatch(); }}")
-    ok('a record from before it takes a round answered and attached before the attack the same way', ev("() => !document.querySelector('.atk-side')") and texts('.atk-row .atk-state') == ['Handed back to you'])
+    ok('a record from before it takes a round answered and attached before the attack the same way', ev("() => !document.querySelector('.atk-rt')") and texts('.atk-row:not(.atk-last) .atk-state') == ['Handed back to you'])
     ev(f"""(r) => {{ const p = getProject('{gp}'), t = {task(T4)}; p.attacks.find(a => a.id === 'aRound1').tasks[0].ra = 'Tune Watering, Round 1';
       giveRound(t, {{ title: r.config.title, file: 'tune-round2.json', folder: '', q: r, a: {{ meta: {{ tool: 'decision-wizard', total: 2, answered: 1, open: 1 }}, answers: [{{ id: 'A1', status: 'picked', answer: 'Yes' }}] }}, marked: false, at: Date.now() }});
       changed(p, {{ touch: false }}); Attack.fromWatch(); }}""", round_of('Tune Watering, Round 2', 2))
-    ok('a new round on it during the attack is one it waits on, with Done Answering', texts('.atk-round-title') == ['Tune Watering, Round 2'] and 'Done Answering' in texts('.atk-round-acts button')
-       and texts('.atk-row .atk-state') == ['Waiting for your answers'], (texts('.atk-round-title'), texts('.atk-row .atk-state')))
-    ok("the round's task opens it, as the rows do", ev(f"() => !!document.querySelector('.atk-side [data-key=\"rt-{t4}\"]') && !!document.querySelector('.atk-row [data-key=\"r-{t4}\"]')"))
-    pg.screenshot(path=str(SHOTS / 'test97_rounds_side.png'))
+    ok('a new round on it during the attack is one it waits on', texts('.atk-rt-name') == ['Tune Watering, Round 2'] and text('.atk-rt-n') == '1/2', (texts('.atk-rt-name'), text('.atk-rt')))
+    pg.screenshot(path=str(SHOTS / 'test97_round_tile.png'))
     ev(f"() => {{ const p = getProject('{gp}'); p.attacks = p.attacks.filter(a => a.id !== 'aRound1'); changed(p, {{ touch: false }}); }}")
 
     # ---------- an attack's drones lift off from the city hall (K5) ----------

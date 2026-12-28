@@ -68,7 +68,7 @@ with sync_playwright() as p:
     plan = lambda: ev(f"() => JSON.parse(JSON.stringify(getProject('{gp}').attackPlan || null))")
     row = lambda t: ev(f"""() => {{ const r = document.querySelector('.atk-task[data-id="{ids[t]}"]'), q = s => {{ const e = r && r.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }};
       return r && {{ model: q('.atk-agent'), own: !!r.querySelector('.atk-agent.own'), wait: q('.atk-wait'), warn: !!r.querySelector('.atk-wait.warn') }}; }}""")
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
     def watch(attacks=None, threads=None, **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': threads or [], 'attacking': 1,
             'attacks': attacks or [], 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **{**ON, **kw}})
@@ -137,7 +137,7 @@ with sync_playwright() as p:
     ok('an effort picked closes it, the focus back beside Analyze', not has('.atk-foot .atk-agents') and focus() == 'ag-least' and text('[data-key="ag-least"]') == 'Sonnet 5.6, High', (focus(), text('[data-key="ag-least"]')))
     ok('Claude is then told of nothing lighter', 'claude-haiku' not in told() and 'claude-sonnet-5-6 (Sonnet 5.6): high, xhigh, max' in told() and 'the least I allow is Sonnet 5.6, High.' in told(), told()[:1500])
     inbox([{'do': 'attack-groups', 'groups': [{'name': 'One', 'test': 'Try.', 'tasks': [{'task': T1, 'model': 'claude-haiku-5-5', 'effort': 'low'}, {'task': T2, 'model': 'claude-sonnet-5-6', 'effort': 'medium'}, {'task': T4, 'model': 'claude-opus-5-6', 'effort': 'max'}, {'task': T3t, 'model': 'claude-opus-5-6'}]}], 'merge': {'model': 'claude-haiku-5-5', 'effort': 'max'}}])
-    ok('what Claude still picks under it is raised, the merges too, and what is over it stays', [row(t)['model'] for t in (T1, T2, T4, T3t)] == ['Sonnet 5.6, High', 'Sonnet 5.6, High', 'Opus 5.6, Max', 'Opus 5.6, High'] and text('.atk-merges') == 'Merges: Sonnet 5.6, Max', ([row(t) for t in (T1, T2, T4, T3t)], text('.atk-merges')))
+    ok('what Claude still picks under it is raised, the merges too, and what is over it stays', [row(t)['model'] for t in (T1, T2, T4, T3t)] == ['Sonnet 5.6, High', 'Sonnet 5.6, High', 'Opus 5.6, Max', 'Opus 5.6, High'] and text('.atk-model:nth-child(2)') == 'Merges:Sonnet 5.6, Max', ([row(t) for t in (T1, T2, T4, T3t)], text('.atk-model:nth-child(2)')))
     o = files(r'^t3/organize-')
     ok('the waves in, the city is done with the analysis: its conversation is asked to settle', [(x['settle'], x['unsettle'], x.get('stop')) for x in o] == [(['mcp:read-1'], [], None)], o)
     pg.click(f'[data-key="ag-{ids[T1]}"]'); pg.click('.atk-agents [data-agent="claude-haiku-5-5"]'); pg.click('.atk-agents [data-effort="low"]'); pg.wait_for_timeout(120)
@@ -163,7 +163,7 @@ with sync_playwright() as p:
     ok('each task wears the model picked for it', row(T1)['model'] == 'Opus 5.6, High' and row(T1)['own'] and row(T4)['model'] == 'Haiku 5.5, Medium', (row(T1), row(T4)))
     ok('one T3 no longer lists is the newest of its kind', row(T2)['model'] == 'Opus 5.6, Medium', row(T2))
     ok('one it picked none for wears nothing until picked', row(T3t)['model'] is None, row(T3t))
-    ok('the merges run on the strongest', text('.atk-merges') == 'Merges: Fable 5.2, Max', text('.atk-merges'))
+    ok('the merges run on the strongest', text('.atk-model:nth-child(2)') == 'Merges:Fable 5.2, Max', text('.atk-model:nth-child(2)'))
     pg.wait_for_timeout(1800)
     pg.screenshot(path=str(SHOTS / 'test113_groups.png'))
 
@@ -294,11 +294,11 @@ with sync_playwright() as p:
     quiet(); watch([view({}, on=O, extra={T4: {'agentWhy': 'T3 could not change its model: x.', 'agentAt': ev('() => Date.now()') + 1000}})], [th('mcp:old-4', 'running')])
     ok('T3 not taking it is said, and the row says what it has', T4 + ' keeps the model it has. T3 could not change its model: x.' in toast() and rrow(T4) == 'Opus 5.5', (toast(), rrow(T4)))
     watch([view({T1: 'merged'}, on=O, merge={'thread': 'mcp:mg', 'state': 'idle', 'on': {'model': 'claude-fable-5-2', 'effort': 'max'}})], [th('mcp:old-4', 'running')])
-    ok('a merged one has none to change; the merges have, on their line', rrow(T1) is None and text('.atk-merge .atk-agent') == 'Fable 5.2, Max', (rrow(T1), text('.atk-merge')))
+    ok('a merged one has none to change; the merges have, on the last row', rrow(T1) is None and text('.atk-last .atk-agent') == 'Fable 5.2, Max', (rrow(T1), text('.atk-last')))
 
-    pg.click('.atk-merge .atk-agent'); pg.wait_for_timeout(120); pg.click('.atk-agents [data-ultra]'); pg.wait_for_timeout(250)
+    pg.click('.atk-last .atk-agent'); pg.wait_for_timeout(120); pg.click('.atk-agents [data-ultra]'); pg.wait_for_timeout(250)
     t = [x for x in files(r'^t3/tune-') if x.get('ultracode')]
-    ok('ticked on the running merges, the watcher is asked for it, and the line says it', len(t) == 1 and t[0]['key'] == 'merge' and t[0]['effort'] == 'max' and text('.atk-merge .atk-agent') == 'Fable 5.2, Max, Ultracode', (t, text('.atk-merge')))
+    ok('ticked on the running merges, the watcher is asked for it, and the row says it', len(t) == 1 and t[0]['key'] == 'merge' and t[0]['effort'] == 'max' and text('.atk-last .atk-agent') == 'Fable 5.2, Max, Ultracode', (t, text('.atk-last')))
     pg.keyboard.press('Escape')
 
     # ---------- the next wave starts by itself ----------

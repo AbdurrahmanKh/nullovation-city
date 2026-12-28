@@ -146,6 +146,7 @@ try:
     ev(f"() => {{ const t = {task(ICONS)}; T3.link(getProject('{gp}'), t, {{ id: '{got[1]}', env: 'env-1234', title: 'x' }}); FullView.close(); }}")
     ev("() => Attack.open()"); pg.wait_for_timeout(300)
     ev("() => { for (const k of [...window.__sub.keys()]) if (/^t3\\/attack-/.test(k)) window.__sub.delete(k); }")
+    pg.click('[data-key="add"]'); pg.wait_for_timeout(100)
     pg.click(f'[data-key="c-{tid(ICONS)}"]'); pg.wait_for_timeout(100)
     pg.click('#atkGo'); pg.wait_for_timeout(400)
     add = ev("() => { const k = [...window.__sub.keys()].find(k => /^t3\\/attack-[a-z0-9-]+\\.json$/.test(k) && !k.endsWith('check.json')); return JSON.parse(window.__sub.get(k).text); }")

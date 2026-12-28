@@ -17,7 +17,7 @@ The watcher never takes your word alone: it reads your result file only once you
 ```
 
 - `done`: the task is built and committed on your branch.
-- `round`: you attached a wizard round and wait for the user's answers.
+- `round`: you attached a wizard round and wait for the user's answers. Name its file in `wizard-rounds/` with it, `{ "result": "round", "round": "<its file name>" }`: the watcher reads the answers there as they come.
 - `waiting`, with `why`: you stopped to ask something only the user can decide. Ask it in your reply too.
 - `fixed`: what a review found is fixed, below.
 - `fits`, or `clash`: a finished task tried with what is merged, below.
@@ -27,7 +27,7 @@ The watcher never takes your word alone: it reads your result file only once you
 
 1. **Your own copy only.** Your thread runs in your copy of the folder, on your branch. Never change the building's own folder (the path after "Based on"), another task's copy, or another branch.
 2. **Moving into your copy.** When your message asks you first to move this thread into its own copy, call `t3_worktree_handoff` with the branch and baseRef it names, and the continuationPrompt it gives, and do nothing else in that turn. If T3 says the thread already has a copy of its own, switch that copy to your branch instead (`git switch -c <branch> <base>`), and go on.
-3. **A task that needs a round.** When your copy asks for a decision wizard round, write it with the d-wizard skill and attach it as the copy says, then write your result file with `round` and end your turn. Do not build yet. The same when your copy shows a wizard round still waiting for answers: write `round` and end your turn. When the user sends "done", read the answers, act on what was decided, and build the task as below.
+3. **A task that needs a round.** When your copy asks for a decision wizard round, write it with the d-wizard skill and attach it as the copy says, then write your result file with `round`, naming the round's file, and end your turn. Do not build yet. The same when your copy shows a wizard round still waiting for answers: write `round` with its file's name and end your turn. "done" comes from the user, or by itself a minute after the last question is answered: read the round's file then, act on what was decided, and build the task as below.
 4. **A task that needs a mock.** When your copy asks for a mock, make it before you build anything, as the skill's A mock for a task says, in the city's `wizard-rounds/` folder rather than your copy, which goes after the merge. With a round, the two come together, and your result is `round`. On its own, send the Mocks note, write your result file with `waiting` and a why that begins "The mock is ready:" and says in a few words what it shows, show it in your reply, and end your turn. When the user says yes, or what to change, go on: build the task as below.
 5. **Building it.** As the project's CLAUDE.md says, with these changes:
    - **Commit on your branch** as you go. Your commits stay on this PC, are never pushed, and are joined into one at the merge, so short messages will do. Commit everything before you hand back: a change left uncommitted never reaches the merge.

@@ -55,9 +55,12 @@ with sync_playwright() as p:
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     KEYS = {'Draw the beds on a grid': 'k1', 'Save a plan as a file': 'k2', 'Add plant icons': 'k3', 'Tune the watering reminders': 'k4', 'Publish the app': 'k5'}
     text = lambda sel: ev(f"() => {{ const e = document.querySelector({json.dumps(sel)}); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }}")
+    def about():                                            # what the ? over the rows says (Attack UX: Intention, Round 1)
+        if not ev("() => !!document.querySelector('.atk-run-main .atk-says')"): pg.click('[data-key="more-about"]'); pg.wait_for_timeout(80)
+        return text('.atk-run-main .atk-says')
     has = lambda sel: ev(f"() => !!document.querySelector({json.dumps(sel)})")
     files = lambda pat: ev("(p) => [...window.__sub.keys()].filter(k => new RegExp(p).test(k)).map(k => JSON.parse(window.__sub.get(k).text))", pat)
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
     def watch(states, extra=None, merge=None, line=(), att=None, **kw):
         ts = [{'key': k, 'title': t, 'branch': 'attack/x-' + k, 'kind': 'build', 'thread': 'mcp:th-' + k, 'state': states.get(k, 'working'), **(extra or {}).get(k, {})} for t, k in KEYS.items()]
         a = {'id': 'aX', 'project': 'Garden planner', 'folder': FOLDER, 'base': 'main', 'started': 0, 'state': 'running', 'env': 'env-1', 'line': list(line), 'merge': merge or {'thread': 'mcp:merge', 'state': 'idle'}, 'finish': {}, 'tasks': ts, 'readFirst': True, **(att or {})}
@@ -115,10 +118,9 @@ with sync_playwright() as p:
     ok('its row says it is ready to read, waiting on you', (r['tone'], r['word'], r['sub']) == ('t-ask', 'Ready to read', '3 files'), r)
     ok('where it is, and how much the task changed', r['why'] == 'Its code is in your folder, not committed: 3 files changed, 412 lines added, 37 removed.', r['why'])
     ok('and how a change is asked for', r['then'] == 'For a change, ask Claude in its conversation. Then commit it.', r['then'])
-    acts = lambda k: ev(f"""() => [...document.querySelectorAll('.atk-row[data-row="{k}"] .atk-acts button')].map(b => b.textContent)""")
-    ok('with Commit it, What to read and Let go in its place', acts('k1') == ['Commit it', 'What to read', 'Let go'] and 'Claude commits it as it stands in your folder' in ev("() => document.querySelector('[data-key=\"go-k1\"]').title"), acts('k1'))
-    ok('the line over the rows says each one waits for your reading', 'Each waits in your folder, not committed, until you have read it.' in text('.atk-since'), text('.atk-since'))
-    ok('the merge thread waits for you too', 'waiting for you to read it' in text('.atk-merge'), text('.atk-merge'))
+    acts = lambda k: ev(f"""() => [...document.querySelectorAll('.atk-row[data-row="{k}"] .atk-acts button, .atk-row[data-row="{k}"] .atk-let')].map(b => b.textContent).sort()""")
+    ok('with Commit it, What to read and Let go in its place', acts('k1') == ['Commit it', 'Let go', 'What to read'] and 'Claude commits it as it stands in your folder' in ev("() => document.querySelector('[data-key=\"go-k1\"]').title"), acts('k1'))
+    ok('the line over the rows says each one waits for your reading', 'Each waits in your folder, not committed, until you have read it.' in about(), about())
     ok('it asks for you: the red dot, the !, and the leader says which', has('#btnAttack .atk-btn-dot') and has('.atk-lead-alert') and line() == 'We need you: Draw the beds on a grid is ready to read.', line())
     ok('and its tile says a task needs you', text('.atk-t.on .atk-t-say') == '1 task needs you', text('.atk-t.on .atk-t-say'))
     ok('the next one waits in line behind it', row('k2')['word'] == 'Done, next in line', row('k2'))
@@ -150,7 +152,7 @@ with sync_playwright() as p:
     watch({'k1': 'merging', 'k2': 'done', 'k3': 'working'}, merge={**READY, 'state': 'merging', 'committing': T0}, line=['k2'])
     ok('then Claude commits it', (row('k1')['word'], row('k1')['sub'], row('k1')['tone'], acts('k1')) == ('Committing', 'You read it', 't-work', []) and not has('.atk-lead-alert'), (row('k1'), acts('k1')))
     watch({'k1': 'merging', 'k2': 'done', 'k3': 'working'}, merge={**READY, 'state': 'merging'}, line=['k2'])
-    ok('a change you asked for in its conversation is at work, before any commit', (row('k1')['word'], row('k1')['sub'], row('k1')['tone']) == ('Changing it', 'As you asked in its conversation', 't-work') and 'merging' in text('.atk-merge'), row('k1'))
+    ok('a change you asked for in its conversation is at work, before any commit', (row('k1')['word'], row('k1')['sub'], row('k1')['tone']) == ('Changing it', 'As you asked in its conversation', 't-work'), row('k1'))
     watch({'k1': 'merging', 'k2': 'done', 'k3': 'working'}, merge={'thread': 'mcp:merge', 'state': 'merging', 'current': 'k1'}, line=['k2'])
     ok('and a merge not yet in your folder says merging, as ever', (row('k1')['word'], row('k1')['sub']) == ('Merging', None), row('k1'))
     watch({'k1': 'merged', 'k2': 'merging', 'k3': 'working'}, merge={'thread': 'mcp:merge', 'state': 'ready', 'current': 'k2', 'ready': {'at': T0}, 'why': 'T3 Code is not running.'}, extra={'k1': {'version': '1.0.1'}})
@@ -171,7 +173,7 @@ with sync_playwright() as p:
     pg.click('#atkFirst'); until(pg, "() => [...window.__sub.keys()].some(k => /^t3\\/tune-/.test(k)) && !document.querySelector('#atkFirst').checked")
     f = [x for x in files('^t3/tune-') if x.get('do') == 'readFirst']
     ok('unticked, the watcher is asked, for the merges still to come', len(f) == 1 and (f[0]['kind'], f[0]['attack'], f[0]['on']) == ('t3-attack-tune', 'aX', False) and 'readFirst' not in rec() and box()[0] is False, (f, rec()))
-    ok('and the line over the rows no longer says they wait', 'until you have read it' not in text('.atk-since'), text('.atk-since'))
+    ok('and the line over the rows no longer says they wait', 'until you have read it' not in about(), about())
     ok('the building keeps its own choice for the next attack', plan().get('readFirst') is True and ev(f"() => getProject('{gp}').updatedAt") == upd, plan())
     # another attack, whose box nobody touched here: the watcher's word on it is taken at once
     ev(f"() => {{ const a = getProject('{gp}').attacks[0]; a.id = 'aY'; a.readFirst = true; changed(getProject('{gp}'), {{ touch: false }}); }}")

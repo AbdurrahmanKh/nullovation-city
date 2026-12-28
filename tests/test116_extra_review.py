@@ -57,7 +57,7 @@ with sync_playwright() as p:
     text = lambda sel: ev(f"() => {{ const e = document.querySelector({json.dumps(sel)}); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }}")
     has = lambda sel: ev(f"() => !!document.querySelector({json.dumps(sel)})")
     files = lambda pat: ev("(p) => [...window.__sub.keys()].filter(k => new RegExp(p).test(k)).map(k => JSON.parse(window.__sub.get(k).text))", pat)
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
     def watch(states, extra=None, merge=None, line=(), att=None, **kw):
         ts = [{'key': k, 'title': t, 'branch': 'attack/x-' + k, 'kind': 'build', 'thread': 'mcp:th-' + k, 'state': states.get(k, 'working'), **(extra or {}).get(k, {})} for t, k in KEYS.items()]
         a = {'id': 'aX', 'project': 'Garden planner', 'folder': FOLDER, 'base': 'main', 'started': 0, 'state': 'running', 'env': 'env-1', 'line': list(line), 'merge': merge or {'thread': 'mcp:merge', 'state': 'idle'}, 'finish': {}, 'tasks': ts, 'review': True, 'reviewer': {'model': 'claude-opus-5-6', 'effort': 'high'}, **(att or {})}
@@ -76,9 +76,11 @@ with sync_playwright() as p:
     box = lambda: ev("() => { const e = document.querySelector('#atkReview'); return e ? [e.checked, e.disabled, e.closest('label').textContent.trim(), !!e.closest('.atk-go-row')] : null; }")
     plan = lambda: ev(f"() => getProject('{gp}').attackPlan || {{}}")
     ok('Extra review is a box beside Attack, off until ticked', box() == [False, False, 'Extra review', True] and not has('[data-key="ag-review"]'), box())
-    ok('it says what it does and that it uses more of your usage', 'a second Claude that never saw the work reviews it' in ev("() => document.querySelector('#atkReview').closest('label').title") and 'more of your usage' in ev("() => document.querySelector('#atkReview').closest('label').title"))
+    pg.click('[data-key="more-extra"]'); pg.wait_for_timeout(80)
+    ok('the i beside it says what it does and that it uses more of your usage', 'a second Claude that never saw the work reads it and uses it' in text('.atk-says') and 'your usage goes faster' in text('.atk-says'), text('.atk-says'))
+    pg.click('[data-key="more-extra"]')
     pg.click('#atkReview'); pg.wait_for_timeout(100)
-    ok('ticked, it is kept on the building, with what the reviews run on beside it', box()[0] and plan().get('review') is True and has('[data-key="ag-review"]') and ev("() => document.activeElement.id") == 'atkReview', plan())
+    ok('ticked, it is kept on the building, with what the reviews run on beside the merges\'', box()[0] and plan().get('review') is True and has('[data-key="ag-review"]') and ev("() => document.activeElement.id") == 'atkReview', plan())
     pg.click('[data-key="ag-review"]'); pg.wait_for_timeout(100)
     pg.click('.atk-foot .atk-agents [data-key^="al-"]:has-text("Claude Opus 5.6")'); pg.wait_for_timeout(100)
     ok('a model of its own picked for them, beside the merges', plan()['reviewer']['model'] == 'claude-opus-5-6' and 'merge' not in plan() and text('[data-key="ag-review"]').startswith('Opus 5.6'), plan())
@@ -118,11 +120,11 @@ with sync_playwright() as p:
     MERGING = {'thread': 'mcp:merge', 'state': 'merging', 'current': 'k1'}
     watch({'k1': 'merging', 'k2': 'reviewing', 'k3': 'reviewing', 'k4': 'fixing', 'k5': 'working'}, merge=MERGING, extra={'k1': {'review': R1}, 'k2': RV('k2'), 'k3': RV('k3', why='Open the garden in a browser'),
           'k4': {'step': 'fix', 'review': {'thread': 'mcp:rv-k4', 'at': T0, 'critical': [{'title': 'No sound at night'}], 'rest': [], 'read': []}}})
-    ok('the line over the rows says a second Claude reviews each', 'A second Claude reviews each finished task, then it is tried with what is merged and merged into main, one at a time.' in text('.atk-since'), text('.atk-since'))
-    ok('a task being reviewed says so on its tile, at work', row('k2') == {'tone': 't-work', 'word': 'Being reviewed', 'sub': 'By a second Claude', 'why': None, 'then': None, 'act': None}, row('k2'))
-    ok('and what runs, while something does', row('k3')['sub'] == 'Open the garden in a browser', row('k3'))
+    ok('the line over the rows says a second Claude reviews each', 'A second Claude reviews each finished task, then it is tried with what is merged and merged into main, one at a time.' in (pg.click('[data-key="more-about"]') or text('.atk-says')), text('.atk-says'))
+    ok('a task being reviewed says so on its tile, at work', row('k2') == {'tone': 't-work', 'word': 'Being reviewed', 'sub': None, 'why': None, 'then': None, 'act': None}, row('k2'))
+    ok('what runs, while something does, is on its tooltip', row('k3')['sub'] is None and ev("() => document.querySelector('.atk-row[data-row=\"k3\"] .atk-tile').title").startswith('Open the garden in a browser.'), row('k3'))
     ok('its tile opens the review\u2019s conversation, not the task\u2019s', ev("""() => { document.querySelector('[data-key="k-k2"]').click(); return window.__opened.pop(); }""").endswith('mcp%3Arv-k2'))
-    ok('one being fixed says how much, in its own conversation', (row('k4')['word'], row('k4')['sub'], row('k4')['tone']) == ('Fixing 1 problem', 'Found in its review', 't-work') and ev("""() => { document.querySelector('[data-key="k-k4"]').click(); return window.__opened.pop(); }""").endswith('mcp%3Ath-k4'), row('k4'))
+    ok('one being fixed says how much, in its own conversation', (row('k4')['word'], row('k4')['sub'], row('k4')['tone']) == ('Fixing 1 problem', None, 't-work') and ev("""() => { document.querySelector('[data-key="k-k4"]').click(); return window.__opened.pop(); }""").endswith('mcp%3Ath-k4'), row('k4'))
     line = lambda k: text(f'.atk-row[data-row="{k}"] .atk-reviewed')
     ok('a review that is in says what it came to, on its row', line('k1') == 'Reviewed: 1 problem fixed, 1 problem left as it is and 3 things to look at.Read the review' and line('k4') == 'Reviewed: 1 problem to fix.Read the review' and line('k2') is None, (line('k1'), line('k4')))
     ok('none of it asks anything of you: no red dot, no !', not has('.atk-btn-dot') and not has('.atk-lead-alert'))
@@ -163,7 +165,7 @@ with sync_playwright() as p:
 
     # ---------- a review that stops, or asks ----------
     watch({'k1': 'merged', 'k2': 'stopped', 'k4': 'stopped'}, extra={**V1, 'k2': RV('k2', why='Its turn ended without a review.'), 'k4': {'step': 'fix', 'why': 'API Error: 529 Overloaded', 'review': {'thread': 'mcp:rv-k4', 'at': T0, 'critical': [{'title': 'No sound at night'}], 'rest': [], 'read': []}}})
-    r = row('k2'); acts = lambda k: ev(f"""() => [...document.querySelectorAll('.atk-row[data-row="{k}"] .atk-acts .btn')].map(b => b.textContent)""")
+    r = row('k2'); acts = lambda k: ev(f"""() => [...document.querySelectorAll('.atk-row[data-row="{k}"] .atk-acts .btn, .atk-row[data-row="{k}"] .atk-let')].map(b => b.textContent).sort()""")
     ok('a review that stopped says why, with Carry on and a way on without it', (r['tone'], r['word'], r['why']) == ('t-fail', 'Review stopped', 'Its turn ended without a review.') and acts('k2') == ['Carry on', 'Go on without it', 'Let go'], (r, acts('k2')))
     ok('a fix that stopped has Carry on, and no way around it', row('k4')['word'] == 'Fix stopped' and acts('k4') == ['Carry on', 'Let go'], (row('k4'), acts('k4')))
     ok('now it asks for you: the red dot and the !', has('.atk-btn-dot') and has('.atk-lead-alert'))
@@ -180,7 +182,7 @@ with sync_playwright() as p:
     watch({'k1': 'merged'}, extra=V1)
     ok('in the running attack the box is that attack\u2019s, with what the reviews run on', box()[0] is True and text('[data-key="ag-run:review"]') == 'Opus 5.6, High', (box(), text('[data-key="ag-run:review"]')))
     pg.click('#atkReview'); pg.wait_for_timeout(250); f = files('^t3/tune-')[-1]
-    ok('unticked, the watcher is asked, and the box stays as you set it until it says so', (f['do'], f['on']) == ('review', False) and box()[0] is False and 'A second Claude' not in text('.atk-since'), (f, box()))
+    ok('unticked, the watcher is asked, and the box stays as you set it until it says so', (f['do'], f['on']) == ('review', False) and box()[0] is False and 'A second Claude' not in text('.atk-run-main .atk-says'), (f, box()))
     watch({'k1': 'merged'}, extra=V1); ok('though its last word was from before', box()[0] is False)
     pg.click('#atkReview'); pg.wait_for_timeout(250); pg.click('[data-key="ag-run:review"]'); pg.wait_for_timeout(100); pg.click('.atk-foot .atk-agents [data-key^="al-"]:has-text("Claude Haiku 5.5")'); pg.wait_for_timeout(250)
     f = files('^t3/tune-')[-1]

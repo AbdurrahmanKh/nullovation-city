@@ -107,7 +107,7 @@ with sync_playwright() as p:
     drop('one.json', beds, [{'do': 'done', 'task': beds}, {'do': 'commit', 'commits': [C('Beds on a grid (1.0.4)', 'src/beds.js', 'log.md')]}])
     js(S('r1', 'done', task=beds, project='Garden planner', reply='Beds are on a grid.')); settle()
     ok('a watcher from before is asked nothing', asked() is None)
-    FLAGS = dict(running=True, using=1, trying=1, tuning=1, reviewing=1, several=1, ultracode=1, readFirst=1, waving=1, stopping=1)
+    FLAGS = dict(running=True, using=1, trying=1, tuning=1, reviewing=1, several=1, ultracode=1, readFirst=1, waving=1, answering=1, stopping=1)
     watch(**FLAGS, committing=0)
     ok('Settings says to run the T3 setup again for it', js("() => T3.watchWords()").endswith('Run the T3 setup again, and a commit you make yourself leaves the leader’s card.'))
     watch(**FLAGS)

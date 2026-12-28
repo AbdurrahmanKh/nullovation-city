@@ -1,11 +1,11 @@
 """Pass 108: a running attack moved along from inside the city (1.0.20, his task "Move a running attack along from inside
 the city"; Moving an Attack Along, Round 1). What a task needs shows on its own row (row 1, his note: "what I want is to
 show the things needed on the tasks themselves"): where it stands is a tile that opens its conversation, with how many
-questions wait there (rows 3 and 8: "a tile with states"); Carry on on one that stopped, with why (row 5); Merge it now
+questions wait there (rows 3 and 8: "a tile with states"), what waits for you first (Attack UX: Intention, Round 1, A2); Carry on on one that stopped, with why (row 5); Merge it now
 on a merge that got stuck (row 6: "in place with a button to kick it off"), both written as t3/go-<id>.json, which names
-only the attack and the task; out of usage says when it is back in place of an error (row 7). Beside a round with no
-answer, Go on without my answers lists what Claude would take first (row 2 and G1); with the first answer in it is Done
-Answering, and what is left goes as Claude recommends; a round leaves by itself once Claude works with your answers. A
+only the attack and the task; out of usage says when it is back in place of an error (row 7). Done on a
+round with questions open lists what Claude would take first (row 2 and G1), the building's leader asking whether that is
+ok, and what is left goes as Claude recommends; a round leaves by itself once Claude works with your answers. A
 milestone's box picks all its tasks (row 9). And no "null" under Talk. Played with the Claude folder held in memory and
 the watcher's file written by hand; what the watcher does with an ask is test98's."""
 import json, re
@@ -75,6 +75,7 @@ with sync_playwright() as p:
         ev("([id, d]) => { window.__sub.delete('t3/send-' + id + '.json'); window.__subput('t3/' + id + '.done.json', { app: 'nullovation-city', kind: 't3-sent', version: 1, id, ...d }); }", [s['id'], extra])
         pg.wait_for_timeout(1400)
     def watch(attacks=None, threads=None, **kw):
+        pg.mouse.move(5, 5)                                   # no row moves while the pointer is on the list
         d = {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': threads or [], 'attacking': 1, 'going': 1,
              'attacks': attacks or [], 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **kw}
         ev("(d) => window.__subput('t3/watch.json', d)", d)
@@ -141,7 +142,7 @@ with sync_playwright() as p:
                    extra={'k4': {'why': 'API Error: 529 Overloaded'}})
     threads = [th('k3', 'waiting', asks=ASK, pending=1), th('k5', 'idle')]
     watch([waiting], threads)
-    ok('no section of its own: a row a task, in the attack\'s order (row 1, his note: "this entire section is not needed")', texts('.atk-row .atk-row-title') == list(keys) and not ev("() => !!document.querySelector('.atk-needs')"), texts('.atk-row .atk-row-title'))
+    ok('no section of its own: a row a task, what waits for you first (row 1, his note: "this entire section is not needed")', texts('.atk-row:not(.atk-last) .atk-row-title') == [T1, T3t, T4, T5, T2] and not ev("() => !!document.querySelector('.atk-needs')"), texts('.atk-row .atk-row-title'))
     r = row('k3')
     ok(f'Claude\'s question: its tile says how many, its row what it asks (row 3) ({r})', r == {'tone': 't-ask', 'word': 'Waiting on you', 'sub': '2 questions', 'why': 'How many icons fit in one bed?', 'act': None}, r)
     r = row('k5')
@@ -218,31 +219,33 @@ with sync_playwright() as p:
     # ---------- a round with no answer: Go on without my answers (row 2, G1) ----------
     ev(f"""(r) => {{ const t = {task(T2)}; giveRound(t, makeRound({{ round: r, answers: null }}, 'plan-round1.json')); changed(getProject('{gp}'), {{ touch: false }}); }}""", ROUND)
     watch([view({'k2': 'round'})])
-    ok('its row says how many questions wait, the box beside the rows holds it as before', (row('k2')['word'], row('k2')['sub']) == ('Waiting for your answers', '4 questions') and texts('.atk-round-title') == ['Plan File, Round 1'], (row('k2'), texts('.atk-round-title')))
-    ok('with Wizard it and Go on without my answers', texts('.atk-round-acts button') == ['Wizard it', 'Go on without my answers'], texts('.atk-round-acts button'))
-    pg.click('.atk-without'); pg.wait_for_timeout(150)
+    acts = lambda: ev("() => [...document.querySelectorAll('.atk-rt-acts button')].map(b => b.textContent.trim() || 'hat')")
+    rt = lambda: (text('.atk-rt-name'), text('.atk-rt-n'))
+    ok('its tile holds the round and how far it is, with the hat and Done', rt() == ('Plan File, Round 1', '0/4') and acts() == ['hat', 'Done'], (rt(), acts()))
+    pg.click('.atk-rt .atk-done'); pg.wait_for_timeout(150)
     got = ev("() => [...document.querySelectorAll('.atk-look li')].map(l => [l.querySelector('.q').textContent, l.querySelector('.a').textContent])")
-    ok(f'first the list of what Claude would go with: what it recommends, a table\'s rows each, the follow-up its pick opens, its own thinking for the rest ({got})', got == [['File format', 'JSON'],
+    ok(f'Done with none answered: the leader asks, over what Claude would go with: what it recommends, a table\'s rows each, the follow-up its pick opens, its own thinking for the rest ({got})', got == [['File format', 'JSON'],
        ['How it is written', 'Pretty'], ['What goes in', 'Yes (2), No (1)'], ['Largest file', '5 MB'], ['The file name', 'Claude thinks this one through itself']], got)
-    ok('nothing is sent yet, the focus on Go on with these', not files('^t3/send-') and ev("() => document.activeElement.textContent") == 'Go on with these', ev("() => document.activeElement.textContent"))
+    ok(f'in plain words ({text(".atk-warn-say")})', (text('.atk-warn-say') or '').endswith('You haven\u2019t answered any of the 4 questions. Is that ok?'), text('.atk-warn-say'))
+    ok('nothing is sent yet, the focus on Yes, go on', not files('^t3/send-') and ev("() => document.activeElement.textContent") == 'Yes, go on', ev("() => document.activeElement.textContent"))
     pg.screenshot(path=str(SHOTS / 'test108_look.png'))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
-    ok('Esc puts the list away and keeps the panel, the focus back on the button', ev("() => Attack.shown()") and not ev("() => !!document.querySelector('.atk-look')") and ev("() => document.activeElement.classList.contains('atk-without')"))
-    pg.click('.atk-without'); pg.wait_for_timeout(120); pg.click('.atk-look button:has-text("Not yet")'); pg.wait_for_timeout(120)
-    ok('Not yet too: the round keeps waiting', texts('.atk-round-acts button') == ['Wizard it', 'Go on without my answers'])
+    ok('Esc puts it away and keeps the panel, the focus back on Done', ev("() => Attack.shown()") and not ev("() => !!document.querySelector('.atk-warn')") and ev("() => document.activeElement.textContent") == 'Done')
+    pg.click('.atk-rt .atk-done'); pg.wait_for_timeout(120); pg.click('.atk-warn button:has-text("Not yet")'); pg.wait_for_timeout(120)
+    ok('Not yet too: the round keeps waiting', acts() == ['hat', 'Done'] and not ev("() => !!document.querySelector('.atk-warn')"))
     # T3 closed as it is sent: nothing reached Claude, so the round waits again
-    pg.click('.atk-without'); pg.wait_for_timeout(120); pg.click('.atk-look button:has-text("Go on with these")'); pg.wait_for_timeout(400)
-    gone = not ev("() => !!document.querySelector('.atk-side')"); quiet()
+    YES = '.atk-warn button:has-text("Yes, go on")'
+    pg.click('.atk-rt .atk-done'); pg.wait_for_timeout(120); pg.click(YES); pg.wait_for_timeout(400)
+    gone = not ev("() => !!document.querySelector('.atk-rt')"); quiet()
     answers(files('^t3/send-')[0], ok=False, down=True, error='T3 Code is not running. Open it, then send again.')
     st = ev(f"() => {{ const s = roundState({task(T2)}); return [s.done, s.skipped, !!{task(T2)}.round.went]; }}")
-    ok(f'T3 closed: it says so, and the round is back with its buttons, skipped by nobody ({toast()}, {st})', gone and toast().startswith('T3 Code is not running') and texts('.atk-round-acts button') == ['Wizard it', 'Go on without my answers']
-       and (row('k2')['word'], row('k2')['sub']) == ('Waiting for your answers', '4 questions') and st == [False, 0, False], (gone, texts('.atk-round-acts button'), row('k2'), st))
-    pg.click('.atk-without'); pg.wait_for_timeout(120); quiet(); pg.click('.atk-look button:has-text("Go on with these")'); pg.wait_for_timeout(400)
+    ok(f'T3 closed: it says so, and the round is back with its buttons, skipped by nobody ({toast()}, {st})', gone and toast().startswith('T3 Code is not running') and acts() == ['hat', 'Done'] and rt()[1] == '0/4' and st == [False, 0, False], (gone, acts(), rt(), st))
+    pg.click('.atk-rt .atk-done'); pg.wait_for_timeout(120); quiet(); pg.click(YES); pg.wait_for_timeout(400)
     s = files('^t3/send-')
-    ok('Go on with these tells Claude in the task\'s own thread', len(s) == 1 and s[0]['action'] == 'reply' and s[0]['mode'] == 'auto' and s[0]['thread'] == 'mcp:th-k2' and s[0]['message'].startswith('Go on without my answers to Plan File, Round 1. For each question go with what you recommended')
+    ok('Yes, go on tells Claude in the task\'s own thread', len(s) == 1 and s[0]['action'] == 'reply' and s[0]['mode'] == 'auto' and s[0]['thread'] == 'mcp:th-k2' and s[0]['message'].startswith('Go on without my answers to Plan File, Round 1. For each question go with what you recommended')
        and 'where you recommended nothing think it through yourself' in s[0]['message'], s)
     ok('the city says so', 'Telling Claude to go on without your answers.' in toast(), toast())
-    ok('the box goes, and the row goes on', not ev("() => !!document.querySelector('.atk-side')") and row('k2')['word'] == 'Going on', row('k2'))
+    ok('the round leaves the tile, and the row goes on', not ev("() => !!document.querySelector('.atk-rt')") and row('k2')['word'] == 'Going on', row('k2'))
     quiet(); answers(s[0], ok=True, thread='mcp:th-k2', env='env-1', continued=True)
     ok(f'and once T3 has it ({toast()})', 'Told Claude to go on without your answers on ' + T2 + '.' in toast() and row('k2')['word'] == 'Going on', toast())
     st = ev(f"() => {{ const t = {task(T2)}, s = roundState(t); return {{ done: s.done, skipped: s.skipped, words: roundStateText(s), hat: hatOf(t), kept: JSON.parse(JSON.stringify(readRound(t))).round.went }}; }}")
@@ -252,15 +255,16 @@ with sync_playwright() as p:
     ANS = {'meta': {'tool': 'decision-wizard', 'wizard_title': 'Plan File, Round 2', 'total': 4, 'answered': 1, 'open': 3}, 'answers': [{'id': 'A1', 'status': 'picked', 'answer': 'CSV', 'followups': [{'id': 'A1b', 'status': 'open', 'answer': ''}]}]}
     r2 = json.loads(json.dumps(ROUND)); r2['config']['title'] = 'Plan File, Round 2'
     ev(f"""([r, a]) => {{ const t = {task(T2)}; giveRound(t, makeRound({{ round: r, answers: a }}, 'plan-round2.json')); changed(getProject('{gp}'), {{ touch: false }}); Attack.refresh(); }}""", [r2, ANS])
-    ok('one answer in: Done Answering in place of Go on without my answers (his note: "as soon as I answer 1 question it becomes done answering")', texts('.atk-round-acts button') == ['Wizard it', 'Done Answering'], texts('.atk-round-acts button'))
-    ok('and it says what becomes of the rest', text('.atk-round-left') == 'For the 3 left it goes with what it recommends.' and row('k2')['sub'] == '3 questions left', (text('.atk-round-left'), row('k2')))
+    ok('one answer in: the tile counts it', rt() == ('Plan File, Round 2', '1/4') and acts() == ['hat', 'Done'], (rt(), acts()))
     picks = ev(f"() => roundPicks({task(T2)}).map(x => [x.q, x.pick])")
     ok(f'a follow-up your answer opened counts among what is left ({picks})', picks[0] == ['The separator', ','] and picks[1] == ['What goes in', 'Yes (2), No (1)'], picks)
-    pg.click('.atk-round-acts .atk-done'); pg.wait_for_timeout(400); answers(files('^t3/send-')[-1], ok=False, error='T3 did not take it.')
-    ok('a send T3 did not take: Done Answering is back, and the ones left are open still', texts('.atk-round-acts button') == ['Wizard it', 'Done Answering'] and row('k2')['sub'] == '3 questions left', (texts('.atk-round-acts button'), row('k2')))
-    quiet(); pg.click('.atk-round-acts .atk-done'); pg.wait_for_timeout(400)
+    pg.click('.atk-rt .atk-done'); pg.wait_for_timeout(120)
+    ok(f'Done asks first, naming how many are open ({text(".atk-warn-say")})', (text('.atk-warn-say') or '').endswith('You haven\u2019t answered all the questions: 3 of 4 are open. Is that ok?'), text('.atk-warn-say'))
+    pg.click(YES); pg.wait_for_timeout(400); answers(files('^t3/send-')[-1], ok=False, error='T3 did not take it.')
+    ok('a send T3 did not take: the round is back, and the ones left are open still', rt()[1] == '1/4' and acts() == ['hat', 'Done'], (rt(), acts()))
+    quiet(); pg.click('.atk-rt .atk-done'); pg.wait_for_timeout(120); pg.click(YES); pg.wait_for_timeout(400)
     s = files('^t3/send-')[-1]
-    ok('Done Answering says "done", and to take what it recommended for the rest', s['message'].startswith('done. I left 3 questions of Plan File, Round 2 open on purpose. For each of them go with what you recommended') and s['thread'] == 'mcp:th-k2', s['message'])
+    ok('it says "done", and to take what it recommended for the rest', s['message'].startswith('done. I left 3 questions of Plan File, Round 2 open on purpose. For each of them go with what you recommended') and s['thread'] == 'mcp:th-k2', s['message'])
     ok('the city says it too', 'Telling Claude you are done. For the 3 left it goes with what it recommends.' in toast(), toast())
     # the same button on the leader's card says the same while the task is in the attack, and counts them as skipped after
     left = ev(f"""() => {{ const p = getProject('{gp}'), t = {task(T2)}, s = {{ total: 4, answered: 1, open: 3, done: false }}; const a = News.leftOf(t, s); const at = p.attacks; p.attacks = []; const b = News.leftOf(t, s); p.attacks = at; return [a.tip, b.tip, b.text]; }}""")
@@ -271,42 +275,38 @@ with sync_playwright() as p:
     ALL = {'meta': {'tool': 'decision-wizard', 'wizard_title': 'Plan File, Round 3', 'total': 4, 'answered': 4, 'open': 0}, 'answers': [{'id': 'A1', 'status': 'picked', 'answer': 'CSV', 'followups': [{'id': 'A1b', 'status': 'picked', 'answer': ','}]},
            {'id': 'A2', 'status': 'batch', 'answered_items': 3, 'total_items': 3, 'items': []}, {'id': 'A3', 'status': 'picked', 'answer': 5}, {'id': 'A4', 'status': 'picked', 'answer': 'plan'}]}
     ev(f"""([r, a]) => {{ const t = {task(T2)}; giveRound(t, makeRound({{ round: r, answers: a }}, 'plan-round3.json')); changed(getProject('{gp}'), {{ touch: false }}); }}""", [r3, ALL])
-    watch([view({'k2': 'working'})])
-    ok('a round that comes while Claude\'s turn still ends shows at once', texts('.atk-round-title') == ['Plan File, Round 3'])
     watch([view({'k2': 'round'})])
-    ok('it waits for Done Answering, every question answered', texts('.atk-round-title') == ['Plan File, Round 3'] and (row('k2')['word'], row('k2')['sub']) == ('Waiting for your answers', 'All answered'), row('k2'))
+    ok('from a watcher that does not count, it waits for Done, every question answered', rt() == ('Plan File, Round 3', '4/4') and text('.atk-rt-say') == 'All answered', (rt(), text('.atk-rt-say')))
     watch([view({'k2': 'working'}, extra={'k2': {'went': ev('() => Date.now()')}})])
-    ok('told in T3, Claude is at it again: the round leaves by itself, and its row says Working', not ev("() => !!document.querySelector('.atk-side')") and row('k2')['word'] == 'Working', row('k2'))
+    ok('told in T3, Claude is at it again: the round leaves by itself, and its row says Working', not ev("() => !!document.querySelector('.atk-rt')") and row('k2')['word'] == 'Working', row('k2'))
     watch([view({'k2': 'idle'}, extra={'k2': {'went': ev('() => Date.now()')}})])
-    ok('handed back after, it is not back', not ev("() => !!document.querySelector('.atk-side')") and row('k2')['word'] == 'Handed back to you', row('k2'))
+    ok('handed back after, it is not back', not ev("() => !!document.querySelector('.atk-rt')") and row('k2')['word'] == 'Handed back to you', row('k2'))
     watch([view({'k2': 'done'}, line=['k2'])])
-    ok('nor in line to merge', not ev("() => !!document.querySelector('.atk-side')") and row('k2')['word'] == 'Done, next in line', row('k2'))
+    ok('nor in line to merge', not ev("() => !!document.querySelector('.atk-rt')") and row('k2')['word'] == 'Done, next in line', row('k2'))
     watch([view({'k2': 'working'}, extra={'k2': {'went': ev('() => Date.now()') - 60000}})])
     ev(f"""(r) => {{ const t = {task(T2)}; r.config.title = 'Plan File, Round 4'; giveRound(t, makeRound({{ round: r, answers: null }}, 'plan-round4.json')); changed(getProject('{gp}'), {{ touch: false }}); Attack.refresh(); }}""", r3)
-    ok('a new round after it shows at once', texts('.atk-round-title') == ['Plan File, Round 4'], texts('.atk-round-title'))
+    ok('a new round after it shows at once', rt()[0] == 'Plan File, Round 4', rt())
     watch([view({'k2': 'round'})])
-    ok('and waits', (row('k2')['word'], row('k2')['sub']) == ('Waiting for your answers', '4 questions'), row('k2'))
+    ok('and waits', rt() == ('Plan File, Round 4', '0/4') and ev("() => document.querySelector('.atk-row[data-row=\"k2\"]').classList.contains('t-ask')"), rt())
     watch([view({'k2': 'working'}, extra={'k2': {'went': ev('() => Date.now()')}})])
-    ok('Claude at it with none of it answered: out of the box while it works', not ev("() => !!document.querySelector('.atk-side')") and row('k2')['word'] == 'Working', row('k2'))
+    ok('Claude at it with none of it answered: off its tile while it works', not ev("() => !!document.querySelector('.atk-rt')") and row('k2')['word'] == 'Working', row('k2'))
     watch([view({'k2': 'idle'}, extra={'k2': {'went': ev('() => Date.now()')}})])
-    ok('handed back with its questions still open, the round is back: it always has a way to move along', texts('.atk-round-title') == ['Plan File, Round 4'] and texts('.atk-round-acts button') == ['Wizard it', 'Go on without my answers']
-       and row('k2')['word'] == 'Waiting for your answers', (texts('.atk-round-title'), row('k2')))
+    ok('handed back with its questions still open, the round is back: it always has a way to move along', rt() == ('Plan File, Round 4', '0/4') and acts() == ['hat', 'Done'], (rt(), acts()))
     # a brainstorm recommends nothing
     ev(f"""() => {{ const t = {task(T2)}; t.round = {{ title: 'Plan ideas', file: 'x.json', folder: '', marked: false, at: Date.now(), a: null, q: {{ config: {{ title: 'Plan ideas', kind: 'brainstorm', round: 1 }}, topic: {{ question: 'What?' }}, hold: [], sparks: [], suggest: [], recap: {{}} }} }}; changed(getProject('{gp}'), {{ touch: false }}); Attack.refresh(); }}""")
-    pg.click('.atk-without'); pg.wait_for_timeout(120)
-    ok('a brainstorm says so in place of a list', text('.atk-look-h') == 'A brainstorm recommends no answers: Claude would think it through itself.' and texts('.atk-look button') == ['Go on', 'Not yet'], text('.atk-look'))
-    pg.click('.atk-look button:has-text("Not yet")')
+    pg.click('.atk-rt .atk-done'); pg.wait_for_timeout(120)
+    ok('a brainstorm has no list: Claude would think it through', text('.atk-look-h') == 'Claude would think the rest through itself.' and not ev("() => !!document.querySelector('.atk-look')"), text('.atk-warn'))
+    pg.click('.atk-warn button:has-text("Not yet")')
 
     # ---------- the last step (row 6 too) ----------
     done = {k: 'merged' for k in keys.values()}; ex = {k: {'version': '1.0.%d' % i, 'mergedAt': started + 60000 * i} for i, k in enumerate(keys.values(), 1)}
     ev(f"() => {{ delete {task(T2)}.round; changed(getProject('{gp}'), {{ touch: false }}); }}")
     watch([view(done, state='finishing', merge={'thread': 'mcp:merge', 'state': 'idle'}, finish={'state': 'stuck', 'why': 'One of the full tests fails.'}, extra=ex)])
-    fin = lambda: [text('.atk-finish p'), text('.atk-finish .atk-act')]
-    ok(f'the last tests and the push say what they need where they stand, with Carry on ({fin()})', fin() == ['Finishing, waiting on you: One of the full tests fails.', 'Carry on'], fin())
+    fin = lambda: (lambda x: [x['word'], ev("() => [...document.querySelectorAll('.atk-last .atk-state-why')].map(e => e.textContent).slice(1).join('|')"), x['act']])(row('finish'))
+    ok(f'the last tests and the push say what they need where they stand, with Carry on ({fin()})', fin() == ['Waiting on you', 'One of the full tests fails.', 'Carry on'], fin())
     ok(f'the leader says it ({line()})', line() == 'Every task is in, and we need you before the push.', line())
-    ok('no line about the next task to merge any more', not ev("() => !!document.querySelector('.atk-merge')"))
-    pg.click('.atk-finish .atk-act'); pg.wait_for_timeout(250)
-    ok('Carry on asks for its last step', files('^t3/go-')[-1]['key'] == 'finish' and fin() == ['Every task is merged: Claude runs the full tests, then pushes.', None], (files('^t3/go-')[-1], fin()))
+    pg.click('.atk-last .atk-act'); pg.wait_for_timeout(250)
+    ok('Carry on asks for its last step', files('^t3/go-')[-1]['key'] == 'finish' and fin() == ['Going on', '', None], (files('^t3/go-')[-1], fin()))
     pg.screenshot(path=str(SHOTS / 'test108_finish.png'))
 
     bad = [e for e in errors if 'favicon' not in e]

@@ -78,7 +78,7 @@ with sync_playwright() as p:
     usable = lambda: ev("() => [...document.querySelectorAll('.atk-foot button, .atk-foot input, .atk-foot select, .atk-foot a')].filter(e => !e.closest('[inert]')).map(e => e.id || e.textContent.trim())")
     shot = lambda name: pg.screenshot(path=str(SHOTS / ('test134_' + name + '.png')))
     now = lambda: ev("() => Date.now()")
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'stopping': 1, 'waving': 1, 'organizes': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'stopping': 1, 'waving': 1, 'organizes': 1, 'env': 'env-1'}
     def watch(threads=(), attacks=(), at=0, **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': now() + at, 'running': True, 't3': '0.1.17', 'threads': list(threads), 'attacking': 1,
             'attacks': list(attacks), 'folders': {f: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0} for f in (FOLDER, CITY)}, **{**ON, **kw}})

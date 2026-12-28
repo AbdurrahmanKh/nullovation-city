@@ -67,7 +67,7 @@ with sync_playwright() as p:
       add('recipes', 'Recipe box', F.recipes, 'kiosk', ['Add a soup', 'A shopping list']); add('budget', 'Home budget', F.budget, 'comms-spire', ['Split a bill', 'Yearly view']);
       add('shed', 'Garden shed', F.garden.toUpperCase() + '\\\\', 'workshop', ['Paint the door']);
       persistNow(); MapView.invalidate(); Menu.refresh(); return out; }""", FOLDERS)
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
     A = {}                                                # attack id -> its view for watch.json
     def watch(threads=(), **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': list(threads), 'attacking': 1, **ON,
@@ -101,7 +101,7 @@ with sync_playwright() as p:
     at = ev(f"() => {{ const b = document.querySelector('[data-key=\"b-{ID['garden']}\"]'); return [b.className, b.textContent, b.title]; }}")
     ok('a building under attack is marked with how far it is (M1, row 1)', 'atk-bld-on' in at[0] and at[1] == 'Garden planner0/3' and at[2] == 'Under attack. Click to see it', at)
     pg.click(f'[data-key="b-{ID["garden"]}"]'); pg.wait_for_timeout(200)
-    ok('and a click on it shows its attack', shown() == 'Garden planner' and len(texts('.atk-row')) == 3)
+    ok('and a click on it shows its attack', shown() == 'Garden planner' and len(texts('.atk-row:not(.atk-last)')) == 3)
     tile('New attack'); pg.wait_for_timeout(150)
     ok('a building whose folder that attack works in counts as one with it: it waits among those not ready', not has(f'.atk-opts:not(.atk-grey) [data-key="b-{ID["shed"]}"]') and has('[data-key="grey"]'))
     ev("() => { const g = document.querySelector('[data-key=\"grey\"]'); if (g.getAttribute('aria-expanded') === 'false') g.click(); }"); pg.click(f'[data-key="b-{ID["shed"]}"]'); pg.wait_for_timeout(150)
@@ -144,7 +144,7 @@ with sync_playwright() as p:
     ok('the building fills the tile\'s end, cut by the tile\'s own edge and by nothing on its right (his note on A1)', pic['left'] and pic['top'] and pic['foot'] and pic['free'] >= 4 and pic['cut'] == [0, 0] and pic['twice'], pic)
     pg.mouse.move(1400, 900); pg.screenshot(path=str(SHOTS / 'test118_tiles.png'))
     ok('its leader says where its own attack stands', 'We need you on two tasks' in text('#atkLeadLine'), text('#atkLeadLine'))
-    ok('its rows are its own', texts('.atk-row .atk-row-title') == G and 'Which file format?' in text('.atk-row[data-row="ga2"]'))
+    ok('its rows are its own', sorted(texts('.atk-row:not(.atk-last) .atk-row-title')) == sorted(G) and 'Which file format?' in text('.atk-row[data-row="ga2"]'))
 
     # ---------- what is pressed in one leaves the others alone ----------
     pg.click('[data-key="stop"]'); pg.wait_for_timeout(100); ok('(Stop asks first)', has('.atk-sure'))
@@ -201,7 +201,7 @@ with sync_playwright() as p:
     # ---------- the next wave goes on in it, and the last ones end ----------
     ev("(id) => { const a = getProject(id).attacks.at(-1); a.auto = true; a.waves = [{ id: a.id, n: 1, name: 'First half', at: a.at }, { id: 'bv', n: 2, name: 'Second half', tasks: [{ id: 'none', key: 'bv1', title: 'Yearly view', branch: 'attack/x-bv1', ra: '' }] }]; for (const t of a.tasks) t.w = a.id; }", ID['budget'])
     tile('Home budget'); view('bu', 'Home budget', 'budget', {'bu1': 'merged', 'bu2': 'merged'}, state='finished', ended=now, pushed=True); view('bv', 'Home budget', 'budget', {'bv1': 'working'}); watch()
-    ok('the wave that started by itself goes on in the same attack and tile, the one before folded', shown() == 'Home budget' and texts('.atk-row .atk-row-title') == ['Yearly view'] and [x['say'] for x in tiles() if x['name'] == 'Home budget'] == ['Wave 2 of 2, at work'], tiles())
+    ok('the wave that started by itself goes on in the same attack and tile, the one before folded', shown() == 'Home budget' and texts('.atk-row:not(.atk-last) .atk-row-title') == ['Yearly view'] and [x['say'] for x in tiles() if x['name'] == 'Home budget'] == ['Wave 2 of 2, at work'], tiles())
     ev("() => Attack.close()")
     view('bv', 'Home budget', 'budget', {'bv1': 'merged'}, state='finished', ended=now + 10, pushed=True); view(rb, 'Recipe box', 'recipes', {k: 'merged'}, state='finished', ended=now + 20, pushed=False); watch()
     ok('with none left running, the button has its tick for those not looked at', btn()['over'] and not btn()['on'] and btn()['n'] == '4/4' and btn()['title'].startswith('2 attacks are over. Open it to see.\n'), btn())
@@ -224,7 +224,7 @@ with sync_playwright() as p:
     # ---------- after a reload ----------
     pg.reload(); pg.wait_for_timeout(2200)
     ok('and it stays so after a reload', not btn()['over'] and btn()['n'] == '', btn())
-    ev("() => localStorage.setItem('nullovation-city:attackSeen', 'ga')"); pg.reload(); pg.wait_for_timeout(2200)
+    ev("() => localStorage.setItem('nullovation-city:attackSeen', 'ga')"); pg.reload(); pg.wait_for_timeout(2200); until(pg, lambda: btn()['over'])
     ok('what an older city kept, the last one\'s id, is read as it was meant: the ones after it are not looked at yet', btn()['over'] and btn()['n'] == '5/5', btn())
 
     # ---------- a small window ----------

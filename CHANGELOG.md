@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.0.51 (2026-12-28)
+
+The Attack panel puts what needs you first, with each round on its own task (his task "Attack UX enhancements: Intention").
+- **A round on its task:** a round that waits for you sits on its task's tile, with its name, how many questions are answered, the wizard's hat and Done; the side panel of unanswered rounds is gone.
+- **Done with questions open:** the building's leader asks whether that is ok, over what Claude would go with for them.
+- **Goes on by itself:** once every question is answered, Claude goes on after a minute, with the city closed too; a changed answer or note starts the minute again, and Wait stops it.
+- **What needs you first:** the tasks that wait for you, then the merged ones not ticked, then the rest; no row moves while the pointer is on the list.
+- **The last row:** the full tests and the push are the list's last row from the start, with how many commits wait on this PC.
+- **Merges:** a merge says how long it has run and what Claude runs now.
+- **Quieter rows:** one line high, the branch in the title's tooltip, Let go beside the model on the row pointed at, and no command words on a task at its tests.
+- **Around the rows:** the task the leader names links to its row, the head is one line with a ?, Add more of its tasks is one button, and the models of the tasks, the merges and the reviews sit side by side.
+- **Extra review:** an i beside it says what it is.
+- **On his PC:** the T3 setup runs again, from the line under the logo, for the minute after an answered round and the merge's time.
+- **Skill 0.1.21:** a task of an attack names its round's file in its result.
+
 ## 1.0.50 (2026-12-28)
 
 Check T3 opens the right chat or none, and an old setup on the PC says so (his task "Analyze where the Check T3 links break and report back").

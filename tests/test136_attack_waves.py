@@ -66,7 +66,7 @@ with sync_playwright() as p:
     plan = lambda: ev(f"() => JSON.parse(JSON.stringify(getProject('{gp}').attackPlan || null))")
     row = lambda t: ev(f"""() => {{ const r = document.querySelector('.atk-task[data-id="{ids[t]}"]'), q = s => {{ const e = r && r.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }};
       return r && {{ model: q('.atk-agent'), own: !!r.querySelector('.atk-agent.own'), wait: q('.atk-wait'), warn: !!r.querySelector('.atk-wait.warn') }}; }}""")
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
     def watch(attacks=None, threads=None, **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': threads or [], 'attacking': 1,
             'attacks': attacks or [], 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **{**ON, **kw}})
@@ -167,6 +167,7 @@ with sync_playwright() as p:
     ok('Attack in 3 waves starts the first alone', [t['title'] for t in a['tasks']] == [T1, T4] and 'then' not in a and 'Starting wave 1 of the attack on Garden planner: 2 tasks' in toast(), ([t['title'] for t in a['tasks']], toast()))
     rec = lambda: ev(f"() => JSON.parse(JSON.stringify(getProject('{gp}').attacks.slice(-1)[0]))")
     answers('attack', a, ok=True, attack=a['attack'], env='env-1', base='main', tasks=[{'key': t['key'], 'ok': True, 'thread': 'mcp:w1-' + str(i), 'branch': t['branch']} for i, t in enumerate(a['tasks'])])
+    LAST = 'The full tests, then the push'
     rn = lambda: ev("() => [...document.querySelectorAll('.atk-rwave')].map(s => ({ n: s.querySelector('.atk-g-n').textContent, name: s.querySelector('.atk-ms-name').textContent, say: s.querySelector('.atk-rwave-say').textContent, at: [...s.classList].find(c => /^s-/.test(c)).slice(2), rows: [...s.querySelectorAll('.atk-row-title')].map(e => e.textContent), start: (s.querySelector('.atk-start') || {}).textContent || '', test: [...s.querySelectorAll('.atk-test')].map(e => e.textContent).join('|') }))")
     def run(ask, states, **kw):                                # what the watcher says of a wave's run
         return {'id': ask['attack'], 'project': 'Garden planner', 'folder': FOLDER, 'base': 'main', 'started': rec()['at'], 'state': 'running', 'env': 'env-1', 'line': [], 'on': {}, 'merge': {}, 'finish': {}, 'reviewer': {},
@@ -175,7 +176,7 @@ with sync_playwright() as p:
     btn = lambda: ev("() => { const b = document.querySelector('#btnAttack'); return [b.textContent, !!b.querySelector('.atk-btn-dot')]; }")
     tile = lambda: text('.atk-tiles .atk-t:first-child .atk-t-sub')
     watch([w1(['working', 'merged'])]); got = rn()
-    ok('it shows all its waves: the one at work with its rows, the ones after it dimmed, each waiting for the one before (A2)', [(w['n'], w['at'], w['say'], w['rows']) for w in got] == [('1', 'work', 'At work', [T1, T4]), ('2', 'later', 'Waits for wave 1', [T2]), ('3', 'later', 'Waits for wave 2', [T3t, T5])], got)
+    ok('it shows all its waves: the one at work with its rows, the ones after it dimmed, each waiting for the one before (A2)', [(w['n'], w['at'], w['say'], w['rows']) for w in got] == [('1', 'work', 'At work', [T4, T1, LAST]), ('2', 'later', 'Waits for wave 1', [T2]), ('3', 'later', 'Waits for wave 2', [T3t, T5])], got)
     ok('each by its name, the one at work with what to test', [w['name'] for w in got] == ['Beds you can draw', 'A plan you can keep', 'Wave 3'] and got[0]['test'] == 'To test: Draw two beds.', got)
     ok('its tile and the button count every task', tile() == 'Wave 1 of 3, at work1/5' and btn() == ['Attack1/5', False], (tile(), btn()))
     ok('its leader speaks of the wave at work', text('#atkLeadLine') == 'One merged, one to go.', text('#atkLeadLine'))
@@ -185,16 +186,16 @@ with sync_playwright() as p:
     # ---------- a wave can be changed until it starts (A3) ----------
     n = len(asks())
     lift(T5); ok('the waves not started stand at the top while a task of theirs is dragged', strip() == ['2A plan you can keep', '3Wave 3', '+ New wave'], strip()); drop('.atk-strip-box', 0)
-    ok('a task goes from one to another, and nothing is asked of T3', [w['rows'] for w in rn()] == [[T1, T4], [T2, T5], [T3t]] and len(asks()) == n, rn())
-    lift(T5); drop('.atk-add .atk-tasks')
-    ok('and out of the attack, among the rest of its tasks', [w['rows'] for w in rn()] == [[T1, T4], [T2], [T3t]] and texts('.atk-add .atk-task-text') == [T5] and btn()[0] == 'Attack1/4', (rn(), texts('.atk-add .atk-task-text')))
+    ok('a task goes from one to another, and nothing is asked of T3', [w['rows'] for w in rn()] == [[T4, T1, LAST], [T2, T5], [T3t]] and len(asks()) == n, rn())
+    pg.click('[data-key="add"]'); pg.wait_for_timeout(100); lift(T5); drop('.atk-add .atk-tasks')
+    ok('and out of the attack, among the rest of its tasks', [w['rows'] for w in rn()] == [[T4, T1, LAST], [T2], [T3t]] and texts('.atk-add .atk-task-text') == [T5] and btn()[0] == 'Attack1/4', (rn(), texts('.atk-add .atk-task-text')))
     ok('which says what a tick does, and a drag', text('.atk-more-say') == 'Ticked, they join wave 1 now. Or drag them to a wave that has not started.' and text('#atkGo') == 'Add to wave 1', (text('.atk-more-say'), text('#atkGo')))
     key('ArrowUp', T5); ok('Alt and an arrow do it too', rn()[2]['rows'] == [T3t, T5] and focus() == 't-' + ids[T5], (rn(), focus()))
     lift(T5); drop('.atk-strip-box.new'); ok('or into a new wave at the end', [(w['name'], w['rows']) for w in rn()][3:] == [('Wave 4', [T5])], rn())
 
     # ---------- between two waves it waits for him (A1) ----------
     quiet(); watch([w1('merged', state='finishing', finish={'state': 'working'})])
-    ok('the last step is the wave\'s own', 'Every task of this wave is merged: Claude runs the full tests, then pushes.' in text('.s-work .atk-finish') and text('#atkLeadLine') == 'Every task of wave 1 is in. Claude runs the full tests, then pushes.' and tile().startswith('Wave 1 of 4, testing'), (text('.atk-finish'), text('#atkLeadLine'), tile()))
+    ok('the last step is the wave\'s own', text('.s-work .atk-last .atk-state') == 'Testing' and text('#atkLeadLine') == 'Every task of wave 1 is in. Claude runs the full tests, then pushes.' and tile().startswith('Wave 1 of 4, testing'), (text('.atk-last'), text('#atkLeadLine'), tile()))
     ev("() => { window.__rockets = []; const f = Rocket.push; Rocket.push = (p, o) => { window.__rockets.push(o); return f(p, o); }; window.__parties = 0; const g = Celebrate.attackParty; Celebrate.attackParty = (...x) => { window.__parties++; return g(...x); }; }")
     over = w1('merged', state='finished', ended=ev('() => Date.now()'), pushed=True)
     watch([over]); got = rn()
@@ -246,7 +247,7 @@ with sync_playwright() as p:
     a3 = {'attack': c['then'][0]['attack'], 'tasks': c['then'][0]['tasks']}
     quiet(); over2 = w2('merged', state='finished', ended=ev('() => Date.now()'), pushed=True)
     watch([over, over2, run(a3, 'starting', then=[c['then'][1]['attack']])])
-    ok('with it on, the next has started by itself when one is done', [(w['at'], w['rows']) for w in rn()][1:] == [('done', []), ('work', [T3t]), ('later', [T5])] and 'Wave 2 of the attack on Garden planner is done: 1 task merged and pushed. Wave 3 started by itself.' in toast(), (rn(), toast()))
+    ok('with it on, the next has started by itself when one is done', [(w['at'], w['rows']) for w in rn()][1:] == [('done', []), ('work', [T3t, LAST]), ('later', [T5])] and 'Wave 2 of the attack on Garden planner is done: 1 task merged and pushed. Wave 3 started by itself.' in toast(), (rn(), toast()))
     ok('one attack all the way, in one record', ev(f"() => getProject('{gp}').attacks.length") == 1 and btn()[0] == 'Attack3/5', btn())
     # held: the watcher did not start it
     quiet(); over3 = run(a3, 'let', state='finished', ended=ev('() => Date.now()'), held='A task of the wave before it is not merged.')

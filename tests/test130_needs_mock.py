@@ -161,7 +161,7 @@ with sync_playwright() as p:
     got = states(); pg.wait_for_timeout(200)
     ok(f'a round with its mock, one working though marked after it started, and one making its mock ({got})', got[0][:2] == ['Building a wizard round', 'With its mock'] and got[1][0] == 'Working' and got[2][0] == 'Making a mock')
     ev("() => { window.__st = ['working', 'working', 'waiting']; window.__why = ['', '', 'The mock is ready: the icons on a bed, before and after.']; }")
-    got = states()[2]; pg.wait_for_timeout(300)
+    got = states()[0]; pg.wait_for_timeout(300)                    # first now, since it waits for him
     ok(f'its mock ready, it waits on you with what it shows, and has no Build it (C1) ({got})', got[0] == 'Waiting on you' and got[1] == 'Its mock is ready' and got[2] == 'The mock is ready: the icons on a bed, before and after.' and not any('Build it' in x or 'Carry on' in x for x in got[3]))
     ok("the leader says so", until(pg, lambda: 'has a mock for you.' in (words('#atkLeadLine') or '')))
     pg.screenshot(path=str(SHOTS / '1304-mock-running.png'))

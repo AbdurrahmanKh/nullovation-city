@@ -57,7 +57,7 @@ with sync_playwright() as p:
     text = lambda sel: ev(f"() => {{ const e = document.querySelector({json.dumps(sel)}); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }}")
     has = lambda sel: ev(f"() => !!document.querySelector({json.dumps(sel)})")
     files = lambda pat: ev("(p) => [...window.__sub.keys()].filter(k => new RegExp(p).test(k)).map(k => JSON.parse(window.__sub.get(k).text))", pat)
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
     def watch(states, extra=None, merge=None, line=(), **kw):
         ts = [{'key': k, 'title': t, 'branch': 'attack/x-' + k, 'kind': 'build', 'thread': 'mcp:th-' + k, 'state': states.get(k, 'working'), **(extra or {}).get(k, {})} for t, k in KEYS.items()]
         a = {'id': 'aX', 'project': 'Garden planner', 'folder': FOLDER, 'base': 'main', 'started': 0, 'state': 'running', 'env': 'env-1', 'line': list(line), 'merge': merge or {'thread': 'mcp:merge', 'state': 'idle'}, 'finish': {}, 'tasks': ts}
@@ -75,14 +75,14 @@ with sync_playwright() as p:
     # ---------- being tried: said, and nothing asked ----------
     ev("() => { Attack.open(); }"); pg.mouse.move(1400, 20)
     watch({'k1': 'merged', 'k2': 'trying', 'k3': 'trying', 'k4': 'done', 'k5': 'working'}, extra={**V1, 'k3': {'why': 'Run the garden tests'}}, line=['k4'])
-    ok('the line over the rows says how it goes', 'Each finished task is tried with what is merged, then merged into main, one at a time.' in text('.atk-since'), text('.atk-since'))
-    ok('a finished task being tried says so on its tile, at work', row('k2') == {'tone': 't-work', 'word': 'Trying it out', 'sub': 'With what is merged so far', 'why': None, 'then': None, 'act': None}, row('k2'))
-    ok('while its tests run it says what runs', row('k3')['word'] == 'Trying it out' and row('k3')['sub'] == 'Run the garden tests', row('k3'))
+    ok('the line over the rows says how it goes', 'Each finished task is tried with what is merged, then merged into main, one at a time.' in (pg.click('[data-key="more-about"]') or text('.atk-says')), text('.atk-says'))
+    ok('a finished task being tried says so on its tile, at work', row('k2') == {'tone': 't-work', 'word': 'Trying it out', 'sub': None, 'why': None, 'then': None, 'act': None}, row('k2'))
+    ok('while its tests run its tooltip says what runs, the row no more than before', (row('k3')['word'], row('k3')['sub']) == ('Trying it out', None) and ev("() => document.querySelector('.atk-row[data-row=\"k3\"] .atk-tile').title").startswith('Run the garden tests.'), row('k3'))
     ok('it asks nothing of you: no red dot, no ! on the leader, and its line counts it as at work', not has('.atk-btn-dot') and not has('.atk-lead-alert') and text('#atkLeadLine').startswith('One merged, four to go.'), text('#atkLeadLine'))
     ok('its tile opens its own conversation', ev("""() => { document.querySelector('[data-key="k-k2"]').click(); return window.__opened.pop(); }""").endswith('mcp%3Ath-k2'))
     ok('a round it had answered never waits while it is tried', ev(f"""() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === 'Save a plan as a file');
       t.round = {{ title: 'Save, Round 1', file: 'r.json', folder: '', q: {{ config: {{ title: 'Save, Round 1' }}, questions: [{{ id: 'A1', question: 'Which?', type: 'choice', options: ['A', 'B'] }}] }}, a: null, marked: false, at: Date.now() - 60000 }};
-      Attack.refresh(); const side = document.querySelector('.atk-side'); delete t.round; return side === null; }}"""))
+      Attack.refresh(); const side = document.querySelector('.atk-rt'); delete t.round; return side === null; }}"""))
     pg.screenshot(path=str(SHOTS / 'test112_trying.png'))
 
     # ---------- two tasks that want opposite things ----------

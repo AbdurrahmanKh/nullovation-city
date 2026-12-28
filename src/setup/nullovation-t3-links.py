@@ -113,6 +113,10 @@ with an order to read the code in, what it is unsure of and how to try it. The w
 what the task changed, and waits; the city's Commit it is an ask (t3/go-<id>.json), and only then does Claude commit, with
 whatever was changed in the folder meanwhile. Letting go of the task, or stopping the attack, takes the merge back out.
 
+In an attack a task that waits on a wizard round goes on by itself a minute after its last question is answered: Claude
+names the round's file in its result, the watcher reads it in wizard-rounds, and a changed answer or note starts the
+minute again. Wait in the Attack panel is an ask (t3/tune-<id>.json) that stops it; with T3 closed the minute waits too.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -124,7 +128,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, subprocess, sys, time, urllib.parse
 
 APP = 'nullovation-city'
-SETUP = 1                                          # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 2                                          # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -862,6 +866,9 @@ MERGE_KEY = 'merge'                           # the attack's merges, as an ask t
 REVIEW_KEY = 'review'                         # and its reviews (1.0.24)
 FOLLOWING = 20                                # the most waves one ask carries to start by themselves
 PICTURE_MAX = 12 * 1024 * 1024                # bytes: a review's picture larger than this is left out
+ROUNDS = 'wizard-rounds'                      # in the Claude folder: the rounds, each with its answers as they come
+ROUND_FILE = re.compile(r'^[^\\/:*?"<>|\x00-\x1f]{1,160}\.json$')
+ANSWER_WAIT = 60000                           # ms after the last answer to a round before Claude goes on with it
 FINISH_KEY = 'finish'                         # the attack's last step, as an ask to carry on names it
 LIMIT_LEFT = re.compile(r'\bresets? in\s+(?:(\d+)\s*d\w*\s*)?(?:(\d+)\s*h\w*\s*)?(?:(\d+)\s*m\w*)?', re.I)
 
@@ -1206,7 +1213,9 @@ def task_message(run, t, results, how='', had=None):
              'references/attack.md, its part for an attack task.',
              '- Your branch: ' + t['branch'],
              '- Based on: ' + run['base'] + ', in ' + run['folder'],
-             '- Your result file: ' + str(results / ('task-' + t['key'] + '.json'))]
+             '- Your result file: ' + str(results / ('task-' + t['key'] + '.json')),
+             '- With a wizard round, your result names its file in wizard-rounds, so its answers are seen as they come: '
+             '{ "result": "round", "round": "<its file name>" }. "done" can come by itself, a minute after the last question is answered.']
     if run.get('readFirst'):                      # the one who built it knows best how to read it
         lines.append('- The user reads this task\'s code before it lands: add "reading" to your result, as references/attack.md says under Reading notes: '
                      '{ "order": [ { "place": "<path from the folder>:<line>", "why": "<what to look at there>" } ], "doubts": [ "<what you are least sure of>" ], '
@@ -1637,6 +1646,18 @@ def read_review(d, picture):
             'read': rows('read', 'place', 'why', 200, 300), **({'picture': picture.name} if seen else {})}
 
 
+def answers_of(folder, name):
+    """What tells a round's answers apart, picks and notes both, once none of its questions is open; '' until then. The
+    wizard writes them into the round's own file as they are given. A brainstorm is never answered whole that way."""
+    d = load_json(folder / ROUNDS / name)
+    m = (d or {}).get('meta')
+    if not isinstance(m, dict) or m.get('tool') != 'decision-wizard' or m.get('kind') == 'brainstorm' or not isinstance(d.get('answers'), list):
+        return ''
+    if not (isinstance(m.get('total'), int) and m['total'] > 0 and m.get('open') == 0):
+        return ''
+    return hashlib.sha256(json.dumps(d['answers'], sort_keys=True).encode('utf-8')).hexdigest()[:16]
+
+
 def take_asks(folder, name, kind, fine):
     """The city's asks of one kind (t3/<name>-<id>.json), each taken once, oldest first. An ask names what to move, never
     what to say: the words are the watcher's own."""
@@ -1679,9 +1700,10 @@ def take_tunes(folder):
     """The asks about how a running attack goes on (t3/tune-<id>.json, 1.0.23): a task's model and effort, or its merges'
     or its reviews' (do agent), or the waves after it no longer starting by themselves (do alone); since 1.0.24 Extra
     review on or off for what is not reviewed yet (do review), and one task on without its review (do skip); and I read the
-    code first on or off for the merges still to come (do readFirst)."""
+    code first on or off for the merges still to come (do readFirst); and Wait, on a task that would go on a minute after
+    its round was answered (do hold)."""
     return take_asks(folder, 'tune', 't3-attack-tune', lambda d: d.get('do') == 'alone' and named(d, 'attack')
-                     or d.get('do') in ('review', 'readFirst') and named(d, 'attack') and isinstance(d.get('on'), bool) or d.get('do') == 'skip' and named(d, 'attack', 'key')
+                     or d.get('do') in ('review', 'readFirst') and named(d, 'attack') and isinstance(d.get('on'), bool) or d.get('do') in ('skip', 'hold') and named(d, 'attack', 'key')
                      or d.get('do') == 'agent' and named(d, 'attack', 'key') and bool(d.get('model')) and not read_agent(d, '')[1])
 
 
@@ -2369,6 +2391,11 @@ class Watcher:
         if d['do'] == 'skip':
             self.skip_review(run, d['key'], now)
             return
+        if d['do'] == 'hold':                     # Wait: nothing goes until an answer changes, or Done Answering is pressed
+            t = run['tasks'].get(d['key'])
+            if t and t.pop('goesAt', None):
+                t['held'] = True
+            return
         if d['do'] == 'readFirst':                # for the merges still to come: one that waits to be read now still does
             run.pop('readFirst', None)
             if d['on']:
@@ -2449,7 +2476,7 @@ class Watcher:
                 continue                          # T3 has not listed it yet: it is starting
             again, r = False, None
             if st in ACTIVE:
-                for k in ('back', 'asked', 'with', 'settle'):       # its turn began, so what it was told is on its way
+                for k in ('back', 'asked', 'with', 'settle', 'goesAt', 'held', 'sig'):       # its turn began, so what it was told is on its way
                     t.pop(k, None)
                 waits = self.waits(tid)
                 if waits:                         # its own command in the background, such as the tests
@@ -2485,6 +2512,8 @@ class Watcher:
                     else:
                         state, t['why'] = 'idle', 'It says done, but its branch has no commits.'
                 elif r and r['result'] == 'round':
+                    if self.answered(run, t, r, now):
+                        continue                  # its last question was answered a minute ago: told so, it goes on
                     state = 'round'
                 elif r and r['result'] == 'waiting':          # Claude stopped to ask what only you can decide
                     state, t['why'] = 'waiting', str(r.get('why') or '')[:300]
@@ -2507,6 +2536,34 @@ class Watcher:
                 if state == 'round' or (state == 'idle' and not (r and r['result'] == 'done')):
                     t.pop('why', None)            # what an error or a question said is over
                 t['state'] = state
+
+    def answered(self, run, t, r, now):
+        """A round with every question answered goes on by itself, a minute after the last change to an answer or a note
+        (Attack UX: Intention, Round 1, A1), the city open or closed: Claude is told "done", as Done Answering tells it.
+        Wait stops it until something changes. The same answers are never sent twice. True once they are sent."""
+        name = r['round'] if isinstance(r.get('round'), str) and ROUND_FILE.match(r['round']) else ''
+        sig = answers_of(self.folder, name) if name else ''
+        if name:
+            t['round'] = name
+        if not sig or sig == t.get('sent'):
+            for k in ('goesAt', 'held', 'sig'):
+                t.pop(k, None)
+            return False
+        if sig != t.get('sig'):
+            t.pop('held', None)
+            t.update({'sig': sig, 'goesAt': now + ANSWER_WAIT})
+            return False
+        if t.get('held') or now < t.get('goesAt', 0):
+            return False
+        got = self.prompt(run, t.get('thread'), 'done', '')
+        if not got.get('ok'):
+            watch_log('A round\'s answers were not sent: ' + str(got.get('error')))
+            t['goesAt'] = now + ANSWER_WAIT       # and again a minute from now
+            return False
+        for k in ('goesAt', 'held', 'sig', 'why', 'back'):
+            t.pop(k, None)
+        t.update({'state': 'working', 'asked': now, 'went': now, 'told': now, 'sent': sig})
+        return True
 
     # ---------- a second Claude's review of each finished task (1.0.24, Extra review) ----------
     def review_it(self, run, key, now, again=False):
@@ -2747,7 +2804,7 @@ class Watcher:
             got = self.prompt(run, m.get('thread'), merge_prompt(run, t, key, results), 'Attack merge: ' + run['project'])
             if got.get('ok'):
                 run['line'].pop(0)
-                m.update({'thread': got.get('thread') or m.get('thread'), 'current': key, 'sent': now, 'state': 'merging', 'from': head, 'yours': yours})
+                m.update({'thread': got.get('thread') or m.get('thread'), 'current': key, 'sent': now, 'at': now, 'state': 'merging', 'from': head, 'yours': yours})
                 m.pop('why', None)
                 t['state'] = 'merging'
             else:
@@ -2800,7 +2857,7 @@ class Watcher:
 
     @staticmethod
     def free(m):
-        for k in ('current', 'why', 'back', 'dirty', 'from', 'taking', 'credited', 'ready', 'committing', 'yours', 'held'):
+        for k in ('current', 'at', 'why', 'back', 'dirty', 'from', 'taking', 'credited', 'ready', 'committing', 'yours', 'held'):
             m.pop(k, None)
         m['state'] = 'idle'
 
@@ -3058,7 +3115,7 @@ class Watcher:
             got = self.prompt(run, m.get('thread'), finish_prompt(run, results_dir(self.folder, run['id'])), 'Attack merge: ' + run['project'])
             if got.get('ok'):
                 m['thread'] = got.get('thread') or m.get('thread')
-                f.update({'sent': now, 'state': 'working', 'yours': yours})
+                f.update({'sent': now, 'at': now, 'state': 'working', 'yours': yours})
                 f.pop('why', None)
                 run['state'] = 'finishing'
             else:
@@ -3150,12 +3207,12 @@ class Watcher:
                  **({'resumes': True} if resumes else {}),        # T3 goes on by itself once the usage is back (1.0.20)
                  **({'review': True} if r.get('review') else {}), 'reviewer': runs_on(r.get('reviewAgent') or r),        # Extra review, and what it runs on (1.0.24)
                  **({'readFirst': True} if r.get('readFirst') else {}),        # each merge waits to be read before its commit
-                 'merge': {**view({'on': runs_on(r.get('mergeAgent') or r)}, ('on',)), **view(r.get('merge') or {}, ('thread', 'state', 'current', 'why', 'back', 'dirty', 'on', 'agentWhy', 'agentAt', 'committing')),
+                 'merge': {**view({'on': runs_on(r.get('mergeAgent') or r)}, ('on',)), **view(r.get('merge') or {}, ('thread', 'state', 'current', 'at', 'why', 'back', 'dirty', 'on', 'agentWhy', 'agentAt', 'committing')),
                            **({'ready': view(r['merge']['ready'], ('at', 'version', 'size', 'order', 'doubts', 'try'))} if (r.get('merge') or {}).get('ready') else {})},
                  **({'then': [g['attack'] for g in r['then']]} if r.get('then') else {}),        # the waves that start by themselves after it (1.0.23)
-                 'finish': view(r.get('finish') or {}, ('state', 'why', 'back')),
+                 'finish': view(r.get('finish') or {}, ('state', 'at', 'why', 'back')),
                  **({'stop': view(r['stop'], ('at', 'why'))} if r.get('stop') else {}),
-                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'why', 'with', 'settle', 'back', 'went', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work', 'on', 'agentWhy', 'agentAt', 'step')),
+                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'why', 'with', 'settle', 'back', 'went', 'round', 'goesAt', 'held', 'told', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work', 'on', 'agentWhy', 'agentAt', 'step')),
                             **({'review': view(r['tasks'][k]['review'], ('thread', 'at', 'tried', 'critical', 'rest', 'read', 'picture', 'fixedAt', 'skipped'))} if r['tasks'][k].get('review') else {})}
                            for k in r.get('order') or [] if k in r['tasks']]}
                 for r in sorted(runs.values(), key=lambda r: r.get('started', 0))]
@@ -3262,6 +3319,7 @@ class Watcher:
         settles['ultracode'] = 1                  # and passes T3's Ultracode switch on
         settles['readFirst'] = 1                  # and stops a merge before its commit, for you to read it first
         settles['stopping'] = 1                   # and stops the thread of an analysis you cancel, then settles it
+        settles['answering'] = 1                  # and has a task go on by itself a minute after its round is answered
         settles['waving'] = 1                     # and takes the waves to come of a running attack, changed
         try:
             usage = self.usage.now()              # how much of Claude is used (1.0.18), T3 open or closed

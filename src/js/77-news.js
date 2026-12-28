@@ -1122,7 +1122,7 @@ const News = (() => {
     const count = open === 1 ? ' counts' : ' count';
     return { open, say: plural(open, ...what) + count + ' as skipped.', tip: 'The ' + plural(open, 'open ' + what[0], 'open ' + what[1]) + count + ' as skipped', text: 'done' };
   }
-  /* What Done Answering does, wherever it is pressed: here, and since 1.0.0 the Attack popup's Unanswered wizard rounds;
+  /* What Done Answering does, wherever it is pressed: here, and on a round's tile in the Attack panel;
      Go on without my answers does the same with no answer in (went). send writes it to the round's thread. With T3
      closed, or a send it did not take, nothing reached Claude: the round waits on you again, with its buttons and its
      messages (1.0.20; until then it stayed closed, and only T3 could move it). */
@@ -1136,7 +1136,13 @@ const News = (() => {
     };
     /* the rest skipped on purpose (A2a), once the send is written */
     Promise.resolve(send(failed)).then(sent => { if (!sent) failed(); else if (open && t.round) Rounds.mark(getProject(p.id), t, true, went); });
-    edit(() => { st.rdone[key] = Date.now(); });
+    if (typeof Attack !== 'undefined') Attack.holdRound(p, t);        // told here: the watcher does not say it again in a moment
+    closeRound(p, t, also);
+  }
+  /* A round's messages closed for good, wherever its "done" was sent from: here, or by the T3 watcher, a minute after its
+     last question was answered in an attack (Attack UX: Intention, Round 1, A1). */
+  function closeRound(p, t, also = st.items.filter(x => x.pid === p.id && ROUND_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id)) {
+    edit(() => { st.rdone[rdKey(t)] = Date.now(); });
     readIds(also.map(x => x.id));
     for (const x of also) dropHeld(p.id, x.id);
   }
@@ -1154,7 +1160,7 @@ const News = (() => {
     answerDone(p, t, failed => T3.done(getProject(p.id), th, { also: left.say, message: left.text, failed }), left.open);
     return true;
   }
-  /* Go on without my answers, in the Attack panel (1.0.20): the round goes on with none, so it waits no more, and its
+  /* Done in the Attack panel with no question answered, once its leader asked (Go on without my answers, 1.0.20): the round goes on with none, so it waits no more, and its
      messages close as Done Answering closes them. */
   function withoutAnswers(p, t) {
     if (!t || !t.round || roundDone(t) || T3.why()) return false;
@@ -2062,7 +2068,7 @@ const News = (() => {
   /* Check T3 for a task named outside the leaders' cards (Gus's word): a link, or null while it has no T3 conversation. */
   const t3LinkFor = (p, t) => (p && t ? t3Link(t3GoOpen(p, t)) : null);
   return { init, check, claude, ticked, add, report, madeByHand, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor, speakerOf,
-    roundDone, doneAnswering, withoutAnswers, leftOf,                      // the Attack popup's Unanswered wizard rounds (1.0.0)
+    roundDone, doneAnswering, withoutAnswers, leftOf, closeRound,          // a round on its task's row in the Attack panel
     sureThread,                                                            // the thread a session runs in, when the city knows it for sure
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,
     showing: id => !!bub && bub.list.some(e => { const pg = resolve(e); return !!pg && pg.items.some(it => it.id === id); }),
