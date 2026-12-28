@@ -100,6 +100,9 @@ and saves a picture of it. What is critical goes back to the task's own conversa
 rest comes to the city as a report, with the few places in the code worth your own eyes. It is not reviewed again after
 the fix. Its copy goes once the task is merged or let go of, and its conversation is settled in T3.
 
+Since 1.0.48 an attack that is over, finished or stopped, has its merge conversation settled too, unless a stop left
+changes in the folder.
+
 Since 1.0.25 several attacks run at once, each on its own building and never two in one folder: each has its own merge
 conversation, line, full tests and push, and the next wave follows its own attack whatever the others do. Starting one
 while the watcher moves another along loses nothing of either.
@@ -943,7 +946,7 @@ def take_in(run, other):
             run['order'].append(k)
     if run.get('state') in ('finishing', 'finished') and not run.get('stopped') and any(run['tasks'][k]['state'] != 'failed' for k in came):
         run.update({'state': 'running', 'finish': {}})
-        for k in ('ended', 'pushed'):
+        for k in ('ended', 'pushed', 'tidied'):   # its merge conversation is at work again, and settles again after
             run.pop(k, None)
 
 
@@ -1706,6 +1709,13 @@ def drop_branch(run, t):
     drop_copies(folder, [t['branch']] + ([old] if had and had['there'] and old else []))
 
 
+def settle_later(tid, now):
+    """A thread of the watcher's own to settle: put with the city's asks, so it settles once its turn has ended."""
+    items, done = read_organize()
+    items[tid] = {'do': 'settle', 'at': now}
+    write_organize(items, done)
+
+
 def drop_review(run, t, now):
     """A review's own copy of the folder goes, with its branch, since nothing in it is anyone's work; and its
     conversation is settled in T3, as a ticked task's are. Once its task is merged or let go of."""
@@ -1714,9 +1724,7 @@ def drop_review(run, t, now):
     if branch and git(run['folder'], 'rev-parse', '--verify', '-q', 'refs/heads/' + branch)[0] == 0:
         drop_copies(run['folder'], [branch])
     if branch and rv.get('thread'):
-        items, done = read_organize()
-        items[rv['thread']] = {'do': 'settle', 'at': now}
-        write_organize(items, done)
+        settle_later(rv['thread'], now)
 
 
 def drop_copies(folder, branches):
@@ -3117,6 +3125,12 @@ class Watcher:
             nxt = self.follow_on(run, runs, now)  # the next wave, by itself (1.0.23)
             if nxt:
                 runs[nxt['id']] = nxt
+        for run in runs.values() if step else []:   # an attack that is over is done with its merge conversation, once
+            tid = (run.get('merge') or {}).get('thread')
+            if run.get('state') == 'finished' and tid and not run.get('tidied'):
+                run['tidied'] = True
+                if not run.get('dirty'):            # changes left in the folder: it stays, to sort them out there
+                    settle_later(tid, now)
         for k in [k for k, r in runs.items() if r.get('state') == 'finished' and now - r.get('ended', now) > ATTACK_KEEP]:
             del runs[k]
         if json.dumps(runs, sort_keys=True) != was:

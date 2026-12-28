@@ -995,6 +995,10 @@ const Attack = (() => {
     }
     if (!waves.length) return null;
     const own = planOf(p).merge, at = Date.now(), lock = lockOf(p);
+    /* the city is done with the analysis's conversation: it settles once Claude's turn there ends. Waves sent from a
+       conversation of your own leave it alone */
+    const read = planOf(p).asked && planOf(p).asked.thread;
+    if (read && (!thread || thread === read)) T3.settleThread(read, true, 'the analysis of ' + p.name);
     for (const x of [st, ...kept.values()]) if (x.pid === p.id) { x.byMs = null; x.folds.clear(); }
     after.delete(p.id);                                          // it stopped, its leader said, and here they are
     if (lock) {

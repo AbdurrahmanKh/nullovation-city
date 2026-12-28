@@ -211,6 +211,8 @@ try:
     ok('every review copy is gone by the last step', view('at1')['state'] == 'finishing' and not [b for b in branches() if b.endswith('-review')], branches())
     result('at1', 'finish.json', {'result': 'committed'}); look()
     ok('and the attack is over, its reports still said for the city', view('at1')['state'] == 'finished' and tv('at1', 'beds')['review']['tried'] == 'Dragged beds about.')
+    ok('its merge conversation was left open while it ran', (mt, 'settle') not in settled, settled)
+    look(2); ok('and over, its merge conversation settles by itself, once; a task\'s own waits for its tick', settled.count((mt, 'settle')) == 1 and not any(t in th.values() for t, _ in settled), settled)
 
     # ---------- the box while it runs, a review T3 will not start, and none at all ----------
     status.clear(); acts.clear(); th = attack('at2', [T('a', 'Compost'), T('b', 'Seeds'), T('c', 'Hoses'), T('d', 'Trellis')]); status.update({v: 'running' for v in th.values()}); look()
@@ -238,6 +240,8 @@ try:
     r = rth('at2', 'd'); status[r] = 'running'; look()
     let('at2'); look(2)
     ok('the attack stopped: the review at work stops, and nothing of it is left', r in stops and 'attack/20261226-d-review' not in branches() and 'attack/20261226-d' in branches() and tv('at2', 'd')['state'] == 'let', (stops, branches()))
+    mt = view('at2')['merge']['thread']; status[mt] = 'idle'; look(2)
+    ok('a stopped one is done with its merge conversation too', view('at2')['state'] == 'finished' and (mt, 'settle') in settled, settled)
     # ---------- the skill says the same ----------
     skill = ROOT / '.claude' / 'skills' / 'nullovation-city'; text = (skill / 'references' / 'review.md').read_text(encoding='utf-8'); import re
     ex = json.loads(re.search(r'```json\n(\{ "result": "reviewed".*?)```', text, re.S).group(1)); asked = starts()[-1]['message']

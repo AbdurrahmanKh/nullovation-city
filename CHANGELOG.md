@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.0.48 (2026-12-28)
+
+An attack's analysis and merge conversations settle in T3 by themselves (his task "Settle the attack's analysis and merge threads in T3 by themselves").
+- **The analysis:** once its waves are in the city, Claude's conversation there settles in T3 when its turn ends. Waves sent from a conversation of your own leave it alone, and one that stopped with no waves stays open.
+- **The merges:** once an attack is over, finished or stopped, the watcher settles its merge conversation, each wave's own. One stopped with changes left in the folder keeps it open, to sort them out there.
+- **Attacks already over:** a new watcher settles the merge conversations of those it still keeps, two weeks' worth; older ones, and earlier analyses, are settled by hand.
+- **The T3 setup runs once more,** in Settings, Links, for the merges to settle.
+
 ## 1.0.47 (2026-12-28)
 
 Notes are Markdown, read and written as task descriptions are (his task "Notes are also MD, the same as task descriptions.").

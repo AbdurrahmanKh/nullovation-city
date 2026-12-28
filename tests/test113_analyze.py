@@ -138,6 +138,8 @@ with sync_playwright() as p:
     ok('Claude is then told of nothing lighter', 'claude-haiku' not in told() and 'claude-sonnet-5-6 (Sonnet 5.6): high, xhigh, max' in told() and 'the least I allow is Sonnet 5.6, High.' in told(), told()[:1500])
     inbox([{'do': 'attack-groups', 'groups': [{'name': 'One', 'test': 'Try.', 'tasks': [{'task': T1, 'model': 'claude-haiku-5-5', 'effort': 'low'}, {'task': T2, 'model': 'claude-sonnet-5-6', 'effort': 'medium'}, {'task': T4, 'model': 'claude-opus-5-6', 'effort': 'max'}, {'task': T3t, 'model': 'claude-opus-5-6'}]}], 'merge': {'model': 'claude-haiku-5-5', 'effort': 'max'}}])
     ok('what Claude still picks under it is raised, the merges too, and what is over it stays', [row(t)['model'] for t in (T1, T2, T4, T3t)] == ['Sonnet 5.6, High', 'Sonnet 5.6, High', 'Opus 5.6, Max', 'Opus 5.6, High'] and text('.atk-merges') == 'Merges: Sonnet 5.6, Max', ([row(t) for t in (T1, T2, T4, T3t)], text('.atk-merges')))
+    o = files(r'^t3/organize-')
+    ok('the waves in, the city is done with the analysis: its conversation is asked to settle', [(x['settle'], x['unsettle'], x.get('stop')) for x in o] == [(['mcp:read-1'], [], None)], o)
     pg.click(f'[data-key="ag-{ids[T1]}"]'); pg.click('.atk-agents [data-agent="claude-haiku-5-5"]'); pg.click('.atk-agents [data-effort="low"]'); pg.wait_for_timeout(120)
     ok('he can pick whatever he wants, a low Haiku too', row(T1)['model'] == 'Haiku 5.5, Low' and row(T1)['own'], row(T1))
     ok('it is one for the whole city, kept in it and read back with care', ev("() => [sanitizeCity(DB.city).analyzeMin, sanitizeCity({ analyzeMin: { model: 'x y', effort: 'tiny' } }).analyzeMin, sanitizeCity({}).analyzeMin]")
@@ -149,6 +151,7 @@ with sync_playwright() as p:
          {'name': 'A plan you can keep', 'test': 'Save a plan, close the app and open it again.', 'tasks': [{'task': T2, 'after': [T1], 'why': 'it saves the beds it draws', 'model': 'claude-opus-5-5', 'effort': 'medium'}, {'task': T3t, 'after': [T1], 'why': 'the icons sit in the beds'}]},
          {'name': 'Out in the world', 'test': 'Open it on your phone.', 'tasks': [{'task': T5, 'after': [T2, T3t], 'why': 'there is nothing to show before'}, {'task': 'A task nobody has'}]}]
     inbox([{'do': 'attack-groups', 'groups': G, 'merge': {'model': 'claude-fable-5-2', 'effort': 'max'}}])
+    ok('the same for a reading whose waves came with no thread named', sum(x['settle'] == ['mcp:read-1'] for x in files(r'^t3/organize-')) == 2, files(r'^t3/organize-'))
     heads = texts('.atk-wave-title')
     ok('the waves show in the milestones\' place, in order, numbered', heads == [g['name'] for g in G] and texts('.atk-wave .atk-g-n') == ['1', '2', '3'], heads)
     ok('each with what to test, in one sitting', texts('.atk-test') == ['To test: ' + g['test'] for g in G], texts('.atk-test'))
@@ -200,7 +203,9 @@ with sync_playwright() as p:
     pg.click(f'[data-key="ag-{ids[T3t]}"]'); pg.keyboard.press('Escape'); pg.wait_for_timeout(120)
     ok('Esc closes the list before the panel', not has('.atk-agents') and ev("() => Attack.shown()"))
     ok('picking is not work: Updated stays', ev(f"() => getProject('{gp}').updatedAt") == before)
+    n = len(files(r'^t3/organize-'))
     inbox([{'do': 'attack-groups', 'groups': [{'name': 'All of it', 'test': 'Try it.', 'tasks': [{'task': t, 'model': 'claude-haiku-5-5', 'effort': 'low'} for t in (T1, T2, T3t, T4, T5)]}]}])
+    ok('waves sent from a conversation of your own settle nothing', len(files(r'^t3/organize-')) == n, files(r'^t3/organize-'))
     ok('new waves take the old ones\' place, a model picked by hand staying his', texts('.atk-wave-title') == ['All of it'] and plan()['agents'][ids[T3t]]['model'] == 'claude-opus-5-6' and plan()['agents'][ids[T1]] == {'model': 'claude-haiku-5-5', 'effort': 'medium'}, plan())
     ok('one wave has nothing after it: no tick', not has('.atk-auto'))
 

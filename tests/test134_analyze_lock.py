@@ -237,6 +237,7 @@ with sync_playwright() as p:
     session('reads', 'mcp:read-3')
     ok('meanwhile Claude is at work on the building', ev(f"() => ClaudeWork.sessionsOf(getProject('{gp}')).length") == 1)
     before = plan()
+    clear('^t3/organize-')                        # the readings before this one settled theirs (1.0.48)
     pg.wait_for_timeout(700); pg.focus('#atkAnalyze'); pg.keyboard.press('Enter'); pg.keyboard.press('Enter'); x = board()
     ok('Cancel: the pins pop out, and each note is its row again', x.get('phase') == 'lift' and has('.anz-board.over') and ev(f"() => document.querySelector('.atk-task[data-id=\"{ids[T1]}\"]').getAnimations().length") == 1, x)
     pg.wait_for_timeout(250)
