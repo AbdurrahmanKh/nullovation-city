@@ -1,9 +1,9 @@
-"""Check T3 (0.1.97, Check T3, Round 1): every page of Claude's takes you to its T3 conversation.
+"""Check T3 (0.1.97, Check T3, Round 1; Check T3 Links, Round 1): every page of Claude's takes you to its T3 conversation.
 
 Check T3 takes the place of Go to it on Claude's pages (M1), and since 0.2.0 on the rest (Leader Card Commands,
 Round 1, O1), a link on News and a button where a page has buttons; it
-opens the task's thread, else the thread the watcher sees, else T3 Code itself (F1), and none for a session in a
-terminal or with Open in Claude set to Claude only. A session with no task is named by its T3 thread's title once the
+opens the thread its hooks or its updates name, else its task's, never a guess (B1); none when no thread is known (B2)
+or for a session in a terminal. What an attack's merge chat asks about a task opens the task's own chat (A1). A session with no task is named by its T3 thread's title once the
 watcher sees it (F3); a click on a leader at work in News opens its T3 conversation too (M2's note). First the hooks:
 a session file made again after three quiet days reads its task from the transcript, so the finish names the task."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile
@@ -112,15 +112,8 @@ with sync_playwright() as p:
     face('Ahmed')
     s = say()
     ok(f'its face opens it: a News page that names the conversation by its words, since it began on no task ({s and s["text"]})', s and s['type'] == 'news' and s['text'].startswith('Claude handed “what is left for this task?” back to you.'), s)
-    ok('Check T3, a link, in place of Go to it: no buttons on News', s and s['acts'] == [] and not s['go'] and [l[:2] for l in s['links']] == [['A', 'Check T3']], s)
-    ok('it says it opens T3 Code, since the city cannot tell which thread it is', s and s['links'][0][2] == 'Opens T3 Code: the city cannot tell which thread this is', s)
+    ok('with no thread known there is no Check T3, and nothing opens an empty chat (Check T3 Links, Round 1, B2)', s and s['acts'] == [] and not s['go'] and s['links'] == [], s)
     pg.screenshot(path=str(SH / '620-check-t3-finish.png'), clip=pg.query_selector('#ldSay').bounding_box())
-    opened()
-    pg.click('#ldSay .ld-t3-link'); pg.wait_for_timeout(200)
-    ok('a click opens T3 Code, through the link Open T3 follows, and the bubble stays', opened() == ['t3code://new'] and say() is not None)
-    js("() => { T3.setTiles('claude'); News.redraw(); }"); pg.wait_for_timeout(200)
-    ok('with Open in Claude set to Claude only, there is no T3 to open: no Check T3', (say() or {}).get('links') == [], say())
-    js("() => { T3.setTiles('both'); News.redraw(); }"); pg.wait_for_timeout(200)
     mini()
 
     # ---------- a session in a terminal has no conversation in T3 ----------
@@ -131,8 +124,8 @@ with sync_playwright() as p:
     card = js("""() => [...document.querySelectorAll('#bubble .ld-line')].map(l => ({ moment: l.dataset.moment, says: l.querySelector('.ld-says').textContent,
       t3: [...l.querySelectorAll('.ld-t3-link, .ld-t3')].map(x => x.textContent), go: !!l.querySelector('.ld-go') }))""")
     fin = {c['says'].split(' back')[0]: c for c in card if c['moment'] == 'finished'}
-    ok(f'on the status card the same: Check T3 on the finish in T3, none on the one in a terminal, no Go to it ({[(k, v["t3"]) for k, v in fin.items()]})',
-       fin.get('Claude handed “what is left for this task?”', {}).get('t3') == ['Check T3'] and fin.get('Claude handed “tidy the css”', {}).get('t3') == []
+    ok(f'on the status card the same: none on the finish with no thread known, nor on the one in a terminal, no Go to it ({[(k, v["t3"]) for k, v in fin.items()]})',
+       fin.get('Claude handed “what is left for this task?”', {}).get('t3') == [] and fin.get('Claude handed “tidy the css”', {}).get('t3') == []
        and not any(c['go'] for c in card), card)
     js("() => { MapView.select(null); News._test.flat(false); }"); pg.wait_for_timeout(300)
 
@@ -140,9 +133,7 @@ with sync_playwright() as p:
     js(f"() => window.__sub.set('inbox/2026-11-27-1200-garden.json', {{ text: {json.dumps(json.dumps({'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'task': other, 'summary': 'A clearer description', 'changes': [{'do': 'edit-description', 'task': other, 'description': 'Clearer.'}]}))}, t: Date.now() }})")
     pg.wait_for_timeout(4500)
     s = say()
-    ok(f'Need Approval opens by itself, with Check T3 after its buttons and no Go to it ({s and s["acts"]})', s and s['type'] == 'approval' and s['acts'] == ['Read', 'Apply', 'No', 'Check T3'] and not s['go'], s)
-    pg.click('#ldSay .ld-t3'); pg.wait_for_timeout(300)
-    ok('with no thread on its task, Check T3 opens T3 Code, and the ask stays until answered', opened() == ['t3code://new'] and (say() or {}).get('type') == 'approval', say())
+    ok(f'Need Approval opens by itself; its task has no thread, so no Check T3, and no Go to it ({s and s["acts"]})', s and s['type'] == 'approval' and s['acts'] == ['Read', 'Apply', 'No'] and not s['go'], s)
     js(f"""() => {{ const t = getProject('{gp}').todos.find(x => x.text === {json.dumps(other)});
       t.threads = [{{ id: 'cli:t-7', env: 'env-1234', agent: 'Opus 5.5', kind: 'build', title: t.text, at: Date.now() - 600000, last: Date.now() - 60000 }}]; window.changed(getProject('{gp}')); News.redraw(); }}""")
     pg.wait_for_timeout(300)
@@ -166,7 +157,7 @@ with sync_playwright() as p:
     js(S('e1', 'failed', 0, entry='t3-code', ask='run the tests'))
     poll(1500)
     s = say()
-    ok(f'an error: Critical, with Check T3 that opens T3 Code ({s and (s["type"], s["acts"])})', s and s['type'] == 'critical' and s['acts'] == ['Check T3'] and not s['go'], s)
+    ok(f'an error in a thread the city does not know: Critical, with no Check T3 ({s and (s["type"], s["acts"])})', s and s['type'] == 'critical' and s['acts'] == [] and not s['go'], s)
     mini()
     js("() => { window.__cf.delete('e1.json'); }"); poll(400)
 
@@ -179,7 +170,7 @@ with sync_playwright() as p:
     opened()
     pg.click('#ldSayActs .ld-t3'); pg.wait_for_timeout(300)
     o = opened()
-    ok(f'Check T3 there opens the task\'s T3 thread, else T3 Code itself ({want}, {o})', len(o) == 1 and (o[0].startswith('t3code://threads/') if want == 'thread' else o[0] == 't3code://new'), o)
+    ok(f'Check T3 there opens the task\'s T3 thread ({want}, {o})', want == 'thread' and len(o) == 1 and o[0].startswith('t3code://threads/'), o)
     mini()
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(600)
     js(f"() => {{ const p = getProject('{gp}'), t = nextTask(p); News.add(p, 'behind', {{ task: t.text }}, {{ ref: {{ level: 1, tid: t.id }}, key: 'behind:t62' }}); News._test.flat(true); Bubble.refresh(); }}")
@@ -190,7 +181,7 @@ with sync_playwright() as p:
     mini()
 
     # ---------- the conversation's title, from the watcher (F3), and a leader at work (M2's note) ----------
-    js(S('k1', 'working', 0, entry='t3-code', ask='can you fix the reminders please', thought='Checking the reminder times.'))
+    js(S('k1', 'working', 0, entry='t3-code', thread='cli:w-1', ask='can you fix the reminders please', thought='Checking the reminder times.'))
     poll()
     K = f"() => ClaudeWork.what(getProject('{gp}'), ClaudeWork.sessionsOf(getProject('{gp}')).find(s => s.session === 'k1'))"
     ok(f'with no watcher, a session with no task is named by its prompt in quotes ({js(K)})', js(K) == '“can you fix the reminders please”')
@@ -275,10 +266,9 @@ with sync_playwright() as p:
     pg.click('#toast .toast-act'); pg.wait_for_timeout(200)
     ok('which opens that thread, to settle it by hand', opened() == ['t3code://threads/env-1234/cli%3At-9'])
 
-    # ---------- his task "Check T3 from building quick view doesn't work": a conversation that moved into a subfolder ----------
-    # A thread runs in the folder it started in; the hooks give the folder Claude is in now. His conversation in
-    # C:\WorkSpaces\FunMasters worked in FunMasters\FunMasters, named no task and no thread (hooks from before 0.2.10),
-    # and its page's Check T3 opened T3 Code itself, on the status card and the leader card, though a task kept it.
+    # ---------- a conversation with no task, wherever it works: its hooks name its thread, and nothing else does ----------
+    # His task "Check T3 from building quick view doesn't work": one that moved into a subfolder. Paired by folder and
+    # time from 0.1.93 on, which opened other chats; never since Check T3 Links, Round 1, B1.
     js("() => { for (const k of [...window.__cf.keys()]) window.__cf.delete(k); MapView.deselect(); }")
     poll(400)
     js(f"""() => {{ const p = getProject('{gp}'), t = p.todos.find(x => !x.done && x.text !== {json.dumps(beds)});
@@ -291,9 +281,13 @@ with sync_playwright() as p:
     sub = GARDEN + '\\app\\src'
     js(S('f9', 'done', 0, entry='t3-code', ask='I am getting an exception', reply='Fixed the exception.', cwd=sub))
     poll(1500)
+    ok('with no thread named, one busy in its folder at the same moment is not taken for its own (B1: never guess)',
+       js(f"() => T3.sessionThread(getProject('{gp}'), ClaudeWork.sessionsOf(getProject('{gp}')).find(s => s.session === 'f9'))") is None)
+    js(S('f9', 'done', 0, entry='t3-code', ask='I am getting an exception', reply='Fixed the exception.', cwd=sub, thread='cli:f-1'))
+    poll(1500)
     F9 = f"() => ClaudeWork.sessionsOf(getProject('{gp}')).find(s => s.session === 'f9')"
     th = js(f"() => {{ const w = T3.sessionThread(getProject('{gp}'), ({F9})()); return w && w.id; }}")
-    ok(f'a session in a subfolder of its thread\'s folder is paired with that thread, the one busy near its last word ({th})', th == 'cli:f-1', th)
+    ok(f'its hooks naming its thread, it is paired with it, in a subfolder too ({th})', th == 'cli:f-1', th)
     ok(f'so its finish is named by the thread\'s title ({js(K.replace("k1", "f9"))})', js(K.replace('k1', 'f9')) == '“Needs rating needs changing”')
     js("() => News._test.flat(true)")
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
@@ -307,11 +301,11 @@ with sync_playwright() as p:
     f = fin('#bubble')
     ok(f'on the status card its Check T3 says it opens that thread ({f})', f and len(f) == 1 and f[0].startswith('Opens its T3 thread, Needs rating needs changing'), f)
     opened()
-    ok('and opens it, where it opened T3 Code itself', click_fin('#bubble') == ['t3code://threads/env-1234/cli%3Af-1'])
+    ok('and opens it', click_fin('#bubble') == ['t3code://threads/env-1234/cli%3Af-1'])
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
     ok('on the leader card inside the building the same', click_fin('#pvLeader') == ['t3code://threads/env-1234/cli%3Af-1'])
     js("() => FullView.close()"); pg.wait_for_timeout(300)
-    kept = js("() => JSON.parse(localStorage.getItem('nullovation-city:t3Paired') || '{}').f9")
+    kept = js("() => JSON.parse(localStorage.getItem('nullovation-city:t3Sure') || '{}').f9")
     ok(f'the pairing is kept in this browser ({kept})', kept and kept['id'] == 'cli:f-1' and kept['env'] == 'env-1234' and kept['title'] == 'Needs rating needs changing', kept)
     # the watcher lists the last day's threads, while a message stays until you act on it (0.3.32)
     watch([{'id': 'cli:z-1', 'env': 'env-1234', 'title': 'Elsewhere', 'status': 'completed', 'folder': 'C:\\Users\\me\\other', 'ago': 0}])
@@ -321,14 +315,6 @@ with sync_playwright() as p:
     opened()
     ok('and opens it', click_fin('#bubble') == ['t3code://threads/env-1234/cli%3Af-1'])
     ok(f'and the finish keeps its name ({js(K.replace("k1", "f9"))})', js(K.replace('k1', 'f9')) == '“Needs rating needs changing”')
-    # a folder whose name only starts the same does not hold it; the session's own folder comes before one above it
-    js(S('f8', 'done', 0, entry='t3-code', ask='tidy the gardenia', cwd=GARDEN + 'ia'))
-    js(S('f7', 'done', 0, entry='t3-code', ask='build the app', cwd=sub))
-    watch([F1, {'id': 'cli:f-2', 'env': 'env-1234', 'title': 'Build the app', 'status': 'completed', 'folder': sub, 'ago': 1}])
-    poll(1200)
-    pair = lambda sid: js(f"() => {{ const s = ClaudeWork.sessionsOf(getProject('{gp}')).find(x => x.session === '{sid}') || {{ session: '{sid}', cwd: {json.dumps(GARDEN + 'ia')}, entry: 't3-code', state: 'done', at: Date.now(), ask: 'tidy the gardenia' }}; const w = T3.sessionThread(getProject('{gp}'), s); return w && w.id; }}")
-    ok(f'a folder whose name only starts the same, C:\\Users\\me\\gardenia, is not held by C:\\Users\\me\\garden ({pair("f8")})', pair('f8') is None)
-    ok(f'a thread in the session\'s own folder comes before one in a folder above it ({pair("f7")})', pair('f7') == 'cli:f-2')
     # a session whose hooks name its thread (0.2.10) that a task keeps, once the watcher no longer lists it
     js(S('f6', 'done', 0, entry='t3-code', ask='what is left?', thread='cli:f-1'))
     watch([])
@@ -353,7 +339,7 @@ with sync_playwright() as p:
            {'id': 'mcp:b-2', 'env': 'env-1234', 'title': 'Plan the watering', 'status': 'completed', 'folder': GARDEN, 'ago': 0, 'last': {'text': 'The timer runs.'}},
            {'id': 'mcp:x-9', 'env': 'env-1234', 'title': 'Something else', 'status': 'completed', 'folder': GARDEN, 'ago': 1}])
     js(S('ca', 'working', 0, entry='t3-code', task=sow, project='Garden planner', ask='# Task: ' + sow))
-    js(S('cb', 'done', 0, entry='t3-code', ask='go on with the watering', reply='The timer runs.'))
+    js(S('cb', 'done', 0, entry='t3-code', thread='mcp:b-2', ask='go on with the watering', reply='The timer runs.'))
     poll()
     upd = {'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'thread': 'mcp:b-2', 'summary': 'The watering runs on a timer.',
            'changes': [{'do': 'done', 'task': timer}]}
@@ -377,24 +363,50 @@ with sync_playwright() as p:
     c = conv_t3('#bubble', 'Claude handed this task back to you.')
     ok(f'its page names the task it was about, which keeps no thread, and Check T3 says it opens the thread the update came from ({c})',
        c and c.get('line', '').endswith(timer) and c.get('title', '').startswith('Opens its T3 thread, Plan the watering'), c)
-    ok('a click opens that conversation, where it opened T3 Code itself', conv_click('#bubble', 'Claude handed this task back to you.') == ['t3code://threads/env-1234/mcp%3Ab-2'])
+    ok('a click opens that conversation', conv_click('#bubble', 'Claude handed this task back to you.') == ['t3code://threads/env-1234/mcp%3Ab-2'])
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
     ok('on the leader card inside the building the same', conv_click('#pvLeader', 'Claude handed this task back to you.') == ['t3code://threads/env-1234/mcp%3Ab-2'])
     js("() => FullView.close()"); pg.wait_for_timeout(300)
     w = js(f"() => {{ const p = getProject('{gp}'), s = ClaudeWork.sessionsOf(p).find(x => x.session === 'cb'); const t = T3.sessionThread(p, s); return t && t.id; }}")
     ok(f'the session is paired with the thread its update named, though its folder holds three ({w})', w == 'mcp:b-2', w)
     # its next turn sends nothing: the conversation keeps the thread its earlier update named
-    js(S('cb', 'working', 0, entry='t3-code', ask='commit and push it'))
+    js(S('cb', 'working', 0, entry='t3-code', thread='mcp:b-2', ask='commit and push it'))
     poll()
-    js(S('cb', 'done', 0, entry='t3-code', ask='commit and push it', reply='Committed and pushed.'))
+    js(S('cb', 'done', 0, entry='t3-code', thread='mcp:b-2', ask='commit and push it', reply='Committed and pushed.'))
     poll()
     js("() => { Bubble.refresh(); }"); pg.wait_for_timeout(300)
     ok('its next turn, which sent no update, still opens it', conv_click('#bubble', 'Claude handed') == ['t3code://threads/env-1234/mcp%3Ab-2'])
     # the thread known by its id alone: the watcher no longer lists it, and no task keeps it
     watch([{'id': 'mcp:z-1', 'env': 'env-1234', 'title': 'Elsewhere', 'status': 'completed', 'folder': 'C:\\Users\\me\\other', 'ago': 0}])
-    js("() => { localStorage.removeItem('nullovation-city:t3Paired'); Bubble.refresh(); }"); pg.wait_for_timeout(300)
+    js("() => { localStorage.removeItem('nullovation-city:t3Sure'); Bubble.refresh(); }"); pg.wait_for_timeout(300)
     ok('once the watcher no longer lists it, it still opens it, in the one T3 environment the city knows', conv_click('#bubble', 'Claude handed') == ['t3code://threads/env-1234/mcp%3Ab-2'])
     js("() => { News._test.flat(false); MapView.deselect(); }"); pg.wait_for_timeout(300)
+
+    # ---------- after an attack: what its merge chat asks about a task opens the task's own chat (Check T3 Links, A1) ----------
+    js("() => { for (const k of [...window.__cf.keys()]) window.__cf.delete(k); for (const k of [...window.__sub.keys()]) if (k.startsWith('inbox/pending/')) window.__sub.delete(k); News._test.forget(); MapView.deselect(); }")
+    M = {'id': 'mcp:m-1', 'env': 'env-1234', 'title': 'Attack merge: Garden planner', 'status': 'completed', 'folder': GARDEN, 'ago': 0, 'last': {'text': 'Merged.'}}
+    own = {'id': 'mcp:a-1', 'env': 'env-1234', 'title': sow, 'status': 'completed', 'folder': GARDEN, 'ago': 5}
+    def watch_attack(attacks):
+        js("([ts, attacks]) => { const now = Date.now(); window.__sub.set('t3/watch.json', { text: JSON.stringify({ app: 'nullovation-city', kind: 't3-watch', at: now, running: true, t3: '0.1.18', attacks, threads: ts.map(x => ({ ...x, updated: now - x.ago * 60000 })) }), t: now + (window.__ct++) }); }", [[M, own], attacks])
+        js("() => T3.readWatch()"); pg.wait_for_timeout(500)
+    watch_attack([{'id': 'at-1', 'state': 'running', 'line': [], 'tasks': [], 'merge': {'thread': 'mcp:m-1', 'state': ''}}])
+    js(S('mg', 'done', 0, entry='t3-code', thread='mcp:m-1', ask='# Attack merge: Garden planner', reply='Merged.'))
+    poll()
+    js(f"() => window.__sub.set('inbox/2026-12-28-2300-garden.json', {{ text: {json.dumps(json.dumps({'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'task': sow, 'thread': 'mcp:m-1', 'summary': 'Merged.', 'changes': [{'do': 'done', 'task': sow}]}))}, t: Date.now() }})")
+    js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(1200)
+    s = say()
+    ok(f'the merge chat asks to tick the task off ({s and s["text"]})', s and s['type'] == 'approval', s)
+    tip = js("() => (document.querySelector('#ldSay .ld-t3, #ldSay .ld-t3-link') || {}).title")
+    opened()
+    js("() => document.querySelector('#ldSay .ld-t3, #ldSay .ld-t3-link').click()"); pg.wait_for_timeout(200)
+    o = opened()
+    ok(f'its Check T3 opens the chat the task was built in, not the merge chat ({tip}, {o})', o == ['t3code://threads/env-1234/mcp%3Aa-1'] and sow in (tip or ''), (tip, o))
+    watch_attack([])                                                       # the watcher lets a finished attack go after two weeks
+    js("() => News.redraw()"); pg.wait_for_timeout(300)
+    js("() => document.querySelector('#ldSay .ld-t3, #ldSay .ld-t3-link').click()"); pg.wait_for_timeout(200)
+    ok('the same once the watcher no longer knows the attack', opened() == ['t3code://threads/env-1234/mcp%3Aa-1'])
+    go = js(f"() => {{ const p = getProject('{gp}'), s = ClaudeWork.sessionsOf(p).find(x => x.session === 'mg'), w = T3.sessionThread(p, s); return w && w.id; }}")
+    ok(f'the merge conversation itself is still the merge chat ({go})', go == 'mcp:m-1', go)
 
     ok('no console errors', not errors, errors[:3])
     b.close()

@@ -96,9 +96,9 @@ const ClaudeWork = (() => {
         try { f = await fh.getFile(); } catch (e) { continue; }          // being swapped by a hook: next time
         const stamp = f.lastModified + ':' + f.size, had = files.get(name);
         if (had && had.stamp === stamp) continue;
-        let s = null;
-        try { s = sessionOf(JSON.parse(await f.text())); } catch (e) { s = null; }
-        files.set(name, { stamp, s });
+        let s = null, d = null;
+        try { d = JSON.parse(await f.text()); s = sessionOf(d); } catch (e) { s = null; }
+        files.set(name, { stamp, s, setup: s || (d && d.kind === 'claude-setup') ? { n: d.setup || 0, at: d.at || 0 } : null });
         moved = true;
       }
       for (const name of [...files.keys()]) if (!present.has(name)) { files.delete(name); moved = true; }
@@ -158,7 +158,8 @@ const ClaudeWork = (() => {
     const state = str(d.state) === 'ended' && str(d.reply) ? 'done' : str(d.state) === 'background' ? 'working' : str(d.state);
     const bg = str(d.state) === 'background', until = bg && typeof d.until === 'number' ? d.until : d.at + LASTS.working;
     /* A turn Claude Code starts on its own (a background task's notice) arrives as a prompt in a tag; it is no ask. */
-    const ask = /^\s*<[a-z][\w-]*[\s>]/i.test(str(d.ask)) ? '' : str(d.ask);
+    /* nor is the line T3 puts over a message sent through its tools, which hooks from before SETUP 1 kept as the ask */
+    const ask = /^\s*(<[a-z][\w-]*[\s>]|\[T3 Code: )/i.test(str(d.ask)) ? '' : str(d.ask);
     return { session: str(d.session), state, ended: str(d.state) === 'ended', at: d.at, since: typeof d.since === 'number' ? d.since : d.at,
       started: typeof d.started === 'number' ? d.started : 0,                // when the session began: an update written since is its (0.1.95)
       cwd: str(d.cwd), project: str(d.project), task: str(d.task), ask, reply: str(d.reply), ...(bg ? { bg, until } : {}), entry: str(d.entry),
@@ -467,6 +468,7 @@ const ClaudeWork = (() => {
   function redraw() {
     render();
     title();
+    if (typeof Setups !== 'undefined') Setups.check();   // an old setup of its hooks, or one just run
     if (typeof News !== 'undefined') News.claude();      // Claude waiting, stopped, finished or asking first: its leader's news
     if (typeof MapView !== 'undefined') MapView.invalidate();
     if (typeof Bubble !== 'undefined') Bubble.refresh();
@@ -475,6 +477,12 @@ const ClaudeWork = (() => {
     if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshThreads();
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
     if (typeof Attack !== 'undefined') Attack.refresh();   // the Attack panel's leader, with Claude's latest thought (1.0.14)
+  }
+  /* The number of the Claude Code setup that runs on this PC (Setups): the last word in the folder, from a session or
+     from the setup itself as it ran; 0 from hooks that say none, null while nothing was heard. */
+  function setupHere() {
+    const last = [...files.values()].map(f => f.setup).filter(Boolean).sort((a, b) => b.at - a.at)[0];
+    return state === 'on' && last ? last.n : null;
   }
   function render() {
     const box = $('#claudeBox');
@@ -527,7 +535,7 @@ const ClaudeWork = (() => {
 
   /* The sessions placed again, when the T3 watcher says something new (0.2.13): a thread that stopped ends its work. */
   const replace = () => { if (place()) redraw(); };
-  return { init, poll, pollNow, render, redraw, replace, statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, folderIndex, folderOwner: (cwd, index = folderIndex()) => owner({ cwd, thread: '', project: '' }, index), taskOf, onTask, what, cityChanged, citySummary, writeSummary, waitingCount,
+  return { init, poll, pollNow, render, redraw, replace, setupHere, folderName: () => (state === 'on' && dir ? dir.name : ''), statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, folderIndex, folderOwner: (cwd, index = folderIndex()) => owner({ cwd, thread: '', project: '' }, index), taskOf, onTask, what, cityChanged, citySummary, writeSummary, waitingCount,
     canWrite: () => canWrite, folder: () => (state === 'on' && canWrite ? dir : null), state: () => state,
     read: readFile, file: fileAt, write: writeIn, remove: removeFile,
     sessions: () => [...files.values()].map(f => f.s).filter(Boolean), unplaced: () => unplaced, LASTS };

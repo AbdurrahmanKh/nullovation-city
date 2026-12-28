@@ -21,6 +21,7 @@ with sync_playwright() as p:
     # ---------- F7.1: the wheel over a card with more than fits ----------
     ev(f"""() => {{ const p = getProject('{gp}'), ts = p.todos.filter(t => !t.done);
       ts[0].text = 'Draw the beds on a grid, with the paths between them, the water tap, the compost corner, the shed, the fence along the north side and the gate, and label each bed with what grows there this season and the next';
+      ts[0].threads = [{{ id: 'cli:t-77', env: 'env-1', agent: '', kind: 'build', title: ts[0].text, at: Date.now(), last: Date.now() }}];   // its Check T3 takes a row
       News.add(p, 'behind_more', {{ task: ts[0].text }}, {{ ref: {{ level: 2, tid: ts[0].id }}, key: 'behind:' + p.id }});
       News.add(p, 'due_many', {{ task: ts[1].text, n: 3 }}, {{ ref: {{ day: ymd(), tid: ts[1].id }}, key: 'due:' + p.id + ':' + ymd() }});
       News.pump(); }}""")

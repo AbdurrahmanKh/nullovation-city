@@ -124,6 +124,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, subprocess, sys, time, urllib.parse
 
 APP = 'nullovation-city'
+SETUP = 1                                          # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -2214,7 +2215,7 @@ class Watcher:
         self.wrote, self.beat = body, time.time()
         out = self.folder / SUB / WATCH_FILE
         tmp = out.with_suffix('.tmp')
-        tmp.write_text(json.dumps({'app': APP, 'kind': 't3-watch', 'version': 1, 'at': int(time.time() * 1000), **data}), encoding='utf-8')
+        tmp.write_text(json.dumps({'app': APP, 'kind': 't3-watch', 'version': 1, 'setup': SETUP, 'at': int(time.time() * 1000), **data}), encoding='utf-8')
         os.replace(tmp, out)
 
     def organize(self, rt, rows):

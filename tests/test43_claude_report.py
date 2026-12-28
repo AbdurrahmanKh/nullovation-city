@@ -200,8 +200,8 @@ with sync_playwright() as p:
        and s and s['type'] == 'approval' and s['n'] == '' and [x[0] for x in s['lparts']] == ['A new description for this task.'] and items(gp) == ['asks', 'finished'])
     ok(f'the finish: its words say "this task", the task in its own line (W1) ({s and (s["text"], s["where"])})', s and s['text'] == 'Claude handed this task back to you. Just now.' and s['where'] == 'Garden planner·Draw the beds on a grid')
     ok(f'Claude\'s summary under it, in its own words, not the start of its reply (C2) ({s and s["words"]})', s and s['words'] == ['Beds drawn at 1:50; labels are left'])
-    ok(f'News has no buttons, and no Tick it (M1): Check T3, a link, in place of Go to it (0.1.97) ({s and s["acts"]})', s and s['acts'] == [] and not js("() => !!document.querySelector('#ldSay .b-claude-tick')")
-       and js("() => [...document.querySelectorAll('#ldSay .ld-t3-link')].map(a => a.tagName + ' ' + a.textContent)") == ['A Check T3'])
+    ok(f'News has no buttons, and no Tick it (M1), and with no thread known no Check T3 ({s and s["acts"]})', s and s['acts'] == [] and not js("() => !!document.querySelector('#ldSay .b-claude-tick')")
+       and js("() => [...document.querySelectorAll('#ldSay .ld-t3-link')].map(a => a.tagName + ' ' + a.textContent)") == [])
     hgt = js("() => { const r = document.querySelector('#ldSay').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }")
     lines = js("() => [...document.querySelectorAll('#ldSay .ld-part-text, #ldSay .lc-part-text, #ldSay .b-claude-said')].map(x => Math.round(x.getBoundingClientRect().height / parseFloat(getComputedStyle(x).lineHeight)))")
     ok(f'nothing in it takes more than two lines ({lines}, the bubble {hgt})', lines and all(n <= 2 for n in lines))
@@ -268,7 +268,7 @@ with sync_playwright() as p:
     face('Talal')
     s = say()
     ok(f'its face opens it, with its summary, and Delete ({s and (s["text"], s["words"], s["acts"])})', s and s['type'] == 'attach' and s['text'] == 'Claude added a link, Store page. Sent just now.'
-       and s['words'] == ['Store page written'] and s['acts'] == ['Check T3'] and js("() => [...document.querySelectorAll('#ldSay .ld-del')].map(x => x.textContent)") == ['Delete'])
+       and s['words'] == ['Store page written'] and s['acts'] == [] and js("() => [...document.querySelectorAll('#ldSay .ld-del')].map(x => x.textContent)") == ['Delete'])
     close_say(); mini(); js("() => window.__cf.delete('r4.json')"); settle()
     js(f"""() => {{ const p = getProject('{nc}'); addTasks(p, [{{ text: 'Rework how the leaders say what Claude asks on the status card, from the first line on', description: 'Old words.', due: '' }}], {{ id: p.milestones[0].id }}); persistNow(); }}""")
     drop('2026-10-24-1530-city.json', change('', 'A long summary of everything that happened, which is not the change asked about', [

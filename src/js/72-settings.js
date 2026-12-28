@@ -294,15 +294,9 @@ const Settings = (() => {
       document.body.append(a); a.click(); a.remove();
       toast('Opening C:\\Windows through a folder link. If nothing opens, the setup has not run on this PC.');
     });
-    $('#btnT3Setup').addEventListener('click', () => {
-      downloadBlob(new Blob([T3_SETUP_PY], { type: 'text/x-python' }), 'nullovation-t3-links.py');
-      toast('Saved nullovation-t3-links.py. Double-click it, then press Test T3 link here.');
-    });
+    $('#btnT3Setup').addEventListener('click', () => Setups.get('t3'));
     $('#btnT3Test').addEventListener('click', () => T3.test());
-    $('#btnClaudeSetup').addEventListener('click', () => {
-      downloadBlob(new Blob([CLAUDE_SETUP_PY], { type: 'text/x-python' }), 'nullovation-claude-status.py');
-      toast('Saved nullovation-claude-status.py. Double-click it and pick a folder, then connect that same folder here.');
-    });
+    $('#btnClaudeSetup').addEventListener('click', () => Setups.get('claude'));
     /* Resets */
     $('#btnTabReset').addEventListener('click', () => resetTab(ui.tab));
     $('#btnResetAll').addEventListener('click', async () => {

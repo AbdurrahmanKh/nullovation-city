@@ -537,9 +537,12 @@ const Proxima = (() => {
      longer true goes by itself. A page not shown yet opens her bubble, as Gus's word does: at a break, after Gus and
      after a leader's bubble that is up. */
   let usageT = 0;
+  /* What her Heads up says: an old setup on this PC first (Check T3 Links, Round 1, C1's note: "proxima will also tell
+     you to update (with get the setup) right from her message that auto opens"), then Claude's usage. act: its button. */
+  const notices = () => [...Setups.notices(), ...Usage.notices()];
   function usage() {
     if (!started) return;
-    const list = holder() ? Usage.notices().filter(x => state.usage[x.key] !== 'heard') : [], now = new Map(list.map(x => [x.key, x]));
+    const list = holder() ? notices().filter(x => state.usage[x.key] !== 'heard') : [], now = new Map(list.map(x => [x.key, x]));
     const had = queue.filter(x => x.kind === 'usage'), same = had.length === list.length && had.every(x => now.has(x.key));
     if (!same) {
       const open = saying && saying.kind === 'usage' && !now.has(saying.key);
@@ -581,7 +584,7 @@ const Proxima = (() => {
     saying = { kind: r.kind, key: party || use ? r.key : r.per.key, item: party ? r : null, page: pageKey(x) };
     seenPx.add(pageKey(x));
     if (use && !state.usage[x.key]) { state.usage[x.key] = 'shown'; save(); }
-    const says = use ? (Usage.notices().find(y => y.key === x.key) || {}).line || '' : '';
+    const word = use ? notices().find(y => y.key === x.key) || {} : null, says = use ? word.line || '' : '';
     typed(use ? 'headsup' : 'news');
     const box = $('#pxSay'), act = $('#pxSayRead');
     if (!was) { if (T) T.hush(); $('#pxSayText').replaceChildren(...(use ? [says] : party ? [r.line] : proximaLineNodes(r.parts))); }
@@ -589,12 +592,12 @@ const Proxima = (() => {
     const where = $('#pxSayWhere'), p = party ? getProject(r.pid) : null;
     where.hidden = !p;
     where.replaceChildren(...(p ? [h('button', { class: 'ld-say-bld', type: 'button', title: 'Show ' + p.name + ' on the map', onclick: () => goTo(p.id) }, h('bdi', null, p.name))] : []));
-    act.textContent = use ? 'See who used it' : 'Read';
+    act.textContent = !use ? 'Read' : word.act ? word.act.label : 'See who used it';
     act.parentElement.hidden = party || !!x.back;                        // a street party has no Go to it (0.2.15, Round 1, G1): its building's name goes there
     act.onclick = e => {
       e.preventDefault();
       done(at); hush();
-      if (use) Usage.open(); else if (party) goTo(r.pid); else { if (typeof Reports !== 'undefined') Reports.open(); openReport(r.kind); }
+      if (use) (word.act ? word.act.run : Usage.open)(); else if (party) goTo(r.pid); else { if (typeof Reports !== 'undefined') Reports.open(); openReport(r.kind); }
     };
     const n = queue.length, unseen = j => !seenPx.has(pageKey(queue[j]));
     const pgBtn = (d, dot) => h('button', { id: d < 0 ? 'pxSayPrev' : 'pxSayNext', class: 'icon-btn ld-flip-btn lc-pg' + (d > 0 ? ' next' : ''), type: 'button', disabled: d < 0 ? at === 0 : at >= n - 1,

@@ -5,7 +5,7 @@ and since 0.2.16 a round just received (his task "Just recieved decision wizard 
 A round's page says how many questions it has, with Wizard it first; your answers are counted on that same page; Done
 Answering shows once the first answer is in, and a click with questions still open counts them as skipped. It sends
 "done" into the thread Check T3 opens, the task's own thread or the one the watcher sees for its session, as a reply
-goes, and the round's page goes with it. None with no thread to name (Check T3 opening T3 Code itself),
+goes, and the round's page goes with it. None with no thread to name,
 for a session in a terminal, on a ticked task, or while the sends cannot go through the Claude folder. Last, the send
 the city wrote goes through the real helper against a fake t3: t3 thread send, with "done" on its input."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
@@ -92,7 +92,7 @@ with sync_playwright() as p:
     s = say()
     ok(f'the round opens by itself on Quill\'s page, saying how many questions it has (0.2.16, B2) ({s and s["text"]})',
        s and s['type'] == 'wizard' and s['text'].startswith('Claude attached a wizard round with 2 questions to this task: Beds, Round 1.'), s)
-    ok(f'Wizard it first, then Read, Undo and Check T3; no Done Answering, since nothing is answered yet (B1, A2) ({s and s["acts"]})', s and s['acts'] == ['Wizard it', 'Read', 'Undo', 'Check T3'], s)
+    ok(f'Wizard it first, then Read and Undo, with no Check T3 while its task has no thread (Check T3 Links, B2); no Done Answering, since nothing is answered yet (B1, A2) ({s and s["acts"]})', s and s['acts'] == ['Wizard it', 'Read', 'Undo'], s)
     hat = js("() => { const b = document.querySelector('#ldSayActs .ld-wizard'); return b && [b.title, !!b.querySelector('.hat.hat-open svg')]; }")
     ok(f'Wizard it wears the round\'s gray hat, and says it answers the round in your wizard ({hat})', hat == ['Answers it in your wizard', True], hat)
 
@@ -178,7 +178,7 @@ with sync_playwright() as p:
     # ---------- a thread the watcher sees for the session, with no thread on the task ----------
     add_round(other, 'Paths, Round 1', '0930')
     mini()
-    js(S('d1', 'done', 1, entry='t3-code', task=other, project='Garden planner', ask='# Task: ' + other, reply='Sent you a round.'))
+    js(S('d1', 'done', 1, entry='t3-code', thread='cli:w-2', task=other, project='Garden planner', ask='# Task: ' + other, reply='Sent you a round.'))
     poll()
     w = {'app': 'nullovation-city', 'kind': 't3-watch', 'at': 0, 'running': True, 't3': '0.1.11', 'threads': [
         {'id': 'cli:w-2', 'env': 'env-1234', 'title': 'Plan the paths', 'status': 'idle', 'folder': GARDEN, 'updated': 0, 'last': {'text': 'Sent you a round.'}}]}
@@ -193,7 +193,7 @@ with sync_playwright() as p:
        and c[0]['acts'] == ['Wizard it', 'Read'] and c[0]['text'].endswith('Attached a wizard round with 2 questions, Paths, Round 1.'), c)
     answer(other, 1); js("() => Bubble.refresh()"); pg.wait_for_timeout(400)
     c = sc()
-    ok(f'its answers join it as one part; with no thread of its own, Done Answering goes into the thread the watcher sees for its session ({c})', len(c) == 1
+    ok(f'its answers join it as one part; with no thread of its own, Done Answering goes into the thread its session runs in ({c})', len(c) == 1
        and c[0]['acts'] == ['Wizard it', 'Read', 'Done Answering'] and c[0]['text'].endswith('Attached a wizard round with 2 questions, Paths, Round 1. Your answers are in: 1 of 2.') and 'Plan the paths' in c[0]['done'], c)
     clear_sends()
     pg.click('#bubble .lc-part[data-t="wizard"] .ld-done'); pg.wait_for_timeout(500)

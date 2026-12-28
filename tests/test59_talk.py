@@ -163,8 +163,8 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         def put(k, d): ev("([k, text]) => { window.__sub.set(k, { text, t: Date.now() + (window.__ct++) }); }", [k, json.dumps(d)])
         put('t3/watch.json', watch)
         base = {'v': 1, 'app': 'nullovation-city', 'kind': 'claude-session', 'project': '', 'entry': 't3-code', 'at': now, 'since': now - 120000, 'started': now - 120000}
-        put('s-ask.json', {**base, 'session': 's-ask', 'state': 'waiting', 'wait': 'question', 'cwd': str(garden), 'task': '', 'ask': 'Pick the soil'})
-        put('s-run.json', {**base, 'session': 's-run', 'state': 'working', 'cwd': str(other), 'task': '', 'ask': 'Fix the roof'})
+        put('s-ask.json', {**base, 'session': 's-ask', 'thread': 'cli:ask', 'state': 'waiting', 'wait': 'question', 'cwd': str(garden), 'task': '', 'ask': 'Pick the soil'})
+        put('s-run.json', {**base, 'session': 's-run', 'thread': 'cli:run', 'state': 'working', 'cwd': str(other), 'task': '', 'ask': 'Fix the roof'})
         ev("() => { T3.readWatch(); ClaudeWork.poll(); }"); pg.wait_for_timeout(1200)
         ev("() => { document.querySelectorAll('#ldSay, #gusSay, #pxSay').forEach(e => e.hidden = true); News.hide({ read: false }); }")
         sends = lambda: ev("() => [...window.__sub].filter(([k]) => /^t3\\/send-/.test(k)).map(([k, f]) => JSON.parse(f.text))")
@@ -237,7 +237,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
               return { reply: !!document.querySelector('#ldReply-card'), check: c ? c.title : null, line: (document.querySelector('#bubble .b-leader') || {}).textContent || '' }; }""")
             ev("() => MapView.deselect()"); pg.wait_for_timeout(200)
             return got
-        put('s-run.json', {**base, 'session': 's-run', 'state': 'background', 'until': now + 1800000, 'cwd': str(other), 'task': '', 'ask': 'Fix the roof'})
+        put('s-run.json', {**base, 'session': 's-run', 'thread': 'cli:run', 'state': 'background', 'until': now + 1800000, 'cwd': str(other), 'task': '', 'ask': 'Fix the roof'})
         tests_wait = {**watch['threads'][1], 'status': 'waiting', 'background': 1, 'approval': True, 'asks': [], 'last': {'text': 'The full run takes a few minutes.', 'more': False, 'at': now}}
         put('t3/watch.json', {**watch, 'at': int(time.time() * 1000), 'threads': [watch['threads'][0], tests_wait]})
         ev("() => { T3.readWatch(); ClaudeWork.poll(); }"); pg.wait_for_timeout(1200)
@@ -249,7 +249,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         ev("() => T3.readWatch()"); pg.wait_for_timeout(800)
         c = card_now()
         ok('the watcher saying Claude waits on its own command: working, and no reply box', not c['reply'] and c['check'] and c['check'].endswith(': working.'), c)
-        put('s-run.json', {**base, 'session': 's-run', 'state': 'working', 'cwd': str(other), 'task': '', 'ask': 'Fix the roof'})
+        put('s-run.json', {**base, 'session': 's-run', 'thread': 'cli:run', 'state': 'working', 'cwd': str(other), 'task': '', 'ask': 'Fix the roof'})
         put('t3/watch.json', {**watch, 'at': int(time.time() * 1000)})
         ev("() => { T3.readWatch(); ClaudeWork.poll(); }"); pg.wait_for_timeout(1200)
         ok('its turn running again: the reply box is back', card_now()['reply'])
@@ -286,7 +286,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         ok('the arrows: the one before off at the first, "1 / N" between (0.1.96)', ev("() => document.querySelector('#ldSayPrev').disabled") and ev("() => document.querySelector('#ldSayCount').textContent").startswith('1 / '))
         ev("() => News.hide({ read: false })"); pg.wait_for_timeout(200)
         # a leader at work opens its bubble on that conversation
-        put('s-run.json', {**base, 'session': 's-run', 'state': 'working', 'cwd': str(garden), 'task': '', 'ask': 'Edge the beds'})
+        put('s-run.json', {**base, 'session': 's-run', 'thread': 'cli:run', 'state': 'working', 'cwd': str(garden), 'task': '', 'ask': 'Edge the beds'})
         watch['threads'][1]['folder'] = str(garden); watch['at'] = int(time.time() * 1000)
         put('t3/watch.json', watch)
         ev("() => { T3.readWatch(); ClaudeWork.poll(); }"); pg.wait_for_timeout(1200)

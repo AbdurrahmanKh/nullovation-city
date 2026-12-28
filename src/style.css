@@ -1155,6 +1155,8 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 .sb-alerts { display: grid; gap: 6px; margin-top: 10px; }
 .save-alert { margin: 0; padding: 8px 10px; font-size: 13px; line-height: 1.4; color: #FFC2D6; background: #3A1426; box-shadow: 0 0 0 2px #7A1E47; }
 .save-alert[hidden] { display: none; }
+#setupAlert { display: grid; gap: 6px; }
+#setupAlert[hidden] { display: none; }
 .save-alert.calm { color: var(--muted); background: var(--paper); box-shadow: 0 0 0 2px var(--line); }   /* a pause you chose, not trouble (M7) */
 .sb-fold { margin-top: 10px; }
 .sb-fold > summary { display: flex; align-items: center; gap: 8px; padding: 6px 0; cursor: pointer; list-style: none; font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: var(--ink-soft); }

@@ -67,9 +67,9 @@ with sync_playwright() as p:
     s = say()
     ok(f'slipping behind its pace opens its leader\'s bubble by itself, a Heads up page, the words saying "this task" (0.1.96) ({s and s["text"]})',
        s and s['moment'] == 'behind' and s['type'] == 'headsup' and s['text'] == 'We slipped behind our pace. This task puts us back on track.')
-    ok(f'the bubble: the face at 100 px, the name and role, the building then the task in its line, Minimize and the x, and Check T3 in place of Go to it (0.2.0) ({s})',
+    ok(f'the bubble: the face at 100 px, the name and role, the building then the task in its line, Minimize and the x, and no Check T3, its task having no thread (Check T3 Links, B2) ({s})',
        s and s['face'] == 100 and s['name'] == 'Talal' and s['role'] == 'Head of Nullovations' and s['where'] == 'Garden planner·Draw the beds on a grid' and s['task'] == 'Draw the beds on a grid'
-       and s['min'] and s['x'] and s['acts'] == ['Check T3'] and s['count'] == '')
+       and s['min'] and s['x'] and s['acts'] == [] and s['count'] == '')
     ok(f'at the map\'s top left, where Gus and Proxima speak, in the leader\'s color ({s and (s["left"], s["top"], s["color"])})', s and s['left'] == 22 and s['top'] == 18 and s['color'].upper() == '#8FD0F7')
     ok('its building wears the hover ring while it shows', ev("() => MapView._lit()") == gp)
     t = tiles()
@@ -214,7 +214,7 @@ with sync_playwright() as p:
     s = say()
     dels = ev("() => [...document.querySelectorAll('#ldSay .lc-atts .ld-del')].map(x => x.textContent)")
     ok(f'its face opens it: "Claude added a task, Mulch the beds, and a note, Soil.", each with Delete in place of Undo ({s and (s["type"], s["text"], s["acts"])}, {dels})', s and s['type'] == 'attach'
-       and s['text'].startswith('Claude added a task, Mulch the beds, and a note, Soil.') and s['acts'] == ['Check T3'] and dels == ['Delete', 'Delete'])
+       and s['text'].startswith('Claude added a task, Mulch the beds, and a note, Soil.') and s['acts'] == [] and dels == ['Delete', 'Delete'])
     pg.click('#ldSay .lc-att:not(.lc-att-note) .ld-del'); settle()
     ok('Delete takes the task out of the city; the page stays for the note', ev(f"() => !getProject('{gp}').todos.some(t => t.id === 'tnew1')") and say() is not None
        and ev("() => document.querySelectorAll('#ldSay .ld-del').length") == 1)
@@ -233,7 +233,7 @@ with sync_playwright() as p:
     s = say()
     ok(f'a click on the face opens its bubble, the oldest first, 1 / 2, the arrows in its head ({s and (s["text"], s["task"], s["acts"], s["count"])})',
        s and s['text'] == 'Quiet week: nothing finished. This task is a good start.' and s['task'] == 'Publish the app' and s['acts'] == [] and s['count'] == '1 / 2' and s['next'] and not s['prev'])
-    ok('the week is News: no buttons, Check T3 a link in place of Go to it (0.2.0)', ev("() => [...document.querySelectorAll('#ldSay .ld-t3-link')].map(a => a.tagName + ':' + a.textContent)") == ['A:Check T3'] and not ev("() => !!document.querySelector('#ldSay .ld-go')"))
+    ok('the week is News: no buttons, and with no thread on its task no Check T3 nor Go to it', ev("() => [...document.querySelectorAll('#ldSay .ld-t3-link')].map(a => a.tagName + ':' + a.textContent)") == [] and not ev("() => !!document.querySelector('#ldSay .ld-go')"))
     ok('the focus moves into the bubble', ev("() => document.querySelector('#ldSay').contains(document.activeElement)"))
     ok('opened by a click, it stays', say() is not None)
     pg.click('#ldSay .ld-say-bld'); settle(900)
@@ -340,7 +340,7 @@ with sync_playwright() as p:
     ev(f"() => News.add(getProject('{gp}'), 'added', {{ what: '1 link' }})"); settle()
     ev(f"() => News.add(getProject('{gp}'), 'round', {{ task: 'Publish the app', round: 'Launch plan, Round 2' }}, {{ ref: {{ tid: '{tid('Publish the app')}' }}, undo: {{ todos: [], ms: [], notes: [], links: [], rounds: [] }} }})"); settle()
     s = say()
-    ok(f'a round that opened by itself has Undo while the page stays open ({s and s["acts"]})', s and s['acts'] == ['Undo', 'Check T3'])
+    ok(f'a round that opened by itself has Undo while the page stays open ({s and s["acts"]})', s and s['acts'] == ['Undo'])
     mini()
     ok('the city keeps nothing new: the project and the leader as they were', ev(f"() => Object.keys(getProject('{gp}')).sort().join(',')") == before_keys
        and ev("() => Object.keys(DB.leaders.find(l => l.name === 'Talal')).sort().join(',')") == 'color,createdAt,id,name,portrait,role')

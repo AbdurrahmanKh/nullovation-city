@@ -366,6 +366,9 @@ const T3 = (() => {
   }
 
   /* ---------- a send ---------- */
+  /* A link T3 does not know starts it, or brings its window to the front as it was left (read in T3 v0.1.18's code);
+     t3code://new, which Open T3 followed until then, starts an empty chat every time. */
+  const T3_WINDOW = 't3code://open';
   const threadHref = (env, thread) => 't3code://threads/' + encodeURIComponent(env) + '/' + encodeURIComponent(thread);
   function follow(href) { const a = h('a', { href, hidden: true }); document.body.append(a); a.click(); a.remove(); }
   const newId = () => Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
@@ -406,8 +409,8 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping]]), moved = !watched || watched.sig !== sig;
-        watched = { at: d.at, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.setup]]), moved = !watched || watched.sig !== sig;
+        watched = { at: d.at, setup: d.setup, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
           attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, stopping: d.stopping === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
@@ -422,6 +425,11 @@ const T3 = (() => {
   setTimeout(readWatch, 1500);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) readWatch(); });
   const watchLive = () => !!watched && Date.now() - watched.at < WATCH_STALE;
+  /* The number of the T3 setup that runs on this PC (Setups), as its watcher says it: 0 from one that says none, null
+     while no watcher is heard from. */
+  const setupHere = () => (watchLive() ? watched.setup || 0 : null);
+  /* Whether a thread is an attack's merge chat, as the watcher knows its attacks. */
+  const mergeChat = id => !!id && !!watched && watched.attacks.some(a => a.merge && a.merge.thread === id);
   /* Claude waiting on a command it started, the tests, is at work (his task "The Yellow T3 when its running test should
      look like its working too": "its working and not to be interrupted"). T3 lists such a thread as waiting, as it
      lists one waiting on you, and its own window says Working; the watcher tells them apart by T3's count of what
@@ -441,6 +449,7 @@ const T3 = (() => {
     if (typeof Leaders !== 'undefined') Leaders.redrawCard();
     if (typeof News !== 'undefined') News.renderSection();             // a leader at work names its thread by its title (0.1.97)
     if (typeof Settings !== 'undefined' && Settings.isOpen()) Settings.refresh();
+    if (typeof Setups !== 'undefined') Setups.check();                 // an old T3 setup, or one just run
     if (typeof Attack !== 'undefined') Attack.fromWatch();              // an attack's record, and its popup (1.0.0)
   }
   /* The watcher in Settings, Links: what it sees now, or what is missing. */
@@ -454,7 +463,7 @@ const T3 = (() => {
       + (watched.organizeError ? ' Settling threads failed: ' + watched.organizeError : '')
       + (!watched.using ? " Run the T3 setup again, and it reads Claude's usage too." : !watched.trying ? ' Run the T3 setup again, and in an attack each finished task is tried early with what is merged.' : !watched.tuning ? ' Run the T3 setup again, and in an attack each task runs on a model of its own.'
         : !watched.reviewing ? ' Run the T3 setup again, and in an attack a second Claude can review each finished task.' : !watched.several ? ' Run the T3 setup again, and several attacks can run at once.' : !watched.ultracode ? ' Run the T3 setup again, and Ultracode reaches T3.' : !watched.committing ? ' Run the T3 setup again, and a commit you make yourself leaves the leader’s card.'
-        : !watched.readFirst ? ' Run the T3 setup again, and in an attack you can read each task\u2019s code before it is committed.' : !watched.stopping ? ' Run the T3 setup again, and Cancel stops an analysis in T3.' : watched.waving ? '' : ' Run the T3 setup again, and the waves of an attack that start by themselves can be changed until they do.');
+        : !watched.readFirst ? ' Run the T3 setup again, and in an attack you can read each task\u2019s code before it is committed.' : !watched.stopping ? ' Run the T3 setup again, and Cancel stops an analysis in T3.' : watched.waving ? (Setups.isOld('t3') ? ' It is from an older setup: run the T3 setup again.' : '') : ' Run the T3 setup again, and the waves of an attack that start by themselves can be changed until they do.');
   }
 
   /* ---------- settling a task's threads (0.1.98, "Ticking the task also closes the T3") ---------- */
@@ -557,60 +566,23 @@ const T3 = (() => {
   /* A T3 thread's state in the city's words: working, waiting, failed or done. */
   const T3_STATE = { preparing: 'working', queued: 'working', starting: 'working', running: 'working', waiting: 'waiting', completed: 'done', idle: 'done',
     failed: 'failed', interrupted: 'failed', cancelled: 'failed', rolled_back: 'failed' };
-  /* The thread a session of Claude Code's runs in, for a session in T3 (its hooks name T3 as where it was started): the
-     task's thread when the session is on a task that has one, else the one watched thread at work in the session's
-     folder, or the one in it last busy near the session's last word; none when that is not plain (A2: threads started
-     in T3 itself belong to no task, but they show on their building, W2c). Each pairing is remembered (keepPaired). */
+  /* The thread a session of Claude Code's runs in, as far as the city knows it for sure (News.sureThread): the one its
+     hooks name (0.2.10), else one its updates named, else the thread of the task a city copy started it on. Never a
+     guess (Check T3 Links, Round 1, B1: "Never guess"): from 0.1.93 on, one with none of these was paired by its folder
+     and the time, which opened a helper's chat or another task's, and a reply typed there went to it. Each pairing is
+     remembered (keepPaired). */
   function sessionThread(p, s) {
-    const w = pairNow(p, s);
+    const id = s && watchLive() && watched.running && typeof News !== 'undefined' ? News.sureThread(p, s) : '', w = id ? watched.byId.get(id) || null : null;
     if (w) keepPaired(s, w);
     return w;
   }
-  function pairNow(p, s) {
-    if (!s || !watchLive() || !watched.running) return null;
-    if (s.thread) return watched.byId.get(s.thread) || null;             // its own, named by the hooks since 0.2.10: no guess
-    /* the one its updates named (0.2.10's `thread`), kept on their reports: no guess either */
-    const named = typeof News !== 'undefined' && News.namedThreads ? News.namedThreads(s.session).find(id => watched.byId.has(id)) : '';
-    if (named) return watched.byId.get(named);
-    const t = typeof ClaudeWork !== 'undefined' ? ClaudeWork.taskOf(p, s) : null, th = t && latest(t);
-    if (th && watched.byId.has(th.id)) return watched.byId.get(th.id);
-    if (s.entry && s.entry !== 't3-code') return null;
-    const here = threadsHolding(s.cwd);
-    const busy = here.filter(x => T3_STATE[x.status] === 'working' || T3_STATE[x.status] === 'waiting');
-    if (s.state === 'working' || s.state === 'waiting') {
-      /* two at work in one building: the one in the same state, waiting with waiting, else the one its title names */
-      if (busy.length === 1) return busy[0];
-      const same = busy.filter(x => (T3_STATE[x.status] === 'waiting') === (s.state === 'waiting'));
-      if (same.length === 1) return same[0];
-      const ask = String(s.ask || s.task || '').trim().toLowerCase();
-      const named = (same.length ? same : busy).filter(x => ask && x.title && ask.startsWith(String(x.title).trim().toLowerCase().slice(0, 40)));
-      return named.length === 1 ? named[0] : null;
-    }
-    const near = here.filter(x => Math.abs((x.updated || 0) - s.at) < 3 * 60e3);
-    return near.length === 1 ? near[0] : null;
-  }
-  /* The threads the session may run in, by folder (his task "Check T3 from building quick view doesn't work"):
-     those in the deepest folder a watched thread runs in that is the session's own working folder or holds it. A thread
-     runs in the folder it started in, while the hooks give the folder Claude is in now, which moves when Claude goes
-     into a subfolder: his conversation in C:\WorkSpaces\FunMasters worked in FunMasters\FunMasters, so its threads were
-     looked for in that folder alone, none was found, and Check T3 on its page opened T3 Code itself. */
-  function threadsHolding(cwd) {
-    const k = typeof ClaudeWork !== 'undefined' ? ClaudeWork.pathKey(cwd) : '';
-    if (!k) return [];
-    let at = '', here = [];
-    for (const x of watched.threads) {
-      const f = ClaudeWork.pathKey(x.folder);
-      if (!f || !(k === f || k.startsWith(f.endsWith('\\') ? f : f + '\\')) || f.length < at.length) continue;
-      if (f.length > at.length) { at = f; here = []; }
-      here.push(x);
-    }
-    return here;
-  }
-  /* A session's thread once paired, kept in this browser (nullovation-city:t3Paired), so Check T3 still reaches
+  /* A session's thread once paired, kept in this browser (nullovation-city:t3Sure), so Check T3 still reaches
      it once the watcher no longer lists it: the watcher lists the last day's threads, and a message stays until you act
      on it (0.3.32). Kept 21 days, by the session. pairedOf also takes the thread the hooks name (0.2.10) when a task
-     keeps it, as the watcher no longer lists it either. */
-  const PAIRED_KEY = 'nullovation-city:t3Paired', PAIRED_KEEP = 21 * 864e5;
+     keeps it, as the watcher no longer lists it either. The pairings kept until then (t3Paired) held guesses, so they
+     are forgotten. */
+  const PAIRED_KEY = 'nullovation-city:t3Sure', PAIRED_KEEP = 21 * 864e5;
+  try { localStorage.removeItem('nullovation-city:t3Paired'); } catch (e) { /* none kept */ }
   let paired = null;
   function pairedAll() {
     if (paired) return paired;
@@ -676,10 +648,8 @@ const T3 = (() => {
   }
   function openThread(th) { if (th && th.id && th.env) follow(threadHref(th.env, th.id)); }
   /* Check T3 on a toast that names a T3 conversation (0.2.1, his task "when I recieve anything, if it has T3 I should be
-     able to click it"): its thread; with none known and bare, T3 Code itself, as on the leaders' pages (Check T3, F1),
-     unless Open in Claude is set to Claude only. */
-  const checkAct = (th, bare = false) => (th && th.id && th.env ? [{ label: 'Check T3', run: () => openThread(th) }]
-    : bare && tiles() !== 'claude' ? [{ label: 'Check T3', run: () => follow('t3code://new') }] : []);
+     able to click it"): its thread; with none known there is no Check T3 (Check T3 Links, Round 1, B2). */
+  const checkAct = th => (th && th.id && th.env ? [{ label: 'Check T3', run: () => openThread(th) }] : []);
   /* A thread a task keeps, found by its id anywhere in the city. */
   function keptThread(id) {
     for (const p of typeof DB !== 'undefined' ? DB.projects : []) for (const t of p.todos) for (const th of Array.isArray(t.threads) ? t.threads : []) if (th && th.id === id) return th;
@@ -1113,7 +1083,7 @@ const T3 = (() => {
     if (!a.ok) {
       if (s.request && typeof News !== 'undefined') News.unanswer(s.request);
       if (s.failed) s.failed();
-      toast(String(a.error || 'T3 did not take it.'), 'error', a.down ? [{ label: 'Open T3', run: () => follow(s.env && s.thread ? threadHref(s.env, s.thread) : 't3code://new') }] : open);
+      toast(String(a.error || 'T3 did not take it.'), 'error', a.down ? [{ label: 'Open T3', run: () => follow(s.env && s.thread ? threadHref(s.env, s.thread) : T3_WINDOW) }] : open);
       return;
     }
     const words = s.done ? 'Told Claude you are done on ' + s.name + '.' : s.without ? 'Told Claude to go on without your answers on ' + s.name + '.' : s.commit ? 'Told Claude to commit and push on ' + s.name + '.' : s.action === 'answer' ? 'Answered Claude on ' + s.name + '.'
@@ -1230,7 +1200,7 @@ const T3 = (() => {
         if (s.attack) { s.onAnswer({ ok: false, late: true, error: 'No word from T3 on the attack yet. Look in T3 Code.' }); continue; }
         const th = s.talk ? { id: s.thread, env: s.env } : s.args && s.args.thread;       // the thread it went into, else T3 Code itself
         if (s.failed && s.failed() === false) continue;
-        toast('No word from T3 on ' + s.title + ' yet. Look in T3 Code.', 'error', checkAct(th, true));
+        toast('No word from T3 on ' + s.title + ' yet. Look in T3 Code.', 'error', checkAct(th));
       }
     }
     busy = false;
@@ -1274,10 +1244,10 @@ const T3 = (() => {
   }
   /* A send waiting, while its building is there. */
   const held = id => { const x = id ? heldSends.get(id) : null; return x && getProject(x.pid) ? x : null; };
-  /* T3's window: the task's thread when it has one, else T3's own link for a new thread. Windows starts T3 for it. */
+  /* T3's window: the task's thread when it has one, else T3 as it was left. Windows starts T3 for it. */
   function openApp(id) {
     const a = argsOf(held(id)), th = a && a.task ? latest(a.task) : null;
-    follow(th && th.env ? threadHref(th.env, th.id) : 't3code://new');
+    follow(th && th.env ? threadHref(th.env, th.id) : T3_WINDOW);
   }
   function retry(id) {
     const a = argsOf(held(id));
@@ -1333,7 +1303,7 @@ const T3 = (() => {
     threadsOf, latest, originOf, originEl, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits,
     watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
-    openNew: () => follow('t3code://new'),             // Check T3 with no thread to name: T3 Code itself (0.1.97, F1)
+    mergeChat, setupHere,
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
     fromUpdate, workedOn, onlyAdded, link, unlink, keepers, addedIn, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
     attack, checkFolders, folderState, keepThread, follow, goOn, letGo, tune, resolve, agentCols, agentFor,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)

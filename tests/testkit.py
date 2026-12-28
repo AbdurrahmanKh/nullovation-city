@@ -48,12 +48,17 @@ _CITY = {'app': 'nullovation-city', 'version': 2, 'world': {'size': 5}, 'project
 ]}
 # Saturday's parade counts as seen, so no pass finds the front avenue closed; test126 takes the mark away.
 _NO_PARADE = "try { if (!localStorage.getItem('nullovation-city:parade')) localStorage.setItem('nullovation-city:parade', '9999-12-31'); } catch (e) {} "
-TEST_CITY = (_NO_PARADE + "try { if (!sessionStorage.getItem('nc-test-city')) { sessionStorage.setItem('nc-test-city', '1'); "
+# The setups on the PC count as the newest: a session file or watch.json a pass writes with no setup number reads as from
+# one, so no pass finds the line under the logo and Proxima's word on an old setup in its way; test139 turns it off with
+# window.__oldSetups.
+_NEW_SETUPS = """try { if (!window.__blobText) { const text = window.__blobText = Blob.prototype.text; Blob.prototype.text = async function () {
+  const t = await text.call(this); return !window.__oldSetups && /"kind":\\s*"(claude-session|t3-watch)"/.test(t) && !/"setup":/.test(t) ? t.replace('{', '{"setup": 99, ') : t; }; } } catch (e) {} """
+TEST_CITY = (_NO_PARADE + _NEW_SETUPS + "try { if (!sessionStorage.getItem('nc-test-city')) { sessionStorage.setItem('nc-test-city', '1'); "
              "if (!localStorage.getItem('nullovation-city:v1')) localStorage.setItem('nullovation-city:v1', "
              + json.dumps(json.dumps(_CITY)) + "); } } catch (e) {}")
 # The same city with its council seated once and since let go (0.2.15): no Gus, Proxima or Quill among its leaders and
 # no one in any position, as a city where the three were deleted. For the passes about leaders as you make them.
-TEST_CITY_NO_COUNCIL = (_NO_PARADE + "try { if (!sessionStorage.getItem('nc-test-city')) { sessionStorage.setItem('nc-test-city', '1'); "
+TEST_CITY_NO_COUNCIL = (_NO_PARADE + _NEW_SETUPS + "try { if (!sessionStorage.getItem('nc-test-city')) { sessionStorage.setItem('nc-test-city', '1'); "
                         "if (!localStorage.getItem('nullovation-city:v1')) localStorage.setItem('nullovation-city:v1', "
                         + json.dumps(json.dumps({**_CITY, 'city': {'council': True}})) + "); } } catch (e) {}")
 

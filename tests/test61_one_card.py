@@ -78,8 +78,8 @@ with sync_playwright() as p:
     js("() => document.querySelector('#newsList .news-tile .news-face').click()"); pg.wait_for_timeout(400)
     s = bub()
     ok(f'a click on the face opens the page it has ({s and (s["n"], s["type"])})', s and s['n'] == '' and s['type'] == 'headsup')
-    ok(f'Heads up has buttons: Check T3 is one, in place of Go to it (0.2.0) ({js("() => [...document.querySelectorAll(\'#ldSay .ld-acts .btn\')].map(x => x.textContent)")})',
-       js("() => [...document.querySelectorAll('#ldSay .ld-acts .btn')].map(x => x.textContent)") == ['Check T3'])
+    ok(f'Heads up with no thread on its task: no Check T3, nor Go to it ({js("() => [...document.querySelectorAll(\'#ldSay .ld-acts .btn\')].map(x => x.textContent)")})',
+       js("() => [...document.querySelectorAll('#ldSay .ld-acts .btn')].map(x => x.textContent)") == [])
     pg.screenshot(path=str(SH / '615-card-news-t3.png'), clip=pg.query_selector('#ldSay').bounding_box())
     pg.click('#ldSayClose'); pg.wait_for_timeout(300)
     ok(f'its x takes the page away: its news out of News, and the bubble closes ({items()})', bub() is None and items() == [])
@@ -135,7 +135,7 @@ with sync_playwright() as p:
       read: !!c.querySelector('.lc-last-read'), btns: [...c.querySelectorAll('.ld-acts .btn')].map(x => x.textContent) }; }""")
     ok(f'the finish on the leader card: when it worked, the summary whole, the last message whole, short, so no Read; the only buttons its parts\' ({fin})', fin and fin['type'] == 'approval' and fin['says'].startswith('Claude handed this task back to you.')
        and (fin['times'] or '').startswith('Started ') and 'worked 2 minutes' in fin['times'] and fin['times'].endswith('1 update') and fin['said'] == [upd['summary']]
-       and fin['last'] == ['I read every scene.', 'Next I check the art folder.'] and fin['t3'] == ['Check T3'] and not fin['read'] and fin['btns'] == ['Tick it', 'No'])
+       and fin['last'] == ['I read every scene.', 'Next I check the art folder.'] and fin['t3'] == [] and not fin['read'] and fin['btns'] == ['Tick it', 'No'])
     pg.screenshot(path=str(SH / '613-card-finish.png'), clip=pg.query_selector('#pvLeader').bounding_box())
     js("() => FullView.close()"); pg.wait_for_timeout(300)
     js("() => window.__cf.delete('c1.json')"); settle()

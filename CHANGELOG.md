@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.50 (2026-12-28)
+
+Check T3 opens the right chat or none, and an old setup on the PC says so (his task "Analyze where the Check T3 links break and report back").
+- **Never a guess:** Check T3 opens a chat only when the city knows it is the conversation's own, from its hooks, its updates or its task; the pairings guessed until now are forgotten.
+- **No empty chats:** with no chat known a message has no Check T3, and Open T3, on a send held while T3 is closed, brings T3 up as it was left.
+- **After an attack:** the request to tick a task off opens the chat the task was built in, not the merge chat.
+- **An old setup:** an old Claude Code or T3 setup on the PC shows under the logo with Get the setup until it has run, and whoever holds the reports says it once, in a message that opens by itself.
+- **A conversation's name** is its message, not the line T3 puts over it.
+- **On his PC:** both setups run again, from the lines under the logo.
+
 ## 1.0.49 (2026-12-28)
 
 A task that waits on you stops, turns yellow and parks its drones with a ? (his task "Stop the working animation on a task that waits for me").

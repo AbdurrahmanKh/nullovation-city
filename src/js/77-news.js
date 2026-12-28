@@ -457,6 +457,9 @@ const News = (() => {
       if (m.length) return best(m);
       if (named) ss = all.filter(s => !s.task);
     }
+    /* no session known to run in the thread it names: said on its own, never put under one that only happened to be
+       busy there (Check T3 Links, Round 1, B1), which then took that thread for its own */
+    if (rep.thread) return null;
     const b = ss.filter(busy);
     if (b.length) return b.length === 1 ? b[0] : null;
     const w = rep.written || 0;
@@ -477,6 +480,7 @@ const News = (() => {
     if (!add && !rounds.length && !entry && !commits.length) return null;
     const rep = { id: uid('rp'), pid: p.id, task, summary, at: Date.now(), written: written || 0, sid: '', fin: 0, reply: '', alone: false, entry, add, rounds,
       ...(th ? { thread: th } : {}),               // the T3 thread it came from, which its pages' Check T3 opens
+      ...(th && typeof T3 !== 'undefined' && T3.mergeChat(th) ? { merge: true } : {}),   // an attack's merge chat: the task's own is opened
       ...(commits.length ? { commits } : {}) };   // what Claude committed when Commit and push asked, said under its finish (R1, r8)
     const none = { todos: [], ms: [], notes: [], links: [], rounds: [], updated: [] };
     if (add) undos.set(rep.id, { ...none, todos: undo.todos, ms: undo.ms, notes: undo.notes, links: undo.links, updated: upd });
@@ -1023,8 +1027,8 @@ const News = (() => {
   /* ---------- Check T3 (0.1.97, Check T3, Round 1) ---------- */
   /* Where a page's T3 conversation is, for Check T3 on every page of Claude's (M1, "make all of them T3"): the task's
      own thread (0.1.90), else the thread the watcher sees for its session (0.1.93, W2c), a thread started in T3 itself
-     included; with neither, T3 Code itself (F1, "Open T3 itself"), through the link Open T3 follows, unless Open in
-     Claude is set to Claude only, which keeps T3 out of the city. A session the hooks say runs outside T3, in a terminal
+     included; with neither, there is no Check T3 (Check T3 Links, Round 1, B2: until then it opened T3 on a new, empty
+     chat). A session the hooks say runs outside T3, in a terminal
      or the Claude app, has no conversation there, so it has none. */
   const T3_SAID = { waiting: 'waiting on you', working: 'working', failed: 'stopped', done: 'handed back to you' };
   /* ids: threads the page's updates named; also: the task its card names, for a conversation that names none itself.
@@ -1048,9 +1052,13 @@ const News = (() => {
     const was = s ? T3.pairedOf(s) : null;
     if (was) return { run: () => T3.openThread(was), title: 'Opens its T3 thread' + (was.title ? ', ' + was.title : '') + '.', th: was };
     const ta = also && also !== t ? T3.latest(also) : null;
-    if (ta && ta.env) return threadGo(p, also, ta);
-    if (T3.tiles() === 'claude') return null;
-    return { run: () => T3.openNew(), title: 'Opens T3 Code: the city cannot tell which thread this is', bare: true };
+    return ta && ta.env ? threadGo(p, also, ta) : null;
+  }
+  /* After an attack, what its merge chat sends about a task, asking to tick it off, opens the chat the task was built in
+     (Check T3 Links, Round 1, A1: "The task's own chat"); the merge chat is the Attack panel's. */
+  function builtIn(p, t, reps) {
+    const th = t && reps.some(r => r && r.thread && (r.merge || T3.mergeChat(r.thread))) ? T3.latest(t) : null;
+    return th && th.env ? threadGo(p, t, th) : null;
   }
   const watchedTitle = w => { const st = T3.T3_STATE[w.status] || ''; return 'Opens its T3 thread' + (w.title ? ', ' + w.title : '') + (st ? ': ' + (w.approval ? 'waiting for your OK' : T3_SAID[st]) : '') + '.'; };
   /* Check T3 on a thread known for sure: where it lands said as the task panel says it, when the task keeps it */
@@ -1062,7 +1070,7 @@ const News = (() => {
   /* A task's own T3 conversation, only when it has one: a thread it keeps, or a session of Claude's on it in T3. For a
      message that is not about T3 at all (the greeting, Gus's word), so T3 Code itself is never offered there (0.2.1,
      his task "when I recieve anything, if it has T3 I should be able to click it"). */
-  const t3GoOpen = (p, t) => { const go = t ? t3GoTask(p, t) : null; return go && !go.bare ? go : null; };
+  const t3GoOpen = (p, t) => (t ? t3GoTask(p, t) : null);
   /* Check T3 as a button, on a page with buttons (M2: one name everywhere); News has none, so there it is a link. It
      takes nothing away (0.2.13, Leaders Main Box, Round 4, r2: going to T3 is not an answer); until 0.2.12 it read a
      Heads up or Critical page, which then left the bubble and News. */
@@ -1073,7 +1081,7 @@ const News = (() => {
     for (const r of reps) { const s = r && r.sid ? sessOf(p, r.sid) : null; if (s) return s; }
     return t ? ClaudeWork.sessionsOf(p).filter(s => ClaudeWork.taskOf(p, s) === t).sort((a, b) => b.at - a.at)[0] || null : null;
   }
-  const t3GoFor = (p, t, reps = [], also = null) => { const s = sessOfPage(p, t, reps); return t3Go(p, t, s, watchedOf(p, s), repThreads(reps), also); };
+  const t3GoFor = (p, t, reps = [], also = null) => { const s = sessOfPage(p, t, reps); return builtIn(p, t || also, reps) || t3Go(p, t, s, watchedOf(p, s), repThreads(reps), also); };
   const repThreads = reps => reps.map(r => r && r.thread).filter(Boolean);
   /* The task a joined page's card names, for a part whose own page names none (joinPages: base.t || g.t). */
   const cardTask = pg => (pg && pg.top && pg.top.t) || null;
@@ -1450,7 +1458,7 @@ const News = (() => {
     /* a finish whose session the city no longer sees is still that session's: the threads its updates named, and the
        pairing kept for it */
     const sk = s || (it && it.ref && it.ref.session ? { session: it.ref.session } : null);
-    const go = t3Go(p, t, sk, w, repThreads(reps), cardTask(pg));
+    const go = (moment === 'finished' && builtIn(p, t || cardTask(pg), reps)) || t3Go(p, t, sk, w, repThreads(reps), cardTask(pg));
     if (moment === 'finished') {
       const more = [whole ? timesEl(s, reps) : null, ...reps.map(rep => wordsEl(rep.summary, whole)), ...committedEls(reps)];
       const raw = w && typeof T3 !== 'undefined' && T3.lastOf(w) ? T3.lastOf(w) : s && s.reply, link = t3Link(go);
@@ -1523,7 +1531,7 @@ const News = (() => {
     if (c.do === 'commit') {
       if (!r.ok) return { gist: ['a commit with no message'], text: ['A commit with no message the city can read.'], acts: [no('Put it away: nothing changes')] };
       const list = r.commits, one = list.length === 1 ? list[0] : null;
-      const th = go && go.th && !go.bare && typeof T3 !== 'undefined' && !T3.why() ? go.th : null;
+      const th = go && go.th && typeof T3 !== 'undefined' && !T3.why() ? go.th : null;
       const why = th ? null : h('p', { class: 'lc-commit-why' }, typeof T3 !== 'undefined' && T3.why() ? T3.why() + '. Commit it by hand.' : 'This conversation is not in a T3 thread the city can send to. Commit it by hand.');
       const btn = th ? act(p, pg, where, 'Commit and push', 'b-claude-apply ld-commit', 'Sends it to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', to commit and push with '
         + (one ? 'this message' : 'these ' + list.length + ' commits'), () => ClaudeInbox.commit(e, i, getProject(p.id), th), true) : null;
@@ -1708,7 +1716,7 @@ const News = (() => {
   }
   /* Any other piece of news: its line, and its buttons. Behind its pace, due today, one task from done and the week
      carry Check T3 in Go to it's place (0.2.0, Leader Card Commands, Round 1, O1: "just check T3 opens T3"): a button
-     on Heads up, a link on News, which has no buttons. It goes to the task's T3 thread, else T3 Code itself. */
+     on Heads up, a link on News, which has no buttons. It goes to the task's T3 thread, and shows only when it has one. */
   function itemPage(p, it) {
     const t = taskFor(p, it);
     const pg = mkPage(p, { keys: [it.key], it, moment: it.moment, type: newsType(it.moment, it.v), t, sp: speakerFor(it) });
@@ -1727,7 +1735,7 @@ const News = (() => {
   }
   const T3_IN_PLACE = new Set(['behind', 'behind_more', 'behind_day', 'due', 'due_many', 'one_left', 'week', 'week_quiet']);
   /* A page about a task, not about a session of Claude's: the thread its latest session had, else any T3 thread the
-     task keeps, else T3 Code itself; a session in a terminal does not keep it out of T3, as it does on Claude's pages. */
+     task keeps; a session in a terminal does not keep it out of T3, as it does on Claude's pages. */
   const t3GoTask = (p, t) => t3GoFor(p, t) || t3Go(p, t, null, null);
   /* A piece of news, or a conversation, as its page. */
   function pageOfItem(p, it) {
@@ -2055,7 +2063,7 @@ const News = (() => {
   const t3LinkFor = (p, t) => (p && t ? t3Link(t3GoOpen(p, t)) : null);
   return { init, check, claude, ticked, add, report, madeByHand, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor, speakerOf,
     roundDone, doneAnswering, withoutAnswers, leftOf,                      // the Attack popup's Unanswered wizard rounds (1.0.0)
-    namedThreads,                                                          // the T3 threads a session's updates named, for its pairing
+    sureThread,                                                            // the thread a session runs in, when the city knows it for sure
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,
     showing: id => !!bub && bub.list.some(e => { const pg = resolve(e); return !!pg && pg.items.some(it => it.id === id); }),
     _test: { flat: v => { flat = !!v; }, sayMs: ms => { sayMs = ms; }, typeMs: ms => { typeMs = ms; }, talk: () => T.state(), state: () => JSON.parse(JSON.stringify(st)), bubble: () => bub && { ids: bub.list.map(e => e.ids[0] || e.id), gks: bub.list.map(e => e.gk), i: bub.i, auto: bub.auto },

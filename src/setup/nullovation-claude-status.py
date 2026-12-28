@@ -48,6 +48,7 @@ Each file is <session id>.json:
 import datetime, json, os, pathlib, re, shutil, sys, time
 
 APP = 'nullovation-city'
+SETUP = 1                                          # raise it when a PC has to run this setup again: the city then says the one there is old
 NAME = 'nullovation-city-status.py'              # the installed copy's name, which marks the hooks as ours
 STALE_DAYS = 3                                   # session files older than this are cleared at the next session start
 
@@ -159,10 +160,11 @@ COPY_MARKS = ('# Task:', '# Note:', '# Milestone:')
 
 def ask_line(prompt):
     """The prompt's first line, past a talk's head: a question sent from a building's leader card starts with its Project:
-    and Leader: lines (Talk Without a Task, 1.0.15), which say who it speaks for, not what it asks."""
+    and Leader: lines (Talk Without a Task, 1.0.15), which say who it speaks for, not what it asks. Past the line T3 puts
+    over a message sent through its tools too."""
     lines = str(prompt or '').splitlines()
     i = 0
-    while i < len(lines) and (not lines[i].strip() or re.match(r'\s*(Project|Leader):', lines[i])):
+    while i < len(lines) and (not lines[i].strip() or re.match(r'\s*((Project|Leader):|\[T3 Code: )', lines[i])):
         i += 1
     return one_line('\n'.join(lines[i:]), 160) or one_line(prompt, 160)
 
@@ -439,7 +441,7 @@ def hook(state, folder):
         elif state == 'idle' and was not in ('working', 'waiting'):
             state = was or 'idle'                  # idle only ends a stretch of work that never reported its end
         data = dict(old)
-        data.update({'v': 1, 'app': APP, 'kind': 'claude-session', 'session': session, 'state': state,
+        data.update({'v': 1, 'setup': SETUP, 'app': APP, 'kind': 'claude-session', 'session': session, 'state': state,
                      'event': str(event.get('hook_event_name') or ''), 'at': at})
         data.setdefault('started', at)
         if (state != was and not {state, was} <= {'working', 'background'}) or 'since' not in data:
@@ -592,6 +594,10 @@ def install(folder):
     try:
         save_settings(config_path(), {'app': APP, 'kind': 'claude-folder', 'folder': str(folder),
                                       'summary': str(folder / 'city' / 'summary.json'), 'inbox': str(folder / 'inbox')})
+    except Exception:
+        pass
+    try:                                           # so the city knows at once, before a session's next word
+        write_atomic(folder / 'claude-setup.json', {'app': APP, 'kind': 'claude-setup', 'setup': SETUP, 'at': now_ms()})
     except Exception:
         pass
     hooks = settings.get('hooks') if isinstance(settings.get('hooks'), dict) else {}

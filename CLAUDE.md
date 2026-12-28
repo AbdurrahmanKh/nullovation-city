@@ -28,11 +28,12 @@ The file imported above is the knowledge file: features, code, data, art, skills
 - A pass waits for what it checks, never a fixed time it could skip: `until` in `tests/testkit.py` for a state to come about, and `ClaudeWork.pollNow()` for the Claude folder read at once rather than up to 3 seconds later. A fixed wait stays only where a check needs time to pass: something not happening, a rate, a hold.
 - A pass takes the folder for its own files from `work_dir` in `tests/testkit.py`, never `tempfile.mkdtemp`: it is taken away when the pass ends, so no pass leaves folders in `tests/data` or the temp folder.
 - A new file in `src/` that no pass names in its code gets its passes in `COVERS` in `tests/run_tests.py`; without them `--changed` runs every pass for it.
-- The passes are named by number and topic, from `tests/test02_map.py` to `tests/test136_attack_waves.py`. `tests/testkit.py` holds their shared paths, draws the files they upload, and sets up the test city every browser pass starts from, so the passes do not depend on what a new city starts with.
+- The passes are named by number and topic, from `tests/test02_map.py` to `tests/test139_setups.py`. `tests/testkit.py` holds their shared paths, draws the files they upload, and sets up the test city every browser pass starts from, so the passes do not depend on what a new city starts with.
 
 ## Every change to the tool
 
 - Bump the patch in `src/VERSION`: 1.0.1, 1.0.2, and so on, and add the version to `CHANGELOG.md`. The minor goes up only when Abdurrahman says so (0.2.0 on 28 November 2026, after 0.1.99; 0.3.0 on 6 December 2026, after 0.2.19). 1.0.0 is the attack system's build, at his word (18 December 2026, "I want the city to be 1.0.0 after this"); patches go on from there. The version shows as very small text under the side bar logo.
+- When a change to a script in `src/setup/` needs a PC to run that setup again, raise its `SETUP` number: the city then says the one on the PC is old, under the logo and through whoever holds the reports (`src/js/69-setups.js`).
 - Back every change with tests: add checks for new behavior, run `--changed` after each edit while working, then run all passes once before calling the work done, and fix or explain every failure.
 - Look before presenting: open the screenshots of what changed, and for art, show side-by-side comparisons.
 - Keep `docs/nullovation-city-knowledge.md` true: the version line, features, code, decisions and open items.

@@ -309,7 +309,7 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         ok('while the other news stays held', ev("() => News._test.bubble().ids.length") == 1)
         ev("() => { window.__opened.length = 0; }")
         pg.click('#ldSay .btn:text-is("Open T3")'); pg.wait_for_timeout(100)
-        ok('a task with no thread: Open T3 opens T3 on a new thread', ev("() => window.__opened.slice()") == ['t3code://new'], ev("() => window.__opened.slice()"))
+        ok('a task with no thread: Open T3 opens T3 as it was left, with no empty chat', ev("() => window.__opened.slice()") == ['t3code://open'], ev("() => window.__opened.slice()"))
         pg.wait_for_timeout(300)
         acts = ev("() => [...document.querySelectorAll('#ldSayActs .btn')].map(b => b.textContent)")
         ok(f'Open T3 keeps the page, so Send it is there once T3 has started (0.3.4, UX inspection, F6.1) ({acts})',

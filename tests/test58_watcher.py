@@ -251,7 +251,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         # a session in T3 whose thread belongs to no task: Open in T3 and its latest message on its line (W2c)
         now = int(time.time() * 1000)
         sess = {'v': 1, 'app': 'nullovation-city', 'kind': 'claude-session', 'session': 's-t3', 'state': 'waiting', 'event': 'PermissionRequest', 'wait': 'approval', 'cwd': str(other),
-                'task': '', 'ask': 'Run the tests', 'project': '', 'entry': 't3-code', 'at': now, 'since': now - 60000, 'started': now - 60000}
+                'task': '', 'ask': 'Run the tests', 'project': '', 'entry': 't3-code', 'thread': 'cli:ok', 'at': now, 'since': now - 60000, 'started': now - 60000}
         other_id = ev("() => DB.projects.find(p => p.name !== 'Garden planner').id")
         ev(f"""() => {{ const p = getProject('{other_id}'); p.links.push({{ id: 'l-o', label: '', url: {json.dumps(str(other))}, icon: 'folder', shortcut: true }}); window.changed(p); }}""")
         ev("([k, text]) => { window.__sub.set(k, { text, t: Date.now() + (window.__ct++) }); }", ['s-t3.json', json.dumps(sess)])
@@ -266,7 +266,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         ok('which opens that thread in T3', ev("() => window.__opened.slice()") == ['t3code://threads/env-1234/cli%3Aok'], ev("() => window.__opened.slice()"))
         ev("() => Bubble.close()")
         # a session not in T3 (the terminal): no thread
-        sess2 = dict(sess, session='s-term', entry='cli', state='working', wait=None)
+        sess2 = dict(sess, session='s-term', entry='cli', thread='', state='working', wait=None)
         ev("([k, text]) => { window.__sub.delete('s-t3.json'); window.__sub.set(k, { text, t: Date.now() + (window.__ct++) }); }", ['s-term.json', json.dumps(sess2)])
         ev("() => ClaudeWork.poll()"); pg.wait_for_timeout(800)
         ok('a session in the terminal is no T3 thread\'s', ev(f"() => T3.sessionThread(getProject('{other_id}'), ClaudeWork.sessionsOf(getProject('{other_id}'))[0])") is None)
