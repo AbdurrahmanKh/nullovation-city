@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.0 (2026-12-29)
+
+The city is 1.1.0, at Abdurrahman's word ("after the final merge: I want you to make the app 1.1.0 please"), after the seven tasks of the attack of 28 December, 1.0.46 to 1.0.52. Nothing else changes in the tool; patches go on from here.
+
 ## 1.0.52 (2026-12-29)
 
 The leader's card keeps what is working apart from what needs you (his task "Show what is working and what needs me on the leader's card").
