@@ -192,6 +192,15 @@ def write_desc(pg, text):
     pg.keyboard.type(text)
 
 
+def write_note(pg, text):
+    """Writes the open note's text, as write_desc writes a description: its editor since notes are Markdown too."""
+    if not pg.locator('#pvSide #pvNoteBody').count():
+        pg.click('#pvNoteBodyView')
+    pg.focus('#pvNoteBody')
+    pg.keyboard.press('Control+A'); pg.keyboard.press('Delete')
+    pg.keyboard.type(text)
+
+
 def write_title(pg, text):
     """Writes the open task's title: a click on it, then the words in its place."""
     if not pg.locator('#pvSide textarea#pvTaskTitle').count():

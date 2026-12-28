@@ -1616,7 +1616,7 @@ const News = (() => {
   const noteTile = (p, n) => h('button', { class: 'pv-tnote lc-note' + (byClaude(n) ? ' by-claude' : ''), type: 'button', 'data-id': n.id, title: 'Open ' + noteHead(n),
     onclick: e => { e.stopPropagation(); hold(); if (bub) hide(); FullView.openNote(p.id, n.id); } },
     h('span', { class: 'pv-tnote-h', dir: 'auto' }, h('span', { class: 'note-ic', 'aria-hidden': 'true', html: iconSvg(noteIcon(n), 16) }), h('span', { class: 'pv-tnote-t' }, noteHead(n))),
-    noteBody(n) ? h('span', { class: 'pv-tnote-b', dir: 'auto' }, noteBody(n).slice(0, 400)) : null,
+    notePreview(n) ? h('span', { class: 'pv-tnote-b', dir: 'auto' }, notePreview(n).slice(0, 400)) : null,
     h('span', { class: 'pv-note-at' }, ...[byClaude(n) ? iconEl('claude', 12) : null, fmtStamp(n.updatedAt || n.at) + (byClaude(n) ? ' · By Claude' : '')].filter(Boolean)));
   function addedTiles(p, add, pg, where) {
     const a = addedOf(p, add);

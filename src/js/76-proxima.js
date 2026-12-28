@@ -481,7 +481,7 @@ const Proxima = (() => {
         h('button', { class: 'px-fold', type: 'button', 'data-k': 'notes-' + x.p.id, 'aria-expanded': String(nOpen), onclick: () => { if (nOpen) openNotes.delete(x.p.id); else openNotes.add(x.p.id); draw(); } },
           h('span', { class: 'px-caret', 'aria-hidden': 'true', html: iconSvg('caretR', 8) }), plural(x.notes.length, 'note', 'notes')),
         nOpen ? list(x.notes.map(n => h('li', null, h('span', { class: 'recap-day' }, day(n.at)),
-          h('button', { class: 'px-link', type: 'button', dir: 'auto', onclick: () => { Panel.close(); FullView.openNote(x.p.id, n.id); } }, (n.title || '').trim() || n.text.replace(/\s+/g, ' ').trim().slice(0, 80) || 'Untitled note'))), { class: 'px-list px-notes' }) : null) : null,
+          h('button', { class: 'px-link', type: 'button', dir: 'auto', onclick: () => { Panel.close(); FullView.openNote(x.p.id, n.id); } }, (n.title || '').trim() || Markdown.plain(n.text).replace(/\s+/g, ' ').trim().slice(0, 80) || 'Untitled note'))), { class: 'px-list px-notes' }) : null) : null,
       x.worked ? h('p', { class: 'px-dline' }, 'I worked!: ' + plural(x.worked, 'check-in', 'check-ins') + '.') : null,
       x.planted ? h('p', { class: 'px-dline' }, 'Planted ' + (r.per.live ? 'this ' : 'that ') + (r.kind === 'weekly' ? 'week' : 'month') + '.') : null,
       h('button', { class: 'btn btn-quiet btn-small px-go', type: 'button', onclick: goP(x.p) }, 'Show it on the map'));

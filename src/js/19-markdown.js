@@ -1,5 +1,5 @@
-/* Markdown in a task's description (0.3.34, Description Area, Rounds 1 to 4). A description is kept as Markdown text, as
-   before, so Copy task and Claude get every mark. It is read here into a ProseMirror document, the one its box shows and
+/* Markdown in a task's description (0.3.34, Description Area, Rounds 1 to 4) and in a note's text. Each is kept as
+   Markdown text, as before, so the copies for Claude get every mark. It is read here into a ProseMirror document, the one its box shows and
    its editor writes in (58-desc.js), and written back to text. Read and written again with nothing changed, it comes back
    as it was: each line stays a line, a blank line before a block is its `space`, and a list keeps its bullet, its
    number's mark and its indent; so writing one word never reshapes the rest.
@@ -272,5 +272,29 @@ const Markdown = (() => {
     return frag;
   }
 
-  return { schema: S, read, write, tick, dom, inline, safeHref, imgSrc };
+  /* the text with its marks taken off, a line a line with no blank ones, for a preview: a list keeps its bullets and
+     numbers, a box shows as one, a table's cells sit side by side */
+  function plain(text) {
+    const out = [];
+    const words = n => { let s = ''; n.forEach(c => { s += c.isText ? c.text : c.type === N.hard_break ? '\n' : c.type === N.image ? c.attrs.alt : ''; }); return s; };
+    const walk = (node, lead) => {
+      if (node.type === N.bullet_list || node.type === N.ordered_list) {
+        let num = node.attrs.order - 1;
+        node.forEach(item => {
+          num = item.attrs.num != null ? item.attrs.num : num + 1;
+          const mark = item.attrs.checked !== null ? (item.attrs.checked ? '\u2611 ' : '\u2610 ') : node.type === N.ordered_list ? num + node.attrs.delim + ' ' : '\u2022 ';
+          item.forEach((kid, _, k) => (k ? walk(kid, lead + '  ') : out.push(lead + mark + words(kid))));
+        });
+      } else if (node.type === N.blockquote) node.forEach(kid => walk(kid, lead));
+      else if (node.type === N.table) node.forEach(row => { const cs = []; row.forEach(c => cs.push(words(c.firstChild || c))); out.push(lead + cs.filter(Boolean).join(' \u00b7 ')); });
+      else if (node.type === N.code_block) out.push(...node.textContent.split('\n').map(l => lead + l));
+      else if (node.isTextblock) out.push(...words(node).split('\n').map(l => lead + l));
+    };
+    read(text).forEach(b => walk(b, ''));
+    return out.filter(l => l.trim()).join('\n');
+  }
+  /* a plain line without its bullet, number or box, to name something by */
+  const bare = line => line.trim().replace(/^(?:[\u2022\u2610\u2611]|\d{1,9}[.)])\s+/, '');
+
+  return { schema: S, read, write, tick, dom, plain, bare, inline, safeHref, imgSrc };
 })();

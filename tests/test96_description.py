@@ -1,7 +1,8 @@
 """The description area (0.3.34, Description Area, Rounds 1 to 4): a task's description read as Markdown in a lighter card,
 360 px high and scrolling, written in place in ProseMirror with the marks hiding as they are typed, a box ticked where it
 is read, and Full view, a big popup with Claude at the top right of its header. The text is kept as Markdown, and a text
-read and written again with nothing changed comes back as it was."""
+read and written again with nothing changed comes back as it was. A note's text is read and written the same way, and its
+card, its tile and its head read it with the marks taken off."""
 import json
 from playwright.sync_api import sync_playwright
 from testkit import FILE, SHOTS, TEST_CITY, until
@@ -175,6 +176,61 @@ with sync_playwright() as p:
     ok('Ctrl+Enter on the line over the map: the description being written', active() == 'pvTaskDesc')
     pg.keyboard.type('## Why\nThe rabbits.')
     ok('and written as typed', desc('Fence the beds') == '## Why\nThe rabbits.', desc('Fence the beds'))
+
+    # ---------- notes: the same Markdown, the same box ----------
+    note_md = '## Which soil\nThe **raised** beds need [sand](https://example.com).\n\n1. Test it\n- [ ] Buy a kit'
+    ev(f"""(s) => {{ const p = getProject('{gp}');
+      p.notes.push({{ id: 'n_md', title: 'Soil', text: s, at: Date.now() }}, {{ id: 'n_bare', title: '', text: '## Seed swap\\n- [ ] Ask **Lina**\\n- Bring jars', at: Date.now() - 1000 }});
+      changed(p); }}""", note_md)
+    N = lambda nid='n_md': ev(f"() => getProject('{gp}').notes.find(n => n.id === '{nid}').text")
+    ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(500)
+    card = lambda nid: ev(f"""() => {{ const c = document.querySelector('.pv-note-card[data-id="{nid}"]');
+      return [c.querySelector('.pv-note-ht').textContent, (c.querySelector('.pv-note-b') || {{}}).textContent]; }}""")
+    ok(f'a card reads the text with its marks taken off ({ascii(card("n_md"))})', card('n_md') == ['Soil', 'Which soil\nThe raised beds need sand.\n1. Test it\n\u2610 Buy a kit'])
+    ok(f'and a note with no title is headed by its first line, without them ({ascii(card("n_bare"))})', card('n_bare') == ['Seed swap', '\u2610 Ask Lina\n\u2022 Bring jars'])
+    ok('its copy for Claude keeps every mark, its head without them',
+       ev(f"() => noteForClaude(getProject('{gp}'), getProject('{gp}').notes.find(n => n.id === 'n_bare'))").startswith('# Note: Seed swap\n')
+       and note_md in ev(f"() => noteForClaude(getProject('{gp}'), getProject('{gp}').notes.find(n => n.id === 'n_md'))"))
+    nview = "document.querySelector('#pvNoteBodyView')"
+    pg.click('.pv-note-card[data-id="n_md"]'); pg.wait_for_timeout(400)
+    r = ev(f"() => {{ const v = {nview}; return v && [Math.round(v.getBoundingClientRect().height), getComputedStyle(v).backgroundColor, ['h2', 'strong', 'a.md-a', 'ol', 'li.task input.cb'].every(s => !!v.querySelector(s)), v.textContent.includes('##')]; }}")
+    ok(f'an open note reads as Markdown in the description\'s card, the focus on it, not yet written in ({r})',
+       r == [360, 'rgb(34, 29, 51)', True, False] and active() == 'pvNoteBodyView' and not ev("() => !!document.querySelector('#pvNoteBody')"))
+    pg.screenshot(path=str(SHOTS / '964-note-read.png'), clip={'x': 1040, 'y': 0, 'width': 400, 'height': 1000})
+    pg.click('#pvNoteBodyView input.cb'); pg.wait_for_timeout(200)
+    ok('a box in it ticks where it is read, that line alone', N() == note_md.replace('- [ ] Buy a kit', '- [x] Buy a kit'), N())
+    pg.click('#pvNoteBodyView h2'); pg.wait_for_timeout(200)
+    ok('a click writes in it', active() == 'pvNoteBody' and ev("() => document.querySelector('#pvNoteBody').getAttribute('aria-label')") == 'Note text')
+    pg.keyboard.press('Control+End'); pg.keyboard.press('Enter'); pg.keyboard.press('Enter'); pg.keyboard.type('### Then'); pg.wait_for_timeout(200)
+    ok(f'a mark and a space take their look, kept as Markdown ({N()[-24:]!r})', N().endswith('\n### Then') and ev(f"() => [...{nview}.querySelectorAll('h3')].map(h => h.textContent)") == ['Then'])
+    ev("() => FullView.render()"); pg.wait_for_timeout(200)
+    ok('the panel drawing again keeps the editor and its focus', active() == 'pvNoteBody')
+    kept = N()
+    pg.click('#pvNoteFull'); pg.wait_for_timeout(300)
+    fv = ev("() => { const m = document.querySelector('.modal.desc-full'); return m && [m.querySelector('.fv-title').textContent, m.querySelector('.df-ms').textContent, !!m.querySelector('.fv-head #pvFullClaude'), !!m.querySelector('#pvFullNoteView h2')]; }")
+    ok(f'Full view opens the note in the big popup, Claude in its header ({fv})', fv == ['Soil', 'Note in Garden planner', True, True])
+    pg.click('#pvFullNoteView h2'); pg.wait_for_timeout(200); pg.keyboard.press('End'); pg.keyboard.type(' first'); pg.wait_for_timeout(200)
+    ok('written there, kept at once', N() == kept.replace('## Which soil', '## Which soil first'), N())
+    pg.screenshot(path=str(SHOTS / '965-note-full.png'))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    ok('Esc closes it, the panel showing what was written, the focus back on Full view',
+       not ev("() => !!document.querySelector('.modal.desc-full')") and 'Which soil first' in ev(f"() => {nview}.textContent") and active() == 'pvNoteFull')
+    pg.click('#pvNoteBodyView h2'); pg.wait_for_timeout(200); pg.keyboard.press('End'); pg.keyboard.type('!')
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    ok('Esc while writing closes the note and keeps what was written', not ev("() => !!document.querySelector('#pvSide')") and '## Which soil first!' in N(), N())
+    ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(400)
+    ok('its card reads what was written, once closed', 'Which soil first!' in card('n_md')[1] and card('n_md')[1].endswith('Then'), ascii(card('n_md')))
+    pg.click('#pvAddNoteBtn'); pg.wait_for_timeout(300)
+    pg.keyboard.type('Frost'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    ok('a new note: Enter on its title writes its text', active() == 'pvNoteBody')
+    pg.keyboard.type('- Cover the beds'); pg.wait_for_timeout(200)
+    ok('typed as a list', ev(f"() => getProject('{gp}').notes.find(n => n.title === 'Frost').text") == '- Cover the beds')
+    pg.click('#pvSide .pv-top button[aria-label^="Close"]'); pg.wait_for_timeout(300)
+
+    # a note into a task takes its name from its first line, the marks taken off
+    pg.click('.pv-note-card[data-id="n_bare"]'); pg.wait_for_timeout(300)
+    pg.click('#pvNoteToTask'); pg.wait_for_timeout(400)
+    ok(f'Turn into a task names it by that line, and the rest describes it', desc('Seed swap') == '- [ ] Ask **Lina**\n- Bring jars', desc('Seed swap'))
     b.close()
 
     # the big monitor: no wider than on the laptop

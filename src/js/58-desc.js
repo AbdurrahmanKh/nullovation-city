@@ -1,9 +1,10 @@
-/* A task's description, read and written in place (0.3.34, Description Area, Rounds 1 to 4). It reads as a page of
+/* A task's description, and since notes are Markdown too a note's text, read and written in place (0.3.34, Description
+   Area, Rounds 1 to 4). It reads as a page of
    Markdown in a lighter card, 360 px high, the rest scrolling and fading at its foot; a click writes where it landed, in
    ProseMirror (05-prosemirror.js), the marks hiding as they are typed: ## and a space make a title, - a list, - [ ] a box,
    --- a divider, a row between bars and Enter a table. Every change is saved as Markdown text (19-markdown.js) at once,
    as the field saved each key before. A box ticks where it is read, a link opens, and Full view reads and writes it in a
-   big popup over the city, Claude at the top right of its header. One box at a time is written: the task panel's
+   big popup over the city, Claude at the top right of its header. One box at a time is written: the side panel's
    ('side') or the full view's ('full'). */
 const Desc = (() => {
   const S = Markdown.schema, N = S.nodes, M = S.marks, P = PM;
@@ -182,24 +183,31 @@ const Desc = (() => {
 
   /* ---------- the box ---------- */
   const boxes = {};                                      // place: the box shown there
-  const taskOf = st => st.p.todos.find(x => x.id === st.tid) || null;
-  function box(p, t, { place, hint = '', readOnly = false }) {
+  /* what a box writes: which text of which thing, its names, and where to find it again, since a redraw keeps the box */
+  const KINDS = {
+    task: { field: 'description', label: 'Task description', find: (p, id) => p.todos.find(x => x.id === id),
+      view: { side: 'pvTaskDescView', full: 'pvFullDescView' }, edit: { side: 'pvTaskDesc', full: 'pvFullDesc' } },
+    note: { field: 'text', label: 'Note text', find: (p, id) => allNotes(p).find(x => x.id === id),
+      view: { side: 'pvNoteBodyView', full: 'pvFullNoteView' }, edit: { side: 'pvNoteBody', full: 'pvFullNote' } } };
+  const itemOf = st => st.kind.find(st.p, st.id) || null;
+  const textOf = st => { const it = itemOf(st); return (it && it[st.kind.field]) || ''; };
+  function make(kind, p, item, { place, hint = '', readOnly = false, onChange = null }) {
     const was = boxes[place];
-    if (was && was.view && was.tid === t.id && was.p === p) return was.el;   // being written: the same box, its editor kept, as the panel draws again
+    if (was && was.view && was.kind === kind && was.id === item.id && was.p === p) return was.el;   // being written: the same box, its editor kept, as the panel draws again
     if (was) stop(place);
-    const st = { p, tid: t.id, place, hint, readOnly, view: null };
-    st.el = h('div', { id: place === 'side' ? 'pvTaskDescView' : 'pvFullDescView', class: 'pv-desc md desc-' + place, tabindex: readOnly ? null : '0', title: readOnly ? null : 'Click to write',
+    const st = { kind, p, id: item.id, place, hint, readOnly, onChange, view: null };
+    st.el = h('div', { id: kind.view[place], class: 'pv-desc md desc-' + place, tabindex: readOnly ? null : '0', title: readOnly ? null : 'Click to write',
       onclick: e => clicked(st, e), onkeydown: e => keyed(st, e), onchange: e => ticked(st, e), onscroll: () => fade(st), onfocusout: e => left(st, e) });
     boxes[place] = st;
     show(st);
     return st.el;
   }
   function show(st) {
-    const t = taskOf(st), text = (t && t.description) || '';
+    const text = textOf(st);
     st.el.classList.remove('writing');
     st.el.classList.toggle('empty', !text.trim());
     if (!st.readOnly) { st.el.tabIndex = 0; st.el.title = 'Click to write'; }
-    st.el.replaceChildren(text.trim() ? Markdown.dom(text, { readOnly: st.readOnly }) : (st.hint || 'No description.'));
+    st.el.replaceChildren(text.trim() ? Markdown.dom(text, { readOnly: st.readOnly }) : (st.hint || 'Nothing written.'));
     requestAnimationFrame(() => fade(st));
   }
   /* the foot fades while more is below, as you read */
@@ -217,9 +225,9 @@ const Desc = (() => {
   /* a box ticked as you read: its one line of the text changes */
   function ticked(st, e) {
     if (st.view || !e.target.matches('input.cb') || e.target.dataset.line == null) return;
-    const t = taskOf(st); if (!t) return;
-    t.description = Markdown.tick(t.description, +e.target.dataset.line, e.target.checked);
-    changed(st.p, { touch: false });
+    const it = itemOf(st); if (!it) return;
+    it[st.kind.field] = Markdown.tick(it[st.kind.field], +e.target.dataset.line, e.target.checked);
+    kept(st, it);
     const top = st.el.scrollTop, line = e.target.dataset.line;
     show(st);
     st.el.scrollTop = top;
@@ -228,17 +236,17 @@ const Desc = (() => {
   function start(st, at) {
     if (st.readOnly || st.view) return;
     for (const k of Object.keys(boxes)) if (k !== st.place) stop(k, { quiet: true });
-    const t = taskOf(st); if (!t) return;
+    if (!itemOf(st)) return;
     const top = st.el.scrollTop;
     st.el.replaceChildren();
     st.el.classList.remove('empty', 'more');
     st.el.classList.add('writing');
     st.el.removeAttribute('tabindex'); st.el.removeAttribute('title');
-    const doc = Markdown.read(t.description || '');
+    const doc = Markdown.read(textOf(st));
     st.view = new P.EditorView(st.el, {
       state: P.EditorState.create({ doc, plugins: [rules, keys, P.keymap(P.baseKeymap), P.history(), P.tableEditing(), spaceUp] }),
       nodeViews: { list_item: itemView },
-      attributes: { id: st.place === 'side' ? 'pvTaskDesc' : 'pvFullDesc', class: 'md-edit', role: 'textbox', 'aria-multiline': 'true', 'aria-label': 'Task description', spellcheck: 'true' },
+      attributes: { id: st.kind.edit[st.place], class: 'md-edit', role: 'textbox', 'aria-multiline': 'true', 'aria-label': st.kind.label, spellcheck: 'true' },
       clipboardTextParser: pasted, clipboardTextSerializer: copied,
       dispatchTransaction: tr => { const v = st.view; if (!v) return; v.updateState(v.state.apply(tr)); if (tr.docChanged) save(st); },
     });
@@ -251,9 +259,14 @@ const Desc = (() => {
   }
   /* each change is kept at once, as the field kept each key */
   function save(st) {
-    const t = taskOf(st); if (!t) return;
-    t.description = Markdown.write(st.view.state.doc).slice(0, 8000);
+    const it = itemOf(st); if (!it) return;
+    it[st.kind.field] = Markdown.write(st.view.state.doc).slice(0, 8000);
+    kept(st, it);
+  }
+  /* saved as it is typed, which is not work; a note's card and foot follow it */
+  function kept(st, it) {
     changed(st.p, { touch: false });
+    if (st.onChange) st.onChange(it);
   }
   /* the focus left the box: it reads again; drawn again in place (the panel's redraw), it goes on being written */
   function left(st, e) {
@@ -270,17 +283,29 @@ const Desc = (() => {
   }
 
   /* ---------- the full view ---------- */
-  function full(p, t, { claude, milestone, onClose }) {
+  function popup(kind, p, item, { title, above, claude, onClose }) {
     stop('side', { quiet: true });
-    const el = box(p, t, { place: 'full', hint: 'Nothing written yet. Click here to write.' });
-    Panel.open(t.text, h('div', { class: 'df-body' }, h('div', { class: 'df-col' }, el)), 'desc-full', {
-      above: h('p', { class: 'df-ms' }, h('span', { class: 'ms-flag', html: iconSvg('flag', 14) }), milestone || 'No milestone'),
+    const el = make(kind, p, item, { place: 'full', hint: 'Nothing written yet. Click here to write.' });
+    Panel.open(title, h('div', { class: 'df-body' }, h('div', { class: 'df-col' }, el)), 'desc-full', {
+      above: h('p', { class: 'df-ms' }, ...above),
       actions: [OpenInClaude.button({ id: 'pvFullClaude', ...claude, project: p, label: 'Claude', cls: 'btn-accent', accent: '#FFFFFF' })],
       onClose: () => { stop('full'); if (onClose) onClose(); } });
   }
+  const box = (p, t, opts) => make(KINDS.task, p, t, opts);
+  const note = (p, n, opts) => make(KINDS.note, p, n, opts);
+  function full(p, t, { claude, milestone, onClose }) {
+    popup(KINDS.task, p, t, { title: t.text, claude, onClose,
+      above: [h('span', { class: 'ms-flag', html: iconSvg('flag', 14) }), milestone || 'No milestone'] });
+  }
+  /* a note in Full view, its task over it, or its project for one in Notes */
+  function fullNote(p, n, { claude, onClose }) {
+    const t = noteTask(p, n.id);
+    popup(KINDS.note, p, n, { title: noteHead(n), claude, onClose,
+      above: [h('span', { class: 'note-ic', 'aria-hidden': 'true', html: iconSvg(noteIcon(n), 14) }), h('bdi', null, t ? 'Note in ' + t.text : 'Note in ' + p.name)] });
+  }
 
   return {
-    box, full,
+    box, note, full, fullNote,
     /* the side's box being written: start it (the line over the map's Ctrl+Enter), put the focus back after a redraw,
        and end it as the panel closes */
     write: (place, at = 'end') => { const st = boxes[place]; if (st) start(st, at); },

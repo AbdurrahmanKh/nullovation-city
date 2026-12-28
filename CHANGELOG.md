@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.0.47 (2026-12-28)
+
+Notes are Markdown, read and written as task descriptions are (his task "Notes are also MD, the same as task descriptions.").
+- **A note's text:** the same Markdown box as a task's description, in Notes and in a task, Claude's notes too: it reads first, a click or Enter writes in it, the marks hide as they are typed, boxes tick and links open.
+- **Full view:** a note opens in the same big popup, with Claude at its top right and the task or project it is in.
+- **Previews:** note cards, a task's notes and the leader's note tiles read without the raw marks, a list keeping its bullets and numbers and a box showing as one.
+- **A note with no title:** its heading and Turn into a task take its first line without its marks.
+- **An archived task's note** reads as Markdown in its popup.
+- **The note panel's foot** says Esc keeps what you wrote, where it said Esc undoes.
+
 ## 1.0.46 (2026-12-28)
 
 The coffee place's art is The Bend, now in motion (his task "Make the coffee place's art, three to choose from"). Nothing in the city itself changes: it is no project's building yet, and the leaders' hangout task puts it there.

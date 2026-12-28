@@ -15,7 +15,7 @@ you can add your own there (Y1); a task's copy and the city summary carry them. 
 city opens with a Claude folder held in memory, as in test24."""
 import json, pathlib, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings, work_dir
+from testkit import FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings, work_dir, write_note
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -239,7 +239,7 @@ with sync_playwright() as p:
     pg.click('#pvTaskAddNote'); pg.wait_for_timeout(300)
     ok('Add a note opens a new note in the task, the focus on its title, the sticky note pressed', js("() => document.activeElement && document.activeElement.id === 'pvNoteTitle'")
        and pg.get_attribute('#pvSide .pv-note-icon[data-icon="sticky"]', 'aria-pressed') == 'true' and pg.text_content('#pvSide .pv-note-task') == T1)
-    pg.fill('#pvNoteTitle', 'Ask about the soil'); pg.fill('#pvNoteBody', 'Check the pH first.')
+    pg.fill('#pvNoteTitle', 'Ask about the soil'); write_note(pg, 'Check the pH first.')
     pg.click('#pvSide .pv-top button[aria-label^="Close"]'); pg.wait_for_timeout(400)
     mine = [x for x in tnotes(T1) if x['title'] == 'Ask about the soil']
     ok(f'Done keeps it in the task, yours, and goes back to the task ({mine})', len(mine) == 1 and mine[0]['by'] is None and js("() => !!document.querySelector('#pvSide .pv-desc')"))

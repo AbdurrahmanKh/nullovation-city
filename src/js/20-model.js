@@ -300,9 +300,12 @@ function oneOfEachKind(notes) {
 const allNotes = p => [...p.notes, ...p.todos.flatMap(t => (Array.isArray(t.notes) ? t.notes : []))];
 /* The task a note is in, or null for one in the project's Notes. */
 const noteTask = (p, id) => p.todos.find(t => Array.isArray(t.notes) && t.notes.some(n => n.id === id)) || null;
-/* A note's head and the rest of it: its title, else its first line. */
-const noteHead = n => (n.title.trim() || n.text.trim().split('\n')[0] || 'Untitled note').slice(0, 120);
+/* A note's head and the rest of it: its title, else its first line. Its text is Markdown, so the head, and the preview a
+   card or a tile shows, read it with the marks taken off; the rest of it keeps them, for Claude and to be read whole. */
+const noteLines = n => Markdown.plain(n.text).split('\n').filter(Boolean);
+const noteHead = n => (n.title.trim() || Markdown.bare(noteLines(n)[0] || '') || 'Untitled note').slice(0, 120);
 const noteBody = n => (n.title.trim() ? n.text.trim() : n.text.trim().split('\n').slice(1).join('\n').trim());
+const notePreview = n => (n.title.trim() ? noteLines(n) : noteLines(n).slice(1)).join('\n');
 /* Who wrote it and when, in words: "By Claude, 27 Oct, 10:00. Brought up to date 28 Oct, 09:15." */
 const noteWhen = n => (byClaude(n) ? 'By Claude, ' : 'Written ') + fmtStamp(n.at) + '.' + (n.updatedAt ? ' Brought up to date ' + fmtStamp(n.updatedAt) + '.' : '');
 /* A task's notes for Claude, newest first: in its copy, so the next session on it starts from them (K1). */
@@ -350,7 +353,7 @@ function taskForClaude(p, t, now = Date.now(), { kind = '', ask = false } = {}) 
 }
 /* A note, ready to paste into a Claude chat. */
 function noteForClaude(p, n) {
-  const title = n.title.trim() || (n.text.trim().split('\n')[0] || 'Untitled note').slice(0, 120);
+  const title = noteHead(n);
   const body = n.title.trim() ? n.text.trim() : n.text.trim().split('\n').slice(1).join('\n').trim();
   const t = noteTask(p, n.id);
   const L = ['# Note: ' + title, 'Project: ' + p.name, ...(leaderLine(p) ? [leaderLine(p)] : []), ...(t ? ['Task: ' + t.text] : []),

@@ -836,7 +836,6 @@ const FullView = (() => {
     changed(p, { touch: kept.length > 0 });
     const tid = sideTask;
     sideTask = null; taskSnap = null; sideTicked = false;
-    Desc.stop('side');
     dropSideEl();
     render(); Bubble.refresh();
     /* nothing to undo: it closes quietly (X16); what it undid can be put back (X10) */
@@ -1062,7 +1061,8 @@ const FullView = (() => {
   function taskNotes(p, t, { readOnly = false } = {}) {
     const ns = [...(t.notes || [])].sort((a, b) => (b.updatedAt || b.at) - (a.updatedAt || a.at));
     if (readOnly && !ns.length) return null;
-    const open = n => (readOnly ? Panel.open(noteHead(n), h('div', { class: 'cr-body' }, h('p', { class: 'cr-text was' }, noteWhen(n)), h('p', { class: 'cr-text', dir: 'auto' }, noteBody(n) || 'Nothing written in it.')), 'cr')
+    const open = n => (readOnly ? Panel.open(noteHead(n), h('div', { class: 'cr-body' }, h('p', { class: 'cr-text was' }, noteWhen(n)),
+        noteBody(n) ? h('div', { class: 'md lc-read', dir: 'auto' }, Markdown.dom(noteBody(n), { readOnly: true })) : h('p', { class: 'cr-text' }, 'Nothing written in it.')), 'cr')
       : openNote(p, n.id, t.id));
     return h('section', { class: 'pv-tnotes', 'aria-label': 'Notes on this task' },
       h('div', { class: 'pv-tnotes-head' }, h('span', { class: 'lbl' }, 'Notes'),
@@ -1070,7 +1070,7 @@ const FullView = (() => {
       ns.length ? h('ul', { class: 'pv-tnote-list' }, ns.map(n => h('li', null,
         h('button', { class: 'pv-tnote' + (byClaude(n) ? ' by-claude' : ''), type: 'button', 'data-id': n.id, onclick: () => open(n) },
           h('span', { class: 'pv-tnote-h', dir: 'auto' }, h('span', { class: 'note-ic', 'aria-hidden': 'true', html: iconSvg(noteIcon(n), 16) }), h('span', { class: 'pv-tnote-t' }, noteHead(n))),
-          noteBody(n) ? h('span', { class: 'pv-tnote-b', dir: 'auto' }, noteBody(n).slice(0, 400)) : null,
+          notePreview(n) ? h('span', { class: 'pv-tnote-b', dir: 'auto' }, notePreview(n).slice(0, 400)) : null,
           h('span', { class: 'pv-note-at' }, ...noteStamp(n, true)))))) : h('p', { class: 'fv-empty pv-tnotes-empty' }, 'No notes on this task.'));
   }
   /* When a note was written, and Claude's spark and By Claude on one of Claude's (M1). */
@@ -1212,7 +1212,7 @@ const FullView = (() => {
     if (!list.length) { box.append(h('p', { class: 'fv-empty' }, 'No notes yet.')); return box; }
     const shown = allNotes ? list : list.slice(0, 6);
     box.append(h('div', { class: 'pv-note-grid' }, shown.map(n => {
-      const head = noteHead(n), body = noteBody(n);
+      const head = noteHead(n), body = notePreview(n);
       return h('div', { class: 'pv-note-cell' },
         h('button', { class: 'pv-note-card' + (sideMode === 'note' && sideNote === n.id ? ' on' : '') + (byClaude(n) ? ' by-claude' : ''), type: 'button', 'data-id': n.id, onclick: () => openNote(p, n.id) },
           h('span', { class: 'pv-note-h', dir: 'auto' }, h('span', { class: 'note-ic', 'aria-hidden': 'true', html: iconSvg(noteIcon(n), 16) }), h('span', { class: 'pv-note-ht' }, head)),
@@ -1359,7 +1359,7 @@ const FullView = (() => {
     else noteSnap = clone(n);
     sideNote = n.id;
     openSide('note');
-    const t = $(id ? '#pvNoteBody' : '#pvNoteTitle', side); if (t) t.focus();
+    const t = $(id ? '#pvNoteBodyView' : '#pvNoteTitle', side); if (t) t.focus();   // an old note to read, a new one to name
   }
   /* A task's note, closed: back to its task, as the archive's tasks go back to the archive. */
   function backToTask(p, taskId) {
@@ -1411,9 +1411,12 @@ const FullView = (() => {
     const typed = () => { if (toTask) toTask.disabled = !(n.title.trim() || n.text.trim()); };   // an empty note has nothing to turn
     const title = h('input', { id: 'pvNoteTitle', class: 'field pv-note-title', type: 'text', dir: 'auto', maxlength: '200', value: n.title, placeholder: 'Title', 'aria-label': 'Note title', autocomplete: 'off',
       oninput: e => { n.title = e.target.value; changed(p, { touch: false }); refreshCard(n); typed(); },
-      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); const b = $('#pvNoteBody', side); if (b) b.focus(); } } });
-    const body = h('textarea', { id: 'pvNoteBody', class: 'field pv-note-body', dir: 'auto', rows: '16', placeholder: 'Write the note', 'aria-label': 'Note text',
-      oninput: e => { n.text = e.target.value.slice(0, 8000); changed(p, { touch: false }); refreshCard(n); typed(); } }, n.text);
+      onkeydown: e => { if (e.key === 'Enter') { e.preventDefault(); Desc.write('side', 'end'); } } });
+    /* its text, Markdown as a task's description is: read in the same card, written in place, and Full view */
+    const body = h('div', { class: 'pv-desc-sec' }, h('div', { class: 'pv-desc-head' }, h('span', { class: 'lbl' }, 'Text'),
+      h('button', { id: 'pvNoteFull', class: 'btn btn-small btn-plain pv-full-btn', type: 'button', title: 'Read and write the note in a big view',
+        onclick: () => openNoteFull(p, n) }, iconEl('expand', 14), 'Full view')),
+      Desc.note(p, n, { place: 'side', hint: 'Write the note', onChange: () => { refreshCard(n); typed(); } }));
     return h('div', { class: 'pv-note-ed' },
       t ? h('div', { class: 'pv-note-in' }, h('span', { class: 'lbl' }, 'In'), h('bdi', { class: 'pv-note-task', dir: 'auto' }, t.text),
         h('button', { id: 'pvNoteBackTask', class: 'btn btn-quiet btn-small', type: 'button', onclick: () => { closeSide(); backToTask(p, t.id); } }, iconEl('back', 14), 'Back to the task')) : null,
@@ -1432,7 +1435,12 @@ const FullView = (() => {
           toast('Note deleted.', '', { label: 'Undo', run: () => { restoreProject(p, was); changed(p, { touch: false }); render(); toast('Note back' + (n.title.trim() ? ': ' + n.title.trim() : '') + '.'); } });
           if (t) backToTask(p, t.id);
         } }, 'Delete note')),
-      h('p', { class: 'note' }, (byClaude(n) ? [iconEl('claude', 12), ' '] : []).concat(noteWhen(n) + ' Saves as you type', kbOnly('; Esc undoes'), '.')));
+      h('p', { class: 'note' }, (byClaude(n) ? [iconEl('claude', 12), ' '] : []).concat(noteWhen(n) + ' Saves as you type', kbOnly('; Esc keeps what you wrote'), '.')));
+  }
+  /* Full view of a note, closed as a task's is: the panel shows what was written */
+  function openNoteFull(p, n) {
+    Desc.fullNote(p, n, { claude: { text: () => noteForClaude(p, n), copied: 'Note copied for Claude.' },
+      onClose: () => { refreshCard(n); if (side && sideMode === 'note' && sideNote === n.id) renderSide(); } });
   }
   function refreshCard(n) {
     if (noteIn) return;                                   // a task's note has no card in Notes
@@ -1495,9 +1503,12 @@ const FullView = (() => {
     closeSide();                                          // the note's Wrote or Edited line first, as for any close
     const i = p.notes.findIndex(x => x.id === id); if (i < 0) return;
     const n = p.notes[i], was = clone(n);
-    const title = n.title.trim(), body = n.text.trim(), first = body.split('\n')[0].trim(), head = title || first;
+    /* with no title, its first line names the task, its marks taken off, and the rest describes it; a first line that is
+       marks alone, such as a divider, stays in the description */
+    const title = n.title.trim(), body = n.text.trim(), named = Markdown.bare(Markdown.plain(body.split('\n')[0]));
+    const head = title || named || Markdown.bare(Markdown.plain(body).split('\n')[0]);
     if (!head) return;
-    const description = (title || head.length > 500 ? body : body.split('\n').slice(1).join('\n').trim()).slice(0, 8000);
+    const description = (title || !named || head.length > 500 ? body : body.split('\n').slice(1).join('\n').trim()).slice(0, 8000);
     const lines = [], home = homeMilestone(p), ms = home.ms, folded = ms.collapsed;
     if (home.made) lines.push(logged(p, 'New milestone: ' + ms.name));
     ms.collapsed = false;
@@ -1780,7 +1791,6 @@ const FullView = (() => {
     if (sideMode === 'note') finishNote();
     if (sideMode === 'task') finishTask();
     if (sideMode === 'milestone') finishMilestone();
-    Desc.stop('side');                                       // a description being written ends with the panel
     const narrowed = !!(root && root.style.width);
     dropSideEl();
     if (narrowed) render();
@@ -1791,6 +1801,7 @@ const FullView = (() => {
   /* The side panel taken away: the view or All tasks back to their width. Beside All tasks, once nothing opens in its
      place in the same moment (a task's note, back to its task), the list is back on its own, the focus on the row. */
   function dropSideEl() {
+    Desc.stop('side');                                       // a description or a note being written ends with the panel
     side.remove(); side = null; sideMode = null;
     if (root && root.style.width) root.style.width = '';
     if (beside) queueMicrotask(() => { if (beside && !side) leaveBeside(true); });
@@ -1828,11 +1839,13 @@ const FullView = (() => {
     const head = (title) => h('div', { class: 'pv-top' }, h('h2', { class: 'pv-title small', dir: 'auto' }, title),
       h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close ' + title.toLowerCase(), title: 'Close', html: iconSvg('close', 18), onclick: () => { closeSide(); root.focus({ preventScroll: true }); } }));
     if (sideMode === 'note') {
+      const keep = Desc.writing('side') && side.contains(document.activeElement) && !!document.activeElement.closest('.desc-side');
       side.replaceChildren(h('div', { class: 'pv-top' }, h('h2', { class: 'pv-title small' }, 'Note'),
         h('div', { class: 'pv-actions' },
           h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close the note', title: 'Close', html: iconSvg('close', 18),
             onclick: () => { const ti = noteIn; closeSide(); render(); if (ti && backToTask(p, ti)) return; const b = root && $('#pvAddNoteBtn', root); if (b) b.focus(); } }))),
         noteEditor(p));
+      if (keep) Desc.refocus('side');
       return;
     }
     if (sideMode === 'task' || sideMode === 'milestone') {

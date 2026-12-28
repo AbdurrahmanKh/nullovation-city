@@ -3,7 +3,7 @@ task again. And the project view shows its links above its notes."""
 import json, time
 from datetime import date, timedelta
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, write_title
+from testkit import FILE, SHOTS, TEST_CITY, write_title, write_note
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -70,7 +70,7 @@ with sync_playwright() as p:
     ok('the task is gone from the project', tid not in [t['id'] for t in after['todos']] and pg.locator(f'li.task[data-id="{tid}"]').count() == 0)
     ok('a note in its place: the title, as edited in the panel, and the description as its text', note is not None and note['text'] == 'Morning and evening, by the weather.', note)
     ok('written now', note is not None and abs(note['at'] - t0) < 15000)
-    ok('the note opens where the task was, the focus in its text', side_has('#pvNoteBody') and not side_has('#pvTaskName') and active() == 'pvNoteBody'
+    ok('the note opens where the task was, the focus on its text, to read', side_has('#pvNoteBodyView') and not side_has('#pvTaskName') and active() == 'pvNoteBodyView'
        and pg.input_value('#pvNoteTitle') == 'Tune the watering reminders by season')
     ok('its card shows under Notes, picked', note is not None and pg.locator(f'.pv-note-card.on[data-id="{note["id"]}"]').count() == 1)
     ok('the toast says so, with Undo', toast() == 'Turned Tune the watering reminders by season into a note.' and pg.locator('#toast.show .toast-act').text_content() == 'Undo', toast())
@@ -140,7 +140,7 @@ with sync_playwright() as p:
     pg.click('#pvTaskToNote'); pg.wait_for_timeout(450)
     rn = next((n for n in proj()['notes'] if n['title'] == 'Try raised beds'), None)
     ok('and back into a note: the words survive the round trip', rn is not None and rn['text'] == 'They drain better and save the back.', rn)
-    pg.fill('#pvNoteBody', 'Changed my mind'); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    write_note(pg, 'Changed my mind'); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     rn2 = next((n for n in proj()['notes'] if rn and n['id'] == rn['id']), None)
     ok('Esc in the note it became keeps the typing, as Done does (0.3.15, UX inspection, X12): the note stays', rn2 is not None and rn2['text'] == 'Changed my mind' and not pg.is_visible('#pvSide'), rn2)
     quiet()

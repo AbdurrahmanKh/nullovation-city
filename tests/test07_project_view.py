@@ -1,6 +1,6 @@
 import json, pathlib
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, set_due
+from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, set_due, write_note
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -60,12 +60,12 @@ with sync_playwright() as p:
     ok('a todo adds straight from the page', proj()['todos'][-1]['text'] == 'Write the release note')
     pg.click('#pvAddNoteBtn'); pg.wait_for_timeout(250)
     ok('Add note opens a new note beside the view, title first', pg.is_visible('#pvSide #pvNoteTitle') and pg.evaluate("() => document.activeElement.id") == 'pvNoteTitle')
-    pg.fill('#pvNoteTitle', 'A week in'); pg.fill('#pvNoteBody', 'Tried the side panel for a week.')
+    pg.fill('#pvNoteTitle', 'A week in'); write_note(pg, 'Tried the side panel for a week.')
     pg.click('#pvSide .pv-top button[aria-label^="Close"]'); pg.wait_for_timeout(200)
     ok('the note is kept with its title', any(n['title'] == 'A week in' and n['text'] == 'Tried the side panel for a week.' for n in proj()['notes']))
     ok('it shows as a card', 'A week in' in pg.text_content('[data-sec="notes"] .pv-note-grid'))
     pg.click('[data-sec="notes"] .pv-note-card >> text=A week in'); pg.wait_for_timeout(200)
-    pg.fill('#pvNoteBody', 'Changed my mind'); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    write_note(pg, 'Changed my mind'); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     ok('Esc in an open note keeps what was written, as Done does (0.3.15, UX inspection, X12)', any(n['text'] == 'Changed my mind' for n in proj()['notes']) and not pg.is_visible('#pvSide'))
     pg.click('#pvAddNoteBtn'); pg.wait_for_timeout(200); pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     ok('Esc on a new note drops it', len([n for n in proj()['notes'] if not n['title'] and not n['text']]) == 0)

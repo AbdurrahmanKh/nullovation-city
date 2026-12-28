@@ -1,7 +1,7 @@
 import json, pathlib, io
 from playwright.sync_api import sync_playwright
 from PIL import Image
-from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, open_settings, close_settings, write_note
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -102,7 +102,7 @@ with sync_playwright() as p:
     # a leader note, then the builder card
     page.keyboard.press('Escape'); page.wait_for_timeout(200)
     page.click('#pvAddNoteBtn'); page.wait_for_timeout(200)
-    page.fill('#pvNoteBody', 'Leader: Captain Mira, chief of the signal tower. Silver coat, cyan visor, a floating quill.')
+    write_note(page, 'Leader: Captain Mira, chief of the signal tower. Silver coat, cyan visor, a floating quill.')
     page.click('#pvSide .pv-top button[aria-label^="Close"]'); page.wait_for_timeout(200)
     ok('a Leader note shows as the leader line under the header', 'Captain Mira' in (page.text_content('#pv .pv-leader') or ''))
     page.click('#pvMore'); page.click('.pv-menu-item >> text=Copy for builder'); page.wait_for_timeout(200)

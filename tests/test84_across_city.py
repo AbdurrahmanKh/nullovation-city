@@ -6,7 +6,7 @@ text, with Put back, and nothing said when nothing changed (X10, X11, X12, X16);
 for Claude (X20); the map back in the middle when the view closes (X21)."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, DATA, TEST_CITY
+from testkit import FILE, SHOTS, DATA, TEST_CITY, write_note
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -75,7 +75,7 @@ with sync_playwright() as p:
     # notes: Esc keeps what was written; Delete note with Undo
     ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(300)
     pg.click('#pvAddNoteBtn'); pg.wait_for_timeout(300)
-    pg.fill('#pvNoteTitle', 'Seed list'); pg.fill('#pvNoteBody', 'Beans, peas, kale.')
+    pg.fill('#pvNoteTitle', 'Seed list'); write_note(pg, 'Beans, peas, kale.')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     n = ev(f"() => getProject('{gp}').notes.find(n => n.title === 'Seed list')")
     ok(f'X12 Esc on a new note keeps it, as Esc keeps a description ({n and n["text"]})', n is not None and n['text'] == 'Beans, peas, kale.')
