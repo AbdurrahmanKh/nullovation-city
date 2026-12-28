@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.0.46 (2026-12-28)
+
+The coffee place's art is The Bend, now in motion (his task "Make the coffee place's art, three to choose from"). Nothing in the city itself changes: it is no project's building yet, and the leaders' hangout task puts it there.
+- **Its picture:** The Bend, a wide cafe whose glass front bends round its terrace, a pink neon cup on the roof, picked over The Corner and The Round, with its lights set for night (`art/sources/coffee-place.png`).
+- **Its motion, in code** (`art/buildings/coffee_place.py`), a 12 second loop: the neon steam goes dark and lights up curl by curl, the cup stutters softly, a barista carries a mug along the bar and back, and a sheen crosses the windows.
+- **The knowledge file** records the pick and the motion.
+
 ## 1.0.45 (2026-12-28)
 
 The tests clean up after themselves (his task "Analyze the garbage", Storage Cleanup, Round 1, D1). Nothing in the city itself changes.
