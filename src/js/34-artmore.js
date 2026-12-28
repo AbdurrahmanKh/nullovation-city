@@ -327,26 +327,29 @@ const ArtMore = (() => {
   /* ---------- Claude's drones on a task's T3 mark: the Visor, as Claude's crew fly on the map ---------- */
   function visorStrips() {
     return memo('visor', () => {
-      const out = {};
-      for (const lean of [-1, 0, 1]) {
-        const fr = [0, 1, 2, 3].map(f => ArtStyle.drone('visor', 'claude', null, f, 0, lean, false, h => h, {}));
+      const strip = (lean, o) => {
+        const fr = [0, 1, 2, 3].map(f => ArtStyle.drone('visor', 'claude', null, f, 0, lean, false, h => h, o));
         const w = Math.max(...fr.map(c => c.width)), hh = Math.max(...fr.map(c => c.height));
         const [c, g] = mkCanvas(w * 4, hh);
         fr.forEach((f, k) => g.drawImage(f, k * w + Math.floor((w - f.width) / 2), 0));
-        out[lean] = { url: c.toDataURL(), w, h: hh };
-      }
+        return { url: c.toDataURL(), w, h: hh };
+      };
+      const out = { ask: strip(0, { mood: 'ask' }) };                // parked by a task that waits on you, its eyes gold
+      for (const lean of [-1, 0, 1]) out[lean] = strip(lean, {});
       return out;
     });
   }
   function visorCss() {
     if (document.getElementById('t3VisorCss')) return;
-    const s = visorStrips(), w = s[0].w, hh = s[0].h;
+    const s = visorStrips(), w = s[0].w, hh = s[0].h, a = s.ask;
     const st = document.createElement('style'); st.id = 't3VisorCss';
     st.textContent = `.t3-drone.vis { left: ${-w / 2}px; top: ${-Math.round(hh / 2)}px; width: ${w}px; height: ${hh}px; background: url(${s[0].url}) 0 0 / ${w * 4}px ${hh}px no-repeat; image-rendering: pixelated; animation: t3-vis-rot .28s steps(4, end) infinite; }
 .t3-drone.vis[data-lean="-1"] { background-image: url(${s[-1].url}); }
 .t3-drone.vis[data-lean="1"] { background-image: url(${s[1].url}); }
 .t3-drone.vis > span { display: none; }
-@keyframes t3-vis-rot { from { background-position-x: 0; } to { background-position-x: -${w * 4}px; } }`;
+@keyframes t3-vis-rot { from { background-position-x: 0; } to { background-position-x: -${w * 4}px; } }
+.t3-open .t3-park .t3-drone.vis { width: ${a.w}px; height: ${a.h}px; background: url(${a.url}) 0 0 / ${a.w * 4}px ${a.h}px no-repeat; animation-name: t3-vis-ask; }
+@keyframes t3-vis-ask { from { background-position-x: 0; } to { background-position-x: -${a.w * 4}px; } }`;
     document.head.appendChild(st);
   }
 

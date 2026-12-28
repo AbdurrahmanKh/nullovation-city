@@ -165,14 +165,35 @@ const T3 = (() => {
   const workingMark = L => '<span class="t3-ic">' + iconSvg('t3', 12, 'var(--t3-three, var(--accent))') + '</span><span class="t3-fx"></span>'
     + (L.mark === 'dots' ? '<span class="t3-dots"><i></i><i></i><i></i></span>' : '')
     + (L.drones ? '<span class="t3-drones">' + droneHtml('d1') + droneHtml('d2') + '</span>' : '');
+  /* The mark while the task waits on you: the drones parked by it in the city's waiting eyes, each with a ? over it, to
+     hover there; with Drones off, one ? alone. */
+  const ASK = ['.oooooo.', 'oo####oo', 'o##oo##o', 'ooooo##o', '..o###oo', '..o##oo.', '..oooo..', '..o##o..', '..oooo..'];
+  const askSvg = () => pixSvg(ASK, { '#': '#EFB302', o: '#1A1628' }, 1).replace('<svg ', '<svg class="t3-q" ');
+  const parkedMark = L => '<span class="t3-crew">' + (L.drones ? [1, 2].map(() => '<span class="t3-park">' + askSvg() + droneHtml('parked') + '</span>').join('') : askSvg()) + '</span>'
+    + '<span class="t3-ic">' + iconSvg('t3', 12) + '</span>';
   /* Whether Claude works on the task in T3 now: its mark says working, and it is not ticked. */
   function isWorking(p, t) { const th = latest(t); return !!(p && t && th && th.env && !t.archived && !isTicked(t) && stateOf(p, t) === 'working'); }
-  /* A row of the task, in the project view or All tasks, wears how the whole task moves while Claude works on it. */
-  const ROW_CLASSES = ['t3-working', ...TASK_LOOKS.map(x => 't3t-' + x.value)];
+  /* Whether it waits on you (his task "Stop the working animation on a task that waits for me", built from its mocks,
+     yellow 3): Claude asks in its thread or needs your OK there, its wizard round has questions open, or a running
+     attack says it needs you, a hand-back with nothing asked aside. Its look then stops and turns yellow, and goes while
+     the mouse is on the row (style.css). */
+  function waitsOnYou(p, t) {
+    const th = latest(t);
+    if (!p || !t || !th || !th.env || t.archived || isTicked(t)) return false;
+    const st = stateOf(p, t);
+    if (st === 'working') return false;
+    if (st === 'waiting' || st === 'approval') return true;
+    const attack = typeof Attack !== 'undefined' ? Attack.waitsOn(p, t) : null;
+    if (attack !== null) return attack;
+    return st !== 'failed' && !!t.round && !(typeof News !== 'undefined' && News.roundDone(t)) && !roundState(t).done;
+  }
+  /* A row of the task, in the project view or All tasks, wears how the whole task moves while Claude works on it, or
+     the same look still and yellow while it waits on you. */
+  const ROW_CLASSES = ['t3-working', 't3-waits', ...TASK_LOOKS.map(x => 't3t-' + x.value)];
   function dressRow(li, p, t) {
-    const on = isWorking(p, t);
+    const on = isWorking(p, t), waits = !on && waitsOnYou(p, t);
     li.classList.remove(...ROW_CLASSES);
-    if (on) { li.classList.add('t3-working', 't3t-' + look().task); inStep(); }
+    if (on || waits) { li.classList.add(on ? 't3-working' : 't3-waits', 't3t-' + look().task); inStep(); }
     return on;
   }
   /* ---------- in step, and Claude's drones at random (0.2.18, his task "Drones in task list are cut") ----------
@@ -194,9 +215,9 @@ const T3 = (() => {
       for (const a of document.getAnimations()) {
         if (typeof CSSAnimation === 'undefined' || !(a instanceof CSSAnimation) || a.startTime === 0 || !IN_STEP.test(a.animationName)) continue;
         const el = a.effect && a.effect.target;
-        if (el && el.closest && el.closest('.t3-open.working, .t3-working')) a.startTime = 0;
+        if (el && el.closest && el.closest('.t3-open.working, .t3-working, .t3-open.parked')) a.startTime = 0;
       }
-      for (const box of document.querySelectorAll('.t3-open.working .t3-drones')) launch(box);
+      for (const box of document.querySelectorAll('.t3-open.working .t3-drones, .t3-open.parked .t3-crew')) launch(box);
       prune();
     });
   }
@@ -207,14 +228,17 @@ const T3 = (() => {
   let legs = 0;                                           // the legs begun, for the tests
   const rnd = (a, b) => a + Math.random() * (b - a);
   const tr = (x, y) => `translate(${x}px, ${y}px)`;
-  const flies = el => !!(el && el.isConnected && !reducedMotion() && (el.checkVisibility ? el.checkVisibility() : el.offsetParent !== null));
+  const flies = el => !!(el && el.isConnected && !reducedMotion() && !el.closest('.m-still') && (el.checkVisibility ? el.checkVisibility() : el.offsetParent !== null));
   const placeOf = box => box.closest('#allTasks') ? 'at' : box.closest('.pv-now') ? 'now' : box.closest('.t3-sample') ? 'sample' : 'pv';
+  /* A drone parked by a waiting task's mark (with its ?) hovers in its place, drifting a couple of pixels. */
+  const HOVER = { x0: -2, x1: 2, y0: -2, y1: 1 };
   function launch(box) {
-    const btn = box.closest('.t3-open'), where = placeOf(box) + ':' + ((btn && btn.dataset.task) || '');
-    box.querySelectorAll('.t3-drone').forEach((el, i) => {
+    const park = box.classList.contains('t3-crew');
+    const btn = box.closest('.t3-open'), where = (park ? 'parked:' : '') + placeOf(box) + ':' + ((btn && btn.dataset.task) || '');
+    box.querySelectorAll(park ? '.t3-park' : '.t3-drone').forEach((el, i) => {
       let d = crew.get(where + ':' + i);
       if (d && d.el === el && d.anim) return;             // flying already
-      if (!d) { d = { x: Math.round(rnd(AREA.x0, AREA.x1)), y: Math.round(rnd(AREA.y0, AREA.y1)), leg: null, el: null, anim: null, at: 0 }; crew.set(where + ':' + i, d); }
+      if (!d) { d = { park, x: park ? 0 : Math.round(rnd(AREA.x0, AREA.x1)), y: park ? 0 : Math.round(rnd(AREA.y0, AREA.y1)), leg: null, el: null, anim: null, at: 0 }; crew.set(where + ':' + i, d); }
       if (d.anim && d.el !== el) { d.anim.onfinish = null; d.anim.cancel(); d.anim = null; }   // the last drawing's flight
       d.el = el; d.at = performance.now();
       if (!flies(el)) { el.style.transform = tr(...posOf(d)); return; }
@@ -227,7 +251,8 @@ const T3 = (() => {
     const k = Math.min(1, Math.floor(Math.max(0, performance.now() - L.t0) / L.dur * L.steps) / L.steps);
     return [Math.round(L.fx + (L.tx - L.fx) * k), Math.round(L.fy + (L.ty - L.fy) * k)];
   }
-  function spot(d) {                                      // a spot round the mark, 14 px away at least
+  function spot(d) {                                      // a spot round the mark, 14 px away at least; parked, by where it is
+    if (d.park) return [Math.round(rnd(HOVER.x0, HOVER.x1)), Math.round(rnd(HOVER.y0, HOVER.y1))];
     for (let n = 0; n < 20; n++) {
       const x = Math.round(rnd(AREA.x0, AREA.x1)), y = Math.round(rnd(AREA.y0, AREA.y1));
       if (Math.hypot(x - d.x, y - d.y) >= 14) return [x, y];
@@ -239,22 +264,27 @@ const T3 = (() => {
     if (L) { d.x = L.tx; d.y = L.ty; }
     d.anim = null;
     if (!flies(d.el)) { if (d.el) d.el.style.transform = tr(d.x, d.y); return; }   // waits where it is, until it shows
-    legs++;
+    if (!d.park) legs++;
     const now = performance.now();
     if (first || !L || L.kind === 'fly') d.leg = { kind: 'hold', fx: d.x, fy: d.y, tx: d.x, ty: d.y, t0: now, dur: first ? rnd(0, 1500) : rnd(400, 1500) };
     else {
       const [tx, ty] = spot(d), dist = Math.hypot(tx - d.x, ty - d.y);
-      d.leg = { kind: 'fly', fx: d.x, fy: d.y, tx, ty, t0: now, dur: dist / rnd(20, 30) * 1000, steps: Math.max(1, Math.round(dist)) };   // 20 to 30 px a second, a pixel a step
+      const steps = Math.max(1, Math.round(dist));
+      d.leg = { kind: 'fly', fx: d.x, fy: d.y, tx, ty, t0: now, dur: d.park ? steps * rnd(140, 220) : dist / rnd(20, 30) * 1000, steps };   // 20 to 30 px a second, a pixel a step; parked, 5 to 7
     }
     fly(d);
   }
   function fly(d) {
     const L = d.leg;
     if (d.anim) { d.anim.onfinish = null; d.anim.cancel(); }
-    const kf = L.kind === 'fly' ? [{ transform: tr(L.fx, L.fy) }, { transform: tr(L.tx, L.ty) }]
+    /* a parked one steps from whole pixel to whole pixel, so it stays sharp as it drifts */
+    const at = i => tr(Math.round(L.fx + (L.tx - L.fx) * i / L.steps), Math.round(L.fy + (L.ty - L.fy) * i / L.steps));
+    const drift = L.kind === 'fly' && d.park;
+    const kf = drift ? Array.from({ length: L.steps + 1 }, (_, i) => ({ transform: at(i), easing: 'steps(1, end)' }))
+      : L.kind === 'fly' ? [{ transform: tr(L.fx, L.fy) }, { transform: tr(L.tx, L.ty) }]
       : [{ transform: tr(L.fx, L.fy), easing: 'steps(1, end)' }, { transform: tr(L.fx, L.fy - 1), offset: 0.3, easing: 'steps(1, end)' }, { transform: tr(L.fx, L.fy), offset: 0.65 }, { transform: tr(L.fx, L.fy) }];
     if (d.el.classList.contains('vis')) d.el.dataset.lean = L.kind === 'fly' ? String(Math.sign(L.tx - L.fx)) : '0';
-    const a = d.el.animate(kf, { duration: L.dur, easing: L.kind === 'fly' ? `steps(${L.steps}, end)` : 'linear', fill: 'forwards' });
+    const a = d.el.animate(kf, { duration: L.dur, easing: L.kind === 'fly' && !drift ? `steps(${L.steps}, end)` : 'linear', fill: 'forwards' });
     a.currentTime = Math.min(L.dur, performance.now() - L.t0);   // a drone drawn again picks up where its leg is
     a.onfinish = () => { if (d.anim === a) nextLeg(d); };
     d.anim = a;
@@ -633,6 +663,8 @@ const T3 = (() => {
     if (!th) return '';
     const st = threadState(p, t, th), w = watchedThread(th.id);
     let words = st ? STATE_WORDS[st] : 'sent ' + relAgo(th.last);
+    /* a round's open questions, or what an attack asks, wait on you though the thread says it handed back */
+    if (th === latest(t) && !['working', 'waiting', 'approval'].includes(st) && waitsOnYou(p, t)) words = STATE_WORDS.waiting;
     /* settled (0.1.98): as T3 says while the watcher sees it, else as the tick asked; asked while Claude is at it, it
        settles when the turn ends */
     if (w && w.settled) words = 'settled';
@@ -675,9 +707,11 @@ const T3 = (() => {
     const th = latest(t);
     if (!th || !th.env) return null;
     const st = stateOf(p, t), L = isWorking(p, t) ? look() : null;   // moving while Claude works on it (0.2.9)
-    if (L) inStep();                                                 // in step with the mark it replaces (0.2.18)
-    return h('button', { class: 'icon-btn t3-open' + (st ? ' ' + (st === 'approval' ? 'waiting' : st) : '') + (L ? ' t3m-' + L.mark : '') + (cls ? ' ' + cls : ''), type: 'button', 'data-task': t.id, 'aria-label': 'Open in T3: ' + t.text,
-      title: openTitle(p, t, th), html: L ? workingMark(L) : iconSvg('t3', 12),
+    const W = !L && waitsOnYou(p, t) ? look() : null;                // its drones parked while it waits on you
+    if (L || W) inStep();                                            // in step with the mark it replaces (0.2.18)
+    const mark = W ? 'waiting parked' : st === 'approval' ? 'waiting' : st;
+    return h('button', { class: 'icon-btn t3-open' + (mark ? ' ' + mark : '') + (L ? ' t3m-' + L.mark : '') + (cls ? ' ' + cls : ''), type: 'button', 'data-task': t.id, 'aria-label': 'Open in T3: ' + t.text,
+      title: openTitle(p, t, th), html: L ? workingMark(L) : W ? parkedMark(W) : iconSvg('t3', 12),
       onclick: e => { e.stopPropagation(); openThread(th); } });
   }
   /* A task's threads in its panel, newest first: each says where it lands and opens it. Since 0.2.10 the head has Link
@@ -1306,7 +1340,7 @@ const T3 = (() => {
     talkOf, settleThread, stopThread, agentEls,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), several: () => !!(watchLive() && watched.several),      // it runs several attacks at once (1.0.25)
     watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [],   // the last word on them, the watcher away or not
-    MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, dressRow, sample,   // T3 at work (0.2.9)
+    MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, waitsOnYou, dressRow, sample,   // T3 at work (0.2.9)
     _crew: () => ({ legs, drones: crewNow() }),                              // Claude's drones round the mark, for the tests (0.2.18)
     _test: { times: (take, run) => { TAKE_MS = take; RUN_MS = run; }, warned: v => { orgWarned = !!v; } } };
 })();

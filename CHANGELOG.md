@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.49 (2026-12-28)
+
+A task that waits on you stops, turns yellow and parks its drones with a ? (his task "Stop the working animation on a task that waits for me").
+- **Waiting rows:** in the project view and All tasks, a task that waits on you keeps your picked task look, stopped, in a yellow as strong as the working orange, its T3 mark yellow.
+- **Drones:** they park by the T3 mark with a ? each and hover there; with Drones off, one ? alone.
+- **Hover:** while the mouse is on a waiting row, its yellow and drones go away, and come back when it leaves.
+- **What waits:** a question or an OK in T3, a wizard round with questions open, and what a running attack says needs you; a plain hand-back looks as before.
+- **Working now** keeps a waiting task, and its mark's tooltip says waiting on you.
+
 ## 1.0.48 (2026-12-28)
 
 An attack's analysis and merge conversations settle in T3 by themselves (his task "Settle the attack's analysis and merge threads in T3 by themselves").

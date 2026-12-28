@@ -550,7 +550,7 @@ const FullView = (() => {
      works on in T3 here, each still in its milestone too. Its rows tick and open their task, and do not drag. */
   function nowBlock(p) {
     if (!T3.look().now) return null;
-    const ts = p.todos.filter(t => isOpenTask(t) && T3.isWorking(p, t));   // a schedule Claude works on keeps its threads but has no tick (0.3.31)
+    const ts = p.todos.filter(t => isOpenTask(t) && (T3.isWorking(p, t) || T3.waitsOnYou(p, t)));   // one that waits on you stays, yellow; a schedule has no tick (0.3.31)
     if (!ts.length) return null;
     const head = h('div', { class: 'pv-now-head' }, iconEl('t3', 12), h('span', null, 'Working now'), h('span', { class: 'ms-count' }, '(' + ts.length + ')'));
     return h('div', { class: 'pv-now' }, head, h('ul', { class: 'tasks pv-now-list' }, ts.map(t => nowRow(p, t))));

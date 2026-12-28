@@ -165,6 +165,11 @@ with sync_playwright() as p:
     pg.click('.atk-row[data-row="k3"] .atk-row-title'); pg.wait_for_timeout(300)
     ok('a click on the title still opens the task in its building', ev("() => FullView.isOpen()") and T3t in (text('#pvSide') or ''))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150); pg.keyboard.press('Escape'); pg.wait_for_timeout(250)
+    ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(500)
+    got = ev("() => Object.fromEntries([...document.querySelectorAll('#pv .ms-list li.task')].map(li => [li.querySelector('.task-title').textContent, [li.classList.contains('t3-waits'), !!li.querySelector('.t3-open.parked')]]))")
+    ok(f'in the building, a task the attack says waits on you wears it; one stopped, handed back or at work does not ({got})',
+       got.get(T1) == [True, True] and got.get(T3t) == [True, True] and all(got.get(t) == [False, False] for t in (T2, T4, T5)), got)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(250)
 
     # ---------- Carry on and Merge it now: an ask to the watcher ----------
     quiet()

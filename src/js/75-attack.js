@@ -1375,6 +1375,7 @@ const Attack = (() => {
     return { word: s.why ? word : word + ' on an error', tone: 'fail', icon: 'tCritical', why: s.why, act, say: act === MERGE ? 'stopped while merging.' : word === REVIEW_STOP ? 'stopped in its review.' : 'stopped before it was done.' };
   }
   const REVIEW_STOP = 'Review stopped';
+  const HANDED_BACK = 'Handed back to you';
   /* What a thread that waits asks: its question, with how many, or your OK, which only T3's own window can give. */
   function asksState(thread, why) {
     const w = T3.watchedThread(thread), req = w && w.asks && w.asks[0], qs = (req && req.questions) || [];
@@ -1487,13 +1488,21 @@ const Attack = (() => {
         }
         if (vt.state === 'round') return t && t.round && News.roundDone(t) ? { word: 'Going on', ...WORK, thread }       // told so a moment ago
           : { word: 'Waiting for your answers', tone: 'ask', icon: 'tWizard', say: 'waits for your answers.', thread };
-        return { word: 'Handed back to you', tone: 'ask', icon: 'chat', why: vt.why, say: 'came back to you.', thread };
+        return { word: HANDED_BACK, tone: 'ask', icon: 'chat', why: vt.why, say: 'came back to you.', thread };
       /* a task that needs a round: Claude is building it, until it comes (his note: "it should say building a wizard round") */
       default: {
         const round = vt.kind === 'think' && !roundCame(a, x, t), mock = x.mock && needsMock(t);     // a mock it was asked for, until its Mocks note comes
         return { word: round ? 'Building a wizard round' : mock ? 'Making a mock' : 'Working', ...(round && mock ? { sub: 'With its mock' } : {}), ...WORK, thread };
       }
     }
+  }
+  /* Whether a running attack has this task waiting on you, for its row's look (67-t3.js): what its tile says needs you,
+     a hand-back with nothing asked aside. Null when no running attack says anything of it. */
+  function waitsOn(p, t) {
+    const r = runOf(p), v = r && viewOf(r.a); if (!v || !t) return null;
+    const x = nowIn(r.a).find(y => y.id === t.id && !y.merged); if (!x || !v.tasks.some(y => y.key === x.key)) return null;
+    const s = stateOf(p, r.a, x, v);
+    return s.tone === 'ask' && s.word !== HANDED_BACK;
   }
   const openIn = (env, thread) => (env && thread ? h('button', { class: 'icon-btn atk-open', type: 'button', title: 'Opens its T3 thread', 'aria-label': 'Open its T3 thread',
     onclick: () => T3.follow(T3.threadHref(env, thread)), html: iconSvg('t3', 14) }) : null);
@@ -2141,6 +2150,6 @@ const Attack = (() => {
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
-  return { init, open, openOn, close, toggle, isOpen, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, cardButton, has, sendRead, takeWaves, undoWaves, quietTry, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
+  return { init, open, openOn, close, toggle, isOpen, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, waitsOn, cardButton, has, sendRead, takeWaves, undoWaves, quietTry, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
     _test: { lock: p => lockOf(p), picked: () => [...st.picked], told: p => analysisText(p, toRead(p)), starting: () => starting.size, shows: () => cur, show, pick: (pid, ids) => { const at = runOf(getProject(pid)); turnTo(at ? at.a.id : 'new'); st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();

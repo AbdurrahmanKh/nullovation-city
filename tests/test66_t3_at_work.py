@@ -6,7 +6,8 @@ While Claude works on a task in T3, the task moves in the project view and in Al
 (Blink by default), the whole task in one of three (Work stripes by default), Claude's drones round the mark (on), and a
 Working now group at the top of the building's tasks (off). Settings has a T3 tab for them, kept in this browser.
 Nothing moves while Motion is Still, on a ticked task, or once the thread stops; with no watcher, Claude's hooks say
-it."""
+it. A task that waits on you (his task "Stop the working animation on a task that waits for me") wears the same look
+still and yellow, the drones parked by its mark, hovering there with a ? each, all gone while the mouse is on the row."""
 import json
 from playwright.sync_api import sync_playwright
 from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until
@@ -76,10 +77,52 @@ with sync_playwright() as p:
     ok(f'its mark blinks, the status card\'s Claude dot\'s beat, the default ({r and (r["mark"], r["markAnim"])})', r and r['mark'] == ['working', 't3m-blink'] and r['markAnim'] == 'claude-pulse', r)
     ok(f'and two of Claude\'s drones work round the mark, on by default ({r and r["drones"]})', r and r['drones'] == 2, r)
     w = row(PLAN)
-    ok(f'a task whose thread waits on you stays still, its mark gold as before ({w and (w["cls"], w["mark"], w["drones"])})', w and w['cls'] == [] and w['mark'] == ['waiting'] and w['drones'] == 0 and w['markAnim'] is None and w['btnAnim'] == 'none', w)
+    WAITS = ['t3-waits', 't3t-stripes']
+    ok(f'a task whose thread waits on you stops, its stripes still and its drones parked ({w and (w["cls"], w["mark"], w["drones"])})', w and w['cls'] == WAITS and w['mark'] == ['waiting'] and w['drones'] == 2 and w['rowAnim'] == 'none' and w['markAnim'] == 'none' and w['btnAnim'] == 'none', w)
     plain = row('Add plant icons')
     ok('a task with no thread is as it was', plain and plain['cls'] == [] and plain['mark'] is None, plain)
     ok('no Working now group by default', js("() => !document.querySelector('#pv .pv-now')"))
+
+    # ---------- it waits on you: yellow, parked and hovering, gone while pointed at ----------
+    ROW = f"[...document.querySelectorAll('#pv .ms-list li.task')].find(li => li.querySelector('.task-title').textContent === {json.dumps(PLAN)})"
+    def waits():
+        return js(f"""() => {{ const li = {ROW}, m = li.querySelector('.t3-open'), c = m.querySelector('.t3-crew'), d = m.querySelector('.t3-drone');
+          return {{ bg: getComputedStyle(li).backgroundImage, mark: getComputedStyle(m).color, q: [...m.querySelectorAll('.t3-q path, .t3-q rect[fill="#EFB302"]')].length > 0,
+            marks: m.querySelectorAll('.t3-q').length, crew: c ? getComputedStyle(c).visibility : null, rot: d ? getComputedStyle(d).animationName : null }}; }}""")
+    y = waits()
+    ok(f'the stripes are yellow 3, and the mark yellow ({y["mark"]})', 'rgb(77, 61, 28)' in y['bg'] and y['mark'] == 'rgb(239, 179, 2)', y)
+    ok('a yellow ? over each of the two drones, their rotors turning', y['marks'] == 2 and y['q'] and y['crew'] == 'visible' and y['rot'] == 't3-vis-ask', y)
+    PARKED = "() => T3._crew().drones.filter(d => d.key.startsWith('parked:pv:') && d.shown)"
+    seen = set(); far = []
+    for _ in range(40):
+        for x, y2 in js(f"""() => [...{ROW}.querySelectorAll('.t3-park')].map(e => {{ const m = new DOMMatrix(getComputedStyle(e).transform); return [m.m41, m.m42]; }})"""):
+            seen.add((x, y2)); far.append(max(abs(x), abs(y2)))
+        pg.wait_for_timeout(100)
+    ok(f'and they hover in their place, a couple of pixels, whole ones ({len(seen)} spots, {max(far)} px at most)',
+       len(seen) >= 3 and max(far) <= 3 and all(x == int(x) and y2 == int(y2) for x, y2 in seen) and len(js(PARKED)) == 2, sorted(seen))
+    li = pg.query_selector('#pv .ms-list li.task.t3-waits')
+    bb = li.bounding_box()
+    pg.screenshot(path=str(SH / '668-t3-waits.png'), clip={'x': bb['x'] - 40, 'y': bb['y'] - 70, 'width': bb['width'] + 80, 'height': bb['height'] + 100})
+    pg.hover('#pv .ms-list li.task.t3-waits'); pg.wait_for_timeout(300)
+    h = waits()
+    ok(f'while the mouse is on it, the yellow and the drones are gone, the mark stays ({h["crew"]})', h['bg'] == 'none' and h['crew'] == 'hidden' and h['mark'] == 'rgb(239, 179, 2)', h)
+    pg.mouse.move(5, 5); pg.wait_for_timeout(300)
+    back = waits()
+    ok('and back once it leaves', back['bg'] != 'none' and back['crew'] == 'visible', back)
+
+    # ---------- a wizard round with questions open waits too ----------
+    ICONS = 'Add plant icons'
+    js(f"""() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(ICONS)});
+      t.threads = [{{ id: 'cli:r-1', env: 'env-1234', agent: 'Opus 5.5', kind: 'think', title: t.text, at: Date.now() - 900000, last: Date.now() - 500000 }}];
+      t.round = {{ title: 'Icons, Round 1', file: 'icons.json', folder: '', a: null, marked: false, at: Date.now() - 400000, q: {{ meta: {{ title: 'Icons, Round 1' }}, questions: [{{ id: 'A1', title: 'Size', question: 'How big?', options: [{{ id: 'a', label: '16' }}] }}] }} }};
+      window.changed(p); FullView.render(); }}""")
+    pg.wait_for_timeout(400)
+    r = row(ICONS)
+    ok(f'a task whose round has a question open waits, though its thread handed back ({r and (r["cls"], r["mark"])})', r and r['cls'] == WAITS and r['mark'] == ['waiting'] and r['drones'] == 2, r)
+    ok('its mark says it waits on you', 'waiting on you' in js(f"() => [...document.querySelectorAll('#pv .ms-list li.task')].find(li => li.querySelector('.task-title').textContent === {json.dumps(ICONS)}).querySelector('.t3-open').title"))
+    js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(ICONS)}); t.round.marked = true; t.round.went = true; window.changed(p); FullView.render(); }}"); pg.wait_for_timeout(400)
+    ok('its questions closed, Claude gone on without answers, it is handed back, plain again', (row(ICONS) or {}).get('cls') == [])
+    js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(ICONS)}); delete t.round; delete t.threads; window.changed(p); FullView.render(); }}"); pg.wait_for_timeout(400)
 
     # ---------- Claude waiting on the tests it started is working (T3 While Tests Run, Round 1, "Build as drawn") ----------
     def where(name):
@@ -96,7 +139,7 @@ with sync_playwright() as p:
         ok(f'{label}: its thread says working, not waiting for your OK', where(PLAN) == 'Opus 5.5, working', where(PLAN))
     watch(plan='waiting', plan_extra={'background': 1, 'pending': 1, 'approval': True, 'asks': []})
     w = row(PLAN)
-    ok(f'one that asks for your OK while its tests run stays gold and still ({w and (w["cls"], w["mark"])})', w and w['cls'] == [] and w['mark'] == ['waiting'] and w['drones'] == 0, w)
+    ok(f'one that asks for your OK while its tests run waits on you, yellow and still ({w and (w["cls"], w["mark"])})', w and w['cls'] == WAITS and w['mark'] == ['waiting'] and w['rowAnim'] == 'none', w)
     ok('and its thread says waiting for your OK', where(PLAN) == 'Opus 5.5, waiting for your OK', where(PLAN))
     js("() => AllTasks.open()"); pg.wait_for_timeout(600)
     watch(plan='waiting', plan_extra={'background': 1, 'approval': True, 'asks': []})
@@ -105,7 +148,7 @@ with sync_playwright() as p:
     js("() => AllTasks.close()"); pg.wait_for_timeout(300)
     watch()
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    ok('back to waiting on you, the plan is still again', (row(PLAN) or {}).get('cls') == [])
+    ok('back to waiting on you, the plan is still again', (row(PLAN) or {}).get('cls') == WAITS)
     li = pg.query_selector('#pv li.task.t3-working')
     pg.wait_for_timeout(300)
     bb = li.bounding_box()
@@ -204,7 +247,8 @@ with sync_playwright() as p:
     now = js("""() => { const b = document.querySelector('#pv .pv-now'); if (!b) return null;
       return { head: b.querySelector('.pv-now-head').textContent, rows: [...b.querySelectorAll('li.task')].map(li => [li.querySelector('.task-title').textContent, (li.querySelector('.pv-now-ms') || {}).textContent, [...li.classList].join(' ')]),
         first: b.compareDocumentPosition(document.querySelector('#pv .ms-list')) & Node.DOCUMENT_POSITION_FOLLOWING }; }""")
-    ok(f'Working now on: a group above the milestones with the task and its milestone ({now})', now and now['head'] == 'Working now(1)' and now['rows'][0][:2] == [BEDS, 'First release'] and 't3-working' in now['rows'][0][2] and now['first'], now)
+    ok(f'Working now on: a group above the milestones with the task and its milestone, and the one that waits on you ({now})',
+       now and now['head'] == 'Working now(2)' and now['rows'][0][:2] == [BEDS, 'First release'] and 't3-working' in now['rows'][0][2] and now['rows'][1][0] == PLAN and 't3-waits' in now['rows'][1][2] and now['first'], now)
     ok('the task still shows in its milestone too', row(BEDS) is not None and 't3-working' in row(BEDS)['cls'])
     pg.screenshot(path=str(SH / '665-t3-working-now.png'), clip=pg.query_selector('#pv [data-sec="todos"]').bounding_box())
     pg.click('#pv .pv-now .task-title'); pg.wait_for_timeout(500)
@@ -216,7 +260,8 @@ with sync_playwright() as p:
     js("() => AllTasks.open()"); pg.wait_for_timeout(700)
     a = row(BEDS, '#allTasks')
     ok(f'All tasks: the same task moves there too ({a and (a["cls"], a["mark"])})', a and a['cls'] == ['t3-working', 't3t-stripes'] and a['mark'] == ['working', 't3m-orbit'] and a['drones'] == 2, a)
-    ok('the waiting one stays still there', (row(PLAN, '#allTasks') or {}).get('cls') == [])
+    w = row(PLAN, '#allTasks')
+    ok(f'the waiting one is yellow and still there too ({w and (w["cls"], w["drones"])})', w and w['cls'] == WAITS and w['drones'] == 2 and w['rowAnim'] == 'none', w)
     at = pg.query_selector('#allTasks li.at-row.t3-working').bounding_box()
     pg.screenshot(path=str(SH / '666-t3-all-tasks.png'), clip={'x': at['x'] - 30, 'y': at['y'] - 30, 'width': at['width'] + 60, 'height': at['height'] + 60})
     f = flight("#allTasks", "() => AllTasks.render()", 25)              # drawn whole, as when what it shows changes
@@ -231,7 +276,7 @@ with sync_playwright() as p:
     # ---------- the thread stops, and comes back ----------
     watch(beds='completed')
     r = row(BEDS)
-    ok(f'once the thread stops, the task stops moving and Working now empties ({r and (r["cls"], r["mark"])})', r and r['cls'] == [] and 't3m-orbit' not in (r['mark'] or []) and not js("() => !!document.querySelector('#pv .pv-now')"), r)
+    ok(f'once the thread stops, the task stops moving and Working now drops it ({r and (r["cls"], r["mark"])})', r and r['cls'] == [] and 't3m-orbit' not in (r['mark'] or []) and js("() => [...document.querySelectorAll('#pv .pv-now li.task .task-title')].map(e => e.textContent)") == [PLAN], r)
     watch()
     ok('working again: it moves again, and Working now is back', 't3-working' in (row(BEDS) or {}).get('cls', []) and js("() => !!document.querySelector('#pv .pv-now')"))
 
@@ -240,6 +285,8 @@ with sync_playwright() as p:
     r = row(BEDS)
     ok(f'Motion on Still: the row and its mark hold still, the drones and the orbit put away ({r and (r["rowAnim"], r["fxShown"], r["dronesShown"])})',
        r and r['rowAnim'] == 'none' and r['markAnim'] == 'none' and r['fxShown'] == 'none' and r['dronesShown'] == 'none' and 't3-working' in r['cls'], r)
+    ok('a waiting one still shows its drones, parked and still', waits()['crew'] == 'visible' and waits()['rot'] == 'none'
+       and until(pg, lambda: not any(d['flying'] for d in js(PARKED)), 6000), (waits(), js(PARKED)))
     ok('and its drones stop at the end of their leg', until(pg, lambda: not any(d['flying'] for d in js(CREW, 'pv')), 6000), js(CREW, 'pv'))
     js("() => { Motion.set('full'); }"); pg.wait_for_timeout(200)
     ok('Full again: it moves', (row(BEDS) or {}).get('rowAnim') == 't3-stripes')
