@@ -67,7 +67,7 @@ with sync_playwright() as p:
       add('recipes', 'Recipe box', F.recipes, 'kiosk', ['Add a soup', 'A shopping list']); add('budget', 'Home budget', F.budget, 'comms-spire', ['Split a bill', 'Yearly view']);
       add('shed', 'Garden shed', F.garden.toUpperCase() + '\\\\', 'workshop', ['Paint the door']);
       persistNow(); MapView.invalidate(); Menu.refresh(); return out; }""", FOLDERS)
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'stopping': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
     A = {}                                                # attack id -> its view for watch.json
     def watch(threads=(), **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': list(threads), 'attacking': 1, **ON,
@@ -198,18 +198,18 @@ with sync_playwright() as p:
     ok('then its tile goes, and it is in Past attacks', [x['name'] for x in tiles()] == ['Home budget', 'Recipe box', 'New attack'] and 'Garden planner' in (texts('.atk-past .atk-past-item') or [''])[0], (tiles(), texts('.atk-past .atk-past-item')))
     pg.screenshot(path=str(SHOTS / 'test118_new.png'))
 
-    # ---------- the next group takes its place, and the last ones end ----------
-    ev("(id) => { getProject(id).attacks.at(-1).then = [{ id: 'bv', name: 'Second half', tasks: [{ id: 'none', key: 'bv1', title: 'Yearly view', branch: 'attack/x-bv1', ra: '' }] }]; }", ID['budget'])
+    # ---------- the next wave goes on in it, and the last ones end ----------
+    ev("(id) => { const a = getProject(id).attacks.at(-1); a.auto = true; a.waves = [{ id: a.id, n: 1, name: 'First half', at: a.at }, { id: 'bv', n: 2, name: 'Second half', tasks: [{ id: 'none', key: 'bv1', title: 'Yearly view', branch: 'attack/x-bv1', ra: '' }] }]; for (const t of a.tasks) t.w = a.id; }", ID['budget'])
     tile('Home budget'); view('bu', 'Home budget', 'budget', {'bu1': 'merged', 'bu2': 'merged'}, state='finished', ended=now, pushed=True); view('bv', 'Home budget', 'budget', {'bv1': 'working'}); watch()
-    ok('the group that started by itself after the one in view takes its place, the one before keeping its tile', shown() == 'Home budget' and texts('.atk-row .atk-row-title') == ['Yearly view'] and sorted(x['say'] for x in tiles() if x['name'] == 'Home budget') == ['1 at work', 'Over, 2 merged'], tiles())
+    ok('the wave that started by itself goes on in the same attack and tile, the one before folded', shown() == 'Home budget' and texts('.atk-row .atk-row-title') == ['Yearly view'] and [x['say'] for x in tiles() if x['name'] == 'Home budget'] == ['Wave 2 of 2, at work'], tiles())
     ev("() => Attack.close()")
     view('bv', 'Home budget', 'budget', {'bv1': 'merged'}, state='finished', ended=now + 10, pushed=True); view(rb, 'Recipe box', 'recipes', {k: 'merged'}, state='finished', ended=now + 20, pushed=False); watch()
-    ok('with none left running, the button has its tick for those not looked at', btn()['over'] and not btn()['on'] and btn()['n'] == '4/4' and btn()['title'].startswith('3 attacks are over. Open it to see.\n'), btn())
+    ok('with none left running, the button has its tick for those not looked at', btn()['over'] and not btn()['on'] and btn()['n'] == '4/4' and btn()['title'].startswith('2 attacks are over. Open it to see.\n'), btn())
     ev("() => Attack.open()"); pg.wait_for_timeout(200)
     ok('opening it shows the last that ended', shown() == 'Recipe box' and text('.atk-t.on .atk-t-say') == 'Over, 1 merged', tiles())
-    for x in ('bv', 'bu'): ev("(id) => document.querySelector('[data-key=\"tile-' + id + '\"]').click()", x); pg.wait_for_timeout(120)
+    for x in ('bu',): ev("(id) => document.querySelector('[data-key=\"tile-' + id + '\"]').click()", x); pg.wait_for_timeout(120)
     tile('New attack'); pg.wait_for_timeout(150)
-    ok('all looked at: no tiles, no tick, all in Past attacks', not tiles() and not btn()['over'] and btn()['n'] == '' and len(texts('.atk-past .atk-past-item')) == 4, (tiles(), btn()))
+    ok('all looked at: no tiles, no tick, all in Past attacks', not tiles() and not btn()['over'] and btn()['n'] == '' and len(texts('.atk-past .atk-past-item')) == 3 and any('Home budget' in x and '2 waves, 3 tasks finished' in x for x in texts('.atk-past .atk-past-item')), (tiles(), btn()))
     # ---------- one that ends while a task covers the panel ----------
     T = record('gc', 'garden', 1, 3); view('gc', 'Garden planner', 'garden', {'gc1': 'working'}); watch()
     ok('one that comes from elsewhere does not take the place of New attack while you are in it', shown() == 'New attack', tiles())
@@ -225,7 +225,7 @@ with sync_playwright() as p:
     pg.reload(); pg.wait_for_timeout(2200)
     ok('and it stays so after a reload', not btn()['over'] and btn()['n'] == '', btn())
     ev("() => localStorage.setItem('nullovation-city:attackSeen', 'ga')"); pg.reload(); pg.wait_for_timeout(2200)
-    ok('what an older city kept, the last one\'s id, is read as it was meant: the ones after it are not looked at yet', btn()['over'] and btn()['n'] == '3/3', btn())
+    ok('what an older city kept, the last one\'s id, is read as it was meant: the ones after it are not looked at yet', btn()['over'] and btn()['n'] == '5/5', btn())
 
     # ---------- a small window ----------
     record('gz', 'garden', 1, 2); view('gz', 'Garden planner', 'garden', {'gz1': 'waiting'}); pg.set_viewport_size({'width': 1000, 'height': 800}); ev("() => Attack.open()"); pg.wait_for_timeout(300)

@@ -4,8 +4,8 @@
    Lock, Round 1, A1, The case board, from its mock. The tasks Claude reads become notes pinned on a board in the list's
    place, one color a milestone, beside a photo of the building. One of Claude's drones goes over them with a magnifying
    glass, another tries white string from pin to pin. That much is only for fun: Claude reads them all together, so the
-   city cannot know which one it is on. When the groups come the string is real, red, from each task to the one it waits
-   for, and the notes fly into their groups. Cancelled, or stopped by itself, the pins pop out and the notes are rows
+   city cannot know which one it is on. When the waves come the string is real, red, from each task to the one it waits
+   for, and the notes fly into their waves. Cancelled, or stopped by itself, the pins pop out and the notes are rows
    again. A click on a drone makes it hop (M1, row 6), and changes nothing.
    What is locked, Cancel and what the leader says are the Attack panel's (75-attack.js); who comes by on a long wait
    walks with the other walkers (57-walkers.js). The board is the panel's own element, put back each time the panel is
@@ -178,7 +178,7 @@ const Analyzing = (() => {
       else { const e = pick(S.recent2, S.held); if (e !== S.held) { strings.push({ a: S.held, b: null, t: 0, life: 9, drop: 0 }); S.pull = e; } }
     }
   }
-  /* the groups are in: red string from each task to the one it waits for, then the notes go */
+  /* the waves are in: red string from each task to the one it waits for, then the notes go */
   function end(dt, b, G, Y) {
     S.open = Math.max(0, S.open - dt * 6);
     const each = Math.min(0.32, 1.1 / Math.max(1, S.pairs.length));
@@ -255,7 +255,8 @@ const Analyzing = (() => {
       r.animate([{ opacity: 0 }, { opacity: 0, offset: 0.999 }, { opacity: 1 }], { duration: at, fill: 'backwards' });
       n.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, delay: at, fill: 'forwards' }); n.dot.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1, delay: at, fill: 'forwards' });
     });
-    for (const e of col.querySelectorAll('.atk-ms-row, .atk-test, .atk-sorted, .atk-task[data-id]')) if (!rows.includes(e)) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: gone - 120, fill: 'backwards' });
+    for (const e of col.querySelectorAll('.atk-ms-row, .atk-test, .atk-sorted, .atk-none-h, .atk-none-name, .atk-task[data-id]')) if (!rows.includes(e)) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: gone - 120, fill: 'backwards' });
+    for (const e of col.querySelectorAll('.atk-none')) e.animate({ borderTopColor: ['transparent', getComputedStyle(e).borderTopColor] }, { duration: 260, delay: gone - 120, fill: 'backwards' });      // its line would cross the cork
     S.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, delay: gone - 380, easing: 'steps(6, end)', fill: 'both' });
     col.style.minHeight = S.H + 34 + 'px';                       // the panel's foot stays where it is until the board is gone
   }
@@ -300,7 +301,7 @@ const Analyzing = (() => {
     else if (S.phase !== 'read' && !S.landed && S.el.isConnected) land();
     if (visible() && !calm()) run();
   }
-  /* It is over: the groups are in, with which task waits for which (pairs of ids), or none and the notes are rows again.
+  /* It is over: the waves are in, with which task waits for which (pairs of ids), or none and the notes are rows again.
      Whether there is anything to show. */
   function over(phase, pairs = []) {
     if (!visible() || !S.N || calm()) { drop(); return false; }

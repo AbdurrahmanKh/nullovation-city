@@ -87,9 +87,12 @@ in plain words, and whether Claude can settle it.
 
 Since 1.0.23 each task of an attack runs on a model and effort of its own, and so do the merges, picked by Claude's
 analysis or by hand: a task that has a conversation already has it changed there first (t3 thread configure). In a
-running attack the city changes one with t3/tune-<id>.json. And with the city's toggle on, the click that starts an
-attack carries the groups after it: the watcher starts the next one by itself once the one before is merged whole and
-pushed, one task a look. A task let go of or not started, a stop, or a folder that is not ready, and they wait for you.
+running attack the city changes one with t3/tune-<id>.json. An attack goes in waves: each is a run of its own here, with
+its own merges, full tests and push. With the city's Auto start waves on, the click that starts one carries the waves
+after it: the watcher starts the next by itself once the one before is merged whole and pushed, one task a look. A task
+let go of or not started, a stop, or a folder that is not ready, and it waits for you, the city saying why. Until a wave
+starts the city can change it: it sends the waves to come again, by a link as the click did, and they take the place of
+those before.
 
 Since 1.0.24, with Extra review ticked for an attack, a second Claude that never saw the work reviews each finished task
 once, in a conversation and a copy of the folder of its own, while the other tasks still build. It uses what was built,
@@ -98,7 +101,7 @@ rest comes to the city as a report, with the few places in the code worth your o
 the fix. Its copy goes once the task is merged or let go of, and its conversation is settled in T3.
 
 Since 1.0.25 several attacks run at once, each on its own building and never two in one folder: each has its own merge
-conversation, line, full tests and push, and the next group follows its own attack whatever the others do. Starting one
+conversation, line, full tests and push, and the next wave follows its own attack whatever the others do. Starting one
 while the watcher moves another along loses nothing of either.
 
 With I read the code first ticked for an attack (his task "Attack System for building real apps"), each merge stops
@@ -853,7 +856,7 @@ OLD_BY = 5000                                 # ms: a word this much older than 
 CLEAN_EVERY = 5000                            # ms between two looks at a stuck merge's folder
 MERGE_KEY = 'merge'                           # the attack's merges, as an ask to change a model names them (1.0.23)
 REVIEW_KEY = 'review'                         # and its reviews (1.0.24)
-FOLLOWING = 20                                # the most groups one ask carries to start by themselves
+FOLLOWING = 20                                # the most waves one ask carries to start by themselves
 PICTURE_MAX = 12 * 1024 * 1024                # bytes: a review's picture larger than this is left out
 FINISH_KEY = 'finish'                         # the attack's last step, as an ask to carry on names it
 LIMIT_LEFT = re.compile(r'\bresets? in\s+(?:(\d+)\s*d\w*\s*)?(?:(\d+)\s*h\w*\s*)?(?:(\d+)\s*m\w*)?', re.I)
@@ -928,7 +931,11 @@ def keep_attacks(change):
 
 def take_in(run, other):
     """Tasks that joined an attack in another program's copy of it, put into this one, which is right about the rest. One
-    that joined as the attack was finishing opens it again: it is finished once that task is in too."""
+    that joined as the attack was finishing opens it again: it is finished once that task is in too. And the waves to
+    come, when the city changed them there since (thenAt)."""
+    if other.get('thenAt', 0) > run.get('thenAt', 0):
+        run.pop('then', None)
+        run.update({k: other[k] for k in ('then', 'thenAt') if k in other})
     came = [k for k in other.get('order') or [] if k in other['tasks'] and (k not in run['tasks'] or (run['tasks'][k]['state'] == 'failed' and other['tasks'][k]['state'] != 'failed'))]
     for k in came:
         run['tasks'][k] = other['tasks'][k]
@@ -1120,22 +1127,24 @@ def read_attack_ask(d, ident):
     reviewer, rwhy = read_agent(d['reviewer'] if isinstance(d.get('reviewer'), dict) else {}, 'The attack\'s review')
     if why or mwhy or rwhy:
         return None, why or mwhy or rwhy
-    branches = set()
-    tasks, why = read_attack_tasks(d.get('tasks'), branches)
-    if why:
-        return None, why
-    then, names = [], {attack}                    # the groups that start by themselves after it (1.0.23)
+    branches, tasks = set(), []
+    waves = d.get('do') == 'waves'                # only the waves to come of one that runs: it starts nothing
+    if not waves:
+        tasks, why = read_attack_tasks(d.get('tasks'), branches)
+        if why:
+            return None, why
+    then, names = [], {attack}                    # the waves that start by themselves after it (1.0.23)
     for g in (d['then'] if isinstance(d.get('then'), list) else [])[:FOLLOWING]:
         name = g.get('attack') if isinstance(g, dict) else None
         if not (isinstance(name, str) and TASK_KEY.match(name)) or name in names:
-            return None, 'A group after the attack has no name the helper would take.'
+            return None, 'A wave after the attack has no name the helper would take.'
         after, why = read_attack_tasks(g.get('tasks'), branches)
         if why:
             return None, why
         names.add(name)
         then.append({'attack': name, 'tasks': after})
     project = re.sub(r'\s+', ' ', d.get('project') if isinstance(d.get('project'), str) else '').strip()[:120] or 'its building'
-    return {'attack': attack, 'folder': where, **agent, 'project': project, 'tasks': tasks, 'merge': merge if merge['provider'] else None, 'then': then,
+    return {'attack': attack, 'at': int(at), 'do': 'waves' if waves else 'start', 'folder': where, **agent, 'project': project, 'tasks': tasks, 'merge': merge if merge['provider'] else None, 'then': then,
             'review': d.get('review') is True, 'reviewer': reviewer if reviewer['provider'] else None, 'readFirst': d.get('readFirst') is True}, None
 
 
@@ -1318,6 +1327,23 @@ def start_attack(claude, a):
     return {'ok': True, 'attack': run['id'], 'env': environment_id(), 'base': run['base'], 'tasks': out}
 
 
+def change_waves(a):
+    """The waves to come of a running attack as the city has them now (his task "Turn the attack's groups into waves I can
+    create and change"; Attack Waves, Round 1, A3): in the place of those it carried, until the next one starts. They
+    come by a link, as the click that starts an attack does, since they carry what Claude is told. Returns the answer."""
+    said = {'ok': False, 'error': 'That wave is over already.'}
+
+    def put(kept):
+        run = kept.get(a['attack'])
+        if run and run.get('state') in ('running', 'finishing') and same_path(run.get('folder'), a['folder']):
+            run.pop('then', None)
+            run.update({'thenAt': a['at'], **({'then': a['then']} if a['then'] else {})})
+            said.clear()
+            said.update({'ok': True, 'attack': run['id'], 'then': [g['attack'] for g in a['then']]})
+    keep_attacks(put)
+    return said
+
+
 def open_attack(claude, ident):
     ask = claude / SUB / ('attack-' + ident + '.json')
     waited = 0.0
@@ -1339,7 +1365,7 @@ def open_attack(claude, ident):
         write_answer(claude, ident, {'ok': False, 'error': why})
         note('Refused attack ' + ident + ': ' + why)
         return 1
-    answer = start_attack(claude, a)
+    answer = change_waves(a) if a['do'] == 'waves' else start_attack(claude, a)
     write_answer(claude, ident, answer)
     note(('Attack ' if answer.get('ok') else 'No attack ') + a['attack'] + ' on ' + a['project'] + ': '
          + (', '.join(x['key'] + (' ' + x['thread'] if x['ok'] else ' failed') for x in answer.get('tasks', [])) or answer.get('error', '')))
@@ -1647,7 +1673,7 @@ def take_lets(folder):
 
 def take_tunes(folder):
     """The asks about how a running attack goes on (t3/tune-<id>.json, 1.0.23): a task's model and effort, or its merges'
-    or its reviews' (do agent), or the groups after it no longer starting by themselves (do alone); since 1.0.24 Extra
+    or its reviews' (do agent), or the waves after it no longer starting by themselves (do alone); since 1.0.24 Extra
     review on or off for what is not reviewed yet (do review), and one task on without its review (do skip); and I read the
     code first on or off for the merges still to come (do readFirst)."""
     return take_asks(folder, 'tune', 't3-attack-tune', lambda d: d.get('do') == 'alone' and named(d, 'attack')
@@ -2317,7 +2343,7 @@ class Watcher:
         return start_thread({'folder': run['folder'], 'message': message, 'title': title, 'provider': agent.get('provider', ''), 'model': agent.get('model', ''),
                              'effort': agent.get('effort', ''), 'ultracode': agent.get('ultracode')})
 
-    # ---------- a model for each task, and the next group (1.0.23) ----------
+    # ---------- a model for each task, and the next wave (1.0.23) ----------
     def tune(self, run, d, now):
         """The city changed the model of a task, or of the merges, in a running attack: its conversation goes on with it from
         its next turn, and one that has not started starts on it. When T3 would not, it says why and keeps what it has."""
@@ -2361,7 +2387,7 @@ class Watcher:
                 q['agent'] = agent
 
     def step_start(self, run, now):
-        """The next task of a group that started by itself: one a look, so a look never waits for twenty copies of a folder.
+        """The next task of a wave that started by itself: one a look, so a look never waits for twenty copies of a folder.
         With T3 closed meanwhile it is asked again."""
         if not run.get('queue'):
             return
@@ -2378,15 +2404,20 @@ class Watcher:
 
     @staticmethod
     def follow_on(run, runs, now):
-        """The group after a finished attack, started by itself (his toggle in the Attack panel, off until he turns it on): only
+        """The wave after a finished one, started by itself (his tick in the Attack panel, off until he turns it on): only
         when the one before is merged whole and over in order, and its folder is ready, whatever the attacks on other
-        buildings are doing. Anything less, and it waits for him: what comes after would be built on it."""
+        buildings are doing. Anything less, and it waits for him, the city saying why (held): what comes after would be
+        built on it."""
         then = run.pop('then')
-        if run.get('stopped') or not all(t['state'] == 'merged' for t in run['tasks'].values()) or then[0]['attack'] in runs or running_in(runs, run['folder']):
+        if run.get('stopped') or then[0]['attack'] in runs:
+            return None
+        if not all(t['state'] == 'merged' for t in run['tasks'].values()):
+            run['held'] = 'A task of the wave before it is not merged.'
             return None
         fs = folder_state(run['folder'])
-        if not fs.get('ok') or fs.get('branch') != run['base']:
-            watch_log('The next group on ' + str(run.get('project')) + ' waits: ' + str(fs.get('why') or 'the folder is on another branch'))
+        if running_in(runs, run['folder']) or not fs.get('ok') or fs.get('branch') != run['base']:
+            run['held'] = 'Another attack works in its folder.' if running_in(runs, run['folder']) else str(fs.get('why') or 'Its folder is not on ' + run['base'] + ' any more.')
+            watch_log('The next wave on ' + str(run.get('project')) + ' waits: ' + run['held'])
             return None
         g = then[0]
         nxt = new_run({'attack': g['attack'], 'project': run['project'], 'folder': run['folder'], 'provider': run.get('provider', ''), 'model': run.get('model', ''), 'effort': run.get('effort', ''),
@@ -3077,8 +3108,13 @@ class Watcher:
                     self.step_finish(run, now)
                 except Exception as e:
                     watch_log('The attack on ' + str(run.get('project')) + ' did not move on: ' + str(e))
-        for run in [r for r in runs.values() if step and r.get('state') == 'finished' and r.get('then')]:
-            nxt = self.follow_on(run, runs, now)  # the next group, by itself (1.0.23)
+        over = [r for r in runs.values() if step and r.get('state') == 'finished' and r.get('then')]
+        fresh = read_attacks() if over else {}    # what the city changed, or added, during this look
+        for run in over:
+            take_in(run, fresh.get(run['id'], run))
+            if run['state'] != 'finished' or not run.get('then'):
+                continue
+            nxt = self.follow_on(run, runs, now)  # the next wave, by itself (1.0.23)
             if nxt:
                 runs[nxt['id']] = nxt
         for k in [k for k, r in runs.items() if r.get('state') == 'finished' and now - r.get('ended', now) > ATTACK_KEEP]:
@@ -3095,13 +3131,13 @@ class Watcher:
             keep_attacks(put)
         env, resumes = environment_id(), resumes_limited()
         view = lambda d, keys: {k: d[k] for k in keys if d.get(k) not in (None, '', {})}
-        return [{**view(r, ('id', 'project', 'folder', 'base', 'started', 'ended', 'state', 'pushed', 'last', 'stopped', 'dirty')), 'env': env, 'line': list(r.get('line') or []), **view({'on': runs_on(r)}, ('on',)),
+        return [{**view(r, ('id', 'project', 'folder', 'base', 'started', 'ended', 'state', 'pushed', 'last', 'stopped', 'dirty', 'held')), 'env': env, 'line': list(r.get('line') or []), **view({'on': runs_on(r)}, ('on',)),
                  **({'resumes': True} if resumes else {}),        # T3 goes on by itself once the usage is back (1.0.20)
                  **({'review': True} if r.get('review') else {}), 'reviewer': runs_on(r.get('reviewAgent') or r),        # Extra review, and what it runs on (1.0.24)
                  **({'readFirst': True} if r.get('readFirst') else {}),        # each merge waits to be read before its commit
                  'merge': {**view({'on': runs_on(r.get('mergeAgent') or r)}, ('on',)), **view(r.get('merge') or {}, ('thread', 'state', 'current', 'why', 'back', 'dirty', 'on', 'agentWhy', 'agentAt', 'committing')),
                            **({'ready': view(r['merge']['ready'], ('at', 'version', 'size', 'order', 'doubts', 'try'))} if (r.get('merge') or {}).get('ready') else {})},
-                 **({'then': [g['attack'] for g in r['then']]} if r.get('then') else {}),        # the groups that start by themselves after it (1.0.23)
+                 **({'then': [g['attack'] for g in r['then']]} if r.get('then') else {}),        # the waves that start by themselves after it (1.0.23)
                  'finish': view(r.get('finish') or {}, ('state', 'why', 'back')),
                  **({'stop': view(r['stop'], ('at', 'why'))} if r.get('stop') else {}),
                  'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'why', 'with', 'settle', 'back', 'went', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work', 'on', 'agentWhy', 'agentAt', 'step')),
@@ -3203,7 +3239,7 @@ class Watcher:
         settles['env'] = environment_id()         # whose branches they are: this PC's (1.0.21)
         settles['letting'] = 1                    # this watcher lets go of a task, and stops an attack (1.0.21)
         settles['attacking'] = 1
-        settles['tuning'] = 1                     # each task of an attack on a model of its own, and the next group (1.0.23)
+        settles['tuning'] = 1                     # each task of an attack on a model of its own, and the next wave (1.0.23)
         settles['trying'] = 1                     # it tries each finished task early with what is merged (1.0.22)
         settles['reviewing'] = 1                  # and has a second Claude review it first, when asked to (1.0.24)
         settles['going'] = 1                      # this watcher takes the city's asks to carry on (1.0.20)
@@ -3211,6 +3247,7 @@ class Watcher:
         settles['ultracode'] = 1                  # and passes T3's Ultracode switch on
         settles['readFirst'] = 1                  # and stops a merge before its commit, for you to read it first
         settles['stopping'] = 1                   # and stops the thread of an analysis you cancel, then settles it
+        settles['waving'] = 1                     # and takes the waves to come of a running attack, changed
         try:
             usage = self.usage.now()              # how much of Claude is used (1.0.18), T3 open or closed
             if usage:

@@ -376,10 +376,10 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.stopping]]), moved = !watched || watched.sig !== sig;
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping]]), moved = !watched || watched.sig !== sig;
         watched = { at: d.at, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, stopping: d.stopping === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
+          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, stopping: d.stopping === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof ClaudeInbox !== 'undefined' && Array.isArray(d.commits)) ClaudeInbox.madeByHand(d.commits);   // a commit you made yourself leaves the card
         if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
@@ -424,7 +424,7 @@ const T3 = (() => {
       + (watched.organizeError ? ' Settling threads failed: ' + watched.organizeError : '')
       + (!watched.using ? " Run the T3 setup again, and it reads Claude's usage too." : !watched.trying ? ' Run the T3 setup again, and in an attack each finished task is tried early with what is merged.' : !watched.tuning ? ' Run the T3 setup again, and in an attack each task runs on a model of its own.'
         : !watched.reviewing ? ' Run the T3 setup again, and in an attack a second Claude can review each finished task.' : !watched.several ? ' Run the T3 setup again, and several attacks can run at once.' : !watched.ultracode ? ' Run the T3 setup again, and Ultracode reaches T3.' : !watched.committing ? ' Run the T3 setup again, and a commit you make yourself leaves the leader’s card.'
-        : !watched.readFirst ? ' Run the T3 setup again, and in an attack you can read each task\u2019s code before it is committed.' : watched.stopping ? '' : ' Run the T3 setup again, and Cancel stops an analysis in T3.');
+        : !watched.readFirst ? ' Run the T3 setup again, and in an attack you can read each task\u2019s code before it is committed.' : !watched.stopping ? ' Run the T3 setup again, and Cancel stops an analysis in T3.' : watched.waving ? '' : ' Run the T3 setup again, and the waves of an attack that start by themselves can be changed until they do.');
   }
 
   /* ---------- settling a task's threads (0.1.98, "Ticking the task also closes the T3") ---------- */
@@ -1091,7 +1091,9 @@ const T3 = (() => {
   /* ---------- an attack (1.0.0, The New Attack System; docs/attack-plan.md) ---------- */
   /* An attack goes as a send does: written into the Claude folder as t3/attack-<id>.json, its link followed on the
      click, nullovation-t3:attack/<id>. The helper starts every task's thread in its own copy of the folder and hands the
-     attack to the watcher; its answer goes to the Attack popup (onAnswer), which keeps the threads on their tasks. */
+     attack to the watcher; its answer goes to the Attack popup (onAnswer), which keeps the threads on their tasks. With
+     do: 'waves' it starts nothing: it gives the watcher the waves to come of a running attack as they are now, their
+     tasks' copies with them, so what Claude is told never comes from the folder alone. */
   async function attack(doc, onAnswer) {
     const no = why();
     if (no) { toast(no + '.', 'error'); return false; }
@@ -1112,7 +1114,7 @@ const T3 = (() => {
   /* Letting go of a task in a running attack, or with no key stopping the whole attack (1.0.21), asked the same way with
      t3/let-<id>.json: a name of its own, so a watcher from before never takes it for an ask to carry on. */
   const letGo = (attack, key = '') => askWatcher('let', key ? { do: 'let', attack, key } : { do: 'stop', attack }, 'letting', 'so the city can let go of a task and stop an attack');
-  /* The model and effort of a task in a running attack, or of its merges, changed from its row, and the groups that would
+  /* The model and effort of a task in a running attack, or of its merges, changed from its row, and the waves that would
      start by themselves let be (1.0.23), asked the same way with t3/tune-<id>.json; since 1.0.24 Extra review too, on or
      off, and one task on without its review; and I read the code first, on or off for the merges still to come. */
   const tune = (attack, doc) => (doc.do === 'review' || doc.do === 'skip' ? askWatcher('tune', { attack, ...doc }, 'reviewing', 'so a second Claude can review its tasks')
@@ -1269,7 +1271,7 @@ const T3 = (() => {
     const oldHelper = (noEffort ? ' T3 started it at its own effort: run the T3 setup again, in Settings, Links, so the effort picked reaches T3.' : '')
       + (noCode ? ' T3 started it without Ultracode: run the T3 setup again, in Settings, Links, so the switch reaches T3.' : '');
     if (s.ref) keepThread(s.ref, a, s);
-    if (s.onThread && a.thread) s.onThread({ thread: String(a.thread), env: String(a.env || '') });   // whose groups the Attack panel waits for (1.0.23)
+    if (s.onThread && a.thread) s.onThread({ thread: String(a.thread), env: String(a.env || '') });   // whose waves the Attack panel waits for (1.0.23)
     if (s.kind === 'talk' && a.thread) keepTalk(a.thread, { pid: s.p ? s.p.id : '', ask: s.ask || s.title, env: String(a.env || ''), at: Date.now() });
     /* a send that went makes any held for the same task, or the same title, needless: they go, and their news with them */
     let gone = false;
@@ -1286,7 +1288,7 @@ const T3 = (() => {
       readWatch();
       return;
     }
-    if (s.kind === 'analysis' && !a.added && !oldHelper) return;          // the Attack panel says it, locked until its groups are in
+    if (s.kind === 'analysis' && !a.added && !oldHelper) return;          // the Attack panel says it, locked until its waves are in
     toast('Sent to T3: ' + s.title + '.' + (a.added ? ' T3 has its folder as a project now.' : '')
       + (old ? ' It started a new thread: run the T3 setup again, in Settings, Links, so the city can send into a task\'s thread.' : '')
       + oldHelper, '', open, { lead });

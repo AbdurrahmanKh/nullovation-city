@@ -19,7 +19,7 @@
      Attack button, settles beside it a while and flies off (his note: "I also don't want it to be masked by its own
      space, it can move over the button itself and out of the panel"), the one walker not held to a spot of its own.
    - While Claude reads an attack's tasks (Analyze Lock, Round 1, M1, row 5): on the foot's top line of the locked panel
-     the building's leader paces and watches, waving as the groups come; and on a long wait the cat walks by after a
+     the building's leader paces and watches, waving as the waves come; and on a long wait the cat walks by after a
      minute, the duck and her ducklings after 3, the ants after 5, each once.
    Each is a canvas laid over its spot, one screen pixel a building pixel, in day colors (a panel has no night). They
    show only in the new art style, as the drones' jobs do, and not on Still. Nothing is kept. */

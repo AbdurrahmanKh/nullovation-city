@@ -301,12 +301,12 @@ const ClaudeInbox = (() => {
         logActivity(p, 'Claude attached a wizard round to ' + t.text + ': ' + t.round.title);
         added.rounds.push({ id: t.id, was, line: p.activity[p.activity.length - 1] });
       } else if (c.do === 'attack-groups' && typeof Attack !== 'undefined') {
-        const g = Attack.takeGroups(p, c, thread);               // the analysis's groups, in place of the ones before (1.0.23)
+        const g = Attack.takeWaves(p, c, thread);                // the analysis's waves, in place of the ones before (1.0.23)
         if (g) { added.groups = g; Attack.refresh(); }
       }
     }
     const bits = [tasks && 'added ' + plural(tasks, 'task', 'tasks'), added.notes.length && (tasks ? 'a note' : 'wrote a note'), added.updated.length && 'brought a note up to date', added.links.length && (tasks || added.notes.length ? plural(added.links.length, 'link', 'links') : 'added ' + plural(added.links.length, 'link', 'links')),
-      added.rounds.length && (added.rounds.length === 1 ? 'attached a wizard round' : 'attached ' + added.rounds.length + ' wizard rounds'), added.groups && 'sorted ' + plural(added.groups.tasks, 'task', 'tasks') + ' into ' + plural(added.groups.n, 'group', 'groups') + ' to attack'].filter(Boolean);
+      added.rounds.length && (added.rounds.length === 1 ? 'attached a wizard round' : 'attached ' + added.rounds.length + ' wizard rounds'), added.groups && 'sorted ' + plural(added.groups.tasks, 'task', 'tasks') + ' into ' + plural(added.groups.n, 'wave', 'waves') + ' to attack'].filter(Boolean);
     const what = bits.length > 1 ? bits.slice(0, -1).join(', ') + ' and ' + bits[bits.length - 1] : bits[0] || '';
     /* a round, a note in a task (0.1.71), and since 0.2.10 a task or a link: the open building shows it, in place while
        a field there is typed in */

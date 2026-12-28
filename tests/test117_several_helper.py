@@ -1,7 +1,7 @@
 """Pass 117: several attacks at once, as the T3 helper and its watcher run them (1.0.25, his task "Run several attacks at
 once, each on its own building"; Several Attacks at Once, Round 1). Two attacks in two folders each have their own merge
 conversation, line, full tests and push, so one that is stuck holds back only itself; two in one folder never run, by
-whatever name the folder is written; the next group follows its own attack whatever the others do. The helper that starts
+whatever name the folder is written; the next wave follows its own attack whatever the others do. The helper that starts
 an attack and the watcher that moves the rest along are two programs: started slowly, neither writes over what the other
 did meanwhile. An attack's threads are read however far down T3's list they are. Against a fake t3 command that makes real
 git worktrees, a fake T3 server and two real git repositories."""
@@ -168,12 +168,12 @@ try:
     go(); pt = state()['ga']['tasks'].get('paths', {}).get('thread'); status[pt] = 'running'; look()
     ok('the task added opens it again: it is finished once that one is in too', view('ga')['state'] == 'running' and st('ga') == {'beds': 'merged', 'water': 'merged', 'paths': 'working'}, view('ga'))
 
-    # ---------- the next group follows its own attack ----------
+    # ---------- the next wave follows its own attack ----------
     write('let', 't3-attack-let', {'attack': 'rd', 'do': 'let', 'key': 'tart'}); status[a['tasks'][0]['thread']] = 'idle'; look(2)
     re = attack('re', 'recipes', [T('bread', 'Add a bread')], then=[{'attack': 'rf', 'tasks': [T('rolls', 'Add rolls')]}])
     finished('re', 'bread', re); look(); status[view('re')['merge']['thread']] = 'running'; merged('re', 'recipes', 'bread', '1.0.3'); look()
     result('re', 'finish.json', {'result': 'committed'}); status[view('re')['merge']['thread']] = 'idle'; look()
-    ok('the next group starts by itself after its own attack, another still running elsewhere', view('re')['state'] == 'finished' and view('rf')['state'] == 'running' and view('ga')['state'] == 'running', {k: v['state'] for k, v in views().items()})
+    ok('the next wave starts by itself after its own attack, another still running elsewhere', view('re')['state'] == 'finished' and view('rf')['state'] == 'running' and view('ga')['state'] == 'running', {k: v['state'] for k, v in views().items()})
 
     # ---------- an attack's conversations, however far down T3's list ----------
     FILL[0] = 230; status[pt] = 'waiting'; asks[pt] = 'Straight paths or curved ones?'; look()

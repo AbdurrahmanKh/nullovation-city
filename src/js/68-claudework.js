@@ -206,7 +206,7 @@ const ClaudeWork = (() => {
       const k = T3.keepers(s.thread)[0] || T3.addedIn(s.thread)[0];
       if (k) return k.p;
       const a = T3.watchedAttacks().find(x => (x.merge && x.merge.thread === s.thread) || x.tasks.some(t => t.review && t.review.thread === s.thread));   // or a review's (1.0.24)
-      const p = a && DB.projects.find(x => (x.attacks || []).some(y => y.id === a.id));
+      const p = a && DB.projects.find(x => (x.attacks || []).some(y => attackRun(y, a.id)));
       if (p) return p;
     }
     const name = s.project.trim().toLowerCase();

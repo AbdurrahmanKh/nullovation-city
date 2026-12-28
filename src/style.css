@@ -2708,6 +2708,62 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .atk-g-n { flex: none; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; display: inline-grid; place-items: center; font: 700 12px/1 var(--f-body); color: #2B2542; background: #FFD27A; }
 .atk-test { margin: -1px 0 1px; padding-left: 42px; font-size: 13px; line-height: 1.4; color: var(--ink-soft); }
 .atk-test b { font-weight: 600; color: var(--ink); }
+/* waves you make and change (Attack Waves, Round 1): each dragged by its head, a task by its row, onto a wave, the boxes at
+   the panel's top while something is dragged, or the tasks in no wave */
+.atk-wave { padding: 6px; margin: 0 -6px; }
+.atk-wave.over, .atk-rwave.over, .atk-none.over, .atk-add .atk-tasks.over { box-shadow: 0 0 0 2px #FFD27A; background: rgba(255, 210, 122, .08); }
+.atk-ms-row.grips { padding-left: 24px; }                     /* its box over its tasks', past their grips */
+.atk-wave-head { cursor: grab; padding-left: 24px; gap: 8px; }
+.atk-wave-head .n, .atk-none-h .n, .atk-rwave-head .n { font: 600 12px/1 var(--f-body); color: var(--muted); }
+.atk-wave-fold { flex: none; width: 20px; height: 20px; color: var(--muted); }
+.atk-wave-title { min-width: 0; padding: 0; background: none; border: 0; color: var(--ink); font: 400 14px/1.3 var(--f-pixel); font-variant-ligatures: no-common-ligatures; text-align: left; overflow-wrap: anywhere; cursor: text; }
+.atk-wave-title:hover, .atk-wave-title:focus-visible { text-decoration: underline dotted; }
+.atk-wave-name { flex: 1; min-width: 0; padding: 3px 6px; font-size: 13.5px; }
+.atk-wave-x { flex: none; margin-left: auto; width: 24px; height: 24px; color: var(--muted); }
+.atk-wave-empty { margin: 0 0 0 4px; padding: 14px; text-align: center; font-size: 13.5px; color: var(--muted); border: 2px dashed #5A5073; }
+.atk-grip { flex: none; width: 6px; height: 14px; margin-right: -4px; opacity: .45; background: radial-gradient(circle, var(--ink-soft) 1px, transparent 1.4px) 0 0 / 5px 5px; }
+.atk-grip.none { visibility: hidden; }
+.atk-task[draggable="true"], .atk-later[draggable="true"] { cursor: grab; }
+.atk-task[draggable="true"]:hover .atk-grip, .atk-later[draggable="true"]:hover .atk-grip { opacity: .9; }
+.atk-task.drag, .atk-later.drag, .atk-wave-head.drag { opacity: .35; }
+.atk-task.out .cb { opacity: .4; cursor: not-allowed; }
+.atk-first { margin: 0 0 14px; }
+.atk-sorted .note:has(.atk-was) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.atk-none { margin-top: 18px; padding: 10px 6px 6px; border-top: 1px solid var(--line); }
+.atk-none.alone { margin-top: 0; padding-top: 0; border-top: 0; }
+.atk-none-h { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: var(--ink-soft); }
+.atk-none-ms { margin: 0 0 10px; }
+.atk-none-name { display: flex; align-items: center; gap: 6px; margin: 0 0 5px 4px; font-size: 12.5px; color: var(--muted); }
+.atk-none-name .ic { display: inline-flex; color: var(--accent); }
+.atk-strip { display: none; }
+.dragging .atk-strip { display: block; position: sticky; top: -20px; z-index: 3; height: 0; }
+.atk-view > .atk-strip { margin-bottom: -12px; }                /* no gap of its own */
+.atk-strip-in { position: absolute; inset: -5px -4px auto; display: flex; flex-wrap: wrap; gap: 8px; padding: 13px 4px 10px; background: #241D3A; box-shadow: 0 4px 0 rgba(10, 8, 18, .5); }
+.atk-strip-box { flex: 1 1 120px; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 9px 10px; font-size: 13px; color: var(--ink); background: var(--field); border: 2px dashed #8A7FB0; }
+.atk-strip-box.over { border-color: #FFD27A; background: rgba(255, 210, 122, .16); }
+.atk-strip-box.new { justify-content: center; color: var(--ink-soft); }
+.dragging-wave .atk-strip-box.new { display: none; }
+.atk-strip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+/* and a running attack's, all of them (A2) */
+.atk-run-auto { margin-bottom: 10px; }
+.atk-rwave { position: relative; margin: 0 0 14px; }          /* the leader paces on the rows' top line of the one at work */
+.atk-rwave-head { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: 0 0 6px; }
+.atk-rwave-head .atk-ms { min-width: 0; }
+.atk-rwave-say { margin-left: auto; font-size: 13px; color: var(--ink-soft); }
+.s-work .atk-rwave-say { color: #FFB39C; }
+.s-done .atk-rwave-say { color: #7FE0B0; }
+.s-ready .atk-rwave-say { color: #FFD27A; }
+.s-done .atk-g-n { background: #74C997; color: #2B2542; }
+.s-later .atk-g-n { background: #6B6288; color: #fff; }
+.s-later .atk-ms-name { color: var(--muted); }
+.atk-rwave .atk-test { margin: 0 0 8px 22px; padding-left: 0; }
+.atk-rwave .atk-rows { margin-bottom: 0; }
+.atk-rwave > .atk-merge, .atk-rwave > .atk-finish { margin: 8px 0 0; }
+.atk-start[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
+.atk-later { grid-template-columns: auto minmax(0, 1fr); }
+.atk-later .atk-dot { background: transparent; box-shadow: inset 0 0 0 1px var(--muted); }
+.s-later .atk-later { opacity: .7; }
+.atk-more-say { margin: 0 0 10px; }
 .atk-wait { display: inline-flex; align-items: flex-start; gap: 5px; font-size: 12.5px; line-height: 1.35; color: var(--muted); }
 .atk-wait .ic { flex: none; display: inline-flex; margin-top: 2px; }
 .atk-wait.warn { color: var(--soon); }
@@ -2721,7 +2777,6 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .atk-row-under { display: flex; flex-wrap: wrap; align-items: center; gap: 0 8px; min-width: 0; }
 .atk-row-under .atk-agent { height: 20px; padding: 0 5px; margin-left: -1px; }
 .atk-merge .atk-agent { height: 24px; }
-.atk-next { margin: 0 0 8px; }
 .atk-analyze { display: inline-flex; align-items: center; gap: 7px; }
 /* Extra review (1.0.24): the box beside Attack with what the reviews run on, what a review came to on its task's row, in the
    task's panel and in Past attacks, and its report */

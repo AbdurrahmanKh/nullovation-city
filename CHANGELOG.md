@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.0.44 (2026-12-28)
+
+An attack goes in waves you make and change (his task "Turn the attack's groups into waves I can create and change").
+- **Waves:** the groups of an attack are called waves everywhere, in the panel, the leader's lines, News, the T3 setup and the city's skill.
+- **By hand:** a task is dragged to another wave, or to New wave at the panel's top, with no analysis first; Alt and an arrow do it from the keyboard. A wave is ticked whole, renamed with a click, dragged to another place, or taken apart, with Undo.
+- **In no wave:** the building's other open tasks sit under the waves by milestone, and join an attack by being dragged into one.
+- **The button** says how many waves it runs, "Attack in 3 waves", and only the first starts. The running attack shows all its waves, its tile and button counting every task.
+- **Between two waves** the attack waits for you, with what to test, Start wave 2 and the red mark; End the attack ends it there.
+- **Auto start waves,** a tick, off: each wave starts by itself once the one before is merged, tested and pushed, and one that did not says why.
+- **Changed until it starts:** a wave to come can be changed while the attack runs. For waves that start by themselves, run the T3 setup once more, in Settings, Links.
+- **Analyze** warns before Claude's waves take the place of yours, and Bring mine back brings yours back.
+- **The skill** (0.1.20) calls an analysis's groups waves; pack it with `tools/pack_skill.py` and upload it to claude.ai.
+
 ## 1.0.43 (2026-12-28)
 
 A building is locked while Claude reads its tasks, which hang on a case board (his task "Analyze Lock state while analysing").

@@ -5,7 +5,7 @@ on, a merge stops before its commit: Claude says ready, the watcher checks that 
 and keeps Claude's notes for reading it, and waits. A change asked for in the merge conversation is at work and then ready
 again; the city's Commit it is an ask, and only then is the commit asked for, with whatever changed in the folder since.
 Letting go of the task, or stopping the attack, takes the merge back out of the folder. Turned on and off while the attack
-runs, and carried by the group that follows. Against a fake t3 command that makes real git worktrees, a fake T3 server and
+runs, and carried by the wave that follows. Against a fake t3 command that makes real git worktrees, a fake T3 server and
 a real git repository."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
 from testkit import ROOT
@@ -244,7 +244,7 @@ try:
     result('at1', 'finish.json', {'result': 'committed'}); status[mth('at1')] = 'idle'; look()
     ok('(the attack ends)', view('at1')['state'] == 'finished')
 
-    # ---------- turned on and off while it runs, and the group that follows ----------
+    # ---------- turned on and off while it runs, and the wave that follows ----------
     th = attack('at2', [T('paths', 'Lay the paths')], then=[{'attack': 'at2b', 'tasks': [T('late', 'Add a legend')]}]); status[th['paths']] = 'running'; look()
     ok('an attack started without it says so, and asks its tasks for no notes', 'readFirst' not in view('at2') and 'add "reading"' not in starts()[-1]['message'], view('at2'))
     tune('at2', do='readFirst', on=True); look()
@@ -258,7 +258,7 @@ try:
     tune('at2', do='readFirst', on=True); tune('at2', do='readFirst', on='yes'); look()
     ok('an ask that names no yes or no is left out', view('at2').get('readFirst') is True)
     go('at2', 'paths'); look(); committed('at2', 'paths', '1.0.4'); result('at2', 'finish.json', {'result': 'committed'}); status[mth('at2')] = 'idle'; look(2)
-    ok('the group that follows by itself takes it with it', view('at2')['state'] == 'finished' and view('at2b').get('readFirst') is True, [a['id'] for a in json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))['attacks']])
+    ok('the wave that follows by itself takes it with it', view('at2')['state'] == 'finished' and view('at2b').get('readFirst') is True, [a['id'] for a in json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))['attacks']])
     ok('and its tasks are asked for their notes', 'add "reading" to your result' in starts()[-1]['message'] and opt(starts()[-1], '--branch') == 'attack/20261226-late', starts()[-1]['args'])
 
     # ---------- the attack stopped while one waits to be read ----------
