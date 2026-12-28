@@ -28,7 +28,7 @@ The file imported above is the knowledge file: features, code, data, art, skills
 - A pass waits for what it checks, never a fixed time it could skip: `until` in `tests/testkit.py` for a state to come about, and `ClaudeWork.pollNow()` for the Claude folder read at once rather than up to 3 seconds later. A fixed wait stays only where a check needs time to pass: something not happening, a rate, a hold.
 - A pass takes the folder for its own files from `work_dir` in `tests/testkit.py`, never `tempfile.mkdtemp`: it is taken away when the pass ends, so no pass leaves folders in `tests/data` or the temp folder.
 - A new file in `src/` that no pass names in its code gets its passes in `COVERS` in `tests/run_tests.py`; without them `--changed` runs every pass for it.
-- The passes are named by number and topic, from `tests/test02_map.py` to `tests/test139_setups.py`. `tests/testkit.py` holds their shared paths, draws the files they upload, and sets up the test city every browser pass starts from, so the passes do not depend on what a new city starts with.
+- The passes are named by number and topic, from `tests/test02_map.py` to `tests/test140_working_card.py`. `tests/testkit.py` holds their shared paths, draws the files they upload, and sets up the test city every browser pass starts from, so the passes do not depend on what a new city starts with.
 
 ## Every change to the tool
 

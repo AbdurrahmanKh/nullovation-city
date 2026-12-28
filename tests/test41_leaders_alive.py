@@ -18,6 +18,7 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
     pg.goto(FILE); pg.wait_for_timeout(2000)
+    pg.wait_for_function("() => typeof News !== 'undefined'"); pg.evaluate("() => News._test.whole(true)")
     ev = pg.evaluate
     D = 86400000
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")

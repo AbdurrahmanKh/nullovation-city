@@ -103,7 +103,7 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         ctx.add_init_script(FAKE)
         pg = ctx.new_page()
         pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-        pg.goto(FILE); pg.wait_for_timeout(2000)
+        pg.goto(FILE); pg.wait_for_timeout(2000); pg.evaluate("() => News._test.whole(true)")
         ev = pg.evaluate
         gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
         ev(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: 'l-h', label: '', url: {json.dumps(str(garden))}, icon: 'folder', shortcut: true }});
@@ -111,7 +111,7 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         other = ev("() => DB.projects.find(p => p.name !== 'Garden planner').id")      # news comes from the other building: a building's own is read by its cards
         task = ev(f"() => getProject('{gp}').todos.find(t => !t.done).text")
         tid = ev(f"() => getProject('{gp}').todos.find(t => !t.done).id")
-        ev("() => { News._test.forget(); News._test.sayMs(60000); document.querySelectorAll('#gusSay, #pxSay').forEach(e => e.hidden = true); }")
+        ev("() => { News._test.forget(); News._test.sayMs(60000); News._test.whole(true); document.querySelectorAll('#gusSay, #pxSay').forEach(e => e.hidden = true); }")
         ev("() => { if (Gus.isSaying()) Gus.hush(); }")
         says = lambda: ev("() => { const b = document.querySelector('#ldSay'); return b && !b.hidden ? b.querySelector('#ldSayText').textContent : ''; }")
         # the page's type and its task line, the building then the task (0.1.96)
@@ -218,7 +218,7 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         ok('with no news and Quiet off, the section hides', ev("() => document.querySelector('#sbNews').hidden"))
         ev("() => Hold.setQuiet(true)"); pg.wait_for_timeout(100)
         ok('with Quiet on it stays in view, saying news waits there', not ev("() => document.querySelector('#sbNews').hidden") and ev("() => document.querySelector('.news-quiet-note').textContent") == 'Quiet: news waits here.')
-        pg.reload(); pg.wait_for_timeout(2000)
+        pg.reload(); pg.wait_for_timeout(2000); pg.evaluate("() => News._test.whole(true)")
         ok('Quiet is kept across a reload', ev("() => Hold.quiet()") and ev("() => document.querySelector('#newsQuiet').getAttribute('aria-pressed')") == 'true')
         ev("() => Hold.setQuiet(false)"); ev("() => { News._test.forget(); News._test.sayMs(60000); if (Gus.isSaying()) Gus.hush(); document.querySelectorAll('#pxSay').forEach(e => e.hidden = true); }")
         pg.wait_for_timeout(500); close_say()
@@ -316,7 +316,7 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
            says().startswith('T3 is closed, so your message for this task waits to be sent.') and acts == ['Open T3', 'Send it'] and ev("() => News.items().some(it => it.moment === 't3closed')"), acts)
         close_say(); ev("() => { FullView.close(); Bubble.close(); }"); pg.wait_for_timeout(1200); close_say()
         # held sends are kept in this browser (0.3.32, Messages Stay: nothing goes on a reload); until 0.3.31 a reload lost them
-        pg.reload(); pg.wait_for_timeout(2000)
+        pg.reload(); pg.wait_for_timeout(2000); pg.evaluate("() => News._test.whole(true)")
         kept = ev("""() => { const it = News.items().find(it => it.moment === 't3closed'), x = it && T3.held(it.ref.held);
           return it && x ? { task: it.v.task, name: x.name, tid: x.tid, folder: !!x.folder } : null; }""")
         ok(f'after a reload the held send is still there, and so is its news ({kept})', kept is not None and kept['task'] == task and kept['name'] == task and kept['tid'] == tid and kept['folder'], kept)

@@ -53,6 +53,7 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
     pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.wait_for_function("() => typeof News !== 'undefined'"); pg.evaluate("() => News._test.whole(true)")     # the news on the map's card too, to read it there
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     T1, T2, T3t, T4, T5 = 'Draw the beds on a grid', 'Save a plan as a file', 'Add plant icons', 'Tune the watering reminders', 'Publish the app'

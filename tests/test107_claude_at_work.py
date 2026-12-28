@@ -30,7 +30,7 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
     pg.goto(FILE)
-    pg.wait_for_function("() => typeof News !== 'undefined' && typeof DB !== 'undefined' && DB.projects.length === 2", timeout=20000)
+    pg.wait_for_function("() => typeof News !== 'undefined' && typeof DB !== 'undefined' && DB.projects.length === 2", timeout=20000); pg.evaluate("() => News._test.whole(true)")
     pg.wait_for_timeout(600)
     js = pg.evaluate
     js("() => { for (const k of ['#gusSay', '#pxSay', '#ldSay']) { const m = document.querySelector(k + ':not([hidden]) .lc-min'); if (m) m.click(); } News._test.forget(); Proxima._test.forget(); News._test.typeMs(0); }")

@@ -75,6 +75,7 @@ const ClaudeInbox = (() => {
       next.sort((a, b) => a.at - b.at || a.name.localeCompare(b.name));   // the order they came in: two in one read by name, which starts with when it was written
       let left = next;
       if (take && g === gen && await replaceOlder(pend, await sub(dir, 'inbox/done'), next)) { left = next.filter(e => openIdx(e).length); moved = true; }
+      if (take && g === gen && await settleMade(pend, await sub(dir, 'inbox/done'), left)) { left = left.filter(e => openIdx(e).length); moved = true; }
       if (take && g === gen && await settleTicked(pend, await sub(dir, 'inbox/done'), left)) { left = left.filter(e => openIdx(e).length); moved = true; }
       /* a Tick it, Apply or Dismiss while this read ran has marked what is in memory already; the read, begun before
          it, would bring the change back for a poll (a part saying "It is ticked off already."), so the next one reads */
@@ -171,6 +172,9 @@ const ClaudeInbox = (() => {
   async function settleTicked(pend, done, list) {
     const hit = new Set();
     for (const e of list) { const p = projectNamed(e.project); if (p) e.changes.forEach(c => { if (doneHere(p, c)) { c._settled = 'ticked'; hit.add(e); } }); }
+    return putAll(pend, done, hit);
+  }
+  async function putAll(pend, done, hit) {
     for (const e of hit) {
       try {
         if (openIdx(e).length) await put(pend, e.name, entryFile(e));
@@ -215,19 +219,34 @@ const ClaudeInbox = (() => {
     for (const e of hit) keep(dir, e);
   }
   /* Claude saying it committed, asked in the chat rather than with the button: the same commits leave the card, by their
-     Summary, with no watcher needed; its own line says them. */
-  function sameCommits(p, made) {
-    const dir = ClaudeWork.folder(), names = new Set(made.commits.map(x => keyOf(x.summary)));
-    for (const e of forProject(p)) {
-      let hit = false;
-      for (const i of openIdx(e)) {
-        const c = e.changes[i];
-        if (c.do !== 'commit' || !Array.isArray(c.commits)) continue;
-        for (const x of c.commits) if (x && !x._made && names.has(keyOf(x.summary))) { x._made = made.commits.find(y => keyOf(y.summary) === keyOf(x.summary)).id; hit = true; }
-        if (hit && !readCommits(c).length) c._settled = 'committed';
-      }
-      if (hit && dir) keep(dir, e);
+     Summary, with no watcher needed; its own line says them. The version a commit raised may be only on one of the two. */
+  const VERSION_END = /\s*\(v?\d+(?:\.\d+)+\)$/;
+  function sameSummary(a, b) {
+    a = keyOf(a); b = keyOf(b);
+    return !!a && (a === b || (VERSION_END.test(a) !== VERSION_END.test(b) && a.replace(VERSION_END, '') === b.replace(VERSION_END, '')));
+  }
+  function markMade(e, commits, same = sameSummary) {
+    let hit = false;
+    for (const i of openIdx(e)) {
+      const c = e.changes[i];
+      if (c.do !== 'commit' || !Array.isArray(c.commits)) continue;
+      for (const x of c.commits) { const m = x && !x._made && commits.find(y => same(y.summary, x.summary)); if (m) { x._made = m.id; hit = true; } }
+      if (hit && !readCommits(c).length) c._settled = 'committed';
     }
+    return hit;
+  }
+  function sameCommits(p, made) {
+    const dir = ClaudeWork.folder();
+    for (const e of forProject(p)) if (markMade(e, made.commits) && dir) keep(dir, e);
+  }
+  /* The other way round: a message for what Claude said it committed already never asks. The two came together while the
+     city was closed, or the message came after, up to an hour later. Word for word here: the same words with a later
+     version are the next commit. */
+  const MADE_BEFORE = 3600e3;
+  async function settleMade(pend, done, list) {
+    const hit = new Set();
+    for (const e of list) { const p = projectNamed(e.project); if (p && markMade(e, News.commitsSince(p, e.written - MADE_BEFORE), (a, b) => keyOf(a) === keyOf(b))) hit.add(e); }
+    return putAll(pend, done, hit);
   }
   async function prune(inbox) {
     const cutoff = Date.now() - KEEP_DAYS * 86400e3;
@@ -382,6 +401,9 @@ const ClaudeInbox = (() => {
   /* The changes still waiting in an entry. Since 0.1.68 each has its own line, applied or dismissed on its own, and
      marked so in its pending file until the last one goes; then the file moves to inbox/done. */
   const openIdx = entry => entry.changes.map((c, i) => (c && !c._settled ? i : -1)).filter(i => i >= 0);
+  /* Those that ask you now: Claude's ask to tick a task off waits while Claude is still at that task ("While the task is
+     working, the Done should be removed. It is not done."), and asks again once the turn is over. */
+  const askIdx = entry => { const p = projectNamed(entry.project); return openIdx(entry).filter(i => !(p && entry.changes[i].do === 'done' && News.stillAt(p, entry.changes[i].task, entry.name))); };
   /* The entry as the city holds it now: each read of the pending folder makes new ones, so a button drawn before the
      last read would mark one the city no longer holds, and the change would stay on its card until the next (0.1.95). */
   const current = entry => pending.find(x => x.name === entry.name) || entry;
@@ -462,11 +484,11 @@ const ClaudeInbox = (() => {
   /* The change Claude asks about, for the leader's line (0.1.68): the change itself, or how many wait. Claude's summary
      is its own words, said on a line of its own (C2), never as the change. */
   function gist(p, entry) {
-    const open = openIdx(entry), c = open.length === 1 ? entry.changes[open[0]] : null;
+    const open = askIdx(entry), c = open.length === 1 ? entry.changes[open[0]] : null;
     if (!c) return plural(open.length || entry.changes.length, 'change', 'changes');
     const t = c.do === 'done' ? taskNamed(p, c.task) : null;
     return changeWords(c) + (t && t.repeat ? ', on to its next date' : '');
   }
-  return { poll, gist, readable, openIdx, taskNamed, planSize: plan => plural(plan.milestones.length, 'milestone', 'milestones') + ' and ' + plural(plan.milestones.reduce((n, m) => n + m.tasks.length, 0), 'task', 'tasks'),
-    apply, dismiss, commit, madeByHand, ticked, readCommits, undo: undoNow, unmock, count: p => forProject(p).length, total: () => pending.length, pending: () => pending, AT_ONCE, ASK };
+  return { poll, gist, readable, openIdx, askIdx, taskNamed, planSize: plan => plural(plan.milestones.length, 'milestone', 'milestones') + ' and ' + plural(plan.milestones.reduce((n, m) => n + m.tasks.length, 0), 'task', 'tasks'),
+    apply, dismiss, commit, madeByHand, ticked, readCommits, undo: undoNow, unmock, count: p => forProject(p).filter(e => askIdx(e).length).length, total: () => pending.filter(e => askIdx(e).length).length, pending: () => pending, AT_ONCE, ASK };
 })();

@@ -128,7 +128,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, subprocess, sys, time, urllib.parse
 
 APP = 'nullovation-city'
-SETUP = 2                                          # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 3                                          # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -1046,8 +1046,9 @@ def commit_made(folder, summary, files, since):
     """Whether a commit message Claude sent is in git already, made by hand or in the chat (Commits You Made Yourself,
     Round 1): {'id', 'summary', 'branch'}, else None. A commit made since the message was written counts when it has the
     message's Summary, on any branch here; else when the new commits on the folder's branch hold every file the message
-    names and none of them has a change left, since a commit made by hand may have words of its own. Files that are only
-    clean do not count: undoing the work is not committing it. It reads git and changes nothing."""
+    names, since a commit made by hand may have words of its own. A file changed again since is later work: until 1.0.45
+    it kept the message on the card, and in a folder where work goes on that was most of them. Files that are only clean
+    do not count: undoing the work is not committing it. It reads git and changes nothing."""
     code, top, _ = git(folder, 'rev-parse', '--show-toplevel')
     if code != 0 or not top:
         return None
@@ -1068,9 +1069,7 @@ def commit_made(folder, summary, files, since):
         mine = new('HEAD', '--diff-merges=first-parent', '--name-only')
         holds = lambda c, f: any(n == f or n.startswith(f.rstrip('/') + '/') for n in c['files'])
         if mine and all(any(holds(c, f) for c in mine) for f in files):
-            code, left, _ = git(top, '--literal-pathspecs', 'status', '--porcelain', '--untracked-files=all', '--', *files)
-            if code == 0 and not left:
-                hit = max(mine, key=lambda c: sum(holds(c, f) for f in files))   # the newest of those that hold the most of it
+            hit = max(mine, key=lambda c: sum(holds(c, f) for f in files))   # the newest of those that hold the most of it
     if not hit:
         return None
     here = git(top, 'symbolic-ref', '--short', '-q', 'HEAD')[1]

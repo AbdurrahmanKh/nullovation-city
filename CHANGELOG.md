@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.0.52 (2026-12-29)
+
+The leader's card keeps what is working apart from what needs you (his task "Show what is working and what needs me on the leader's card").
+- **Three tabs:** Needs you, Working and News on the leader's card inside the building and in the leader's bubble, each with its count, opening on what needs you.
+- **On the map:** the status card shows only what needs you, with how much more is inside, such as "2 working, 2 news inside".
+- **Working:** a page whose task Claude is at work on says so in its head, the T3 mark flashing, with Claude's latest thought by the leader's face; every conversation of a building has its page, where it had four at most.
+- **Tick it and Done Answering:** both wait while Claude is still working on the task, and are back once it hands the task back.
+- **Noted:** a button in place of the x on news, heads up, what Claude added, errors, and Gus's and Proxima's cards.
+- **Commit and push:** a commit already made leaves the card also when one of its files changed again since, or when Claude's message comes after it; with an old T3 watcher the card says to run the T3 setup again.
+- **The T3 setup:** its number is 3, so the city says the one on the PC is old until it runs again.
+
 ## 1.0.51 (2026-12-28)
 
 The Attack panel puts what needs you first, with each round on its own task (his task "Attack UX enhancements: Intention").

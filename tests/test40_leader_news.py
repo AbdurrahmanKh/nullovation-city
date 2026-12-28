@@ -67,9 +67,9 @@ with sync_playwright() as p:
     s = say()
     ok(f'slipping behind its pace opens its leader\'s bubble by itself, a Heads up page, the words saying "this task" (0.1.96) ({s and s["text"]})',
        s and s['moment'] == 'behind' and s['type'] == 'headsup' and s['text'] == 'We slipped behind our pace. This task puts us back on track.')
-    ok(f'the bubble: the face at 100 px, the name and role, the building then the task in its line, Minimize and the x, and no Check T3, its task having no thread (Check T3 Links, B2) ({s})',
+    ok(f'the bubble: the face at 100 px, the name and role, the building then the task in its line, Minimize, Noted in place of the x, and no Check T3, its task having no thread (Check T3 Links, B2) ({s})',
        s and s['face'] == 100 and s['name'] == 'Talal' and s['role'] == 'Head of Nullovations' and s['where'] == 'Garden planner·Draw the beds on a grid' and s['task'] == 'Draw the beds on a grid'
-       and s['min'] and s['x'] and s['acts'] == [] and s['count'] == '')
+       and s['min'] and s['x'] and s['acts'] == ['Noted'] and s['count'] == '')
     ok(f'at the map\'s top left, where Gus and Proxima speak, in the leader\'s color ({s and (s["left"], s["top"], s["color"])})', s and s['left'] == 22 and s['top'] == 18 and s['color'].upper() == '#8FD0F7')
     ok('its building wears the hover ring while it shows', ev("() => MapView._lit()") == gp)
     t = tiles()
@@ -214,7 +214,7 @@ with sync_playwright() as p:
     s = say()
     dels = ev("() => [...document.querySelectorAll('#ldSay .lc-atts .ld-del')].map(x => x.textContent)")
     ok(f'its face opens it: "Claude added a task, Mulch the beds, and a note, Soil.", each with Delete in place of Undo ({s and (s["type"], s["text"], s["acts"])}, {dels})', s and s['type'] == 'attach'
-       and s['text'].startswith('Claude added a task, Mulch the beds, and a note, Soil.') and s['acts'] == [] and dels == ['Delete', 'Delete'])
+       and s['text'].startswith('Claude added a task, Mulch the beds, and a note, Soil.') and s['acts'] == ['Noted'] and dels == ['Delete', 'Delete'])
     pg.click('#ldSay .lc-att:not(.lc-att-note) .ld-del'); settle()
     ok('Delete takes the task out of the city; the page stays for the note', ev(f"() => !getProject('{gp}').todos.some(t => t.id === 'tnew1')") and say() is not None
        and ev("() => document.querySelectorAll('#ldSay .ld-del').length") == 1)
@@ -232,8 +232,8 @@ with sync_playwright() as p:
     pg.click('#newsList .news-face'); settle(300)
     s = say()
     ok(f'a click on the face opens its bubble, the oldest first, 1 / 2, the arrows in its head ({s and (s["text"], s["task"], s["acts"], s["count"])})',
-       s and s['text'] == 'Quiet week: nothing finished. This task is a good start.' and s['task'] == 'Publish the app' and s['acts'] == [] and s['count'] == '1 / 2' and s['next'] and not s['prev'])
-    ok('the week is News: no buttons, and with no thread on its task no Check T3 nor Go to it', ev("() => [...document.querySelectorAll('#ldSay .ld-t3-link')].map(a => a.tagName + ':' + a.textContent)") == [] and not ev("() => !!document.querySelector('#ldSay .ld-go')"))
+       s and s['text'] == 'Quiet week: nothing finished. This task is a good start.' and s['task'] == 'Publish the app' and s['acts'] == ['Noted'] and s['count'] == '1 / 2' and s['next'] and not s['prev'])
+    ok('the week is News: no button but Noted, and with no thread on its task no Check T3 nor Go to it', ev("() => [...document.querySelectorAll('#ldSay .ld-t3-link')].map(a => a.tagName + ':' + a.textContent)") == [] and not ev("() => !!document.querySelector('#ldSay .ld-go')"))
     ok('the focus moves into the bubble', ev("() => document.querySelector('#ldSay').contains(document.activeElement)"))
     ok('opened by a click, it stays', say() is not None)
     pg.click('#ldSay .ld-say-bld'); settle(900)
@@ -250,6 +250,7 @@ with sync_playwright() as p:
     # ---------- the status card says the building's news, a page at a time, and reads the page it shows ----------
     CARD = """() => { const l = document.querySelector('#bubble .b-leader'); return l ? { says: [...l.querySelectorAll('.ld-says')].map(x => x.textContent), task: (l.querySelector('.lc-tline') || {}).textContent,
         name: l.querySelector('.lc-nm').textContent, face: l.querySelector('.lc-face .ld-face').offsetWidth, flip: (l.querySelector('.lc-pgn') || {}).textContent || '' } : null; }"""
+    ev("() => News._test.whole(true)")                        # the status card with its news too, as until 1.0.45, to read each page's words
     ev(f"() => MapView.select('{gp}')"); settle(500)
     sc = ev(CARD)
     ok(f'opening the status card: its leader says the news there, one page at a time (0.1.96) ({sc})', sc and sc['says'] == ['Quiet week: nothing finished. This task is a good start.'] and sc['task'] == 'Publish the app'

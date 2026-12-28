@@ -267,6 +267,7 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
     pg.goto(FILE)
     pg.wait_for_function("() => typeof ClaudeWork !== 'undefined' && typeof DB !== 'undefined' && DB.projects.length === 2", timeout=20000)
+    pg.evaluate("() => News._test.whole(true)")     # every page in one line, to read each one's words
     pg.wait_for_timeout(600)
     js = pg.evaluate
     gp = js("() => DB.projects.find(p => p.name === 'Garden planner').id")

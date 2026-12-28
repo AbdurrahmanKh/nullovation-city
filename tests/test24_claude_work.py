@@ -329,10 +329,10 @@ with sync_playwright() as p:
     settle()
     js(f"() => MapView.select('{nc}')"); pg.wait_for_timeout(800)
     fp = js("""() => [...document.querySelectorAll('#bubble .ld-line[data-moment="finished"]')].map(l => ({ says: l.querySelector('.ld-says').textContent, type: l.dataset.type,
-      task: (l.closest('.lc').querySelector('.lc-tline .ld-task') || {}).textContent || '', btns: l.querySelectorAll('.ld-acts button').length }))""")
+      task: (l.closest('.lc').querySelector('.lc-tline .ld-task') || {}).textContent || '', btns: [...l.querySelectorAll('.ld-acts button')].map(x => x.textContent) }))""")
     t1p = next((x for x in fp if x['task'] == 'Build the block art skill'), None)
     ok(f'a finish from a city copy is a News page naming its open task in its own line, with no Tick it (0.1.96) ({t1p})', t1p and t1p['type'] == 'news'
-       and t1p['says'].startswith('Claude handed this task back to you.') and t1p['btns'] == 0 and pg.locator('#bubble .b-claude-tick').count() == 0)
+       and t1p['says'].startswith('Claude handed this task back to you.') and t1p['btns'] == ['Noted'] and pg.locator('#bubble .b-claude-tick').count() == 0)
     pg.screenshot(path=str(SH / '246-claude-tick-it.png'), clip=pg.query_selector('#bubble').bounding_box())
     js("() => [...document.querySelectorAll('#bubble .lc-tline .ld-task')].find(a => a.textContent === 'Build the block art skill').click()"); pg.wait_for_timeout(600)
     t1 = js(f"() => {{ const p = getProject('{nc}'), t = p.todos.find(x => x.text === 'Build the block art skill'); return {{ done: t.done, open: FullView.shows('{nc}') && !!document.querySelector('#pvSide .pv-desc') }}; }}")
@@ -384,7 +384,7 @@ with sync_playwright() as p:
     js("() => { News.openFace('ld:proxima'); for (let i = 0; i < 8 && document.querySelector('#ldSay').dataset.moment !== 'added'; i++) { const n = document.querySelector('#ldSayNext'); if (!n || n.disabled) break; n.click(); } }")   # what Proxima's face in News opens
     pg.wait_for_timeout(300)
     ok(f'Proxima\'s face says it on an Attachment page, naming what it added, with its time and a Delete for each (0.1.68; 0.1.96) ({said()})',
-       said() == ['Proxima Pace', 'Garden planner', 'Claude added 2 tasks, a note, Reminder timing, and a link, Reminders PR. Sent just now.', [], 'added']
+       said() == ['Proxima Pace', 'Garden planner', 'Claude added 2 tasks, a note, Reminder timing, and a link, Reminders PR. Sent just now.', ['Noted'], 'added']
        and js("() => document.querySelector('#ldSay').dataset.type") == 'attach' and js("() => document.querySelectorAll('#ldSay .lc-atts .ld-del').length") == 4)
     words = js("() => { const w = document.querySelector('#ldSayMore .b-claude-said'); return w && [w.textContent, !!w.querySelector('svg')]; }")
     ok(f'Claude\'s summary under it, in its own words, marked with its spark (C2) ({words})', words == ['Reminders built', True])

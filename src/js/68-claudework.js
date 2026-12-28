@@ -330,17 +330,19 @@ const ClaudeWork = (() => {
      watcher; the most pressing, as the building's bubble picks it: waiting, working, stopped, handed back. A finish
      counts for its 12 hours, seen or not, as the status card shows it. */
   function onTask(p, t) {
-    const kept = new Set((Array.isArray(t.threads) ? t.threads : []).filter(x => x && x.id && !isOrigin(x)).map(x => x.id));   // never the one that only added it
-    const mine = s => {
-      if (taskOf(p, s) === t) return true;
-      if (!kept.size) return false;
-      if (s.thread) return kept.has(s.thread);
-      const w = typeof T3 !== 'undefined' ? T3.sessionThread(p, s) : null;
-      return !!w && kept.has(w.id);
-    };
-    const ss = (byProject.get(p.id) || []).filter(s => RANK[s.state] && mine(s));
+    const ss = (byProject.get(p.id) || []).filter(s => RANK[s.state] && isOn(p, s, t));
     ss.sort((a, b) => RANK[b.state] - RANK[a.state] || b.at - a.at);
     return ss[0] || null;
+  }
+  /* Whether a session is on a task: one a city copy started on it, or one in a T3 thread the task keeps. */
+  function isOn(p, s, t) {
+    if (!s || !t) return false;
+    if (taskOf(p, s) === t) return true;
+    const kept = new Set((Array.isArray(t.threads) ? t.threads : []).filter(x => x && x.id && !isOrigin(x)).map(x => x.id));   // never the one that only added it
+    if (!kept.size) return false;
+    if (s.thread) return kept.has(s.thread);
+    const w = typeof T3 !== 'undefined' ? T3.sessionThread(p, s) : null;
+    return !!w && kept.has(w.id);
   }
   /* Ticks it off as a tick in the project view does: done now (a repeat on to its next date), work for urgency, a
      line in Activity. Its toast is the building's leader's (0.1.63, Open in Claude Panel, D1), plain with no leader. */
@@ -352,14 +354,14 @@ const ClaudeWork = (() => {
   }
 
   /* What its leader says of Claude's sessions on the building, in the status card (Leader UX, B3, 0.1.59), for as long
-     as the card showed them before: one line a session, the most pressing first, at most four. A finish offers Tick it
+     as the card showed them before: one page a session, the most pressing first (at most four until 1.0.45, so with more a task at work could be missing). A finish offers Tick it
      for the open task a city copy started from, once per task, with the start of Claude's reply; when an update reports
      on the finish, News says it as one report, with Tick it only if Claude asks to tick the task off (0.1.68, B3). */
   function voice(p) {
     const st = statusOf(p, true);
     if (!st) return [];
     const ticked = new Set(), out = [];
-    const ss = [...st.sessions].sort((a, b) => (RANK[b.state] || 0) - (RANK[a.state] || 0) || b.at - a.at).slice(0, 4);
+    const ss = [...st.sessions].sort((a, b) => (RANK[b.state] || 0) - (RANK[a.state] || 0) || b.at - a.at);
     for (const s of ss) {
       const task = what(p, s);
       const moment = { working: 'working', waiting: 'waiting', done: 'finished', failed: 'failed' }[s.state];
@@ -535,7 +537,7 @@ const ClaudeWork = (() => {
 
   /* The sessions placed again, when the T3 watcher says something new (0.2.13): a thread that stopped ends its work. */
   const replace = () => { if (place()) redraw(); };
-  return { init, poll, pollNow, render, redraw, replace, setupHere, folderName: () => (state === 'on' && dir ? dir.name : ''), statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, folderIndex, folderOwner: (cwd, index = folderIndex()) => owner({ cwd, thread: '', project: '' }, index), taskOf, onTask, what, cityChanged, citySummary, writeSummary, waitingCount,
+  return { init, poll, pollNow, render, redraw, replace, setupHere, folderName: () => (state === 'on' && dir ? dir.name : ''), statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, folderIndex, folderOwner: (cwd, index = folderIndex()) => owner({ cwd, thread: '', project: '' }, index), taskOf, onTask, isOn, what, cityChanged, citySummary, writeSummary, waitingCount,
     canWrite: () => canWrite, folder: () => (state === 'on' && canWrite ? dir : null), state: () => state,
     read: readFile, file: fileAt, write: writeIn, remove: removeFile,
     sessions: () => [...files.values()].map(f => f.s).filter(Boolean), unplaced: () => unplaced, LASTS };

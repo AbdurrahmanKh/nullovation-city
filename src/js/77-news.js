@@ -398,7 +398,7 @@ const News = (() => {
     });
     /* what is no longer true leaves the cards that hold it too (0.2.13) */
     { const left = new Set(st.items.map(it => it.id)); for (const [id, pid] of had) if (!left.has(id)) dropHeld(pid, id); }
-    if (moved) after(); else renderSection();               // the leaders at work, and their thoughts, follow every change (0.1.92)
+    if (moved) after(); else { renderSection(); freshIdea(); }               // the leaders at work, and their thoughts, follow every change (0.1.92)
   }
 
   /* ---------- Claude's reports (0.1.68, Claude's News on the Status Card, A1) ---------- */
@@ -495,6 +495,20 @@ const News = (() => {
     flush = true;
     return rep;
   }
+  /* Whether Claude is still at a task, so its ask to tick it off is too early to show ("While the task is working, the
+     Done should be removed. It is not done."): a turn not over on the task, or, for a task with no conversation of its
+     own, the turn that sent the ask. A task merged in an attack has its own, so the merge thread at work on the next one
+     never holds back its Tick it. */
+  function stillAt(p, title, entry = '') {
+    if (typeof ClaudeWork === 'undefined') return false;
+    const t = taskNamed(p, title);
+    if (!t) return false;
+    const rep = entry ? st.reports.find(r => r.entry === entry) : null, own = typeof T3 !== 'undefined' && T3.latest(t);
+    return ClaudeWork.sessionsOf(p).some(s => (s.state === 'working' || s.state === 'waiting')
+      && (ClaudeWork.isOn(p, s, t) || (!s.task && !own && !!rep && rep.sid === s.session)));
+  }
+  /* The commits Claude said it made on a building since a time, for a commit message that comes after them. */
+  const commitsSince = (p, at) => st.reports.filter(r => r.pid === p.id && r.at >= at).flatMap(r => r.commits || []);
   /* A commit you made yourself, which the watcher found in git (Commits You Made Yourself, Round 1, A1): kept with the
      update that asked for it, so its finish says it as it says one of Claude's. */
   function madeByHand(p, entry, c) {
@@ -558,6 +572,13 @@ const News = (() => {
     return bits.slice(0, -1).join(', ') + (bits.some(b => b.includes(', ')) ? ', and ' : ' and ') + bits[bits.length - 1];
   }
   /* An item's type, and its place among the pages: the types' order, the leaders before Proxima, then the oldest. */
+  /* What needs you, what works, and the rest (Working and Needs Me, Round 1, A1: "Three tabs"): the red types and a round
+     need you, a task at work with something of theirs on it too (A1b); a conversation at work, or one you answered that
+     goes on, is Working; a task handed back with nothing to decide is News (A1a), as the rest. */
+  let whole = false;                                         // the tests of every page's words have them in one line everywhere, as until 1.0.45
+  const KINDS = ['you', 'work', 'news'], KIND_NAME = { you: 'Needs you', work: 'Working', news: 'News' };
+  const YOU_TYPES = new Set(['critical', 'approval', 'answer', 'wizard']);
+  const kindOf = pg => (whole ? 'news' : YOU_TYPES.has(pg.type) ? 'you' : atWork(pg) || (convOf(pg) && convOf(pg).moment === 'waiting') ? 'work' : 'news');
   const typeOfItem = it => newsType(it.moment, it.v);
   const rankOf = it => NEWS_TYPE_ORDER.indexOf(typeOfItem(it));
   /* What opens a bubble by itself (the triggers he approved, 0.1.96): Critical, what asks, a round attached, Heads up. */
@@ -703,6 +724,44 @@ const News = (() => {
   /* The most pressing first; among the same, what Claude still works on last (1.0.19, Claude at Work, Round 1, C1),
      then a building's own leader before its stand-in, then the oldest, then the first raised. */
   const sortEntries = list => [...list].sort((a, b) => rk(a.type) - rk(b.type) || a.late - b.late || a.px - b.px || a.at - b.at || a.n - b.n);
+  /* ---------- a page whose task Claude is at work on ----------
+     His task "Show what is working and what needs me on the leader's card": "I should always see if the task is working.
+     The idea box with what Claude is thinking, the same one as in the side bar, is good, but I also want a flashing dot,
+     or something like the flashing T3". On every page whose conversation is at work, or whose task Claude works on, in
+     all three places: Working, flashing, in the head, and Claude's latest thought in the side bar's bubble by the face. */
+  function workOn(p, pg) {
+    if (!pg || !pg.type || typeof ClaudeWork === 'undefined') return null;
+    const top = pg.top || pg, c = convOf(top), s = c && c.moment === 'working' ? c.s : null;
+    if (s) return { s, conv: true };
+    const t = top.t || pg.t, ss = t ? ClaudeWork.sessionsOf(p).filter(x => x.state === 'working' && ClaudeWork.isOn(p, x, t)).sort((a, b) => b.at - a.at) : [];
+    if (ss.length) return { s: ss[0], conv: false };
+    return t && typeof T3 !== 'undefined' && T3.isWorking(p, t) ? { s: null, conv: false } : null;
+  }
+  /* Working, with the T3 mark flashing on the beat of a task's in the lists, or Claude's own mark for a session in a
+     terminal. In News' place on a page that is only news; beside any other type's name, by the mark alone on the narrow
+     status card. */
+  function workMark(w, alone) {
+    const t3 = !w.s || !w.s.entry || w.s.entry === 't3-code', since = w.s && w.s.since ? ', started ' + relAgo(w.s.since) : '';
+    return h('span', { class: 'lc-type lc-work' + (alone ? ' alone' : ''), title: 'Claude is working on it' + since },
+      h('span', { class: 'lc-ticon lc-work-ic', 'aria-hidden': 'true', html: iconSvg(t3 ? 't3' : 'claude', 12) }), h('b', { class: 'lc-tname' }, 'Working'));
+  }
+  const ideaSeen = new Map();                                // a place and a session: the thought it showed last, so a new one moves in
+  function ideaEl(w, where) {
+    const s = w && w.s;
+    if (!s || !s.thought) return null;
+    const k = where + ':' + s.session, moved = ideaSeen.has(k) && ideaSeen.get(k) !== s.thought;
+    ideaSeen.set(k, s.thought);
+    return h('p', { class: 'news-thought lc-idea' + (moved ? ' new' : ''), dir: 'auto', title: 'Claude’s latest thought: ' + s.thought }, h('span', null, s.thought));
+  }
+  /* The bubble is not drawn again for each word from the hooks, as the cards are: its thought follows on its own, and
+     it is drawn again when Claude starts or stops there. */
+  function freshIdea() {
+    const b = box(), e = bub && bub.list[bub.i], pg = e && resolve(e);
+    if (!b || !pg) return;
+    const w = workOn(getProject(e.pid), pg), was = $('.lc-idea', b);
+    if (!!w !== !!$('.lc-head .lc-work', b) || !!was !== !!(w && w.s && w.s.thought)) { draw(); return; }
+    if (was && was.textContent !== w.s.thought) was.replaceWith(ideaEl(w, 'say'));
+  }
   /* An entry's page as it is now, or null once it has nothing left. */
   function resolve(e) {
     const p = e && getProject(e.pid);
@@ -778,6 +837,7 @@ const News = (() => {
     if (typeof Gus !== 'undefined' && Gus.isSaying()) Gus.hush();
     show(sorted, { auto: false, k });
     if (session) { const at = sorted.findIndex(e => e.gk === 'c:' + session); if (at > 0) { bub.i = at; draw(); } }
+    else { const at = firstOf(['you', 'news', 'work']); if (at > 0) { bub.i = at; draw(); } }     // what needs you, else the news its face waits with
     if (typeof Proxima !== 'undefined') Proxima.yieldToGus();       // her bubble goes, and comes back after this one
     const b = box(), first = b && ($('.ld-acts .btn', b) || $('#ldSayMin'));
     if (first) first.focus({ preventScroll: true });
@@ -791,6 +851,11 @@ const News = (() => {
     draw();
     requestAnimationFrame(() => b.classList.add('show'));
   }
+  /* The bubble's pages by tab, as the leader card's: its arrows go through the tab it is on. Tabs show once it holds more
+     than one kind of page. */
+  const kindAt = e => { const pg = e && resolve(e); return pg ? kindOf(pg) : ''; };
+  const firstOf = order => { const ks = bub.list.map(kindAt); return order.map(k => ks.indexOf(k)).find(i => i >= 0) ?? 0; };
+  const inTab = () => { const k = kindAt(bub.list[bub.i]); return bub.list.map((e, i) => i).filter(i => kindAt(bub.list[i]) === k); };
   /* Once you act on the bubble it is yours, as one opened from a face. Since 0.1.96 none closes by itself (X2). */
   const hold = () => { if (bub) bub.auto = false; };
   function draw() {
@@ -798,16 +863,18 @@ const News = (() => {
     if (!bub || !b) return;
     const e = bub.list[bub.i], p = e && getProject(e.pid), pg = e && resolve(e);
     if (!p || !pg) { dropCur(); return; }
-    const sp = pg.sp, n = bub.list.length;
-    e.type = pg.type;
+    const sp = pg.sp, mine = inTab(), at = mine.indexOf(bub.i), n = mine.length, ks = bub.list.map(kindAt);
+    e.type = pg.type; bub.kind = kindOf(pg);
     const keep = b.contains(document.activeElement) ? keyOf(document.activeElement) : null;
     seenPg(pg);
     b.style.setProperty('--ld', sp.color);
     b.classList.toggle('px-voice', !sp.l);
     b.dataset.k = sp.k; b.dataset.moment = pg.moment; b.dataset.type = pg.type || '';
     const unseen = j => { const x = bub.list[j], q = x && resolve(x); return !!q && unseenPg(q); };
-    const dots = [bub.list.slice(0, bub.i).some((x, j) => unseen(j)), bub.list.some((x, j) => j > bub.i && unseen(j))];
-    b.replaceChildren(pageEl(p, pg, 'say', { i: bub.i, n, dots, go: d => { hold(); if (d < 0) prev(); else next(); } }));
+    const dots = [mine.slice(0, at).some(unseen), mine.slice(at + 1).some(unseen)];
+    const el = pageEl(p, pg, 'say', { i: at, n, dots, go: d => { hold(); if (d < 0) prev(); else next(); } });
+    if (new Set(ks.filter(Boolean)).size > 1) el.prepend(tabsEl('say', k => ks.filter(x => x === k).length, kindOf(pg), k => { hold(); bub.i = firstOf([k]); draw(); }));
+    b.replaceChildren(el);
     T.speak(e.id, voiceKey(sp));
     MapView.light(p.id);
     const edge = panelEdge();                                                 // beside the project view or All tasks, as Proxima's
@@ -820,22 +887,27 @@ const News = (() => {
   /* Draws the bubble again, as it is: its portraits or its building's art loaded after it opened. */
   function redraw() { if (bub) draw(); }
   function prev() {
-    if (!bub || bub.i <= 0) return;
-    bub.i--;
+    const mine = bub ? inTab() : [], at = bub ? mine.indexOf(bub.i) : 0;
+    if (at <= 0) return;
+    bub.i = mine[at - 1];
     draw();
   }
   function next() {
-    if (!bub || bub.i >= bub.list.length - 1) return;
-    bub.i++;
+    const mine = bub ? inTab() : [], at = bub ? mine.indexOf(bub.i) : 0;
+    if (!bub || at >= mine.length - 1) return;
+    bub.i = mine[at + 1];
     draw();
   }
   /* The page it shows is done with (its x, or acted on): it goes, and the next one shows; with none left, the bubble
      closes. */
   function dropCur() {
     if (!bub) return;
+    const kind = bub.kind;
     bub.list.splice(bub.i, 1);
     if (!bub.list.length) { hide(); return; }
-    bub.i = Math.min(bub.i, bub.list.length - 1);
+    /* the next page of its tab, else the one before; the tab empty, the first of what needs you, news, or working */
+    const ks = bub.list.map(kindAt), after = ks.findIndex((k, i) => i >= bub.i && k === kind), before = ks.lastIndexOf(kind);
+    bub.i = after >= 0 ? after : before >= 0 ? before : firstOf(['you', 'news', 'work']);
     draw();
     const nb = $('.ld-acts .btn', box()) || $('#ldSayMin');
     if (nb && !bub.auto) nb.focus({ preventScroll: true });
@@ -1107,6 +1179,7 @@ const News = (() => {
     if (!go || !go.th || !t || !t.round || t.archived || T3.isTicked(t) || T3.why() || roundDone(t)) return null;
     const rs = roundState(t);
     if (!rs || rs.answered < 1) return null;                                 // nothing answered yet: Wizard it, not Done Answering (A2)
+    if (workOn(p, pg)) return null;                                          // Claude is at work there: its turn is not over
     const th = go.th, left = leftOf(t, rs);
     return act(p, pg, where, 'Done Answering', 'b-claude-tick ld-done', 'Sends “done” to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', so it goes on with your answers'
       + (left.open ? '. ' + left.tip : ''), () => answerDone(p, t, failed => T3.done(getProject(p.id), th, { also: left.say, message: left.text, failed }), left.open));
@@ -1324,10 +1397,12 @@ const News = (() => {
     if (where === 'say') {
       if (!bub) return null;
       const i = bub.list.findIndex(e => e.pid === p.id && e.gk === top.gk);
-      return i < 0 ? null : { id: bub.list[i].id, next: bub.list.slice(i + 1).map(e => e.id), type: top.type };
+      if (i < 0) return null;
+      const k = kindOf(top), nx = bub.list.slice(i + 1), own = nx.filter(e => kindAt(e) === k);     // the pages of its tab first
+      return { id: bub.list[i].id, next: [...own, ...nx.filter(e => !own.includes(e))].map(e => e.id), type: top.type };
     }
     const key = where + ':' + p.id, order = drawn.get(key) || [], i = order.findIndex(x => x.gk === top.gk);
-    return { key, gk: top.gk, type: top.type, next: i >= 0 ? order.slice(i + 1).map(x => x.gk) : [] };
+    return { key, gk: top.gk, type: top.type, at: Math.max(0, i), next: i >= 0 ? order.slice(i + 1).map(x => x.gk) : [] };
   }
   /* In the bubble: its arrows stop at the ends, so a page that moved goes after the pages it now comes after. */
   function movedOn(snap) {
@@ -1349,13 +1424,14 @@ const News = (() => {
     const nb = $('.ld-acts .btn', box()) || $('#ldSayMin');
     if (nb && !bub.auto) nb.focus({ preventScroll: true });
   }
-  /* On a card: its arrows go round, so the page it shows next is the one that came after, by its group. */
+  /* On a card: its arrows go round, so the page it shows next is the one that came after in its tab, by its group; with
+     none after it, the one before, and with its tab empty the first tab that holds something. */
   function flipOn(p, where, snap) {
     if (!snap || !snap.key) return;
     const now = cardList(p, where), mine = now.find(pg => pg.gk === snap.gk);
     if (mine && mine.type === snap.type) { flipAt.set(snap.key, { k: mine.gk, i: now.indexOf(mine) }); return; }
     const nx = snap.next.map(gk => now.find(pg => pg.gk === gk)).find(Boolean) || mine || null;
-    if (nx) flipAt.set(snap.key, { k: nx.gk, i: now.indexOf(nx) });
+    if (nx) flipAt.set(snap.key, { k: nx.gk, i: snap.at });
   }
   /* Read: a small panel with the whole of it (A2's note). */
   const readBtn = (title, body) => h('button', { class: 'btn btn-small btn-quiet ld-read', type: 'button', title: 'Read it whole', onclick: () => {
@@ -1473,8 +1549,7 @@ const News = (() => {
       return { nodes, more: [...more, ...talkEls(p, s, where)].filter(Boolean), acts: [] };
     }
     if (moment === 'working') {
-      const more = [whole && s && s.thought ? h('p', { class: 'lc-thought', dir: 'auto', title: 'Claude’s latest thought' }, '“' + s.thought + '”') : null,
-        ...reps.map(rep => wordsEl(rep.summary, whole)), latestEl(w, t3Link(go)), ...talkEls(p, s, where)];
+      const more = [...reps.map(rep => wordsEl(rep.summary, whole)), latestEl(w, t3Link(go)), ...talkEls(p, s, where)];
       return { nodes, more: more.filter(Boolean), acts: [] };
     }
     /* waiting, or stopped on an error: Check T3, since only T3's window approves (i6: "take you to t3") */
@@ -1539,10 +1614,12 @@ const News = (() => {
       const list = r.commits, one = list.length === 1 ? list[0] : null;
       const th = go && go.th && typeof T3 !== 'undefined' && !T3.why() ? go.th : null;
       const why = th ? null : h('p', { class: 'lc-commit-why' }, typeof T3 !== 'undefined' && T3.why() ? T3.why() + '. Commit it by hand.' : 'This conversation is not in a T3 thread the city can send to. Commit it by hand.');
+      /* the watcher on this PC cannot see your own commits yet, so this would stay after one */
+      const missed = typeof T3 !== 'undefined' && T3.missesCommits() && OpenInClaude.places(p).folders.length ? h('p', { class: 'lc-commit-why lc-commit-old' }, 'Committed it yourself? Run the T3 setup again, in Settings, Links, and it leaves by itself.') : null;
       const btn = th ? act(p, pg, where, 'Commit and push', 'b-claude-apply ld-commit', 'Sends it to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', to commit and push with '
         + (one ? 'this message' : 'these ' + list.length + ' commits'), () => ClaudeInbox.commit(e, i, getProject(p.id), th), true) : null;
       return { gist: one ? ['commit and push ', h('bdi', null, one.summary)] : ['commit and push ' + plural(list.length, 'commit', 'commits')],
-        text: [one ? 'Commit and push this:' : 'Commit and push these ' + list.length + ' commits:'], extra: [commitsEl(list), why], acts: [btn, no('Leave it uncommitted')] };
+        text: [one ? 'Commit and push this:' : 'Commit and push these ' + list.length + ' commits:'], extra: [commitsEl(list), why, missed], acts: [btn, no('Leave it uncommitted')] };
     }
     if (c.do === 'edit-description') {
       if (!r.ok) return { gist: ['a new description for ', name(null)], text: ['A new description for ', name(null), '. It is not in this project.'], acts: [no('Put it away: nothing changes')] };
@@ -1560,7 +1637,7 @@ const News = (() => {
   /* Need Approval: what Claude asks first, every change of a finish on one page (M2): one change with its buttons on the
      page, several a short line each. */
   function asksPage(p, names, reps, own, key, it = null) {
-    const opens = () => { const all = names.map(entryOf).filter(Boolean).flatMap(e => ClaudeInbox.openIdx(e).map(i => ({ e, i }))), isC = x => x.e.changes[x.i].do === 'commit';
+    const opens = () => { const all = names.map(entryOf).filter(Boolean).flatMap(e => ClaudeInbox.askIdx(e).map(i => ({ e, i }))), isC = x => x.e.changes[x.i].do === 'commit';
       return [...all.filter(isC), ...all.filter(x => !isC(x))]; };      // a commit before a tick (A3)
     const o0 = opens(), one = o0.length === 1 ? o0[0].e.changes[o0[0].i] : null;
     const t = own ? taskNamed(p, own) : one && one.task ? taskNamed(p, one.task) : null;
@@ -1708,7 +1785,7 @@ const News = (() => {
      what they added has left. A round Done was pressed for has gone. */
   function repPages(p, reps, own, key, old = []) {
     const out = [], all = [...reps, ...old];
-    const names = all.map(r => r.entry).filter((n, i, a) => n && a.indexOf(n) === i).filter(n => { const e = entryOf(n); return !!e && ClaudeInbox.openIdx(e).length > 0; });
+    const names = all.map(r => r.entry).filter((n, i, a) => n && a.indexOf(n) === i).filter(n => { const e = entryOf(n); return !!e && ClaudeInbox.askIdx(e).length > 0; });
     if (names.length) out.push(asksPage(p, names, all.filter(r => names.includes(r.entry)), own, 'asks:' + key));
     const rounds = (list, still) => { for (const rep of list) for (const r of rep.rounds) {
       const t = p.todos.find(x => x.id === r.tid);
@@ -1794,6 +1871,7 @@ const News = (() => {
     if (Bubble.openId() === pid || (typeof FullView !== 'undefined' && FullView.shows(pid))) return;
     held.delete(pid);
     unfolded.delete(pid);                                    // its card closed: a long page folds again
+    tabAt.delete(pid);                                       // and it opens on what needs you
   }
 
   /* ---------- a building's pages, put together (0.2.13, Leaders Main Box, Rounds 3 and 4) ---------- */
@@ -1857,7 +1935,7 @@ const News = (() => {
     }
     /* what Claude asks first, for as long as it waits in inbox/pending */
     for (const e of (typeof ClaudeInbox !== 'undefined' ? ClaudeInbox.pending().filter(x => tkey(x.project) === tkey(p.name)) : [])) {
-      if (said.has('e:' + e.name) || !ClaudeInbox.openIdx(e).length) continue;
+      if (said.has('e:' + e.name) || !ClaudeInbox.askIdx(e).length) continue;
       const rep = [...st.reports].reverse().find(r => r.entry === e.name) || null;
       const pg = asksPage(p, [e.name], rep ? [rep] : [], rep ? rep.task : '', 'asks:' + e.name);
       const g = (rep && rep.sid && groups.get('c:' + rep.sid)) || byTask(pg.t);
@@ -1924,8 +2002,8 @@ const News = (() => {
       const v = head || base.view(where), parts = [...(head ? base.part(where) : []), ...rest.flatMap(x => (x.part ? x.part(where) : []))];
       if (!parts.length) return v;
       const more = v.more.slice();
-      let at = 0;                                            // under Claude's words, the times and its thought, before its last message
-      more.forEach((el, i) => { if (el && el.classList && ['b-claude-said', 'lc-times', 'lc-thought'].some(c => el.classList.contains(c))) at = i + 1; });
+      let at = 0;                                            // under Claude's words and the times, before its last message
+      more.forEach((el, i) => { if (el && el.classList && ['b-claude-said', 'lc-times'].some(c => el.classList.contains(c))) at = i + 1; });
       more.splice(at, 0, h('div', { class: 'lc-parts' }, ...foldParts(p, pg, where, parts)));
       return { ...v, more };
     };
@@ -1944,10 +2022,41 @@ const News = (() => {
      ends), its page kept per building while the page stays open, by its group since 0.2.13, so the arrows always move;
      with nothing to say, the leader's greeting. A page shown on a card is read. */
   const flipAt = new Map(), drawn = new Map();               // drawn: each card's pages as it last showed them, for where a page goes after a click
+  const tabAt = new Map();                                   // a building: the tab picked on its leader card, until it closes
+  /* Needs you, Working, News, each with its count; Working flashes while it holds any. */
+  function tabsEl(where, count, on, pick) {
+    const pickAt = k => { pick(k); const b = $('#ldTab-' + where + '-' + k); if (b) b.focus({ preventScroll: true }); };
+    return h('div', { class: 'lc-tabs', role: 'tablist', 'aria-label': 'What the leader has', onkeydown: e => {
+      const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, ks = KINDS.filter(count);
+      if (!d) return;
+      e.preventDefault(); e.stopPropagation();
+      pickAt(ks[(ks.indexOf(on) + d + ks.length) % ks.length]);
+    } }, ...KINDS.map(k => { const n = count(k);
+      return h('button', { id: 'ldTab-' + where + '-' + k, class: 'lc-tab' + (k === 'work' && n ? ' lc-work' : ''), type: 'button', role: 'tab', 'data-k': k, 'aria-selected': String(k === on), tabindex: k === on ? '0' : '-1', disabled: !n,
+        onclick: e => { e.stopPropagation(); pickAt(k); } }, k === 'work' && n ? h('span', { class: 'lc-ticon', 'aria-hidden': 'true', html: iconSvg('t3', 12) }) : null, KIND_NAME[k], h('b', null, String(n))); }));
+  }
+  /* On the map only what needs you shows (his note on A1: "In the city, only what needs me appear ... and a number to
+     suggest how many more inside"): the rest is counted in a line at the card's foot, flashing while any of it works. */
+  function insideEl(rest) {
+    const n = k => rest.filter(pg => kindOf(pg) === k).length, you = n('you'), work = n('work'), news = n('news');
+    const bits = [you ? you + (you === 1 ? ' needs you' : ' need you') : '', work ? work + ' working' : '', news ? news + ' news' : ''].filter(Boolean);
+    if (!bits.length) return null;
+    return h('p', { class: 'lc-inside' + (work ? ' lc-work' : '') }, work ? h('span', { class: 'lc-ticon', 'aria-hidden': 'true', html: iconSvg('t3', 12) }) : null, h('span', null, bits.join(', ') + ' inside'));
+  }
   let flat = false;                                          // the tests that check every page of a card at once lay them out flat
   function card(p, where) {
-    const pages = cardList(p, where), key = where + ':' + p.id;
-    if (!pages.length) { flipAt.delete(key); drawn.delete(key); return greetEl(p, where); }
+    const all = cardList(p, where), key = where + ':' + p.id, few = where === 'card' && !flat && !whole;
+    const count = k => all.filter(pg => kindOf(pg) === k).length;
+    const kind = count(tabAt.get(p.id)) ? tabAt.get(p.id) : KINDS.find(count), tabs = where === 'view' && !flat && !whole && all.length;
+    const pages = few ? all.filter(pg => kindOf(pg) === 'you') : tabs ? all.filter(pg => kindOf(pg) === kind) : all;
+    const inside = few ? insideEl(pagesOf(p, sortItems(held.get(p.id) || []), 'view').filter(pg => !pages.some(x => x.gk === pg.gk))) : null;
+    if (!pages.length) {
+      flipAt.delete(key); drawn.delete(key);
+      const g = greetEl(p, where);
+      if (!inside) return g;
+      if (g) { g.append(inside); return g; }
+      return h('div', { class: 'lc plain' }, inside);
+    }
     drawn.set(key, pages.map(pg => ({ gk: pg.gk, type: pg.type })));
     const again = () => (where === 'view' ? Leaders.redrawCard() : Bubble.refresh());
     const readPg = pg => { if (where === 'card' && FullView.shows(p.id)) return; sawPg(pg); };
@@ -1965,6 +2074,8 @@ const News = (() => {
       const b = $('#ldFlip' + (d < 0 ? 'Prev' : 'Next') + '-' + where); if (b) b.focus({ preventScroll: true });
     };
     const el = pageEl(p, pages[i], where, { i, n: pages.length, dots, go });
+    if (tabs) el.prepend(tabsEl(where, count, kind, k => { tabAt.set(p.id, k); again(); }));
+    if (inside) el.append(inside);
     readPg(pages[i]);
     return el;
   }
@@ -2004,12 +2115,18 @@ const News = (() => {
     };
     const pager = n > 1 && go ? h('span', { class: 'ld-flip lc-pager', role: 'group', 'aria-label': 'Pages', onkeydown: flipKey }, pgBtn(-1, dots[0]), h('span', { id: say ? 'ldSayCount' : null, class: 'ld-flip-n lc-pgn', style: n > 9 ? 'min-width: ' + (16 + 16 * String(n).length) + 'px' : null }, (i + 1) + ' / ' + n), pgBtn(1, dots[1])) : null;
     const noX = !ty || (where === 'view' && pg.ask);
-    const x = noX ? null : h('button', { id: say ? 'ldSayClose' : 'ldX-' + where, class: 'icon-btn lc-x', type: 'button',
+    /* Noted, in the x's place on a page with nothing for you to decide ("Some news has no actions. I want to close it with
+       a [Noted] button instead of the [x], it feels better this way"): News, Heads up, what Claude added, an error. The x
+       stays on what waits on you and on a conversation still at work, which Noted would call over, and on a round. It
+       does what the x did, a finished talk's thread settling with it, under the x's id. */
+    const work = workOn(p, pg), noted = !noX && !pg.ask && pg.type !== 'wizard' && !(work && work.conv);
+    const x = noX || noted ? null : h('button', { id: say ? 'ldSayClose' : 'ldX-' + where, class: 'icon-btn lc-x', type: 'button',
       'aria-label': pg.ask ? 'Take it off here' : pg.closes ? 'Close it' : 'Take it away',
       title: pg.ask ? 'Take it off here: it waits on the leader card until you answer it' : pg.closes ? 'Close it: it goes, and its T3 thread settles' : 'Take it away',
       html: iconSvg('close', 12), onclick: e => { e.stopPropagation(); xOut(p, pg, where); } });
     const mini = say ? h('button', { id: 'ldSayMin', class: 'icon-btn lc-min', type: 'button', 'aria-label': 'Minimize', title: 'Minimize: it waits in News', html: iconSvg('minus', 12), onclick: e => { e.stopPropagation(); minimize(); } }) : null;
-    const head = ty || say ? h('div', { class: 'lc-head' }, ty ? h('span', { class: 'lc-type' }, h('span', { class: 'lc-ticon', 'aria-hidden': 'true', html: iconSvg(ty.icon, 14) }), h('b', { class: 'lc-tname' }, ty.name)) : null,
+    const news = work && pg.type === 'news';                 // at work and nothing else to say: Working, not News
+    const head = ty || say ? h('div', { class: 'lc-head' }, ty && !news ? h('span', { class: 'lc-type' }, h('span', { class: 'lc-ticon', 'aria-hidden': 'true', html: iconSvg(ty.icon, 14) }), h('b', { class: 'lc-tname' }, ty.name)) : null, work ? workMark(work, news) : null,
       h('span', { class: 'lc-head-end' }, pager, mini, x || (pager ? h('span', { class: 'lc-xgap', 'aria-hidden': 'true' }) : null))) : null;
     const bits = [];
     if (say) bits.push(h('button', { class: 'ld-say-bld', type: 'button', title: 'Show ' + p.name + ' on the map', onclick: () => { hold(); goTo(p.id); } }, h('bdi', null, p.name)));
@@ -2017,16 +2134,17 @@ const News = (() => {
     const who = h('div', { class: 'lc-who' }, h('span', { id: say ? 'ldSayFace' : null, class: 'lc-face ld-say-face' }, faceOf(sp, size)),
       h('div', { class: 'lc-wn' }, h('div', { class: 'lc-nmrow' }, h('b', { id: say ? 'ldSayName' : null, class: 'lc-nm ld-name', dir: 'auto' }, sp.name), ' ',
         sp.role ? h('span', { id: say ? 'ldSayRole' : null, class: 'lc-role', dir: 'auto' }, sp.role) : null),
-        bits.length ? h('div', { id: say ? 'ldSayWhere' : null, class: 'lc-tline' }, ...bits) : null));
+        bits.length ? h('div', { id: say ? 'ldSayWhere' : null, class: 'lc-tline' }, ...bits) : null, ideaEl(work, where)));
     /* No Go to it since 0.2.0 (Leader Card Commands, Round 1, O1): Check T3 has its place, on Claude's pages since
        0.1.97 and on the rest now; the building's name in the bubble's line still goes to it on the map. */
-    const acts = v.acts;
+    const acts = noted ? [...v.acts, h('button', { id: say ? 'ldSayClose' : 'ldX-' + where, class: 'btn btn-small ld-noted', type: 'button',
+      title: pg.closes ? 'Noted: it goes, and its T3 thread settles' : 'Noted: it goes from here and from News', onclick: e => { e.stopPropagation(); hold(); xOut(p, pg, where); } }, 'Noted')] : v.acts;
     const msg = h('div', { class: 'ld-line lc-msg', 'data-moment': pg.moment, 'data-type': pg.type || '' },
       h('p', { id: say ? 'ldSayText' : null, class: 'ld-says', dir: 'auto' }, ...v.nodes),
       v.more.length ? h('div', { id: say ? 'ldSayMore' : null, class: 'ld-say-more lc-more' }, ...v.more) : null,
       acts.length ? h('div', { id: say ? 'ldSayActs' : null, class: 'ld-acts' }, ...acts) : null);
     const el = h('div', { class: 'lc ' + (ty ? 'typed' : 'plain') + (sp.l ? '' : ' px-voice'), 'data-type': pg.type || '', 'data-key': pg.keys[0] || '', 'data-where': where }, head, h('div', { class: 'lc-body' }, who, msg));
-    el.style.setProperty('--t', ty ? ty.color : '#6B6388');
+    el.style.setProperty('--t', news ? '#FF8B6B' : ty ? ty.color : '#6B6388');
     el.style.setProperty('--ld', sp.color);
     return el;
   }
@@ -2067,12 +2185,12 @@ const News = (() => {
   }
   /* Check T3 for a task named outside the leaders' cards (Gus's word): a link, or null while it has no T3 conversation. */
   const t3LinkFor = (p, t) => (p && t ? t3Link(t3GoOpen(p, t)) : null);
-  return { init, check, claude, ticked, add, report, madeByHand, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor, speakerOf,
+  return { init, check, claude, ticked, add, report, madeByHand, stillAt, commitsSince, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor, speakerOf,
     roundDone, doneAnswering, withoutAnswers, leftOf, closeRound,          // a round on its task's row in the Attack panel
     sureThread,                                                            // the thread a session runs in, when the city knows it for sure
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,
     showing: id => !!bub && bub.list.some(e => { const pg = resolve(e); return !!pg && pg.items.some(it => it.id === id); }),
-    _test: { flat: v => { flat = !!v; }, sayMs: ms => { sayMs = ms; }, typeMs: ms => { typeMs = ms; }, talk: () => T.state(), state: () => JSON.parse(JSON.stringify(st)), bubble: () => bub && { ids: bub.list.map(e => e.ids[0] || e.id), gks: bub.list.map(e => e.gk), i: bub.i, auto: bub.auto },
+    _test: { flat: v => { flat = !!v; }, whole: v => { whole = !!v; }, sayMs: ms => { sayMs = ms; }, typeMs: ms => { typeMs = ms; }, talk: () => T.state(), state: () => JSON.parse(JSON.stringify(st)), bubble: () => bub && { ids: bub.list.map(e => e.ids[0] || e.id), gks: bub.list.map(e => e.gk), i: bub.i, auto: bub.auto },
       forget: () => { st = fresh(); save(); held.clear(); undos.clear(); flipAt.clear(); }, held: pid => (held.get(pid) || []).map(x => x.id), reports: () => JSON.parse(JSON.stringify(st.reports)),
       pages: (pid, where = 'card') => { const p = getProject(pid); return p ? cardPages(p, where).map(pg => ({ type: pg.type, moment: pg.moment, keys: pg.keys, task: pg.t ? pg.t.text : '', ask: pg.ask, by: pg.sp.name,
         gk: pg.gk, parts: pg.base ? pg.subs.filter(x => x !== pg.base).map(x => x.moment) : [] })) : []; },

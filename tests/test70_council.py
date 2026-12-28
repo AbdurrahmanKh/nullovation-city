@@ -15,7 +15,7 @@ with sync_playwright() as p:
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); pg.wait_for_timeout(2200); pg.evaluate("() => News._test.whole(true)")
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     nc = ev("() => DB.projects.find(p => p.name === 'Nullovation City').id")
@@ -34,7 +34,7 @@ with sync_playwright() as p:
     ok('the four positions, in order, held as seated', holders() == ['gus', 'proxima', 'quill', 'proxima'])
     ok('the positions are named as the mock drew them', ev("() => POSITIONS.map(x => x.name)") == ['The garbage', 'The reports', 'Wizard rounds', 'Buildings with no leader'])
     ok('their own voices, now as leaders', ev("() => ['gus', 'proxima', 'quill'].every(k => JSON.stringify(Sound.voices.of('ld:' + k)) === JSON.stringify(Sound.voices.of(k)))"))
-    pg.reload(); pg.wait_for_timeout(2200)
+    pg.reload(); pg.wait_for_timeout(2200); pg.evaluate("() => News._test.whole(true)")
     ok('a reload seats no one again', ev("() => DB.leaders.length") == 3 and holders() == ['gus', 'proxima', 'quill', 'proxima'])
 
     # ---------- the Leaders panel: one row for the council (Round 3, K1, 1 and 2) and the tooltip (Round 2, K1, 5) ----------
@@ -160,7 +160,7 @@ with sync_playwright() as p:
     ok(f'Delete asks first, saying what his position leaves unsaid ({body})', 'The garbage goes unsaid.' in body)
     pg.click('.backdrop.top .confirm-actions .btn-danger'); pg.wait_for_timeout(500)
     ok('deleted, the garbage has no one', not ev("() => !!getLeader('gus')") and holders()[0] == '')
-    pg.reload(); pg.wait_for_timeout(2200)
+    pg.reload(); pg.wait_for_timeout(2200); pg.evaluate("() => News._test.whole(true)")
     ok('and a reload does not seat him again', not ev("() => !!getLeader('gus')") and ev("() => DB.leaders.length") == 3 and holders()[0] == '')
 
     # ---------- for Claude: the summary names each leader's positions ----------

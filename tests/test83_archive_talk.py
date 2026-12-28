@@ -58,7 +58,7 @@ with sync_playwright() as p:
     ev(f"""() => {{ const p = getProject('{gp}'), ts = p.todos.filter(t => !t.done);
       News.add(p, 'behind_more', {{ task: ts[0].text }}, {{ ref: {{ level: 2, tid: ts[0].id }}, key: 'behind:' + p.id }});
       News.add(p, 'week', {{ task: ts[1].text, n: 3 }}, {{ ref: {{ week: ymd(weekStartOf(Date.now())), tid: ts[1].id }}, key: 'week:' + p.id }});
-      MapView.select('{gp}', {{ glide: false }}); }}""")
+      News._test.whole(true); MapView.select('{gp}', {{ glide: false }}); }}""")
     pg.wait_for_timeout(600)
     n = lambda: ev("() => (document.querySelector('#bubble .lc-pgn') || {}).textContent")
     ok(f'the status card holds two pages ({n()})', n() == '1 / 2')

@@ -102,7 +102,7 @@ with sync_playwright() as p:
     js = pg.evaluate
     for k in ['#gusSay', '#pxSay', '#ldSay']:
         js(f"() => {{ const x = document.querySelector('{k}'); if (x && !x.hidden) {{ const m = x.querySelector('.lc-min'); if (m) m.click(); }} }}")
-    js("() => { News._test.forget(); News._test.typeMs(0); }")
+    js("() => { News._test.forget(); News._test.whole(true); News._test.typeMs(0); }")
     ok('cutWord cuts at a word, with an ellipsis', js("() => [cutWord('one two three four', 12), cutWord('short', 12), cutWord('abcdefghijklmnopqrstuvwxyz', 10)]") == ['one two…', 'short', 'abcdefghi…'])
     gp = js("() => DB.projects.find(p => p.name === 'Garden planner').id")
     other = js("() => DB.projects.find(p => p.name !== 'Garden planner').id")
@@ -272,11 +272,11 @@ with sync_playwright() as p:
         return False
     ok('the talk\'s page on the leader card', flip('Claude answered your question'))
     xt = js("() => document.querySelector('#ldX-view').title")
-    ok(f'its x says it closes it ({xt})', xt == 'Close it: it goes, and its T3 thread settles', xt)
+    ok(f'its Noted says it closes it ({xt})', xt == 'Noted: it goes, and its T3 thread settles', xt)
     js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/organize-')).forEach(k => window.__sub.delete(k))")
     pg.click('#ldX-view'); pg.wait_for_timeout(500)
     org = js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/organize-')).map(k => window.__subjson(k))")
-    ok('the x asks T3 to settle its thread', len(org) == 1 and org[0]['settle'] == ['mcp:talk-1'] and org[0]['unsettle'] == [], org)
+    ok('Noted asks T3 to settle its thread', len(org) == 1 and org[0]['settle'] == ['mcp:talk-1'] and org[0]['unsettle'] == [], org)
     ok('and the page goes', 'Claude answered your question' not in js("() => document.querySelector('#pvLeader').textContent") or not flip('Claude answered your question'))
     toast = js("() => document.querySelector('#toast').textContent")
     ok(f'its leader says it closed it, with Undo ({toast[:100]})', 'Closed the talk “Which beds get the most sun' in toast and 'Its T3 thread settles once Claude’s turn ends.' in toast and 'Undo' in toast, toast)

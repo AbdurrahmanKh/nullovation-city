@@ -215,7 +215,7 @@ const T3 = (() => {
       for (const a of document.getAnimations()) {
         if (typeof CSSAnimation === 'undefined' || !(a instanceof CSSAnimation) || a.startTime === 0 || !IN_STEP.test(a.animationName)) continue;
         const el = a.effect && a.effect.target;
-        if (el && el.closest && el.closest('.t3-open.working, .t3-working, .t3-open.parked')) a.startTime = 0;
+        if (el && el.closest && el.closest('.t3-open.working, .t3-working, .t3-open.parked, .lc-work')) a.startTime = 0;
       }
       for (const box of document.querySelectorAll('.t3-open.working .t3-drones, .t3-open.parked .t3-crew')) launch(box);
       prune();
@@ -1156,6 +1156,8 @@ const T3 = (() => {
     commitsAt = Date.now(); commitsSig = sig;
     try { await ClaudeWork.write(SUB + '/commit-check.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-commit-check', version: 1, at: Date.now(), commits: list })); } catch (e) { commitsSig = ''; }
   }
+  /* A watcher from before it looked for them: a commit you make yourself stays on the card until the setup runs again. */
+  const missesCommits = () => watchLive() && !watched.committing;
   const folderState = f => (watchLive() && watched.folders && f && watched.folders[f] && typeof watched.folders[f] === 'object' ? watched.folders[f] : null);
   /* Settings' Test T3 link: the helper answers, saying whether T3's command is there and T3 is running. */
   async function test() {
@@ -1302,7 +1304,7 @@ const T3 = (() => {
 
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
     effortsOf, offersCode, ultracodeOf, agentLabel, agentHint, defaultFor, shortOf, KNOWN,                // T3's models from T3 itself (1.0.13)
-    threadsOf, latest, originOf, originEl, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits,
+    threadsOf, latest, originOf, originEl, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits, missesCommits,
     watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     mergeChat, setupHere,

@@ -112,7 +112,7 @@ with sync_playwright() as p:
     face('Ahmed')
     s = say()
     ok(f'its face opens it: a News page that names the conversation by its words, since it began on no task ({s and s["text"]})', s and s['type'] == 'news' and s['text'].startswith('Claude handed “what is left for this task?” back to you.'), s)
-    ok('with no thread known there is no Check T3, and nothing opens an empty chat (Check T3 Links, Round 1, B2)', s and s['acts'] == [] and not s['go'] and s['links'] == [], s)
+    ok('with no thread known there is no Check T3, and nothing opens an empty chat (Check T3 Links, Round 1, B2)', s and s['acts'] == ['Noted'] and not s['go'] and s['links'] == [], s)
     pg.screenshot(path=str(SH / '620-check-t3-finish.png'), clip=pg.query_selector('#ldSay').bounding_box())
     mini()
 
@@ -157,7 +157,7 @@ with sync_playwright() as p:
     js(S('e1', 'failed', 0, entry='t3-code', ask='run the tests'))
     poll(1500)
     s = say()
-    ok(f'an error in a thread the city does not know: Critical, with no Check T3 ({s and (s["type"], s["acts"])})', s and s['type'] == 'critical' and s['acts'] == [] and not s['go'], s)
+    ok(f'an error in a thread the city does not know: Critical, with no Check T3 ({s and (s["type"], s["acts"])})', s and s['type'] == 'critical' and s['acts'] == ['Noted'] and not s['go'], s)
     mini()
     js("() => { window.__cf.delete('e1.json'); }"); poll(400)
 
@@ -165,7 +165,7 @@ with sync_playwright() as p:
     js(f"() => {{ const p = getProject('{gp}'), t = nextTask(p); News.add(p, 'due', {{ task: t.text }}, {{ ref: {{ day: ymd(), tid: t.id }}, key: 'due:t62' }}); }}")
     pg.wait_for_timeout(900)
     s = say()
-    ok(f'what is not Claude\'s has Check T3 in place of Go to it (0.2.0) ({s and (s["type"], s["acts"])})', s and s['type'] == 'headsup' and s['acts'] == ['Check T3'] and not s['go'] and s['links'] == [], s)
+    ok(f'what is not Claude\'s has Check T3 in place of Go to it (0.2.0) ({s and (s["type"], s["acts"])})', s and s['type'] == 'headsup' and s['acts'] == ['Check T3', 'Noted'] and not s['go'] and s['links'] == [], s)
     want = js(f"() => {{ const th = T3.latest(nextTask(getProject('{gp}'))); return th && th.env ? 'thread' : 'new'; }}")
     opened()
     pg.click('#ldSayActs .ld-t3'); pg.wait_for_timeout(300)
@@ -176,7 +176,7 @@ with sync_playwright() as p:
     js(f"() => {{ const p = getProject('{gp}'), t = nextTask(p); News.add(p, 'behind', {{ task: t.text }}, {{ ref: {{ level: 1, tid: t.id }}, key: 'behind:t62' }}); News._test.flat(true); Bubble.refresh(); }}")
     pg.wait_for_timeout(600)
     sc = js("""() => { const c = document.querySelector('#bubble .lc[data-type="headsup"]'); return c && { acts: [...c.querySelectorAll('.ld-acts button')].map(b => b.textContent), go: !!c.querySelector('.ld-go') }; }""")
-    ok(f'on the status card the same: Check T3 on Heads up, no Go to it ({sc})', sc and sc['acts'] == ['Check T3'] and not sc['go'], sc)
+    ok(f'on the status card the same: Check T3 on Heads up, no Go to it ({sc})', sc and sc['acts'] == ['Check T3', 'Noted'] and not sc['go'], sc)
     js("() => { News._test.flat(false); MapView.deselect(); }"); pg.wait_for_timeout(300)
     mini()
 

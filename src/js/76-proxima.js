@@ -665,8 +665,7 @@ const Proxima = (() => {
   }
 
   function init() {
-    $('#pxSayClose').innerHTML = iconSvg('close', 12);
-    $('#pxSayClose').addEventListener('click', () => { done(at); if (queue.length) drawSay(); else hush(); });   // her x: that page is heard
+    $('#pxSayClose').addEventListener('click', () => { done(at); if (queue.length) drawSay(); else hush(); });   // Noted, her x until 1.0.45: that page is heard
     $('#pxSayMin').innerHTML = iconSvg('minus', 12);
     $('#pxSayMin').addEventListener('click', () => hush());
     $('#pxSay').addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); hush(); } });   // Esc minimizes

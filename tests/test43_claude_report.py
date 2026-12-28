@@ -251,8 +251,8 @@ with sync_playwright() as p:
     ok(f'a finish alone waits with its leader, as before ({say() is None} {items(gp)})', say() is None and 'finished' in items(gp))
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
     fin = next((x for x in (card() or []) if x['moment'] == 'finished' and x['task'] == 'Tune the watering reminders'), None)
-    ok(f'its card page: the start of its reply read as Markdown (since 1.0.15, Talk Without a Task, K1: its heading, bold, code and link), News, so no Tick it and no buttons (M1) ({fin})', fin and fin['says'] == 'Claude handed this task back to you. Just now.'
-       and fin['quote'] == 'Done: the reminders now fire at 7:00, see the PR.' and fin['md'] == ['H2', 'STRONG', 'CODE', 'A'] and fin['words'] == [] and not fin['tick'] and fin['btns'] == [] and fin['parts'] == [])
+    ok(f'its card page: the start of its reply read as Markdown (since 1.0.15, Talk Without a Task, K1: its heading, bold, code and link), News, so no Tick it, and Noted alone ({fin})', fin and fin['says'] == 'Claude handed this task back to you. Just now.'
+       and fin['quote'] == 'Done: the reminders now fire at 7:00, see the PR.' and fin['md'] == ['H2', 'STRONG', 'CODE', 'A'] and fin['words'] == [] and not fin['tick'] and fin['btns'] == ['Noted'] and fin['parts'] == [])
     js("() => MapView.deselect()"); pg.wait_for_timeout(200)
     for k in ('r1', 'r2', 'r3'):
         js(f"() => window.__cf.delete('{k}.json')")
@@ -268,7 +268,7 @@ with sync_playwright() as p:
     face('Talal')
     s = say()
     ok(f'its face opens it, with its summary, and Delete ({s and (s["text"], s["words"], s["acts"])})', s and s['type'] == 'attach' and s['text'] == 'Claude added a link, Store page. Sent just now.'
-       and s['words'] == ['Store page written'] and s['acts'] == [] and js("() => [...document.querySelectorAll('#ldSay .ld-del')].map(x => x.textContent)") == ['Delete'])
+       and s['words'] == ['Store page written'] and s['acts'] == ['Noted'] and js("() => [...document.querySelectorAll('#ldSay .ld-del')].map(x => x.textContent)") == ['Delete'])
     close_say(); mini(); js("() => window.__cf.delete('r4.json')"); settle()
     js(f"""() => {{ const p = getProject('{nc}'); addTasks(p, [{{ text: 'Rework how the leaders say what Claude asks on the status card, from the first line on', description: 'Old words.', due: '' }}], {{ id: p.milestones[0].id }}); persistNow(); }}""")
     drop('2026-10-24-1530-city.json', change('', 'A long summary of everything that happened, which is not the change asked about', [

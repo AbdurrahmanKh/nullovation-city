@@ -91,7 +91,7 @@ with sync_playwright() as p:
     js = pg.evaluate
     for k in ['#gusSay', '#pxSay', '#ldSay']:
         js(f"() => {{ const x = document.querySelector('{k}'); if (x && !x.hidden) {{ const m = x.querySelector('.lc-min'); if (m) m.click(); }} }}")
-    js("() => { News._test.forget(); News._test.typeMs(0); News._test.sayMs(120000); }")
+    js("() => { News._test.forget(); News._test.whole(true); News._test.typeMs(0); News._test.sayMs(120000); }")
     gp = js("() => DB.projects.find(p => p.name === 'Garden planner').id")
     js(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: uid('l'), label: '', url: 'C:\\\\Users\\\\me\\\\garden', icon: 'folder', shortcut: true }});
       const l = blankLeader({{ name: 'Ahmed', role: 'Mine Supervisor', color: '#7FD6B5' }}); DB.leaders.push(l); p.leader = l.id; persistNow(); }}""")

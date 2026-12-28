@@ -270,7 +270,7 @@ const Bubble = (() => {
     const tall = el.scrollHeight > room, turned = tall !== el.classList.contains('tall');
     el.classList.toggle('tall', tall);
     el.style.maxHeight = tall ? room + 'px' : '';
-    if (turned) {                                            // its scrollbar takes its room from the card's edge, never from what it holds (1.0.37)
+    if (tall || turned) {                                    // its scrollbar takes its room from the card's edge, never from what it holds (1.0.37); on each page, as a card just short of scrolling turns tall with no bar
       el.style.paddingRight = '';
       const bar = tall ? el.offsetWidth - el.clientWidth : 0;
       if (bar) el.style.paddingRight = Math.max(3, parseFloat(getComputedStyle(el).paddingRight) - bar) + 'px';

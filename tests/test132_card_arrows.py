@@ -26,7 +26,7 @@ LONG = '\n\n'.join(f'{n}. The beds stand on a grid now, and every path between t
 # where a card's arrows and x are on the screen, and which page it shows
 AT = """(sel) => { const c = document.querySelector(sel); if (!c) return null; const r = e => { if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left * 10) / 10, Math.round(b.top * 10) / 10]; };
   const [p, n] = [c.querySelector('.lc-pg:not(.next)'), c.querySelector('.lc-pg.next')], lc = c.matches('.lc') ? c : c.querySelector('.lc');
-  return { prev: r(p), next: r(n), x: r(c.querySelector('.lc-x')), type: lc.dataset.type, n: (c.querySelector('.lc-pgn') || {}).textContent, h: Math.round(lc.getBoundingClientRect().height) }; }"""
+  return { prev: r(p), next: r(n), x: r(c.querySelector('.lc-x')), noted: !!c.querySelector('.ld-noted'), type: lc.dataset.type, n: (c.querySelector('.lc-pgn') || {}).textContent, h: Math.round(lc.getBoundingClientRect().height) }; }"""
 CARD, VIEW, SAY = '#bubble .b-leader', '#pvLeader', '#ldSay'
 
 with sync_playwright() as p:
@@ -44,7 +44,7 @@ with sync_playwright() as p:
     def quiet():
         js("() => { for (const k of ['#gusSay', '#pxSay', '#ldSay']) { const x = document.querySelector(k); if (x && !x.hidden) { const m = x.querySelector('.lc-min'); if (m) m.click(); } } }")
     quiet()
-    js("() => { News._test.forget(); Proxima._test.forget(); News._test.typeMs(0); Hold.setQuiet(true); }")
+    js("() => { News._test.forget(); News._test.whole(true); Proxima._test.forget(); News._test.typeMs(0); Hold.setQuiet(true); }")
     gp = js("() => DB.projects.find(p => p.name === 'Garden planner').id")
     js(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: uid('l'), label: '', url: 'C:\\\\Users\\\\me\\\\garden', icon: 'folder', shortcut: true }});
       const l = blankLeader({{ name: 'Ahmed', role: 'Mine Supervisor', color: '#7FD6B5' }}); DB.leaders.push(l); p.leader = l.id;
@@ -75,7 +75,7 @@ with sync_playwright() as p:
     # ---------- the leader card, inside the building: the x's place is kept where there is none ----------
     js(f"() => FullView.open('{gp}')"); pg.wait_for_selector('#pvLeader .lc-pg.next'); pg.wait_for_timeout(500)
     s = flips(VIEW)
-    ok('inside the building, one page waits on you and has no x, and the others have one', [q['x'] is None for q in s].count(True) in (1, 2) and any(q['x'] for q in s), brief(s))
+    ok('inside the building, the page that waits on you has no x and no Noted, and the others have Noted in its place', all(q['x'] is None and q['noted'] == (q['type'] != 'approval') for q in s) and any(q['noted'] for q in s), brief(s))
     ok('flipping through them all with the pointer on one spot, neither arrow moves, and every click flips', steady(s) and len({q['n'] for q in s}) == int(s[0]['n'].split('/')[1]), brief(s))
     pg.screenshot(path=str(SH / '1320-arrows-view.png'), clip=pg.query_selector('#pvLeader').bounding_box())
     js("() => FullView.close()"); pg.wait_for_timeout(400)
@@ -115,7 +115,7 @@ with sync_playwright() as p:
         pg.mouse.click(s[0]['next'][0] + 11, s[0]['next'][1] + 11); pg.wait_for_timeout(120)
         seen.append(bars()); s.append(js(AT, SAY))
     ok('in the bubble a page that scrolls and one that does not', any(seen) and not all(seen), seen)
-    ok('and neither arrow moves, nor its x', steady(s) and len({tuple(q['x']) for q in s}) == 1, brief(s))
+    ok('and neither arrow moves, nor the x where there is one', steady(s) and len({tuple(q['x']) for q in s if q['x']}) == 1, brief(s))
     pg.screenshot(path=str(SH / '1322-arrows-bubble.png'))
     js("() => document.querySelector('#ldSayMin').click()")
 
@@ -128,9 +128,13 @@ with sync_playwright() as p:
     ok(f'with {s[0]["n"].split("/")[1].strip()} pages, neither arrow moves as the count grows', steady(s) and int(s[0]['n'].split('/')[1]) > 9, brief(s))
     js("() => FullView.close()"); js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
     s = [js(AT, CARD)]
-    x, y = s[0]['x'][0] + 12, s[0]['x'][1] + 12
-    for _ in range(3): pg.mouse.click(x, y); pg.wait_for_timeout(150); s.append(js(AT, CARD))
-    ok('taking pages away one after another, the x stays under the pointer too', len({tuple(q['x']) for q in s}) == 1 and [int(q['n'].split('/')[1]) for q in s] == list(range(int(s[0]['n'].split('/')[1]), int(s[0]['n'].split('/')[1]) - 4, -1)), brief(s))
+    for _ in range(int(s[0]['n'].split('/')[1])):                      # past what waits on you, to a page with Noted
+        if js("() => !!document.querySelector('#bubble .ld-noted')"): break
+        js("() => document.querySelector('#ldFlipNext-card').click()"); pg.wait_for_timeout(150)
+    s = [js(AT, CARD)]
+    for _ in range(3): js("() => document.querySelector('#bubble .ld-noted').click()"); pg.wait_for_timeout(200); s.append(js(AT, CARD))
+    left = [int(q['n'].split('/')[1]) for q in s]
+    ok('noting pages one after another takes each away, and the next arrow stays', all(q['next'] == s[0]['next'] for q in s) and left == list(range(left[0], left[0] - 4, -1)), brief(s))
     fit = js("""() => { const c = document.querySelector('#bubble .b-leader .lc'), t = c.querySelector('.lc-tname'), n = c.querySelector('.lc-pgn'), was = [t.textContent, n.textContent], h0 = c.querySelector('.lc-head').offsetHeight, out = [];
       n.textContent = '12 / 12'; n.style.minWidth = '48px';
       for (const k of Object.keys(NEWS_TYPES)) { t.textContent = NEWS_TYPES[k].name; const hd = c.querySelector('.lc-head'); out.push([NEWS_TYPES[k].name, hd.offsetHeight === h0 && hd.scrollWidth <= hd.clientWidth && t.getClientRects().length === 1 && t.offsetHeight < 20, hd.offsetHeight, hd.scrollWidth - hd.clientWidth, Math.round(c.querySelector('.lc-head-end').getBoundingClientRect().left - c.querySelector('.lc-type').getBoundingClientRect().right)]); }

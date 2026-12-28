@@ -34,7 +34,7 @@ with sync_playwright() as p:
     js = pg.evaluate
     for k in ['#gusSay', '#pxSay', '#ldSay']:
         js(f"() => {{ const x = document.querySelector('{k}'); if (x && !x.hidden) {{ const m = x.querySelector('.lc-min'); if (m) m.click(); }} }}")
-    js("() => { News._test.forget(); Proxima._test.forget(); News._test.typeMs(0); }")
+    js("() => { News._test.forget(); News._test.whole(true); Proxima._test.forget(); News._test.typeMs(0); }")
     gp = js("() => DB.projects.find(p => p.name === 'Garden planner').id")
     js(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: uid('l'), label: '', url: 'C:\\\\Users\\\\me\\\\garden', icon: 'folder', shortcut: true }});
       const l = blankLeader({{ name: 'Ahmed', role: 'Mine Supervisor', color: '#7FD6B5' }}); DB.leaders.push(l); p.leader = l.id;
@@ -78,8 +78,8 @@ with sync_playwright() as p:
     js("() => document.querySelector('#newsList .news-tile .news-face').click()"); pg.wait_for_timeout(400)
     s = bub()
     ok(f'a click on the face opens the page it has ({s and (s["n"], s["type"])})', s and s['n'] == '' and s['type'] == 'headsup')
-    ok(f'Heads up with no thread on its task: no Check T3, nor Go to it ({js("() => [...document.querySelectorAll(\'#ldSay .ld-acts .btn\')].map(x => x.textContent)")})',
-       js("() => [...document.querySelectorAll('#ldSay .ld-acts .btn')].map(x => x.textContent)") == [])
+    ok(f'Heads up with no thread on its task: no Check T3, nor Go to it, only Noted ({js("() => [...document.querySelectorAll(\'#ldSay .ld-acts .btn\')].map(x => x.textContent)")})',
+       js("() => [...document.querySelectorAll('#ldSay .ld-acts .btn')].map(x => x.textContent)") == ['Noted'])
     pg.screenshot(path=str(SH / '615-card-news-t3.png'), clip=pg.query_selector('#ldSay').bounding_box())
     pg.click('#ldSayClose'); pg.wait_for_timeout(300)
     ok(f'its x takes the page away: its news out of News, and the bubble closes ({items()})', bub() is None and items() == [])

@@ -15,6 +15,7 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
     pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.wait_for_function("() => typeof News !== 'undefined'"); pg.evaluate("() => News._test.whole(true)")     # the news on the map's card too, to read it there
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     card = lambda: ev("() => document.querySelector('#bubble').innerText")
@@ -84,6 +85,7 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
     pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.wait_for_function("() => typeof News !== 'undefined'"); pg.evaluate("() => News._test.whole(true)")     # the news on the map's card too, to read it there
     ev = pg.evaluate
     wait = lambda js, t=5000: until(pg, lambda: ev(js), t)
     ev("""() => { const p = DB.projects.find(p => p.name === 'Garden planner'), t = p.todos.find(t => !t.done);

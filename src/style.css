@@ -2370,6 +2370,31 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .lc-type { display: inline-flex; align-items: center; gap: 6px; padding: 3px 7px 2px 5px; background: color-mix(in srgb, var(--t) 24%, var(--paper)); color: color-mix(in srgb, var(--t) 72%, #FFFFFF); }
 .lc-ticon { display: inline-flex; flex: none; color: color-mix(in srgb, var(--t) 72%, #FFFFFF); }
 .lc-tname { white-space: nowrap; font: 400 13.5px/1 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--t) 72%, #FFFFFF); letter-spacing: .2px; }
+/* a task Claude is at work on: Working, its mark flashing on the beat of a task's T3 mark in the lists; beside another
+   type's name on the status card the mark alone, for the arrows to keep their place */
+.lc-work { --t: #FF8B6B; }
+.lc-work .lc-ticon { color: #FF8B6B; animation: claude-pulse 1.3s steps(2, jump-none) infinite; }
+.m-still .lc-work .lc-ticon { animation: none; }
+.lc[data-where="card"] .lc-type.lc-work:not(.alone) { padding: 4px 5px; }
+.lc[data-where="card"] .lc-type.lc-work:not(.alone) .lc-tname { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+/* what needs you, what works, and news (Working and Needs Me, Round 1): the tabs over the card's head */
+.lc-tabs { display: flex; flex: none; gap: 2px; background: #120F1F; border-bottom: 2px solid color-mix(in srgb, var(--t) 45%, var(--paper)); }
+.lc-tab { --k: #A39BBD; flex: 1 1 auto; display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; min-height: 30px; padding: 4px 6px 3px; border: 0; cursor: pointer; white-space: nowrap;
+  font: 400 13.5px/1 var(--f-pixel); font-variant-ligatures: no-common-ligatures; background: color-mix(in srgb, var(--k) 8%, var(--paper)); color: color-mix(in srgb, var(--k) 60%, #FFFFFF); }
+.lc-tab[data-k="you"] { --k: #FF4D5E; } .lc-tab[data-k="work"] { --k: #FF8B6B; }
+.lc-tab:hover:not(:disabled) { background: color-mix(in srgb, var(--k) 20%, var(--paper)); }
+.lc-tab b { font: 600 12px/1 var(--f-body); padding: 2px 5px; background: color-mix(in srgb, var(--k) 26%, var(--paper)); color: #FFFFFF; }
+.lc-tab[aria-selected="true"] { background: color-mix(in srgb, var(--k) 34%, var(--paper)); color: #FFFFFF; box-shadow: inset 0 3px 0 0 var(--k); }
+.lc-tab[aria-selected="true"] b { background: var(--k); color: #1A1628; }
+.lc-tab:disabled { opacity: .45; cursor: default; }
+.lc-tab:focus-visible { outline-offset: -4px !important; }
+/* on the map, how much more waits inside */
+.lc-inside { display: flex; align-items: center; gap: 7px; margin: 0; padding: 7px 12px 6px; font-size: 12.5px; line-height: 1.3; color: var(--ink-soft); border-top: 2px solid color-mix(in srgb, var(--edge) 55%, var(--paper)); }
+.lc-inside .lc-ticon { flex: none; }
+/* Claude's thought by the face, the side bar's own bubble */
+.lc-idea { flex: none; width: fit-content; max-width: 100%; margin: 7px 0 0 8px; font-size: 12px; background: color-mix(in srgb, #FF8B6B 9%, #2E2748); }
+.lc-idea::before, .lc-idea::after { background: color-mix(in srgb, #FF8B6B 9%, #2E2748); }
+.lc[data-where="card"] .lc-idea { font-size: 11px; }
 .lc-head-end { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; }
 .lc-head-end:empty { display: none; }
 .lc .ld-flip.lc-pager, .lc-say .ld-flip.lc-pager { display: inline-flex; align-items: center; gap: 6px; margin: 0 6px 0 0; }
@@ -2471,7 +2496,6 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .lc-commit-why { margin: 4px 0 0; flex-basis: 100%; font-size: 12px; color: var(--muted); }
 .lc-committed { display: flex; align-items: flex-start; gap: 5px; margin: 4px 0 0 10px; font-size: 12.5px; line-height: 1.4; color: var(--ink-soft); overflow-wrap: anywhere; }
 .lc-committed .ic { flex: none; margin-top: 2px; color: #74C997; }
-.lc-thought { margin: 8px 0 0 10px; padding: 6px 9px; font-size: 12.5px; font-style: italic; line-height: 1.4; color: var(--ink-soft); background: var(--haze); box-shadow: 0 0 0 2px var(--edge); overflow-wrap: anywhere; }
 .lc-atts { display: grid; gap: 8px; margin: 8px 0 0 10px; }
 .lc-att { display: flex; align-items: center; gap: 4px 8px; flex-wrap: wrap; min-width: 0; font-size: 13px; }
 .lc-att-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; flex: 1; overflow-wrap: anywhere; }

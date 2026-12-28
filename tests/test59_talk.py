@@ -140,7 +140,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         ctx.add_init_script(FAKE)
         pg = ctx.new_page()
         pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-        pg.goto(FILE); pg.wait_for_timeout(2000)
+        pg.goto(FILE); pg.wait_for_timeout(2000); pg.evaluate("() => News._test.whole(true)")
         ev = pg.evaluate
         gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
         op = ev("() => DB.projects.find(p => p.name !== 'Garden planner').id")
@@ -148,7 +148,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
             p.links.push({{ id: 'l-g', label: '', url: {json.dumps(str(garden))}, icon: 'folder', shortcut: true }});
             o.links.push({{ id: 'l-o', label: '', url: {json.dumps(str(other))}, icon: 'folder', shortcut: true }}); delete o.leader;
             const l = blankLeader({{ name: 'Fern Rowe', role: 'Head Gardener' }}); DB.leaders.push(l); setLeader(p, l.id); window.changed(p); window.changed(o); }}""")
-        ev("() => { News._test.forget(); News.renderSection(); News._test.sayMs(600000); }")
+        ev("() => { News._test.forget(); News.renderSection(); News._test.whole(true); News._test.sayMs(600000); }")
         ev("() => Settings.open('links')"); pg.wait_for_timeout(200)
         pg.click('#btnClaudeConnect'); pg.wait_for_timeout(500)
         ev("() => Settings.close()"); pg.wait_for_timeout(200)

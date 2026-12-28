@@ -152,7 +152,7 @@ const Gus = (() => {
     const b = $('.gus-row', $('#gusSay')) || $('#gusSayClose');
     if (b) b.focus({ preventScroll: true });
   }
-  /* His x: what he said is heard, clean streets too, and he steps away once the streets are clean. Minimize: it waits. */
+  /* Noted, his x until 1.0.45: what he said is heard, clean streets too, and he steps away once the streets are clean. Minimize: it waits. */
   function heard() {
     if (clean && line === clean) clean = '';
     hush();
@@ -197,7 +197,6 @@ const Gus = (() => {
   }
 
   function init() {
-    $('#gusSayClose').innerHTML = iconSvg('close', 12);
     $('#gusSayClose').addEventListener('click', heard);
     $('#gusSayMin').innerHTML = iconSvg('minus', 12);
     $('#gusSayMin').addEventListener('click', hush);
