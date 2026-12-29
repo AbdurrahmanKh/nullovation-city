@@ -247,8 +247,8 @@ with sync_playwright() as p:
     now = js("""() => { const b = document.querySelector('#pv .pv-now'); if (!b) return null;
       return { head: b.querySelector('.pv-now-head').textContent, rows: [...b.querySelectorAll('li.task')].map(li => [li.querySelector('.task-title').textContent, (li.querySelector('.pv-now-ms') || {}).textContent, [...li.classList].join(' ')]),
         first: b.compareDocumentPosition(document.querySelector('#pv .ms-list')) & Node.DOCUMENT_POSITION_FOLLOWING }; }""")
-    ok(f'Working now on: a group above the milestones with the task and its milestone, and the one that waits on you ({now})',
-       now and now['head'] == 'Working now(2)' and now['rows'][0][:2] == [BEDS, 'First release'] and 't3-working' in now['rows'][0][2] and now['rows'][1][0] == PLAN and 't3-waits' in now['rows'][1][2] and now['first'], now)
+    ok(f'Working now on: a group above the milestones with the task working and its milestone, and not the one that waits on you ({now})',
+       now and now['head'] == 'Working now(1)' and now['rows'][0][:2] == [BEDS, 'First release'] and 't3-working' in now['rows'][0][2] and len(now['rows']) == 1 and now['first'], now)
     ok('the task still shows in its milestone too', row(BEDS) is not None and 't3-working' in row(BEDS)['cls'])
     pg.screenshot(path=str(SH / '665-t3-working-now.png'), clip=pg.query_selector('#pv [data-sec="todos"]').bounding_box())
     pg.click('#pv .pv-now .task-title'); pg.wait_for_timeout(500)
@@ -276,7 +276,7 @@ with sync_playwright() as p:
     # ---------- the thread stops, and comes back ----------
     watch(beds='completed')
     r = row(BEDS)
-    ok(f'once the thread stops, the task stops moving and Working now drops it ({r and (r["cls"], r["mark"])})', r and r['cls'] == [] and 't3m-orbit' not in (r['mark'] or []) and js("() => [...document.querySelectorAll('#pv .pv-now li.task .task-title')].map(e => e.textContent)") == [PLAN], r)
+    ok(f'once the thread stops, the task stops moving and Working now drops it, the waiting one with it ({r and (r["cls"], r["mark"])})', r and r['cls'] == [] and 't3m-orbit' not in (r['mark'] or []) and not js("() => !!document.querySelector('#pv .pv-now')"), r)
     watch()
     ok('working again: it moves again, and Working now is back', 't3-working' in (row(BEDS) or {}).get('cls', []) and js("() => !!document.querySelector('#pv .pv-now')"))
 

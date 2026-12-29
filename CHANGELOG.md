@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.3 (2026-12-30)
+
+Working now leaves out tasks that wait on you (his task "Remove paused (waiting) tasks from working now").
+- **Working now:** the group lists only the tasks Claude works on in T3; a task that waits on you, the ? above it, stays in its milestone, yellow, and leaves the group.
+- **Tests:** the T3 at work pass checks the group holds only the working task, and that it goes once nothing works.
+
 ## 1.1.2 (2026-12-30)
 
 The Attack panel says how long each task has been at it, and an attack that is over keeps its rows (his task "Attack UX enhancements: Methodical", the second of three passes over the attack's UX).
