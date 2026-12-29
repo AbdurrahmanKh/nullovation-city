@@ -38,7 +38,7 @@ Everything else below is reasoned, not asked, and marked so where it matters.
 - **Its tasks:** every open task of the building, by milestone, each with a box to pick it. Errands cannot be picked (reasoned in Attack System, Round 1). A task whose round waits for answers says so, and its round joins the side panel as soon as the attack starts.
 - **Need Wizard:** beside each picked task, a clear button that marks it Needs a round, the same mark as the task panel's box, so it stays on the task. Its look and words come with the popup's mock.
 - **The agent:** the building's T3 agent and effort, as Open in Claude names them, one for the whole attack, with the same pick to change it (reasoned).
-- **Attack:** greyed while the folder has changes not committed, saying so, since every merge lands in that folder (reasoned). One click starts every picked task at once.
+- **Attack:** greyed while the folder cannot be attacked, saying why. One click starts every picked task at once. (Files not committed there greyed it too, reasoned, until Attack UX: Methodical, Round 1, A1, "Start anyway": they stay as they are, and each task's copy is made from the last commit.)
 - **One at a time (reasoned):** one running attack in the city. Tasks picked while it runs join it with Attack again; attacking several buildings at once comes later.
 
 ## 2. Each task on its own

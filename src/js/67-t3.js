@@ -391,11 +391,16 @@ const T3 = (() => {
      written in the last 90 seconds (the watcher writes at least every 30). */
   const WATCH_EVERY = 3000, WATCH_STALE = 90e3;
   let watched = null, watchT = 0, watchBusy = false;
+  /* The watcher stopped: its file has gone unwritten for WATCH_STALE, and the city has seen it so for STOPPED_MS, so a
+     long look of its own, or a PC just awake, is not taken for one. */
+  const STOPPED_MS = 60e3;
+  let staleAt = 0, heardAs = '';
+  const stopped = () => !!watched && !watchLive() && !!staleAt && Date.now() - staleAt > STOPPED_MS;
   async function readWatch() {
     clearTimeout(watchT);
     if (!watchBusy && typeof ClaudeWork !== 'undefined' && ClaudeWork.folder() && !document.hidden) {
       watchBusy = true;
-      let d = null;
+      let d = null, moved = false;
       try { d = JSON.parse(await ClaudeWork.read(SUB + '/watch.json')); } catch (e) { d = null; }
       if (d && d.app === 'nullovation-city' && d.kind === 't3-watch' && typeof d.at === 'number') {
         const threads = Array.isArray(d.threads) ? d.threads.filter(x => x && typeof x.id === 'string').map(bgWaits) : [];
@@ -409,15 +414,19 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.setup]]), moved = !watched || watched.sig !== sig;
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.setup]]);
+        moved = !watched || watched.sig !== sig;
         watched = { at: d.at, setup: d.setup, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
           attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof ClaudeInbox !== 'undefined' && Array.isArray(d.commits)) ClaudeInbox.madeByHand(d.commits);   // a commit you made yourself leaves the card
         if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
-        if (moved) { fillKept(); watchMoved(); }
+        if (moved) fillKept();
       }
+      staleAt = watchLive() ? 0 : staleAt || Date.now();
+      const as = watchLive() ? 'live' : stopped() ? 'stopped' : 'stale';     // gone quiet, or heard again with nothing new: what it says shows otherwise
+      if (moved || (watched && as !== heardAs)) { heardAs = as; watchMoved(); }
       watchBusy = false;
     }
     watchT = setTimeout(readWatch, WATCH_EVERY);
@@ -1394,12 +1403,12 @@ const T3 = (() => {
     mergeChat, setupHere,
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
     viewChats, chatOf, keepsChats, onChat: fn => chatSubs.add(fn), stopTurn, changeAgent, T3_WINDOW,          // whole conversations, in a leader's panel
-    closed: () => !!(watchLive() && !watched.running), watching: () => watchLive(),
+    closed: () => !!(watchLive() && !watched.running), stopped, watching: () => watchLive(),
     fromUpdate, workedOn, onlyAdded, link, unlink, keepers, addedIn, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
     attack, checkFolders, folderState, keepThread, follow, goOn, letGo, tune, resolve, agentCols, agentFor,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
     talkOf, settleThread, stopThread, agentEls,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), several: () => !!(watchLive() && watched.several),      // it runs several attacks at once (1.0.25)
-    watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [],   // the last word on them, the watcher away or not
+    watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [], able: what => !!(watched && watched[what]),   // its last word on them, and what it can do, the watcher away or not
     MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, waitsOnYou, dressRow, sample,   // T3 at work (0.2.9)
     _crew: () => ({ legs, drones: crewNow() }),                              // Claude's drones round the mark, for the tests (0.2.18)
     _test: { times: (take, run) => { TAKE_MS = take; RUN_MS = run; }, warned: v => { orgWarned = !!v; }, readChats } };

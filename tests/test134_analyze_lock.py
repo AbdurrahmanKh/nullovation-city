@@ -62,6 +62,7 @@ with sync_playwright() as p:
     text = lambda sel: ev(f"() => {{ const e = document.querySelector({json.dumps(sel)}); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }}")
     texts = lambda sel: ev(f"() => [...document.querySelectorAll({json.dumps(sel)})].map(e => e.textContent.replace(/\\s+/g, ' ').trim())")
     has = lambda sel: ev(f"() => !!document.querySelector({json.dumps(sel)})")
+    listed = lambda: ev("() => { const n = document.querySelector('.atk-none-h[aria-expanded=\"false\"] .n'); return document.querySelectorAll('.atk-task').length + (n ? +n.textContent : 0); }")     # those folded away in no wave too
     files = lambda pat: ev("(p) => [...window.__sub.keys()].filter(k => new RegExp(p).test(k)).map(k => JSON.parse(window.__sub.get(k).text))", pat)
     clear = lambda pat: ev("(p) => { for (const k of [...window.__sub.keys()]) if (new RegExp(p).test(k)) window.__sub.delete(k); }", pat)
     toast = lambda: ev("() => { const t = document.querySelector('#toast'); return t.classList.contains('show') ? t.textContent.replace(/\\s+/g, ' ') : ''; }")
@@ -215,12 +216,12 @@ with sync_playwright() as p:
     inbox([{'do': 'attack-groups', 'groups': G}], thread='mcp:read-1')
     x = board()
     ok('the waves are in: the building is free at once, the board ending over them', lock() is None and x.get('phase') == 'end' and has('.anz-board.over') and texts('.atk-wave-title') == ['Beds you can draw', 'A plan you can keep'] and text('.atk-none-h') == 'In no wave2', (x, texts('.atk-wave-title'), text('.atk-none-h')))
-    ok('its leader says where we start', line() == 'Claude sorted these into two waves. We start with Beds you can draw.', line())
+    ok('its leader says where we start', line() == 'Claude sorted these into two waves. We start with \u201cBeds you can draw\u201d.', line())
     ok('red string runs from each task to the one it waits for', until(pg, lambda: sorted((s['from'], s['to']) for s in board().get('strings', []) if s['real']) == sorted([(ids[T2], ids[T1]), (ids[T3t], ids[T1])]), 2500), board().get('strings'))
     shot('string')
     ev("() => { window.__first = document.querySelector('.atk-task'); Attack.refresh(); }")
     ok('news of the city meanwhile does not cut it short', board().get('phase') == 'end' and ev("() => window.__first.isConnected"))
-    ok('and it goes by itself, leaving the list', until(pg, lambda: not board() and not has('.anz-board') and not canvas(), 6000) and len(texts('.atk-task')) == 5, board())
+    ok('and it goes by itself, leaving the list', until(pg, lambda: not board() and not has('.anz-board') and not canvas(), 6000) and listed() == 5, board())
     ok('what was ticked is ticked, and all of the foot is back', sorted(picked()) == sorted([ids[T1], ids[T2], ids[T3t]]) and len(usable()) > 4 and text('#atkAnalyze') == 'Analyze' and text('#atkGo') == 'Attack in 2 waves', (picked(), usable(), text('#atkGo')))
     pg.wait_for_timeout(300); shot('sorted')
 
@@ -241,7 +242,7 @@ with sync_playwright() as p:
     pg.wait_for_timeout(700); pg.focus('#atkAnalyze'); pg.keyboard.press('Enter'); pg.keyboard.press('Enter'); x = board()
     ok('Cancel: the pins pop out, and each note is its row again', x.get('phase') == 'lift' and has('.anz-board.over') and ev(f"() => document.querySelector('.atk-task[data-id=\"{ids[T1]}\"]').getAnimations().length") == 1, x)
     pg.wait_for_timeout(250)
-    ok('Cancel gives the list back at once, with its ticks and its waves, a second press starting nothing', lock() is None and not files('^t3/send-') and sorted(picked()) == sorted([ids[T1], ids[T2]]) and plan().get('waves') == before['waves'] and len(texts('.atk-task')) == 5, (lock(), picked()))
+    ok('Cancel gives the list back at once, with its ticks and its waves, a second press starting nothing', lock() is None and not files('^t3/send-') and sorted(picked()) == sorted([ids[T1], ids[T2]]) and plan().get('waves') == before['waves'] and listed() == 5, (lock(), picked()))
     ok('the focus on Analyze, its leader saying so', focus() == 'atkAnalyze' and text('#atkAnalyze') == 'Analyze' and line() == 'Stopped, and its conversation is settled. Everything is as you left it.', (focus(), line()))
     o = files('^t3/organize-')
     ok('the watcher is asked to stop Claude there and settle the thread', len(o) == 1 and {k: o[0].get(k) for k in ('app', 'kind', 'settle', 'unsettle', 'stop')} == {'app': 'nullovation-city', 'kind': 't3-organize', 'settle': ['mcp:read-3'], 'unsettle': [], 'stop': ['mcp:read-3']}, o)
@@ -257,7 +258,7 @@ with sync_playwright() as p:
 
     # ---------- Cancel before T3 has it ----------
     s = press(); pg.wait_for_timeout(700); pg.click('#atkAnalyze'); pg.wait_for_timeout(200)
-    ok('cancelled before T3 answers, the list is back all the same', lock() is None and len(texts('.atk-task')) == 5 and not files('^t3/organize-'))
+    ok('cancelled before T3 answers, the list is back all the same', lock() is None and listed() == 5 and not files('^t3/organize-'))
     answers(s, ok=True, thread='mcp:read-4', env='env-1', effort='high'); pg.wait_for_timeout(500)
     o = files('^t3/organize-')
     ok('and T3\'s answer stops the thread as it starts, locking nothing', lock() is None and 'asked' not in plan() and len(o) == 1 and o[0]['stop'] == ['mcp:read-4'] and toast() == '', (lock(), o, toast()))
@@ -280,7 +281,7 @@ with sync_playwright() as p:
     s = press(); answers(s, ok=True, thread='mcp:read-6', env='env-1', effort='high'); watch([th('mcp:read-6', 'running')])
     watch([th('mcp:read-6', 'idle')])
     ok('its turn over, the waves get a moment to come', lock() is not None and has('.anz-board'), lock())
-    ok('then the list is back, its leader saying it stopped', until(pg, lambda: lock() is None and len(texts('.atk-task')) == 5, 9000) and line() == 'Claude stopped without an answer. Nothing here changed.', (lock(), line()))
+    ok('then the list is back, its leader saying it stopped', until(pg, lambda: lock() is None and listed() == 5, 9000) and line() == 'Claude stopped without an answer. Nothing here changed.', (lock(), line()))
     ok('and that no waves came, until you put it away', text('.atk-read') == 'Claude stopped reading without sending any waves.' and has('.atk-read .atk-open') and text('#atkAnalyze') == 'Analyze', text('.atk-read'))
     until(pg, lambda: not board(), 2500); shot('stopped')
     pg.click('.atk-read-x'); pg.wait_for_timeout(100); ok('the x puts it away', not has('.atk-read') and 'asked' not in plan(), plan())
@@ -298,7 +299,7 @@ with sync_playwright() as p:
     pg.click('[data-key="sure-read"]'); until(pg, lambda: len(files('^t3/send-')) == 1, 3000)
     ok('his yes locks it, the focus on Cancel, the warning gone', (lock() or {}).get('n') == 2 and has('.anz-board') and focus() == 'atkAnalyze' and text('#atkAnalyze') == 'Cancel' and not has('.atk-sure'), (lock(), focus()))
     answers(files('^t3/send-')[0], ok=True, thread='mcp:mine-1', env='env-1', effort='high'); watch([th('mcp:mine-1', 'running')])
-    ok('the toast of what he did just before is still there', 'Took Icons apart.' in toast(), toast())
+    ok('the toast of what he did just before is still there', 'Took \u201cIcons\u201d apart.' in toast(), toast())
     ev("() => [...document.querySelectorAll('#toast button')].find(b => b.textContent.trim() === 'Undo').click()"); pg.wait_for_timeout(150)
     ok('its Undo gives the wave back and leaves the building locked', lock()['thread'] == 'mcp:mine-1' and has('.anz-board') and [w['name'] for w in plan()['waves']] == ['Mine', 'After mine', 'Icons'], (lock(), plan()))
     pg.wait_for_timeout(700); pg.click('#atkAnalyze'); pg.wait_for_timeout(300)
@@ -314,7 +315,7 @@ with sync_playwright() as p:
 
     # ---------- T3 does not take it, or is closed ----------
     quiet(); until(pg, lambda: not board(), 2500); s = press(); answers(s, ok=False, error='T3 could not start the thread: no such model.')
-    ok('T3 refusing it: the list is back, its words in the toast', lock() is None and len(texts('.atk-task')) == 5 and 'no such model' in toast(), (lock(), toast()))
+    ok('T3 refusing it: the list is back, its words in the toast', lock() is None and listed() == 5 and 'no such model' in toast(), (lock(), toast()))
     quiet(); until(pg, lambda: not board(), 2500); s = press(); answers(s, ok=False, down=True, error='T3 Code is not running.'); pg.wait_for_timeout(300)
     held = json.loads(ev("() => localStorage.getItem('nullovation-city:t3Held')") or '{}')
     ok('T3 closed: the list is back, and the analysis waits in News, as any send does', lock() is None and 'waits in News' in toast() and [len(v['tasks']) for v in held.values()] == [2], (lock(), toast(), held))

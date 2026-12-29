@@ -230,8 +230,8 @@ with sync_playwright() as p:
     ok('a task whose review brought no picture shows none', ev("() => [...document.querySelectorAll('.rv-task')].map(e => !!e.querySelector('.rv-pic'))") == [True, False, False])
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
     ev("() => { Attack.open(); }"); pg.wait_for_timeout(200)
-    ok('Past attacks keeps it', text('.atk-past-item .atk-reviewed') == 'Reviewed: 2 problems fixed, 1 problem left as it is and 4 things to look at.Read the review', text('.atk-past-item .atk-reviewed'))
-    ev("() => { window.__sub.delete('t3/attack-aX/review-k1.png'); document.querySelector('.atk-past-item .atk-read-it').click(); }"); pg.wait_for_timeout(300)
+    ok('the attack that is over keeps it, over its rows, each with its own', ev("() => document.querySelectorAll('.atk-over .atk-row .atk-reviewed').length") == 3 and text('.atk-over > .atk-reviewed') == 'Reviewed: 2 problems fixed, 1 problem left as it is and 4 things to look at.Read the review', text('.atk-over'))
+    ev("() => { window.__sub.delete('t3/attack-aX/review-k1.png'); document.querySelector('.atk-over > .atk-reviewed .atk-read-it').click(); }"); pg.wait_for_timeout(300)
     ok('on another PC, or with its picture gone, it says where it is', text('.rv-pic') == 'Its picture is on the PC the attack ran on.', text('.rv-pic'))
     pg.keyboard.press('Escape')
 

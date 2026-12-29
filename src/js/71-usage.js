@@ -49,7 +49,9 @@ const Usage = (() => {
   }
   const level = v => (v >= 90 ? 'red' : v >= 75 ? 'gold' : 'calm');
   const clock = ms => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
-  const dayAt = ms => (ymd(ms) === ymd() ? 'today' : new Date(ms).toLocaleDateString('en-GB', { weekday: 'long' })) + ' at ' + clock(ms);   // Monday at 18:00
+  /* When a time comes: the hour alone, and its day too only when it is over 12 hours away (Attack UX: Methodical, Round 1,
+     17: at 23:20 it said Tuesday at 01:00 for a time 100 minutes away). */
+  const dayAt = ms => (ms - Date.now() <= 12 * 3600e3 ? '' : (ymd(ms) === ymd() ? 'today' : new Date(ms).toLocaleDateString('en-GB', { weekday: 'long' })) + ' ') + 'at ' + clock(ms);   // at 03:30, or Monday at 18:00
   function left(ms) {
     const m = Math.max(1, Math.round((ms - Date.now()) / 60000)), hr = Math.floor(m / 60);
     return hr ? hr + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';

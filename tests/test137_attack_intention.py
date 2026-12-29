@@ -55,7 +55,7 @@ with sync_playwright() as p:
     ctx.add_init_script(FAKE)
     pg = ctx.new_page(); pg.set_default_timeout(8000)
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); until(pg, lambda: pg.evaluate("() => typeof Attack !== 'undefined' && !!document.querySelector('#btnAttack')"))
+    pg.goto(FILE); until(pg, lambda: pg.evaluate("() => typeof Attack !== 'undefined' && !!document.querySelector('#btnAttack') && DB.projects.some(p => p.name === 'Garden planner')"))
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     names = ['Draw the beds on a grid', 'Save a plan as a file', 'Add plant icons', 'Tune the watering reminders', 'Publish the app']
@@ -133,7 +133,7 @@ with sync_playwright() as p:
     pg.screenshot(path=str(SHOTS / 'test137_rows.png')); pg.mouse.move(5, 5); pg.wait_for_timeout(60)
 
     # ---------- the head, the leader's link, Add more ----------
-    ok(f'the head is one line ({text(".atk-since")})', text('.atk-since').startswith('Started ') and text('.atk-since').endswith('so far. ?') and not there('.atk-run-folder'), text('.atk-since'))
+    ok(f'how long it has run is in the leader\'s box ({text(".atk-lead-time")})', text('.atk-lead .atk-lead-time') == '38 min so far?' and not there('.atk-run-folder'), text('.atk-lead'))
     pg.click('[data-key="more-about"]'); pg.wait_for_timeout(80)
     ok('its ? says how it goes, and the folder (11)', 'merged into main, one at a time' in (text('.atk-says') or '') and 'Claude runs the full tests, then pushes.' in text('.atk-says') and FOLDER in (text('.atk-says') or ''), text('.atk-says'))
     pg.click('[data-key="more-about"]')

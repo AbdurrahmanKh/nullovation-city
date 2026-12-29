@@ -127,7 +127,7 @@ with sync_playwright() as p:
     # ---------- the least Claude may pick (Minimum Allowed Model, Round 1) ----------
     least = lambda: ev("() => JSON.parse(JSON.stringify(DB.city.analyzeMin))")
     told = lambda: ev("() => Attack._test.told(getProject('" + gp + "'))")
-    ok('beside Analyze, the least Claude may pick: every model, none on low (A1)', text('.atk-analyzes') == 'Analyzeat leastHaiku 5.5, Medium' and least() == {'model': '', 'effort': 'medium'}, (text('.atk-analyzes'), least()))
+    ok('beside Analyze, the least Claude may pick: every model, none on low (A1)', text('.atk-analyzes') == 'Analyzemay pickHaiku 5.5, Medium and up' and least() == {'model': '', 'effort': 'medium'}, (text('.atk-analyzes'), least()))
     ok('Claude is given no low, and the least by its name', ': low' not in m and 'claude-haiku-5-5 (Haiku 5.5): medium, high, xhigh, max' in m and 'the least I allow is Haiku 5.5, Medium.' in m, m[m.find('## Models'):][:500])
     pg.click('[data-key="ag-least"]'); pg.wait_for_timeout(120)
     ok('its list opens at the foot: the lightest model, the lowest effort, all to pick from', texts('.atk-foot .oc-col-head') == ['Lightest model', 'Lowest effort'] and texts('.atk-foot .oc-efforts .oc-folder-opt')[0] == 'Low' and focus() == 'al-m-claude-haiku-5-5', (texts('.atk-foot .oc-col-head'), focus()))
@@ -135,7 +135,7 @@ with sync_playwright() as p:
     pg.click('.atk-foot [data-agent="claude-sonnet-5-6"]'); pg.wait_for_timeout(120)
     ok('a model picked leaves it open for its effort', has('.atk-foot .atk-agents') and least()['model'] == 'claude-sonnet-5-6', least())
     pg.click('.atk-foot [data-effort="high"]'); pg.wait_for_timeout(120)
-    ok('an effort picked closes it, the focus back beside Analyze', not has('.atk-foot .atk-agents') and focus() == 'ag-least' and text('[data-key="ag-least"]') == 'Sonnet 5.6, High', (focus(), text('[data-key="ag-least"]')))
+    ok('an effort picked closes it, the focus back beside Analyze', not has('.atk-foot .atk-agents') and focus() == 'ag-least' and text('[data-key="ag-least"]') == 'Sonnet 5.6, High and up', (focus(), text('[data-key="ag-least"]')))
     ok('Claude is then told of nothing lighter', 'claude-haiku' not in told() and 'claude-sonnet-5-6 (Sonnet 5.6): high, xhigh, max' in told() and 'the least I allow is Sonnet 5.6, High.' in told(), told()[:1500])
     inbox([{'do': 'attack-groups', 'groups': [{'name': 'One', 'test': 'Try.', 'tasks': [{'task': T1, 'model': 'claude-haiku-5-5', 'effort': 'low'}, {'task': T2, 'model': 'claude-sonnet-5-6', 'effort': 'medium'}, {'task': T4, 'model': 'claude-opus-5-6', 'effort': 'max'}, {'task': T3t, 'model': 'claude-opus-5-6'}]}], 'merge': {'model': 'claude-haiku-5-5', 'effort': 'max'}}])
     ok('what Claude still picks under it is raised, the merges too, and what is over it stays', [row(t)['model'] for t in (T1, T2, T4, T3t)] == ['Sonnet 5.6, High', 'Sonnet 5.6, High', 'Opus 5.6, Max', 'Opus 5.6, High'] and text('.atk-model:nth-child(2)') == 'Merges:Sonnet 5.6, Max', ([row(t) for t in (T1, T2, T4, T3t)], text('.atk-model:nth-child(2)')))
@@ -160,7 +160,7 @@ with sync_playwright() as p:
     ok('they change nothing else in the project: its milestones and its tasks stay, and Updated too', ev(f"() => getProject('{gp}').milestones.map(m => m.name).join()") == 'First release,Launch' and ev(f"() => getProject('{gp}').updatedAt") == before)
     ok('the reading is over', not has('.atk-read') and 'asked' not in plan(), plan())
     ok('a task that waits says for what, and why', row(T2)['wait'] == 'Waits for ' + T1 + ': it saves the beds it draws.' and row(T1)['wait'] is None and row(T5)['wait'] == 'Waits for ' + T2 + ' and ' + T3t + ': there is nothing to show before.', (row(T2), row(T5)))
-    ok('its leader says where to start', text('#atkLeadLine') == 'Claude sorted these into three waves. We start with Beds you can draw.', text('#atkLeadLine'))
+    ok('its leader says where to start', text('#atkLeadLine') == 'Claude sorted these into three waves. We start with \u201cBeds you can draw\u201d.', text('#atkLeadLine'))
     ok('each task wears the model picked for it', row(T1)['model'] == 'Opus 5.6, High' and row(T1)['own'] and row(T4)['model'] == 'Haiku 5.5, Medium', (row(T1), row(T4)))
     ok('one T3 no longer lists is the newest of its kind', row(T2)['model'] == 'Opus 5.6, Medium', row(T2))
     ok('one it picked none for wears nothing until picked', row(T3t)['model'] is None, row(T3t))
@@ -184,7 +184,8 @@ with sync_playwright() as p:
     pg.click('[data-key="by-waves"]')
     ev(f"() => {{ const p = getProject('{gp}'); p.todos.push(blankTodo ? {{ ...blankTodo('Say hello') }} : null); }}") if ev("() => typeof blankTodo === 'function'") else ev(f"() => {{ const p = getProject('{gp}'); p.todos.push({{ ...JSON.parse(JSON.stringify(p.todos[0])), id: 'thello', text: 'Say hello', description: '' }}); }}")
     ev("() => Attack.refresh()"); pg.wait_for_timeout(100)
-    ok('a task added since shows under them, in no wave', text('.atk-none-h') == 'In no wave1' and texts('.atk-none .atk-task-text') == ['Say hello'], texts('.atk-none'))
+    ok('a task added since is under them, in no wave, folded away', text('.atk-none-h') == 'In no wave1' and not has('.atk-none .atk-task'), texts('.atk-none'))
+    pg.click('[data-key="loose"]'); pg.wait_for_timeout(100); ok('one press away', texts('.atk-none .atk-task-text') == ['Say hello'] and focus() == 'loose', texts('.atk-none')); pg.click('[data-key="loose"]')
     ev(f"() => {{ const p = getProject('{gp}'); p.todos = p.todos.filter(t => t.text !== 'Say hello'); Attack.refresh(); }}")
 
     # ---------- a model by hand ----------
@@ -284,7 +285,7 @@ with sync_playwright() as p:
     watch([view({}, on=O)], [th('mcp:old-4', 'running')])
     rrow = lambda t: ev(f"() => {{ const r = document.querySelector('.atk-row[data-row=\"{k[t]}\"] .atk-agent'); return r ? r.textContent.trim() : null; }}")
     ok('each row says what it runs on: as the watcher says, else what T3 has for its conversation', rrow(T1) == 'Opus 5.6, High' and rrow(T4) == 'Opus 5.5', (rrow(T1), rrow(T4)))
-    ok('the waves after it show, each starting by itself', texts('.atk-rwave-say') == ['At work', 'Starts by itself after wave 1', 'Starts by itself after wave 2'] and texts('.atk-later .atk-row-title') == [T2, T3t, T5], texts('.atk-rwave-say'))
+    ok('the waves after it show, each starting by itself', texts('.atk-rwave-say') == ['0 of 2 merged', 'Starts by itself after wave 1', 'Starts by itself after wave 2'] and texts('.atk-later .atk-row-title') == [T2, T3t, T5], texts('.atk-rwave-say'))
     pg.click(f'.atk-row[data-row="{k[T4]}"] .atk-agent'); pg.wait_for_timeout(120)
     ok('the model of one at work can be changed too, its list with no Ultrathink', texts('.atk-agents .oc-col:first-child .oc-folder-opt')[0] == 'Claude Fable 5.2' and 'Ultrathink' not in texts('.atk-agents .oc-folder-opt'))
     pg.screenshot(path=str(SHOTS / 'test113_running.png'))
@@ -308,17 +309,17 @@ with sync_playwright() as p:
     recs = ev(f"() => getProject('{gp}').attacks.map(a => ({{ id: a.id, end: !!a.end, tasks: a.tasks.map(t => [t.title, t.w, !!t.soon]), waves: a.waves.map(w => [w.name, !!w.at, !!w.end]) }}))")
     ok('the wave the watcher started goes on in the same attack', recs == [{'id': a['attack'], 'end': False, 'tasks': [[T1, a['attack'], False], [T4, a['attack'], False], [T2, then[0]['attack'], False], [T3t, then[0]['attack'], True]],
        'waves': [['Beds you can draw', True, True], ['A plan you can keep', True, False], ['Out in the world', False, False]]}], recs)
-    ok('and it is said', 'Wave 1 of the attack on Garden planner is done: 2 tasks merged and pushed. Wave 2 started by itself: A plan you can keep.' in toast(), toast())
+    ok('and it is said', 'Wave 1 of the attack on Garden planner is done: 2 tasks merged and pushed. Wave 2 started by itself: \u201cA plan you can keep\u201d.' in toast(), toast())
     ok('a task of it keeps its conversation as it starts, on its model', ev(f"() => getProject('{gp}').todos.find(t => t.id === '{ids[T2]}').threads.map(x => [x.id, x.env, x.agent, x.effort])") == [['mcp:th-11', 'env-1', 'Opus 5.6', 'medium']])
     ok('one not started yet says Starting', ev(f"() => document.querySelector('.atk-row[data-row=\"{k[T3t]}\"] .atk-state').textContent") == 'Starting')
     pg.click(f'.atk-row[data-row="{k[T2]}"] .atk-agent'); pg.wait_for_timeout(120); pg.click('.atk-agents [data-agent="claude-fable-5-2"]'); pg.wait_for_timeout(200); t = files(r'^t3/tune-')[-1]
     ok('the model of a task in it is asked of its own run', t['do'] == 'agent' and t['attack'] == then[0]['attack'] and t['key'] == k[T2] and rrow(T2).startswith('Fable 5.2'), t); pg.keyboard.press('Escape')
     quiet(); watch([over, view({T2: 'merged', T3t: 'let'}, 1, (T2, T3t), state='finished', ended=started + 2000, pushed=True, then_ids=[], held='A task of the wave before it is not merged.')])
-    ok('one that did not start by itself, after a task let go of, waits, and says why', 'Test it, then start wave 3, Out in the world.' in toast() and text('.atk-start') == 'Start wave 3' and text('.atk-held') == 'It did not start by itself: a task of the wave before it is not merged.', (toast(), text('.atk-held')))
+    ok('one that did not start by itself, after a task let go of, waits, and says why', 'Test it, then start wave 3, \u201cOut in the world\u201d.' in toast() and text('.atk-start') == 'Start wave 3' and text('.atk-held') == 'It did not start by itself: a task of the wave before it is not merged.', (toast(), text('.atk-held')))
     ok('built tasks are waited for no more, and one that is not coming is said in gold', text('.atk-later .atk-wait.warn') == 'Waits for ' + T3t + ': there is nothing to show before.', text('.atk-later .atk-wait'))
     ev(f"() => {{ const a = getProject('{gp}').attacks[0]; a.end = Date.now() - 3600e3; a.waves = a.waves.filter(w => w.at); Attack.openOn(getProject('{gp}')); }}"); pg.wait_for_timeout(150)
     ok('built tasks are waited for no more', ev(f"() => document.querySelector('.atk-task[data-id=\"{ids[T5]}\"] .atk-wait')?.textContent") == 'Waits for ' + T3t + ': there is nothing to show before.', row(T5))
-    ok('its leader starts at the first wave with something to build', 'We start with A plan you can keep' in text('#atkLeadLine'), text('#atkLeadLine'))
+    ok('its leader starts at the first wave with something to build', 'We start with \u201cA plan you can keep\u201d.' in text('#atkLeadLine'), text('#atkLeadLine'))
 
     # ---------- kept, and read back with care ----------
     was = plan(); ev("() => persistNow()"); pg.wait_for_timeout(300); pg.reload(); pg.wait_for_timeout(2000)

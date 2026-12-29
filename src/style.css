@@ -2451,10 +2451,12 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 :is(button, a[href], summary, [tabindex]:not([tabindex="-1"])):focus-visible { outline: 2px dashed var(--accent) !important; outline-offset: 2px !important; }
 
 /* Numbers read as numbers in the body font: the pixel font's 2 read as 8 and its 5 as S (UX inspection, X15): a card's
-   percent, the zoom, a slider's value, the report's counts and bars, the card's page count and News' badges. */
-.pct, .zoom output, .set-slider output, .ld-vslider output, .rp-bar b, .rp-n, .px-n, .px-num, .lc-pgn, .news-badge {
+   percent, the zoom, a slider's value, the report's counts and bars, the card's page count and News' badges; and in the
+   Attack panel its counts, how many are picked, and the number in a button (Attack UX: Methodical, Round 1, 3). */
+.pct, .zoom output, .set-slider output, .ld-vslider output, .rp-bar b, .rp-n, .px-n, .px-num, .lc-pgn, .news-badge, .atk-num, .atk-ms .n, .atk-ms-picked, .atk-grey-head .n {
   font-family: "Readex Pro", system-ui, sans-serif !important; font-weight: 600; letter-spacing: 0;
 }
+.atk-num { font-size: .94em; font-variant-numeric: tabular-nums; }
 
 /* ---------- the leader's panel (The Leader's Terminal, Rounds 1 and 2): a building's conversations, whole, inside the
    building across its width and large over the city; and small, on the status card and in the bubble. --k is what a
@@ -2799,6 +2801,16 @@ textarea.field.ch-in-box { flex: 1; min-width: 0; height: 38px; min-height: 38px
 .atk-lead-line.typing .ty { opacity: 0; }
 .atk-lead-line.typing .ty.on { opacity: 1; }
 .atk-lead .atk-lead-thought { margin: 10px 0 0 14px; }
+/* while an attack runs, at the right of the leader's name: how long so far, Auto start waves and Stop, on a line of their
+   own where there is no room (Attack UX: Methodical, Round 1, 4); and under the line, what gets a halted one going (7) */
+.atk-lead-top { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 16px; }
+.atk-lead-side { margin-left: auto; display: flex; align-items: center; flex-wrap: wrap; justify-content: flex-end; gap: 6px 16px; font-size: 13.5px; color: var(--ink-soft); }
+.atk-lead-time { display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.atk-lead-side .atk-auto { white-space: nowrap; }
+.atk-lead-do { display: inline-flex; align-items: center; gap: 6px; margin: 9px 0 0 12px; background: #4A3A20; box-shadow: 0 0 0 2px #FFD27A; color: #fff; }
+.atk-lead-do:hover, .atk-lead-do:focus-visible { background: #5E4A28; }
+.atk-lead-do .ic { display: inline-flex; }
+@container (max-width: 600px) { .atk-lead-side { margin-left: 0; justify-content: flex-start; } }
 .atk-run-main { position: relative; }                       /* the leader paces on its rows' top line */
 /* a level 1 panel docked on the map's left, like the project view and All tasks (his task "Attack system
    improvements"; a popup over most of the screen until then): it scrolls as one, the buildings beside the tasks stay
@@ -2845,7 +2857,7 @@ textarea.field.ch-in-box { flex: 1; min-width: 0; height: 38px; min-height: 38px
 .atk-ms .n { font-size: 12px; color: var(--muted); }
 .atk-ms:hover .atk-ms-name, .atk-ms:focus-visible .atk-ms-name { text-decoration: underline; }
 .atk-ms-none { cursor: default; color: var(--ink-soft); }
-.atk-ms-picked { padding: 2px 6px; font: 400 11px/1 var(--f-pixel); color: #2B2542; background: var(--accent); }
+.atk-ms-picked { padding: 2px 6px; font-size: 11.5px; line-height: 1; color: #2B2542; background: var(--accent); }
 .atk-task-list { list-style: none; margin: 0; padding: 0 0 0 4px; display: flex; flex-direction: column; gap: 4px; }
 .atk-task { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 5px 8px; background: var(--field); box-shadow: var(--px-edge); }
 .atk-task.on { background: #3A2766; box-shadow: 0 0 0 2px var(--accent); }
@@ -2970,7 +2982,11 @@ textarea.field.ch-in-box { flex: 1; min-width: 0; height: 38px; min-height: 38px
 .atk-sorted .note:has(.atk-was) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
 .atk-none { margin-top: 18px; padding: 10px 6px 6px; border-top: 1px solid var(--line); }
 .atk-none.alone { margin-top: 0; padding-top: 0; border-top: 0; }
-.atk-none-h { display: flex; align-items: baseline; gap: 8px; margin: 0 0 8px; font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: var(--ink-soft); }
+.atk-none-row { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+.atk-none-row .note { margin: 0; font-size: 13px; }
+h4.atk-none-h { margin: 0; font: 400 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: var(--ink-soft); }
+.atk-none .atk-groups { margin-top: 10px; gap: 10px; }
+.atk-none .atk-ms-row { padding-left: 4px; }
 .atk-none-ms { margin: 0 0 10px; }
 .atk-none-name { display: flex; align-items: center; gap: 6px; margin: 0 0 5px 4px; font-size: 12.5px; color: var(--muted); }
 .atk-none-name .ic { display: inline-flex; color: var(--accent); }
@@ -2984,7 +3000,6 @@ textarea.field.ch-in-box { flex: 1; min-width: 0; height: 38px; min-height: 38px
 .dragging-wave .atk-strip-box.new { display: none; }
 .atk-strip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* and a running attack's, all of them (A2) */
-.atk-run-auto { margin-bottom: 10px; }
 .atk-rwave { position: relative; margin: 0 0 14px; }          /* the leader paces on the rows' top line of the one at work */
 .atk-rwave-head { display: flex; align-items: center; gap: 6px 12px; flex-wrap: wrap; margin: 0 0 6px; }
 .atk-rwave-head .atk-ms { min-width: 0; }
@@ -3027,7 +3042,6 @@ textarea.field.ch-in-box { flex: 1; min-width: 0; height: 38px; min-height: 38px
 .atk-extra label:has(.cb:disabled) { opacity: .55; cursor: not-allowed; }
 .atk-reviewed { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 7px; margin: 5px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-soft); }
 .atk-reviewed .ic { margin-right: 6px; vertical-align: -2px; }
-.atk-past-item .atk-reviewed { margin: 0 0 4px; }
 .pv-task-reviewed { margin: 0; }
 .pv-task-reviewed .atk-reviewed { margin: 0; }
 .modal.panel.rv { width: min(720px, 100%); }
@@ -3059,9 +3073,14 @@ a.rv-place { color: #FFD27A; text-decoration: underline dotted; text-underline-o
 .atk-analyze[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 /* the running attack: one row per task, with what its branch is doing; each round on its own task */
 .atk-run { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
-.atk-since { margin: 0; font-size: 14px; color: var(--ink-soft); }
+.atk-stopping { display: flex; align-items: center; gap: 8px; margin: 0 0 10px; font-size: 14px; color: var(--ink); }
+.atk-old { margin: 0 0 10px; font-size: 13px; }
+/* one that is over: what it came to, then its rows as they were (Attack UX: Methodical, Round 1, 8) */
+.atk-over { display: flex; flex-direction: column; gap: 11px; }
+.atk-over > p { margin: 0; }
+.atk-over > .atk-since { font-size: 14px; color: var(--ink-soft); }
 .atk-run-folder { margin: 0; }
-.set-more[data-key^="more-"] { cursor: pointer; }
+.set-more[data-key^="more-"] { cursor: pointer; line-height: 1; }      /* its sign in the middle of its box */
 /* what a ? or an i in the panel opens, in its place */
 .atk-says { margin: 0 0 10px; padding: 9px 12px; display: flex; flex-direction: column; gap: 5px; background: var(--panel); box-shadow: var(--px-edge); font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); }
 .atk-says p { margin: 0; }
@@ -3077,6 +3096,10 @@ a.rv-place { color: #FFD27A; text-decoration: underline dotted; text-underline-o
 .atk-row.t-ask .atk-dot { background: #F2B53A; }
 .atk-row.t-done .atk-dot { background: var(--teal); }
 .atk-row.t-merged .atk-dot { background: var(--teal); box-shadow: 0 0 0 2px var(--field), 0 0 0 4px var(--teal); }
+.atk-row.ticked .atk-dot { width: 14px; height: 14px; margin: 0 -2px; display: grid; place-items: center; color: #7FE0B0; background: none; box-shadow: none; }
+.atk-row.ticked .atk-row-title { color: var(--ink-soft); }
+.atk-row.ticked .atk-tile { opacity: .72; }
+.atk-row.ticked button.atk-tile:hover, .atk-row.ticked button.atk-tile:focus-visible { opacity: 1; }
 .atk-row.t-fail .atk-dot { background: var(--late); }
 .atk-row.t-wait .atk-dot { background: var(--shade); }
 .atk-row-text { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding: 8px 0; }
@@ -3092,15 +3115,18 @@ button.atk-row-title:hover, button.atk-row-title:focus-visible { text-decoration
 .atk-row.atk-last:not(.t-work) { background: transparent; box-shadow: inset 0 0 0 1px #5A5073; }
 .atk-row.atk-last.t-wait .atk-dot { background: transparent; box-shadow: inset 0 0 0 2px var(--muted); }
 /* a task's conversation, a tile with its state at the row's end (1.0.20, Moving an Attack Along, Round 1, rows 1 and 8) */
-.atk-tile { align-self: stretch; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 9px 7px 10px; border: 0; font: inherit; text-align: left;
+.atk-tile { position: relative; align-self: stretch; display: flex; align-items: center; gap: 8px; min-width: 0; padding: 7px 9px 7px 10px; border: 0; font: inherit; text-align: left;
   color: color-mix(in srgb, var(--t) 38%, #FFFFFF); background: color-mix(in srgb, var(--t) 15%, var(--field)); }
 button.atk-tile { cursor: pointer; }
 button.atk-tile:hover, button.atk-tile:focus-visible { background: color-mix(in srgb, var(--t) 26%, var(--field)); }
 .atk-tile-ic { flex: none; display: inline-flex; color: var(--t); }
 .atk-tile-words { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; overflow-wrap: anywhere; }
 .atk-state { font-size: 13.5px; font-weight: 600; line-height: 1.3; }
+.atk-for { white-space: nowrap; }                             /* for how long, never broken in two */
 .atk-tile-sub { font-size: 12.5px; line-height: 1.35; color: var(--ink-soft); }
-.atk-tile-t3 { flex: none; display: inline-flex; align-self: flex-end; opacity: .75; }
+/* T3's mark in its corner, so for how long fits beside the words; the last line of them stops short of it */
+.atk-tile-t3 { position: absolute; right: 9px; bottom: 7px; display: inline-flex; opacity: .75; }
+button.atk-tile .atk-tile-words > :last-child::after { content: ''; display: inline-block; width: 16px; }
 button.atk-tile:hover .atk-tile-t3, button.atk-tile:focus-visible .atk-tile-t3 { opacity: 1; }
 .atk-state-why { margin-top: 4px; font-size: 13px; line-height: 1.4; color: var(--ink-soft); overflow-wrap: anywhere; }
 .atk-state-then { margin-top: 3px; color: var(--ink); }      /* whether Claude can settle what two tasks disagree about (1.0.22) */
@@ -3113,7 +3139,6 @@ button.atk-tile:hover .atk-tile-t3, button.atk-tile:focus-visible .atk-tile-t3 {
 .atk-row.t-let .atk-row-title { color: var(--ink-soft); }
 .atk-row-side .atk-let { position: absolute; right: 100%; top: 50%; translate: 0 -50%; opacity: 0; background: var(--field); white-space: nowrap; }
 .atk-row:hover .atk-let, .atk-row .atk-let:focus-visible { opacity: 1 !important; }
-.atk-since-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
 .atk-stop { flex: none; }
 .atk-sure { width: 100%; box-sizing: border-box; margin-top: 7px; padding: 8px 10px 9px; background: var(--panel); box-shadow: inset 2px 0 0 #8EC8FF; }
 .atk-sure p { margin: 0 0 4px; font-size: 13px; line-height: 1.45; color: var(--ink); }
@@ -3156,10 +3181,17 @@ button.atk-rt-head:hover .atk-rt-name, button.atk-rt-head:focus-visible .atk-rt-
 .atk-look .a.own { color: var(--ink-soft); font-style: italic; }
 /* Past attacks, newest first */
 .atk-past { margin: 0 0 28px; padding-top: 14px; border-top: 2px solid var(--line); }
-.atk-past-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
-.atk-past-head { margin: 0 0 3px; font-size: 14px; color: var(--ink-soft); }
-.atk-past-tasks { margin: 0; padding-left: 20px; font-size: 13.5px; }
-.atk-past-left { color: var(--muted); }
+.atk-past-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
+/* a line each, which opens to its rows (Attack UX: Methodical, Round 1, 9) */
+.atk-past-head { display: flex; align-items: center; flex-wrap: wrap; gap: 2px 9px; width: 100%; padding: 7px 10px; border: 0; font: inherit; font-size: 14px; text-align: left; color: var(--ink); background: var(--field); box-shadow: var(--px-edge); cursor: pointer; }
+.atk-past-head:hover, .atk-past-head:focus-visible { background: var(--hover); }
+.atk-past-head .ic { display: inline-flex; color: var(--muted); }
+.atk-past-head b { font-weight: 600; }
+.atk-past-head .atk-bld-pic, .atk-past-head canvas.thumb { width: 22px; height: 22px; max-height: 22px; }
+.atk-past-when { font-size: 13px; color: var(--muted); }
+.atk-past-say { margin-left: auto; font-size: 13px; color: var(--ink-soft); }
+.atk-past-item .atk-rows { margin: 6px 0 8px 12px; }
+.atk-past-item > p { margin: 6px 0 0 12px; font-size: 13px; }
 @container (max-width: 600px) {
   .atk-row { grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 0; padding-right: 0; }
   .atk-row .atk-tile { grid-column: 1 / -1; margin-left: -10px; }

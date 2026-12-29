@@ -116,7 +116,7 @@ with sync_playwright() as p:
     lift(T4); drop('.atk-wave', 0)
     ok('a task goes into a wave by its section too, ticked with it ("you can drag and drop to add more though")', inwave(1) == [T1, T4] and inwave(2) == [T2] and ticks() == [T1, T4, T2], (inwave(1), inwave(2), ticks()))
     ok('the button says how many waves it runs, and when each starts', text('#atkGo') == 'Attack in 2 waves' and text('#atkWhy') == 'Wave 1 starts now, with 2 tasks. Wave 2 waits for you to start it.', (text('#atkGo'), text('#atkWhy')))
-    ok('its leader says the order', text('#atkLeadLine') == 'Two waves, one after another. We start with Wave 1.', text('#atkLeadLine'))
+    ok('its leader says the order', text('#atkLeadLine') == 'Two waves, one after another. We start with wave 1.', text('#atkLeadLine'))
     ok('a task in no wave has no box: it is dragged in first', not ev("() => !!document.querySelector('.atk-none .cb')"))
     lift(T4); drop('.atk-none')
     ok('and dropped among those in none it is out of its wave, and of the attack', inwave(1) == [T1] and T4 in none() and ticks() == [T1, T2], (inwave(1), none(), ticks()))
@@ -176,7 +176,7 @@ with sync_playwright() as p:
     btn = lambda: ev("() => { const b = document.querySelector('#btnAttack'); return [b.textContent, !!b.querySelector('.atk-btn-dot')]; }")
     tile = lambda: text('.atk-tiles .atk-t:first-child .atk-t-sub')
     watch([w1(['working', 'merged'])]); got = rn()
-    ok('it shows all its waves: the one at work with its rows, the ones after it dimmed, each waiting for the one before (A2)', [(w['n'], w['at'], w['say'], w['rows']) for w in got] == [('1', 'work', 'At work', [T4, T1, LAST]), ('2', 'later', 'Waits for wave 1', [T2]), ('3', 'later', 'Waits for wave 2', [T3t, T5])], got)
+    ok('it shows all its waves: the one at work with its rows, the ones after it dimmed, each waiting for the one before (A2)', [(w['n'], w['at'], w['say'], w['rows']) for w in got] == [('1', 'work', '1 of 2 merged', [T4, T1, LAST]), ('2', 'later', 'Waits for wave 1', [T2]), ('3', 'later', 'Waits for wave 2', [T3t, T5])], got)
     ok('each by its name, the one at work with what to test', [w['name'] for w in got] == ['Beds you can draw', 'A plan you can keep', 'Wave 3'] and got[0]['test'] == 'To test: Draw two beds.', got)
     ok('its tile and the button count every task', tile() == 'Wave 1 of 3, at work1/5' and btn() == ['Attack1/5', False], (tile(), btn()))
     ok('its leader speaks of the wave at work', text('#atkLeadLine') == 'One merged, one to go.', text('#atkLeadLine'))
@@ -202,7 +202,7 @@ with sync_playwright() as p:
     ok('the wave done, the attack stays open: it is folded with a tick, and the next is ready', [(w['at'], w['say'], w['rows']) for w in got[:3]] == [('done', 'Done, 2 merged and pushed', []), ('ready', 'Ready to start', [T2]), ('later', 'Waits for wave 2', [T3t])] and not rec().get('end'), got)
     ok('it says what to test, and has the button', got[1]['test'] == 'Test wave 1 first: Draw two beds.' and got[1]['start'] == 'Start wave 2', got[1])
     ok('with the red mark on the Attack button, and its tile saying it', btn() == ['Attack2/5', True] and tile() == 'Start wave 22/5' and has('.atk-tiles .atk-t-dot'), (btn(), tile()))
-    ok('its leader says it, and so does a toast', text('#atkLeadLine') == 'Wave 1 is in and pushed. Test it, then start wave 2.' and 'Wave 1 of the attack on Garden planner is done: 2 tasks merged and pushed. Test it, then start wave 2, A plan you can keep.' in toast(), (text('#atkLeadLine'), toast()))
+    ok('its leader says it, and so does a toast', text('#atkLeadLine') == 'Wave 1 is in and pushed. Test it, then start wave 2.' and 'Wave 1 of the attack on Garden planner is done: 2 tasks merged and pushed. Test it, then start wave 2, \u201cA plan you can keep\u201d.' in toast(), (text('#atkLeadLine'), toast()))
     ok('the push has its rocket, and the street party waits for the last wave', [r['id'] for r in ev('() => window.__rockets')] == ['attack:' + a['attack']] and ev('() => window.__parties') == 0, ev('() => [window.__rockets, window.__parties]'))
     ok('Claude\'s crew on the map wait for him, as when a thread asks', ev(f"() => Attack.crewMood(getProject('{gp}'))") == 'ask')
     ok('nothing can join a wave now, only the ones to come', not has('#atkGo') and not has('.atk-add .cb'))
@@ -211,7 +211,7 @@ with sync_playwright() as p:
     ok('the building\'s card says it too', text('#bAttack') == 'AttackStart wave 22/5', text('#bAttack'))
     pg.click('#bAttack'); pg.wait_for_timeout(300)
     watch([over], folders={FOLDER: {'ok': False, 'git': True, 'branch': 'main', 'dirty': 1, 'why': 'Its folder has 1 change not committed: commit it first.'}})
-    ok('a folder that is not ready holds it, saying why', ev("() => document.querySelector('.atk-start').getAttribute('aria-disabled')") == 'true' and text('.atk-held') == 'Its folder has 1 change not committed: commit it first.', text('.atk-held'))
+    ok('a folder that is not ready holds it, saying why', ev("() => document.querySelector('.atk-start').getAttribute('aria-disabled')") == 'true' and text('.atk-held') == 'Its folder has 1 change not committed: commit it first. Or run the T3 setup again, in Settings, Links: then they can stay as they are.', text('.atk-held'))
     n = len(asks()); ev("() => document.querySelector('.atk-start').click()"); pg.wait_for_timeout(150); ok('(and nothing is sent)', len(asks()) == n)
     watch([over]); quiet(); pg.click('.atk-start'); pg.wait_for_timeout(400)
     a2 = asks()[-1]
@@ -227,7 +227,7 @@ with sync_playwright() as p:
     ok('the one that is done opens on its rows, each still opening its conversation', rn()[0]['rows'] == [T1, T4] and ev("() => !!document.querySelector('.s-done button.atk-tile')"), rn()[0])
 
     # ---------- Auto start waves, while it runs ----------
-    ok('Auto start waves is off', text('.atk-run-auto') == 'Auto start waves' and not ev("() => document.querySelector('[data-key=\"r-auto\"]').checked"), text('.atk-run-auto'))
+    ok('Auto start waves is off, in the leader\'s box', text('.atk-lead .atk-auto') == 'Auto start waves' and not ev("() => document.querySelector('[data-key=\"r-auto\"]').checked"), text('.atk-lead'))
     n = len(asks()); pg.click('[data-key="r-auto"]'); pg.wait_for_timeout(350)
     c = asks()[-1]
     ok('ticked, the watcher is given the waves to come, with what Claude is told of each task, by a link as the click that starts an attack is', len(asks()) == n + 1 and c['do'] == 'waves' and c['attack'] == a2['attack'] and 'tasks' not in c
@@ -240,7 +240,7 @@ with sync_playwright() as p:
     quiet(); answers('attack', c, ok=False, error='That wave is over already.')
     ok('one T3 does not take is put back, and said', [w['rows'] for w in rn()][2:] == [[T3t], [T5]] and 'That wave is over already. The waves to come are as they were.' in toast(), (rn(), toast()))
     watch([over, w2('working', then=[w['id'] for w in rec()['waves'][2:]])], waving=0)
-    ok('with a T3 setup from before, waves that start by themselves stay as they are, and it says what to do', 'To change waves that start by themselves, run the T3 setup again, in Settings, Links.' in text('.atk-run-auto') and not has('.atk-later[draggable="true"]') and 'the waves of an attack that start by themselves can be changed' in ev('() => T3.watchWords()'), (text('.atk-run-auto'), ev('() => T3.watchWords()')))
+    ok('with a T3 setup from before, waves that start by themselves stay as they are, and it says what to do', 'To change waves that start by themselves, run the T3 setup again, in Settings, Links.' in text('.atk-old') and not has('.atk-later[draggable="true"]') and 'the waves of an attack that start by themselves can be changed' in ev('() => T3.watchWords()'), (text('.atk-old'), ev('() => T3.watchWords()')))
     pg.click('[data-key="r-auto"]'); pg.wait_for_timeout(250); t = files(r'^t3/tune-')[-1]
     ok('unticked, the watcher is asked to let them be', t['do'] == 'alone' and t['attack'] == a2['attack'] and [w['say'] for w in rn()][2:] == ['Waits for wave 2', 'Waits for wave 3'] and has('.atk-later[draggable="true"]'), (t, rn()))
     watch([over, w2('working')]); pg.click('[data-key="r-auto"]'); pg.wait_for_timeout(300); c = asks()[-1]; answers('attack', c, ok=True, attack=a2['attack'], then=[])
@@ -264,7 +264,7 @@ with sync_playwright() as p:
     ok('over, with what it merged and pushed, and its street party', r.get('end') and r.get('pushed') and not r.get('stopped') and [w['n'] for w in r['waves']] == [1, 2, 3] and 'The attack on Garden planner is over: 3 tasks merged in 3 waves and pushed. 1 task keeps its branch.' in toast() and ev('() => window.__parties') == 1, (r, toast()))
     ok('the wave that never started is back among the building\'s', [w[1] for w in waves()][-1] == [T5], waves())
     ev("() => document.querySelector('[data-key=\"tile-new\"]').click()"); pg.wait_for_timeout(200)
-    ok('Past attacks says how many waves it had', '3 waves, 3 tasks finished, 1 not, pushed.' in text('.atk-past-head'), text('.atk-past-head'))
+    ok('Past attacks says what came of all of them together', text('.atk-past-say') == '3 of 4 merged and pushed', text('.atk-past-head'))
     ev(f"() => {{ const p = getProject('{gp}'); p.attacks = []; for (const t of p.todos) delete t.threads; p.attackPlan = {{ waves: [{{ name: 'One', test: '', tasks: [{{ id: '{ids[T1]}' }}, {{ id: '{ids[T4]}' }}] }}, {{ name: '', tasks: [{{ id: '{ids[T2]}' }}] }}, {{ name: 'Three', tasks: [{{ id: '{ids[T3t]}' }}] }}], at: Date.now(), hand: 'made', auto: true }}; changed(p); Attack._test.pick('{gp}', ['{ids[T1]}', '{ids[T4]}', '{ids[T2]}', '{ids[T3t]}']); }}"); pg.wait_for_timeout(150)
     ok('with the tick on before an attack, the foot says the next starts by itself', text('#atkWhy') == 'Wave 1 starts now, with 2 tasks. Wave 2 starts by itself once it is done.' and ev("() => document.querySelector('[data-key=\"g-auto\"]').checked"), text('#atkWhy'))
     pg.click('#atkGo'); pg.wait_for_timeout(400); a = asks()[-1]
@@ -289,6 +289,7 @@ with sync_playwright() as p:
     quiet(); pg.click('.atk-was'); pg.wait_for_timeout(150)
     ok('and they are back', waves() == [['One', [T4]], ['', [T2]], ['Three', [T3t]]] and plan()['hand'] == 'made' and not has('.atk-was'), waves())
     pg.click('#toast button:has-text("Undo")'); pg.wait_for_timeout(150); ok('with Undo', heads() == ['All of it', 'The rest'] and has('.atk-was'), heads())
+    ok('the one in no wave is folded away', not has('.atk-none .atk-task') and text('.atk-none-h') == 'In no wave1', text('.atk-none')); pg.click('[data-key="loose"]'); pg.wait_for_timeout(400)
     lift(T5); drop('.atk-wave', 1); ok('Claude\'s, changed by him, say so', text('.atk-sorted .note').endswith(', changed by you.Bring mine back') and plan()['hand'] == 'changed', text('.atk-sorted .note'))
     # how an older city kept them
     old = ev("""() => sanitizeProjects([{ id: 'x', name: 'X', todos: [], attackPlan: { groups: [{ name: 'G', test: 't', tasks: [{ id: 'a' }] }], at: 5, auto: true },

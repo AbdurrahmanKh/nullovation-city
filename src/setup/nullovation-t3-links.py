@@ -54,8 +54,9 @@ and hands the attack to the watcher, which keeps it in %LOCALAPPDATA%\\Nullovati
 is done, Claude says so in a small result file, and the watcher puts it in line; it sends one merge at a time into the
 attack's merge thread, in the building's folder itself, and the next only once Claude says the last one is merged and
 git shows its commit on the branch. Once every task is merged, it asks Claude to finish: the full tests, then the push.
-The watcher also tells the city, for the Attack popup, whether a building's folder can be attacked: git, a commit, a
-branch, and nothing left uncommitted.
+The watcher also tells the city, for the Attack panel, whether a building's folder can be attacked: git, a commit, a
+branch, and no merge half way. Files not committed there do not hold it: how many there are is said, they stay as they
+are, and each task's copy is made from the last commit.
 
 Since 1.0.13 it also tells the city which Claude models T3 offers (its orchestrator_capabilities list, read each
 minute), and T3's default model: the PC's, from T3's settings, and each project's own. So the city's T3 agent list
@@ -92,7 +93,11 @@ its own merges, full tests and push. With the city's Auto start waves on, the cl
 after it: the watcher starts the next by itself once the one before is merged whole and pushed, one task a look. A task
 let go of or not started, a stop, or a folder that is not ready, and it waits for you, the city saying why. Until a wave
 starts the city can change it: it sends the waves to come again, by a link as the click did, and they take the place of
-those before.
+those before. Each task of a wave that starts by itself is told when its copy was made, and to read how it stands now in
+the city's summary (city/summary.json) before anything else; one ticked off since is not started.
+
+The watcher also says since when each task of an attack, its merge and its last step stand as they do (stateAt), and a
+command of Claude's since it runs (runsAt), so the city's tiles say for how long.
 
 Since 1.0.24, with Extra review ticked for an attack, a second Claude that never saw the work reviews each finished task
 once, in a conversation and a copy of the folder of its own, while the other tasks still build. It uses what was built,
@@ -137,7 +142,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 4                                          # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 5                                          # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -1054,8 +1059,9 @@ def last_of(run, pushed):
 
 
 def folder_state(folder):
-    """What an attack needs of a building's folder: its own git repository, a commit, a branch, and no change left
-    uncommitted, since every merge lands there."""
+    """What an attack needs of a building's folder: its own git repository, a commit, a branch and no merge half way. Files
+    not committed there are counted and hold nothing (Attack UX: Methodical, Round 1, A1: "Start anyway"): every task works
+    in a copy made from the last commit, and a merge leaves them alone."""
     if not os.path.isdir(folder):
         return {'ok': False, 'why': 'Its folder was not found on this PC.'}
     code, top, _ = git(folder, 'rev-parse', '--show-toplevel')
@@ -1073,9 +1079,9 @@ def folder_state(folder):
         return {'ok': False, 'git': True, 'why': 'Its folder is not on a branch.'}
     code, st, _ = git(folder, 'status', '--porcelain', '--untracked-files=no')
     dirty = len([x for x in st.splitlines() if x.strip()]) if code == 0 else 0
-    out = {'ok': not dirty, 'git': True, 'branch': branch, 'head': head, 'dirty': dirty}
-    if dirty:
-        out['why'] = 'Its folder has ' + (str(dirty) + ' changes' if dirty != 1 else '1 change') + ' not committed: commit ' + ('them' if dirty != 1 else 'it') + ' first.'
+    out = {'ok': True, 'git': True, 'branch': branch, 'head': head, 'dirty': dirty}
+    if dirty and (git(folder, 'ls-files', '--unmerged')[1].strip() or any(git(folder, 'rev-parse', '-q', '--verify', x)[0] == 0 for x in ('MERGE_HEAD', 'CHERRY_PICK_HEAD', 'REVERT_HEAD'))):
+        out.update({'ok': False, 'why': 'Its folder is in the middle of a merge: finish it, or undo it, first.'})
     return out
 
 
@@ -1254,6 +1260,25 @@ def branch_work(folder, branch, base):
     return {'there': True, 'work': (int(n) if code == 0 and n.isdigit() else 0) + changes, 'changes': changes, 'path': path}
 
 
+def city_says(claude, project):
+    """How a building's tasks stand in the city now, by its summary: ({title: an open task}, the titles of those not open any
+    more, ticked off or a repeat that waits for its date). Both empty when the summary cannot be read."""
+    d, one = load_json(claude / 'city' / 'summary.json') or {}, lambda v, n: re.sub(r'\s+', ' ', v if isinstance(v, str) else '').strip()[:n]     # cut as an ask's names are
+    rows = lambda x, k: x[k] if isinstance(x, dict) and isinstance(x.get(k), list) else []
+    p = next((x for x in rows(d, 'projects') if isinstance(x, dict) and one(x.get('name'), 120) == project), {})
+    now, gone = {}, set()
+    for m in rows(p, 'milestones'):
+        now.update({one(x.get('task'), 200): x for x in rows(m, 'open') if isinstance(x, dict)})
+        gone |= {one(x, 200) for x in rows(m, 'done')} | {one(x.get('task'), 200) for x in rows(m, 'waiting') if isinstance(x, dict)}
+    return now, gone - set(now)
+
+
+def copied_at(t, run, results):
+    """Where a task of a wave that started by itself stands now, for the messages that carry its copy from before."""
+    return ('The copy above is from ' + time.strftime('%d %b, %H:%M', time.localtime(t['asOf'] / 1000)) + ', when its wave was set to start by itself, and the task may have '
+            'changed since. How it stands now is in ' + str(results.parents[1] / 'city' / 'summary.json') + ', under ' + run['project'] + ', by its title, which may have changed too.')
+
+
 def task_message(run, t, results, how='', had=None):
     """A task's copy as the city wrote it, with what the attack needs said after it. how: move, a thread that has to move
     into its own copy first; kept, a thread that goes on in the copy an earlier attack left it in; from, a new thread
@@ -1267,6 +1292,11 @@ def task_message(run, t, results, how='', had=None):
              '- Your result file: ' + str(results / ('task-' + t['key'] + '.json')),
              '- With a wizard round, your result names its file in wizard-rounds, so its answers are seen as they come: '
              '{ "result": "round", "round": "<its file name>" }. "done" can come by itself, a minute after the last question is answered.']
+    if t.get('asOf'):                             # its wave started by itself (Attack UX: Methodical, Round 1, 11)
+        lines.append('- ' + copied_at(t, run, results) + ' Read that before anything else, and go by it in place of the copy: its description, its notes and its round. An '
+                     'answered round is settled: read its file and build with the answers. Write a wizard round first only when needsRound is true there, and make a mock first '
+                     'only when needsMock is, whatever the copy asks. If the task is not open there any more, build nothing and write '
+                     '{ "result": "waiting", "why": "<how it stands there>" }.')
     if run.get('readFirst'):                      # the one who built it knows best how to read it
         lines.append('- The user reads this task\'s code before it lands: add "reading" to your result, as references/attack.md says under Reading notes: '
                      '{ "order": [ { "place": "<path from the folder>:<line>", "why": "<what to look at there>" } ], "doubts": [ "<what you are least sure of>" ], '
@@ -1332,7 +1362,7 @@ def start_one(run, t, results, now):
         res = fresh()
     ok, on = bool(res.get('ok')), runs_on(agent) if new or (own.get('provider') and not kept) else {}
     rec = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': res.get('thread', '') if ok else '', **({'from': came} if came else {}),
-           **({'ask': t['message']} if ok else {}),                   # what the task asked, for the one who reviews it (1.0.24)
+           **({'ask': t['message'] + ('\n\n' + copied_at(t, run, results) if t.get('asOf') else '')} if ok else {}),       # what the task asked, for the one who reviews it (1.0.24)
            **({'agent': own} if own.get('provider') else {}), **({'on': on} if on else {}), **({'agentWhy': kept, 'agentAt': now} if ok and kept else {}),
            'state': 'working' if ok else 'failed', 'since': now, **({} if ok else {'why': str(res.get('error') or '')[:300]})}
     return rec, res
@@ -2739,14 +2769,16 @@ class Watcher:
         if not run['queue']:
             run.pop('queue')
 
-    @staticmethod
-    def follow_on(run, runs, now):
+    def follow_on(self, run, runs, now):
         """The wave after a finished one, started by itself (his tick in the Attack panel, off until he turns it on): only
         when the one before is merged whole and over in order, and its folder is ready, whatever the attacks on other
         buildings are doing. Anything less, and it waits for him, the city saying why (held): what comes after would be
-        built on it."""
-        then = run.pop('then')
-        if run.get('stopped') or then[0]['attack'] in runs:
+        built on it. Its tasks are as the city last told them, so one ticked off since is left out, and a wave with no other;
+        the rest are told to read how they stand now (asOf; Attack UX: Methodical, Round 1, 11)."""
+        then, (still, gone) = run.pop('then'), city_says(self.folder, run['project'])
+        while then and all(t['title'] in gone for t in then[0]['tasks']):
+            then = then[1:]
+        if run.get('stopped') or not then or then[0]['attack'] in runs:
             return None
         if not all(t['state'] == 'merged' for t in run['tasks'].values()):
             run['held'] = 'A task of the wave before it is not merged.'
@@ -2759,8 +2791,9 @@ class Watcher:
         g = then[0]
         nxt = new_run({'attack': g['attack'], 'project': run['project'], 'folder': run['folder'], 'provider': run.get('provider', ''), 'model': run.get('model', ''), 'effort': run.get('effort', ''),
                        'merge': run.get('mergeAgent'), 'then': then[1:], 'review': run.get('review'), 'reviewer': run.get('reviewAgent'), 'readFirst': run.get('readFirst')}, fs, now)
-        nxt['queue'] = g['tasks']
-        for t in g['tasks']:
+        asked = run.get('thenAt') or run.get('started') or now
+        nxt['queue'] = [{**t, 'asOf': asked, **({'kind': 'think' if still[t['title']].get('needsRound') is True else 'build'} if t['title'] in still else {})} for t in g['tasks'] if t['title'] not in gone]
+        for t in nxt['queue']:
             nxt['order'].append(t['key'])
             nxt['tasks'][t['key']] = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': '', 'state': 'starting', 'since': now, **({'agent': t['agent']} if t.get('agent') else {})}
         return nxt
@@ -3222,10 +3255,11 @@ class Watcher:
 
     def take_back(self, run, now):
         """What a merge, or the last step, left in the building's folder, taken back out of it, so the folder is as it was
-        and the next merge can run: nothing to do when git shows the folder clean and the branch where the merge found it,
-        else Claude does it in the merge thread, which knows its own changes from yours. So does one the usage limit stopped
-        that T3 goes on with by itself: told so, or it would merge on once the usage is back. True once done, or once the
-        merge turns out to be in; until then the merge says how it stands: taking, asks, stuck or stopped."""
+        and the next merge can run: nothing to do when git shows the folder clean, but for files of yours that were there
+        before it, and the branch where the merge found it, else Claude does it in the merge thread, which knows its own
+        changes from yours. So does one the usage limit stopped that T3 goes on with by itself: told so, or it would merge on
+        once the usage is back. True once done, or once the merge turns out to be in; until then the merge says how it
+        stands: taking, asks, stuck or stopped."""
         m, results = run.setdefault('merge', {}), results_dir(self.folder, run['id'])
         key, tid = m.get('current'), m.get('thread')
         t, name = run['tasks'].get(key) if key else None, 'back-' + (key or FINISH_KEY) + '.json'
@@ -3241,7 +3275,9 @@ class Watcher:
             fs = folder_state(run['folder'])
             still = not t or (m.get('from') and git(run['folder'], 'rev-parse', run['base'])[1] == m['from'])
             resumes = self.status(tid) == 'failed' and resumes_limited()
-            if not tid or (fs.get('dirty') == 0 and fs.get('branch') == run['base'] and still and not resumes):
+            yours = set((m if t else run.get('finish') or {}).get('yours') or [])      # there before it began: not the merge's to take back
+            clean = fs.get('dirty') == 0 or not uncommitted(run['folder']) - yours
+            if not tid or (clean and fs.get('branch') == run['base'] and still and not resumes):
                 self.free(m)
                 return True
             got = self.prompt(run, tid, back_prompt(run, t, key or FINISH_KEY, results), '')
@@ -3446,6 +3482,28 @@ class Watcher:
                 f.pop('back', None)
                 f['why'] = str(r.get('why') or '')[:300] if r and r['result'] == 'stuck' else 'The merge thread handed back without saying pushed.'
 
+    @staticmethod
+    def times(run, now):
+        """Since when each task, the merge and the last step stand as they do (stateAt), for the city's tiles (Attack UX:
+        Methodical, Round 1, 5: "every tile says how long"). Work is one stretch, its own commands in the background and all,
+        and those say since when they run besides (runsAt). One a watcher from before left standing takes the time that one
+        kept."""
+        def mark(x, stand, known):
+            if x.get('stand') != stand:
+                x['stateAt'], x['stand'] = now if x.get('stand') else known or now, stand
+        for t in run['tasks'].values():
+            state, handed = 'working' if t['state'] == 'background' else t['state'], t['state'] in HANDED
+            mark(t, state + (':' + str(t.get('handed')) if handed else ''), t.get('handed') if handed else t.get('went') or t.get('since'))      # handed over anew between two looks: from then
+            if t['state'] == 'background':
+                t.setdefault('runsAt', now)
+            else:
+                t.pop('runsAt', None)
+        m, f = run.get('merge') or {}, run.get('finish') or {}
+        if m.get('state'):
+            mark(m, m['state'] + ':' + str(m.get('current') or ''), (m.get('ready') or {}).get('at') if m['state'] == 'ready' else m.get('sent'))
+        if f.get('state'):
+            mark(f, f['state'], f.get('sent'))
+
     def attacks(self, step, goes=(), lets=(), tunes=()):
         """Each attack moved on (while T3 is open), what the city asked first, kept in AppData, and said for watch.json."""
         runs = read_attacks()
@@ -3484,6 +3542,9 @@ class Watcher:
             nxt = self.follow_on(run, runs, now)  # the next wave, by itself (1.0.23)
             if nxt:
                 runs[nxt['id']] = nxt
+        for run in runs.values() if step else []:
+            if run.get('state') in ('running', 'finishing', 'stopping'):
+                self.times(run, now)
         for run in runs.values() if step else []:   # an attack that is over is done with its merge conversation, once
             tid = (run.get('merge') or {}).get('thread')
             if run.get('state') == 'finished' and tid and not run.get('tidied'):
@@ -3508,12 +3569,12 @@ class Watcher:
                  **({'resumes': True} if resumes else {}),        # T3 goes on by itself once the usage is back (1.0.20)
                  **({'review': True} if r.get('review') else {}), 'reviewer': runs_on(r.get('reviewAgent') or r),        # Extra review, and what it runs on (1.0.24)
                  **({'readFirst': True} if r.get('readFirst') else {}),        # each merge waits to be read before its commit
-                 'merge': {**view({'on': runs_on(r.get('mergeAgent') or r)}, ('on',)), **view(r.get('merge') or {}, ('thread', 'state', 'current', 'at', 'why', 'back', 'dirty', 'on', 'agentWhy', 'agentAt', 'committing')),
+                 'merge': {**view({'on': runs_on(r.get('mergeAgent') or r)}, ('on',)), **view(r.get('merge') or {}, ('thread', 'state', 'stateAt', 'current', 'at', 'why', 'back', 'dirty', 'on', 'agentWhy', 'agentAt', 'committing')),
                            **({'ready': view(r['merge']['ready'], ('at', 'version', 'size', 'order', 'doubts', 'try'))} if (r.get('merge') or {}).get('ready') else {})},
                  **({'then': [g['attack'] for g in r['then']]} if r.get('then') else {}),        # the waves that start by themselves after it (1.0.23)
-                 'finish': view(r.get('finish') or {}, ('state', 'at', 'why', 'back')),
+                 'finish': view(r.get('finish') or {}, ('state', 'stateAt', 'at', 'why', 'back')),
                  **({'stop': view(r['stop'], ('at', 'why'))} if r.get('stop') else {}),
-                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'why', 'with', 'settle', 'back', 'went', 'round', 'goesAt', 'held', 'told', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work', 'on', 'agentWhy', 'agentAt', 'step')),
+                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'stateAt', 'runsAt', 'why', 'with', 'settle', 'back', 'went', 'round', 'goesAt', 'held', 'told', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work', 'on', 'agentWhy', 'agentAt', 'step')),
                             **({'review': view(r['tasks'][k]['review'], ('thread', 'at', 'tried', 'critical', 'rest', 'read', 'picture', 'fixedAt', 'skipped'))} if r['tasks'][k].get('review') else {})}
                            for k in r.get('order') or [] if k in r['tasks']]}
                 for r in sorted(runs.values(), key=lambda r: r.get('started', 0))]
@@ -3566,7 +3627,7 @@ class Watcher:
         return out
 
     def checks(self):
-        """The city's folder checks for the Attack popup (t3/attack-check.json): each folder's state, each at most every
+        """The city's folder checks for the Attack panel (t3/attack-check.json): each folder's state, each at most every
         few seconds, while the city asked in the last two minutes."""
         d = self.check_ask()
         if not d:

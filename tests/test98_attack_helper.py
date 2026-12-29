@@ -8,8 +8,9 @@ and git shows the commit on main; it sends back a commit that credits Claude; it
 and once every task is merged it asks Claude to finish, and ends the attack on its word. It also answers the Attack
 popup's folder checks. Since 1.0.20 it says why a task stopped, in T3's own words, or when your usage is back; a merge
 stuck on changes in your folder goes again by itself once it is clean; and it takes the city's asks to carry on
-(t3/go-<id>.json), sending its own words. Against a fake t3 command that makes real git worktrees, a fake T3 server for the watcher's look,
-and a real git repository."""
+(t3/go-<id>.json), sending its own words. Attack UX: Methodical, Round 1: a folder with files not committed is attacked, and
+they stay as they are (A1); and each task, the merge and the last step say since when they stand as they do (5). Against a
+fake t3 command that makes real git worktrees, a fake T3 server for the watcher's look, and a real git repository."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
 from testkit import ROOT, work_dir
 
@@ -35,6 +36,11 @@ for d in (repo, dirty):
     (d / 'app.txt').write_text('one\ntwo\nthree\n', encoding='utf-8')
     git(d, 'add', '.'); git(d, 'commit', '-q', '-m', 'Start')
 (dirty / 'app.txt').write_text('changed\n', encoding='utf-8')
+midway = work / 'midway'; midway.mkdir(); git(midway, 'init', '-q', '-b', 'main')
+for branch, text in (('main', 'one\n'), ('other', 'theirs\n'), ('main', 'ours\n')):      # a merge half way: both changed the same line
+    git(midway, 'checkout', '-q', *(['-b', branch] if branch == 'other' else [branch] if text == 'ours\n' else ['--orphan', 'main']))
+    (midway / 'app.txt').write_text(text, encoding='utf-8'); git(midway, 'add', '.'); git(midway, 'commit', '-q', '-m', text.strip())
+git(midway, 'merge', 'other')
 head0 = git(repo, 'rev-parse', 'HEAD')
 
 # ---------- the fake t3 command: real worktrees for an attack's threads ----------
@@ -152,13 +158,14 @@ try:
     # ---------- the folder checks, for the Attack popup ----------
     t3_open()
     (claude / 't3' / 'attack-check.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 't3-attack-check', 'version': 1, 'at': int(time.time() * 1000),
-                                                                'folders': [str(repo), str(nogit), str(dirty), str(work / 'gone'), 'not absolute']}), encoding='utf-8')
+                                                                'folders': [str(repo), str(nogit), str(dirty), str(midway), str(work / 'gone'), 'not absolute']}), encoding='utf-8')
     look(); w = watch()
     f = (w or {}).get('folders', {})
     ok('the watcher says it runs attacks', w and w.get('attacking') == 1, w and w.get('attacking'))
     ok('a repository with a commit, on a branch, nothing uncommitted, can be attacked', f.get(str(repo), {}).get('ok') is True and f[str(repo)].get('branch') == 'main', f.get(str(repo)))
     ok('a folder with no git cannot, and says so', f.get(str(nogit), {}).get('ok') is False and f[str(nogit)].get('why') == 'Its folder has no git.', f.get(str(nogit)))
-    ok('one with a change not committed cannot, and says to commit it', f.get(str(dirty), {}).get('ok') is False and f[str(dirty)].get('why') == 'Its folder has 1 change not committed: commit it first.', f.get(str(dirty)))
+    ok('one with a change not committed can too, and says how many there are', f.get(str(dirty), {}).get('ok') is True and f[str(dirty)].get('dirty') == 1 and 'why' not in f[str(dirty)] and f[str(repo)].get('dirty') == 0, f.get(str(dirty)))
+    ok('one in the middle of a merge cannot, and says so', f.get(str(midway), {}).get('ok') is False and f[str(midway)].get('why') == 'Its folder is in the middle of a merge: finish it, or undo it, first.', f.get(str(midway)))
     ok('one not found says so; a path that is not absolute is left out', 'not found' in f.get(str(work / 'gone'), {}).get('why', '') and 'not absolute' not in f, list(f))
     sub = repo / 'sub'; sub.mkdir()
     (claude / 't3' / 'attack-check.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 't3-attack-check', 'version': 1, 'at': int(time.time() * 1000), 'folders': [str(sub)]}), encoding='utf-8')
@@ -175,8 +182,8 @@ try:
     ok('a branch outside attack/ is refused', 'branch git would not take' in answer('refuse02')['error'], answer('refuse02'))
     r = ask('refuse03', folder=nogit)
     ok('a folder with no git is refused, saying why', answer('refuse03')['error'] == 'Its folder has no git.', answer('refuse03'))
-    r = ask('refuse04', folder=dirty)
-    ok('a folder with a change not committed is refused', 'commit it first' in answer('refuse04')['error'], answer('refuse04'))
+    r = ask('refuse04', folder=midway)
+    ok('nor one in the middle of a merge', 'in the middle of a merge' in answer('refuse04')['error'], answer('refuse04'))
     ok('nothing started for any of them', not t3_calls('start') and not t3_calls('send') and not state())
 
     # ---------- the attack starts ----------
@@ -498,13 +505,52 @@ try:
     status[mt], runid[mt] = 'idle', 'run-3'; look()
     ok('every task in: the watcher asks Claude to finish', view('att5')['state'] == 'finishing' and 'Finish the attack, as the nullovation-city skill' in sent()[-1]['message'], sent()[-1]['message'])
     result('att5', 'finish.json', {'result': 'stuck', 'why': 'One of the full tests fails.'}); back('finish'); look()
-    ok('stuck there it says why', {k: v for k, v in view('att5')['finish'].items() if k != 'at'} == {'state': 'stuck', 'why': 'One of the full tests fails.'} and isinstance(view('att5')['finish'].get('at'), int), view('att5')['finish'])
+    ok('stuck there it says why', {k: v for k, v in view('att5')['finish'].items() if k not in ('at', 'stateAt')} == {'state': 'stuck', 'why': 'One of the full tests fails.'} and isinstance(view('att5')['finish'].get('at'), int), view('att5')['finish'])
     n = len(sent()); go('finish'); look()
     ok('Carry on goes on with the last step from where it is', len(sent()) == n + 1 and sent()[-1]['args'][2] == mt and 'Go on with finishing the attack from where it is now: as the nullovation-city skill' in sent()[-1]['message']
-       and 'finish.json' in sent()[-1]['message'] and set(view('att5')['finish']) == {'state', 'at'} and view('att5')['finish']['state'] == 'working', (view('att5')['finish'], sent()[-1]['message']))
+       and 'finish.json' in sent()[-1]['message'] and set(view('att5')['finish']) == {'state', 'at', 'stateAt'} and view('att5')['finish']['state'] == 'working', (view('att5')['finish'], sent()[-1]['message']))
     status[mt] = 'running'; look(); status[mt] = 'idle'; result('att5', 'finish.json', {'result': 'committed'}); look()
     ok('and the attack ends on its word', view('att5')['state'] == 'finished', view('att5')['state'])
     for k in ('m_err', 'm_rnd', 'm_mrg'): status.pop(th[k], None)
+
+    # ---------- a folder with files not committed (Attack UX: Methodical, Round 1, A1) ----------
+    ask('dirty001', attack='attd', folder=dirty, tasks=[{'key': 'd_one', 'title': 'Draw the pond', 'kind': 'build', 'branch': 'attack/20261230-pond', 'thread': '', 'message': '# Task: Draw the pond\nProject: Garden planner'}])
+    ok('an attack starts there, its task in a copy made from the last commit, and what you changed stays as it is', answer('dirty001')['ok'] and (trees / 'attack-20261230-pond' / 'app.txt').read_text(encoding='utf-8') == 'one\ntwo\nthree\n'
+       and (dirty / 'app.txt').read_text(encoding='utf-8') == 'changed\n' and git(dirty, 'status', '--porcelain') == 'M app.txt', (answer('dirty001'), git(dirty, 'status', '--porcelain')))
+    runs = state(); runs.pop('attd'); put_state(runs)
+
+    # ---------- for how long each stands as it does (Attack UX: Methodical, Round 1, 5) ----------
+    ask('since001', attack='att6', tasks=[{'key': 's_one', 'title': 'Count the minutes', 'kind': 'build', 'branch': 'attack/20261230-minutes', 'thread': '', 'message': '# Task: Count the minutes\nProject: Garden planner'}])
+    ts, sv = answer('since001')['tasks'][0]['thread'], lambda: task_view('s_one', 'att6')
+    near = lambda v, minutes=0: isinstance(v, int) and abs(time.time() * 1000 - minutes * 60000 - v) < 30000
+    def change(f):
+        runs = state(); f(runs['att6']); put_state(runs)
+    def ago(minutes, key): change(lambda r: r['tasks']['s_one'].update({key: r['tasks']['s_one'][key] - minutes * 60000}))
+    status[ts] = 'running'; look()
+    ok('a task at work says since when', near(sv()['stateAt']) and 'runsAt' not in sv(), sv())
+    ago(40, 'stateAt'); status[ts] = 'waiting'; bg[ts] = [{'taskId': 'b9', 'kind': 'command', 'description': 'Run the tests', 'awaited': True}]; look()
+    ok('its own tests are the same stretch of work, and say since when they run', sv()['state'] == 'background' and near(sv()['stateAt'], 40) and near(sv()['runsAt']), sv())
+    ago(5, 'runsAt'); look()
+    ok('for as long as they run', near(sv()['runsAt'], 5) and near(sv()['stateAt'], 40), sv())
+    bg.pop(ts); status[ts] = 'running'; look()
+    ok('and once they are over it is at work since it began', near(sv()['stateAt'], 40) and 'runsAt' not in sv(), sv())
+    status[ts] = 'idle'; result('att6', 'task-s_one.json', {'result': 'waiting', 'why': 'Which unit?'}); look()
+    ok('one that waits on you, since it asked', sv()['state'] == 'waiting' and near(sv()['stateAt']), sv())
+    ago(30, 'stateAt'); look(); ok('(for half an hour)', near(sv()['stateAt'], 30), sv())
+    runid[ts] = 'run-2'; look()
+    ok('and anew once a turn of it came and went between two looks', sv()['state'] == 'waiting' and near(sv()['stateAt']), sv())
+    status[ts] = 'running'; look()
+    change(lambda r: [r['tasks']['s_one'].pop(k) for k in ('stand', 'stateAt')] and r['tasks']['s_one'].update({'went': int(time.time() * 1000) - 25 * 60000})); look()
+    ok('one a watcher from before left at work takes the time that one kept', near(sv()['stateAt'], 25), sv())
+    commit_in(trees / 'attack-20261230-minutes', 'minutes.txt', 'm\n', 'Minutes'); status[ts] = 'idle'; result('att6', 'task-s_one.json', {'result': 'done'}); look()
+    m6 = view('att6')['merge']['thread']; status[m6] = 'running'; look()
+    change(lambda r: r['merge'].update({'sent': r['merge']['sent'] - 60000, 'at': r['merge']['at'] - 12 * 60000, 'stateAt': r['merge']['stateAt'] - 12 * 60000}))
+    status[m6] = 'idle'; result('att6', 'merge-s_one.json', {'result': 'stuck', 'why': 'Both change the same line.'}); look()
+    ok('a merge that got stuck says since when, and still when it began', view('att6')['merge']['state'] == 'stuck' and near(view('att6')['merge']['stateAt']) and near(view('att6')['merge']['at'], 12), view('att6')['merge'])
+    git(repo, 'merge', '--squash', '-q', 'attack/20261230-minutes'); result('att6', 'merge-s_one.json', {'result': 'merged', 'commit': commit_in(repo, 'VERSION', '1.2.0\n', 'Minutes (1.2.0)'), 'version': '1.2.0'}); look()
+    result('att6', 'finish.json', {'result': 'stuck', 'why': 'A test fails.'}); change(lambda r: r['finish'].update({'sent': r['finish']['sent'] - 60000, 'stateAt': r['finish']['stateAt'] - 60000})); look()
+    ok('and so does the last step', view('att6')['finish']['state'] == 'stuck' and near(view('att6')['finish']['stateAt']), view('att6')['finish'])
+    runs = state(); runs.pop('att6'); put_state(runs)
 
     # ---------- T3 closed ----------
     (trees / 'DOWN').write_text('x')

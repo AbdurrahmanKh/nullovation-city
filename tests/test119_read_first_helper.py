@@ -284,10 +284,9 @@ try:
     go('atf', 'fence'); look(); git(repo, 'add', '--', 'fence.txt', 'VERSION'); git(repo, 'commit', '-q', '-m', 'Add a fence (1.0.5)', '--', 'fence.txt', 'VERSION')
     result('atf', 'merge-fence.json', {'result': 'merged', 'commit': head(), 'version': '1.0.5'}); status[mth('atf')] = 'idle'; look()
     ok('committed without them: they are still there, and the attack goes on to its end', tv('atf', 'fence')['state'] == 'merged' and git(repo, 'show', '--name-only', '--format=').split() == ['VERSION', 'fence.txt'] and left() == (True, True) and view('atf')['state'] == 'finishing', (tv('atf', 'fence'), git(repo, 'show', '--name-only', '--format=')))
-    result('atf', 'finish.json', {'result': 'stuck', 'why': 'A test fails.'}); look(); let('atf'); look(2)
-    result('atf', 'back-finish.json', {'result': 'stuck', 'why': 'x'}); status[mth('atf')] = 'idle'; look()
-    runs = json.loads(STATE.read_text(encoding='utf-8')); runs['attacks']['atf']['merge']['taking'] -= 60000; STATE.write_text(json.dumps(runs), encoding='utf-8'); look()
-    ok('stopped at its last step, what you left there is not said to be the merge\'s', view('atf')['state'] == 'finished' and view('atf').get('stopped') is True and 'dirty' not in view('atf'), view('atf'))
+    result('atf', 'finish.json', {'result': 'stuck', 'why': 'A test fails.'}); look(); n = len(to(mth('atf'))); let('atf'); look(2)
+    ok('stopped at its last step with only what you left in the folder, there is nothing to take back, and none of it is said to be the merge\'s', view('atf')['state'] == 'finished' and view('atf').get('stopped') is True and 'dirty' not in view('atf')
+       and len(to(mth('atf'))) == n and left() == (True, True), view('atf'))
     git(repo, 'checkout', '-q', '--', 'app.txt'); (repo / 'scene.txt').unlink()
 
     # ---------- the order lists only what the task changed (his task "Show only changed code in What to read") ----------

@@ -5,8 +5,10 @@ thread configure), and keeps what it has when T3 will not; the merges have their
 with t3/tune-<id>.json. With Auto start waves on, the click that starts an attack carries the waves after it: the watcher
 starts the next once the one before is merged whole and over, one task a look, and leaves them to him, saying why, when a
 task was let go of, one did not start, the attack was stopped or the folder is not ready. The city can change the waves
-to come until they start (Attack Waves, Round 1, A3): it sends them again, by a link as the click was. Against a fake t3 command that makes
-real git worktrees, a fake T3 server and a real git repository."""
+to come until they start (Attack Waves, Round 1, A3): it sends them again, by a link as the click was. Each task of a wave
+that starts by itself is told to read how it stands by then, and one ticked off since is not started (Attack UX:
+Methodical, Round 1, 11). Against a fake t3 command that makes real git worktrees, a fake T3 server and a real git
+repository."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
 from testkit import ROOT, work_dir
 
@@ -211,7 +213,8 @@ try:
     ok('nor after a stop', view('c2')['state'] == 'finished' and 'd2' not in views(), list(views()))
     k, t = two('c3', 'd3'); (copy(k) / 'z.txt').write_text('z', encoding='utf-8'); commit(copy(k), 'z'); done('c3', k, t); status[view('c3')['merge']['thread']] = 'running'; merged('c3', k, '2.0.4')
     (repo / 'app.txt').write_text('mine\n', encoding='utf-8'); result('c3', 'finish.json', {'result': 'committed'}); status[view('c3')['merge']['thread']] = 'idle'; look()
-    ok('nor on a folder with changes of yours in it, which it says', view('c3')['state'] == 'finished' and 'd3' not in views() and view('c3')['held'] == 'Its folder has 1 change not committed: commit it first.', view('c3'))
+    ok('but a folder with changes of yours in it holds nothing: the next starts, and they stay as they are', view('c3')['state'] == 'finished' and 'held' not in view('c3') and view('d3')['state'] == 'running' and (repo / 'app.txt').read_text(encoding='utf-8') == 'mine\n', view('c3'))
+    write('let', 't3-attack-let', {'attack': 'd3', 'do': 'stop'}); look(3); ok('(that one is stopped)', view('d3')['state'] == 'finished', view('d3')['state'])
     git(repo, 'checkout', '-q', '--', 'app.txt')
     k, t = two('c4', 'd4'); whole('c4', k, t, '2.0.5'); ok('(one that starts by itself)', view('d4')['state'] == 'running')
     write('let', 't3-attack-let', {'attack': 'd4', 'do': 'let', 'key': 'd4x'}); look(2)
@@ -234,6 +237,35 @@ try:
     r = ask('e1', [], do='waves', then=[]); ok('a change for a wave that is over is refused, and says so', (r['ok'], r['error']) == (False, 'That wave is over already.'), r)
     r = ask('e2', [], do='waves', then=[{'attack': 'e3', 'tasks': []}]); ok('nor a wave with no task in it', r['ok'] is False and 'no task in it' in r['error'], r)
     r = ask('e2', [], do='waves', then=[]); look(); ok('all of them taken out, none follows', r['ok'] and r['then'] == [] and 'then' not in view('e2'), r)
+
+    # ---------- a wave that starts by itself has its tasks as they are then (Attack UX: Methodical, Round 1, 11) ----------
+    write('let', 't3-attack-let', {'attack': 'e2', 'do': 'stop'}); look(3); ok('(that one is stopped)', view('e2')['state'] == 'finished', view('e2')['state'])
+    (claude / 'city').mkdir()
+    city = lambda text: (claude / 'city' / 'summary.json').write_text(text, encoding='utf-8')
+    city(json.dumps({'app': 'nullovation-city', 'kind': 'city-summary', 'projects': [{'name': 'Recipe box', 'milestones': [{'name': 'x', 'open': [], 'done': ['F changed since']}]}, {'name': 'Garden planner', 'milestones': [
+        {'name': 'The plan', 'open': [{'task': 'F changed since', 'needsRound': True}], 'done': ['F ticked off', 'F changed since'], 'waiting': [{'task': 'F comes back', 'back': '2027-01-04'}]}]}]}))
+    th = attack('f1', [T('f1x', 'F one')], then=[{'attack': 'f2', 'tasks': [T('f2a', 'F ticked off'), T('f2b', 'F changed since')]}, {'attack': 'f3', 'tasks': [T('f3x', 'F comes back')]}, {'attack': 'f4', 'tasks': [T('f4x', 'F by another name')]}])
+    status[th['f1x']] = 'running'; look()
+    ok('a task your click starts goes with its copy as it is, and nothing more of it', 'The copy above is from' not in starts()[-1]['message'] and starts()[-1]['message'].startswith('# Task: F one'))
+    whole('f1', 'f1x', th, '2.2.0'); look(2)
+    ok('one ticked off since its wave was told is not started', [t['title'] for t in view('f2')['tasks']] == ['F changed since'] and not any('F ticked off' in c['message'] for c in starts()), view('f2')['tasks'])
+    m = starts()[-1]['message']
+    ok('the others are told when their copy was made, and to read first how they stand now', m.startswith('# Task: F changed since') and 'The copy above is from ' + time.strftime('%d %b, ') in m and 'How it stands now is in ' + str(claude / 'city' / 'summary.json') + ', under Garden planner' in m
+       and 'go by it in place of the copy' in m and 'An answered round is settled' in m, m[-1200:])
+    ok('one that needs its round by now is known to', tv('f2', 'f2b')['kind'] == 'think', tv('f2', 'f2b'))
+    th = {t['key']: t['thread'] for t in view('f2')['tasks']}; status[th['f2b']] = 'running'; look(); whole('f2', 'f2b', th, '2.2.1'); look(2)
+    ok('a wave with none left open is passed over, and one the summary does not know starts with its copy', 'f3' not in views() and [t['title'] for t in view('f4')['tasks']] == ['F by another name'] and starts()[-1]['message'].startswith('# Task: F by another name'), list(views()))
+    write('let', 't3-attack-let', {'attack': 'f4', 'do': 'stop'}); look(3)
+    city('not JSON')
+    th = attack('g1', [T('g1x', 'G one')], then=[{'attack': 'g2', 'tasks': [T('g2x', 'G two')]}]); status[th['g1x']] = 'running'; look()
+    (copy('g1x') / 'g.txt').write_text('g', encoding='utf-8'); commit(copy('g1x'), 'g'); done('g1', 'g1x', th); status[view('g1')['merge']['thread']] = 'running'; merged('g1', 'g1x', '2.2.2')
+    git(repo, 'checkout', '-q', '-b', 'elsewhere'); result('g1', 'finish.json', {'result': 'committed'}); status[view('g1')['merge']['thread']] = 'idle'; look()
+    ok('on another branch by then the wave waits for you, which it says', view('g1')['state'] == 'finished' and 'g2' not in views() and view('g1').get('held') == 'Its folder is not on main any more.', view('g1'))
+    git(repo, 'checkout', '-q', 'main')
+    th = attack('h1', [T('h1x', 'H one')], then=[{'attack': 'h2', 'tasks': [T('h2x', 'H two')]}]); status[th['h1x']] = 'running'; look(); whole('h1', 'h1x', th, '2.2.3'); look()
+    said = (ROOT / '.claude' / 'skills' / 'nullovation-city' / 'references' / 'attack.md').read_text(encoding='utf-8').split('### A copy from before', 1)[-1].split('\n### ', 1)[0]
+    ok('the skill\'s attack file says how a copy from before is read', all(x in said for x in ("in the city's summary", '`needsRound`', '`needsMock`', 'build nothing: write `waiting` with why')), said[:300])
+    ok('a summary that cannot be read stops nothing', view('h2')['state'] == 'running' and starts()[-1]['message'].startswith('# Task: H two'), list(views()))
     import importlib.util
     spec = importlib.util.spec_from_file_location('helper', SETUP); H2 = importlib.util.module_from_spec(spec); spec.loader.exec_module(H2)
     was, now = {'id': 'x', 'tasks': {}, 'order': [], 'then': ['old'], 'thenAt': 5}, {'id': 'x', 'tasks': {}, 'order': [], 'then': ['new'], 'thenAt': 9}

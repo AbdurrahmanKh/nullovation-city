@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.1.2 (2026-12-30)
+
+The Attack panel says how long each task has been at it, and an attack that is over keeps its rows (his task "Attack UX enhancements: Methodical", the second of three passes over the attack's UX).
+- **How long, on every tile:** a task says for how long it has been working, at its tests or waiting on you, and pointing at it shows Claude's latest words there.
+- **One block at the top:** how long the attack has run, Auto start waves and Stop the attack sit in the leader's box, so the tasks start right under it, and the wave at work says how many of its tasks are merged.
+- **T3 closed, or its watcher stopped:** the leader says nothing moves, with the button that ends that under it, and the rows say what they wait for.
+- **Once it is over:** an attack keeps its rows, what you have not ticked first, each opening its task and its conversation; a past attack is one line that opens to them.
+- **Files not committed:** a folder with them can be attacked: they stay as they are and go in no commit, and the panel says how many there are.
+- **A wave that starts by itself:** it has its tasks as they are then: Claude reads how each one stands in the city's summary before anything else, and one ticked off since is not started.
+- **While you pick:** the tasks in no wave fold behind one line with their count, and the panel's numbers are in the plain font.
+- **Nothing opens out of view:** the panel scrolls to what you open, clear of its foot, and Tab never ends under it.
+- **Small fixes:** an answered round keeps its place while its minute counts, Attack pressed inside a building opens that building's attack, the leader's line fits one task left and puts a wave's name in quotes, Analyze says what Claude may pick, usage that is back within 12 hours says the hour alone, and a task you let go of leaves its old wave for In no wave.
+- **The T3 setup:** its number is 5, so it runs again on each PC.
+- **The city skill (0.1.23):** it says how a task's copy from before is read.
+- **Tests:** a new pass, test143, for the panel after the pass.
+
 ## 1.1.1 (2026-12-30)
 
 Talk to a building's leader in a panel like a chat, inside the building and large over the city (his task "Build a large panel to talk to a building's leader, like a terminal").

@@ -61,6 +61,14 @@ The user can let go of a task in a running attack, or stop the attack: Claude st
 
 When your message says your branch starts from an earlier one, that one's copy of the folder may still hold files never committed: bring over what belongs to the task, and change nothing there.
 
+### A copy from before
+
+A wave can start by itself, hours after the user set it up. Your message then says when your copy was made. Before anything else, read how the task stands now in the city's summary, at the path the message gives, under the building, by the task's title (it may have been renamed since), and go by that in place of the copy: its description, its notes and its round.
+
+- An answered round is settled: read its file and build with the answers.
+- Write a round first only when `needsRound` is true there, and make a mock first only when `needsMock` is, whatever the copy asks.
+- When the task is not among the building's open ones any more, build nothing: write `waiting` with why, say it in your reply, and end your turn.
+
 ### Fixing what the review found
 
 With Extra review ticked for the attack, a second Claude that never saw your work tried your finished task and read its change. When it found something that has to be fixed before the merge, the watcher sends you its review file. It comes once: nobody reviews the fix.
