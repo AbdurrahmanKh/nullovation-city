@@ -120,8 +120,8 @@ with sync_playwright() as p:
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(800)
     ok('and goes once its card opens, the spark staying', signs() == [['claude', '2']], signs())
     pg.click('#ldFlipNext-card'); pg.wait_for_timeout(300)
-    line = pg.text_content('#bubble .ld-says') or ''
-    ok('one click on the card reaches the finish', line.startswith('Claude handed this task back to you.'), line)
+    line = js("() => [document.querySelector('#bubble .ld-line').dataset.moment, (document.querySelector('#bubble .ch-small .ch-text') || {}).textContent || '']")
+    ok('one click on the card reaches the finish, with Claude\'s last words', line[0] == 'finished' and line[1], line)
     pg.screenshot(path=str(SH / '1077-card-finish.png'), clip=pg.query_selector('#bubble').bounding_box())
     b.close()
 

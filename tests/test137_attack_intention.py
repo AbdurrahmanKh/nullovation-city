@@ -10,7 +10,7 @@ by side, and an i says what Extra review is. Played with the Claude folder held 
 by hand; the watcher's own part, the minute and the "done" it sends, is in test98."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, open_settings, close_settings, until
+from testkit import FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:500] + ')'))
@@ -175,7 +175,7 @@ with sync_playwright() as p:
     pg.click('.atk-rt-hat'); pg.wait_for_timeout(300)
     ok('the hat opens it in the wizard', any('dwizard' in x for x in ev('() => window.__opened')), ev('() => window.__opened'))
     pg.click('.atk-rt-head'); pg.wait_for_timeout(80)
-    ok('its name opens the conversation, as any tile', ev('() => window.__opened.slice(-1)[0]') == 't3code://threads/env-1/mcp%3Ath-k2', ev('() => window.__opened'))
+    k = large(pg); ok('its name opens the conversation, as any tile', k == 't:mcp:th-k2', k)
     give(T2, 'Plan File, Round 1', 2)
     pg.click('.atk-rt .atk-done'); pg.wait_for_timeout(120)
     say, picks = text('.atk-warn-say'), ev("() => [...document.querySelectorAll('.atk-look li')].map(l => [l.querySelector('.q').textContent, l.querySelector('.a').textContent])")

@@ -10,7 +10,7 @@ closed. Played with the Claude folder held in memory and the watcher's file writ
 the ask is test63's, the waves themselves test113's."""
 import json, sys
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, close_settings, open_settings, until
+from testkit import FILE, SHOTS, TEST_CITY, close_settings, open_settings, until, large
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
@@ -78,7 +78,7 @@ with sync_playwright() as p:
     usable = lambda: ev("() => [...document.querySelectorAll('.atk-foot button, .atk-foot input, .atk-foot select, .atk-foot a')].filter(e => !e.closest('[inert]')).map(e => e.id || e.textContent.trim())")
     shot = lambda name: pg.screenshot(path=str(SHOTS / ('test134_' + name + '.png')))
     now = lambda: ev("() => Date.now()")
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'stopping': 1, 'waving': 1, 'organizes': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'stopping': 1, 'chats': 1, 'waving': 1, 'organizes': 1, 'env': 'env-1'}
     def watch(threads=(), attacks=(), at=0, **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': now() + at, 'running': True, 't3': '0.1.17', 'threads': list(threads), 'attacking': 1,
             'attacks': list(attacks), 'folders': {f: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0} for f in (FOLDER, CITY)}, **{**ON, **kw}})
@@ -129,7 +129,7 @@ with sync_playwright() as p:
     ok('T3 has it: what it reads is kept, with when it was pressed', q.get('thread') == 'mcp:read-1' and q.get('tasks') == [ids[T1], ids[T2], ids[T3t]] and q.get('n') == 3 and q.get('began') == first['at'], q)
     ok('the board is the same one, going on', ev("() => window.__board === document.querySelector('.anz-board')") and lock()['at'] == first['at'], lock())
     pg.click('.atk-lock .atk-open'); pg.wait_for_timeout(80)
-    ok('its conversation is one press away', opened() == 't3code://threads/env-1/mcp%3Aread-1', opened())
+    k = large(pg); ok('its conversation is one press away', k == 't:mcp:read-1', k)
     ok('a second reading cannot start meanwhile', ev("() => Attack._test.lock(getProject('" + gp + "')).thread") == 'mcp:read-1' and not files('^t3/send-'))
 
     # ---------- the show ----------
@@ -181,10 +181,10 @@ with sync_playwright() as p:
 
     # ---------- Claude asks something (M1, row 4) ----------
     watch([th('mcp:read-1', 'waiting', pending=1)])
-    ok('asking you something, the heading says that, with one clear way to answer', head().startswith('Claude asks you something0:') and text('.atk-answer') == 'Answer in T3' and board().get('ask') is True, (head(), board()))
+    ok('asking you something, the heading says that, with one clear way to answer', head().startswith('Claude asks you something0:') and text('.atk-answer') == 'Answer it' and board().get('ask') is True, (head(), board()))
     ok('its leader says it, with a red mark', line() == 'Claude has a question for us before it can sort these.' and ev("() => document.querySelector('.atk-lead-alert').getAttribute('aria-label')") == 'Claude asks you something', line())
     pg.click('.atk-answer'); pg.wait_for_timeout(80)
-    ok('that opens its conversation', opened() == 't3code://threads/env-1/mcp%3Aread-1', opened())
+    k = large(pg); ok('that opens its conversation', k == 't:mcp:read-1', k)
     pg.wait_for_timeout(900); shot('asks')
     d1 = board()['drones']; pg.wait_for_timeout(500); d2 = board()['drones']
     ok('the drones wait too', d1 == d2, (d1, d2))

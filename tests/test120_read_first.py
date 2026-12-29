@@ -7,7 +7,7 @@ the commit; the box in a running attack; a watcher from before. Played with the 
 watcher's file written by hand; the watcher's side is test119's."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, open_settings, close_settings, until
+from testkit import FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
@@ -60,7 +60,7 @@ with sync_playwright() as p:
         return text('.atk-run-main .atk-says')
     has = lambda sel: ev(f"() => !!document.querySelector({json.dumps(sel)})")
     files = lambda pat: ev("(p) => [...window.__sub.keys()].filter(k => new RegExp(p).test(k)).map(k => JSON.parse(window.__sub.get(k).text))", pat)
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'chats': 1, 'env': 'env-1'}
     def watch(states, extra=None, merge=None, line=(), att=None, **kw):
         ts = [{'key': k, 'title': t, 'branch': 'attack/x-' + k, 'kind': 'build', 'thread': 'mcp:th-' + k, 'state': states.get(k, 'working'), **(extra or {}).get(k, {})} for t, k in KEYS.items()]
         a = {'id': 'aX', 'project': 'Garden planner', 'folder': FOLDER, 'base': 'main', 'started': 0, 'state': 'running', 'env': 'env-1', 'line': list(line), 'merge': merge or {'thread': 'mcp:merge', 'state': 'idle'}, 'finish': {}, 'tasks': ts, 'readFirst': True, **(att or {})}
@@ -124,7 +124,8 @@ with sync_playwright() as p:
     ok('it asks for you: the red dot, the !, and the leader says which', has('#btnAttack .atk-btn-dot') and has('.atk-lead-alert') and line() == 'We need you: Draw the beds on a grid is ready to read.', line())
     ok('and its tile says a task needs you', text('.atk-t.on .atk-t-say') == '1 task needs you', text('.atk-t.on .atk-t-say'))
     ok('the next one waits in line behind it', row('k2')['word'] == 'Done, next in line', row('k2'))
-    ok('its tile opens the merge conversation', ev("""() => { document.querySelector('[data-key="k-k1"]').click(); return window.__opened.pop(); }""").endswith('mcp%3Amerge'))
+    ev("() => document.querySelector('[data-key=\"k-k1\"]').click()"); k = large(pg)
+    ok('its tile opens the merge conversation', k == 't:mcp:merge', k)
     quiet(); pg.mouse.move(1400, 20); pg.screenshot(path=str(SHOTS / 'test120_row.png'))
 
     # ---------- Claude's notes for reading it ----------
@@ -139,7 +140,9 @@ with sync_playwright() as p:
     ok('titled by the task, saying where it is, its version and its size', text('.modal.rv h2, .modal.rv .panel-title, .modal.rv [id$="Title"]') is not None and 'Draw the beds on a grid' in text('.modal.rv')
        and 'In your folder, not committed, as 1.0.1: 3 files changed, 412 lines added, 37 removed.' in text('.modal.rv'), text('.modal.rv')[:200])
     ok('the steps are numbered', ev("() => getComputedStyle(document.querySelector('.rf-steps li'), '::before').content") in ('counter(rf)', '"1"'), ev("() => getComputedStyle(document.querySelector('.rf-steps li'), '::before').content"))
-    ok('Check T3 opens the merge conversation, where a change is asked for', ev("""() => { document.querySelector('.rf-body .ld-t3-link').click(); return window.__opened.pop(); }""").endswith('mcp%3Amerge'))
+    ev("() => document.querySelector('.rf-body .rv-talk button').click()"); k = large(pg)
+    ok('Open its conversation opens the merge\'s, where a change is asked for, the focus back on What to read once it closes', k == 't:mcp:merge' and ev("() => (document.activeElement.dataset || {}).key") == 'rf-aX-k1', (k, ev("() => (document.activeElement.dataset || {}).key")))
+    pg.click('.atk-row[data-row="k1"] .atk-read-it'); pg.wait_for_timeout(250)
     quiet(); pg.screenshot(path=str(SHOTS / 'test120_notes.png'))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     ok('Esc closes them, the focus back on What to read', not has('.rf-body') and ev("() => (document.activeElement.dataset || {}).key") == 'rf-aX-k1', ev("() => (document.activeElement.dataset || {}).key"))

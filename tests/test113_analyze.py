@@ -9,7 +9,7 @@ skill's checker reads the change. Played with the Claude folder held in memory a
 what the helper does with it is test114's."""
 import json, pathlib, re, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, work_dir
+from testkit import FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, work_dir, large
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
@@ -69,7 +69,7 @@ with sync_playwright() as p:
     plan = lambda: ev(f"() => JSON.parse(JSON.stringify(getProject('{gp}').attackPlan || null))")
     row = lambda t: ev(f"""() => {{ const r = document.querySelector('.atk-task[data-id="{ids[t]}"]'), q = s => {{ const e = r && r.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }};
       return r && {{ model: q('.atk-agent'), own: !!r.querySelector('.atk-agent.own'), wait: q('.atk-wait'), warn: !!r.querySelector('.atk-wait.warn') }}; }}""")
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'chats': 1, 'env': 'env-1'}
     def watch(attacks=None, threads=None, **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': threads or [], 'attacking': 1,
             'attacks': attacks or [], 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **{**ON, **kw}})
@@ -118,7 +118,7 @@ with sync_playwright() as p:
     ok('while Claude reads, the building is locked, saying so, its conversation one press away (test134 plays the rest of it)', (text('.atk-lock') or '').startswith('Claude is reading 5 tasks') and has('.atk-lock .atk-open') and not has('.atk-task'), text('.atk-lock'))
     ok('its leader says it too, and Analyze is Cancel', (text('#atkLeadLine') or '').startswith('Hands off, everyone. Claude is reading all five.') and text('#atkAnalyze') == 'Cancel', text('#atkLeadLine'))
     pg.click('.atk-lock .atk-open'); pg.wait_for_timeout(80)
-    ok('that opens its T3 thread', opened() == 't3code://threads/env-1/mcp%3Aread-1', opened())
+    k = large(pg); ok('that opens its conversation', k == 't:mcp:read-1', k)
     watch(threads=[th('mcp:read-1', 'waiting', pending=1)])
     ok('asking you something, it says that', (text('.atk-lock') or '').startswith('Claude asks you something'), text('.atk-lock'))
     watch(threads=[th('mcp:read-1', 'idle', updated=ev('() => Date.now()') - 120000)])

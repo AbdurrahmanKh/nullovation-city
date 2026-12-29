@@ -1078,12 +1078,6 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 .b-claude-tick { background: #123F33; color: #8EEBC6; }
 .b-claude-asks .b-claude-line { color: #F5B39A; }
 .b-claude-apply { background: #5C2416; color: #FFE1D4; }
-/* a report's parts (0.1.68, A2): a short line each, two lines at most, with its own buttons. Since 0.1.95 the words
-   keep their width and the buttons follow them, beside a short line or under a long one, never squeezing the words
-   into a narrow column that cut their end off, and never pushed to the far edge apart from what they act on. */
-.ld-part { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; margin: 6px 0 0 10px; font-size: 12.5px; line-height: 1.4; color: var(--ink-soft); }
-.ld-part-text { flex: 0 1 auto; min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow-wrap: anywhere; }
-.ld-part-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .claude-lost { margin: 0 0 4px; padding-left: 18px; font-size: 12px; line-height: 1.4; overflow-wrap: anywhere; }
 .b-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
 .b-actions .btn { margin: 0; }
@@ -1386,8 +1380,8 @@ li.task.waiting:hover, li.task.waiting.on { opacity: 1; }
 .gus-name span { font-size: 12px; color: var(--muted); }
 .gus-report { margin: 4px 0 0; font-size: 13.5px; line-height: 1.4; font-weight: 600; color: var(--ink); }
 .gus-fix { margin: 4px 0 0; font-size: 13px; line-height: 1.4; color: var(--ink-soft); }
-.gus-say-text[hidden], .gus-report[hidden], .gus-fix[hidden], .gus-t3[hidden] { display: none; }
-.gus-t3 .lc-link { margin: 4px 0 0; }
+.gus-say-text[hidden], .gus-report[hidden], .gus-fix[hidden] { display: none; }
+.gus-t3 { height: 18px; margin-inline-start: 2px; vertical-align: -4px; }              /* the task's T3 mark, after his words */
 .gus-rows { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 1px; }
 .gus-rows:empty { display: none; }
 .gus-row { padding: 2px 0; background: none; border: 0; color: var(--muted); font: inherit; font-size: 12.5px; line-height: 1.35; text-align: left; cursor: pointer; }
@@ -1824,23 +1818,6 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-pick > .note { margin: 0; }
 .ld-pick-btns { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 
-.ld-card { display: flex; align-items: center; gap: 12px; width: 440px; max-width: 100%; margin-top: 12px; padding: 10px 12px; background: var(--field); box-shadow: var(--px-edge), inset 4px 0 0 var(--ld, transparent); }
-.ld-card-text { display: grid; gap: 2px; min-width: 0; }
-.ld-card-text b { font: 400 17px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; overflow-wrap: anywhere; }
-.ld-card-text > span { font-size: 13px; color: var(--muted); }
-.ld-card .ld-change { margin-left: auto; flex: none; }
-/* Change shows only while the card is pointed at or has the focus (General UX, Round 1, X3: "just when you hover it
-   shows"); a touch screen shows it all the time */
-@media (hover: hover) {
-  .ld-card .ld-change.on-hover { opacity: 0; transition: opacity .12s; }
-  .ld-card:hover .ld-change.on-hover, .ld-card:focus-within .ld-change.on-hover { opacity: 1; }
-}
-/* what the leader says (0.1.58): a quote with a bar in its signature color, as Gus's and Proxima's lines have theirs */
-.ld-card-text .ld-says { margin-top: 6px; padding-left: 8px; font-size: 13.5px; line-height: 1.4; color: var(--ink); box-shadow: inset 2px 0 0 var(--ld, var(--edge)); overflow-wrap: anywhere; }
-.ld-card.empty { color: var(--ink-soft); border: 0; cursor: pointer; text-align: left; box-shadow: var(--px-edge); }
-.ld-card.empty:hover, .ld-card.empty:focus-visible { background: var(--hover); outline: none; }
-.ld-card.empty .ld-card-text b { font-size: 15px; color: var(--ink-soft); }
-
 .b-leader { display: flex; align-items: center; gap: 9px; margin: -4px 0 10px; }
 .b-leader.has-news { align-items: flex-start; }
 .b-leader-text { display: grid; gap: 1px; min-width: 0; flex: 1; }
@@ -1856,8 +1833,6 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 /* Wizard it on a round's page (0.2.16): the round's hat before its name, gray while it waits, teal once answered */
 .ld-acts .ld-wizard { display: inline-flex; align-items: center; gap: 5px; }
 .ld-line.b-claude.working .ld-says { box-shadow: inset 2px 0 0 #F5B39A; }
-.ld-card.has-news { align-items: flex-start; }
-.ld-card-text .ld-line .ld-says { margin-top: 6px; }
 /* a line someone else says on a leader's card (0.1.69): Quill's, with his face and name before it, in his color */
 .ld-by { display: inline-flex; align-items: center; gap: 5px; vertical-align: -5px; margin-right: 1px; }
 .ld-by .ld-face { box-shadow: 0 0 0 1px var(--ld-ring, #3E3854); }
@@ -1900,7 +1875,7 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .ld-say-thumb canvas.thumb { width: 24px; height: auto; max-height: 22px; object-fit: contain; image-rendering: auto; }
 .ld-say-more:empty { display: none; }
 .ld-say-more { display: grid; gap: 2px; min-width: 0; }
-.ld-say-more .b-claude-said, .ld-say-more .ld-part { margin-left: 2px; }
+.ld-say-more .b-claude-said { margin-left: 2px; }
 .ld-say-acts { flex-wrap: wrap; align-items: center; }
 .ld-say-count { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 
@@ -2331,31 +2306,18 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .walker.sky { position: fixed; z-index: 38; }                  /* an attack's Copter, over the side bar and the map's edge (1.0.14) */
 .b-prog, .fv-prog, .new-btns, .news-work { position: relative; }
 
-/* ---------- topics, questions and the reply box (0.1.94, City as My Terminal, L1, L4, R1 to R3) ---------- */
+/* ---------- pages and questions (0.1.94, City as My Terminal, L1 and L4) ---------- */
 .ld-flip { display: inline-flex; align-items: center; gap: 4px; margin: 6px 0 0 10px; }
 .ld-say-flip { margin: 0 0 0 auto; }
 .ld-flip-btn { width: 24px; height: 24px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-soft); }
 .ld-flip-btn.next svg { transform: scaleX(-1); }
 .ld-flip-btn:disabled { opacity: .35; cursor: default; }
 .ld-flip-n { font-size: 12px; color: var(--muted); min-width: 3.2em; text-align: center; }
-.ld-ask { display: grid; gap: 8px; margin: 8px 0 0 10px; padding: 8px 10px; background: var(--field); box-shadow: var(--px-edge); }
-.ld-q { display: grid; gap: 5px; }
-.ld-q-head { font: 400 11.5px/1.2 var(--f-pixel); color: var(--ld, var(--accent)); font-variant-ligatures: no-common-ligatures; }
-.ld-q-text { margin: 0; font-size: 13px; color: var(--ink); }
-.ld-q-opts { display: flex; flex-wrap: wrap; gap: 6px; }
 .ld-q-opt { display: inline-flex; align-items: center; gap: 5px; }
 .ld-q-opt.rec { box-shadow: inset 0 0 0 2px var(--soon); }
 .ld-q-opt.on { background: var(--ld, var(--accent)); color: #1A1628; }
 .ld-q-rec { display: inline-flex; color: var(--soon); }
 .ld-q-opt.on .ld-q-rec { color: #1A1628; }
-.ld-q-send { justify-self: start; }
-.ld-asked { margin: 6px 0 0 10px; font-size: 12.5px; color: var(--muted); font-style: italic; }
-.ld-reply { position: relative; margin: 8px 0 0 10px; }
-.ld-reply-row { display: flex; align-items: center; gap: 6px; }
-.ld-reply-in { flex: 1; min-width: 0; height: 30px; font-size: 13px; }
-.ld-reply-more { flex: none; width: 26px; height: 26px; padding: 0; display: inline-flex; align-items: center; justify-content: center; color: var(--ink-soft); }
-.ld-reply-more[aria-expanded="true"] { background: var(--hover); color: var(--ink); }
-.ld-reply-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 5; display: grid; padding: 4px; background: #1D1930; box-shadow: inset 0 0 0 1px #3A3354, 0 6px 18px rgba(0, 0, 0, .4); min-width: 220px; }
 
 /* ---------- One leader card (0.1.96, One Leader Card, Rounds 1 and 2): the bubble, the status card and the leader
    card are one card. Its type: an icon and a small change of color (--t); the leader's own color (--ld) stays on its
@@ -2426,42 +2388,6 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .lc .b-claude-said .ic { margin-top: 2px; }
 .lc .b-claude-said.whole > span:last-child { min-width: 0; white-space: normal; overflow: visible; overflow-wrap: anywhere; }
 .lc .ld-acts { margin: 8px 0 0 10px; }
-.lc .ld-part { margin: 7px 0 0 10px; }
-.lc-link { margin: 6px 0 0 10px; font: 400 13px var(--f-pixel); }
-.lc-link a { color: #8FD0F7; text-decoration: underline; text-underline-offset: 3px; }
-.lc-link a:hover, .lc-link a:focus-visible { color: #C4E7FB; outline: none; }
-.lc-times { margin: 5px 0 0 10px; font-size: 12px; color: var(--muted); }
-.lc-last { margin: 8px 0 0 10px; padding: 8px 10px; background: var(--haze); box-shadow: inset 2px 0 0 #D97757; font-size: 12.5px; line-height: 1.45; color: var(--ink-soft); }
-.lc-last p { margin: 0 0 6px; overflow-wrap: anywhere; }
-.lc-last-h { font: 400 12px var(--f-pixel); color: #F5B39A; margin-bottom: 4px; }
-.lc-last .lc-link { margin: 0; }
-/* at most about four lines, fading, with Read for the whole (0.2.13, Round 3, MG1b's note) */
-.lc-last.long .lc-last-body { max-height: 88px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }
-.lc-last-foot { display: flex; align-items: center; gap: 12px; margin-top: 4px; }
-/* Claude's message as Markdown (1.0.15, Talk Without a Task, Round 2, K1): small headings and tight gaps in the card's
-   four lines, the description's own sizes in Read */
-.lc-last-body.md { white-space: normal; --gap: 6px; }
-.lc-last-body.md p { margin: 0; min-height: 0; }
-.lc-last-body.md .md-h1, .lc-last-body.md .md-h2, .lc-last-body.md .md-h3, .lc-last-body.md .md-h4, .lc-last-body.md .md-h5, .lc-last-body.md .md-h6 {
-  margin: 0; font-family: inherit; font-size: 13px; font-weight: 700; line-height: 1.45; color: var(--ink); }
-.lc-last-body.md ul, .lc-last-body.md ol { padding-left: 18px; }
-.lc-last-body.md strong { color: var(--ink); }
-.lc-last-body.md code { padding: 0 4px; font-size: 11.5px; }
-.lc-last-body.md pre { padding: 4px 6px; }
-.lc-read.md { white-space: normal; --gap: 12px; font-size: 15px; line-height: 1.55; color: var(--ink); }
-.lc-read.md p { min-height: 0; }
-.lc-read-more { margin: 14px 0 0; font-size: 13px; color: var(--muted); }
-/* Talk to the leader, under the leader card inside a building (1.0.15, Talk Without a Task, Round 2, rows 1 and 2) */
-.pv-talk { width: 440px; max-width: 100%; margin-top: 8px; }
-.pv-talk-row { display: flex; justify-content: flex-end; }
-.pv-talk-btn.off { opacity: .55; cursor: default; }
-.pv-talk-why { margin: 6px 0 0 auto; text-align: right; }
-.pv-talk.open { padding: 10px 12px 12px; background: var(--field); box-shadow: var(--px-edge), inset 4px 0 0 var(--ld, transparent); }
-.pv-talk-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
-.pv-talk-head b { font: 400 15px var(--f-pixel); color: var(--ink); }
-.pv-talk .oc-agent { margin-top: 10px; }
-.pv-talk .oc-agents { margin-top: 6px; }
-.pv-talk-note { margin: 6px 0 0; font-size: 12px; }
 /* the parts of a joined page (0.2.13, Leaders Main Box, Round 3, MG1b): each with its type's icon, a bar in its color */
 .lc-parts { display: grid; gap: 8px; margin: 9px 0 2px 10px; }
 .lc-part { display: flex; gap: 8px; align-items: flex-start; min-width: 0; padding: 7px 8px 8px; background: color-mix(in srgb, var(--m, #6B6388) 6%, var(--paper)); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--m, #6B6388) 70%, var(--paper)); }
@@ -2485,7 +2411,6 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 /* Commit and push (Commit and Push Button, Round 1): the commit message on Claude's page, read only, its Description as
    written; and under a finish, what Claude committed. */
 .lc-commits { display: grid; gap: 6px; margin: 6px 0 2px; flex-basis: 100%; min-width: 0; }
-.ld-part .lc-commits, .ld-part .lc-commit-why { margin-left: 0; }
 .lc .b-claude-said + .lc-commits, .ld-say-more > .lc-commits { margin-left: 10px; }
 .lc-commit { min-width: 0; padding: 6px 9px; background: var(--haze); box-shadow: inset 2px 0 0 var(--m, #74C997); font-size: 12.5px; line-height: 1.45; color: var(--ink-soft); }
 .lc-commit p { margin: 0; overflow-wrap: anywhere; }
@@ -2506,7 +2431,7 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 /* The card's columns are the card's width, never their widest line's: a grid's column grows to its content's
    min-content, so one code block or table in Claude's message pushed the whole page far past the card (his task "Keep
    the status card's contents inside the card", 1.0.29). What cannot wrap scrolls or is cut inside its own box. */
-.lc :is(.lc-more, .lc-parts, .lc-commits, .lc-atts, .lc-flat, .ld-ask, .ld-q, .ld-say-more) { grid-template-columns: minmax(0, 1fr); }
+.lc :is(.lc-more, .lc-parts, .lc-commits, .lc-atts, .lc-flat, .ch-small, .ld-say-more) { grid-template-columns: minmax(0, 1fr); }
 /* where it shows */
 .lc-say { padding: 0; background: none; box-shadow: none; display: block; width: min(420px, calc(100% - 44px)); max-width: none; }
 .lc-say::before { display: none; }
@@ -2518,10 +2443,6 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .lc-say .gus-more { margin: 6px 0 0 10px; }
 .lc-say .gus-more:empty { display: none; }
 .b-leader.lc-place { display: block; margin: -2px 0 12px; }
-.ld-card.lc-place { display: block; padding: 0; width: 460px; max-width: 100%; background: none; box-shadow: none; }
-.ld-card.lc-place .ld-change { position: absolute; right: 8px; bottom: 8px; margin: 0; }
-.ld-card.lc-place { position: relative; }
-.ld-card.lc-place .lc.typed + .ld-change { position: static; margin: 10px 0 0; }
 @media (max-width: 640px) { .lc-say { left: 12px; width: calc(100% - 24px); } }
 
 /* Every control wears the city's dashed focus ring from the keyboard (UX inspection, X5): many showed the focus only as
@@ -2534,6 +2455,276 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .pct, .zoom output, .set-slider output, .ld-vslider output, .rp-bar b, .rp-n, .px-n, .px-num, .lc-pgn, .news-badge {
   font-family: "Readex Pro", system-ui, sans-serif !important; font-weight: 600; letter-spacing: 0;
 }
+
+/* ---------- the leader's panel (The Leader's Terminal, Rounds 1 and 2): a building's conversations, whole, inside the
+   building across its width and large over the city; and small, on the status card and in the bubble. --k is what a
+   conversation waits for or is at (red, coral, grey, a round's green), --ld its leader's color. ---------- */
+.ch-card { margin: 16px 2px 4px; container-type: inline-size; }
+.ch { --mine: #5B3A86; --theirs: #2E2748; --flow: #16121F; --side: #1D182C; --rule: #3A3354; position: relative; display: grid; min-width: 0; color: var(--ink); background: var(--flow); box-shadow: var(--px-edge); }
+.ch-mid { grid-template-columns: 246px minmax(0, 1fr); height: clamp(380px, 48vh, 620px); }
+.ch-full { grid-template-columns: 304px minmax(0, 1fr); height: 100%; box-shadow: none; }
+.ch-pop { z-index: 48; }                                       /* under a small panel or a question opened from it */
+.modal.panel.ch-modal { width: min(80vw, 1200px); height: calc(100vh - 48px); max-height: none; padding: 0; overflow: hidden; background: #16121F; container-type: inline-size; }
+
+/* the leader, and a row for each conversation */
+.ch-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--side); border-right: 2px solid var(--rule); }
+.ch-who { display: flex; gap: 12px; align-items: flex-start; padding: 12px 12px 10px; }
+.ch-who-f { flex: none; display: block; }
+.ch-who-f .ld-face { display: block; }
+.ch-who-n { display: grid; gap: 2px; min-width: 0; align-content: start; justify-items: start; }
+.ch-who-n .ld-name { font: 400 18px/1.15 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--ld) 55%, var(--ink)); text-shadow: 1px 0 0 currentColor; overflow-wrap: anywhere; }
+.ch-who-n > span { font-size: 12.5px; line-height: 1.3; color: var(--muted); }
+.ch-who-n > .ch-who-b { color: var(--ink-soft); }
+.ch-who-n .ld-change { margin-top: 6px; }
+.ch-new { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 0 2px; padding: 5px 9px 4px; font: 500 13.5px/1.1 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: var(--ink-soft); background: none; border: 0; box-shadow: var(--px-edge); white-space: nowrap; }
+.ch-new:hover, .ch-new.on { background: var(--hover); color: var(--ink); }
+.ch-new.on { box-shadow: 0 -2px 0 0 var(--ld), 0 2px 0 0 var(--ld), -2px 0 0 0 var(--ld), 2px 0 0 0 var(--ld); }
+.ch-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #4A4266 transparent; padding: 0 0 8px; border-top: 2px solid var(--rule); }
+.ch-g { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: 7px; padding: 7px 12px 5px; font: 400 13px/1.1 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--k) 70%, #FFFFFF); background: var(--side); }
+.ch-g b { padding: 2px 5px; font: 600 11.5px/1 var(--f-body); background: color-mix(in srgb, var(--k) 34%, #1D182C); color: #FFFFFF; }
+.ch-tile { position: relative; box-shadow: inset 4px 0 0 color-mix(in srgb, var(--k) 55%, #1D182C); }
+.ch-tile + .ch-tile { margin-top: 2px; }
+.ch-tile:hover { background: #272038; }
+.ch-tile.on { background: #342B50; box-shadow: inset 4px 0 0 var(--k); }
+.ch-tile-b { position: relative; display: grid; gap: 4px; width: 100%; padding: 7px 12px 8px 14px; text-align: start; background: none; border: 0; }
+.ch-tile-b:focus-visible { outline-offset: -4px; }
+.ch-tile-t { font-size: 13px; line-height: 1.32; color: var(--ink-soft); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+.ch-tile.on .ch-tile-t { color: #FFFFFF; font-weight: 500; }
+.ch-tile:has(.ch-dot) .ch-tile-t { padding-inline-end: 12px; }
+.ch-tile-s { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11.5px; line-height: 1.2; color: color-mix(in srgb, var(--k) 72%, #FFFFFF); }
+.ch-tile-s > span:nth-child(2) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-tile-s time { margin-inline-start: auto; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ch-tile-ic { display: inline-flex; flex: none; }
+.ch-tile.work .ch-tile-ic, .ch-line.work .ch-tile-ic { animation: claude-pulse 1.3s steps(2, jump-none) infinite; }
+.ch-dot { position: absolute; right: 8px; top: 8px; width: 8px; height: 8px; background: #FF4D5E; box-shadow: 0 0 0 2px #1D182C; }
+/* the x on a row, in the time's place while the row is pointed at or has the focus; always on a touch screen */
+.ch-x { width: 22px; height: 22px; color: var(--ink-soft); }
+.ch-tile .ch-x { position: absolute; right: 6px; bottom: 4px; background: #342B50; }
+.ch-x:hover, .ch-tile .ch-x:hover { background: #7A1E47; color: #FFFFFF; }
+@media (hover: hover) {
+  .ch-tile .ch-x, .ch.alone .ch-x { opacity: 0; }
+  .ch-tile:hover .ch-x, .ch-tile:focus-within .ch-x, .ch.alone .ch-row:hover .ch-x, .ch.alone .ch-x:focus-visible { opacity: 1; }
+  .ch-tile:has(.ch-x):hover time, .ch-tile:has(.ch-x):focus-within time { visibility: hidden; }
+}
+@media (hover: none) { .ch-tile:has(.ch-x) .ch-tile-s time { margin-inline-end: 24px; } }
+
+/* a conversation: its head, its messages, the box */
+.ch-main { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; min-width: 0; min-height: 0; }
+.ch-head { --k: var(--ld); display: flex; align-items: center; gap: 12px; min-width: 0; padding: 8px 10px 8px 16px; background: color-mix(in srgb, var(--k) 13%, #1D182C); border-bottom: 2px solid color-mix(in srgb, var(--k) 38%, #1D182C); }
+.ch-head-t { display: grid; gap: 3px; min-width: 0; flex: 1; }
+.ch-title { justify-self: start; font: 600 14.5px/1.3 var(--f-body); color: var(--ink); overflow-wrap: anywhere; }
+.ch-head a.ch-title { color: #FFD27A; text-decoration: none; }
+.ch-head a.ch-title:hover, .ch-head a.ch-title:focus-visible { text-decoration: underline; text-underline-offset: 3px; }
+.ch-line { display: flex; align-items: center; gap: 6px; font-size: 12.5px; line-height: 1.25; color: color-mix(in srgb, var(--k) 68%, #FFFFFF); }
+.ch-head-r { display: flex; align-items: center; gap: 8px; flex: none; }
+.ch-t3.icon-btn { width: 32px; height: 32px; margin: 0; box-shadow: var(--px-edge); }
+.ch-t3.icon-btn:hover { background: var(--hover); }
+.ch-task { white-space: nowrap; }
+.ch-big { width: 32px; height: 32px; flex: none; }
+.ch-body { position: relative; display: flex; min-width: 0; min-height: 0; }
+.ch-flow { flex: 1; min-width: 0; display: flex; flex-direction: column; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #4A4266 transparent; outline: none; background-image: var(--ch-bg, none); background-size: 264px 264px; }
+.ch-flow:focus-visible { outline: 2px dashed var(--accent); outline-offset: -4px; }
+.ch-full .ch-flow { overscroll-behavior: contain; }
+.ch-in { display: flex; flex-direction: column; gap: 6px; min-width: 0; margin-top: auto; padding: 14px 16px 12px 12px; }
+.ch-full .ch-in { width: 100%; max-width: 860px; margin-inline: auto; padding: 20px 24px 18px; }
+.ch-toend { position: absolute; right: 12px; bottom: 10px; width: 32px; height: 32px; display: grid; place-items: center; background: #2F2847; color: var(--ink); border: 0; box-shadow: var(--px-edge), var(--px-drop-sm); }
+.ch-toend:hover { background: var(--hover); }
+
+/* the messages: yours at the right, Claude's at the left with its leader's face, each day named */
+.ch-day { align-self: center; margin: 8px 0 6px; }
+.ch-day span { display: block; padding: 3px 10px; font: 400 12.5px/1.3 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: var(--ink-soft); background: #2A2440; }
+.ch-row { display: grid; grid-template-columns: 34px minmax(0, max-content); gap: 0 12px; align-items: end; max-width: 88%; min-width: 0; }
+.ch-row.mine { align-self: flex-end; grid-template-columns: minmax(0, max-content); max-width: 76%; justify-items: end; }
+.ch-row.ch-tail { margin-bottom: 7px; }
+.ch-face .ld-face { display: block; }
+.ch-b { --b: var(--theirs); position: relative; min-width: 56px; margin: 2px; padding: 7px 11px; background: var(--b); box-shadow: 0 -2px 0 0 var(--b), 0 2px 0 0 var(--b), -2px 0 0 0 var(--b), 2px 0 0 0 var(--b); }
+.ch-row.mine .ch-b { --b: var(--mine); }
+.ch-row.ch-tail .ch-b::after { content: ''; position: absolute; bottom: -2px; width: 8px; height: 10px; background: var(--b); }
+.ch-row.theirs.ch-tail .ch-b::after { left: -10px; clip-path: polygon(100% 0, 75% 0, 75% 20%, 50% 20%, 50% 40%, 25% 40%, 25% 60%, 0 60%, 0 100%, 100% 100%); }
+.ch-row.mine.ch-tail .ch-b::after { right: -10px; clip-path: polygon(0 0, 25% 0, 25% 20%, 50% 20%, 50% 40%, 75% 40%, 75% 60%, 100% 60%, 100% 100%, 0 100%); }
+.md.ch-text { --gap: 8px; font-size: 14px; line-height: 1.5; white-space: normal; overflow-wrap: anywhere; }
+.ch-full .md.ch-text { font-size: 15px; line-height: 1.55; }
+.ch-row.mine .ch-text p { white-space: pre-wrap; color: #FFFFFF; }
+.ch-text p { min-height: 0; }
+.ch-row.mine .ch-text p { min-height: 1em; }
+.ch-text .md-h1, .ch-text .md-h2, .ch-text .md-h3, .ch-text .md-h4, .ch-text .md-h5, .ch-text .md-h6 { font-size: 16.5px; }
+.ch-text ul, .ch-text ol { padding-inline-start: 20px; }
+.ch-text code { font-size: 12.5px; background: #221C38; }
+.ch-text table { font-size: 13px; margin: 6px 0; }
+.ch-text .ld-task { color: #FFD27A; }
+.ch-gap { display: inline-block; width: 40px; height: 1px; }
+.ch-gap.wide { width: 62px; }
+.ch-gap.wide.next { width: 122px; }
+.ch-text p.ch-gapline { height: 13px; min-height: 0; margin: 0; }
+.ch-meta { position: absolute; right: 9px; bottom: 5px; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; line-height: 1; color: #A79FC4; font-variant-numeric: tabular-nums; }
+.ch-row.mine .ch-meta { color: #C9B8E8; }
+.ch-mark { display: inline-flex; color: #C9B8E8; }
+.ch-mark.two { color: #6FE3D6; }
+.ch-mark.bad { color: #FF8FA0; }
+.ch-q { font-style: italic; }
+.ch-bad { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin: 6px 2px 0; font-size: 12.5px; line-height: 1.35; color: #FFB3BD; }
+.ch-bad > span { min-width: 0; overflow-wrap: anywhere; }
+.ch-bad .btn, .ch-forget { flex: none; }
+.ch-forget { width: 24px; height: 24px; color: var(--ink-soft); }
+.ch-long .ch-text { max-height: 260px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 78%, transparent); mask-image: linear-gradient(#000 78%, transparent); }
+.ch-all { display: block; margin: 2px 0 12px; padding: 0; font: 400 13px/1.3 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: #C9B8E8; background: none; border: 0; text-decoration: underline; text-decoration-color: #8A74B4; text-underline-offset: 3px; }
+.ch-all:hover { color: #FFFFFF; }
+.ch-qh, .ch-text .ch-qh { margin: 0; font: 400 12.5px/1.4 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--ld) 60%, #FFFFFF); }
+.ch-text .ch-cutoff { font-size: 12.5px; font-style: italic; color: var(--muted); }
+/* what is folded to a line, and what only says something happened */
+.ch-fold { max-width: 88%; min-width: 0; }
+.ch-fold.mid { align-self: center; max-width: 94%; margin: 3px 0; }
+.ch-fold.mid.on { width: 94%; }
+.ch-fold.left { margin: 1px 0 3px 46px; }
+.ch-fold-b { display: inline-flex; align-items: center; gap: 7px; max-width: 100%; margin: 0; padding: 3px 9px; font: 400 12.5px/1.35 var(--f-body); color: var(--muted); background: #211B33; border: 0; text-align: start; }
+.ch-fold-b > span:not(.ch-caret) { min-width: 0; overflow-wrap: anywhere; }
+.ch-fold.mid > .ch-fold-b { display: flex; width: max-content; margin: 0 auto; }
+.ch-fold.left > .ch-fold-b { padding-inline-start: 2px; background: none; }
+button.ch-fold-b:hover { color: var(--ink); background: var(--hover); }
+.ch-fold-b time { flex: none; color: #8D86A6; font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.ch-caret { display: inline-flex; flex: none; color: var(--ink-soft); }
+.ch-fold.on > .ch-fold-b .ch-caret { transform: rotate(90deg); }
+.ch-fold-body { margin: 5px 0 4px; padding: 9px 12px; max-height: 240px; overflow-y: auto; scrollbar-width: thin; font-size: 13px; line-height: 1.5; color: var(--ink-soft); background: var(--side); box-shadow: inset 2px 0 0 #4A4266; }
+.ch-fold-body .md { --gap: 8px; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
+.ch-fold-body .md p { min-height: 0; }
+.ch-fold-body .md-h1, .ch-fold-body .md-h2, .ch-fold-body .md-h3, .ch-fold-body .md-h4 { font-size: 15px; }
+.ch-note { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 8px; padding: 3px 0; }
+.ch-note time { font-size: 11.5px; line-height: 1.7; color: #8D86A6; font-variant-numeric: tabular-nums; }
+.ch-did { align-self: center; max-width: 94%; margin: 3px 0; }
+.ch-did .lc-committed { margin: 0; padding: 3px 9px; background: #1D2A2A; }
+.ch-why, .ch-stopped { align-self: center; max-width: 86%; margin: 6px 0; padding: 5px 11px; font-size: 12.5px; line-height: 1.4; text-align: center; color: var(--ink-soft); background: #211B33; }
+.ch-stopped { color: #FFB3BD; background: #3A1B2B; }
+.ch-stopped.mine { color: var(--ink-soft); background: #211B33; }
+.ch-acts { display: flex; flex-wrap: wrap; gap: 6px; margin: 0 0 6px 46px; }
+/* what Claude added, where it came, as a file sits in a chat */
+.ch-file { width: min(400px, 100%); padding: 6px 8px 24px; }
+.ch-file .lc-atts { gap: 6px; margin: 0; }
+.ch-file .pv-tnote { background: #221C38; }
+.ch-file .pv-tnote:hover { background: var(--hover); }
+.ch-file .lc-att { gap: 2px 10px; }
+.ch-file .ld-del { padding: 1px 3px; font: 400 12.5px/1.1 var(--f-pixel); color: #C9B8E8; background: none; box-shadow: none; text-decoration: underline; text-decoration-color: #6B5F8E; text-underline-offset: 3px; }
+.ch-file .ld-del:hover { color: #FF8FA0; background: none; text-decoration-color: currentColor; }
+.ch-file.one .ld-del { position: absolute; left: 7px; bottom: 4px; }
+/* Claude at work: its latest thought, with the three dots of someone who writes */
+.ch-row.typing { grid-template-columns: 34px minmax(0, 1fr); gap: 0 18px; align-items: center; max-width: 80%; margin-top: 4px; }
+.ch-row .ch-thought { justify-self: start; margin: 0; padding: 7px 12px 8px; font-size: 12.5px; line-height: 1.4; }
+.ch-thought > span { -webkit-line-clamp: 3; line-clamp: 3; }
+.ch-row .ch-thought::before { left: -10px; top: 50%; }
+.ch-row .ch-thought::after { left: -16px; top: calc(50% + 8px); }
+.ch-dots { display: flex; gap: 4px; margin-top: 5px; }
+.ch-dots i { width: 6px; height: 6px; background: #FF8B6B; animation: ch-dot 1.2s steps(2, jump-none) infinite; }
+.ch-dots i:nth-child(2) { animation-delay: .2s; }
+.ch-dots i:nth-child(3) { animation-delay: .4s; }
+@keyframes ch-dot { 0%, 60%, 100% { opacity: .3; } 30% { opacity: 1; } }
+/* what waits on you, last, over the box: a part of the leader's page, in its type's color */
+.ch-in > .lc-part { --e: color-mix(in srgb, var(--m) 60%, #1D182C); align-self: flex-start; gap: 10px; min-width: min(280px, 100%); max-width: calc(88% - 34px); margin: 4px 2px 6px 46px; padding: 9px 12px 10px; background: color-mix(in srgb, var(--m) 12%, #1D182C); box-shadow: 0 -2px 0 0 var(--e), 0 2px 0 0 var(--e), -2px 0 0 0 var(--e), 2px 0 0 0 var(--e); }
+.ch-in > .lc-part .lc-part-text { display: block; margin: 1px 0 0; font-size: 14px; line-height: 1.45; overflow: visible; }
+.ch-in > .lc-part .ld-acts.lc-part-acts { margin: 8px 0 0; }
+.ch-in > .lc-part .lc-commits { margin: 7px 0 2px; }
+.ch-in > .lc-part .lc-commit { background: #16121F; }
+.ch-ask-q + .ch-ask-q { margin-top: 10px; }
+.ch-ask-q .lc-part-text { display: block; overflow: visible; }
+
+/* the box */
+.ch-box { padding: 9px 10px 10px 12px; background: var(--side); border-top: 2px solid var(--rule); }
+.ch-box-row { display: flex; align-items: flex-end; gap: 8px; }
+textarea.field.ch-in-box { flex: 1; min-width: 0; height: 38px; min-height: 38px; max-height: 220px; padding: 7px 11px; resize: none; font-size: 14.5px; line-height: 1.45; overflow-y: auto; scrollbar-width: thin; }
+.ch-full textarea.field.ch-in-box { height: 42px; min-height: 42px; padding: 9px 12px; font-size: 15.5px; }
+.ch-send { flex: none; width: 42px; height: 38px; display: grid; place-items: center; background: var(--accent-btn); color: #FFFFFF; border: 0; }
+.ch-full .ch-send { width: 48px; height: 42px; }
+.ch-send:hover { background: var(--accent-btn-press); }
+.ch-send.stop { background: #3A3354; color: var(--ink); }
+.ch-send.stop:hover { background: #7A1E47; }
+.ch-send:disabled { opacity: .5; cursor: default; }
+.ch-more { position: relative; }
+.ch-more > .icon-btn { width: 28px; height: 38px; }
+.ch-menu { position: absolute; right: 0; bottom: calc(100% + 8px); z-index: 5; min-width: 260px; padding: 4px; background: #2F2847; box-shadow: var(--px-edge), 6px 8px 0 0 rgba(0, 0, 0, .45); }
+.ch-menu button { display: grid; gap: 1px; width: 100%; padding: 7px 10px; text-align: start; background: none; border: 0; }
+.ch-menu button:hover, .ch-menu button:focus-visible { background: var(--hover); }
+.ch-menu b { font-weight: 500; font-size: 13.5px; }
+.ch-menu span { font-size: 12px; color: var(--muted); }
+.ch-agent { position: relative; margin-top: 7px; font-size: 12.5px; }
+.ch-agent .oc-agent { width: fit-content; max-width: 100%; }
+.ch-agent .oc-folder-pick { width: auto; max-width: calc(100% + 12px); }
+.ch-agent .oc-folders { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 6; width: min(420px, 100%); box-shadow: var(--px-edge), 6px 8px 0 0 rgba(0, 0, 0, .45); }
+.ch-why-not { margin: 0; }
+/* T3 closed: said over the box, which goes on taking what you write */
+.ch-shut { display: flex; align-items: center; gap: 9px; margin: 0 0 9px; padding: 7px 8px 7px 10px; font-size: 13px; line-height: 1.35; color: #FFD9DE; background: color-mix(in srgb, #FF4D5E 14%, #1D182C); }
+.ch-shut-ic { flex: none; display: inline-flex; color: #FF4D5E; }
+.ch-shut > span:nth-child(2) { flex: 1; min-width: 0; }
+
+/* a building with nothing going on: its leader's words and a new talk, short */
+.ch.alone { height: auto; }
+.ch.alone .ch-side { justify-content: center; }
+.ch.alone .ch-main { grid-template-rows: minmax(0, 1fr) auto; }
+.ch.alone .ch-flow { overflow: visible; background-image: none; }
+.ch.alone .ch-in { margin-top: 0; padding: 12px 14px 6px; }
+.ch.alone .ch-row { grid-template-columns: minmax(0, max-content) auto; gap: 0 8px; align-items: center; max-width: 100%; }
+.ch.alone .ch-row.ch-tail .ch-b { margin-left: 10px; }
+.ch.alone .ch-acts { margin-left: 10px; }
+.ch.alone .ch-box { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0 14px; align-items: baseline; padding-top: 4px; background: none; border-top: 0; }
+.ch.alone .ch-over { min-width: 0; margin-bottom: 7px; }
+.ch.alone .ch-box-row { grid-column: 1 / -1; order: 2; }
+.ch.alone .ch-agent { order: 1; margin: 0 0 7px; min-width: 0; }
+.ch.alone .ch-agent:has(.ch-why-not) { grid-column: 1 / -1; order: 3; margin: 7px 0 0; }   /* why nothing can be sent, under the box */
+.ch.alone .ch-agent .oc-folders { left: auto; right: 0; width: min(420px, 80cqw); }
+.ch-newhead { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; margin: 0; }
+.ch-newhead b { font: 500 14px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: var(--ink); }
+.ch-newhead span { font-size: 12.5px; line-height: 1.3; color: var(--muted); }
+
+/* new words come in from the box, a pixel at a time */
+.ch-row.fresh .ch-b { transform-origin: 100% 100%; animation: ch-in .22s steps(5) both; }
+@keyframes ch-in { from { transform: translateY(12px) scale(.94); opacity: 0; } to { transform: none; opacity: 1; } }
+.m-still .ch *, .m-still .ch-small * { animation: none !important; }
+@media (prefers-reduced-motion: reduce) { .ch *, .ch-small * { animation: none !important; } }
+
+/* small, on the map: Claude's last message, and what you wrote since */
+.ch-small { --mine: #5B3A86; --theirs: #2E2748; display: grid; gap: 6px; min-width: 0; margin: 10px 0 0; }
+.ld-says + .ch-small { margin-top: 9px; }
+.ch-small .ch-row { grid-template-columns: minmax(0, 1fr); max-width: 100%; margin: 0 2px; }
+.ch-small .ch-row.mine { grid-template-columns: minmax(0, max-content); max-width: 90%; justify-self: end; }
+.ch-small .ch-row.ch-tail .ch-b::after { display: none; }
+.ch-small .ch-b { padding-bottom: 21px; }
+.ch-small .ch-row.mine .ch-b { padding-bottom: 7px; }
+.ch-small .ch-b[role="button"] { cursor: pointer; }
+.ch-small .ch-b[role="button"]:hover { --b: #372F56; }
+.ch-small .md.ch-text { font-size: 13px; line-height: 1.45; --gap: 6px; }
+.ch-small .ch-cut .ch-text { max-height: 78px; overflow: hidden; }
+.ch-small .ch-cut.more .ch-text { -webkit-mask-image: linear-gradient(#000 55%, transparent); mask-image: linear-gradient(#000 55%, transparent); }   /* only while more is below */
+.lc[data-where="say"] .ch-small .ch-cut .ch-text { max-height: 100px; font-size: 13.5px; }
+.ch-small .ch-cut .ch-gap, .ch-small .ch-cut .ch-gapline { display: none; }
+.ch-small .ch-text .md-h1, .ch-small .ch-text .md-h2, .ch-small .ch-text .md-h3, .ch-small .ch-text .md-h4 { font-size: 14px; }
+.lc-talk .lc-parts { margin-left: 2px; margin-right: 2px; }
+.ch-box-small { padding: 10px 2px 0; background: none; border: 0; }
+.ch-box-small textarea.field.ch-in-box { height: 34px; min-height: 34px; max-height: 110px; padding: 6px 9px; font-size: 13.5px; }
+.ch-box-small .ch-send { width: 38px; height: 34px; }
+.lc-inside { justify-content: flex-start; }
+.lc-inside .lc-open { margin-inline-start: auto; gap: 6px; }
+.lc-conv { font-weight: 500; color: var(--ink); overflow-wrap: anywhere; }
+.lc-wide { width: 24px; height: 24px; color: var(--ink-soft); }
+
+/* a narrow panel: the leader and the rows across its top */
+@container (max-width: 640px) {
+  .ch-mid, .ch-full { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto minmax(0, 1fr); }
+  .ch-side { flex-direction: row; align-items: center; border-right: 0; border-bottom: 2px solid var(--rule); }
+  .ch-who { flex: none; align-items: center; max-width: 46%; padding: 9px 10px 9px 12px; }
+  .ch-who-f .ld-face { zoom: .5715; }                          /* 48 px, its picture with it */
+  .ch-full .ch-who-f .ld-face { zoom: .4616; }
+  .ch-new { margin-top: 4px; }
+  .ch-list { display: flex; align-self: stretch; overflow-x: auto; overflow-y: hidden; padding: 0; border-top: 0; border-left: 2px solid var(--rule); }
+  .ch-g { display: none; }
+  .ch-tile, .ch-tile + .ch-tile { flex: none; display: flex; width: 168px; margin: 0 2px 0 0; box-shadow: inset 0 4px 0 color-mix(in srgb, var(--k) 55%, #1D182C); }
+  .ch-tile.on { box-shadow: inset 0 4px 0 var(--k); }
+  .ch-tile-b { align-content: space-between; padding: 10px 12px 8px; }
+  .ch-tile-s time { display: none; }
+  .ch-head { flex-wrap: wrap; row-gap: 6px; }
+  .ch-row { max-width: 94%; }
+  .ch-in > .lc-part { max-width: calc(100% - 50px); }
+  .ch.alone .ch-side { justify-content: flex-start; }
+  .ch.alone .ch-who { max-width: none; }
+  .ch.alone .ch-box { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) { .ch-pop { padding: 0; } .modal.panel.ch-modal { width: 100%; height: 100%; } }
 
 /* ---------- the Attack panel (1.0.0, The New Attack System; docs/attack-plan.md) ---------- */
 /* Attack, at the side bar's top after + New project and + Task (Attack System, Round 1, C2). PC only: T3 runs there. */

@@ -2,13 +2,22 @@
 round in the task panel; a page in the hat's gray on its rows (A1), the chip and Claude's panel saying it; a line that has
 Claude mock first, or send the round with its mock; on the attack's rows small icons to press in place of words (A2), and
 the words of a running one; its yes given in its conversation (C1); and off by itself once Claude's Mocks note is on the
-task (B1)."""
+task (B1). Since skill 0.1.22 a mock that leaves more than 3 decisions brings its round by default."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, open_settings, until
+from testkit import FILE, SHOTS, SKILLS, TEST_CITY, open_settings, until
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
+
+# ---------- the skill: a mock that leaves more than 3 decisions brings its round by default (skill 0.1.22) ----------
+SK = SKILLS / 'nullovation-city'
+skill, attack = (SK / 'SKILL.md').read_text(encoding='utf-8'), (SK / 'references' / 'attack.md').read_text(encoding='utf-8')
+part = skill.split('## A mock for a task\n', 1)[-1].split('\n## ', 1)[0]
+ok('the skill has a mock with more than 3 decisions bring a round with nothing asking for one, and asks 3 or fewer in the reply',
+   all(x in part for x in ('**More than 3 decisions: a round goes with it by default,** even when nothing asks for one', 'With 3 or fewer, ask them in your reply', 'every other part of the mock is a row too')))
+ok('its add-round and an attack\'s task say the same, the result naming the round\'s file',
+   'or a mock leaves more than 3 decisions' in skill and 'a mock that leaves more than 3 decisions brings a round even when your copy asks for none' in attack.split('4. **A task that needs a mock.**', 1)[-1].split('\n5. ', 1)[0])
 
 def round_of(title, n=2):
     return {'config': {'title': title, 'tagline': 'x', 'needs_wizard': '0.3.0'},

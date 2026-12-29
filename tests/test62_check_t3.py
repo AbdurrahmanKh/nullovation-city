@@ -1,14 +1,15 @@
-"""Check T3 (0.1.97, Check T3, Round 1; Check T3 Links, Round 1): every page of Claude's takes you to its T3 conversation.
+"""Which T3 conversation a message is about (0.1.97, Check T3, Round 1; Check T3 Links, Round 1; since The Leader's
+Terminal it opens here, large, and T3's own mark at its top opens it in T3).
 
-Check T3 takes the place of Go to it on Claude's pages (M1), and since 0.2.0 on the rest (Leader Card Commands,
-Round 1, O1), a link on News and a button where a page has buttons; it
-opens the thread its hooks or its updates name, else its task's, never a guess (B1); none when no thread is known (B2)
-or for a session in a terminal. What an attack's merge chat asks about a task opens the task's own chat (A1). A session with no task is named by its T3 thread's title once the
-watcher sees it (F3); a click on a leader at work in News opens its T3 conversation too (M2's note). First the hooks:
-a session file made again after three quiet days reads its task from the transcript, so the finish names the task."""
+The thread its hooks or its updates name, else its task's, never a guess (B1); none known, and the city has only its
+last words (B2), as for a session in a terminal. What an attack's merge chat asks about a task is in the task's own chat
+(A1). A session with no task is named by its T3 thread's title once the watcher sees it (F3). No Check T3 on the cards,
+the greeting or the building's news any more (The Leader's Terminal, Round 2, M3, 16 and 18); the garbage's word has the
+T3 mark of the task it names, and the toasts keep Check T3. First the hooks: a session file made again after three quiet
+days reads its task from the transcript, so the finish names the task."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, work_dir
+from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, large, panel, panel_row, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -98,89 +99,94 @@ with sync_playwright() as p:
     poll = lambda ms=900: (js("() => ClaudeWork.poll()"), pg.wait_for_timeout(ms))
     say = lambda: js("""() => { const b = document.querySelector('#ldSay'); if (b.hidden) return null;
       return { type: b.dataset.type, text: document.querySelector('#ldSayText').textContent, acts: [...b.querySelectorAll('#ldSayActs button')].map(x => x.textContent),
-        links: [...b.querySelectorAll('.ld-t3-link')].map(x => [x.tagName, x.textContent, x.title]), go: !!b.querySelector('.ld-go') }; }""")
+        boxes: [...b.querySelectorAll('.lc-part')].map(x => x.querySelector('.lc-part-text').lastChild.textContent), t3: /Check T3/.test(b.textContent) }; }""")
     mini = lambda: (js("() => { const c = document.querySelector('#ldSayMin'); if (!document.querySelector('#ldSay').hidden && c) c.click(); }"), pg.wait_for_timeout(300))
     def face(name):
         js(f"() => {{ const t = [...document.querySelectorAll('#newsList .news-tile')].find(x => x.textContent.includes({json.dumps(name)})); if (t) t.querySelector('.news-face').click(); }}")
         pg.wait_for_timeout(400)
     opened = lambda: js("() => window.__opened.splice(0)")
+    def in_large():
+        """What the large view shows, and what the T3 mark at its top opens; closed again."""
+        pg.wait_for_timeout(200)
+        t3 = js("() => { window.__opened.length = 0; const b = document.querySelector('#chT3-full'); if (b) b.click(); return window.__opened.splice(0); }")
+        return large(pg), t3
+    def from_card(words):
+        """The conversation the status card opens large, by the words in its page's line."""
+        js("""w => { const c = [...document.querySelectorAll('#bubble .lc')].find(x => ((x.querySelector('.lc-tline') || {}).textContent || '').includes(w)), b = c && c.querySelector('.ch-cut'); if (b) b.click(); }""", words)
+        return in_large()
+    def from_bubble():
+        js("() => { const b = document.querySelector('#ldSayWide'); if (b) b.click(); }")
+        return in_large()
 
-    # ---------- a finish with no thread to name: Check T3 opens T3 itself (F1) ----------
+    # ---------- a finish with no thread to name: only its last words ----------
     js(S('f1', 'done', 5, entry='t3-code', ask='what is left for this task?', reply='There is no code left to write. What remains is setup and testing on your PC.'))
     poll()
     ok('the finish waits in News, as before (F2: waits with its leader)', say() is None and js("() => News.items().some(it => it.moment === 'finished')"))
     face('Ahmed')
     s = say()
     ok(f'its face opens it: a News page that names the conversation by its words, since it began on no task ({s and s["text"]})', s and s['type'] == 'news' and s['text'].startswith('Claude handed “what is left for this task?” back to you.'), s)
-    ok('with no thread known there is no Check T3, and nothing opens an empty chat (Check T3 Links, Round 1, B2)', s and s['acts'] == ['Noted'] and not s['go'] and s['links'] == [], s)
+    ok('no Check T3 on it, only Noted', s and s['acts'] == ['Noted'] and not s['t3'], s)
     pg.screenshot(path=str(SH / '620-check-t3-finish.png'), clip=pg.query_selector('#ldSay').bounding_box())
-    mini()
+    k = from_bubble()
+    ok(f'large, with no thread known there is no T3 mark either, so nothing opens an empty chat (Check T3 Links, Round 1, B2) ({k})', k == ('g:c:f1', []), k)
+    js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
+    v = panel(pg)
+    ok('inside the building it says the city cannot tell which conversation it is, over the last words it has', v['did'] == ['The city cannot tell which T3 conversation this is, so it has only its last words.'] and v['says'] == ['There is no code left to write. What remains is setup and testing on your PC.'], v)
 
     # ---------- a session in a terminal has no conversation in T3 ----------
     js(S('f2', 'done', 4, entry='cli', ask='tidy the css', reply='Tidied.'))
-    poll()
+    poll(); panel_row(pg, 'tidy the css')
+    v = panel(pg)
+    ok('one in a terminal says it runs outside T3, with its last words and no box to write in', v['title'] == '“tidy the css”' and v['did'] == ['This one runs outside T3, so the city has only its last words.'] and v['says'] == ['Tidied.']
+       and js("() => !document.querySelector('#chT3-mid') && document.querySelector('.ch-mid .ch-box').hidden"), v)
+    js("() => FullView.close()"); pg.wait_for_timeout(300)
     js("() => News._test.flat(true)")
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
-    card = js("""() => [...document.querySelectorAll('#bubble .ld-line')].map(l => ({ moment: l.dataset.moment, says: l.querySelector('.ld-says').textContent,
-      t3: [...l.querySelectorAll('.ld-t3-link, .ld-t3')].map(x => x.textContent), go: !!l.querySelector('.ld-go') }))""")
-    fin = {c['says'].split(' back')[0]: c for c in card if c['moment'] == 'finished'}
-    ok(f'on the status card the same: none on the finish with no thread known, nor on the one in a terminal, no Go to it ({[(k, v["t3"]) for k, v in fin.items()]})',
-       fin.get('Claude handed “what is left for this task?”', {}).get('t3') == [] and fin.get('Claude handed “tidy the css”', {}).get('t3') == []
-       and not any(c['go'] for c in card), card)
+    card = js("""() => [...document.querySelectorAll('#bubble .lc')].filter(c => c.dataset.type).map(c => [(c.querySelector('.lc-tline') || {}).textContent, /Check T3/.test(c.textContent), !!c.querySelector('.ch-box')])""")
+    ok(f'on the status card both, named, with no Check T3 and no box ({card})', sorted(card) == [['“tidy the css”', False, False], ['“what is left for this task?”', False, False]], card)
     js("() => { MapView.select(null); News._test.flat(false); }"); pg.wait_for_timeout(300)
 
-    # ---------- what Claude asks first, on its own: Check T3 after its buttons, and the ask stays ----------
+    # ---------- what Claude asks first, on its own: its task's conversation ----------
     js(f"() => window.__sub.set('inbox/2026-11-27-1200-garden.json', {{ text: {json.dumps(json.dumps({'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'task': other, 'summary': 'A clearer description', 'changes': [{'do': 'edit-description', 'task': other, 'description': 'Clearer.'}]}))}, t: Date.now() }})")
-    pg.wait_for_timeout(4500)
+    js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(900)
     s = say()
-    ok(f'Need Approval opens by itself; its task has no thread, so no Check T3, and no Go to it ({s and s["acts"]})', s and s['type'] == 'approval' and s['acts'] == ['Read', 'Apply', 'No'] and not s['go'], s)
+    ok(f'Need Approval opens by itself, with its ask and no Check T3 ({s and (s["boxes"], s["acts"])})', s and s['type'] == 'approval' and s['boxes'] == ['A new description for this task.'] and s['acts'] == [] and not s['t3'], s)
     js(f"""() => {{ const t = getProject('{gp}').todos.find(x => x.text === {json.dumps(other)});
       t.threads = [{{ id: 'cli:t-7', env: 'env-1234', agent: 'Opus 5.5', kind: 'build', title: t.text, at: Date.now() - 600000, last: Date.now() - 60000 }}]; window.changed(getProject('{gp}')); News.redraw(); }}""")
     pg.wait_for_timeout(300)
-    tip = js("() => (document.querySelector('#ldSay .ld-t3') || {}).title")
-    pg.click('#ldSay .ld-t3'); pg.wait_for_timeout(200)
-    ok(f'once the task has a thread, Check T3 opens it, saying where it lands ({tip})', opened() == ['t3code://threads/env-1234/cli%3At-7'] and tip.startswith('Opens its T3 thread, ' + other + ': Opus 5.5'), tip)
+    k = from_bubble()
+    ok(f'once the task has a thread, its conversation opens here, and the T3 mark opens it in T3 ({k})', k == ('t:cli:t-7', ['t3code://threads/env-1234/cli%3At-7']), k)
+    js("() => { News.openFace('ld:' + getProject('" + gp + "').leader); }"); pg.wait_for_timeout(300)
     js("() => { const n = document.querySelector('#ldSay .b-claude-dismiss'); if (n) n.click(); }"); pg.wait_for_timeout(400)
     mini()
 
-    # ---------- waiting for your OK, and stopped on an error: Check T3 in place of Go to it ----------
+    # ---------- waiting for your OK, and stopped on an error ----------
     js(f"""() => {{ const t = getProject('{gp}').todos.find(x => x.text === {json.dumps(beds)});
       t.threads = [{{ id: 'cli:t-9', env: 'env-1234', agent: 'Opus 5.5', kind: 'build', title: t.text, at: Date.now() - 600000, last: Date.now() - 60000 }}]; window.changed(getProject('{gp}')); }}""")
     js(S('w1', 'waiting', 0, entry='t3-code', task=beds, project='Garden planner', ask='# Task: ' + beds, wait='approval', event='PermissionRequest'))
     poll(1500)
     s = say()
-    ok(f'Claude needing your OK opens by itself, with Check T3 and no Go to it ({s and (s["type"], s["acts"])})', s and s['type'] == 'approval' and s['text'].startswith('Claude needs your OK on this task.') and s['acts'] == ['Check T3'] and not s['go'], s)
+    ok(f'Claude needing your OK opens by itself, saying T3 takes it only in its own window ({s and (s["type"], s["boxes"])})', s and s['type'] == 'approval' and s['text'].startswith('Claude needs your OK on this task.')
+       and s['boxes'] == ['Needs your OK before it goes on. T3 takes it only in its own window.'] and s['acts'] == [] and not s['t3'], s)
     pg.screenshot(path=str(SH / '621-check-t3-approval.png'), clip=pg.query_selector('#ldSay').bounding_box())
-    pg.click('#ldSay .ld-t3'); pg.wait_for_timeout(200)
-    ok('which opens the task\'s thread in T3', opened() == ['t3code://threads/env-1234/cli%3At-9'])
+    pg.click('#chOpenT3-say'); pg.wait_for_timeout(200)
+    ok('Open in T3 there opens the task\'s thread in T3, to give it', opened() == ['t3code://threads/env-1234/cli%3At-9'])
     js("() => { window.__cf.delete('w1.json'); }")
     js(S('e1', 'failed', 0, entry='t3-code', ask='run the tests'))
     poll(1500)
     s = say()
-    ok(f'an error in a thread the city does not know: Critical, with no Check T3 ({s and (s["type"], s["acts"])})', s and s['type'] == 'critical' and s['acts'] == ['Noted'] and not s['go'], s)
+    ok(f'an error in a thread the city does not know: Critical, with Noted alone ({s and (s["type"], s["acts"])})', s and s['type'] == 'critical' and s['acts'] == ['Noted'] and not s['t3'], s)
     mini()
     js("() => { window.__cf.delete('e1.json'); }"); poll(400)
 
-    # ---------- a page that is not Claude's: Check T3 in place of Go to it (0.2.0, Leader Card Commands, Round 1, O1) ----------
+    # ---------- a page that is not Claude's: its task by its title, and no Check T3 (M3, 16) ----------
     js(f"() => {{ const p = getProject('{gp}'), t = nextTask(p); News.add(p, 'due', {{ task: t.text }}, {{ ref: {{ day: ymd(), tid: t.id }}, key: 'due:t62' }}); }}")
     pg.wait_for_timeout(900)
     s = say()
-    ok(f'what is not Claude\'s has Check T3 in place of Go to it (0.2.0) ({s and (s["type"], s["acts"])})', s and s['type'] == 'headsup' and s['acts'] == ['Check T3', 'Noted'] and not s['go'] and s['links'] == [], s)
-    want = js(f"() => {{ const th = T3.latest(nextTask(getProject('{gp}'))); return th && th.env ? 'thread' : 'new'; }}")
-    opened()
-    pg.click('#ldSayActs .ld-t3'); pg.wait_for_timeout(300)
-    o = opened()
-    ok(f'Check T3 there opens the task\'s T3 thread ({want}, {o})', want == 'thread' and len(o) == 1 and o[0].startswith('t3code://threads/'), o)
-    mini()
-    js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(600)
-    js(f"() => {{ const p = getProject('{gp}'), t = nextTask(p); News.add(p, 'behind', {{ task: t.text }}, {{ ref: {{ level: 1, tid: t.id }}, key: 'behind:t62' }}); News._test.flat(true); Bubble.refresh(); }}")
-    pg.wait_for_timeout(600)
-    sc = js("""() => { const c = document.querySelector('#bubble .lc[data-type="headsup"]'); return c && { acts: [...c.querySelectorAll('.ld-acts button')].map(b => b.textContent), go: !!c.querySelector('.ld-go') }; }""")
-    ok(f'on the status card the same: Check T3 on Heads up, no Go to it ({sc})', sc and sc['acts'] == ['Check T3', 'Noted'] and not sc['go'], sc)
-    js("() => { News._test.flat(false); MapView.deselect(); }"); pg.wait_for_timeout(300)
+    ok(f'the building\'s own news has Noted alone, its task a link ({s and (s["type"], s["acts"])})', s and s['type'] == 'headsup' and s['acts'] == ['Noted'] and not s['t3'] and js("() => !!document.querySelector('#ldSayWhere .ld-task')"), s)
     mini()
 
-    # ---------- the conversation's title, from the watcher (F3), and a leader at work (M2's note) ----------
+    # ---------- the conversation's title, from the watcher (F3), and a leader at work ----------
     js(S('k1', 'working', 0, entry='t3-code', thread='cli:w-1', ask='can you fix the reminders please', thought='Checking the reminder times.'))
     poll()
     K = f"() => ClaudeWork.what(getProject('{gp}'), ClaudeWork.sessionsOf(getProject('{gp}')).find(s => s.session === 'k1'))"
@@ -191,55 +197,43 @@ with sync_playwright() as p:
     js("() => T3.readWatch()"); pg.wait_for_timeout(500)
     ok(f'once the watcher sees its thread, by the thread\'s title as T3 lists it ({js(K)})', js(K) == '“Fix the reminders”')
     row = js("() => { const r = document.querySelector('#newsWork .news-work'); return r ? { title: r.querySelector('.news-work-face').title, thought: r.querySelector('.news-thought').textContent } : null; }")
-    ok(f'the leader at work in News names it so too, and says it can check T3 ({row})', row and row['title'] == 'Ahmed, Mine Supervisor: Claude is working on “Fix the reminders” in Garden planner. Talk about it, and check T3.' and row['thought'] == 'Checking the reminder times.', row)
+    ok(f'the leader at work in News names it so too ({row})', row and row['title'] == 'Ahmed, Mine Supervisor: Claude is working on “Fix the reminders” in Garden planner. Open the conversation.' and row['thought'] == 'Checking the reminder times.', row)
     opened()
-    pg.click('#newsWork .news-work-face'); pg.wait_for_timeout(400)
-    s = say()
-    ok(f'a click opens its bubble on that conversation, and its T3 conversation too ({s and s["text"]})', s and s['text'].startswith('Claude is working on “Fix the reminders”') and opened() == ['t3code://threads/env-1234/cli%3Aw-1'], s)
+    pg.click('#newsWork .news-work-face'); pg.wait_for_timeout(300)
+    ok('a click opens its conversation here, and nothing in T3 by itself', opened() == [] and js("() => document.querySelector('.ch-pop .ch-title').textContent") == '“Fix the reminders”')
+    k = in_large()
+    ok(f'whose T3 mark opens it there ({k})', k == ('t:cli:w-1', ['t3code://threads/env-1234/cli%3Aw-1']), k)
     mini()
 
     # ---------- 0.2.1: every message that names a T3 conversation can open it ("when I recieve anything, if it has T3
     # I should be able to click it") ----------
-    # the greeting, while its next task has a T3 thread; none while it has none, not even T3 Code itself
+    # the greeting has none since The Leader's Terminal (Round 2, M3, 18: "No Check T3 , it needs to be clearer that this
+    # send is a new, and nothing about the task she is suggesting")
     op = js("() => DB.projects.find(p => p.name !== 'Garden planner').id")
     js(f"""() => {{ const p = getProject('{op}'); p.urgency = {{ system: 'none', days: 1, lastWorked: null, pickedAt: null }}; for (const t of p.todos) delete t.due;
       const l = blankLeader({{ name: 'Rana', role: 'Archivist', color: '#B58CFF' }}); DB.leaders.push(l); p.leader = l.id; persistNow(); News._test.forget(); }}""")
-    greet = lambda: js(f"""() => {{ const c = document.querySelector('#bubble .lc'); return c && {{ plain: c.classList.contains('plain'), says: (c.querySelector('.ld-says') || {{}}).textContent,
-      links: [...c.querySelectorAll('.ld-t3-link')].map(a => [a.textContent, a.title]), acts: [...c.querySelectorAll('.ld-acts button')].map(b => b.textContent) }}; }}""")
+    js(f"""() => {{ const p = getProject('{op}'), t = nextTask(p); t.threads = [{{ id: 'cli:g-1', env: 'env-1234', agent: 'Sonnet 5.5', kind: 'build', title: t.text, at: Date.now() - 900000, last: Date.now() - 300000 }}]; window.changed(p); }}""")
     js(f"() => MapView.select('{op}')"); pg.wait_for_timeout(600)
-    g = greet()
-    ok(f'the greeting, its next task with no T3 conversation: no Check T3 ({g})', g and g['plain'] and 'This one is next.' in g['says'] and g['links'] == [], g)
-    js(f"""() => {{ const p = getProject('{op}'), t = nextTask(p); t.threads = [{{ id: 'cli:g-1', env: 'env-1234', agent: 'Sonnet 5.5', kind: 'build', title: t.text, at: Date.now() - 900000, last: Date.now() - 300000 }}];
-      window.changed(p); Bubble.refresh(); }}""")
-    pg.wait_for_timeout(400)
-    g = greet()
-    ok(f'once it has a thread, Check T3 under the greeting, a link, saying where it lands ({g})', g and g['plain'] and g['acts'] == [] and len(g['links']) == 1 and g['links'][0][0] == 'Check T3'
-       and g['links'][0][1].startswith('Opens its T3 thread') and 'Sonnet 5.5' in g['links'][0][1], g)
+    g = js("""() => { const c = document.querySelector('#bubble .lc'); return c && { plain: c.classList.contains('plain'), says: (c.querySelector('.ld-says') || {}).textContent, t3: /T3/.test(c.textContent), acts: c.querySelectorAll('.ld-acts button').length }; }""")
+    ok(f'the greeting, its next task with a T3 conversation: no Check T3 under it ({g})', g and g['plain'] and 'This one is next.' in g['says'] and not g['t3'] and g['acts'] == 0, g)
     pg.screenshot(path=str(SH / '622-check-t3-greeting.png'), clip=pg.query_selector('#bubble').bounding_box())
-    opened()
-    pg.click('#bubble .lc .ld-t3-link'); pg.wait_for_timeout(200)
-    ok('a click opens that thread in T3', opened() == ['t3code://threads/env-1234/cli%3Ag-1'])
-    js(f"() => {{ FullView.open('{op}'); }}"); pg.wait_for_timeout(700)
-    lv = js("() => { const c = document.querySelector('#pvLeader .lc'); return c ? [...c.querySelectorAll('.ld-t3-link')].map(a => a.textContent) : null; }")
-    ok(f'on the leader card the same ({lv})', lv == ['Check T3'], lv)
-    js("() => FullView.close()"); pg.wait_for_timeout(300)
     js("() => MapView.deselect()"); pg.wait_for_timeout(300)
 
     # Gus's word: the task to start with, while it has a T3 conversation
     js(f"""() => {{ const p = getProject('{op}'), t = nextTask(p); t.due = ymd(addDays(new Date(), -9)); window.changed(p); }}""")
     fx = js("() => { const r = Gus.report(); return r.fix && r.fix.t ? { task: r.fix.t.text, thread: !!T3.latest(r.fix.t) } : null; }")
     js("() => { Garbage.setOn(true); Gus.open(); }"); pg.wait_for_timeout(700)
-    gus = lambda: js("() => ({ fix: document.querySelector('#gusFix').textContent, links: [...document.querySelectorAll('#gusT3 .ld-t3-link')].map(a => [a.textContent, a.title]), hidden: document.querySelector('#gusT3').hidden })")
+    gus = lambda: js("() => { const f = document.querySelector('#gusFix'), b = f.querySelector('.t3-open'); return { fix: f.textContent, t3: b && b.title, name: b && b.getAttribute('aria-label') }; }")
     gs = gus()
-    ok(f'Gus says the task to start with; with its T3 thread, Check T3 under it ({fx}, {gs})', fx and fx['thread'] and gs['fix'].startswith('Start with ') and not gs['hidden']
-       and [l[0] for l in gs['links']] == ['Check T3'] and gs['links'][0][1].startswith('Opens its T3 thread'), gs)
+    ok(f'Gus says the task to start with, and wears its T3 mark after it, the one on the task\'s row ({fx}, {gs})', fx and fx['thread'] and gs['fix'].startswith('Start with ') and (gs['t3'] or '').startswith('Opens its conversation: Sonnet 5.5')
+       and gs['name'] == 'Open the conversation: ' + fx['task'], gs)
     pg.screenshot(path=str(SH / '623-check-t3-gus.png'), clip=pg.query_selector('#gusSay').bounding_box())
-    opened()
-    pg.click('#gusT3 .ld-t3-link'); pg.wait_for_timeout(200)
-    ok('a click opens it in T3', opened() == ['t3code://threads/env-1234/cli%3Ag-1'])
+    pg.click('#gusFix .t3-open')
+    k = in_large()
+    ok(f'a click opens the conversation here ({k})', k == ('t:cli:g-1', ['t3code://threads/env-1234/cli%3Ag-1']), k)
     js(f"() => {{ const p = getProject('{op}'); delete nextTask(p).threads; window.changed(p); Gus.render(); }}"); pg.wait_for_timeout(200)
     gs = gus()
-    ok(f'a task with no T3 conversation: none, not T3 Code itself ({gs})', gs['hidden'] and gs['links'] == [], gs)
+    ok(f'a task with no T3 conversation: none ({gs})', gs['fix'].startswith('Start with ') and gs['t3'] is None, gs)
     js("() => { Gus.heard(); Garbage.setOn(false); }"); pg.wait_for_timeout(300)
 
     # the toasts: a send into a task's thread that T3 refused, and the city unable to ask T3 to settle a thread
@@ -291,30 +285,20 @@ with sync_playwright() as p:
     ok(f'so its finish is named by the thread\'s title ({js(K.replace("k1", "f9"))})', js(K.replace('k1', 'f9')) == '“Needs rating needs changing”')
     js("() => News._test.flat(true)")
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
-    fin = lambda root: js(f"""() => {{ const l = [...document.querySelectorAll('{root} .ld-line')].find(l => l.dataset.moment === 'finished' && l.textContent.includes('Needs rating needs changing'));
-      return l ? [...l.querySelectorAll('.ld-t3-link, .ld-t3')].map(a => a.title) : null; }}""")
-    def click_fin(root):
-        js(f"""() => {{ const l = [...document.querySelectorAll('{root} .ld-line')].find(l => l.dataset.moment === 'finished' && l.textContent.includes('Needs rating needs changing'));
-          const a = l && l.querySelector('.ld-t3-link, .ld-t3'); if (a) a.click(); }}""")
-        pg.wait_for_timeout(200)
-        return opened()
-    f = fin('#bubble')
-    ok(f'on the status card its Check T3 says it opens that thread ({f})', f and len(f) == 1 and f[0].startswith('Opens its T3 thread, Needs rating needs changing'), f)
-    opened()
-    ok('and opens it', click_fin('#bubble') == ['t3code://threads/env-1234/cli%3Af-1'])
+    name, link = 'Needs rating needs changing', 't3code://threads/env-1234/cli%3Af-1'
+    k = from_card(name)
+    ok(f'the status card opens that conversation, and its T3 mark opens it in T3 ({k})', k == ('t:cli:f-1', [link]), k)
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    ok('on the leader card inside the building the same', click_fin('#pvLeader') == ['t3code://threads/env-1234/cli%3Af-1'])
+    ok('inside the building its row the same', panel_row(pg, name) and js("() => { window.__opened.length = 0; document.querySelector('#chT3-mid').click(); return window.__opened.splice(0); }") == [link])
     js("() => FullView.close()"); pg.wait_for_timeout(300)
     kept = js("() => JSON.parse(localStorage.getItem('nullovation-city:t3Sure') || '{}').f9")
-    ok(f'the pairing is kept in this browser ({kept})', kept and kept['id'] == 'cli:f-1' and kept['env'] == 'env-1234' and kept['title'] == 'Needs rating needs changing', kept)
+    ok(f'the pairing is kept in this browser ({kept})', kept and kept['id'] == 'cli:f-1' and kept['env'] == 'env-1234' and kept['title'] == name, kept)
     # the watcher lists the last day's threads, while a message stays until you act on it (0.3.32)
     watch([{'id': 'cli:z-1', 'env': 'env-1234', 'title': 'Elsewhere', 'status': 'completed', 'folder': 'C:\\Users\\me\\other', 'ago': 0}])
     js("() => { Bubble.refresh(); Leaders.redrawCard(); }"); pg.wait_for_timeout(300)
-    f = fin('#bubble')
-    ok(f'once the watcher no longer lists the thread, Check T3 still says it opens it ({f})', f and f[0].startswith('Opens its T3 thread, Needs rating needs changing'), f)
-    opened()
-    ok('and opens it', click_fin('#bubble') == ['t3code://threads/env-1234/cli%3Af-1'])
-    ok(f'and the finish keeps its name ({js(K.replace("k1", "f9"))})', js(K.replace('k1', 'f9')) == '“Needs rating needs changing”')
+    k = from_card(name)
+    ok(f'once the watcher no longer lists the thread, it is still that conversation ({k})', k == ('t:cli:f-1', [link]), k)
+    ok(f'and the finish keeps its name ({js(K.replace("k1", "f9"))})', js(K.replace('k1', 'f9')) == '“' + name + '”')
     # a session whose hooks name its thread (0.2.10) that a task keeps, once the watcher no longer lists it
     js(S('f6', 'done', 0, entry='t3-code', ask='what is left?', thread='cli:f-1'))
     watch([])
@@ -351,21 +335,11 @@ with sync_playwright() as p:
     mini()
     js("() => News._test.flat(true)")
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
-    def conv_t3(root, says):
-        return js(f"""() => {{ const l = [...document.querySelectorAll('{root} .lc')].find(c => c.dataset.type && (c.querySelector('.ld-says') || {{}}).textContent.startsWith({json.dumps(says)}));
-          if (!l) return null; const a = l.querySelector('.ld-t3-link, .ld-t3'); return a ? {{ title: a.title, line: (l.querySelector('.lc-tline') || {{}}).textContent }} : {{ none: true }}; }}""")
-    def conv_click(root, says):
-        opened()
-        js(f"""() => {{ const l = [...document.querySelectorAll('{root} .lc')].find(c => c.dataset.type && (c.querySelector('.ld-says') || {{}}).textContent.startsWith({json.dumps(says)}));
-          const a = l && l.querySelector('.ld-t3-link, .ld-t3'); if (a) a.click(); }}""")
-        pg.wait_for_timeout(200)
-        return opened()
-    c = conv_t3('#bubble', 'Claude handed this task back to you.')
-    ok(f'its page names the task it was about, which keeps no thread, and Check T3 says it opens the thread the update came from ({c})',
-       c and c.get('line', '').endswith(timer) and c.get('title', '').startswith('Opens its T3 thread, Plan the watering'), c)
-    ok('a click opens that conversation', conv_click('#bubble', 'Claude handed this task back to you.') == ['t3code://threads/env-1234/mcp%3Ab-2'])
+    link = 't3code://threads/env-1234/mcp%3Ab-2'
+    k = from_card(timer)
+    ok(f'its page names the task it was about, which keeps no thread, and opens the conversation the update came from ({k})', k == ('t:mcp:b-2', [link]), k)
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    ok('on the leader card inside the building the same', conv_click('#pvLeader', 'Claude handed this task back to you.') == ['t3code://threads/env-1234/mcp%3Ab-2'])
+    ok('inside the building its row the same', panel_row(pg, timer) and js("() => { window.__opened.length = 0; document.querySelector('#chT3-mid').click(); return window.__opened.splice(0); }") == [link])
     js("() => FullView.close()"); pg.wait_for_timeout(300)
     w = js(f"() => {{ const p = getProject('{gp}'), s = ClaudeWork.sessionsOf(p).find(x => x.session === 'cb'); const t = T3.sessionThread(p, s); return t && t.id; }}")
     ok(f'the session is paired with the thread its update named, though its folder holds three ({w})', w == 'mcp:b-2', w)
@@ -375,11 +349,13 @@ with sync_playwright() as p:
     js(S('cb', 'done', 0, entry='t3-code', thread='mcp:b-2', ask='commit and push it', reply='Committed and pushed.'))
     poll()
     js("() => { Bubble.refresh(); }"); pg.wait_for_timeout(300)
-    ok('its next turn, which sent no update, still opens it', conv_click('#bubble', 'Claude handed') == ['t3code://threads/env-1234/mcp%3Ab-2'])
+    k = from_card('Plan the watering')
+    ok(f'its next turn, which sent no update, is still that conversation, named by its title ({k})', k == ('t:mcp:b-2', [link]), k)
     # the thread known by its id alone: the watcher no longer lists it, and no task keeps it
     watch([{'id': 'mcp:z-1', 'env': 'env-1234', 'title': 'Elsewhere', 'status': 'completed', 'folder': 'C:\\Users\\me\\other', 'ago': 0}])
     js("() => { localStorage.removeItem('nullovation-city:t3Sure'); Bubble.refresh(); }"); pg.wait_for_timeout(300)
-    ok('once the watcher no longer lists it, it still opens it, in the one T3 environment the city knows', conv_click('#bubble', 'Claude handed') == ['t3code://threads/env-1234/mcp%3Ab-2'])
+    k = from_card('Plan the watering')
+    ok(f'once the watcher no longer lists it, it still is, in the one T3 environment the city knows ({k})', k == ('t:mcp:b-2', [link]), k)
     js("() => { News._test.flat(false); MapView.deselect(); }"); pg.wait_for_timeout(300)
 
     # ---------- after an attack: what its merge chat asks about a task opens the task's own chat (Check T3 Links, A1) ----------
@@ -396,15 +372,12 @@ with sync_playwright() as p:
     js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(1200)
     s = say()
     ok(f'the merge chat asks to tick the task off ({s and s["text"]})', s and s['type'] == 'approval', s)
-    tip = js("() => (document.querySelector('#ldSay .ld-t3, #ldSay .ld-t3-link') || {}).title")
-    opened()
-    js("() => document.querySelector('#ldSay .ld-t3, #ldSay .ld-t3-link').click()"); pg.wait_for_timeout(200)
-    o = opened()
-    ok(f'its Check T3 opens the chat the task was built in, not the merge chat ({tip}, {o})', o == ['t3code://threads/env-1234/mcp%3Aa-1'] and sow in (tip or ''), (tip, o))
+    k = from_bubble()
+    ok(f'it is in the chat the task was built in, not the merge chat ({k})', k == ('t:mcp:a-1', ['t3code://threads/env-1234/mcp%3Aa-1']), k)
     watch_attack([])                                                       # the watcher lets a finished attack go after two weeks
-    js("() => News.redraw()"); pg.wait_for_timeout(300)
-    js("() => document.querySelector('#ldSay .ld-t3, #ldSay .ld-t3-link').click()"); pg.wait_for_timeout(200)
-    ok('the same once the watcher no longer knows the attack', opened() == ['t3code://threads/env-1234/mcp%3Aa-1'])
+    js(f"() => {{ News.redraw(); News.openFace('ld:' + getProject('{gp}').leader); }}"); pg.wait_for_timeout(300)
+    k = from_bubble()
+    ok(f'the same once the watcher no longer knows the attack ({k})', k == ('t:mcp:a-1', ['t3code://threads/env-1234/mcp%3Aa-1']), k)
     go = js(f"() => {{ const p = getProject('{gp}'), s = ClaudeWork.sessionsOf(p).find(x => x.session === 'mg'), w = T3.sessionThread(p, s); return w && w.id; }}")
     ok(f'the merge conversation itself is still the merge chat ({go})', go == 'mcp:m-1', go)
 

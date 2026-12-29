@@ -1,13 +1,12 @@
 """The leader card's arrows stay where they are (1.0.37, his task "The arrows of the leader should not move").
 
-Flipping the pages of a leader's card, on the leader card inside a building, on the status card and in the bubble, keeps
-both arrows on the same spot of the screen, whatever the page holds: one that waits on you, which has no x inside the
-building, keeps the x's place; the status card keeps its top, a longer page growing down and a shorter one ending higher;
-a page that scrolls takes no room from the arrows; ten pages and more keep their count as wide. The x is never where an
-arrow was."""
+Flipping the pages of a leader's card, on the status card and in the bubble, keeps both arrows on the same spot of the
+screen, whatever the page holds: the status card keeps its top, a longer page growing down and a shorter one ending
+higher; a page that scrolls takes no room from the arrows; ten pages and more keep their count as wide. The x is never
+where an arrow was. Inside the building there are none since The Leader's Terminal: each page is a row."""
 import json, sys
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until
+from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until, panel
 
 errors, fails = [], []
 def ok(label, cond, got=None):
@@ -27,7 +26,7 @@ LONG = '\n\n'.join(f'{n}. The beds stand on a grid now, and every path between t
 AT = """(sel) => { const c = document.querySelector(sel); if (!c) return null; const r = e => { if (!e) return null; const b = e.getBoundingClientRect(); return [Math.round(b.left * 10) / 10, Math.round(b.top * 10) / 10]; };
   const [p, n] = [c.querySelector('.lc-pg:not(.next)'), c.querySelector('.lc-pg.next')], lc = c.matches('.lc') ? c : c.querySelector('.lc');
   return { prev: r(p), next: r(n), x: r(c.querySelector('.lc-x')), noted: !!c.querySelector('.ld-noted'), type: lc.dataset.type, n: (c.querySelector('.lc-pgn') || {}).textContent, h: Math.round(lc.getBoundingClientRect().height) }; }"""
-CARD, VIEW, SAY = '#bubble .b-leader', '#pvLeader', '#ldSay'
+CARD, SAY = '#bubble .b-leader', '#ldSay'
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome', ignore_default_args=['--hide-scrollbars'])   # a scrollbar takes room, as on his screen
@@ -72,13 +71,12 @@ with sync_playwright() as p:
     def steady(s): return s[0] and s[0]['next'] and all(q and q['next'] == s[0]['next'] and q['prev'] == s[0]['prev'] for q in s)
     brief = lambda s: [(q and q['n'], q and q['type'], q and q['prev'], q and q['next'], q and q['x'], q and q['h']) for q in s]
 
-    # ---------- the leader card, inside the building: the x's place is kept where there is none ----------
-    js(f"() => FullView.open('{gp}')"); pg.wait_for_selector('#pvLeader .lc-pg.next'); pg.wait_for_timeout(500)
-    s = flips(VIEW)
-    ok('inside the building, the page that waits on you has no x and no Noted, and the others have Noted in its place', all(q['x'] is None and q['noted'] == (q['type'] != 'approval') for q in s) and any(q['noted'] for q in s), brief(s))
-    ok('flipping through them all with the pointer on one spot, neither arrow moves, and every click flips', steady(s) and len({q['n'] for q in s}) == int(s[0]['n'].split('/')[1]), brief(s))
-    pg.screenshot(path=str(SH / '1320-arrows-view.png'), clip=pg.query_selector('#pvLeader').bounding_box())
-    js("() => FullView.close()"); pg.wait_for_timeout(400)
+    # ---------- inside the building: no arrows, a row for each page (The Leader's Terminal, Round 2, A1) ----------
+    js(f"() => {{ News._test.whole(false); FullView.open('{gp}'); }}"); pg.wait_for_selector('#pvLeader .ch-tile'); pg.wait_for_timeout(500)
+    v = panel(pg)
+    ok('inside the building each page is a row, with no arrows to flip', len(v['rows']) == 4 and not js("() => !!document.querySelector('#pvLeader .lc-pg, #pvLeader .lc-pager')"), v['rows'])
+    ok('the one that waits on you has no x, and the others have one', [(r['state'], r['x']) for r in v['rows']][0] == ('Tick it off?', False) and all(r['x'] for r in v['rows'][1:]), v['rows'])
+    js("() => { FullView.close(); News._test.whole(true); }"); pg.wait_for_timeout(400)
 
     # ---------- the status card: its top stays as its pages get longer and shorter ----------
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
@@ -107,7 +105,7 @@ with sync_playwright() as p:
     js("() => MapView.deselect()")
 
     # ---------- the leader's bubble ----------
-    pg.set_viewport_size({'width': 1600, 'height': 420}); pg.wait_for_timeout(300)
+    pg.set_viewport_size({'width': 1600, 'height': 350}); pg.wait_for_timeout(300)
     js(f"() => News.openFace('ld:' + getProject('{gp}').leader)"); pg.wait_for_timeout(500)
     bars = lambda: js("() => { const e = document.querySelector('#ldSay .lc-body'); return e.offsetWidth - e.clientWidth; }")
     seen, s = [bars()], [js(AT, SAY)]
@@ -123,10 +121,9 @@ with sync_playwright() as p:
     pg.set_viewport_size({'width': 1600, 'height': 950}); pg.wait_for_timeout(300)
     js("() => { " + ' '.join(S(f'd{n}', 'done', 20 + n, task=f'Old job {n}', reply='Done.') + ';' for n in range(8)) + " }")
     js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(500); quiet()
-    js(f"() => FullView.open('{gp}')"); pg.wait_for_selector('#pvLeader .lc-pg.next'); pg.wait_for_timeout(500)
-    s = flips(VIEW)
+    js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
+    s = flips(CARD)
     ok(f'with {s[0]["n"].split("/")[1].strip()} pages, neither arrow moves as the count grows', steady(s) and int(s[0]['n'].split('/')[1]) > 9, brief(s))
-    js("() => FullView.close()"); js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
     s = [js(AT, CARD)]
     for _ in range(int(s[0]['n'].split('/')[1])):                      # past what waits on you, to a page with Noted
         if js("() => !!document.querySelector('#bubble .ld-noted')"): break

@@ -4,7 +4,7 @@ flutter up when someone comes close, a duck and three ducklings that walk in to 
 over every park at night. On the panels, each on something already there, taking no room of its own: Claude's Visor
 flying about the status card's leader box while Claude works, a snail on that box's bottom line while a command runs on
 in the background, a cat on an empty building's progress bar, Gus's crew pacing the building view's progress bar while
-Claude works, the leader strolling on its leader card's line, ants on New project and Task while sync moves, a cat on
+Claude works, the leader strolling on its panel's line, ants on New project and Task while sync moves, a cat on
 the side bar's foot, the leader at work pacing on its thought bubble and falling when it goes, and Gus's crew sweeping
 on his face while the truck cleans. None show in the old art style or on Still."""
 import json, pathlib, shutil, tempfile, time
@@ -159,19 +159,21 @@ try:
         pg.wait_for_timeout(1500)
         shot(pg, '1012-pacer.png', '#sbNews', pad=4)
         ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(900)
+        ev("() => document.querySelector('#pv [data-sec=\"todos\"] .fv-prog').scrollIntoView({ block: 'center' })"); pg.wait_for_timeout(300)   # under the leader's panel, below the window's foot
         wait(pg, f"() => Walkers._test.live().some(w => w.key === 'crew:{gp}' && w.box[2] > 0)", timeout=3000)
         w = walker(pg, 'crew:')
         bar = box(pg, '#pv [data-sec="todos"] .fv-prog .bar')
         ok('the building view: Gus\'s crew paces on the Tasks bar while Claude works', w and w['box'][1] + w['box'][3] == bar[1] - 2 and w['box'][0] == bar[0] - 2 and w['box'][2] == bar[2] + 4, (w, bar))
         pg.wait_for_timeout(1500)
         shot(pg, '1013-crew.png', '#pv [data-sec="todos"] .fv-prog', pad=24)
-        # the leader strolls on its leader card's line, now and then
+        # the leader strolls on its panel's bottom line, now and then
+        ev("() => document.querySelector('#pvLeader').scrollIntoView({ block: 'center' })")
         wait(pg, "() => Walkers._test.live().some(w => w.key.startsWith('stroll:') && w.phase === 'stay')", timeout=24000)
         w = walker(pg, 'stroll:')
-        card = box(pg, '#pvLeader .lc')
-        ok('the leader strolls on its leader card\'s bottom line, stops and waves', w and w['phase'] == 'stay' and w['box'][1] + w['box'][3] == card[1] + card[3], (w, card))
+        card = box(pg, '#pvLeader .ch')
+        ok('the leader strolls on its panel\'s bottom line, stops and waves', w and w['phase'] == 'stay' and w['box'][1] + w['box'][3] == card[1] + card[3], (w, card))
         pg.wait_for_timeout(900)
-        shot(pg, '1014-stroll.png', '#pvLeader .lc')
+        shot(pg, '1014-stroll.png', '#pvLeader .ch')
         ev("() => FullView.close()"); pg.wait_for_timeout(700)
         ok('the view closed, its walkers go', walker(pg, 'crew:') is None and walker(pg, 'stroll:') is None, ev(LIVE))
 

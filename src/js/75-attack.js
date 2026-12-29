@@ -955,8 +955,8 @@ const Attack = (() => {
     return h('div', { class: 'atk-col atk-tasks' }, h('div', { class: 'atk-h-row' }, h('h3', { class: 'atk-h' }, 'Tasks', h('span', { class: 'atk-h-of', dir: 'auto' }, p.name)),
       h('span', { class: 'atk-lock' + (lock.asks ? ' asks' : '') }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }),
         h('span', { role: 'status' }, lock.asks ? 'Claude asks you something' : 'Claude is reading ' + plural(lock.n, 'task', 'tasks')), time,
-        lock.asks ? h('button', { class: 'btn btn-small atk-answer', type: 'button', 'data-key': 'answer', title: 'Opens its conversation in T3', onclick: () => T3.follow(T3.threadHref(lock.env, lock.thread)) }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('t3', 13) }), 'Answer in T3')
-          : openIn(lock.env, lock.thread))),
+        lock.asks ? h('button', { class: 'btn btn-small atk-answer', type: 'button', 'data-key': 'answer', title: 'Opens its conversation, to answer it', onclick: () => talk(p, lock.env, lock.thread) }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('t3', 13) }), 'Answer it')
+          : openIn(p, lock.env, lock.thread))),
       Analyzing.board(p.id + ':' + lock.at));
   }
   /* Who watches, on the foot's top line, for Walkers: the leader's small figure, and the longer it takes, the more come by
@@ -1159,7 +1159,7 @@ const Attack = (() => {
       })), open.length > 1 ? h('button', { class: 'btn btn-small btn-quiet rv-all', type: 'button', onclick: () => makeTasks(p, x, open, again) }, 'Make tasks of all ' + countWord(open.length)) : null) : null,
       rv.read.length ? sec('Worth reading yourself', h('ul', { class: 'rv-list' }, rv.read.map(y => h('li', null, placeEl(a, y.place), y.why ? h('span', { dir: 'auto' }, y.why) : null)))) : null,
       !rv.critical.length && !rv.rest.length ? h('p', { class: 'cr-text' }, 'It found nothing to fix.') : null,
-      rv.thread && rv.env ? h('p', { class: 'lc-link' }, h('a', { class: 'ld-t3-link', href: '#', title: 'Opens the review\u2019s conversation, in T3', onclick: e => { e.preventDefault(); T3.follow(T3.threadHref(rv.env, rv.thread)); } }, 'Check T3')) : null);
+      rv.thread && rv.env ? h('p', { class: 'rv-talk' }, talkBtn(p, rv.env, rv.thread, 'Opens the review\u2019s conversation')) : null);
   }
   const madeOf = (p, y) => (y.task && p.todos.find(t => t.id === y.task)) || null;
   function pictureEl(a, x, urls) {
@@ -1231,7 +1231,7 @@ const Attack = (() => {
       rd.order.length ? sec('Read it in this order', h('ol', { class: 'rv-list rf-steps' }, rd.order.map(y => h('li', null, placeEl(a, y.place), typeof y.why === 'string' && y.why ? h('span', { dir: 'auto' }, y.why) : null)))) : null,
       rd.doubts.length ? sec('What Claude is least sure of', lines(rd.doubts, 'ul')) : null,
       rd.tries.length ? sec('To try it', lines(rd.tries, 'ol')) : null,
-      m.thread && v.env ? h('p', { class: 'lc-link' }, h('a', { class: 'ld-t3-link', href: '#', title: 'Opens the merge conversation, in T3: ask Claude there for what you want changed', onclick: e => { e.preventDefault(); T3.follow(T3.threadHref(v.env, m.thread)); } }, 'Check T3')) : null));
+      m.thread && v.env ? h('p', { class: 'rv-talk' }, talkBtn(p, v.env, m.thread, 'Opens the merge conversation: ask Claude there for what you want changed')) : null));
     Panel.open(x.title, body, 'cr rv', { above: h('p', { class: 'pv-task-ms' }, iconEl('book', 14), 'In your folder, not committed' + (rd.version ? ', as ' + rd.version : '') + (sizeWords(rd) ? ': ' + sizeWords(rd) + '.' : '.')),
       onClose: () => setTimeout(() => { if (lostFocus()) focusIn('[data-key="' + CSS.escape(notesKey(a, x)) + '"]'); }, 0) });   // the panel was drawn again under it
   }
@@ -1565,16 +1565,20 @@ const Attack = (() => {
     const s = stateOf(p, r.a, x, v);
     return s.tone === 'ask' && s.word !== HANDED_BACK;
   }
-  const openIn = (env, thread) => (env && thread ? h('button', { class: 'icon-btn atk-open', type: 'button', title: 'Opens its T3 thread', 'aria-label': 'Open its T3 thread',
-    onclick: () => T3.follow(T3.threadHref(env, thread)), html: iconSvg('t3', 14) }) : null);
+  /* An attack's conversations, its merges, reviews and analysis too, open in the leader's panel, large, over this one
+     (The Leader's Terminal, Round 1, O1); until then in T3. */
+  const talk = (p, env, thread, t = null) => T3.openHere(p, { id: thread, env, title: '' }, t);
+  const openIn = (p, env, thread) => (env && thread ? h('button', { class: 'icon-btn atk-open', type: 'button', title: 'Opens its conversation', 'aria-label': 'Open its conversation',
+    onclick: () => talk(p, env, thread), html: iconSvg('t3', 14) }) : null);
+  const talkBtn = (p, env, thread, title) => h('button', { class: 'btn btn-small btn-quiet', type: 'button', title, onclick: () => { Panel.close(); talk(p, env, thread); } }, iconEl('t3', 12), 'Open its conversation');
   /* A task's conversation: a tile with its state (rows 1 and 8: "just make the conversation button have status (maybe a
-     full tile for it)", "a tile with states"). It opens in T3 until the large panel to talk to a leader is built. */
-  function tileOf(x, s, env) {
+     full tile for it)", "a tile with states"). */
+  function tileOf(p, x, s, env, t = null) {
     const kids = [h('span', { class: 'ic atk-tile-ic', 'aria-hidden': 'true', html: iconSvg(s.icon, 16) }),
       h('span', { class: 'atk-tile-words' }, h('span', { class: 'atk-state' }, s.word), s.sub ? h('span', { class: 'atk-tile-sub', dir: 'auto' }, s.sub) : null)];
     if (!env || !s.thread) return h('span', { class: 'atk-tile', title: s.tip || null }, kids);
-    return h('button', { class: 'atk-tile', type: 'button', 'data-key': 'k-' + x.key, title: (s.tip ? endStop(s.tip) + ' ' : '') + 'Opens its conversation, in T3', 'aria-label': s.word + (s.sub ? ', ' + s.sub : '') + '. Open the conversation of ' + x.title + ' in T3',
-      onclick: () => T3.follow(T3.threadHref(env, s.thread)) }, kids, h('span', { class: 'ic atk-tile-t3', 'aria-hidden': 'true', html: iconSvg('t3', 12) }));
+    return h('button', { class: 'atk-tile', type: 'button', 'data-key': 'k-' + x.key, title: (s.tip ? endStop(s.tip) + ' ' : '') + 'Opens its conversation', 'aria-label': s.word + (s.sub ? ', ' + s.sub : '') + '. Open the conversation of ' + x.title,
+      onclick: () => talk(p, env, s.thread, t) }, kids, h('span', { class: 'ic atk-tile-t3', 'aria-hidden': 'true', html: iconSvg('t3', 12) }));
   }
   /* The tile of a task that waits on a round (his rework of M1, 5): the round's name and how many are answered, which open
      the conversation as any tile does, then the hat, which opens the round in the wizard, and Done. While it goes on by
@@ -1587,8 +1591,8 @@ const Attack = (() => {
       else if (News.doneAnswering(p, t)) draw();
     };
     return h('div', { class: 'atk-tile atk-rt', 'data-round': t.id },
-      link ? h('button', { class: 'atk-rt-head', type: 'button', 'data-key': 'k-' + x.key, title: t.round.title + ': ' + roundWords(rs) + '. Opens its conversation, in T3', 'aria-label': s.word + ', ' + t.round.title + ', ' + roundWords(rs) + '. Open the conversation of ' + x.title + ' in T3',
-        onclick: () => T3.follow(T3.threadHref(env, s.thread)) }, name) : h('span', { class: 'atk-rt-head' }, name),
+      link ? h('button', { class: 'atk-rt-head', type: 'button', 'data-key': 'k-' + x.key, title: t.round.title + ': ' + roundWords(rs) + '. Opens its conversation', 'aria-label': s.word + ', ' + t.round.title + ', ' + roundWords(rs) + '. Open the conversation of ' + x.title,
+        onclick: () => talk(p, env, s.thread, t) }, name) : h('span', { class: 'atk-rt-head' }, name),
       s.goesAt ? h('span', { class: 'atk-rt-say', 'data-goes': String(s.goesAt) }, s.word) : s.sub ? h('span', { class: 'atk-rt-say' }, s.sub) : null,
       h('span', { class: 'atk-rt-acts' },
         h('button', { class: 'btn btn-small atk-rt-hat', type: 'button', 'data-key': 'w-' + t.id, title: rs.done ? 'Opens the round in your wizard' : 'Answers the round in your wizard', 'aria-label': (rs.done ? 'Open in wizard: ' : 'Wizard it: ') + t.round.title,
@@ -1936,7 +1940,7 @@ const Attack = (() => {
     const q = planOf(p).asked, s = reading(p);
     if (!q) return null;
     const words = s.busy ? 'Claude is reading ' + plural(q.n, 'task', 'tasks') + ' together. Started ' + relAgo(q.at) + '.' : 'Claude stopped reading without sending any waves.';
-    return h('div', { class: 'atk-read' + (s.busy ? '' : ' asks'), role: 'status' }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }), h('span', null, words), openIn(q.env, q.thread),
+    return h('div', { class: 'atk-read' + (s.busy ? '' : ' asks'), role: 'status' }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }), h('span', null, words), openIn(p, q.env, q.thread),
       h('button', { class: 'icon-btn atk-read-x', type: 'button', 'data-key': 'read-x', title: s.busy ? 'Stop waiting for it here. Claude goes on in T3' : 'Put this away', 'aria-label': 'Put the analysis away', html: iconSvg('close', 12),
         onclick: () => { setPlan(p, x => { delete x.asked; }); draw(); } }));
   }
@@ -2145,7 +2149,7 @@ const Attack = (() => {
           chip ? runList(p, r, x.key, vt, x.title) : null, nowEl(s),
           s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, s.then ? h('span', { class: 'atk-state-why atk-state-then', dir: 'auto' }, s.then) : null, reviewLine(p, a, x), acts.length ? h('span', { class: 'atk-acts' }, acts) : null,
           sure === x.key && vt && !x.let && !x.merged ? sureEl(x.key, letWords(a, x, s, v), 'Let it go', () => letGo(x.key, src), '[data-key="let-' + CSS.escape(x.key) + '"]') : null),
-        waits ? roundTile(p, x, t, s, env) : tileOf(x, s, env), waits && looking === t.id && !roundState(t).done ? warnEl(p, t) : null);
+        waits ? roundTile(p, x, t, s, env) : tileOf(p, x, s, env, t), waits && looking === t.id && !roundState(t).done ? warnEl(p, t) : null);
     };
     const rowsIn = (list, v, id) => inOrder(id, list.map(x => ({ x, s: stateOf(p, a, x, v), t: taskOf(p, x) }))).map(o => rowEl(o, v));
     const since = 'Started ' + fmtStamp(a.at) + ', ' + took(Date.now() - a.at) + ' so far.';
@@ -2163,13 +2167,13 @@ const Attack = (() => {
           tune ? runList(p, r, 'merge', m, 'The merge conversation') : null,
           h('span', { class: 'atk-state-why' }, n ? 'Nothing is pushed yet: ' + (n === 1 ? '1 commit waits' : n + ' commits wait') + ' on this PC.' : 'Nothing is pushed before that.'),
           nowEl(s), s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, s.why) : null, s.act ? h('span', { class: 'atk-acts' }, actBtn('finish', s, f)) : null),
-        tileOf({ key: 'finish', title: 'the merges' }, s, env));
+        tileOf(p, { key: 'finish', title: 'the merges' }, s, env));
     };
     const warn = blocked() ? h('p', { class: 'atk-blocked', role: 'status' }, blocked() + '.') : null;
     const folderLine = a.folder ? h('p', { class: 'atk-line atk-run-folder' }, h('b', null, 'Folder:'), ' ', folderEl(p, a.folder)) : null;
     const stopBtn = (rest || (v && !stops && ['running', 'finishing'].includes(v.state))) && sure !== 'stop' ? h('button', { class: 'btn btn-small btn-quiet atk-stop', type: 'button', 'data-key': 'stop',
       title: rest ? 'Ends the attack here: what is pushed stays, and the waves not started go back to its waves' : 'Ends the whole attack: what is merged stays, not pushed, and the rest keep their branches', onclick: () => ask('stop') }, rest ? 'End the attack' : 'Stop the attack') : null;
-    const main = h('div', { class: 'atk-run-main' }, h('div', { class: 'atk-since-row' }, h('p', { class: 'atk-since', role: stops ? 'status' : null }, since, stops ? ' ' + stopLine(v) + ' ' : ' ', moreBtn('about', '?', 'How this attack goes, and its folder'), stops && m.thread ? openIn(env, m.thread) : null), stopBtn),
+    const main = h('div', { class: 'atk-run-main' }, h('div', { class: 'atk-since-row' }, h('p', { class: 'atk-since', role: stops ? 'status' : null }, since, stops ? ' ' + stopLine(v) + ' ' : ' ', moreBtn('about', '?', 'How this attack goes, and its folder'), stops && m.thread ? openIn(p, env, m.thread) : null), stopBtn),
       opened.has('about') ? h('div', { class: 'atk-says' }, h('p', null, into), folderLine) : null,       // one line, the rest behind it (M2, 11)
       sure === 'stop' && rest ? sureEl('stop', 'What is merged stays. ' + backWords(laterOf(a).length), 'End it', () => endNow(r), '[data-key="stop"]')
         : sure === 'stop' && v && !stops ? sureEl('stop', stopWords(a), 'Stop it', () => letGo('stop', { state: v.state }), '[data-key="stop"]') : null,
@@ -2269,6 +2273,6 @@ const Attack = (() => {
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
-  return { init, open, openOn, close, toggle, isOpen, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, cardButton, has, waitsOn, holdRound, sendRead, takeWaves, undoWaves, quietTry, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
+  return { init, open, openOn, close, toggle, isOpen, building: () => { const r = here(); return r ? r.p.id : st.pid; }, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, cardButton, has, waitsOn, holdRound, sendRead, takeWaves, undoWaves, quietTry, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
     _test: { lock: p => lockOf(p), picked: () => [...st.picked], told: p => analysisText(p, toRead(p)), starting: () => starting.size, shows: () => cur, show, pick: (pid, ids) => { const at = runOf(getProject(pid)); turnTo(at ? at.a.id : 'new'); st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();

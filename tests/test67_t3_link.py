@@ -13,7 +13,7 @@ tick. By hand: Link a thread in the task panel, a field over the watcher's threa
 unlinks it. First the hook and the skill's checker, then the city with a Claude folder held in memory."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until, work_dir
+from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until, work_dir, large, panel_row
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -118,8 +118,8 @@ with sync_playwright() as p:
     threads_of = lambda name: js(f"() => {{ const t = getProject('{gp}').todos.find(x => x.text === {json.dumps(name)}); return t ? (t.threads || []).map(x => ({{ id: x.id, env: x.env, kind: x.kind, title: x.title, agent: x.agent }})) : null; }}")
     mark = lambda name: js(f"""() => {{ const li = [...document.querySelectorAll('#pv .ms-list li.task')].find(x => x.querySelector('.task-title').textContent === {json.dumps(name)}); return li ? !!li.querySelector('.t3-open') : null; }}""")
     tid = lambda name: js(f"() => getProject('{gp}').todos.find(t => t.text === {json.dumps(name)}).id")
-    # the conversation a task goes on in, and what its messages' Check T3 opens
-    goes = lambda name: js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(name)}), th = T3.latest(t); return [th && th.id, !!News.t3LinkFor(p, t)]; }}")
+    # the conversation a task goes on in, and whether it wears a T3 mark
+    goes = lambda name: js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(name)}), th = T3.latest(t); return [th && th.id, !!T3.rowButton(p, t)]; }}")
     # the task's panel: what is under T3 threads, and the line at its foot
     def panel(name):
         js(f"() => FullView.openTask('{gp}', '{tid(name)}')"); pg.wait_for_timeout(350)
@@ -134,13 +134,14 @@ with sync_playwright() as p:
        th == [{'id': 'mcp:new-1', 'env': 'env-1234', 'kind': 'added', 'title': 'Compost ideas', 'agent': 'Opus 5.5'}], th)
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(600)
     ok('but the task has no T3 linked: no T3 mark on its row', mark(NEW1) is False, mark(NEW1))
-    ok('no conversation it goes on in, and no Check T3 on what its leader says of it', goes(NEW1) == [None, False], goes(NEW1))
+    ok('and no conversation it goes on in', goes(NEW1) == [None, False], goes(NEW1))
     s = panel(NEW1)
     ok(f'none under T3 threads in its panel, as for a task you type; a line at the foot says where it came from ({s})', s == {'head': 'T3 threads', 'rows': [], 'from': 'Claude added this task in “Compost ideas”.'}, s)
     sp, fp = pg.query_selector('#pvSide .pv-tnotes').bounding_box(), pg.query_selector('#pvSide').bounding_box()
     pg.screenshot(path=str(SH / '672-t3-new-task.png'), clip={'x': fp['x'], 'y': sp['y'] - 16, 'width': fp['width'], 'height': fp['y'] + fp['height'] - sp['y'] + 16})
-    pg.click('#pvSide .pv-from-link'); pg.wait_for_timeout(150)
-    ok('its name opens that conversation in T3', js("() => window.__opened.slice(-1)[0]") == 't3code://threads/env-1234/mcp%3Anew-1', js("() => window.__opened.slice(-1)[0]"))
+    pg.click('#pvSide .pv-from-link'); pg.wait_for_timeout(200)
+    js("() => document.querySelector('#chT3-full').click()"); k = large(pg)
+    ok(f'its name opens that conversation here, and its T3 mark in T3 (The Leader\'s Terminal) ({k})', k == 't:mcp:new-1' and js("() => window.__opened.slice(-1)[0]") == 't3code://threads/env-1234/mcp%3Anew-1', js("() => window.__opened.slice(-1)[0]"))
     ok('a task you typed has no such line', panel(ICONS)['from'] is None)
     js("() => FullView.close()"); js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(400)
 
@@ -176,13 +177,12 @@ with sync_playwright() as p:
         'questions': [{'id': 'B1', 'section': 'Pond', 'title': 'Where', 'question': 'Where does the pond go?', 'options': ['By the shed', 'By the beds']}]}})
     drop('2026-12-28-1010-garden.json', d)
     ok(f'a task added with its wizard round goes on in that conversation, which waits for the answers ({threads_of(ROUNDED)})', [(x['id'], x['kind']) for x in threads_of(ROUNDED)] == [('mcp:own-2', 'worked')] and mark(ROUNDED) is True and goes(ROUNDED)[0] == 'mcp:own-2', threads_of(ROUNDED))
-    # its round taken back with Undo, on its leader's card: the conversation only added the task again
-    js("() => { News._test.flat(true); Leaders.redrawCard(); }"); pg.wait_for_timeout(300)
+    # its round taken back with Undo, on its row in the leader's panel: the conversation only added the task again
+    panel_row(pg, ROUNDED)
     pressed = js("() => { const b = [...document.querySelectorAll('#pvLeader .ld-undo')].find(x => x.title === 'Take back the wizard round'); if (b) b.click(); return !!b; }"); pg.wait_for_timeout(300)
     ok(f'Undo on that round takes the link back with it: a new task again, with no T3 ({threads_of(ROUNDED)})', pressed and [(x['id'], x['kind']) for x in threads_of(ROUNDED)] == [('mcp:own-2', 'added')] and mark(ROUNDED) is False and goes(ROUNDED) == [None, False], (pressed, threads_of(ROUNDED), goes(ROUNDED)))
     again = js("() => { const b = [...document.querySelectorAll('.toast button')].filter(x => x.textContent.trim() === 'Undo').pop(); if (b) b.click(); return !!b; }"); pg.wait_for_timeout(300)
     ok('and the toast\'s own Undo brings the two back', again and [(x['id'], x['kind']) for x in threads_of(ROUNDED)] == [('mcp:own-2', 'worked')] and mark(ROUNDED) is True, (again, threads_of(ROUNDED)))
-    js("() => { News._test.flat(false); Leaders.redrawCard(); }"); pg.wait_for_timeout(200)
     d = upd([TICKED], thread='mcp:own-3', task=TICKED)
     d['changes'].append({'do': 'done', 'task': TICKED})
     drop('2026-12-28-1015-garden.json', d)
@@ -211,8 +211,9 @@ with sync_playwright() as p:
     ok(f'with the watcher away, where the task came from is kept by its id ({th})', th and th[0]['id'] == 'mcp:late-1' and th[0]['env'] == '' and th[0]['kind'] == 'added', th)
     m5 = mark(NEW5)
     ok(f'the open building shows the new task at once ({m5})', m5 is False, js("() => [...document.querySelectorAll('#pv .ms-list li.task .task-title')].map(x => x.textContent)"))
-    said = panel(NEW5)['from']; pg.click('#pvSide .pv-from-link'); pg.wait_for_timeout(150)
-    ok(f'its panel says so with no name yet, opened in the one T3 the city knows ({said})', said == 'Claude added this task in a T3 conversation.' and js("() => window.__opened.slice(-1)[0]") == 't3code://threads/env-1234/mcp%3Alate-1', [said, js("() => window.__opened.slice(-1)[0]")])
+    said = panel(NEW5)['from']; pg.click('#pvSide .pv-from-link'); pg.wait_for_timeout(200)
+    js("() => document.querySelector('#chT3-full').click()"); large(pg)
+    ok(f'its panel says so with no name yet, its T3 mark opening it in the one T3 the city knows ({said})', said == 'Claude added this task in a T3 conversation.' and js("() => window.__opened.slice(-1)[0]") == 't3code://threads/env-1234/mcp%3Alate-1', [said, js("() => window.__opened.slice(-1)[0]")])
     watch(THREADS + [TH('mcp:late-1', 'Seeds for spring', mins=2)])
     th = threads_of(NEW5)
     ok(f'once the watcher sees it, its environment, title and agent fill in ({th})', th and th[0]['env'] == 'env-1234' and th[0]['title'] == 'Seeds for spring' and th[0]['agent'] == 'Opus 5.5', th)

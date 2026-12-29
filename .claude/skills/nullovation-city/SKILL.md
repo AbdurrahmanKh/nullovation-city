@@ -2,7 +2,7 @@
 name: nullovation-city
 description: For Nullovation City, the user's pixel-city project tracker. Writes tasks or a whole plan as a JSON file the tool loads with Load plan or tasks, sends an update straight into the city's inbox from Claude Code, or designs a project's building as three concepts with image and animation prompts. Use it whenever the user says "create nullovation tasks", "nullovation tasks", "add this to nullovation", "update the city", or "nullovation-city"; when a copy from the city ends with "When you finish, send Nullovation City an update"; asks to build, plan, set up, or restructure a project for their city; pastes a project export (app "nullovation-city", kind "project") or a builder card; or asks for a building, block, or block art for a project, a redesign, or describes the building they want, even without naming the skill; and when a message says it is part of an attack. Not for changes to the city tool's own code, Asana tasks (create-asana-task), or to-do lists not meant for the city.
 metadata:
-  version: "0.1.21"
+  version: "0.1.22"
 compatibility: Nullovation City 0.1.36 or later for updates, 0.1.53 for a task's shift, 0.1.55 wizard rounds, 0.1.68 an update's task, 0.1.71 notes in a task, 0.2.10 an update's T3 thread, 0.2.17 mocks, attachments and decisions notes, 0.3.24 those only on their task, 1.0.0 attacks, 1.0.7 Commit and push, 1.0.21 letting go of a task, 1.0.22 trying one early, 1.0.23 an attack's waves, 1.0.24 Extra review, 1.0.32 reading its code first, 1.0.35 Needs a mock, 1.0.36 the push rocket
 ---
 
@@ -145,7 +145,7 @@ Every copy from the city (a task, a note, a milestone, a project's status, the s
 - `edit-description`: only when what the task is changes, which is rare. Never to record what is done or left, decisions, or a round's answers: the task's history stays in the conversation. The user approves it first.
 - `add-link`: a document you made for the user to read, such as a plan or a design document. Never a folder, a mock (it goes in the Mocks note), or a file the user gave you.
 - `replace-plan`: a whole new plan, only when the user asked for one. The user approves it first.
-- `add-round`: a decision wizard round or a brainstorm for a task, when a copy from the city asks for one (below).
+- `add-round`: a decision wizard round or a brainstorm for a task, when a copy from the city asks for one, or a mock leaves more than 3 decisions (both below).
 - `commit`: the commit message for the changes your work left to commit, so the user can commit with one press, Commit and push. Written by the rules in `references/commit.md`, which says when to send it.
 - `committed`: after any push you made, however it was asked, except in an attack (`references/commit.md`, After any push).
 - `attack-groups`: the waves of an attack, which of a building's tasks to build together and in what order, only when the user asked for it (`references/analysis.md`).
@@ -218,7 +218,8 @@ A copy of a task with a round carries it under "Wizard round", or "Brainstorm, r
 A copy from the city that says the task needs a mock asks you to make one first. A mock is something the user can open and look at before anything is built: how it would look or work, with how it is now beside it when it changes something. A web page that opens by itself suits most; use what shows the task best.
 
 - **On its own** (the copy ends with "Make a mock first"): make the mock, change nothing in the project, send the task's Mocks note naming its file, show it in your reply, and end your turn. Build only once the user has said yes, with the changes they asked for.
-- **With a round** ("Make a mock to go with the round"): the round and its mock come together. Every question the mock answers names it, with its file's full path, and the parts of the mock carry the questions' ids. Send the round and the Mocks note in one update.
+- **More than 3 decisions: a round goes with it by default,** even when nothing asks for one. Once the mock is made, count what it leaves the user to decide: each choice between ways, and each change to how something works today or to what they decided before. With more than 3, write a decision wizard round for the mock, never a list in your reply. With 3 or fewer, ask them in your reply.
+- **With a round** ("Make a mock to go with the round", or more than 3 decisions): the round and its mock come together. Every question the mock answers names it, with its file's full path, and the parts of the mock carry the questions' ids. In a round written for a mock, every other part of the mock is a row too (Build as drawn, Rework, Leave it out), so a note has its place. Send the round and the Mocks note in one update.
 - **Where it goes:** in Claude Code with the city found, in the `wizard-rounds/` folder beside the task's rounds, as `<YYYY-MM-DD>-<topic>-mock-round<N>.html` (`-mock.html` with no round), never only in a copy of the project's folder, which can be deleted. Elsewhere, deliver it as a file.
 
 A brainstorm needs no mock.

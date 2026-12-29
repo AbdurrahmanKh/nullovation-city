@@ -5,7 +5,7 @@ task panel rethought: no pink Done, the title and the description read as text u
 title, Due, Repeat and Shift in one label column, the due date's list, and Claude, Turn into a note and Delete task."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, ROOT
+from testkit import FILE, SHOTS, TEST_CITY, ROOT, panel
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -100,8 +100,8 @@ with sync_playwright() as pw:
     ok('and when it has the focus', ev("() => document.activeElement.id") == 'pvLeaderFace' and style('#pv .lc-face-pen', 'opacity') == '1')
 
     # ---------- P3: the leader says where the building stands ----------
-    says = ev("() => [document.querySelector('#pvLeader .ld-says').textContent, (document.querySelector('#pvLeader .lc-tline') || {}).textContent]")
-    ok(f'the leader card says where it stands, then the next task, in the task line since 0.1.96 ({says})', says == ['5 to go. This one is next.', 'Draw the beds on a grid'])
+    says = panel(pg)['says']
+    ok(f'the leader says where it stands, then the next task, in its panel ({says})', says == ['5 to go. Next up: Draw the beds on a grid.'])
     G = f"""(o) => {{ const p = structuredClone(getProject('{gp}')), now = Date.now(), D = 864e5;
         Object.assign(p.urgency, o.u || {{}});
         for (const [i, k] of (o.ticks || []).entries()) {{ p.todos[i].done = true; p.todos[i].doneAt = now - k; }}

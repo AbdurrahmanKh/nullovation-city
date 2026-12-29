@@ -9,7 +9,7 @@ in the project view says what the status card says, with its buttons (N1). The c
 memory, as in test24 and test43."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, portrait_sum, PORTRAIT_SUM
+from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, portrait_sum, PORTRAIT_SUM, panel, panel_row
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -168,31 +168,30 @@ with sync_playwright() as p:
     close_say(); forget()
     js(f"() => {{ DB.leaders = DB.leaders.filter(l => l.id !== '{qid}'); getProject('{nc}').leader = ''; setHolder('rounds', 'quill'); persistNow(); Leaders.refreshAll(); }}")
 
-    # ---------- N1: the leader card in the project view says what the status card says ----------
+    # ---------- N1: inside the building, its leader's panel has what the status card has ----------
     js(S('w1', 'working', GARDEN, task='Draw the beds on a grid', project='Garden planner'))
     settle()
     js("() => MapView.deselect()"); js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(600)
-    # since 0.1.96 (One Leader Card) the words say "this task", the task in the card's own line
-    lcard = lambda: js("() => [[...document.querySelectorAll('#pvLeader .ld-says')].map(x => x.textContent), [...document.querySelectorAll('#pvLeader .lc-tline')].map(x => x.textContent)]")
-    lc = lcard()
-    ok(f'Claude at work: the leader card says it, as the status card does, in place of the greeting ({lc})', lc == [['Claude is working on this task. Started 2 minutes ago.'], ['Draw the beds on a grid']])
+    # a row for the conversation, its task and where it stands (The Leader's Terminal, Rounds 1 and 2)
+    lcard = lambda: [(r['name'], r['state'], r['x']) for r in panel(pg)['rows']]
+    lc, d = lcard(), panel(pg)
+    ok(f'Claude at work: a row says it, and the head since when, in place of the greeting ({lc}, {d["line"]})', lc == [('Draw the beds on a grid', 'Working, 2 min', True)] and d['title'] == 'Draw the beds on a grid' and d['line'] == 'Working, started 2 minutes ago')
     js(S('w1', 'waiting', GARDEN, task='Draw the beds on a grid', project='Garden planner'))
     settle()
-    lc = lcard()
-    ok(f'Claude waiting: the card follows, by itself, with when it began waiting ({lc})', lc == [['Claude is waiting for you on this task. 2 minutes ago.'], ['Draw the beds on a grid']])
+    lc, d = lcard(), panel(pg)
+    ok(f'Claude waiting: it follows by itself, under Needs you, with no x ({lc}, {d["parts"]})', lc == [('Draw the beds on a grid', 'Needs your OK in T3', False)] and [x['t'] for x in d['parts']] == ['approval'])
     drop('2026-10-27-1010-garden.json', {'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'summary': 'The plan saves',
                                           'changes': [{'do': 'done', 'task': 'Save a plan as a file'}]})
     js("() => window.__cf.delete('w1.json')")
     settle()
-    ask = js("""() => { const l = document.querySelector('#pvLeader .ld-line[data-moment="asks"]'); return l && [l.querySelector('.ld-says').textContent, [...l.querySelectorAll('.ld-acts button')].map(b => b.textContent),
-      (l.closest('.lc').querySelector('.lc-tline') || {}).textContent]; }""")
-    ok(f'what Claude asks first, with its buttons, on the leader card too: the task in its line, No in place of Dismiss (0.1.96) ({ask})', ask and ask[0] == 'Claude wants your OK first: tick this task off. Sent just now.'
-       and ask[1] == ['Tick it', 'No'] and ask[2] == 'Save a plan as a file')
-    ok('the session gone, its waiting line goes from the card too', js("() => !document.querySelector('#pvLeader .ld-line[data-moment=\"waiting\"]')"))
+    panel_row(pg, 'Save a plan as a file'); ask = panel(pg)
+    ok(f'what Claude asks first, with its buttons, there too, Claude\'s own line with it ({ask and (ask["title"], ask["says"], ask["parts"])})', ask and ask['title'] == 'Save a plan as a file' and ask['says'] == ['The plan saves']
+       and [(x['text'], x['acts']) for x in ask['parts']] == [('Tick this task off.', ['Tick it', 'No'])])
+    ok(f'the session gone, its row goes too ({lcard()})', lcard() == [('Save a plan as a file', 'Tick it off?', False)])
     pg.screenshot(path=str(SH / '443-leader-card.png'), clip=pg.query_selector('#pvLeader').bounding_box())
-    pg.click('#pvLeader .ld-line[data-moment="asks"] .b-claude-tick'); pg.wait_for_timeout(900)
+    pg.click('#pvLeader .lc-part .b-claude-tick'); pg.wait_for_timeout(900)
     done = js(f"() => getProject('{gp}').todos.find(t => t.text === 'Save a plan as a file').done")
-    ok('and you can act on it there: Tick it ticks it off', done is True and pg.locator('#pvLeader .ld-line[data-moment="asks"]').count() == 0)
+    ok('and you can act on it there: Tick it ticks it off', done is True and pg.locator('#pvLeader .lc-part').count() == 0)
     acts = activity(gp)
     ok(f'a tick you make writes its Done line; Claude writes nothing ({acts[-2:]})', acts[-1] == 'Done: Save a plan as a file' and not any(a.startswith('Claude') and 'wizard round' not in a for a in acts))
     js("() => FullView.close()"); js("() => MapView.deselect()"); pg.wait_for_timeout(300)
@@ -201,12 +200,13 @@ with sync_playwright() as p:
     # a building with no leader: Proxima says it on the card inside too, with Pick a leader
     js(f"() => News.add(getProject('{nc}'), 'week_quiet', {{ task: 'Build the block art skill' }}, {{ ref: {{ week: ymd(weekStartOf(Date.now())) }}, key: 'week:t44d' }})")
     js("() => MapView.deselect()"); js(f"() => FullView.open('{nc}')"); pg.wait_for_timeout(600)
-    px = js("() => { const c = document.querySelector('#pvLeader'); return c && [c.classList.contains('px-voice'), c.querySelector('.ld-name').textContent, [...c.querySelectorAll('.ld-says')].map(x => x.textContent), c.querySelector('.ld-change').textContent, (c.querySelector('.lc-tline') || {}).textContent]; }")
-    ok(f'a building with no leader: Proxima says it on the card inside, the task in its line, with Pick a leader ({px})', px and px[0] and px[1] == 'Proxima Pace' and px[2] == ['Quiet week: nothing finished. This task is a good start.']
-       and px[3] == 'Pick a leader' and px[4] == 'Build the block art skill')
+    px, pick = panel(pg), js("() => (document.querySelector('#chPick') || {}).textContent")
+    ok(f'a building with no leader: Proxima says it inside, the task a link in her words, with Pick a leader ({px and (px["name"], px["says"], px["tasks"])}, {pick})', px and px['quiet'] and px['name'] == 'Proxima Pace'
+       and px['says'] == ['Quiet week: nothing finished. Build the block art skill is a good start.'] and px['tasks'] == ['Build the block art skill'] and pick == 'Pick a leader')
     js("() => FullView.close()"); js("() => MapView.deselect()"); pg.wait_for_timeout(300)
     js(f"() => FullView.open('{nc}')"); pg.wait_for_timeout(500)
-    ok('opened again with nothing to say, it offers to pick a leader, as before', js("() => document.querySelector('#pvLeader').classList.contains('empty')"))
+    px = panel(pg)
+    ok(f'opened again with nothing to say, she says where the building stands, Pick a leader still there ({px["says"]})', px['says'] == [js(f"() => leaderGreeting(getProject('{nc}'))")] and js("() => !!document.querySelector('#chPick')"))
     js("() => FullView.close()"); pg.wait_for_timeout(300)
 
     # ---------- C2: Claude adds things: nothing in Activity, and no Added todo ----------

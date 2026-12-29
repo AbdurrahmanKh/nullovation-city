@@ -1,5 +1,22 @@
 # Changelog
 
+## 1.1.1 (2026-12-30)
+
+Talk to a building's leader in a panel like a chat, inside the building and large over the city (his task "Build a large panel to talk to a building's leader, like a terminal").
+- **The leader's panel:** in the leader card's place inside a building, across its whole width: its conversations whole, your messages and Claude's from the first one on, the newest at the bottom, with a box to write in.
+- **Large over the city:** the same panel, opened with its corner or the key left of 1, which closes it too.
+- **What opens it:** the T3 mark on a task's row, a conversation in a task's panel, a leader at work in News, an attack's tiles with its merges, reviews and analysis, and Claude's message on the status card and in the leader's bubble.
+- **Its rows:** a row for each conversation down its side, under Needs you, Working and News, with its whole name, where it stands, when, and an x that closes it; New talk, in Talk to the leader's place, starts one with no task.
+- **Messages as in a chat:** their time, a mark on yours (on its way, T3 has it, Claude read it, or not sent, with why and Send it), and what Claude added where it came, with Delete; Claude's notes while it worked, a task's copy and what the city or an attack sent for you fold to one line.
+- **What waits on you:** it stands last, over the box, with its buttons: Claude's question and its choices, Tick it, a commit, a round; an OK opens T3, which takes one only in its own window.
+- **Sending:** what you write while Claude works reaches it between two of its steps, Queue waits for its turn to end, Stop ends the turn, and a going conversation can change its model and effort.
+- **Answering from the city:** answering Claude and writing to it while it works now go in as an agent signed in at full access for that one message, where T3 refused the narrower key used until now.
+- **The status card and the leader's bubble:** the same conversation small: Claude's last message, what needs you and the box; no Check T3 there, and Gus's line wears its task's T3 mark in its place.
+- **The T3 setup:** its number is 4, so it runs again on each PC: the watcher keeps each conversation whole in the Claude folder's `t3/chats`, follows the one in view about twice a second, and stops a turn or changes a model when the city asks.
+- **A building's picture:** it grows with a long About, so nothing stands empty under it.
+- **The city skill (0.1.22):** a mock that leaves more than 3 decisions brings its wizard round by default.
+- **Tests:** two new passes, test141 for the panel and test142 for the whole conversations, against a T3 held in memory (`tests/fake_t3.py`); `until` in the test kit takes an expression of the page's own, and test17 fails when a pass is missing from the runner's list.
+
 ## 1.1.0 (2026-12-29)
 
 The city is 1.1.0, at Abdurrahman's word ("after the final merge: I want you to make the app 1.1.0 please"), after the seven tasks of the attack of 28 December, 1.0.46 to 1.0.52. Nothing else changes in the tool; patches go on from here.

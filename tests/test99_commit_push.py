@@ -11,7 +11,7 @@ commit's turn ends. With no T3 thread, the message shows with No alone. A newer 
 older. The skill's checker takes a commit and a committed change and refuses what breaks the rules. PC only (P1)."""
 import json, pathlib, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings, work_dir
+from testkit import FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings, work_dir, panel, panel_row
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -177,7 +177,7 @@ with sync_playwright() as p:
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
     card = js("""() => { const b = document.querySelector('#bubble'); return { committed: [...b.querySelectorAll('.lc-committed')].map(x => [x.textContent, x.title]),
       ticks: b.querySelectorAll('.b-claude-tick').length, commits: b.querySelectorAll('.ld-commit').length }; }""")
-    ok(f'the finish shows the commit with its id under Claude\'s summary, the tick still waiting on the page ({card})',
+    ok(f'the finish shows the commit with its id under Claude\'s last words, the tick still waiting on the page ({card})',
        card['committed'] == [['Committed and pushed: Beds on a grid (1.0.4), 3f2a1b7 to main.', 'Commit ' + SHA]] and card['ticks'] == 1 and card['commits'] == 0, card)
     pg.screenshot(path=str(SH / '991-commit-card.png'), clip=pg.query_selector('#bubble').bounding_box())
     js("() => MapView.deselect()"); pg.wait_for_timeout(200)
@@ -197,9 +197,9 @@ with sync_playwright() as p:
     flip = 0
     while flip < 6 and not js(f"() => [...document.querySelectorAll('#bubble .lc-commit-sum')].some(x => x.textContent === 'Seeds sorted (1.0.5)')"):
         js("() => { const n = document.querySelector('#ldFlipNext-card'); if (n) n.click(); }"); pg.wait_for_timeout(250); flip += 1
-    card = js("""() => { const b = document.querySelector('#bubble'); return { says: b.textContent.includes('Claude wants your OK first: commit and push Seeds sorted (1.0.5).'),
+    card = js("""() => { const b = document.querySelector('#bubble'); return { says: b.textContent.includes('Claude wants your OK first.') && b.querySelector('.lc-commit-sum').textContent === 'Seeds sorted (1.0.5)',
       ticks: b.querySelectorAll('.b-claude-tick').length, commits: b.querySelectorAll('.ld-commit').length }; }""")
-    ok(f'on the status card: the commit, named in its line, and its button; the tick gone ({card})', card == {'says': True, 'ticks': 0, 'commits': 1}, card)
+    ok(f'on the status card: the commit, in its box, and its button; the tick gone ({card})', card == {'says': True, 'ticks': 0, 'commits': 1}, card)
     pg.screenshot(path=str(SH / '992-commit-ticked.png'), clip=pg.query_selector('#bubble').bounding_box())
     clear('^t3\\/send-')
     pg.click('#bubble .ld-commit'); pg.wait_for_timeout(700)
@@ -263,7 +263,7 @@ with sync_playwright() as p:
     def inside(label, root, shot):
         got = js(f"() => ({{ commits: document.querySelectorAll('{root} .lc-commit').length, width: Math.round(document.querySelector('{root}').getBoundingClientRect().width) }})")
         o = outside(root)
-        wide = js("sel => { const b = document.querySelector(sel); return [b, ...b.querySelectorAll('.lc')].map(x => x.scrollWidth - x.clientWidth).filter(n => n > 1); }", root)
+        wide = js("sel => { const b = document.querySelector(sel); return [b, ...b.querySelectorAll('.lc, .ch-flow, .ch-list')].map(x => x.scrollWidth - x.clientWidth).filter(n => n > 1); }", root)
         ok(f'{label}: a long commit message, summary and reply all stay inside it, nothing to scroll sideways ({got}, {o}, {wide})', got['commits'] == 1 and o == [] and wide == [], (got, o, wide))
         pg.screenshot(path=str(SH / shot), clip=pg.query_selector(root).bounding_box())
     inside('the leader\'s bubble', '#ldSay', '993-long-bubble.png')
@@ -274,8 +274,13 @@ with sync_playwright() as p:
     w = js("() => document.querySelector('#bubble').getBoundingClientRect().width")
     ok(f'and the status card keeps its normal width ({w})', abs(w - 320) <= 1, w)
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(900)
-    to_commit('view', '.ld-card.lc-place')
-    inside('the leader card inside the building', '.ld-card.lc-place', '995-long-view.png')
+    panel_row(pg, beds)
+    v = panel(pg)
+    ok(f'inside the building the commit comes before the tick, over the panel\'s box ({v["parts"]})', [(x['t'], x['acts']) for x in v['parts']] == [('approval', ['Commit and push', 'No']), ('approval', ['Tick it', 'No'])], v['parts'])
+    inside('the panel inside the building', '#pvLeader', '995-long-view.png')
+    js(f"() => Chat.openThread(getProject('{gp}'), {{ id: 'cli:t-9', env: 'env-1234', title: '' }})"); pg.wait_for_timeout(500)
+    inside('the large view', '.ch-modal', '996-long-large.png')
+    js("() => Chat.closeFull()"); pg.wait_for_timeout(200)
 
     # ---------- the city keeps nothing new ----------
     keys = js("() => Object.keys(getProject(DB.projects.find(p => p.name === 'Garden planner').id))")

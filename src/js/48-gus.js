@@ -96,12 +96,13 @@ const Gus = (() => {
     gt.hidden = !line; if (gt.dataset.line !== line) { gt.dataset.line = line; gt.textContent = line; }
     const rl = reportLine(r);
     $('#gusReport').hidden = !rl; $('#gusReport').textContent = rl;
-    const fl = fixLine(r);
-    $('#gusFix').hidden = !fl; $('#gusFix').textContent = fl;
-    /* the task to start with, while it has a T3 conversation: Check T3 under his line (0.2.1, "when I recieve anything,
-       if it has T3 I should be able to click it") */
-    const t3 = r.fix && r.fix.t && typeof News !== 'undefined' ? News.t3LinkFor(r.fix.p, r.fix.t) : null, gt3 = $('#gusT3');
-    gt3.hidden = !t3; gt3.replaceChildren(...(t3 ? [t3] : []));
+    const fl = fixLine(r), gf = $('#gusFix'), had = gf.contains(document.activeElement);
+    /* the task to start with, while it has a T3 conversation: the T3 mark its row wears, after his line, opening it here
+       (0.2.1, "when I recieve anything, if it has T3 I should be able to click it"; a Check T3 link until The Leader's
+       Terminal, Round 2, C1, 9: "no more check t3 with a hyper link look") */
+    const t3 = r.fix && r.fix.t && typeof T3 !== 'undefined' ? T3.rowButton(r.fix.p, r.fix.t, 'gus-t3', true) : null;
+    gf.hidden = !fl; gf.replaceChildren(...[fl, t3].filter(Boolean));
+    if (had && t3) t3.focus({ preventScroll: true });
     const a = document.activeElement, keep = a && a.classList.contains('gus-row') ? a.dataset.id : null;
     $('#gusRows').replaceChildren(...r.rows.map(row => h('li', null, h('button', { class: 'gus-row', type: 'button', 'data-id': row.p.id, title: 'Go to ' + row.p.name,
       onclick: () => { Menu.closeDrawer(); MapView.select(row.p.id); } },

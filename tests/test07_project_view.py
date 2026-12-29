@@ -51,7 +51,7 @@ with sync_playwright() as p:
     todo0 = proj()['todos'][0]
     pg.click(f'[data-sec="todos"] li[data-id="{todo0["id"]}"] .cb'); pg.wait_for_timeout(150)
     ok('a todo ticks straight from the page', proj()['todos'][0]['done'] is True)
-    ok('no field sits open before you ask for one', pg.eval_on_selector_all('#pv input:not([type=checkbox]), #pv textarea', 'els => els.length') == 0)
+    ok('no field sits open before you ask for one', pg.eval_on_selector_all('#pv input:not([type=checkbox]), #pv textarea:not(.ch-in-box)', 'els => els.length') == 0)
     pg.click('.ms >> nth=1 >> .ms-plus'); pg.wait_for_timeout(100)
     pg.keyboard.type('Write the release note'); pg.keyboard.press('Enter'); pg.wait_for_timeout(150)
     ok('a task adds from its milestone’s [+], and the field closes', pg.locator('li.task-add').count() == 0 and 'Write the release note' in pg.text_content('.ms >> nth=1'))

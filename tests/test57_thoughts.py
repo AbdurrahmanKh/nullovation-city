@@ -5,7 +5,7 @@ with Claude's spark, wearing a thought bubble with that thought. First the hook,
 transcripts written as Claude Code writes them, then the city with a Claude folder held in memory."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY, work_dir
+from testkit import FILE, ROOT, SHOTS, TEST_CITY, work_dir, large
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -132,7 +132,7 @@ window.showDirectoryPicker = async () => window.__cdir;
            and r[0]['text'] == 'The grid is 4 by 6, so each bed is one cell.' and 'plain' not in r[0]['cls'], r)
         ok('News shows for it, though it holds no news', not ev("() => document.querySelector('#sbNews').hidden"))
         title = ev("() => document.querySelector('#newsWork .news-work-face').title")
-        ok('its face says who works on what, where', title == 'Fern Rowe, Head Gardener: Claude is working on ' + task + ' in Garden planner. Talk about it, and check T3.', title)
+        ok('its face says who works on what, where', title == 'Fern Rowe, Head Gardener: Claude is working on ' + task + ' in Garden planner. Open the conversation.', title)
         ok('the thought\'s whole text is its tooltip', ev("() => document.querySelector('#newsWork .news-thought').title") == 'Claude thinks, working on ' + task + ': The grid is 4 by 6, so each bed is one cell.')
         pg.screenshot(path=str(SHOTS / '570-thought.png'), clip={'x': 0, 'y': 0, 'width': 300, 'height': 520})
         put('c-1', garden, thought='I will draw them in the order they are planted.', thoughtAt=int(time.time() * 1000))
@@ -154,11 +154,10 @@ window.showDirectoryPicker = async () => window.__cdir;
         ok('a building with no leader has Proxima at work for it, the rows by name', [x['k'] for x in r] == ['ld:' + ev(f"() => getProject('{gp}').leader"), 'ld:proxima'], r)
         ok('Proxima wears her building\'s thought', any(x['k'] == 'ld:proxima' and x['text'] == 'The roof needs new tiles.' for x in r), r)
         pg.screenshot(path=str(SHOTS / '571-thoughts-two.png'), clip={'x': 0, 'y': 0, 'width': 300, 'height': 560})
-        # a click shows the building and its card
+        # a click opens the conversation, large (The Leader's Terminal, Round 1, O1)
         pg.click('#newsWork .news-work[data-pid="' + gp + '"] .news-work-face'); pg.wait_for_timeout(400)
-        ok('a click on the face opens the bubble of its leader on that conversation (0.1.94; its building and card until then)', 'Claude is working on' in ev("() => document.querySelector('#ldSayText').textContent")
-           and ev("() => document.querySelector('#ldSay .ld-say-bld').textContent") == 'Garden planner')
-        ev("() => News.hide({ read: false })")
+        w = ev("() => [Chat.isFull(), (document.querySelector('.ch-pop .ch-who-b') || {}).textContent, (document.querySelector('.ch-pop .ch-line') || {}).textContent, (document.querySelector('.ch-pop .ch-title') || {}).textContent]")
+        ok('a click on the face opens that conversation large (the bubble of its leader until 1.1.0)', w == [True, 'Garden planner', 'Working, started 2 minutes ago', task] and large(pg) == 'g:c:c-1', w)
         # Quiet does not hide who is at work
         ev("() => Hold.setQuiet(true)"); pg.wait_for_timeout(100)
         ok('Quiet leaves the leaders at work in view', len(rows()) == 2)

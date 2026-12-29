@@ -4,12 +4,12 @@ One conversation of Claude's on a task is one page: its head, then a part for ea
 type's icon and its buttons, the label its most pressing part; the building's news on one task shares a page; after a
 click a page whose label changed takes its new place and the next one shows; a tick ends a turn's page unless something
 on it waits on you, and takes Claude's ask to tick it off with it; Done takes the round's part off every card; a new turn
-takes the page over, what the last turn added leaving it; every hand-back is news; Check T3 and the x; news no longer
-true leaves the leader card; Claude at work ends when T3 says the thread stopped; the leader card's face is the button,
-its label soft, its name bold, Claude's last message at most a few lines with Read."""
+takes the page over, what the last turn added leaving it; every hand-back is news; opening a conversation and the x; news no
+longer true leaves the leader's panel; Claude at work ends when T3 says the thread stopped; the panel's face is the
+button, the card's label soft, its name bold, Claude's last message cut on the map and whole in the panel."""
 import json, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, large, panel, panel_row
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -144,27 +144,27 @@ with sync_playwright() as p:
     js(S('c1', 'done', task=T1, reply='Paths are 80 cm now.', thread='cli:b-1')); settle()
     ok(f'its new hand-back is news again, with no update of its own (until 0.2.12 it never reached News) ({items()})', 'finished' in items())
 
-    # ---------- Check T3 takes nothing away (r2) ----------
+    # ---------- opening a conversation takes nothing away (r2, Check T3 until The Leader's Terminal) ----------
     js("() => News.hide()"); js(f"() => News.openFace('ld:' + getProject('{gp}').leader)"); pg.wait_for_timeout(400)
     for _ in range(3):
-        if (bub() or {}).get('type') == 'headsup': break
+        if (bub() or {}).get('type') == 'approval': break
         js("() => document.querySelector('#ldSayNext') && document.querySelector('#ldSayNext').click()"); pg.wait_for_timeout(200)
     before = items()
-    js("() => [...document.querySelectorAll('#ldSay .ld-acts .btn')].find(x => x.textContent === 'Check T3').click()"); pg.wait_for_timeout(300)
-    ok(f'Check T3 on Heads up opens T3 and takes nothing away: the page and its news stay (Round 4, r2) ({items()})', items() == before and 'behind_day' in items() and (bub() or {}).get('type') == 'headsup')
+    js("() => document.querySelector('#ldSayWide').click()"); pg.wait_for_timeout(300); k = large(pg)
+    ok(f'opened large from the bubble, the turn\'s conversation, its news all still there (Round 4, r2) ({k}, {items()})', k == 't:cli:b-1' and items() == before and 'finished' in items())
     mini()
 
     # ---------- a tick, anywhere: Claude's ask goes with it, the page ends unless something waits (C1); news no longer true leaves the leader card (bug 4); the week moves on (r5) ----------
     drop('2026-12-05-0920-garden.json', {'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'task': T1, 'summary': 'Done, I think.', 'changes': [{'do': 'done', 'task': T1}]})
     settle()
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    ok(f'inside the building, the leader card holds the turn and the building\'s news ({pages()})', [x[1] for x in pages()] == ['finished', 'behind_day'])
+    ok(f'inside the building, the panel holds the turn and the building\'s news ({pages()})', [x[1] for x in pages()] == ['finished', 'behind_day'])
     js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(T1)}); window.__cw = ClaudeWork.write; tickTask(p, t); window.changed(p); }}"); settle(); pg.wait_for_timeout(500)
     f3 = done_file('2026-12-05-0920-garden.json')
     ok(f'a tick on the task\'s row marks Claude\'s ask to tick it off as ticked, and its file goes to inbox/done ({f3 and [c.get("_settled") for c in f3["changes"]]})', f3 and [c.get('_settled') for c in f3['changes']] == ['ticked']
        and not pending('2026-12-05-0920-garden.json'))
     pv = pages()
-    ok(f'behind its pace and due today leave the leader card at once, while you stay inside; the turn\'s page stays for the description still waiting on you; the week moves on to its own page ({pv})', pv == [['approval', 'finished', ['asks']], ['news', 'week', []]])
+    ok(f'behind its pace and due today leave the panel at once, while you stay inside; the turn\'s page stays for the description still waiting on you; the week moves on to its own page ({pv})', pv == [['approval', 'finished', ['asks']], ['news', 'week', []]])
     wk = js(f"() => News.items().filter(it => it.pid === '{gp}' && it.moment === 'week').map(it => it.v.task)")
     ok(f'the week names the next task once its own is ticked (r5) ({wk})', len(wk) == 1 and wk[0] != T1)
     js("() => [...document.querySelectorAll('#pvLeader .lc-part button')].find(x => x.textContent === 'No').click()"); pg.wait_for_timeout(800)
@@ -182,40 +182,39 @@ with sync_playwright() as p:
     drop('2026-12-05-0940-garden.json', {'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'summary': 'A better description.', 'changes': [{'do': 'edit-description', 'task': T2, 'description': 'The cheap one.'}]})
     settle()
     js("() => document.querySelector('#ldSayClose') && document.querySelector('#ldSayClose').click()"); pg.wait_for_timeout(300)
-    ok(f'its x takes it off the bubble and the status card; it waits on the leader card, with no x there ({pages("card")}, {pages("view")})', not any(x[0] == 'approval' for x in pages('card')) and pages('view')[0][0] == 'approval' and js("() => { FullView.open('" + gp + "'); return !document.querySelector('#pvLeader .lc[data-type=\"approval\"] .lc-x'); }"))
-    js("() => FullView.close()"); pg.wait_for_timeout(300)
+    js(f"() => {{ News._test.whole(false); FullView.open('{gp}'); }}"); pg.wait_for_timeout(500)
+    row = next((r for r in panel(pg)['rows'] if r['on']), None)
+    ok(f'its x takes it off the bubble and the status card; it waits inside the building, with no x on its row ({pages("card")}, {row})', not any(x[0] == 'approval' for x in pages('card')) and pages('view')[0][0] == 'approval'
+       and row and row['state'] == 'A new description to OK' and not row['x'] and [x['text'] for x in panel(pg)['parts']] == ['A new description for ' + T2 + '.'])
+    js("() => { News._test.whole(true); FullView.close(); }"); pg.wait_for_timeout(300)
     js("() => ClaudeInbox.dismiss(ClaudeInbox.pending()[0])"); settle()
 
-    # ---------- the leader card: the face is the button, Claude's last message at most a few lines with Read ----------
+    # ---------- inside the building the face is the button; Claude's last message is whole there, and cut on the map ----------
     js(S('c2', 'done', task=T2, reply=LONG)); watch('completed', last=LONG); settle()
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    for _ in range(4):
-        if js("() => !!document.querySelector('#pvLeader .lc-last')"): break
-        js("() => document.querySelector('#ldFlipNext-view') && document.querySelector('#ldFlipNext-view').click()"); pg.wait_for_timeout(200)
-    lc = js("""() => { const c = document.querySelector('#pvLeader'), last = c.querySelector('.lc-last'), body = last && last.querySelector('.lc-last-body');
-      return { change: !!c.querySelector('.ld-change'), face: (c.querySelector('#pvLeaderFace') || {}).title || '', long: !!last && last.classList.contains('long'), read: !!c.querySelector('.lc-last-read'),
-        clipped: !!body && body.scrollHeight > body.clientHeight + 4 }; }""")
-    ok(f'no Change: the face is the button that picks a leader (Round 3, P10) ({lc})', not lc['change'] and lc['face'] == 'Pick another leader, or edit Ahmed')
-    ok(f'Claude\'s long last message shows a few lines, with Read (MG1b, his note) ({lc})', lc['long'] and lc['read'] and lc['clipped'])
+    panel_row(pg, T2)
+    face = js("() => [(document.querySelector('#pvLeaderFace') || {}).title, !!document.querySelector('#pvLeader .ld-change')]")
+    ok(f'no Change: the face is the button that picks a leader (Round 3, P10) ({face})', face == ['Pick another leader, or edit Ahmed', False])
+    body = "(s) => { const t = document.querySelector(s); return t && [t.querySelectorAll('.ch-text > p').length, t.querySelector('.ch-text').scrollHeight > t.querySelector('.ch-text').clientHeight + 4]; }"
+    got = js(body, '#pvLeader .ch-row.theirs')
+    ok(f'inside the building Claude\'s long last message is whole, a paragraph each, nothing cut and no Read (The Leader\'s Terminal, Round 1, O1: "there is no read anymore") ({got})', got == [4, False] and not js("() => !!document.querySelector('#pvLeader .lc-last-read')"))
     pg.screenshot(path=str(SH / '681-main-box-leader-card.png'), clip=pg.query_selector('#pvLeader').bounding_box())
-    pg.click('#pvLeader .lc-last-read'); pg.wait_for_timeout(300)
-    rd = js("() => { const m = document.querySelector('.modal.panel.cr'); return m && [m.querySelector('#pnTitle').textContent, m.querySelectorAll('.lc-read > p').length]; }")          # as Markdown since 1.0.15, a paragraph each
-    ok(f'Read opens it whole ({rd})', rd == ['Claude’s last message', 4])
-    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     pg.click('#pvLeaderFace'); pg.wait_for_timeout(300)
     ok('a click on the face opens Pick a leader', pg.is_visible('#pvSide') and js("() => document.querySelectorAll('#pvSide .ld-opt').length") >= 2)
     js("() => FullView.close()"); pg.wait_for_timeout(300)
 
     # ---------- the arrows move by page, round at the ends (his task "Fix the leader card's right arrow getting stuck on one page") ----------
     js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(T2)}); News.add(p, 'behind_more', {{ task: t.text }}, {{ ref: {{ level: 2, tid: t.id }}, key: 'behind:' + p.id }}); }}")
-    js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    n = int((js("() => (document.querySelector('#pvLeader .lc-pgn') || {}).textContent || '0 / 0'")).split('/')[1])
-    seen = []
+    js(f"() => {{ News._test.whole(true); MapView.select('{gp}', {{ glide: false }}); }}"); pg.wait_for_timeout(700)
+    n = int((js("() => (document.querySelector('#bubble .lc-pgn') || {}).textContent || '0 / 0'")).split('/')[1])
+    seen, cut = [], None
     for _ in range(n + 1):
-        seen.append(js("() => (document.querySelector('#pvLeader .lc-pgn') || {}).textContent || ''"))
-        js("() => document.querySelector('#ldFlipNext-view').click()"); pg.wait_for_timeout(200)
+        seen.append(js("() => (document.querySelector('#bubble .lc-pgn') || {}).textContent || ''"))
+        cut = cut or js(body, '#bubble .ch-small .ch-row.theirs')
+        js("() => document.querySelector('#ldFlipNext-card').click()"); pg.wait_for_timeout(200)
     ok(f'the right arrow goes through every page and round to where it began ({seen})', n >= 2 and len(set(seen[:n])) == n and seen[n] == seen[0])
-    js("() => FullView.close()"); pg.wait_for_timeout(300)
+    ok(f'on the map that message is cut to a few lines (MG1b, his note) ({cut})', cut == [4, True])
+    js("() => { News._test.whole(false); MapView.deselect(); }"); pg.wait_for_timeout(300)
 
     # ---------- Claude at work ends once T3 says its thread stopped (Round 2, his note on 14) ----------
     js("() => { window.__cf.delete('c1.json'); window.__cf.delete('c2.json'); }"); settle()

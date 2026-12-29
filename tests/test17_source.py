@@ -20,6 +20,11 @@ ok(f'the only script at the root is build.py ({loose})', loose == ['build.py'])
 ok('src/js holds only hand-written modules: the build makes 25-generics.js, 26-extra.js and 27-portraits.js in memory',
    not any((ROOT / 'src' / 'js' / n).exists() for n in ('25-generics.js', '26-extra.js', '27-portraits.js')))
 
+# a pass the runner does not list never runs with the rest
+import run_tests
+passes = {p.stem for p in (ROOT / 'tests').glob('test[0-9]*_*.py')}
+ok(f'every pass is in the runner\'s list, once ({len(passes)} passes; {sorted(passes ^ set(run_tests.PASSES)) or "all listed"})', passes == set(run_tests.PASSES) and len(run_tests.PASSES) == len(passes))
+
 # the portraits (0.1.48): Gus's and Proxima's, and Quill's since 0.1.69, 256 px on a see-through background with no half-see-through pixel, and in the page
 from PIL import Image
 import base64

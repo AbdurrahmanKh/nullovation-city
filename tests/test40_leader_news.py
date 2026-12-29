@@ -9,7 +9,7 @@ only the page it shows."""
 import json
 from playwright.sync_api import sync_playwright
 import base64
-from testkit import FILE, SHOTS, TEST_CITY, fixture
+from testkit import FILE, SHOTS, TEST_CITY, fixture, panel
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -266,15 +266,14 @@ with sync_playwright() as p:
     sc = ev(CARD)
     ok('the card keeps saying it while it stays open', sc and sc['says'] == ['Last week we finished 3 tasks. This one is next.'] and sc['flip'] == '2 / 2')
     ev(f"() => FullView.open('{gp}')"); settle(600)
-    lc = ev("() => [[...document.querySelectorAll('#pvLeader .ld-says')].map(x => x.textContent), (document.querySelector('#pvLeader .lc-pgn') || {}).textContent]")
-    ok(f'stepping inside, the leader card says the same pages, in place of the greeting ({lc})', lc == [['Quiet week: nothing finished. This task is a good start.'], '1 / 2'])
-    pg.click('#pvLeader .ld-task'); settle(500)
+    lc = panel(pg)
+    ok(f'stepping inside, its leader says the same news in its panel, a bubble each, in place of the greeting ({lc and lc["says"]})', lc['quiet'] and lc['says'] == ['Quiet week: nothing finished. Publish the app is a good start.', 'Last week we finished 3 tasks. Next up: Draw the beds on a grid.'], lc)
+    pg.click('#pvLeader .ch-text .ld-task'); settle(500)
     ok('a click on its task there opens the task beside the view', ev("() => (document.querySelector('#pvTaskName') || {}).textContent") == 'Publish the app')
     ev("() => FullView.close()"); ev("() => MapView.deselect()"); settle(300)
     ev(f"() => FullView.open('{gp}')"); settle(500)
-    lc = ev("() => [[...document.querySelectorAll('#pvLeader .ld-says')].map(x => x.textContent), (document.querySelector('#pvLeader .lc-tline') || {}).textContent]")
-    ok(f'closed and opened again: the greeting is back, the next task in its line ({lc})', lc == [[ev(f"() => leaderGreeting(getProject('{gp}'), Date.now(), true)")], 'Draw the beds on a grid']
-       and lc[0][0].endswith('This one is next.'))
+    lc = panel(pg)
+    ok(f'closed and opened again: the greeting is back, with the next task ({lc and lc["says"]})', lc['says'] == [ev(f"() => leaderGreeting(getProject('{gp}'))")] and lc['says'][0].endswith('Next up: Draw the beds on a grid.'), lc)
     ev("() => FullView.close()"); ev("() => MapView.deselect()"); settle(300)
     ev(f"() => {{ MapView.select('{nc}'); }}"); settle(400)
     ok('a building with no leader and nothing to say has no line in its card', ev("() => !document.querySelector('#bubble .b-leader')"))

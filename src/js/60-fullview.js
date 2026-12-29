@@ -268,11 +268,13 @@ const FullView = (() => {
     const p = P(); if (!p) { close(); return; }
     if (!root) { if (side) renderSide(); return; }        // beside All tasks: the task panel alone
     closePopover();
-    const top = root.scrollTop;
+    const top = root.scrollTop, chat = Chat.card(p, () => openSide('leader'));   // the leader's panel, the same one each time (The Leader's Terminal)
     root.replaceChildren(topBar(p),
-      h('div', { class: 'pv-hero' }, heroPicture(p), about(p)),
+      h('div', { class: 'pv-hero' }, heroPicture(p), about(p)), chat,
       h('div', { class: 'pv-cols' }, h('div', { class: 'pv-col' }, todos(p)), h('div', { class: 'pv-col' }, links(p), notes(p))));   // links first: the app runs on them (0.1.54)
+    fitScene(p);
     root.scrollTop = top;
+    Chat.settle();
     const inp = adding && $('[data-adding] .field', root); if (inp) inp.focus();
     if (side) renderSide();
   }
@@ -315,7 +317,7 @@ const FullView = (() => {
     const which = p.art.has ? 'your own art' : gen ? 'the ' + gen.name.toLowerCase() : 'a placeholder';
     return h('div', { class: 'pv-hero-pic' },
       h('button', { id: 'pvScene', class: 'pv-scene', type: 'button', 'aria-label': 'Building: ' + which + '. Change it', title: 'Change the building', onclick: () => openSide('building') },
-        MapView.profileScene(p, 440, 280), h('span', { class: 'pv-scene-hint' }, 'Change building')),
+        MapView.profileScene(p, 440, (sceneH = sceneH.id === p.id ? sceneH : { id: p.id, h: SCENE_H }).h), h('span', { class: 'pv-scene-hint' }, 'Change building')),
       h('div', { class: 'pv-under' },
         h('p', { class: 'pv-stats' }, 'Founded ' + fmtDate(p.createdAt) + ' \u00b7 Updated ' + relAgo(p.updatedAt)),
         h('div', { class: 'pv-scene-tools' },
@@ -325,9 +327,21 @@ const FullView = (() => {
       h('div', { class: 'pv-urgency-row' },
         h('button', { id: 'pvUrgencyBtn', class: 'pv-urgency-btn', type: 'button', title: 'Urgency: what raises bubbles over this building', onclick: () => openSide('urgency') },
           iconEl('alert', 16), h('span', null, urgencyName(p)), asleep(p) ? h('span', { class: 'pv-asleep' }, 'Asleep ' + sleepUntil(p)) : null),
-        p.urgency.system !== 'none' && !asleep(p) ? h('button', { id: 'pvWorked', class: 'btn btn-small', type: 'button', title: 'Counts as finishing a task, for ' + urgencyName(p), onclick: () => workedNow(p) }, 'I worked!') : null),
-      Leaders.card(p, () => openSide('leader')),                            // the leader card, beside the About (0.1.51)
-      typeof Talk !== 'undefined' ? Talk.foot(p) : null);                   // Talk to its leader, with no task (1.0.15)
+        p.urgency.system !== 'none' && !asleep(p) ? h('button', { id: 'pvWorked', class: 'btn btn-small', type: 'button', title: 'Counts as finishing a task, for ' + urgencyName(p), onclick: () => workedNow(p) }, 'I worked!') : null));
+  }
+  /* A long About leaves no hole under the picture (The Leader's Terminal, Round 2, M3, 19): the picture grows, more of its
+     street in view, until both end together. As tall as it is anyway, once the leader's panel has a place of its own;
+     never while the About is edited, nor in one column, where nothing stands beside it. */
+  const SCENE_H = 280, SCENE_MAX = 1400;
+  let sceneH = { id: '', h: SCENE_H };                        // the building in view and the height its picture took, so a redraw starts from it
+  function fitScene(p) {
+    const a = $('.pv-about', root), left = $('.pv-hero-pic', root), scene = $('#pvScene', root);
+    if (!a || !left || !scene || (editing && editing.key === 'about')) return;
+    const la = a.getBoundingClientRect(), ll = left.getBoundingClientRect(), end = (el, box) => [...el.children].reduce((n, x) => Math.max(n, x.getBoundingClientRect().bottom), 0) - box.top;
+    const want = la.top >= ll.bottom ? SCENE_H : clamp(Math.round(sceneH.h + end(a, la) - end(left, ll)), SCENE_H, SCENE_MAX);
+    if (Math.abs(want - sceneH.h) < 6 && sceneH.id === p.id) return;
+    sceneH = { id: p.id, h: want };
+    scene.firstElementChild.replaceWith(MapView.profileScene(p, 440, want));
   }
   /* Sleep, in the Urgency panel and nowhere else (Building Sleep, Round 1): a day it wakes, or none to sleep until you
      wake it. Asleep, the day can change, cleared it sleeps until woken, and Wake up ends it now. */

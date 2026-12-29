@@ -1,5 +1,5 @@
 """The leaders' lines (0.1.58): one shared set for every leader, approved word for word in Leader UX, Round 4, and the
-first of them in the city: the greeting with the next task on the leader card in the project view."""
+first of them in the city: the greeting with the next task, said by the leader in its panel inside the building."""
 import json
 from playwright.sync_api import sync_playwright
 from testkit import FILE, SHOTS, TEST_CITY_NO_COUNCIL as TEST_CITY   # its own leaders only (0.2.15)
@@ -83,10 +83,9 @@ with sync_playwright() as p:
     nc = ev("() => DB.projects.find(p => p.name === 'Nullovation City').id")
     tid_of = lambda text, pid=gp: ev(f"() => (getProject('{pid}').todos.find(t => t.text === {json.dumps(text)}) || {{}}).id || null")
     quiet = lambda: ev("() => { const t = document.querySelector('#toast'); t.className = 'toast'; document.querySelectorAll('#gusSay, #pxSay').forEach(e => e.hidden = true); }")
-    # since 0.1.96 (One Leader Card) the task is in the card's own line (.lc-tline), a link, and the words say "this one"
-    card = lambda: ev("""() => { const c = document.querySelector('#pvLeader'); if (!c) return null; const s = c.querySelector('.ld-says'), a = c.querySelector('.lc-tline .ld-task'), r = c.querySelector('.lc-role');
-        return s ? { text: s.textContent, task: a ? a.textContent : null, tip: a ? a.title : null, bar: getComputedStyle(s).boxShadow, dir: s.getAttribute('dir'),
-          plain: !!c.querySelector('.lc.plain'), under: !!r && (r.compareDocumentPosition(s) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 } : { text: null }; }""")
+    # the leader's own words in its panel, a bubble of a chat, the task in them a link (The Leader's Terminal, Round 2, M3, 18)
+    card = lambda: ev("""() => { const c = document.querySelector('#pvLeader .ch.alone'); if (!c) return null; const b = c.querySelectorAll('.ch-row.theirs .ch-b'), s = b[0] && b[0].querySelector('.ch-text'), a = s && s.querySelector('.ld-task');
+        return s ? { n: b.length, text: s.textContent, task: a ? a.textContent : null, tip: a ? a.title : null, dir: s.getAttribute('dir'), name: c.querySelector('.ld-name').textContent, role: c.querySelector('.ch-who-n > span').textContent } : { text: null }; }""")
 
     # ---------- the lines, word for word ----------
     got = ev("() => LEADER_LINES")
@@ -122,38 +121,37 @@ with sync_playwright() as p:
     ok('with nothing open, it says so', ev("() => leaderGreeting({ todos: [{ id: 'a', text: 'Done', done: true, milestoneId: 'm' }], milestones: [{ id: 'm', name: 'M' }], pin: '' })")
        == 'Nothing open here yet. Add the next task.')
 
-    # ---------- in the city: the leader card ----------
+    # ---------- in the city: its panel, a building with nothing going on ----------
     ev(f"""() => {{ const l = blankLeader({{ name: 'Talal', role: 'Head of Nullovations', color: '#8FD0F7' }}); DB.leaders.push(l);
         setLeader(getProject('{gp}'), l.id); persistNow(); Leaders.refreshAll(); }}""")
     before = ev(f"() => {{ const p = getProject('{gp}'); return [p.updatedAt, p.activity.length]; }}")
     ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(600); quiet()
     c = card()
-    ok(f'the leader card says its greeting, under the name and role, the next task in its own line, a link (0.1.96) ({c})', c and c['text'] == '5 to go. This one is next.'
-       and c['task'] == 'Draw the beds on a grid' and c['plain'] and c['under'] and c['dir'] == 'auto')
-    ok(f'in a quote with a bar in the leader\'s color ({c and c["bar"]})', c and 'rgb(143, 208, 247)' in c['bar'])
+    ok(f'its leader says its greeting, one bubble beside the name and role, the next task in it a link ({c})', c and c['n'] == 1 and c['text'] == '5 to go. Next up: Draw the beds on a grid.'
+       and c['task'] == 'Draw the beds on a grid' and c['tip'] == 'Open Draw the beds on a grid' and c['dir'] == 'auto' and [c['name'], c['role']] == ['Talal', 'Head of Nullovations'])
     ok('a greeting is not work: Updated stays, and nothing goes in Activity', ev(f"() => {{ const p = getProject('{gp}'); return [p.updatedAt, p.activity.length]; }}") == before)
-    pg.screenshot(path=str(SHOTS / '390-leader-greeting.png'), clip=pg.query_selector('.pv-hero').bounding_box())
+    pg.screenshot(path=str(SHOTS / '390-leader-greeting.png'), clip=pg.query_selector('#pvLeader').bounding_box())
 
     first = tid_of('Draw the beds on a grid')
     pg.click(f'li.task[data-id="{first}"] .cb'); pg.wait_for_timeout(500)
     c = card()
-    ok(f'ticking the next task moves the greeting on to the one after it ({c and (c["text"], c["task"])})', c['text'] == 'We finished one today, 4 to go. This one is next.' and c['task'] == 'Save a plan as a file')
+    ok(f'ticking the next task moves the greeting on to the one after it ({c and (c["text"], c["task"])})', c['text'] == 'We finished one today, 4 to go. Next up: Save a plan as a file.' and c['task'] == 'Save a plan as a file')
     pid = tid_of('Add plant icons')
     pg.hover(f'li.task[data-id="{pid}"]'); pg.click(f'li.task[data-id="{pid}"] .task-mark'); pg.wait_for_timeout(400)
     c = card()
-    ok(f'pinning a task names it in the greeting\'s task line ({c and (c["text"], c["task"])})', c['text'] == 'We finished one today, 4 to go. This one is next.' and c['task'] == 'Add plant icons')
+    ok(f'pinning a task names it in the greeting ({c and (c["text"], c["task"])})', c['text'] == 'We finished one today, 4 to go. Next up: Add plant icons.' and c['task'] == 'Add plant icons')
     ev(f"""() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === 'Add plant icons'); t.text = {json.dumps(LONG)}; changed(p); }}""")
     ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(500)
     c = card()
-    ok(f'a long title stays out of the words: its own line holds it whole as a link, "Open" and the title its tooltip (0.1.96; cut short in the words before) ({c["text"]})',
-       c['text'] == 'We finished one today, 4 to go. This one is next.' and c['task'] == LONG and c['tip'] == 'Open ' + LONG)
+    ok(f'a long title is said whole, a link ({c["text"]})', c['text'] == 'We finished one today, 4 to go. Next up: ' + LONG + '.' and c['task'] == LONG and c['tip'] == 'Open ' + LONG)
     ev(f"() => {{ const p = getProject('{gp}'); for (const t of p.todos) {{ t.done = true; t.doneAt = Date.now(); }} p.pin = ''; changed(p); }}")
     ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(500)
     ok(f'with every task done, it says nothing is open ({card()["text"]})', card()['text'] == 'Nothing open here yet. Add the next task.')
 
-    # ---------- only on the leader card ----------
+    # ---------- a building with no leader, and the status card ----------
     ev(f"() => FullView.open('{nc}')"); pg.wait_for_timeout(500)
-    ok('a building with no leader has no line: its card still asks for a leader', ev("() => !!document.querySelector('#pvLeader.empty') && !document.querySelector('#pvLeader .ld-says')"))
+    c = card()
+    ok(f'a building with no leader, and no one holding those buildings: the Worker says it, over Pick a leader ({c})', c['name'] == 'Worker' and c['text'].startswith('4 to go. Next up: ') and ev("() => document.querySelector('#chPick').textContent") == 'Pick a leader')
     ev("() => FullView.close()"); pg.wait_for_timeout(300)
     ev(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(600)
     sc = ev("() => { const l = document.querySelector('#bubble .b-leader'); return l ? [l.querySelector('.lc-nm').textContent, l.querySelector('.lc-role').textContent, (l.querySelector('.ld-says') || {}).textContent || null, !!l.querySelector('.lc.plain')] : null; }")

@@ -234,8 +234,12 @@ function leaderParts(moment, v = {}, card = false) {
 /* The greeting on the leader card, when its building has no news waiting: the next task, pinned or the current
    milestone's first open one, else that nothing is open. */
 function leaderGreeting(p, now = Date.now(), card = false) {
+  const g = leaderGreetingOf(p, now);
+  return leaderSay(g.moment, g.v, card);
+}
+function leaderGreetingOf(p, now = Date.now()) {
   const t = nextTask(p);
-  if (!t) return leaderSay('greet_empty');
+  if (!t) return { moment: 'greet_empty', v: {} };
   const open = openTasks(p, now), today = ymd(now);
   const late = open.filter(x => { const d = dueInfo(x, now); return d && d.diff < 0; }).length;
   const togo = open.length + ' to go' + (late ? ', ' + late + ' of them overdue' : '');
@@ -244,7 +248,7 @@ function leaderGreeting(p, now = Date.now(), card = false) {
   const moment = count ? 'greet_done'
     : sys === 'pace' && !systemQuiet(p, now) ? (u.system === 'red' ? 'greet_behind_more' : u.system === 'yellow' ? 'greet_behind' : 'greet_on')
     : sys === 'finish' && u.system === 'red' ? 'greet_day' : 'greet';
-  return leaderSay(moment, { task: t.text, togo, count: countWord(count) }, card);
+  return { moment, v: { task: t.text, togo, count: countWord(count) } };
 }
 /* A small count in words, as the leader says it: one to nine, then the number. */
 const countWord = n => ['no', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine'][n] || String(n);

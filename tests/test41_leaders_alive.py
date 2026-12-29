@@ -93,7 +93,7 @@ with sync_playwright() as p:
     ev("() => Leaders.close(false)"); ev("() => Bubble.close()")
     ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(600)
     lc = face('#pvLeader .ld-face')
-    ok(f'the leader card\'s face breathes, at 100 px (0.1.96; 96 before) ({lc})', lc and lc['breathes'] and lc['anim'] == 'face-breathe' and lc['w'] == 100)
+    ok(f'the face in its panel breathes ({lc})', lc and lc['breathes'] and lc['anim'] == 'face-breathe' and lc['w'] == 84)
     ev("() => FullView.close()"); pg.wait_for_timeout(300)
     ev(f"() => Wheel.open(getProject('{gp}'), 600, 400)"); pg.wait_for_timeout(250)
     wh = face('.wheel-hub .ld-face')

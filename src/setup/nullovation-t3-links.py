@@ -117,6 +117,15 @@ In an attack a task that waits on a wizard round goes on by itself a minute afte
 names the round's file in its result, the watcher reads it in wizard-rounds, and a changed answer or note starts the
 minute again. Wait in the Attack panel is an ask (t3/tune-<id>.json) that stops it; with T3 closed the minute waits too.
 
+The city shows a whole conversation with a building's leader, like a chat (The Leader's Terminal, Rounds 1 and 2): the
+watcher keeps every conversation of Claude's it sees in a file of its own, t3/chats/<thread>.json, your messages and
+Claude's with their times and whether Claude has read yours, all as T3 itself says them, and follows the one open in the
+city about twice a second. What Claude did in between, its commands and files, stays in T3. A message sent while Claude
+works joins its turn, and an answer to its question goes in: both by an agent signed in at full access for that one
+message, as a ticked task's threads are settled, since a narrower key may not touch your threads. Stop, and a
+conversation's model changed from the city, are asks the city writes as t3/chat-ask-<id>.json, naming the thread and
+nothing to say to it.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -125,10 +134,10 @@ open, or its background service). The Claude folder is the one the Claude Code a
 
 Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the task's copy itself).
 """
-import base64, hashlib, json, os, pathlib, re, secrets, shutil, subprocess, sys, time, urllib.parse
+import base64, hashlib, json, os, pathlib, re, secrets, shutil, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 3                                          # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 4                                          # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -338,67 +347,86 @@ def read_send(d, ident):
 
 # ---------- a reply and an answer (0.1.94, City as My Terminal, Round 1, R1 to R3) ----------
 # Steering a running turn and answering a question take T3's agent tools with write access, which the t3 command does
-# not offer: the helper asks T3 for a key for one minute's work (t3 auth session issue, an MCP client's, read and
-# operate), uses it once and revokes it, so no key that can write is ever kept. A reply to an idle thread, and Queue,
-# go through t3 thread send, as a task's send does.
+# not offer, and T3 lets an agent write into a thread only up to the access it was signed in with. His threads run in full
+# access, so the helper signs an agent in at full access for this one message, as the watcher does to settle threads, and
+# revokes its keys at once: none that can write is ever kept. (Until The Leader's Terminal it used a key from t3 auth
+# session issue, which acts at approval-required: T3 took no answer with it, and every steer went as the next turn.) A
+# reply to an idle thread, and Queue, go through t3 thread send, as a task's send does.
+
+REPLY_LABEL = 'Nullovation City reply'        # the agent signed in for one message, with a few letters of its own
+
 
 def operate(call):
-    # Runs call(mcp) with a short key that can write, revoked after, whatever happens.
+    """Runs call(mcp) as an agent that can write, its keys revoked after, whatever happens."""
     rt = t3_server()
     if not rt:
         return {'ok': False, 'down': True, 'error': 'T3 Code is not running. Open it, then send again.'}
-    code, out, err = run_t3(['auth', 'session', 'issue', '--subject', 'mcp-client', '--scope', 'orchestration:read', '--scope', 'orchestration:operate',
-                             '--ttl', '5m', '--label', 'Nullovation City reply', '--json'], timeout=60)
-    issued = {}
-    try:
-        issued = json.loads(out[out.find('{'):]) if code == 0 and '{' in out else {}
-    except Exception:
-        issued = {}
-    if not issued.get('token'):
-        return {'ok': False, 'error': plain_error(code, err, 'give the helper a key')}
-    try:
-        mcp = Mcp(rt['origin'], issued['token'])
-        mcp.open()
-        return call(mcp)
-    finally:
-        if issued.get('sessionId'):
-            run_t3(['auth', 'session', 'revoke', str(issued['sessionId'])], timeout=60)
+    return full_access(rt['origin'], call, REPLY_LABEL + ' ' + secrets.token_hex(3))
 
 
-def steer(s):
-    # A running turn steered; when T3 will not steer it, the reply goes as the next turn, and says so.
+def sent_as(got):
+    """How T3 took a message: its own id for it, the turn it went into and how (started, queued, steered or answered), so
+    the city finds it again in the conversation."""
+    got = got if isinstance(got, dict) else {}
+    return {k: str(got[of])[:300] for k, of in (('message', 'messageId'), ('run', 'runId'), ('delivery', 'delivery')) if isinstance(got.get(of), str) and got[of]}
+
+
+def steer(s, tell):
+    """A running turn steered: Claude reads the message between two of its steps. When T3 will not steer it, the message goes
+    as the next turn, and says so. tell(answer) says it to the city at once, before the keys are revoked."""
     def go(mcp):
-        mcp.tool('t3_thread_send', {'threadId': s['thread'], 'message': s['message'], 'mode': 'steer'})
-        return {'ok': True, 'thread': s['thread'], 'env': environment_id(), 'continued': True, 'steered': True}
+        got = mcp.tool('t3_thread_send', {'threadId': s['thread'], 'message': s['message'], 'mode': 'steer'})
+        tell({'ok': True, 'thread': s['thread'], 'env': environment_id(), 'continued': True, 'steered': True, **sent_as(got)})
+        return True
     try:
         got = operate(go)
+        if got is True:
+            return None
     except Exception as e:
         note('Steering ' + s['thread'] + ' failed, queued instead: ' + str(e)[:200])
         got = None
-    if got and (got.get('ok') or got.get('down')):
+    if got and got.get('down'):
         return got
+    if tell.told:                                 # T3 has it: only the clearing up after it failed
+        return None
     queued = send_to_thread(s)
     return {**queued, 'queued': True} if queued.get('ok') else queued
 
 
-def answer_question(s):
-    # A pending question answered, as T3's window would (t3_pending_request respond).
+def answer_question(s, tell):
+    """A pending question answered, as T3's window would (t3_pending_request respond)."""
     def go(mcp):
         mcp.tool('t3_pending_request', {'action': 'respond', 'threadId': s['thread'], 'requestId': s['request'], 'answers': s['answers']})
-        return {'ok': True, 'thread': s['thread'], 'env': environment_id(), 'answered': True}
+        tell({'ok': True, 'thread': s['thread'], 'env': environment_id(), 'answered': True})
+        return True
     try:
-        return operate(go)
+        got = operate(go)
+        return None if got is True else got
     except Exception as e:
-        return {'ok': False, 'error': 'T3 did not take the answer: ' + str(e)[:300]}
+        return None if tell.told else {'ok': False, 'error': 'T3 did not take the answer: ' + str(e)[:300]}
+
+
+def last_json(out):
+    """The object T3's command printed, on its last line or over several."""
+    for text in [*reversed(out.strip().splitlines()), out[out.find('{'):] if '{' in out else '']:
+        try:
+            d = json.loads(text)
+        except Exception:
+            continue
+        if isinstance(d, dict):
+            return d
+    return {}
 
 
 def send_to_thread(s):
     """Runs t3 thread send: the copy goes on in the task's thread, at once on an idle one, as its next turn on a busy
-    one. Returns the answer, naming the same thread, so the city knows it went where it was meant to."""
-    code, _, err = run_t3(['thread', 'send', s['thread'], '-', '--json'], s['message'].encode('utf-8'))
+    one. Returns the answer, naming the same thread, so the city knows it went where it was meant to. A reply that names a
+    model just picked for the conversation has T3 change it first; when T3 will not, it goes on as it was, and says why."""
+    why = configure_thread(s['thread'], s) if s.get('action') == 'reply' and s.get('provider') else ''
+    code, out, err = run_t3(['thread', 'send', s['thread'], '-', '--json'], s['message'].encode('utf-8'))
     if code != 0:
         return failed(code, err, 'send it to the thread')
-    return {'ok': True, 'thread': s['thread'], 'env': environment_id(), 'continued': True}
+    return {'ok': True, 'thread': s['thread'], 'env': environment_id(), 'continued': True, **sent_as(last_json(out)), **({'agentWhy': why} if why else {})}
 
 
 def configure_thread(tid, agent):
@@ -493,9 +521,15 @@ def open_link(link):
         except Exception:
             pass
         return 1
-    answer = (answer_question(s) if s['action'] == 'answer' else steer(s) if s['action'] == 'reply' and s['mode'] == 'steer'
+    def tell(answer):                             # said to the city as soon as T3 has it
+        tell.told = answer
+        write_answer(folder, ident, answer)
+    tell.told = None
+    answer = (answer_question(s, tell) if s['action'] == 'answer' else steer(s, tell) if s['action'] == 'reply' and s['mode'] == 'steer'
               else send_to_thread(s) if s['thread'] else start_thread(s))
-    write_answer(folder, ident, answer)
+    if answer:
+        tell(answer)
+    answer = tell.told or {}
     try:
         taken.unlink()
     except Exception:
@@ -542,6 +576,19 @@ def thread_status(t, pending=None):
     if pending is None:
         pending = 0 if t.get('pendingBackgroundTasks') else None
     return ('running', True) if pending == 0 else (st, False)
+
+
+def whole_text(mcp, tid, i):
+    """A message's whole text, and whether T3 has more of it still (Talk Without a Task, Round 1, R1a: "The whole message"):
+    T3 gives at most 20,000 characters a read, and the rest read again from where it stopped, by its itemId."""
+    text, more, at = str(i.get('text') or ''), bool(i.get('textTruncated')), i.get('nextTextOffset')
+    while more and len(text) < WHOLE_MAX and i.get('itemId') and isinstance(at, int) and not isinstance(at, bool):
+        nxt = mcp.tool('t3_thread_read', {'threadId': tid, 'itemId': i['itemId'], 'textOffset': at, 'maxCharsPerItem': LAST_MAX})
+        j = next((x for x in (nxt.get('items', []) if isinstance(nxt, dict) else []) if isinstance(x, dict) and x.get('itemId') == i['itemId']), None)
+        if not j or not str(j.get('text') or ''):
+            break
+        text, more, at = text + str(j['text']), bool(j.get('textTruncated')), j.get('nextTextOffset')
+    return text[:WHOLE_MAX], more or len(text) > WHOLE_MAX
 
 
 def token_path():
@@ -758,11 +805,11 @@ def http_json(origin, method, path, body=None, token=None, form=False):
     return json.loads(raw) if raw.strip() else {}
 
 
-def sign_in(origin, owner):
+def sign_in(origin, owner, label=ORGANIZE_LABEL):
     """An agent signed in at full access through T3's sign-in for agents, approved by the owner's session: its key."""
     meta = http_json(origin, 'GET', '/.well-known/oauth-protected-resource/mcp')
     resource = meta.get('resource') or origin.rstrip('/') + '/mcp'
-    client = http_json(origin, 'POST', '/oauth/mcp/register', {'client_name': ORGANIZE_LABEL, 'redirect_uris': [SIGN_IN_REDIRECT], 'token_endpoint_auth_method': 'none'})
+    client = http_json(origin, 'POST', '/oauth/mcp/register', {'client_name': label, 'redirect_uris': [SIGN_IN_REDIRECT], 'token_endpoint_auth_method': 'none'})
     verifier = secrets.token_urlsafe(48)
     challenge = base64.urlsafe_b64encode(hashlib.sha256(verifier.encode()).digest()).decode().rstrip('=')
     asked = {'response_type': 'code', 'client_id': client.get('client_id', ''), 'redirect_uri': SIGN_IN_REDIRECT, 'code_challenge': challenge,
@@ -781,24 +828,29 @@ def sign_in(origin, owner):
     return got['access_token']
 
 
-def revoke_settle_keys():
-    """Every session the settles made, this batch's and any a failed run left: found by their labels."""
+def revoke_keys(label, all_of=False):
+    """Every session made under this label, and any a run that broke off left behind over ten minutes ago: found by their
+    labels. all_of: every one of them, whenever it was made (the setup taken out)."""
     code, out, _ = run_t3(['auth', 'session', 'list', '--json'], timeout=60)
     try:
         sessions = json.loads(out[out.find('['):]) if code == 0 and '[' in out else []
     except Exception:
         sessions = []
+    ours, old = {label, label + ' sign-in'}, time.time() * 1000 - 600000
     for s in sessions if isinstance(sessions, list) else []:
-        label = ((s.get('client') or {}).get('label') or '') if isinstance(s, dict) else ''
-        if label in (ORGANIZE_LABEL, ORGANIZE_LABEL + ' sign-in') and s.get('sessionId'):
+        if not isinstance(s, dict) or not s.get('sessionId'):
+            continue
+        name = str((s.get('client') or {}).get('label') or '')
+        left = name.startswith((ORGANIZE_LABEL, REPLY_LABEL)) and (all_of or 0 < iso_ms(s.get('issuedAt')) < old)
+        if name in ours or left:
             run_t3(['auth', 'session', 'revoke', str(s['sessionId'])], timeout=60)
 
 
-def full_access(origin, call):
+def full_access(origin, call, label=ORGANIZE_LABEL):
     """Runs call(mcp) as an agent signed in at full access for this batch only; both keys revoked after, whatever
-    happens."""
+    happens. The label names its sessions, so two at once never take each other's away."""
     code, out, err = run_t3(['auth', 'session', 'issue'] + [x for s in OWNER_SCOPES for x in ('--scope', s)]
-                            + ['--ttl', '5m', '--label', ORGANIZE_LABEL + ' sign-in', '--json'], timeout=60)
+                            + ['--ttl', '5m', '--label', label + ' sign-in', '--json'], timeout=60)
     try:
         owner = json.loads(out[out.find('{'):]) if code == 0 and '{' in out else {}
     except Exception:
@@ -806,13 +858,13 @@ def full_access(origin, call):
     if not owner.get('token'):
         raise RuntimeError(plain_error(code, err, 'give the watcher a key'))
     try:
-        mcp = Mcp(origin, sign_in(origin, owner['token']))
+        mcp = Mcp(origin, sign_in(origin, owner['token'], label))
         mcp.open()
         return call(mcp)
     finally:
         if owner.get('sessionId'):
             run_t3(['auth', 'session', 'revoke', str(owner['sessionId'])], timeout=60)
-        revoke_settle_keys()
+        revoke_keys(label)
 
 
 # ---------- an attack (1.0.0, The New Attack System; docs/attack-plan.md) ----------
@@ -1766,16 +1818,16 @@ MODELS_EVERY = 60.0                           # seconds between reads of T3's mo
 
 def model_selection(sel):
     """A model selection as T3 keeps it ({instanceId, model, options}, its options a list of {id, value} or an object),
-    as the city reads it: its provider, model and effort. None when it names no model."""
+    as the city reads it: its provider, model and effort, and Ultracode when it is on. None when it names no model."""
     if not isinstance(sel, dict) or not isinstance(sel.get('model'), str) or not SLUG.match(sel['model']):
         return None
-    opts, effort = sel.get('options'), None
-    if isinstance(opts, dict):
-        effort = opts.get('effort')
-    elif isinstance(opts, list):
-        effort = next((o.get('value') for o in opts if isinstance(o, dict) and o.get('id') == 'effort'), None)
-    prov = str(sel.get('instanceId') or sel.get('provider') or '')
-    return {'provider': prov if SLUG.match(prov) else '', 'model': sel['model'], **({'effort': effort} if effort in EFFORTS else {})}
+    opts = sel.get('options')
+    if isinstance(opts, list):
+        opts = {o.get('id'): o.get('value') for o in opts if isinstance(o, dict)}
+    opts = opts if isinstance(opts, dict) else {}
+    prov, effort = str(sel.get('instanceId') or sel.get('provider') or ''), opts.get('effort')
+    return {'provider': prov if SLUG.match(prov) else '', 'model': sel['model'], **({'effort': effort} if effort in EFFORTS else {}),
+            **({'ultracode': True} if opts.get('ultracode') is True else {})}
 
 
 def claude_models(caps):
@@ -2061,8 +2113,138 @@ class Usage:
         return out
 
 
+# ---------- whole conversations (The Leader's Terminal, Rounds 1 and 2) ----------
+# His words: "It shows a whole conversation, my messages and Claude's from the start with the newest at the bottom ... What
+# Claude did in between, its commands and file changes, stays in T3." So each of Claude's conversations the watcher sees is
+# kept in a file of its own in the Claude folder, which the city reads: it opens at once, and reads with T3 closed too.
+# Everything in it is as T3 says it: who wrote a message, when, in which turn, and whether Claude has read it (T3 marks a
+# message done once Claude has it), so nothing is asked of Claude or its hooks for it. Only the newest messages are read
+# again when a conversation changes; the largest of his, 294 messages, takes T3 about a fifth of a second the first time.
+
+CHATS = 'chats'                               # in the Claude folder's t3
+CHAT_OPEN = 'chat-open.json'                  # the conversation in view in the city, which says it again while it is
+CHAT_OPEN_STALE = 45000                       # ms after which nobody is looking
+CHAT_PAGE = 100                               # messages a read asks for the first time, T3's most (a page also holds at most 30,000 bytes)
+CHAT_TAIL = 12                                # and once most of it is kept
+CHAT_PAGES = 80                               # the most pages one conversation is read back
+CHAT_BUDGET = 1.5                             # seconds one look spends on conversations, so an attack never waits for them
+CHAT_KEEP = 21 * 86400                        # seconds a conversation's file stays after its last change
+FOLLOW_EVERY = 0.5                            # seconds between two looks at the one in view
+AGENT_EVERY = 5.0                             # seconds before the model of the one in view is read again
+STOP_STALE = 60000                            # ms: an ask to stop older than this would stop a later turn
+
+
+def run_no(rid):
+    """A turn's number in its conversation, as T3's own ids end (run:thread:...:ordinal:6), else one made of the id."""
+    m = re.search(r'ordinal(?::|%3A)(\d+)$', str(rid or ''))
+    return int(m.group(1)) if m else zlib.crc32(str(rid).encode('utf-8')) if rid else 0
+
+
+class Chats:
+    def __init__(self, folder):
+        self.dir, self.ask, self.kept, self.swept = folder / SUB / CHATS, folder / SUB / CHAT_OPEN, {}, 0.0
+
+    def path(self, tid):
+        return self.dir / (re.sub(r'[^A-Za-z0-9._-]', '_', tid) + '.json')
+
+    def held(self, tid):
+        """What is kept of a conversation: in memory, else its file, so a watcher started again reads only what is new."""
+        c = self.kept.get(tid)
+        if c is None:
+            d = load_json(self.path(tid)) or {}
+            good = d.get('app') == APP and d.get('kind') == 't3-chat' and d.get('version') == 1 and d.get('id') == tid
+            c = self.kept[tid] = {'items': [i for i in d.get('items') or [] if isinstance(i, dict) and isinstance(i.get('n'), int)] if good else [],
+                                  'long': {}, 'queue': [], 'stamp': '', 'body': '', 'agent': d.get('agent') if good else None, 'agentAt': 0.0}
+        return c
+
+    def item(self, mcp, tid, r, long):
+        """One message as the city shows it, or None for one that is nobody's words: T3's own notices to Claude, and one
+        that has no text yet. by: you (typed in T3), sent (the city, its helper or its watcher; from: another
+        conversation), or claude; read: Claude has it; say: words Claude said between two steps."""
+        typ, by = r.get('type'), None
+        if typ == 'assistant_message':
+            by = 'claude'
+        elif typ == 'user_message' and not (r.get('createdBy') == 'agent' and r.get('creationSource') in ('provider', 'server')):
+            by = 'you' if r.get('createdBy') == 'user' else 'sent'
+        if not by or not str(r.get('text') or '').strip():
+            return None
+        n, text, more = r['position'], str(r['text']), False
+        if r.get('textTruncated'):
+            had = long.get(n)
+            if not had or had[0] != r.get('updatedAt'):
+                had = long[n] = (r.get('updatedAt'), *whole_text(mcp, tid, r))
+            text, more = had[1], had[2]
+        out = {'n': n, 'by': by, 'at': iso_ms(r.get('updatedAt')), 'run': run_no(r.get('runId')), 'text': text.replace('\r\n', '\n')}
+        if more:
+            out['more'] = True
+        if by == 'claude':
+            if re.search(r'(?::|%3A)thinking(?::|%3A)', str(r.get('itemId') or '')):
+                out['say'] = True
+        else:
+            out['m'] = str(r.get('messageId') or '')
+            if r.get('status') == 'completed':
+                out['read'] = True
+            if r.get('senderThreadId'):
+                out['from'] = str(r['senderThreadId'])
+        return out
+
+    def read(self, mcp, tid):
+        """The newest messages read again, and back from them until they meet what is kept, so one taken back in T3 goes too.
+        Returns the thread as T3 gave it with them."""
+        c, fresh, before, th = self.held(tid), [], None, {}
+        near = c['items'][-2 * CHAT_TAIL:]        # and back to one of yours Claude had not read by then: it may have since
+        top = min([near[-1]['n']] + [i['n'] for i in near if i['by'] != 'claude' and not i.get('read')]) if near else -1
+        for _ in range(CHAT_PAGES):
+            got = mcp.tool('t3_thread_read', {'threadId': tid, 'view': 'messages', 'limit': CHAT_TAIL if c['items'] else CHAT_PAGE, 'runLimit': 1,
+                                              'maxCharsPerItem': LAST_MAX, **({'beforePosition': before} if before is not None else {})})
+            got = got if isinstance(got, dict) else {}
+            rows = [r for r in got.get('items') or [] if isinstance(r, dict) and isinstance(r.get('position'), int)]
+            if before is None:
+                th = got.get('thread') if isinstance(got.get('thread'), dict) else {}
+            fresh, before = rows + fresh, got.get('earlierPosition')
+            if not rows or not isinstance(before, int) or rows[0]['position'] <= top:
+                break
+        start = fresh[0]['position'] if fresh else 0
+        c['items'] = [i for i in c['items'] if i['n'] < start] + [x for x in (self.item(mcp, tid, r, c['long']) for r in fresh) if x]
+        return th
+
+    def write(self, tid, data):
+        """A conversation's file, swapped in whole, only when something in it changed."""
+        c, body = self.held(tid), json.dumps(data, sort_keys=True, ensure_ascii=False)
+        if body == c['body']:
+            return
+        self.dir.mkdir(parents=True, exist_ok=True)
+        out = self.path(tid)
+        tmp = out.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'app': APP, 'kind': 't3-chat', 'version': 1, 'at': int(time.time() * 1000), **data}, ensure_ascii=False), encoding='utf-8')
+        os.replace(tmp, out)                      # the city may be reading it this very moment: then the next step writes it
+        c['body'] = body
+
+    def open_now(self):
+        """The conversation in view in the city, while it goes on saying so."""
+        d = load_json(self.ask)
+        at = d.get('at') if d else None
+        if not d or d.get('app') != APP or d.get('kind') != 't3-chat-open' or not isinstance(at, (int, float)) or abs(time.time() * 1000 - at) > CHAT_OPEN_STALE:
+            return []
+        return [t for t in (d.get('threads') if isinstance(d.get('threads'), list) else []) if isinstance(t, str) and SLUG.match(t)][:2]
+
+    def sweep(self):
+        """Once an hour, the files nothing changed for three weeks go."""
+        if time.time() - self.swept < 3600:
+            return
+        self.swept = time.time()
+        try:
+            for f in self.dir.glob('*.json'):
+                if time.time() - f.stat().st_mtime > CHAT_KEEP:
+                    f.unlink()
+        except Exception:
+            pass
+
+
 class Watcher:
     def __init__(self, folder, once=False):
+        self.chats = Chats(folder)
+        self.once = once
         self.usage = Usage(1e9 if once else USAGE_READ)
         self.folder, self.mcp, self.roots, self.rooted, self.last, self.wrote, self.beat = folder, None, {}, 0, {}, '', 0.0
         self.organize_error = ''
@@ -2125,17 +2307,8 @@ class Watcher:
         mine = [i for i in items if isinstance(i, dict) and i.get('type') == 'assistant_message' and str(i.get('text') or '').strip()]
         last = None
         if mine:
-            i = mine[-1]
-            text, more, at = str(i['text']), bool(i.get('textTruncated')), i.get('nextTextOffset')
-            # the whole message since 1.0.15 (Talk Without a Task, Round 1, R1a: "The whole message"): T3 gives at most
-            # 20,000 characters a read, and the rest read again from where it stopped, by its itemId (until 1.0.14, 1,500)
-            while more and len(text) < WHOLE_MAX and i.get('itemId') and isinstance(at, int) and not isinstance(at, bool):
-                nxt = self.mcp.tool('t3_thread_read', {'threadId': tid, 'itemId': i['itemId'], 'textOffset': at, 'maxCharsPerItem': LAST_MAX})
-                j = next((x for x in (nxt.get('items', []) if isinstance(nxt, dict) else []) if isinstance(x, dict) and x.get('itemId') == i['itemId']), None)
-                if not j or not str(j.get('text') or ''):
-                    break
-                text, more, at = text + str(j['text']), bool(j.get('textTruncated')), j.get('nextTextOffset')
-            last = {'text': text[:WHOLE_MAX], 'more': more or len(text) > WHOLE_MAX, 'at': iso_ms(i.get('updatedAt'))}
+            text, more = whole_text(self.mcp, tid, mine[-1])
+            last = {'text': text, 'more': more, 'at': iso_ms(mine[-1].get('updatedAt'))}
         th = got.get('thread') if isinstance(got, dict) else None
         n = th.get('pendingRequestCount') if isinstance(th, dict) else None
         pending = n if isinstance(n, int) and not isinstance(n, bool) else None
@@ -2302,6 +2475,135 @@ class Watcher:
             write_organize(items, done)
         return done
 
+    # ---------- whole conversations (The Leader's Terminal) ----------
+    def converse(self, tid, row=None):
+        """One conversation brought up to date, and its file written when it changed: its messages, those waiting in T3's queue,
+        where it stands, what it asks, the model it runs on, and why it stopped. row: what this look read of it already."""
+        c = self.chats.held(tid)
+        th = self.chats.read(self.mcp, tid)
+        n = th.get('pendingRequestCount')
+        st, bg = thread_status(th, n if isinstance(n, int) and not isinstance(n, bool) else None)
+        if th.get('projectId') not in self.roots:
+            self.projects()
+        out = {'id': tid, 'env': environment_id(), 'title': str(th.get('title') or '')[:200], 'folder': self.roots.get(th.get('projectId'), ''), 'status': st,
+               'updated': iso_ms(th.get('updatedAt')), 'turn': 0 if bg or st not in ACTIVE else run_no(th.get('activeRunId') or th.get('latestRunId')), 'items': c['items']}
+        if bg:
+            out['bgWait'] = True
+            if awaited(th):
+                out['waits'] = awaited(th)
+        elif st == 'waiting':
+            out['asks'] = row['asks'] if row and row.get('status') == 'waiting' and 'asks' in row else self.asks(tid)
+            out['approval'] = not out['asks']
+        elif st in FAILED:
+            out['stopped'] = self.stopped(tid, th)
+        self.queue_of(tid, c)
+        if c['queue']:
+            out['queued'] = c['queue']
+        if not c['agent'] or time.monotonic() - c['agentAt'] > AGENT_EVERY:
+            self.agent_of(tid, c)
+        if c['agent']:
+            out['agent'] = c['agent']
+        if c.get('asked'):
+            out['asked'] = c['asked']
+        self.chats.write(tid, out)
+        c['stamp'] = self.stamp(th)
+
+    def queue_of(self, tid, c):
+        """The messages waiting in T3's queue for a conversation, each by the turn it will be. T3 not saying holds nothing else
+        of the conversation back: then it is as it last said."""
+        try:
+            got = self.mcp.tool('t3_queue', {'action': 'list', 'threadId': tid, 'limit': 20})
+            c['queue'] = [{'run': str(q['queuedRunId']), 'text': self.queued_text(tid, q)}
+                          for q in (got.get('items') if isinstance(got, dict) else None) or [] if isinstance(q, dict) and q.get('queuedRunId')]
+        except Exception as e:
+            watch_log('Reading the queue of ' + tid + ': ' + str(e))
+
+    def queued_text(self, tid, q):
+        if not q.get('truncated'):
+            return str(q.get('text') or '')
+        try:
+            return str(self.mcp.tool('t3_queue', {'action': 'read', 'threadId': tid, 'queuedRunId': q['queuedRunId']}).get('text') or q.get('text') or '')
+        except Exception:
+            return str(q.get('text') or '')
+
+    def agent_of(self, tid, c):
+        """The model, effort and Ultracode a conversation goes on with, as T3 holds them now."""
+        try:
+            sel = self.mcp.tool('t3_thread_configure', {'threadId': tid})
+            c['agent'] = model_selection(sel.get('modelSelection') if isinstance(sel, dict) else None) or c['agent']
+            c['agentAt'] = time.monotonic()
+        except Exception as e:
+            watch_log('Reading the model of ' + tid + ': ' + str(e))
+
+    @staticmethod
+    def stamp(t):
+        return ':'.join(str(t.get(k)) for k in ('updatedAt', 'itemCount', 'status', 'title'))
+
+    def conversations(self, rows):
+        """Each thread of this look whose conversation changed since it was kept, the attacks' and the latest first, while there
+        is time: the rest at the next looks."""
+        until = time.monotonic() + (1e9 if self.once else CHAT_BUDGET)
+        for r in rows:
+            t = self.all.get(r['id']) or {}
+            if self.chats.held(r['id'])['stamp'] == self.stamp(t):
+                continue
+            try:
+                self.converse(r['id'], r)
+            except Exception as e:
+                watch_log('Keeping the conversation ' + r['id'] + ': ' + str(e))
+            if time.monotonic() > until:
+                break
+        self.chats.sweep()
+
+    def follow(self):
+        """The conversation in view in the city, between two looks: read again when T3 says it changed, or while a message of
+        yours waits for Claude to read it."""
+        for tid in self.chats.open_now():
+            c = self.chats.held(tid)
+            got = self.mcp.tool('t3_thread_read', {'threadId': tid, 'view': 'messages', 'limit': 1, 'runLimit': 1, 'maxCharsPerItem': 1})
+            th = (got.get('thread') if isinstance(got, dict) else None) or {}
+            if self.stamp(th) != c['stamp'] or c['queue'] or any(i['by'] != 'claude' and not i.get('read') for i in c['items'][-CHAT_TAIL:]) \
+                    or time.monotonic() - c['agentAt'] > AGENT_EVERY:
+                self.converse(tid)
+
+    def chat_asks(self):
+        """What the city asks of one conversation (t3/chat-ask-<id>.json): Stop, or another model. Each names the thread, and
+        nothing to say to it. How it went is said in the conversation's own file."""
+        def fine(d):
+            return isinstance(d.get('thread'), str) and SLUG.match(d['thread']) and isinstance(d.get('id'), str) and SLUG.match(d['id']) and (
+                d.get('do') == 'stop' and time.time() * 1000 - d['at'] < STOP_STALE or d.get('do') == 'agent' and bool(d.get('model')) and not read_agent(d, '')[1])
+        for d in take_asks(self.folder, 'chat-ask', 't3-chat-ask', fine):
+            tid, why = d['thread'], ''
+            if d['do'] == 'agent':
+                why = configure_thread(tid, read_agent(d, '')[0])
+            else:
+                try:
+                    full_access(self.rt['origin'], lambda mcp: mcp.tool('t3_thread_interrupt', {'threadId': tid, 'stop': True, 'reason': 'The user stopped it in Nullovation City.'}))
+                except Exception as e:
+                    why = str(e).split(': ', 1)[-1][:300]
+            c = self.chats.held(tid)
+            c['asked'] = {'id': d['id'], 'do': d['do'], 'ok': not why, 'at': int(time.time() * 1000), **({'why': why} if why else {})}
+            c['agentAt'] = 0.0
+            try:
+                self.converse(tid)
+            except Exception as e:
+                watch_log('Keeping the conversation ' + tid + ': ' + str(e))
+
+    def rest(self, wait):
+        """The seconds until the next look, with the conversation in view followed meanwhile, and what is asked of one done."""
+        until = time.monotonic() + wait
+        while True:
+            left = until - time.monotonic()
+            if left <= 0:
+                return
+            time.sleep(min(FOLLOW_EVERY, left) if self.mcp else left)
+            if self.mcp:
+                try:
+                    self.chat_asks()
+                    self.follow()
+                except Exception as e:
+                    watch_log('Following a conversation: ' + str(e))
+
     # ---------- an attack (1.0.0) ----------
     def result(self, run, name, since=0):
         """What Claude wrote in one of the attack's result files: { result, why, ... }, or None. since: a word that waits
@@ -2316,10 +2618,10 @@ class Watcher:
             old = False
         return None if old and d['result'] in ('round', 'waiting', 'stuck', 'clash') else d
 
-    def stopped(self, tid):
-        """Why an attack's thread stopped (1.0.20, Moving an Attack Along, Round 1): { why } in T3's own words, or { back },
-        when your usage is back, for one the usage limit stopped. Read once a stop, from the thread's latest items."""
-        t = self.all.get(tid) or {}
+    def stopped(self, tid, t=None):
+        """Why a thread stopped (1.0.20, Moving an Attack Along, Round 1): { why } in T3's own words, or { back }, when your
+        usage is back, for one the usage limit stopped. Read once a stop, from the thread's latest items."""
+        t = t or self.all.get(tid) or {}
         stamp = str(t.get('updatedAt')) + ':' + str(t.get('latestRunId')) + ':' + str(t.get('status'))
         had = self.stops.get(tid)
         if had and had[0] == stamp:
@@ -3320,6 +3622,7 @@ class Watcher:
         settles['stopping'] = 1                   # and stops the thread of an analysis you cancel, then settles it
         settles['answering'] = 1                  # and has a task go on by itself a minute after its round is answered
         settles['waving'] = 1                     # and takes the waves to come of a running attack, changed
+        settles['chats'] = 1                      # and keeps whole conversations, stops a turn and changes a model when asked (The Leader's Terminal)
         try:
             usage = self.usage.now()              # how much of Claude is used (1.0.18), T3 open or closed
             if usage:
@@ -3338,7 +3641,13 @@ class Watcher:
         try:
             if not self.mcp:
                 self.connect(rt)
+            self.rt = rt
             snap = self.snapshot(rt)
+            try:
+                self.chat_asks()
+                self.conversations(snap['threads'])
+            except Exception as e:
+                watch_log('Keeping the conversations failed: ' + str(e))
             try:
                 settles['organized'] = self.organize(rt, snap['threads'])
             except Exception as e:
@@ -3348,7 +3657,6 @@ class Watcher:
             else:
                 settles.pop('organizeError', None)
             try:
-                self.rt = rt
                 settles['attacks'] = self.attacks(True, take_goes(self.folder), take_lets(self.folder), take_tunes(self.folder))
             except Exception as e:
                 watch_log('Running the attacks failed: ' + str(e))
@@ -3400,7 +3708,7 @@ def watch(once=False):
                 return 0
         except Exception:
             pass
-        time.sleep(wait)
+        w.rest(wait)
 
 
 def watcher_running():
@@ -3495,7 +3803,11 @@ and Claude Code keep on this PC. An attack is written as attack-<id>.json; its t
 each ended into attack-<attack>/, which the watcher reads before it moves the attack on, and go-<id>.json,
 let-<id>.json and tune-<id>.json are the city's asks to carry on with a task, to let go of one or stop the attack, and
 to change the model a task runs on. commit-check.json names the commit messages waiting on the city's cards, and the
-watcher says which are in git already, reading it only. Nothing here needs keeping.
+watcher says which are in git already, reading it only.
+
+chats/ holds Claude's T3 conversations whole, one file each, for the city's panel to show: your messages and Claude's.
+chat-open.json says which one the city shows now, and chat-ask-<id>.json asks to stop Claude's turn there or to change
+its model. A conversation's file goes three weeks after its last change. Nothing here needs keeping.
 """
 
 
@@ -3556,7 +3868,10 @@ def uninstall(dry_run=False):
     kept = load_json(token_path()) or {}
     if kept.get('sessionId'):
         run_t3(['auth', 'session', 'revoke', str(kept['sessionId'])], timeout=60)
-    revoke_settle_keys()                          # any a settle left behind
+    revoke_keys(ORGANIZE_LABEL, all_of=True)      # any a settle or a reply left behind
+    folder = claude_folder()                      # the conversations kept for the city: copies, T3 has them
+    if folder:
+        shutil.rmtree(folder / SUB / CHATS, ignore_errors=True)
     for f in (token_path(), installed_path(), organize_path(), usage_path()):
         try:
             f.unlink()

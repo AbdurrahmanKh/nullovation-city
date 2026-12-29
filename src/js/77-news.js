@@ -51,6 +51,10 @@
    - Waits on you: a change to OK, Claude's question or its wait, a send held while T3 is closed, a round whose Done is
      still to press. The x keeps a page with any of them on the leader card (r4); Check T3 and the task's title take
      nothing away (r2, r3). */
+/* The Leader's Terminal (Rounds 1 and 2): inside the building and large over the city the pages are conversations, whole,
+   in the leader's panel (77-chat.js), which asks here for a building's pages (pagesFor), what waits on each (partsOf)
+   and the thread it is in (go). On the map the status card and the bubble keep a page at a time, now a small view of
+   the same conversation: Claude's last message, a click opening it, what needs you, and the box to answer in. */
 const NEWS_TYPES = {
   critical: { name: 'Critical', color: '#FF4D5E', icon: 'tCritical' },
   approval: { name: 'Need Approval', color: '#FF4D5E', icon: 'tApproval' },
@@ -535,9 +539,17 @@ const News = (() => {
     rep.alone = true;
     parted(p, rep, '', rep.task);
   }
+  /* What an attack's merge conversation sends about a task, asking to tick it off once it is merged, belongs at the end
+     of the task's own conversation, under what Claude says it built (The Leader's Terminal, Round 2, C1, 7), and the
+     merges' own conversation keeps the merges alone: the task and its thread, or null when the task has none. */
+  function builtAt(p, rep) {
+    const t = rep && rep.task && rep.thread && typeof T3 !== 'undefined' && (rep.merge || T3.mergeChat(rep.thread)) ? taskNamed(p, rep.task) : null, th = t ? T3.latest(t) : null;
+    return th && th.env ? { t, th } : null;
+  }
   /* A report's pages, each its own item: what it asks, each round, and what Claude added. Under a finish, every update of
      its turn shares one page per type (M2): one Need Approval page and one Attachment page, joined as updates come. */
   function parted(p, rep, fin, task) {
+    if (builtAt(p, rep)) fin = '';                             // on the task's own page, not the merges'
     const join = (moment, key, list, id, v) => {
       const it = st.items.find(x => x.key === key);
       if (it) { if (!it.ref[list].includes(id)) it.ref[list].push(id); it.v = { ...it.v, ...v }; it.popped = false; it.seen = false; return; }
@@ -614,8 +626,8 @@ const News = (() => {
      as working in the side bar", and Round 1, T1, The leader thinks it) ---------- */
   /* Each leader whose building Claude works on, Proxima for one with no leader, heads News: its face with Claude's
      spark, wearing a thought bubble with Claude's latest thought, as the wizard's companions think, moving on as Claude
-     thinks; with no thought (hooks from before 0.1.92, or another agent), the working line. A click opens its bubble on
-     that conversation (0.1.94), and since 0.1.97 its T3 conversation too. */
+     thinks; with no thought (hooks from before 0.1.92, or another agent), the working line. A click opens that
+     conversation in the leader's panel, large (The Leader's Terminal, Round 1, O1); until then its bubble, and T3. */
   const thoughtSeen = new Map();                             // a speaker: the thought it showed last, so a new one moves in
   function workRows() {
     if (typeof ClaudeWork === 'undefined') return [];
@@ -639,12 +651,8 @@ const News = (() => {
       thoughtSeen.set(sp.k, s.thought || '');
       const who = sp.name + (sp.role ? ', ' + sp.role : '');
       return h('div', { class: 'news-work', 'data-k': sp.k, 'data-pid': p.id },
-        /* a click opens its bubble on this conversation, and its T3 conversation too (Check T3, Round 1, M2's note) */
-        h('button', { class: 'news-work-face', type: 'button', title: who + ': Claude is working on ' + what + ' in ' + p.name + (n > 1 ? ', and ' + plural(n - 1, 'more', 'more') : '') + '. Talk about it, and check T3.',
-          'aria-label': sp.name + ' is at work on ' + p.name, onclick: () => {
-            Menu.closeDrawer(); openFace(sp.k, { session: s.session });
-            const go = t3Go(p, ClaudeWork.taskOf(p, s), s, watchedOf(p, s)); if (go) go.run();
-          } },
+        h('button', { class: 'news-work-face', type: 'button', title: who + ': Claude is working on ' + what + ' in ' + p.name + (n > 1 ? ', and ' + plural(n - 1, 'more', 'more') : '') + '. Open the conversation.',
+          'aria-label': sp.name + ' is at work on ' + p.name, onclick: () => { Menu.closeDrawer(); Chat.openPage(p, 'c:' + s.session); } },
           faceOf(sp, 40), h('span', { class: 'news-work-spark', 'aria-hidden': 'true', html: iconSvg('claude', 12) })),
         h('p', { class: 'news-thought' + (s.thought ? '' : ' plain') + (moved ? ' new' : ''), dir: 'auto', title: s.thought ? 'Claude thinks, working on ' + what + ': ' + s.thought : text }, h('span', null, text)));
     });
@@ -828,16 +836,15 @@ const News = (() => {
     if (ids.size) edit(() => { for (const x of st.items) if (ids.has(x.id)) { x.seen = true; x.popped = true; } });
   }
   /* A face: every page its leader has, its news and its conversations with Claude on the buildings it leads (0.1.94,
-     i5), each once; a leader at work opens it on that conversation. */
-  function openFace(k, { session = null } = {}) {
+     i5), each once. */
+  function openFace(k) {
     const list = [];
     for (const p of DB.projects) for (const pg of sayPages(p, false)) if (pg.sp.k === k) list.push(entryOf2(p, pg));
     if (!list.length) return;
     const sorted = sortEntries(list);
     if (typeof Gus !== 'undefined' && Gus.isSaying()) Gus.hush();
     show(sorted, { auto: false, k });
-    if (session) { const at = sorted.findIndex(e => e.gk === 'c:' + session); if (at > 0) { bub.i = at; draw(); } }
-    else { const at = firstOf(['you', 'news', 'work']); if (at > 0) { bub.i = at; draw(); } }     // what needs you, else the news its face waits with
+    const at = firstOf(['you', 'news', 'work']); if (at > 0) { bub.i = at; draw(); }      // what needs you, else the news its face waits with
     if (typeof Proxima !== 'undefined') Proxima.yieldToGus();       // her bubble goes, and comes back after this one
     const b = box(), first = b && ($('.ld-acts .btn', b) || $('#ldSayMin'));
     if (first) first.focus({ preventScroll: true });
@@ -865,7 +872,7 @@ const News = (() => {
     if (!p || !pg) { dropCur(); return; }
     const sp = pg.sp, mine = inTab(), at = mine.indexOf(bub.i), n = mine.length, ks = bub.list.map(kindAt);
     e.type = pg.type; bub.kind = kindOf(pg);
-    const keep = b.contains(document.activeElement) ? keyOf(document.activeElement) : null;
+    const on = b.contains(document.activeElement) ? document.activeElement : null, keep = on && keyOf(on), caret = on && typeof on.selectionStart === 'number' ? on.selectionStart : null;
     seenPg(pg);
     b.style.setProperty('--ld', sp.color);
     b.classList.toggle('px-voice', !sp.l);
@@ -880,7 +887,8 @@ const News = (() => {
     const edge = panelEdge();                                                 // beside the project view or All tasks, as Proxima's
     b.style.left = edge ? Math.round(edge + 22) + 'px' : '';
     fitSay(b);
-    if (keep) { const back = $(keep, b); if (back) back.focus({ preventScroll: true }); }
+    const back = keep && $(keep, b);
+    if (back) { back.focus({ preventScroll: true }); if (caret != null && back.setSelectionRange) back.setSelectionRange(caret, caret); }   // a reply being typed goes on where it was
   }
   /* A button in the bubble, found again after a redraw: by its id, else its first class. */
   const keyOf = el => (el.id ? '#' + el.id : el.classList && el.classList.length ? '.' + el.classList[el.classList.length - 1] : null);
@@ -1069,8 +1077,6 @@ const News = (() => {
   }
   /* A task named in a part's line: in its own color, a click opening it, as in a leader's line. */
   const taskLink = (p, t, where, it) => taskA(p, t, lineTitle(t.text), 'Open ' + t.text, where, it);
-  const partEl = (kind, text, acts, extra = []) => h('div', { class: 'ld-part', 'data-part': kind }, h('span', { class: 'ld-part-text', dir: 'auto' }, ...text),
-    ...extra.filter(Boolean), acts.filter(Boolean).length ? h('span', { class: 'ld-part-acts' }, ...acts.filter(Boolean)) : null);
   /* A commit message as the card shows it (Commit and Push Button, Round 1): each commit's Summary, its Description as
      written, and its files, read only (A2: a change goes through the reply box, and Claude's new message replaces it). */
   const commitsEl = list => h('div', { class: 'lc-commits' }, ...list.map((c, k) => h('div', { class: 'lc-commit' },
@@ -1096,13 +1102,12 @@ const News = (() => {
       Promise.resolve(run()).then(() => acted(p, pg, where, stay, snap));
     } }, label);
   }
-  /* ---------- Check T3 (0.1.97, Check T3, Round 1) ---------- */
-  /* Where a page's T3 conversation is, for Check T3 on every page of Claude's (M1, "make all of them T3"): the task's
-     own thread (0.1.90), else the thread the watcher sees for its session (0.1.93, W2c), a thread started in T3 itself
-     included; with neither, there is no Check T3 (Check T3 Links, Round 1, B2: until then it opened T3 on a new, empty
-     chat). A session the hooks say runs outside T3, in a terminal
-     or the Claude app, has no conversation there, so it has none. */
-  const T3_SAID = { waiting: 'waiting on you', working: 'working', failed: 'stopped', done: 'handed back to you' };
+  /* ---------- where a page's conversation is (0.1.97, Check T3, Round 1) ---------- */
+  /* A page's T3 conversation (th), which the leader's panel shows and its T3 mark opens (until The Leader's Terminal,
+     Check T3 on every page of Claude's): the task's own thread (0.1.90), else the thread the watcher sees for its session
+     (0.1.93, W2c), a thread started in T3 itself included; with neither, there is none (Check T3 Links, Round 1, B2:
+     until then Check T3 opened T3 on a new, empty chat). A session the hooks say runs outside T3, in a terminal or the
+     Claude app, has no conversation there, so it has none. */
   /* ids: threads the page's updates named; also: the task its card names, for a conversation that names none itself.
      The thread the conversation is in for sure comes first: the one its hooks name (0.2.10), else one its updates named
      (his task "The check T3 button in the leader card often doesn't link to the right conversation": a conversation
@@ -1113,47 +1118,33 @@ const News = (() => {
     if (typeof T3 === 'undefined' || (s && s.entry && s.entry !== 't3-code')) return null;
     for (const id of [s && s.thread, ...(s ? namedThreads(s.session) : []), ...ids].filter((x, i, a) => x && a.indexOf(x) === i)) {
       const got = T3.threadById(id);
-      if (got) return threadGo(p, t, got);
+      if (got) return threadGo(t, got);
     }
-    /* th: the thread itself, as the watcher sees it when it does, for Done on a round's pages (0.2.2) */
     const th = t ? T3.latest(t) : null;
-    if (th && th.env) return threadGo(p, t, th);
-    if (w && w.env) return { run: () => T3.openWatched(w), title: watchedTitle(w), th: w };
+    if (th && th.env) return threadGo(t, th);
+    if (w && w.env) return { th: w };
     /* the thread it was paired with, or the one its hooks name that a task keeps, once the watcher no longer lists it
        (his task "Check T3 from building quick view doesn't work": a message stays until you act on it) */
     const was = s ? T3.pairedOf(s) : null;
-    if (was) return { run: () => T3.openThread(was), title: 'Opens its T3 thread' + (was.title ? ', ' + was.title : '') + '.', th: was };
+    if (was) return { th: was };
     const ta = also && also !== t ? T3.latest(also) : null;
-    return ta && ta.env ? threadGo(p, also, ta) : null;
+    return ta && ta.env ? threadGo(also, ta) : null;
   }
   /* After an attack, what its merge chat sends about a task, asking to tick it off, opens the chat the task was built in
      (Check T3 Links, Round 1, A1: "The task's own chat"); the merge chat is the Attack panel's. */
-  function builtIn(p, t, reps) {
+  function builtIn(t, reps) {
     const th = t && reps.some(r => r && r.thread && (r.merge || T3.mergeChat(r.thread))) ? T3.latest(t) : null;
-    return th && th.env ? threadGo(p, t, th) : null;
+    return th && th.env ? threadGo(t, th) : null;
   }
-  const watchedTitle = w => { const st = T3.T3_STATE[w.status] || ''; return 'Opens its T3 thread' + (w.title ? ', ' + w.title : '') + (st ? ': ' + (w.approval ? 'waiting for your OK' : T3_SAID[st]) : '') + '.'; };
-  /* Check T3 on a thread known for sure: where it lands said as the task panel says it, when the task keeps it */
-  function threadGo(p, t, th) {
-    const kept = t && Array.isArray(t.threads) ? t.threads.find(x => x.id === th.id && !isOrigin(x)) : null, w = T3.watchedThread(th.id);
-    const title = kept ? T3.openTitle(p, t, kept) : w ? watchedTitle(w) : 'Opens its T3 thread' + (th.title ? ', ' + th.title : '') + '.';
-    return { run: () => T3.openThread(th), title, th: w || { id: th.id, env: th.env, title: th.title || (t ? t.text : '') } };
-  }
-  /* A task's own T3 conversation, only when it has one: a thread it keeps, or a session of Claude's on it in T3. For a
-     message that is not about T3 at all (the greeting, Gus's word), so T3 Code itself is never offered there (0.2.1,
-     his task "when I recieve anything, if it has T3 I should be able to click it"). */
-  const t3GoOpen = (p, t) => (t ? t3GoTask(p, t) : null);
-  /* Check T3 as a button, on a page with buttons (M2: one name everywhere); News has none, so there it is a link. It
-     takes nothing away (0.2.13, Leaders Main Box, Round 4, r2: going to T3 is not an answer); until 0.2.12 it read a
-     Heads up or Critical page, which then left the bubble and News. */
-  const t3Btn = (p, pg, where, go) => (go ? h('button', { class: 'btn btn-small ld-t3', type: 'button', title: go.title, onclick: () => { hold(); go.run(); } }, 'Check T3') : null);
+  /* A thread, as the watcher sees it when it does, else as the city knows it, named by its task. */
+  const threadGo = (t, th) => ({ th: T3.watchedThread(th.id) || { id: th.id, env: th.env, title: th.title || (t ? t.text : '') } });
   /* The session a page of Claude's came from: an update's, else the latest on its task. */
   function sessOfPage(p, t, reps = []) {
     if (typeof ClaudeWork === 'undefined') return null;
     for (const r of reps) { const s = r && r.sid ? sessOf(p, r.sid) : null; if (s) return s; }
     return t ? ClaudeWork.sessionsOf(p).filter(s => ClaudeWork.taskOf(p, s) === t).sort((a, b) => b.at - a.at)[0] || null : null;
   }
-  const t3GoFor = (p, t, reps = [], also = null) => { const s = sessOfPage(p, t, reps); return builtIn(p, t || also, reps) || t3Go(p, t, s, watchedOf(p, s), repThreads(reps), also); };
+  const t3GoFor = (p, t, reps = [], also = null) => { const s = sessOfPage(p, t, reps); return builtIn(t || also, reps) || t3Go(p, t, s, watchedOf(p, s), repThreads(reps), also); };
   const repThreads = reps => reps.map(r => r && r.thread).filter(Boolean);
   /* The task a joined page's card names, for a part whose own page names none (joinPages: base.t || g.t). */
   const cardTask = pg => (pg && pg.top && pg.top.t) || null;
@@ -1261,124 +1252,8 @@ const News = (() => {
     return !!(go && go.th);
   }
 
-  /* ---------- talking back (0.1.94, City as My Terminal, Round 1, R1 to R3, L4, and Brainstorm 1, i6) ---------- */
-  /* A conversation with Claude in a T3 thread the watcher sees ends with what it asks and a reply box, in the bubble
-     and on the cards alike (i6: "I want to unify everything"). What it asks: each question with its choices as buttons,
-     like the report buttons (L4), the one Claude recommends marked with the wizard's hat, one click taking it (i6,
-     Yellow's change); several questions, or several choices allowed, are sent once each is answered. An approval goes
-     to T3 (i6: "take you to t3"). The reply box (R1): Send steers a running turn, starts an idle thread on it; Queue,
-     behind the more button (R2, his note: "Queue Is almost hidden"), sends it as the next turn; while Claude asks, what
-     is typed answers its question (R3). Each goes through the T3 helper on the click. What is typed is kept per thread
-     while the page stays open, so a redraw never loses it. */
-  const drafts = new Map(), picks = new Map(), answered = new Map();
-  const REC = /\s*\(recommended\)\s*$/i;
   const sessOf = (p, id) => (id && typeof ClaudeWork !== 'undefined' ? ClaudeWork.sessionsOf(p).find(x => x.session === id) || null : null);
-  function sendAnswers(p, w, req) {
-    const got = picks.get(req.request) || {};
-    const answers = {};
-    for (const q of req.questions) {
-      const v = got[q.id];
-      if (v == null || (Array.isArray(v) && !v.length)) return false;
-      answers[q.id] = v;
-    }
-    answered.set(req.request, answers);
-    picks.delete(req.request);
-    T3.answer(getProject(p.id), w, req.request, answers);
-    hold();
-    redrawTalk();
-    return true;
-  }
   function redrawTalk() { if (bub) draw(); Bubble.refresh(); Leaders.redrawCard(); }
-  /* An answer T3 did not take: its choices come back, to try again. */
-  function unanswer(request) { if (answered.delete(request)) redrawTalk(); }
-  function askEl(p, w, where) {
-    const req = w && w.asks && w.asks[0];
-    if (!req || !req.questions || !req.questions.length) return null;
-    const done = answered.get(req.request);
-    if (done) return h('p', { class: 'ld-asked' }, 'Answered: ', h('bdi', null, Object.values(done).map(v => (Array.isArray(v) ? v.join(', ') : String(v)).replace(REC, '')).join('; ')), '. Waiting for Claude.');
-    const got = picks.get(req.request) || {};
-    const one = req.questions.length === 1 && !req.questions[0].multi;
-    const box = h('div', { class: 'ld-ask', 'data-request': req.request });
-    req.questions.forEach((q, qi) => {
-      const sel = got[q.id];
-      box.append(h('div', { class: 'ld-q' },
-        q.header ? h('span', { class: 'ld-q-head', dir: 'auto' }, q.header) : null,
-        h('p', { class: 'ld-q-text', dir: 'auto' }, q.question),
-        h('div', { class: 'ld-q-opts', role: q.multi ? 'group' : 'radiogroup', 'aria-label': q.header || q.question },
-          ...q.options.map((o, oi) => {
-            const rec = REC.test(o.label), label = o.label.replace(REC, ''), on = q.multi ? Array.isArray(sel) && sel.includes(o.label) : sel === o.label;
-            return h('button', { id: 'ldQ-' + where + '-' + qi + '-' + oi, class: 'btn btn-small ld-q-opt' + (rec ? ' rec' : '') + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on),
-              title: (o.description ? o.description + '. ' : '') + (rec ? 'Claude recommends it. ' : '') + (one ? 'One click answers.' : q.multi ? 'Pick as many as fit.' : 'Pick one.'),
-              onclick: () => {
-                hold();
-                const cur = { ...(picks.get(req.request) || {}) };
-                if (q.multi) { const s = new Set(Array.isArray(cur[q.id]) ? cur[q.id] : []); if (s.has(o.label)) s.delete(o.label); else s.add(o.label); cur[q.id] = [...s]; }
-                else cur[q.id] = o.label;
-                picks.set(req.request, cur);
-                if (!(one && sendAnswers(p, w, req))) redrawTalk();
-              } }, rec ? h('span', { class: 'ld-q-rec', 'aria-hidden': 'true', html: hatSvg(13) }) : null, label);
-          }))));
-    });
-    if (!one) {
-      const ready = req.questions.every(q => got[q.id] != null && (!Array.isArray(got[q.id]) || got[q.id].length));
-      box.append(h('button', { id: 'ldQSend-' + where, class: 'btn btn-small btn-accent ld-q-send', type: 'button', disabled: !ready,
-        title: ready ? 'Send your answers to Claude' : 'Answer each question first', onclick: () => sendAnswers(p, w, req) }, 'Send answers'));
-    }
-    return box;
-  }
-  function replyEl(p, w, where) {
-    /* none while T3 waits for an approval, nor while Claude waits on a command it started (T3 While Tests Run, Round 1,
-       the reply box: "Leave as today") */
-    if (!w || !w.env || w.approval || w.bgWait) return null;
-    const asking = w.asks && w.asks[0] && w.asks[0].questions && w.asks[0].questions.length && !answered.has(w.asks[0].request);
-    const running = typeof T3 !== 'undefined' && T3.T3_STATE[w.status] === 'working';
-    const send = mode => {
-      const inp = $('#ldReply-' + where), text = inp ? inp.value.trim() : '';
-      if (!text) { if (inp) inp.focus(); return; }
-      hold();
-      if (asking) {                                          // Ctrl+Enter and Queue answer too: the turn cannot end before it (F16.1)
-        const req = w.asks[0], q = req.questions.find(x => !(picks.get(req.request) || {})[x.id]) || req.questions[0];
-        picks.set(req.request, { ...(picks.get(req.request) || {}), [q.id]: q.multi ? [text] : text });
-        if (!sendAnswers(p, w, req)) { redrawTalk(); }
-      } else T3.reply(getProject(p.id), w, text, mode === 'queue' ? 'queue' : running ? 'steer' : 'auto');
-      drafts.delete(w.id);
-      if (inp) inp.value = '';
-    };
-    const hint = asking ? 'Answer Claude' : running ? 'Steer Claude' : 'Reply to Claude';
-    const says = asking ? 'Answer Claude’s question, or pick a choice above' : running ? 'Steer Claude, mid-turn' : 'Reply to Claude';
-    const inp = h('input', { id: 'ldReply-' + where, class: 'field ld-reply-in', type: 'text', dir: 'auto', 'data-thread': w.id, placeholder: hint, 'aria-label': says, title: says, maxlength: '20000',
-      oninput: e => { drafts.set(w.id, e.target.value); hold(); }, onfocus: () => hold(),
-      onkeydown: e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); e.stopPropagation(); send(e.ctrlKey || e.metaKey ? 'queue' : 'send'); } } });
-    inp.value = drafts.get(w.id) || '';
-    const menuId = 'ldReplyMenu-' + where;
-    const more = h('button', { id: 'ldReplyMore-' + where, class: 'icon-btn ld-reply-more', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-label': 'More ways to send',
-      title: 'Queue: send it as the next turn', html: iconSvg('more', 14), onclick: e => {
-        e.stopPropagation(); hold();
-        const m = $('#' + menuId);
-        if (m) { m.remove(); more.setAttribute('aria-expanded', 'false'); return; }
-        more.setAttribute('aria-expanded', 'true');
-        more.closest('.ld-reply').append(h('div', { id: menuId, class: 'ld-reply-menu', role: 'menu' },
-          h('button', { id: 'ldReplyQueue-' + where, class: 'oc-folder-opt', type: 'button', role: 'menuitem', title: 'Waits for Claude’s turn to end, then goes as its next turn',
-            onclick: () => { send('queue'); const mm = $('#' + menuId); if (mm) mm.remove(); } },
-            h('span', { class: 'oc-folder-name' }, 'Queue'), h('span', { class: 'oc-folder-full' }, 'Send it as the next turn, interrupting nothing'))));
-        const q = $('#ldReplyQueue-' + where); if (q) q.focus();
-      } });
-    return h('div', { class: 'ld-reply' }, h('div', { class: 'ld-reply-row' }, inp,
-      h('button', { id: 'ldReplySend-' + where, class: 'btn btn-small btn-accent ld-reply-send', type: 'button',
-        title: asking ? 'Answers Claude’s question with what you typed' : running ? 'Steers Claude’s running turn' : 'Sends it to Claude now', onclick: () => send('send') }, 'Send'), more));
-  }
-  /* The extras of a conversation's line: what it asks, then the reply box, for a session whose T3 thread the watcher
-     sees. */
-  function talkEls(p, s, where) {
-    const w = watchedOf(p, s);
-    return w ? [askEl(p, w, where), replyEl(p, w, where)].filter(Boolean) : [];
-  }
-  /* Claude's latest message from T3 while it works or waits, as its last one shows once it finishes (Talk Without a Task,
-     Round 2, M1, row 7, his note on Round 1, C1: "I also want to talk to the leader in other tasks, so we need to start
-     showing the message from T3"): four lines and Read, with Check T3 at its foot when given. Until 1.0.14 one line of
-     it, cut at 200 characters. */
-  const cutOf = w => !!(w && w.last && w.last.more);
-  const latestEl = (w, link) => (w && typeof T3 !== 'undefined' && T3.lastOf(w) && plainReply(T3.lastOf(w)) ? lastEl(T3.lastOf(w), link, 'Claude’s latest message', cutOf(w)) : link);
   /* A button acted. Its part is done with once nothing is left of it: its news is read, and let go of where a card holds
      it. Then the page as it is now (0.2.13, Leaders Main Box, Round 3, MG1a, "Moves at once"): with the same label it
      stays in view, drawn again without what was done; with a new label it takes its new place at once and the card
@@ -1388,12 +1263,12 @@ const News = (() => {
     const left = !!pg && stay && !!pg.left && pg.left();
     if (pg && !left) letGo(p, pg);
     endTicked(p);                                            // a ticked task's page that nothing keeps any more ends (C1)
-    if (where === 'say') { if (bub) movedOn(snap); return; }
-    flipOn(p, where, snap);
+    if (where === 'say') { if (bub) movedOn(snap); Leaders.redrawCard(); return; }
+    if (where === 'card') flipOn(p, where, snap);
     Bubble.refresh(); Leaders.redrawCard();
   }
   function snapOf(p, top, where) {
-    if (!top) return null;
+    if (!top || where === 'view') return null;              // the panel moves on by itself, to the conversation that came next
     if (where === 'say') {
       if (!bub) return null;
       const i = bub.list.findIndex(e => e.pid === p.id && e.gk === top.gk);
@@ -1464,7 +1339,7 @@ const News = (() => {
   const shown = () => live().filter(it => !isHidden(it.key));
   const sessKey = s => 'conv:' + s.session + ':' + s.state + ':' + (s.state === 'done' ? s.at : s.since);
   function mkPage(p, o) {
-    const pg = Object.assign({ keys: [], it: null, t: null, sp: speakerOf(p), moment: '', type: 'news', left: null, view: null, part: null, gk: '', top: null }, o);
+    const pg = Object.assign({ keys: [], it: null, t: null, sp: speakerOf(p), moment: '', type: 'news', left: null, view: null, part: null, go: () => null, gk: '', top: null, reps: [] }, o);
     pg.keys = pg.keys.filter(Boolean);
     pg.ask = ASK_MOMENTS.has(pg.moment);
     return pg;
@@ -1477,7 +1352,8 @@ const News = (() => {
     if (l) held.set(p.id, l.filter(x => !ks.has(x.key)));
   }
   /* Its x (X1): an ask comes off the bubble and the status card and waits on the leader card; the rest goes. Since
-     0.2.13 a page with anything on it that waits on you is an ask (Round 4, r4). */
+     0.2.13 a page with anything on it that waits on you is an ask (Round 4, r4). In the leader's panel it is the x on a
+     conversation's row, which what waits on you has none of (The Leader's Terminal, Round 2, C1, 9 and 11). */
   function xOut(p, pg, where) {
     const closed = closeConv(p, pg);
     edit(() => { const now = Date.now(); for (const k of pg.keys) st.hidden[k] = now; });
@@ -1487,7 +1363,7 @@ const News = (() => {
     renderSection();
     if (where === 'card') Bubble.keepTop();                  // the next page's x where this one was (1.0.37)
     Bubble.refresh(); Leaders.redrawCard();
-    const again = $('#ldFlipNext-' + where) || $('#ldX-' + where);
+    const again = where === 'card' && ($('#ldFlipNext-' + where) || $('#ldX-' + where));
     if (again) again.focus({ preventScroll: true });
   }
 
@@ -1519,7 +1395,7 @@ const News = (() => {
     const w = watchedOf(p, s), asking = !!(w && w.asks && w.asks[0] && w.asks[0].questions && w.asks[0].questions.length);
     /* once you answered, the page says so and is News, not Your Answer, until the watcher or the hooks say Claude
        moved on (UX inspection, F16.3): it said Claude waits for you over "Answered: ... Waiting for Claude." */
-    const said = moment === 'waiting' && asking && answered.has(w.asks[0].request) ? 'answered' : moment;
+    const said = moment === 'waiting' && asking && Chat.answered(w.asks[0].request) ? 'answered' : moment;
     /* a talk, a question sent from the leader card with no task (Talk Without a Task, Rounds 1 and 2): its thread kept
        with its question once T3 answered the send, so its lines say "your question" and give it whole */
     const thId = (w && w.id) || (s && s.thread) || '';
@@ -1528,69 +1404,19 @@ const News = (() => {
     const keys = [s ? sessKey(s) : '', it ? it.key : '', s && moment === 'finished' ? finKey(s) : '', s && moment === 'waiting' ? 'waiting:' + s.session + ':' + s.since : '',
       s && moment === 'failed' ? 'failed:' + s.session + ':' + s.since : ''];
     const pg = mkPage(p, { keys, it, moment, type: newsType(said, vv), t });
-    pg.s = s; pg.isConv = true;
+    pg.s = s; pg.isConv = true; pg.reps = reps;
     /* with no task and a T3 thread, its x closes it and settles the thread (Talk Without a Task, Round 1, C1) */
     if (!t && thId) { pg.closes = thId; pg.talk = tk; pg.w = w; }
-    pg.view = where => convView(p, pg, { moment, said, v: vv, s, t, w, reps, it }, where);
+    /* its conversation; a finish whose session the city no longer sees is still that session's: the threads its updates
+       named, and the pairing kept for it */
+    pg.go = () => t3Go(p, t, s || (it && it.ref && it.ref.session ? { session: it.ref.session } : null), w, repThreads(reps), cardTask(pg));
+    /* the leader's words for it, which the bubble says aloud; Claude's own are the conversation's */
+    pg.view = where => { const at = s ? (moment === 'finished' ? s.at : s.since) : it ? it.at : Date.now();
+      return { nodes: [...sayNodes(p, said, { ...vv, ago: relAgo(at) }, t, where, it), ...(moment === 'working' ? [] : [' ', whenEl(at)])], more: committedEls(reps), acts: [] }; };
     return pg;
   }
-  function convView(p, pg, { moment, said = moment, v, s, t, w, reps, it }, where) {
-    const whole = where === 'view', at = s ? (moment === 'finished' ? s.at : s.since) : it ? it.at : Date.now();
-    const nodes = [...sayNodes(p, said, { ...v, ago: relAgo(at) }, t, where, it), ...(moment === 'working' ? [] : [' ', whenEl(at)])];
-    /* a finish whose session the city no longer sees is still that session's: the threads its updates named, and the
-       pairing kept for it */
-    const sk = s || (it && it.ref && it.ref.session ? { session: it.ref.session } : null);
-    const go = (moment === 'finished' && builtIn(p, t || cardTask(pg), reps)) || t3Go(p, t, sk, w, repThreads(reps), cardTask(pg));
-    if (moment === 'finished') {
-      const more = [whole ? timesEl(s, reps) : null, ...reps.map(rep => wordsEl(rep.summary, whole)), ...committedEls(reps)];
-      const raw = w && typeof T3 !== 'undefined' && T3.lastOf(w) ? T3.lastOf(w) : s && s.reply, link = t3Link(go);
-      if (raw && plainReply(raw)) more.push(lastEl(raw, link, v.talk ? 'Claude’s answer' : 'Claude’s last message', cutOf(w)));
-      else more.push(link);
-      return { nodes, more: [...more, ...talkEls(p, s, where)].filter(Boolean), acts: [] };
-    }
-    if (moment === 'working') {
-      const more = [...reps.map(rep => wordsEl(rep.summary, whole)), latestEl(w, t3Link(go)), ...talkEls(p, s, where)];
-      return { nodes, more: more.filter(Boolean), acts: [] };
-    }
-    /* waiting, or stopped on an error: Check T3, since only T3's window approves (i6: "take you to t3") */
-    const more = moment === 'waiting' && v.asking ? talkEls(p, s, where) : [latestEl(w, null), ...talkEls(p, s, where)];   // its question says it; else its latest message
-    return { nodes, more: more.filter(Boolean), acts: [t3Btn(p, pg, where, go)].filter(Boolean) };
-  }
-  /* The leader card's extras (S2): when Claude started, how long it worked, and how many updates it sent. */
-  function timesEl(s, reps) {
-    if (!s || !s.since || !s.at) return null;
-    const d = new Date(s.since), hm = String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
-    const m = Math.max(1, Math.round((s.at - s.since) / 60000));
-    const dur = m < 60 ? plural(m, 'minute', 'minutes') : plural(Math.floor(m / 60), 'hour', 'hours') + (m % 60 ? ' ' + plural(m % 60, 'minute', 'minutes') : '');
-    return h('p', { class: 'lc-times' }, 'Started ' + hm + ' · worked ' + dur + (reps.length ? ' · ' + plural(reps.length, 'update', 'updates') : ''));
-  }
-  /* Claude's message, on every card and in the bubble: about four lines, then Read for the whole of it (Leaders Main
-     Box, Round 3, MG1b, his note: "Claude last message could be long, make it has max size, with a read button"; since
-     1.0.15 on the status card and in the bubble too, where it was one quote of 160 characters: Talk Without a Task,
-     Round 1, R1). Since 1.0.15 it reads as Markdown, as Claude wrote it, by the reader a description uses (Round 2,
-     K1): until then its marks came off and a numbered list ran into one paragraph. Read shows all the watcher read,
-     the whole message since 1.0.15 (R1a); cut says T3 has more, from a watcher before it. */
-  const LAST_LONG = 300;
-  const mdOf = text => (typeof Markdown !== 'undefined' ? Markdown.dom(text, { readOnly: true }) : String(text).split(/\n\s*\n/).map(x => h('p', { dir: 'auto' }, plainReply(x))));
-  function lastEl(raw, link, head = 'Claude’s last message', cut = false) {
-    const text = String(raw || '').trim(), long = text.length > LAST_LONG || text.split('\n').filter(x => x.trim()).length > 3;
-    const read = long ? h('button', { class: 'btn btn-small btn-quiet ld-read lc-last-read', type: 'button', title: 'Read it whole', onclick: e => {
-      e.stopPropagation(); hold();
-      Panel.open(head, h('div', { class: 'cr-body md lc-read', dir: 'auto' }, mdOf(text),
-        cut ? h('p', { class: 'lc-read-more' }, 'T3 has more of it: run the T3 setup again, in Settings, Links, for the whole message, or Check T3.') : null), 'cr');
-    } }, 'Read') : null;
-    return h('div', { class: 'lc-last' + (long ? ' long' : '') }, h('div', { class: 'lc-last-h' }, head),
-      h('div', { class: 'lc-last-body md', dir: 'auto' }, mdOf(text)), read || link ? h('div', { class: 'lc-last-foot' }, read, link) : null);
-  }
-  /* Check T3: on a page of News, a link in place of a button (One Leader Card, Round 2, M1: News has no buttons). */
-  function t3Link(go) {
-    if (!go) return null;
-    return h('p', { class: 'lc-link' }, h('a', { class: 'ld-t3-link', href: '#', title: go.title,
-      onclick: e => { e.preventDefault(); e.stopPropagation(); hold(); go.run(); } }, 'Check T3'));
-  }
-
-  /* One change Claude asks about: its words for the leader's line ("tick this task off") and for a part line, and its
-     buttons: Tick it and No for a tick (B3), Read, Apply and No for a description or a plan (X1a: Dismiss is No). */
+  /* One change Claude asks about: its words, what goes under them, and its buttons: Tick it and No for a tick (B3), Read,
+     Apply and No for a description or a plan (X1a: Dismiss is No). */
   function askOf(p, e, i, own, pg, where, go = null) {
     const c = e.changes[i], r = ClaudeInbox.readable(p, c), mine = !!own && tkey(c.task) === tkey(own);
     const name = t => (t ? taskLink(p, t, where, pg) : h('bdi', null, lineTitle(String(c.task || '').trim())));
@@ -1598,19 +1424,18 @@ const News = (() => {
     const ok = (label, cls, title) => act(p, pg, where, label, cls, title, () => ClaudeInbox.apply(e, i), true);
     if (c.do === 'done') {
       const on = r.ok && r.t.repeat ? ', on to its next date' : '';
-      const gist = mine ? ['tick this task off' + on] : ['tick ', name(r.ok ? r.t : null), ' off' + on];
       const text = mine ? ['Tick this task off' + on] : ['Tick ', name(r.ok ? r.t : null), ' off' + on];
       if (!r.ok) {
         const was = p.todos.some(t => t.done && tkey(t.text) === tkey(c.task));
-        return { gist, text: [...text, was ? '. It is ticked off already.' : '. It is not open here.'], acts: [no('Put it away: nothing changes')] };
+        return { text: [...text, was ? '. It is ticked off already.' : '. It is not open here.'], acts: [no('Put it away: nothing changes')] };
       }
-      return { gist, text: [...text, '.'], acts: [ok('Tick it', 'b-claude-tick', 'Tick off ' + r.t.text + (on ? ': it moves on to its next date' : '')), no('Leave ' + r.t.text + ' open')] };
+      return { text: [...text, '.'], acts: [ok('Tick it', 'b-claude-tick', 'Tick off ' + r.t.text + (on ? ': it moves on to its next date' : '')), no('Leave ' + r.t.text + ' open')] };
     }
     /* Commit and push (Commit and Push Button, Round 1): the message read only, with the button while it can go to a T3
        thread, as Done Answering's; its part comes first on the page (A3, his note: "Ticking it remove its panel. so make
        it that commit is before ticking"), and while it waits a tick leaves the page in place. */
     if (c.do === 'commit') {
-      if (!r.ok) return { gist: ['a commit with no message'], text: ['A commit with no message the city can read.'], acts: [no('Put it away: nothing changes')] };
+      if (!r.ok) return { text: ['A commit with no message the city can read.'], acts: [no('Put it away: nothing changes')] };
       const list = r.commits, one = list.length === 1 ? list[0] : null;
       const th = go && go.th && typeof T3 !== 'undefined' && !T3.why() ? go.th : null;
       const why = th ? null : h('p', { class: 'lc-commit-why' }, typeof T3 !== 'undefined' && T3.why() ? T3.why() + '. Commit it by hand.' : 'This conversation is not in a T3 thread the city can send to. Commit it by hand.');
@@ -1618,24 +1443,23 @@ const News = (() => {
       const missed = typeof T3 !== 'undefined' && T3.missesCommits() && OpenInClaude.places(p).folders.length ? h('p', { class: 'lc-commit-why lc-commit-old' }, 'Committed it yourself? Run the T3 setup again, in Settings, Links, and it leaves by itself.') : null;
       const btn = th ? act(p, pg, where, 'Commit and push', 'b-claude-apply ld-commit', 'Sends it to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', to commit and push with '
         + (one ? 'this message' : 'these ' + list.length + ' commits'), () => ClaudeInbox.commit(e, i, getProject(p.id), th), true) : null;
-      return { gist: one ? ['commit and push ', h('bdi', null, one.summary)] : ['commit and push ' + plural(list.length, 'commit', 'commits')],
-        text: [one ? 'Commit and push this:' : 'Commit and push these ' + list.length + ' commits:'], extra: [commitsEl(list), why, missed], acts: [btn, no('Leave it uncommitted')] };
+      return { text: [one ? 'Commit and push this:' : 'Commit and push these ' + list.length + ' commits:'], extra: [commitsEl(list), why, missed], acts: [btn, no('Leave it uncommitted')] };
     }
     if (c.do === 'edit-description') {
-      if (!r.ok) return { gist: ['a new description for ', name(null)], text: ['A new description for ', name(null), '. It is not in this project.'], acts: [no('Put it away: nothing changes')] };
-      return { gist: mine ? ['a new description for this task'] : ['a new description for ', name(r.t)], text: mine ? ['A new description for this task.'] : ['A new description for ', name(r.t), '.'],
+      if (!r.ok) return { text: ['A new description for ', name(null), '. It is not in this project.'], acts: [no('Put it away: nothing changes')] };
+      return { text: mine ? ['A new description for this task.'] : ['A new description for ', name(r.t), '.'],
         acts: [readBtn('A new description for ' + r.t.text, () => readDescription(r.t, c)), ok('Apply', 'b-claude-apply', 'Give ' + r.t.text + ' the new description'), no('Keep the description ' + r.t.text + ' has')] };
     }
     if (c.do === 'replace-plan') {
-      if (!r.ok) return { gist: ['a new plan the city cannot read'], text: ['A new plan the city cannot read.'], acts: [no('Put it away: nothing changes')] };
+      if (!r.ok) return { text: ['A new plan the city cannot read.'], acts: [no('Put it away: nothing changes')] };
       const size = ClaudeInbox.planSize(r.plan);
-      return { gist: ['a new plan with ' + size], text: ['A new plan with ' + size + '.'],
+      return { text: ['A new plan with ' + size + '.'],
         acts: [readBtn('A new plan for ' + p.name, () => readPlanBody(r.plan)), ok('Apply', 'b-claude-apply', 'Replace the About, milestones and tasks with the new plan'), no('Keep the plan ' + p.name + ' has')] };
     }
-    return { gist: ['a change the city does not know'], text: ['A change the city does not know.'], acts: [no('Put it away')] };
+    return { text: ['A change the city does not know.'], acts: [no('Put it away')] };
   }
-  /* Need Approval: what Claude asks first, every change of a finish on one page (M2): one change with its buttons on the
-     page, several a short line each. */
+  /* Need Approval: what Claude asks first, every change of a finish on one page (M2), each in a box of its own with its
+     buttons. */
   function asksPage(p, names, reps, own, key, it = null) {
     const opens = () => { const all = names.map(entryOf).filter(Boolean).flatMap(e => ClaudeInbox.askIdx(e).map(i => ({ e, i }))), isC = x => x.e.changes[x.i].do === 'commit';
       return [...all.filter(isC), ...all.filter(x => !isC(x))]; };      // a commit before a tick (A3)
@@ -1643,27 +1467,16 @@ const News = (() => {
     const t = own ? taskNamed(p, own) : one && one.task ? taskNamed(p, one.task) : null;
     /* its news, wherever it was said: under this turn's finish, an earlier one's (0.2.13, C2: it still waits), or alone */
     const said = st.items.filter(x => x.pid === p.id && x.moment === 'asks' && entriesOf(x).some(n => names.includes(n))).map(x => x.key);
-    const pg = mkPage(p, { keys: [key, ...names.map(n => 'asks:' + n), ...said, it ? it.key : ''], it, moment: 'asks', type: 'approval', t });
+    const pg = mkPage(p, { keys: [key, ...names.map(n => 'asks:' + n), ...said, it ? it.key : ''], it, moment: 'asks', type: 'approval', t, reps });
     pg.left = () => opens().length > 0;
+    if (!reps.length) pg.words = () => opens().slice(0, 1).map(({ e }) => ({ id: e.name, at: e.at || Date.now(), text: e.summary }));
+    pg.asks = () => opens().map(({ e, i }) => e.changes[i].do);     // which changes, for the conversation's row to say
+    pg.go = () => t3GoFor(p, t, reps, cardTask(pg));
     pg.view = where => {
-      const list = opens(), whole = where === 'view', mine = t ? t.text : '';
-      if (!list.length) return { nodes: sayNodes(p, 'asks', { change: 'a change' }, null, where, it), more: [], acts: [] };
-      const alone = reps.length ? reps.filter(r => r.alone) : [null];
-      const sums = alone.map(r => wordsEl(r ? r.summary : list[0].e.summary, whole));
-      const first = list[0].e, when = whenEl(first.at || (reps[0] ? reps[0].at : Date.now()), 'Sent ');
-      const go = t3GoFor(p, t, reps, cardTask(pg)), t3 = t3Btn(p, pg, where, go);
-      if (list.length === 1) { const a = askOf(p, first, list[0].i, mine, pg, where, go); return { nodes: ['Claude wants your OK first: ', ...a.gist, '. ', when], more: [...sums, ...(a.extra || [])].filter(Boolean), acts: [...a.acts, t3].filter(Boolean) }; }
-      return { nodes: ['Claude wants your OK on ' + plural(list.length, 'change', 'changes') + '. ', when],
-        more: [...sums, ...list.map(({ e, i }) => { const a = askOf(p, e, i, mine, pg, where, go); return partEl('ask ' + e.changes[i].do, a.text, a.acts, a.extra); })].filter(Boolean), acts: [t3].filter(Boolean) };
-    };
-    /* its head alone, for a joined page with no conversation: the changes go first among its parts, each in its red
-       box, before what Claude added (UX inspection, F7.2); they came last, as plain lines */
-    pg.viewHead = where => {
-      const list = opens(); if (!list.length) return pg.view(where);
-      const whole = where === 'view', alone = reps.length ? reps.filter(r => r.alone) : [null];
-      const first = list[0].e, when = whenEl(first.at || (reps[0] ? reps[0].at : Date.now()), 'Sent ');
-      return { nodes: [list.length === 1 ? 'Claude wants your OK first. ' : 'Claude wants your OK on ' + plural(list.length, 'change', 'changes') + '. ', when],
-        more: alone.map(r => wordsEl(r ? r.summary : first.summary, whole)).filter(Boolean), acts: [t3Btn(p, pg, where, t3GoFor(p, t, reps, cardTask(pg)))].filter(Boolean) };
+      const list = opens(), first = list[0] && list[0].e;
+      if (!first) return { nodes: sayNodes(p, 'asks', { change: 'a change' }, null, where, it), more: [], acts: [] };
+      return { nodes: [list.length === 1 ? 'Claude wants your OK first. ' : 'Claude wants your OK on ' + plural(list.length, 'change', 'changes') + '. ', whenEl(first.at || (reps[0] ? reps[0].at : Date.now()), 'Sent ')],
+        more: (reps.length ? reps.filter(r => r.alone) : [null]).map(r => wordsEl(r ? r.summary : first.summary, true)).filter(Boolean), acts: [] };
     };
     /* a part of a joined page (0.2.13): each change on a line of its own, with its buttons */
     pg.part = where => { const mine = (pg.top && pg.top.t) || t, go = t3GoFor(p, mine, reps); return opens().map(({ e, i }) => { const a = askOf(p, e, i, mine ? mine.text : '', pg, where, go); return partBox('approval', a.text, a.acts, a.extra || []); }); };
@@ -1693,14 +1506,15 @@ const News = (() => {
       /* a note added and brought up to date in the same turn is one note added */
       return { todos: uniq(live.flatMap(r => r.add.todos)), ms: [], notes, links: uniq(live.flatMap(r => r.add.links)), updated: uniq(live.flatMap(r => r.add.updated || [])).filter(id => !notes.includes(id)),
         groups: Math.max(0, ...live.map(r => r.add.groups || 0)) }; };
-    const pg = mkPage(p, { keys: [key, ...reps.map(r => 'added:' + r.id), it ? it.key : ''], it, moment: 'added', type: 'attach', t });
+    const pg = mkPage(p, { keys: [key, ...reps.map(r => 'added:' + r.id), it ? it.key : ''], it, moment: 'added', type: 'attach', t, reps });
     pg.left = () => !!merged();
     pg.view = where => {
       const add = merged(), at = reps.length ? reps[reps.length - 1].at : it ? it.at : Date.now();
       const nodes = [...sayNodes(p, 'added', { what: add ? addedWords(p, add) : it ? it.v.what : 'what it sent' }, null, where, it), ' ', whenEl(at, reps.length ? 'Sent ' : '')];
-      const sums = reps.filter(r => r.alone && !r.entry && !r.rounds.length).map(r => wordsEl(r.summary, where === 'view'));
-      return { nodes, more: [...sums, add ? addedTiles(p, add, pg, where) : null].filter(Boolean), acts: [t3Btn(p, pg, where, t3GoFor(p, t, reps, cardTask(pg)))].filter(Boolean) };
+      const sums = reps.filter(r => r.alone && !r.entry && !r.rounds.length).map(r => wordsEl(r.summary, true));
+      return { nodes, more: [...sums, add ? addedTiles(p, add, pg, where) : null].filter(Boolean), acts: [] };
     };
+    pg.go = () => t3GoFor(p, t, reps, cardTask(pg));
     pg.part = where => { const add = merged(); return add ? [partBox('attach', ['Added ' + addedWords(p, add) + '.'], [], [addedTiles(p, add, pg, where)])] : []; };
     return pg;
   }
@@ -1750,13 +1564,13 @@ const News = (() => {
      One message that grows (0.2.16, Received Round, Round 1, A1, B1, B2, and his task "Just recieved decision wizard
      round is weird": "it should tell me how many questions it has and then I can answer it. the done comes later when I
      answer it. and this should apply to all panels"): the line says how many questions it has ("with 4 questions"),
-     then counts your answers in place ("Your answers are in: 3 of 4."); Wizard it first, then Read, Undo, Done
-     Answering once the first answer is in, and Check T3. ans: the answers' news, when it brought the page back, so
+     then counts your answers in place ("Your answers are in: 3 of 4."); Wizard it first, then Read, Undo, and Done
+     Answering once the first answer is in. ans: the answers' news, when it brought the page back, so
      your answers coming in never make a page of their own while the task has the round. */
   function roundPage(p, rep, t, it = null, ans = null) {
     const uk = rep ? rep.id + ':' + t.id : it ? it.id : '';
     const rh = holderOf('rounds');
-    const pg = mkPage(p, { keys: [rep ? 'round:' + rep.id + ':' + t.id : '', it ? it.key : '', ans ? ans.key : ''], it: it || ans, moment: 'round', type: 'wizard', t, sp: rh ? voiceOf(rh) : speakerOf(p) });
+    const pg = mkPage(p, { keys: [rep ? 'round:' + rep.id + ':' + t.id : '', it ? it.key : '', ans ? ans.key : ''], it: it || ans, moment: 'round', type: 'wizard', t, sp: rh ? voiceOf(rh) : speakerOf(p), reps: rep ? [rep] : [] });
     pg.ans = ans; pg.fromAns = !rep && !it;
     pg.left = () => undos.has(uk);
     pg.ask = roundWaits(p, t);                               // to answer, then its Done Answering to press: it waits on you (Round 4)
@@ -1768,15 +1582,15 @@ const News = (() => {
     const acts = (where, go) => [t.round ? wizardBtn(p, t) : null, t.round ? roundRead(p, t) : null,
       undos.has(uk) ? act(p, pg, where, 'Undo', 'ld-undo', 'Take back the wizard round', () => { ClaudeInbox.undo(p, undos.get(uk)); undos.delete(uk); }) : null,
       t.round ? doneBtn(p, pg, where, t, go) : null];
+    pg.go = () => t3GoFor(p, t, rep ? [rep] : []);
     pg.view = where => {
-      const go = t3GoFor(p, t, rep ? [rep] : []), a = got();
+      const a = got();
       return {
         nodes: [...sayNodes(p, 'round', { task: t.text, round: title(), size: size() }, t, where, it), ...(rep ? [' ', whenEl(rep.at, 'Sent ')] : []), ...(a ? [said(a)] : [])],
-        more: [rep && rep.alone && !rep.entry ? wordsEl(rep.summary, where === 'view') : null].filter(Boolean),
-        acts: [...acts(where, go), t3Btn(p, pg, where, go)].filter(Boolean) };
+        more: [rep && rep.alone && !rep.entry ? wordsEl(rep.summary, true) : null].filter(Boolean), acts: acts(where, pg.go()).filter(Boolean) };
     };
     pg.part = where => { const n = size();
-      return [partBox('wizard', ['Attached a wizard round' + (n ? ' with ' + n : '') + ', ' + title() + '.' + said(got())], acts(where, t3GoFor(p, t, rep ? [rep] : [])))]; };
+      return [partBox('wizard', ['Attached a wizard round' + (n ? ' with ' + n : '') + ', ' + title() + '.' + said(got())], acts(where, pg.go()))]; };
     return pg;
   }
   /* The pages of a turn's updates (or one update on its own), one per type (M2): what asks, each round, what it added.
@@ -1797,26 +1611,25 @@ const News = (() => {
     if (adds.length) out.push(addedPage(p, adds, own, 'added:' + key));
     return out;
   }
-  /* Any other piece of news: its line, and its buttons. Behind its pace, due today, one task from done and the week
-     carry Check T3 in Go to it's place (0.2.0, Leader Card Commands, Round 1, O1: "just check T3 opens T3"): a button
-     on Heads up, a link on News, which has no buttons. It goes to the task's T3 thread, and shows only when it has one. */
+  /* Any other piece of news: its line, and its buttons. No Check T3 on them since The Leader's Terminal (Round 2, M3, 16
+     and 18: "no check T3, you can open then go to t3 from big view"). line: the same with the task's title in it, a
+     link, for the leader's panel, which has no line of its own for the task. */
   function itemPage(p, it) {
     const t = taskFor(p, it);
     const pg = mkPage(p, { keys: [it.key], it, moment: it.moment, type: newsType(it.moment, it.v), t, sp: speakerFor(it) });
-    pg.view = where => {
-      const go = T3_IN_PLACE.has(it.moment) ? t3GoTask(p, t) : null, news = pg.type === 'news';
-      return { nodes: sayNodes(p, it.moment, it.v, t, where, it), more: news && go ? [t3Link(go)] : [],
-        acts: [...actsOf(p, it, pg, where), news ? null : t3Btn(p, pg, where, go)].filter(Boolean) };
-    };
+    pg.view = where => ({ nodes: sayNodes(p, it.moment, it.v, t, where, it), more: [], acts: actsOf(p, it, pg, where) });
+    pg.line = () => ({ k: it.key, at: it.at, nodes: lineNodes(p, leaderParts(it.moment, it.v), t), acts: actsOf(p, it, pg, 'view') });
+    if (it.moment === 't3closed' || it.moment === 'answers') pg.go = () => t3GoTask(p, t);
     if (it.moment === 'answers') pg.ask = roundWaits(p, t);   // Done still to press
     /* a send held while T3 was closed is left while it is held: Open T3 keeps the page, so Send it is there once T3
        has started; Send it, a new send for the task or its x take it away (UX inspection, F6.1) */
     if (it.moment === 't3closed') pg.left = () => typeof T3 !== 'undefined' && !!T3.held(it.ref.held);
-    /* a part of a joined page: its line, and its buttons but Check T3, which the page has once */
-    pg.part = where => [partBox(pg.type, sayNodes(p, it.moment, it.v, t, where, it), actsOf(p, it, pg, where).filter(b => b.textContent !== 'Check T3'))];
+    /* a part of a joined page: its line, and its buttons */
+    pg.part = where => [partBox(pg.type, sayNodes(p, it.moment, it.v, t, where, it), actsOf(p, it, pg, where))];
     return pg;
   }
-  const T3_IN_PLACE = new Set(['behind', 'behind_more', 'behind_day', 'due', 'due_many', 'one_left', 'week', 'week_quiet']);
+  /* A leader's line with the task's title in it, a link that opens it. */
+  const lineNodes = (p, parts, t) => parts.map(x => (x.blank === 'task' && t ? taskA(p, t, x.full, 'Open ' + x.full, 'view') : x.full || x.text));
   /* A page about a task, not about a session of Claude's: the thread its latest session had, else any T3 thread the
      task keeps; a session in a terminal does not keep it out of T3, as it does on Claude's pages. */
   const t3GoTask = (p, t) => t3GoFor(p, t) || t3Go(p, t, null, null);
@@ -1824,7 +1637,7 @@ const News = (() => {
   function pageOfItem(p, it) {
     if (it.ref && it.ref.session && ['working', 'waiting', 'failed', 'finished'].includes(it.moment)) {
       const s = sessOf(p, it.ref.session);
-      return convPage(p, { moment: it.moment, v: it.v, s, it, reps: it.moment === 'finished' ? repsOf(it) : [] });
+      return convPage(p, { moment: it.moment, v: it.v, s, it, reps: it.moment === 'finished' ? repsOf(it).filter(r => !builtAt(p, r)) : [] });
     }
     if (it.moment === 'asks' && entriesOf(it).length) return asksPage(p, entriesOf(it), entriesOf(it).map(n => [...st.reports].reverse().find(r => r.entry === n)).filter(Boolean), it.v.task || '', it.key, it);
     if (it.moment === 'added') return addedPage(p, addRepsOf(it), it.v.task || '', it.key, it);
@@ -1844,12 +1657,10 @@ const News = (() => {
     if (it.moment === 'review' && reviewedAttack(p, it)) {
       out.push(act(p, pg, where, 'Read the review', 'btn-quiet ld-read', 'What it tried, what it had fixed, and what is left for you, to turn into tasks', () => Attack.openReview(p, reviewedAttack(p, it))));
     }
-    /* a round's answers: Read, Done (0.2.2) and Check T3; Open is gone since 0.2.0, as the task's title in the line
-       opens it (Leader Card Commands, Round 1, O1: "no need to open the task button since we can click on it") */
+    /* a round's answers: Read and Done (0.2.2) */
     if (it.moment === 'answers') {
-      const t = p.todos.find(x => x.id === it.ref.tid), go = t ? t3GoFor(p, t) : null;
-      if (t && t.round) out.push(roundRead(p, t), doneBtn(p, pg, where, t, go));
-      if (t) out.push(t3Btn(p, pg, where, go));                        // telling Claude the answers are in (M1)
+      const t = p.todos.find(x => x.id === it.ref.tid);
+      if (t && t.round) out.push(roundRead(p, t), doneBtn(p, pg, where, t, t3GoFor(p, t)));
     }
     return out.filter(Boolean);
   }
@@ -1871,7 +1682,7 @@ const News = (() => {
     if (Bubble.openId() === pid || (typeof FullView !== 'undefined' && FullView.shows(pid))) return;
     held.delete(pid);
     unfolded.delete(pid);                                    // its card closed: a long page folds again
-    tabAt.delete(pid);                                       // and it opens on what needs you
+    if (typeof Chat !== 'undefined') Chat.release(pid);      // and its panel opens on what needs you
   }
 
   /* ---------- a building's pages, put together (0.2.13, Leaders Main Box, Rounds 3 and 4) ---------- */
@@ -1899,9 +1710,10 @@ const News = (() => {
     const voice = typeof ClaudeWork !== 'undefined' ? ClaudeWork.voice(p) : [];
     const inVoice = sid => !!sid && voice.some(x => x.s.session === sid);
     /* Claude's conversations: this turn's head and what it sent, and what an earlier turn asks that still waits (C2) */
+    const itsOwn = r => !builtAt(p, r);                        // not a merged task's, which is on that task's page
     for (const x of voice) {
-      const cur = x.moment === 'finished' ? finishReports(x.s) : heldReports(x.s);
-      const old = st.reports.filter(r => r.sid === x.s.session && !r.alone && !cur.includes(r));
+      const cur = (x.moment === 'finished' ? finishReports(x.s) : heldReports(x.s)).filter(itsOwn);
+      const old = st.reports.filter(r => r.sid === x.s.session && !r.alone && !cur.includes(r) && itsOwn(r));
       const own = ownTask(x.v.task, x.s, cur), key = x.moment === 'finished' ? finKey(x.s) : 'held:' + x.s.session;
       const g = conv('c:' + x.s.session, convPage(p, { moment: x.moment, v: x.v, s: x.s, reps: cur }));
       for (const pg of repPages(p, cur, own, key, old)) put(g.gk, pg);
@@ -1910,10 +1722,18 @@ const News = (() => {
     /* a finish whose session the city no longer sees: its updates' pages from it */
     for (const it of items) {
       if (it.moment !== 'finished' || inVoice(it.ref.session)) continue;
-      const g = conv('c:' + it.ref.session, pageOfItem(p, it)), reps = repsOf(it);
+      const g = conv('c:' + it.ref.session, pageOfItem(p, it)), reps = repsOf(it).filter(itsOwn);
       if (reps.length && !reps.some(r => said.has(r.id))) { for (const pg of repPages(p, reps, it.v.task, it.key)) put(g.gk, pg); sayReps(reps); }
     }
     const byTask = t => (t && convs.find(g => g.t === t)) || null;
+    /* what the merges sent about a task, on the page of the conversation that built it */
+    for (const rep of st.reports) {
+      const own = rep.pid === p.id && !said.has(rep.id) ? builtAt(p, rep) : null;
+      if (!own) continue;
+      const g = convs.find(x => sureThread(p, x.conv.s) === own.th.id) || byTask(own.t);
+      for (const pg of repPages(p, [rep], own.t.text, 'm:' + rep.id)) put(g ? g.gk : 'u:' + own.t.id, pg);
+      sayReps([rep]);
+    }
     for (const it of items) {
       if (it.moment === 'finished' || it.moment === 'asks' || it.moment === 'waiting') continue;   // above; from inbox/pending below; Claude's own page while it waits
       if (it.ref && [it.ref.report, ...(it.ref.reports || [])].some(r => r && said.has(r))) continue;
@@ -1957,10 +1777,13 @@ const News = (() => {
     const turn = pg => (!convOf(pg) ? 2 : atWork(pg) ? 1 : 0);
     return keep.map((pg, i) => ({ pg, i })).sort((a, b) => rk(a.pg.type) - rk(b.pg.type) || turn(a.pg) - turn(b.pg) || a.i - b.i).map(x => x.pg);
   }
+  /* What a page holds besides its own words, each in its box, in the types' order; the panel leaves out what Claude added,
+     which it shows in the conversation, where it came. */
+  const partsOf = (pg, where, all = false) => (pg.ord || [pg]).filter(x => x.part && x !== pg.conv && (all ? x.moment !== 'added' : x !== pg.base || x.moment === 'asks')).flatMap(x => x.part(where));
   /* On the status card a page with many parts shows its first 2, the rest folded behind Show 4 more, which opens them
      in place until the card closes (1.0.1, Enter Never on the Side, Round 1, L1: "it should not be this long anyway").
-     The parts that ask your OK come first, so the first 2 are most often what waits on you. The leader's bubble and the
-     leader card show every part. */
+     The parts that ask your OK come first, so the first 2 are most often what waits on you. The leader's bubble shows
+     every part. */
   const CARD_PARTS = 2;
   const unfolded = new Map();                                // a building's pages opened on its card, by group, while the card stays open
   function foldParts(p, pg, where, parts) {
@@ -1978,8 +1801,8 @@ const News = (() => {
     return [...(open ? parts : parts.slice(0, CARD_PARTS)), fold];
   }
   /* A group as one page. One page alone is as it was. Several are Claude's page, or the most pressing one's, with the
-     rest as parts under its words, each with its type's icon and its buttons, in the types' order (MG1b): its label is
-     the most pressing part's; it waits on you when any part does; a round and your answers to it are one part. */
+     rest as parts under its words, each with its type's icon and its buttons, in the types' order (MG1b, partsOf): its
+     label is the most pressing part's; it waits on you when any part does; a round and your answers to it are one part. */
   function joinPages(p, g) {
     if (!g.subs.length) return null;
     const subs = g.subs.slice();
@@ -1990,39 +1813,31 @@ const News = (() => {
     }
     const ord = subs.map((pg, i) => ({ pg, i })).sort((a, b) => rk(a.pg.type) - rk(b.pg.type) || a.i - b.i).map(x => x.pg);
     const base = g.conv || ord[0];
-    if (subs.length === 1) { base.gk = g.gk; base.subs = subs; return base; }
+    if (subs.length === 1) { Object.assign(base, { gk: g.gk, subs, ord, base, conv: g.conv }); return base; }
     const rest = ord.filter(x => x !== base), rh = holderOf('rounds'), quill = rh ? 'ld:' + rh.id : null;
     const pg = mkPage(p, { keys: [...new Set(subs.flatMap(x => x.keys))], it: base.it, moment: base.moment, type: ord[0].type, t: base.t || g.t,
       sp: subs.every(x => x.sp.k === quill) ? base.sp : speakerOf(p) });
-    Object.assign(pg, { gk: g.gk, subs, base, conv: g.conv, s: base.s || null });
+    Object.assign(pg, { gk: g.gk, subs, ord, base, conv: g.conv, s: base.s || null });
+    for (const k of ['closes', 'talk', 'w', 'reps']) if (base[k]) pg[k] = base[k];
     pg.ask = subs.some(x => x.ask);
     pg.left = () => subs.some(x => (x.left && x.left()) || x.isConv);
-    pg.view = where => {
-      const head = !g.conv && base.viewHead && base.part ? base.viewHead(where) : null;   // no conversation: the asks boxed first (F7.2)
-      const v = head || base.view(where), parts = [...(head ? base.part(where) : []), ...rest.flatMap(x => (x.part ? x.part(where) : []))];
-      if (!parts.length) return v;
-      const more = v.more.slice();
-      let at = 0;                                            // under Claude's words and the times, before its last message
-      more.forEach((el, i) => { if (el && el.classList && ['b-claude-said', 'lc-times'].some(c => el.classList.contains(c))) at = i + 1; });
-      more.splice(at, 0, h('div', { class: 'lc-parts' }, ...foldParts(p, pg, where, parts)));
-      return { ...v, more };
-    };
+    pg.view = where => base.view(where);
+    pg.go = () => { for (const x of [base, ...ord]) { const go = x.go(); if (go) return go; } return null; };
     for (const x of subs) x.top = pg;
     return pg;
   }
-  /* A building's pages on a card: the leader card and the status card read and hold its news; under the project view
-     the status card is hidden, so what it would say waits for the leader card, or News. The status card leaves out
-     what its x took away; the leader card keeps what waits on you until it is answered (X1). */
+  /* A building's pages: the leader's panel ('view') and the status card ('card') read and hold its news; under the
+     project view the status card is hidden, so what it would say waits for the panel, or News. The status card leaves
+     out what its x took away; the panel keeps what waits on you until it is answered (X1). */
   function cardList(p, where) {
     const items = where === 'card' && typeof FullView !== 'undefined' && FullView.shows(p.id) ? sortItems(held.get(p.id) || []) : take(p.id);
     return pagesOf(p, items, where);
   }
   const cardPages = (p, where = 'card') => cardList(p, where);
-  /* The card in a place (S1): its pages one at a time with "< 1 / 3 >" (the 0.1.94 topics' arrows, going round at the
+  /* The status card (S1): its pages one at a time with "< 1 / 3 >" (the 0.1.94 topics' arrows, going round at the
      ends), its page kept per building while the page stays open, by its group since 0.2.13, so the arrows always move;
-     with nothing to say, the leader's greeting. A page shown on a card is read. */
+     with nothing to say, the leader's greeting. A page shown on a card is seen. */
   const flipAt = new Map(), drawn = new Map();               // drawn: each card's pages as it last showed them, for where a page goes after a click
-  const tabAt = new Map();                                   // a building: the tab picked on its leader card, until it closes
   /* Needs you, Working, News, each with its count; Working flashes while it holds any. */
   function tabsEl(where, count, on, pick) {
     const pickAt = k => { pick(k); const b = $('#ldTab-' + where + '-' + k); if (b) b.focus({ preventScroll: true }); };
@@ -2036,30 +1851,30 @@ const News = (() => {
         onclick: e => { e.stopPropagation(); pickAt(k); } }, k === 'work' && n ? h('span', { class: 'lc-ticon', 'aria-hidden': 'true', html: iconSvg('t3', 12) }) : null, KIND_NAME[k], h('b', null, String(n))); }));
   }
   /* On the map only what needs you shows (his note on A1: "In the city, only what needs me appear ... and a number to
-     suggest how many more inside"): the rest is counted in a line at the card's foot, flashing while any of it works. */
-  function insideEl(rest) {
+     suggest how many more inside"): the rest is counted in a line at the card's foot, flashing while any of it works,
+     with Open, which opens the building's conversations large (The Leader's Terminal, Round 2, M3, 16). */
+  function insideEl(p, rest, open) {
     const n = k => rest.filter(pg => kindOf(pg) === k).length, you = n('you'), work = n('work'), news = n('news');
     const bits = [you ? you + (you === 1 ? ' needs you' : ' need you') : '', work ? work + ' working' : '', news ? news + ' news' : ''].filter(Boolean);
-    if (!bits.length) return null;
-    return h('p', { class: 'lc-inside' + (work ? ' lc-work' : '') }, work ? h('span', { class: 'lc-ticon', 'aria-hidden': 'true', html: iconSvg('t3', 12) }) : null, h('span', null, bits.join(', ') + ' inside'));
+    const btn = open && Chat.can() ? h('button', { id: 'lcOpen', class: 'btn btn-small btn-quiet lc-open', type: 'button', title: 'Open the conversations large (the key left of 1)', onclick: e => { e.stopPropagation(); open(); } }, iconEl('expand', 12), 'Open') : null;
+    if (!bits.length && !btn) return null;
+    return h('div', { class: 'lc-inside' + (work ? ' lc-work' : '') }, work ? h('span', { class: 'lc-ticon', 'aria-hidden': 'true', html: iconSvg('t3', 12) }) : null, h('span', null, bits.length ? bits.join(', ') + ' inside' : ''), btn);
   }
   let flat = false;                                          // the tests that check every page of a card at once lay them out flat
-  function card(p, where) {
-    const all = cardList(p, where), key = where + ':' + p.id, few = where === 'card' && !flat && !whole;
-    const count = k => all.filter(pg => kindOf(pg) === k).length;
-    const kind = count(tabAt.get(p.id)) ? tabAt.get(p.id) : KINDS.find(count), tabs = where === 'view' && !flat && !whole && all.length;
-    const pages = few ? all.filter(pg => kindOf(pg) === 'you') : tabs ? all.filter(pg => kindOf(pg) === kind) : all;
-    const inside = few ? insideEl(pagesOf(p, sortItems(held.get(p.id) || []), 'view').filter(pg => !pages.some(x => x.gk === pg.gk))) : null;
+  function card(p, where = 'card') {
+    const all = cardList(p, where), key = where + ':' + p.id, few = !flat && !whole;
+    const pages = few ? all.filter(pg => kindOf(pg) === 'you') : all;
+    const rest = few ? pagesOf(p, sortItems(held.get(p.id) || []), 'view').filter(pg => !pages.some(x => x.gk === pg.gk)) : [];
+    const inside = pg => (few ? insideEl(p, rest, pg || rest.some(isClaudes) ? () => Chat.openPage(p, pg ? pg.gk : '') : null) : null);
     if (!pages.length) {
       flipAt.delete(key); drawn.delete(key);
-      const g = greetEl(p, where);
-      if (!inside) return g;
-      if (g) { g.append(inside); return g; }
-      return h('div', { class: 'lc plain' }, inside);
+      const g = greetEl(p, where), more = inside(null);
+      if (!more) return g;
+      if (g) { g.append(more); return g; }
+      return h('div', { class: 'lc plain' }, more);
     }
     drawn.set(key, pages.map(pg => ({ gk: pg.gk, type: pg.type })));
-    const again = () => (where === 'view' ? Leaders.redrawCard() : Bubble.refresh());
-    const readPg = pg => { if (where === 'card' && FullView.shows(p.id)) return; sawPg(pg); };
+    const readPg = pg => { if (FullView.shows(p.id)) return; sawPg(pg); };
     if (flat) { pages.forEach(readPg); return h('div', { class: 'lc-flat' }, ...pages.map(pg => pageEl(p, pg, where))); }
     const at = flipAt.get(key) || { k: '', i: 0 };
     let i = pages.findIndex(pg => pg.gk === at.k);
@@ -2069,39 +1884,48 @@ const News = (() => {
     const go = d => {
       const j = (i + d + pages.length) % pages.length;
       flipAt.set(key, { k: pages[j].gk, i: j });
-      if (where === 'card') Bubble.keepTop();
-      again();
+      Bubble.keepTop();
+      Bubble.refresh();
       const b = $('#ldFlip' + (d < 0 ? 'Prev' : 'Next') + '-' + where); if (b) b.focus({ preventScroll: true });
     };
-    const el = pageEl(p, pages[i], where, { i, n: pages.length, dots, go });
-    if (tabs) el.prepend(tabsEl(where, count, kind, k => { tabAt.set(p.id, k); again(); }));
-    if (inside) el.append(inside);
+    const el = pageEl(p, pages[i], where, { i, n: pages.length, dots, go }), foot = inside(pages[i]);
+    if (foot) el.append(foot);
     readPg(pages[i]);
     return el;
   }
-  /* The greeting (S1: on the status card too): where the building stands, and its next task in the task's line. Since
-     0.2.1, Check T3 under it while that task has a T3 conversation, a link, as the greeting has no buttons. */
+  /* The greeting on the status card: where the building stands, and its next task in the task's line. */
   function greetEl(p, where) {
     const l = leaderOf(p);
     if (!l) return null;
-    const t = nextTask(p);
-    const pg = mkPage(p, { keys: [], moment: 'greet', type: null, t });
-    pg.view = () => ({ nodes: [leaderGreeting(p, Date.now(), true)], more: [t3Link(t3GoOpen(p, t))].filter(Boolean), acts: [] });
+    const pg = mkPage(p, { keys: [], moment: 'greet', type: null, t: nextTask(p) });
+    pg.view = () => ({ nodes: [leaderGreeting(p, Date.now(), true)], more: [], acts: [] });
     return pageEl(p, pg, where);
   }
+  /* What the leader's panel shows of a building besides its conversations (77-chat.js): its own news, a line each with
+     its buttons, and with none of it where the building stands. */
+  const linesOf = pg => (pg.ord || [pg]).filter(x => x.line).map(x => x.line());
+  function greeting(p) {
+    const g = leaderGreetingOf(p);
+    return lineNodes(p, leaderParts(g.moment, g.v), nextTask(p));
+  }
 
-  /* ---------- the card: one page, the same in the bubble, the status card and the leader card ---------- */
+  /* ---------- the card: one page, the same in the bubble and on the status card ---------- */
   /* The arrows stay where they are as you flip (1.0.37, "The arrows of the leader should not move"): a page with no x,
-     one that waits on you inside the building, keeps the x's place, so the x never comes up under the pointer; the count
-     is as wide on every page; the status card keeps its top (Bubble.keepTop), and a card that scrolls keeps its head out
-     of it. */
+     closed with Noted, keeps the x's place, so the x never comes up under the pointer; the count is as wide on every
+     page; the status card keeps its top (Bubble.keepTop), and a card that scrolls keeps its head out of it. */
   /* The head: the type's icon and name in its color, the pages, and the x (Minimize too in the bubble). Then the face
-     (100 px in the bubble and on the leader card, 48 on the status card, C2), the name and role, and the task's line,
-     which stays put as you page (in the bubble the building before it); then the leader's words, what goes under them,
-     and the buttons. */
+     (100 px in the bubble, 48 on the status card, C2), the name and role, and the task's line, which stays put as you
+     page (in the bubble the building before it). A page of Claude's is then a small view of its conversation (The
+     Leader's Terminal, Round 2, M3, 16): Claude's last message, a click opening the conversation large, what needs you,
+     and the box to answer in; the bubble says the leader's own line first, in its voice. Any other page has the leader's
+     words and their buttons. */
+  const isClaudes = pg => !!pg.conv || (pg.ord || [pg]).some(x => x.isConv || ['asks', 'round', 'added'].includes(x.moment));
   function pageEl(p, pg, where, { i = 0, n = 1, dots = [false, false], go = null } = {}) {
     const ty = pg.type ? NEWS_TYPES[pg.type] : null, sp = pg.sp, say = where === 'say', v = pg.view(where);
-    const size = say ? sayFace() : where === 'view' ? 100 : 48;
+    const talk = isClaudes(pg) && typeof Chat !== 'undefined' ? Chat.ofPage(p, pg) : null, said = talk ? Chat.lastEl(talk, where) : null;
+    /* the leader's own words: aloud in the bubble; on the card where they say what nothing else there does */
+    const spoken = say || !said || (!pg.conv && pg.moment !== 'asks');
+    const size = say ? sayFace() : 48;
     const pgBtn = (d, dot) => h('button', { id: say ? (d < 0 ? 'ldSayPrev' : 'ldSayNext') : 'ldFlip' + (d < 0 ? 'Prev' : 'Next') + '-' + where, class: 'icon-btn ld-flip-btn lc-pg' + (d > 0 ? ' next' : ''), type: 'button',
       disabled: say && (d < 0 ? i === 0 : i >= n - 1), 'aria-label': (d < 0 ? 'The page before' : 'The next page') + (dot ? ', one not seen yet' : ''), title: (d < 0 ? 'The page before' : 'The next page') + (dot ? ': one not seen yet' : ''),
       onclick: e => { e.stopPropagation(); go(d); } }, h('span', { class: 'lc-pg-ic', 'aria-hidden': 'true', html: iconSvg(d < 0 ? 'pgPrev' : 'pgNext', 5) }), dot ? h('i', { class: 'lc-dot', 'aria-hidden': 'true' }) : null);
@@ -2114,36 +1938,37 @@ const News = (() => {
       if (b && !b.disabled) b.click();
     };
     const pager = n > 1 && go ? h('span', { class: 'ld-flip lc-pager', role: 'group', 'aria-label': 'Pages', onkeydown: flipKey }, pgBtn(-1, dots[0]), h('span', { id: say ? 'ldSayCount' : null, class: 'ld-flip-n lc-pgn', style: n > 9 ? 'min-width: ' + (16 + 16 * String(n).length) + 'px' : null }, (i + 1) + ' / ' + n), pgBtn(1, dots[1])) : null;
-    const noX = !ty || (where === 'view' && pg.ask);
     /* Noted, in the x's place on a page with nothing for you to decide ("Some news has no actions. I want to close it with
        a [Noted] button instead of the [x], it feels better this way"): News, Heads up, what Claude added, an error. The x
        stays on what waits on you and on a conversation still at work, which Noted would call over, and on a round. It
        does what the x did, a finished talk's thread settling with it, under the x's id. */
-    const work = workOn(p, pg), noted = !noX && !pg.ask && pg.type !== 'wizard' && !(work && work.conv);
-    const x = noX || noted ? null : h('button', { id: say ? 'ldSayClose' : 'ldX-' + where, class: 'icon-btn lc-x', type: 'button',
+    const work = workOn(p, pg), noted = !!ty && !pg.ask && pg.type !== 'wizard' && !(work && work.conv);
+    const x = !ty || noted ? null : h('button', { id: say ? 'ldSayClose' : 'ldX-' + where, class: 'icon-btn lc-x', type: 'button',
       'aria-label': pg.ask ? 'Take it off here' : pg.closes ? 'Close it' : 'Take it away',
-      title: pg.ask ? 'Take it off here: it waits on the leader card until you answer it' : pg.closes ? 'Close it: it goes, and its T3 thread settles' : 'Take it away',
+      title: pg.ask ? 'Take it off here: it waits inside the building until you answer it' : pg.closes ? 'Close it: it goes, and its T3 thread settles' : 'Take it away',
       html: iconSvg('close', 12), onclick: e => { e.stopPropagation(); xOut(p, pg, where); } });
     const mini = say ? h('button', { id: 'ldSayMin', class: 'icon-btn lc-min', type: 'button', 'aria-label': 'Minimize', title: 'Minimize: it waits in News', html: iconSvg('minus', 12), onclick: e => { e.stopPropagation(); minimize(); } }) : null;
+    const wide = say && talk && Chat.can() ? h('button', { id: 'ldSayWide', class: 'icon-btn lc-wide', type: 'button', 'aria-label': 'Open the conversation large', title: 'Open the conversation large (the key left of 1)', html: iconSvg('expand', 12),
+      onclick: e => { e.stopPropagation(); hide(); Chat.openPage(p, pg.gk); } }) : null;
+    const gap = () => (pager ? h('span', { class: 'lc-xgap', 'aria-hidden': 'true' }) : null);      // a button's place on a page without it, so the arrows never move
     const news = work && pg.type === 'news';                 // at work and nothing else to say: Working, not News
     const head = ty || say ? h('div', { class: 'lc-head' }, ty && !news ? h('span', { class: 'lc-type' }, h('span', { class: 'lc-ticon', 'aria-hidden': 'true', html: iconSvg(ty.icon, 14) }), h('b', { class: 'lc-tname' }, ty.name)) : null, work ? workMark(work, news) : null,
-      h('span', { class: 'lc-head-end' }, pager, mini, x || (pager ? h('span', { class: 'lc-xgap', 'aria-hidden': 'true' }) : null))) : null;
+      h('span', { class: 'lc-head-end' }, pager, wide || (say && Chat.can() ? gap() : null), mini, x || gap())) : null;
     const bits = [];
     if (say) bits.push(h('button', { class: 'ld-say-bld', type: 'button', title: 'Show ' + p.name + ' on the map', onclick: () => { hold(); goTo(p.id); } }, h('bdi', null, p.name)));
-    if (pg.t) { if (bits.length) bits.push(h('span', { class: 'lc-sep', 'aria-hidden': 'true' }, '·')); bits.push(taskA(p, pg.t, pg.t.text, 'Open ' + pg.t.text, where, pg)); }
+    if (pg.t) { if (bits.length) bits.push(h('span', { class: 'lc-sep', 'aria-hidden': 'true' }, '·')); bits.push(taskA(p, pg.t, pg.t.text, 'Open ' + pg.t.text, where, pg)); } else if (!spoken) bits.push(h('b', { class: 'lc-conv', dir: 'auto' }, talk.name));   // with no task, its own name
     const who = h('div', { class: 'lc-who' }, h('span', { id: say ? 'ldSayFace' : null, class: 'lc-face ld-say-face' }, faceOf(sp, size)),
       h('div', { class: 'lc-wn' }, h('div', { class: 'lc-nmrow' }, h('b', { id: say ? 'ldSayName' : null, class: 'lc-nm ld-name', dir: 'auto' }, sp.name), ' ',
         sp.role ? h('span', { id: say ? 'ldSayRole' : null, class: 'lc-role', dir: 'auto' }, sp.role) : null),
         bits.length ? h('div', { id: say ? 'ldSayWhere' : null, class: 'lc-tline' }, ...bits) : null, ideaEl(work, where)));
-    /* No Go to it since 0.2.0 (Leader Card Commands, Round 1, O1): Check T3 has its place, on Claude's pages since
-       0.1.97 and on the rest now; the building's name in the bubble's line still goes to it on the map. */
     const acts = noted ? [...v.acts, h('button', { id: say ? 'ldSayClose' : 'ldX-' + where, class: 'btn btn-small ld-noted', type: 'button',
       title: pg.closes ? 'Noted: it goes, and its T3 thread settles' : 'Noted: it goes from here and from News', onclick: e => { e.stopPropagation(); hold(); xOut(p, pg, where); } }, 'Noted')] : v.acts;
-    const msg = h('div', { class: 'ld-line lc-msg', 'data-moment': pg.moment, 'data-type': pg.type || '' },
-      h('p', { id: say ? 'ldSayText' : null, class: 'ld-says', dir: 'auto' }, ...v.nodes),
-      v.more.length ? h('div', { id: say ? 'ldSayMore' : null, class: 'ld-say-more lc-more' }, ...v.more) : null,
-      acts.length ? h('div', { id: say ? 'ldSayActs' : null, class: 'ld-acts' }, ...acts) : null);
-    const el = h('div', { class: 'lc ' + (ty ? 'typed' : 'plain') + (sp.l ? '' : ' px-voice'), 'data-type': pg.type || '', 'data-key': pg.keys[0] || '', 'data-where': where }, head, h('div', { class: 'lc-body' }, who, msg));
+    const line = spoken ? h('p', { id: say ? 'ldSayText' : null, class: 'ld-says', dir: 'auto' }, ...v.nodes) : null;
+    const boxes = foldParts(p, pg, where, [talk ? Chat.askEl(talk, where) : null, ...partsOf(pg, where)].filter(Boolean)), more = said ? v.more.filter(e => !e.classList.contains('b-claude-said')) : v.more;
+    const msg = h('div', { class: 'ld-line lc-msg', 'data-moment': pg.moment, 'data-type': pg.type || '' }, line, said,
+      more.length || boxes.length ? h('div', { id: say ? 'ldSayMore' : null, class: 'ld-say-more lc-more' }, ...more, boxes.length ? h('div', { class: 'lc-parts' }, ...boxes) : null) : null,
+      acts.length ? h('div', { id: say ? 'ldSayActs' : null, class: 'ld-acts' }, ...acts) : null, talk ? Chat.boxEl(talk, where) : null);
+    const el = h('div', { class: 'lc ' + (ty ? 'typed' : 'plain') + (sp.l ? '' : ' px-voice') + (talk ? ' lc-talk' : ''), 'data-type': pg.type || '', 'data-key': pg.keys[0] || '', 'data-where': where }, head, h('div', { class: 'lc-body' }, who, msg));
     el.style.setProperty('--t', news ? '#FF8B6B' : ty ? ty.color : '#6B6388');
     el.style.setProperty('--ld', sp.color);
     return el;
@@ -2183,11 +2008,23 @@ const News = (() => {
     pump();
     setInterval(check, 60000);                               // a new day, a new week, and pace slipping while the city stays open
   }
-  /* Check T3 for a task named outside the leaders' cards (Gus's word): a link, or null while it has no T3 conversation. */
-  const t3LinkFor = (p, t) => (p && t ? t3Link(t3GoOpen(p, t)) : null);
-  return { init, check, claude, ticked, add, report, madeByHand, stillAt, commitsSince, renderSection, take, release, card, cardPages, openFace, unanswer, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, t3LinkFor, speakerOf,
+  /* What a conversation's updates left in it, for the leader's panel to show where it came (77-chat.js): what Claude added,
+     still there, and what it committed, of the thread's own and of the session's, the oldest first. pages: those of an
+     update whose conversation the city does not know, which say their own summaries too, Claude's only words there. */
+  function leftIn(p, { thread = '', session = '', pages = null } = {}) {
+    const all = pages ? pages.flatMap(pg => pg.ord || [pg]) : [], own = new Set(all.flatMap(pg => pg.reps.map(r => r.id)));
+    const mine = st.reports.filter(r => r.pid === p.id && (pages ? own.has(r.id) : ((thread && r.thread === thread) || (session && r.sid === session)) && !builtAt(p, r))).sort((a, b) => a.at - b.at);
+    const said = pages ? [...mine.map(r => ({ id: r.id, at: r.at, text: r.summary })), ...all.flatMap(pg => (pg.words ? pg.words() : []))].filter(x => x.text) : [];
+    /* a note brought up to date since shows once, where its newest version came */
+    const newer = new Set(), once = r => { const not = l => (l || []).filter(id => !newer.has(id)), add = { ...r.add, notes: not(r.add.notes), updated: not(r.add.updated) };
+      [...add.notes, ...add.updated].forEach(id => newer.add(id)); return { id: r.id, at: r.at, add }; };
+    return { said, added: mine.filter(r => r.add).reverse().map(once).reverse().filter(x => addLive(p, x.add)), committed: mine.filter(r => r.commits && r.commits.length).map(r => ({ id: r.id, at: r.at, els: () => committedEls([r]) })) };
+  }
+  return { init, check, claude, ticked, add, report, madeByHand, stillAt, commitsSince, renderSection, take, release, card, cardPages, openFace, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, speakerOf, speakerFor, faceOf,
+    /* for the leader's panel: a building's pages, what waits on each, its own news, and a page's x */
+    pagesFor: p => cardList(p, 'view'), kindOf, isClaudes, partsOf, linesOf, greeting, leftIn, addedTiles: (p, add) => addedTiles(p, add, null, 'view'), unseenPg, sawPg, workOn, sureThread, sessOf,
+    close: (p, pg) => xOut(p, pg, 'view'),
     roundDone, doneAnswering, withoutAnswers, leftOf, closeRound,          // a round on its task's row in the Attack panel
-    sureThread,                                                            // the thread a session runs in, when the city knows it for sure
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,
     showing: id => !!bub && bub.list.some(e => { const pg = resolve(e); return !!pg && pg.items.some(it => it.id === id); }),
     _test: { flat: v => { flat = !!v; }, whole: v => { whole = !!v; }, sayMs: ms => { sayMs = ms; }, typeMs: ms => { typeMs = ms; }, talk: () => T.state(), state: () => JSON.parse(JSON.stringify(st)), bubble: () => bub && { ids: bub.list.map(e => e.ids[0] || e.id), gks: bub.list.map(e => e.gk), i: bub.i, auto: bub.auto },

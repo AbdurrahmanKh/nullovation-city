@@ -1,13 +1,14 @@
-"""Talking to a leader with no task (1.0.15, Talk Without a Task, Rounds 1 and 2).
+"""Talking to a leader with no task (1.0.15, Talk Without a Task, Rounds 1 and 2; since The Leader's Terminal, Round 2,
+M2, 15 and M3, 18, the panel's own box, a new talk on a building with nothing going on).
 
-Talk to <leader> under the leader card inside a building opens a box: a field, Send, and the building's own T3 agent
-and effort. Claude gets a Project: and a Leader: line, then the words, as a new T3 thread titled with the first words.
-Its conversation says "your question", shows Claude's message in four lines with Read, as Markdown, on every card (a
-task's conversation too, while Claude works), and its x closes it and settles its thread, with Undo. First the hooks,
-which name a talk by its question rather than its Project: line, and the watcher, which reads the whole message."""
+The box, with the building's own T3 agent and effort under it, or why nothing can be sent. Claude gets a Project: and a
+Leader: line, then the words, as a new T3 thread titled with the first words. Its conversation is named by the question,
+Claude's message as Markdown, cut on the map and whole inside (a task's conversation too, while Claude works), and its x
+closes it and settles its thread, with Undo. First the hooks, which name a talk by its question rather than its Project:
+line, and the watcher, which reads the whole message."""
 import importlib.util, json, os, pathlib, shutil, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, until, work_dir
+from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, large, panel, panel_row, until, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -97,7 +98,7 @@ with sync_playwright() as p:
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
     pg.goto(FILE)
-    pg.wait_for_function("() => typeof ClaudeWork !== 'undefined' && typeof Talk !== 'undefined' && typeof DB !== 'undefined' && DB.projects.length === 2", timeout=20000)
+    pg.wait_for_function("() => typeof ClaudeWork !== 'undefined' && typeof Chat !== 'undefined' && typeof DB !== 'undefined' && DB.projects.length === 2", timeout=20000)
     pg.wait_for_timeout(800)
     js = pg.evaluate
     for k in ['#gusSay', '#pxSay', '#ldSay']:
@@ -108,19 +109,15 @@ with sync_playwright() as p:
     other = js("() => DB.projects.find(p => p.name !== 'Garden planner').id")
     js(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: uid('l'), label: '', url: 'C:\\\\Users\\\\me\\\\garden', icon: 'folder', shortcut: true }});
       const l = blankLeader({{ name: 'Ahmed Saleh', role: 'Mine Supervisor', color: '#7FD6B5' }}); DB.leaders.push(l); p.leader = l.id; persistNow(); }}""")
-    talk = lambda: js("""() => { const t = document.querySelector('#pvTalk'); if (!t) return null; const r = t.getBoundingClientRect(), c = document.querySelector('#pvLeader').getBoundingClientRect();
-      return { open: t.classList.contains('open'), btn: (t.querySelector('#pvTalkBtn') || {}).textContent || '', off: !!t.querySelector('#pvTalkBtn.off'),
-        why: (t.querySelector('.pv-talk-why') || {}).textContent || '', under: r.top >= c.bottom - 1 && r.top - c.bottom < 20, focus: document.activeElement && document.activeElement.id,
-        agent: (t.querySelector('#pvTalkAgent') || {}).textContent || '', note: (t.querySelector('.pv-talk-note') || {}).textContent || '', place: (t.querySelector('#pvTalkIn') || {}).placeholder || '' }; }""")
+    box = lambda: js("""() => { const c = document.querySelector('#pvLeader'), T = q => (c.querySelector(q) || {}).textContent || '', t = c.querySelector('#chText-mid'); if (!t) return null;
+      return { shown: !c.querySelector('.ch-box').hidden, head: T('.ch-newhead'), place: t.placeholder, off: t.disabled, why: T('.ch-why-not'), agent: T('#chAgent-mid'), words: t.value, focus: document.activeElement && document.activeElement.id }; }""")
+    sends = lambda: js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/send-')).map(k => window.__subjson(k))")
 
-    # ---------- before the Claude folder: greyed, saying why ----------
+    # ---------- before the Claude folder: no writing, and why ----------
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    t = talk()
-    ok(f'Talk to Ahmed sits right under the leader card inside the building ({t and t["btn"]})', t and t['btn'] == 'Talk to Ahmed' and t['under'] and not t['open'], t)
-    ok('with no Claude folder it is greyed out', t and t['off'], t)
-    js("() => { const b = document.querySelector('#pvTalkBtn'); b.focus(); b.click(); }"); pg.wait_for_timeout(200)
-    t = talk()
-    ok('a click says why under it, and opens nothing', t and not t['open'] and 'Claude folder' in t['why'] and t['focus'] == 'pvTalkBtn', t)
+    t = box()
+    ok('a building with nothing going on: its leader, and a box said to be a new talk, with no task (M3, 18)', t and t['shown'] and t['head'] == 'New talka conversation of its own, with no task' and t['place'] == 'Ask Ahmed something new' and panel(pg)['quiet'], t)
+    ok('with no Claude folder nothing can be written, and it says why under it', t and t['off'] and 'Claude folder' in t['why'], t)
     js("() => FullView.close()"); pg.wait_for_timeout(300)
     open_settings(pg, 'links')
     pg.click('#btnClaudeConnect'); pg.wait_for_timeout(400)
@@ -129,182 +126,154 @@ with sync_playwright() as p:
 
     # ---------- a building with no folder link, and one with no leader ----------
     js(f"() => FullView.open('{other}')"); pg.wait_for_timeout(700)
-    t = talk()
-    ok(f'a building with no leader talks through whoever speaks for it ({t and t["btn"]})', t and t['btn'].startswith('Talk to ') and 'Ahmed' not in t['btn'], t)
-    js("() => document.querySelector('#pvTalkBtn').click()"); pg.wait_for_timeout(200)
-    t = talk()
-    ok('with no folder link it is greyed out, saying T3 needs one', t and t['off'] and not t['open'] and "building's folder" in t['why'], t)
+    t = box()
+    ok(f'a building with no leader talks through whoever speaks for it ({t and t["place"]})', t and t['place'] == 'Ask Proxima something new' and panel(pg)['name'] == 'Proxima Pace', t)
+    ok('with no folder link it cannot, saying T3 needs one', t and t['off'] and 'building’s folder' in t['why'], t)
     js("() => FullView.close()"); pg.wait_for_timeout(300)
 
     # ---------- the box ----------
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    t = talk()
-    ok('with the Claude folder and a folder link it is on', t and not t['off'], t)
-    pg.click('#pvTalkBtn'); pg.wait_for_timeout(200)
-    t = talk()
-    ok('a click opens the box in place, the focus in its field', t and t['open'] and t['focus'] == 'pvTalkIn' and t['place'] == 'Ask Ahmed something', t)
-    ok('the building\'s own agent and effort under it, and the folder it starts in', t and t['agent'].startswith('T3 agent:') and "T3's default" in t['agent'] and 'garden' in t['note'], t)
-    pg.screenshot(path=str(SH / '1030-talk-box.png'), clip=pg.query_selector('#pvTalk').bounding_box())
-    pg.click('#pvTalkAgent'); pg.wait_for_timeout(200)
-    models = js("() => [...document.querySelectorAll('#pvTalk .oc-agents [data-agent]')].map(x => x.dataset.agent)")
-    ok(f'its arrow opens the models and efforts, as Open in Claude has them ({len(models)} models)', len(models) >= 2 and js("() => !!document.querySelector('#pvTalk .oc-efforts')"), models)
+    t = box()
+    ok('with the Claude folder and a folder link he can write', t and not t['off'] and t['why'] == '', t)
+    ok('the building\'s own agent and effort under it', t and t['agent'].startswith('T3 agent:') and "T3's default" in t['agent'], t)
+    pg.screenshot(path=str(SH / '1030-talk-box.png'), clip=pg.query_selector('#pvLeader').bounding_box())
+    pg.click('#chAgent-mid'); pg.wait_for_timeout(200)
+    models = js("() => [...document.querySelectorAll('#pvLeader .oc-agents [data-agent]')].map(x => x.dataset.agent)")
+    ok(f'its arrow opens the models and efforts, as Open in Claude has them ({len(models)} models)', len(models) >= 2 and js("() => !!document.querySelector('#pvLeader .oc-efforts')"), models)
     pick = models[1]
-    js(f"() => document.querySelector('#pvTalk [data-agent=\"{pick}\"]').click()"); pg.wait_for_timeout(200)
+    pg.click(f'#pvLeader [data-agent="{pick}"]'); pg.wait_for_timeout(200)
     ok('a model picked is the building\'s pick, Open in Claude\'s too, and the list stays open on it', js(f"() => T3.agentOf(getProject('{gp}')).id") == pick
-       and js("() => document.activeElement && document.activeElement.dataset.agent") == pick and js("() => !!document.querySelector('#pvTalk .oc-agents')"))
-    eff = js("() => { const b = [...document.querySelectorAll('#pvTalk [data-effort]')].find(x => !x.classList.contains('on')); b.click(); return b.dataset.effort; }")
+       and js("() => document.activeElement && document.activeElement.dataset.agent") == pick and js("() => !!document.querySelector('#pvLeader .oc-agents')"))
+    eff = js("() => { const b = [...document.querySelectorAll('#pvLeader [data-effort]')].find(x => !x.classList.contains('on')); b.click(); return b.dataset.effort; }")
     pg.wait_for_timeout(200)
-    ok('an effort picked closes the list, the focus on its line', js(f"() => T3.effortOf(getProject('{gp}')).id") == eff and not js("() => !!document.querySelector('#pvTalk .oc-agents')")
-       and js("() => document.activeElement && document.activeElement.id") == 'pvTalkAgent')
-    pg.click('#pvTalkAgent'); pg.wait_for_timeout(150)
+    ok('an effort picked closes the list, the focus on its line', js(f"() => T3.effortOf(getProject('{gp}')).id") == eff and not js("() => !!document.querySelector('#pvLeader .oc-agents')")
+       and js("() => document.activeElement && document.activeElement.id") == 'chAgent-mid')
+    pg.click('#chAgent-mid'); pg.wait_for_timeout(150)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
-    ok('Esc closes the list first', not js("() => !!document.querySelector('#pvTalk .oc-agents')") and (talk() or {}).get('open'))
-    pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
-    t = talk()
-    ok('then the box, the focus back on Talk, and the building stays open', t and not t['open'] and t['focus'] == 'pvTalkBtn' and js("() => FullView.live()"), t)
-    pg.click('#pvTalkBtn'); pg.wait_for_timeout(150)
-    pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
-    ok('Enter with nothing typed sends nothing', not js("() => [...window.__sub.keys()].some(k => k.startsWith('t3/send-'))") and js("() => document.activeElement.id") == 'pvTalkIn')
-    pg.fill('#pvTalkIn', QUESTION)
-    js(f"() => FullView.render ? FullView.render() : FullView.open('{gp}')"); pg.wait_for_timeout(300)
-    ok('what is typed stays when the building is drawn again', js("() => (document.querySelector('#pvTalkIn') || {}).value") == QUESTION)
-    pg.focus('#pvTalkIn')
+    ok('Esc closes the list first, the building still open', not js("() => !!document.querySelector('#pvLeader .oc-agents')") and js("() => FullView.live()"))
+    pg.focus('#chText-mid'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    ok('Enter with nothing typed sends nothing', not sends() and box()['focus'] == 'chText-mid')
+    pg.fill('#chText-mid', QUESTION)
+    js("() => FullView.render()"); pg.wait_for_timeout(300)
+    ok('what is typed stays when the building is drawn again', box()['words'] == QUESTION)
+    pg.focus('#chText-mid')
 
     # ---------- Send ----------
     js("() => window.__opened.splice(0)")
     pg.keyboard.press('Enter'); pg.wait_for_timeout(400)
-    key = js("() => [...window.__sub.keys()].find(k => k.startsWith('t3/send-'))")
-    doc = js(f"() => window.__subjson('{key}')") if key else {}
+    doc = (sends() or [{}])[0]
     sid = doc.get('id', '')
     head = 'Project: Garden planner\nLeader: Ahmed Saleh, Mine Supervisor\n\n'
-    ok('Enter writes one send: a Project: and a Leader: line, then the question, and no line asking for an update', doc.get('message') == head + QUESTION, doc.get('message'))
+    ok('Enter writes one send: a Project: and a Leader: line, then the question, and no line asking for an update', len(sends()) == 1 and doc.get('message') == head + QUESTION, doc.get('message'))
     ok(f'titled with the first words, cut at a word ({doc.get("title")})', doc.get('title') == js(f"() => cutWord({json.dumps(QUESTION)}, 60)") and doc.get('title', '').endswith('…') and ' ' in doc.get('title', ''), doc.get('title'))
     ok('in the building\'s folder, on its agent and effort, with no task and no thread', doc.get('folder') == GARDEN and doc.get('effort') == eff and doc.get('model') and 'thread' not in doc, doc)
     ok('its link is followed', js("() => window.__opened") == ['nullovation-t3:send/' + sid])
-    t = talk()
-    ok('the box closes and empties, the focus back on Talk', t and not t['open'] and t['focus'] == 'pvTalkBtn', t)
-    pg.click('#pvTalkBtn'); pg.wait_for_timeout(150)
-    ok('opened again, its field is empty', js("() => document.querySelector('#pvTalkIn').value") == '')
-    pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
-    js(f"() => window.__sub.set('t3/{sid}.done.json', {{ text: JSON.stringify({{ app: 'nullovation-city', id: '{sid}', ok: true, thread: 'mcp:talk-1', env: 'env-1', project: 'Garden planner' }}), t: Date.now() }})")
+    v = panel(pg)
+    ok('it is a conversation at once, named by the question, his words in it, the box empty with the focus still in it', [(r['name'], r['state'], r['on']) for r in v['rows']] == [('“' + QUESTION + '”', 'On its way', True)] and v['mine'] == [QUESTION] and box()['words'] == '' and box()['focus'] == 'chText-mid', v)
+    pg.keyboard.type('And the herbs?'); pg.keyboard.press('Enter'); pg.wait_for_timeout(150)
+    ok('he can write on while T3 starts it; Send waits for that', len(sends()) == 1 and box()['words'] == 'And the herbs?' and js("() => document.querySelector('#chSend-mid').disabled"), box())
+    js(f"() => window.__sub.set('t3/{sid}.done.json', {{ text: JSON.stringify({{ app: 'nullovation-city', id: '{sid}', ok: true, thread: 'mcp:talk-1', env: 'env-1', project: 'Garden planner', effort: '{eff}' }}), t: Date.now() }})")
     until(pg, lambda: js("() => !!T3.talkOf('mcp:talk-1')"), 5000)
     tk = js("() => T3.talkOf('mcp:talk-1')")
     ok('once T3 answers, its thread is kept with the question, in this browser', tk and tk['ask'] == QUESTION and tk['env'] == 'env-1' and 'mcp:talk-1' in js("() => localStorage.getItem('nullovation-city:t3Talks') || ''"), tk)
-    toast = js("() => document.querySelector('#toast').textContent")
-    ok(f'its leader says it was sent, with Check T3 ({toast[:90]})', toast.startswith('Ahmed Saleh') and 'Sent your question to Claude: “Which beds' in toast and 'Check T3' in toast, toast)
+    ok('and no toast says it: its words have T3\'s tick', not js("() => document.querySelector('#toast').classList.contains('show')") and js("() => !!document.querySelector('#pvLeader .ch-row.mine .ch-mark.one')"))
+
+    ok('what he types while T3 starts it goes on in that conversation', box()['words'] == 'And the herbs?' and box()['focus'] == 'chText-mid', box())
+    pg.fill('#chText-mid', '')
 
     # ---------- while Claude works on it ----------
     def watch(threads):
-        js("(ts) => { const now = Date.now(); window.__sub.set('t3/watch.json', { text: JSON.stringify({ app: 'nullovation-city', kind: 't3-watch', at: now, running: true, t3: '0.1.17', threads: ts.map(x => ({ ...x, updated: now - (x.ago || 0) * 60000 })) }), t: now + (window.__ct++) }); }", threads)
+        js("(ts) => { const now = Date.now(); window.__sub.set('t3/watch.json', { text: JSON.stringify({ app: 'nullovation-city', kind: 't3-watch', at: now, running: true, t3: '0.1.17', threads: ts.map(x => ({ ...x, updated: now, last: { ...x.last, at: now } })) }), t: now + (window.__ct++) }); }", threads)
         js("() => T3.readWatch()"); pg.wait_for_timeout(400)
-    poll = lambda: (js("() => ClaudeWork.pollNow ? ClaudeWork.pollNow() : ClaudeWork.poll()"), pg.wait_for_timeout(800))
-    watch([{'id': 'mcp:talk-1', 'env': 'env-1', 'title': doc.get('title'), 'status': 'running', 'folder': GARDEN, 'last': {'text': WORKING, 'more': False, 'at': 0}}])
+    poll = lambda: (js("() => ClaudeWork.pollNow()"), pg.wait_for_timeout(800))
+    TALK = {'id': 'mcp:talk-1', 'env': 'env-1', 'title': doc.get('title'), 'folder': GARDEN}
+    watch([{**TALK, 'status': 'running', 'last': {'text': WORKING, 'more': False}}])
     js(S('tk1', 'working', 1, entry='t3-code', thread='mcp:talk-1', project='Garden planner', ask=QUESTION, thought='The shed is on the west side.'))
     poll()
-    js("() => News._test.flat(true)"); js("() => Leaders.redrawCard()"); pg.wait_for_timeout(300)
-    line = lambda sel, moment: js(f"""() => {{ const l = [...document.querySelectorAll('{sel} .ld-line')].find(x => x.dataset.moment === '{moment}' && x.textContent.includes('your question'));
-      if (!l) return null; const last = l.querySelector('.lc-last');
-      return {{ says: l.querySelector('.ld-says').textContent, bold: (l.querySelector('.ld-ask-q') || {{}}).textContent || '', head: last ? last.querySelector('.lc-last-h').textContent : '',
-        lis: last ? last.querySelectorAll('.lc-last-body li').length : 0, strong: last ? last.querySelectorAll('.lc-last-body strong').length : 0, read: !!(last && last.querySelector('.lc-last-read')),
-        t3: !!(last && last.querySelector('.lc-last-foot .ld-t3-link')), quote: !!l.querySelector('.lc-quote'), reply: !!l.querySelector('.ld-reply') }}; }}""")
-    v = line('#pvLeader', 'working')
-    ok(f'the leader card says Claude is thinking about your question, given whole and bold ({v and v["says"][:80]})',
-       v and v['says'].startswith('Claude is thinking about your question, “' + QUESTION + '”. Started') and v['bold'] == '“' + QUESTION + '”', v)
-    ok('Claude\'s latest message from T3 under it, read as Markdown (its list a list), with Check T3 at its foot', v and v['head'] == 'Claude’s latest message' and v['lis'] == 2 and v['t3'], v)
-    ok('and the reply box, as on any conversation the watcher sees', v and v['reply'], v)
+    v = panel(pg)
+    ok('Claude at work on it: the same row, its question whole, and Claude\'s thought as if it types', [(r['name'], r['on']) for r in v['rows']] == [('“' + QUESTION + '”', True)] and v['rows'][0]['state'].startswith('Working') and v['title'] == '“' + QUESTION + '”' and v['typing'] == 'The shed is on the west side.', v)
+    ok('Claude\'s latest message as Markdown, its list a list', js("() => document.querySelectorAll('#pvLeader .ch-row.theirs .ch-text li').length") == 2, v)
     tips = js("() => [...document.querySelectorAll('#newsWork [title]')].map(x => x.title)")
     ok('the leaders at work in News name it by its question, cut at a word', any('working on “Which beds get the most sun in the afternoon…”' in x for x in tips), tips)
 
     # ---------- the answer ----------
-    watch([{'id': 'mcp:talk-1', 'env': 'env-1', 'title': doc.get('title'), 'status': 'completed', 'folder': GARDEN, 'last': {'text': ANSWER, 'more': False, 'at': 0}}])
+    watch([{**TALK, 'status': 'completed', 'last': {'text': ANSWER, 'more': False}}])
     js(S('tk1', 'done', 0, entry='t3-code', thread='mcp:talk-1', project='Garden planner', ask=QUESTION, reply=ANSWER[:300]))
     poll()
-    js("() => Leaders.redrawCard()"); pg.wait_for_timeout(300)
-    v = line('#pvLeader', 'finished')
-    ok(f'once done: Claude answered your question ({v and v["says"][:70]})', v and v['says'].startswith('Claude answered your question, “' + QUESTION + '”.'), v)
-    ok('Claude\'s answer in four lines as Markdown, its list and bold kept, with Read and Check T3', v and v['head'] == 'Claude’s answer' and v['lis'] == 3 and v['strong'] >= 1 and v['read'] and v['t3'], v)
+    v = panel(pg)
+    ok('once done its row and head say it answered you', v['rows'][0]['state'] == 'Answered you' and v['line'].startswith('Answered you'), v)
+    md = js("() => { const r = [...document.querySelectorAll('#pvLeader .ch-row.theirs .ch-text')].pop(); return [r.querySelectorAll('li').length, r.querySelectorAll('strong').length, r.textContent.includes('add a task for the move'), r.textContent.includes('**')]; }")
+    ok('Claude\'s answer whole, as Markdown, its list and bold kept, with no Read to press', md == [3, 1, True, False], md)
     ok('no Make it a task (Round 2, row 9)', 'Make it a task' not in js("() => document.querySelector('#pvLeader').textContent"))
     pg.screenshot(path=str(SH / '1031-talk-answer.png'), clip=pg.query_selector('#pvLeader').bounding_box())
-    js("() => { const l = [...document.querySelectorAll('#pvLeader .ld-line')].find(x => x.dataset.moment === 'finished' && x.textContent.includes('your question')); l.querySelector('.lc-last-read').click(); }")
-    pg.wait_for_timeout(300)
-    rd = js("() => { const m = document.querySelector('.modal.panel'); return m && { title: m.querySelector('.fv-title').textContent, lis: m.querySelectorAll('.lc-read li').length, text: m.querySelector('.lc-read').textContent }; }")
-    ok('Read opens the whole answer as Markdown', rd and rd['title'] == 'Claude’s answer' and rd['lis'] == 3 and 'add a task for the move' in rd['text'] and '**' not in rd['text'], rd)
-    pg.screenshot(path=str(SH / '1032-talk-read.png'), clip=pg.query_selector('.modal.panel').bounding_box())
-    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     js("() => FullView.close()"); pg.wait_for_timeout(400)
 
     # ---------- the status card, and the bubble ----------
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
-    v = line('#bubble', 'finished')
-    ok('the status card shows it in four lines and Read too, as Markdown, in place of a quote of 160 characters', v and v['head'] == 'Claude’s answer' and v['lis'] == 3 and v['read'] and not v['quote'], v)
+    c = js("""() => { const c = document.querySelector('#bubble .lc'), t = c.querySelector('.ch-cut .ch-text'); return { name: (c.querySelector('.lc-tline') || {}).textContent, lis: t.querySelectorAll('li').length, cut: t.scrollHeight > t.clientHeight + 4 && !!c.querySelector('.ch-cut.more'), noted: (c.querySelector('.ld-noted') || {}).title }; }""")
+    ok('the status card names it by its question and shows the answer cut to a few lines, as Markdown', c['name'] == '“' + QUESTION + '”' and c['lis'] == 3 and c['cut'], c)
+    ok('its Noted says it settles its T3 thread', c['noted'] == 'Noted: it goes, and its T3 thread settles', c)
     pg.screenshot(path=str(SH / '1033-talk-card.png'), clip=pg.query_selector('#bubble').bounding_box())
-    js("() => { MapView.deselect(); News._test.flat(false); }"); pg.wait_for_timeout(300)
+    pg.click('#bubble .ch-cut'); k = large(pg)
+    ok('a click on it opens the talk large', k == 't:mcp:talk-1', k)
+    js("() => MapView.deselect()"); pg.wait_for_timeout(300)
     js("() => { const t = [...document.querySelectorAll('#newsList .news-tile')].find(x => x.textContent.includes('Ahmed')); if (t) t.querySelector('.news-face').click(); }")
     pg.wait_for_timeout(400)
-    for _ in range(6):
-        if 'your question' in js("() => (document.querySelector('#ldSayText') || {}).textContent || ''"): break
-        js("() => { const b = document.querySelector('#ldSayNext'); if (b && !b.disabled) b.click(); }"); pg.wait_for_timeout(250)
-    bub = js("() => { const b = document.querySelector('#ldSay'); if (!b || b.hidden) return null; const l = b.querySelector('.lc-last'); return { says: document.querySelector('#ldSayText').textContent, head: l && l.querySelector('.lc-last-h').textContent, read: !!(l && l.querySelector('.lc-last-read')) }; }")
-    ok('the bubble from its face in News the same', bub and bub['says'].startswith('Claude answered your question') and bub['head'] == 'Claude’s answer' and bub['read'], bub)
+    bub = js("() => { const b = document.querySelector('#ldSay'); if (!b || b.hidden) return null; return { says: document.querySelector('#ldSayText').textContent, bold: (b.querySelector('.ld-ask-q') || {}).textContent, lis: b.querySelectorAll('.ch-cut li').length }; }")
+    ok('the bubble from its face in News says Claude answered your question, given whole and bold, over the same message', bub and bub['says'].startswith('Claude answered your question, “' + QUESTION + '”.') and bub['bold'] == '“' + QUESTION + '”' and bub['lis'] == 3, bub)
     js("() => { const c = document.querySelector('#ldSayMin'); if (c && !document.querySelector('#ldSay').hidden) c.click(); }"); pg.wait_for_timeout(200)
 
     # ---------- a task's conversation shows Claude's message from T3 while it works (his note on Round 1, C1) ----------
     beds = js(f"() => getProject('{gp}').todos.find(t => !t.done).text")
-    watch([{'id': 'mcp:talk-1', 'env': 'env-1', 'title': doc.get('title'), 'status': 'completed', 'folder': GARDEN, 'last': {'text': ANSWER, 'more': False, 'at': 0}},
-           {'id': 'mcp:task-1', 'env': 'env-1', 'title': beds, 'status': 'running', 'folder': GARDEN, 'last': {'text': TASK_MSG, 'more': False, 'at': 0}}])
+    watch([{**TALK, 'status': 'completed', 'last': {'text': ANSWER, 'more': False}},
+           {'id': 'mcp:task-1', 'env': 'env-1', 'title': beds, 'status': 'running', 'folder': GARDEN, 'last': {'text': TASK_MSG, 'more': False}}])
     js(S('tw1', 'working', 0, entry='t3-code', thread='mcp:task-1', project='Garden planner', task=beds, ask=beds))
     poll()
-    js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(600)
-    js("() => { News._test.flat(true); Leaders.redrawCard(); }"); pg.wait_for_timeout(300)
-    tw = js("""() => { const l = [...document.querySelectorAll('#pvLeader .ld-line')].find(x => x.dataset.moment === 'working' && !x.textContent.includes('your question'));
-      if (!l) return null; const last = l.querySelector('.lc-last');
-      return { says: l.querySelector('.ld-says').textContent, head: last && last.querySelector('.lc-last-h').textContent, lis: last ? last.querySelectorAll('li').length : 0, read: !!(last && last.querySelector('.lc-last-read')), said: [...l.querySelectorAll('.b-claude-said')].map(x => x.textContent) }; }""")
-    ok('a task\'s conversation, while Claude works, shows Claude\'s latest message in four lines with Read, as Markdown, not one cut line',
-       tw and tw['says'].startswith('Claude is working on this task') and tw['head'] == 'Claude’s latest message' and tw['lis'] == 2 and tw['read'] and not any('grid is drawn' in x for x in tw['said']), tw)
+    js(f"() => {{ News._test.whole(false); FullView.open('{gp}'); }}"); pg.wait_for_timeout(600)
+    picked = panel_row(pg, beds); v = panel(pg)
+    tw = js("() => [...document.querySelectorAll('#pvLeader .ch-row.theirs .ch-text')].map(x => [x.querySelectorAll('li').length, x.textContent.includes('The grid is drawn')])")
+    ok('a task\'s conversation, while Claude works, shows Claude\'s latest message too, as Markdown', picked and v['title'] == beds and v['line'].startswith('Working') and [2, True] in tw, (v, tw))
+    ok('the two under their groups, the talk\'s row with its own x', [(r['name'], r['state'].split(',')[0]) for r in v['rows']] == [(beds, 'Working'), ('“' + QUESTION + '”', 'Answered you')], v['rows'])
     pg.screenshot(path=str(SH / '1034-talk-task.png'), clip=pg.query_selector('#pvLeader').bounding_box())
-    js("() => { News._test.flat(false); Leaders.redrawCard(); }"); pg.wait_for_timeout(300)
 
-    # ---------- closing a talk: the x settles its thread, with Undo ----------
-    def flip(text):
-        for _ in range(8):
-            if text in js("() => document.querySelector('#pvLeader').textContent"): return True
-            js("() => { const b = document.querySelector('#ldFlipNext-view'); if (b) b.click(); }"); pg.wait_for_timeout(250)
-        return False
-    ok('the talk\'s page on the leader card', flip('Claude answered your question'))
-    xt = js("() => document.querySelector('#ldX-view').title")
-    ok(f'its Noted says it closes it ({xt})', xt == 'Noted: it goes, and its T3 thread settles', xt)
-    js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/organize-')).forEach(k => window.__sub.delete(k))")
-    pg.click('#ldX-view'); pg.wait_for_timeout(500)
-    org = js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/organize-')).map(k => window.__subjson(k))")
-    ok('Noted asks T3 to settle its thread', len(org) == 1 and org[0]['settle'] == ['mcp:talk-1'] and org[0]['unsettle'] == [], org)
-    ok('and the page goes', 'Claude answered your question' not in js("() => document.querySelector('#pvLeader').textContent") or not flip('Claude answered your question'))
+    # ---------- closing a talk: the x on its row settles its thread, with Undo ----------
+    org = lambda: js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/organize-')).map(k => window.__subjson(k))")
+    clear_org = lambda: js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/organize-')).forEach(k => window.__sub.delete(k))")
+    X = '#pvLeader .ch-x[data-x="t:mcp:%s"]'
+    xt = js("s => document.querySelector(s).title", X % 'talk-1')
+    ok(f'its x says it closes it ({xt})', xt == 'Close it: it goes, and its T3 conversation settles', xt)
+    clear_org()
+    js("s => document.querySelector(s).click()", X % 'talk-1'); pg.wait_for_timeout(500)
+    o = org()
+    ok('pressed, T3 is asked to settle its thread, and its row goes', len(o) == 1 and o[0]['settle'] == ['mcp:talk-1'] and o[0]['unsettle'] == [] and [r['name'] for r in panel(pg)['rows']] == [beds], (o, panel(pg)['rows']))
     toast = js("() => document.querySelector('#toast').textContent")
     ok(f'its leader says it closed it, with Undo ({toast[:100]})', 'Closed the talk “Which beds get the most sun' in toast and 'Its T3 thread settles once Claude’s turn ends.' in toast and 'Undo' in toast, toast)
-    js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/organize-')).forEach(k => window.__sub.delete(k))")
+    clear_org()
     js("() => [...document.querySelectorAll('#toast .toast-act')].find(x => x.textContent === 'Undo').click()"); pg.wait_for_timeout(500)
-    org = js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/organize-')).map(k => window.__subjson(k))")
-    ok('Undo brings the page back and makes the thread active again', len(org) == 1 and org[0]['unsettle'] == ['mcp:talk-1'] and flip('Claude answered your question'), org)
-    ok('a task\'s conversation keeps its x as before', flip('Claude is working on this task') and js("() => document.querySelector('#ldX-view').title") == 'Take it away')
-    js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/organize-')).forEach(k => window.__sub.delete(k))")
-    pg.click('#ldX-view'); pg.wait_for_timeout(400)
-    ok('and settles nothing', not js("() => [...window.__sub.keys()].some(k => k.startsWith('t3/organize-'))"))
+    o = org()
+    ok('Undo brings the row back and makes the thread active again', len(o) == 1 and o[0]['unsettle'] == ['mcp:talk-1'] and '“' + QUESTION + '”' in [r['name'] for r in panel(pg)['rows']], o)
+    clear_org()
+    xt = js("s => document.querySelector(s).title", X % 'task-1')
+    js("s => document.querySelector(s).click()", X % 'task-1'); pg.wait_for_timeout(400)
+    ok(f'a task\'s conversation at work can be taken away too, and that settles nothing ({xt})', xt == 'Take it away, until something new happens in it' and org() == [] and beds not in [r['name'] for r in panel(pg)['rows']], (xt, org()))
 
-    # ---------- T3 closed: the talk waits, keeping its question ----------
+    # ---------- T3 closed: the words wait where they were written ----------
     js("() => { [...window.__sub.keys()].filter(k => k.startsWith('t3/send-')).forEach(k => window.__sub.delete(k)); window.__opened.splice(0); }")
-    pg.click('#pvTalkBtn'); pg.wait_for_timeout(150)
-    pg.fill('#pvTalkIn', 'Is the hose long enough?')
-    pg.click('#pvTalkSend'); pg.wait_for_timeout(400)
+    pg.click('#chNew-mid'); pg.wait_for_timeout(150)
+    pg.fill('#chText-mid', 'Is the hose long enough?')
+    pg.click('#chSend-mid'); pg.wait_for_timeout(400)
     sid2 = js("() => (window.__opened[0] || '').split('/').pop()")
     js(f"() => window.__sub.set('t3/{sid2}.done.json', {{ text: JSON.stringify({{ app: 'nullovation-city', id: '{sid2}', ok: false, down: true, error: 'T3 Code is not running.' }}), t: Date.now() }})")
-    until(pg, lambda: 'Is the hose long enough?' in js("() => localStorage.getItem('nullovation-city:t3Held') || ''"), 5000)
-    held = js("() => Object.values(JSON.parse(localStorage.getItem('nullovation-city:t3Held') || '{}'))")
-    ok('a send T3 could not take waits in News, kept with its kind and question', held and held[0]['kind'] == 'talk' and held[0]['ask'] == 'Is the hose long enough?', held)
+    until(pg, "() => !!document.querySelector('#pvLeader .ch-bad')", 5000)
+    v = panel(pg)
+    ok('a talk T3 could not take waits in its own conversation, with why and Send it, never lost (M3, 20)', js("() => document.querySelector('#pvLeader .ch-bad').textContent") == 'Not sent: T3 was closed.Send it' and v['mine'] == ['Is the hose long enough?']
+       and next((r['state'] for r in v['rows'] if r['on']), '') == 'Not sent' and not js("() => !!localStorage.getItem('nullovation-city:t3Held')"), v)
 
     # ---------- with Open in Claude set to Claude only, T3 stays out of the city ----------
-    js(f"() => {{ T3.setTiles('claude'); FullView.open('{gp}'); }}"); pg.wait_for_timeout(400)
-    ok('Claude only: no Talk', not js("() => !!document.querySelector('#pvTalk')"))
-    js(f"() => {{ T3.setTiles('both'); FullView.open('{gp}'); }}"); pg.wait_for_timeout(400)
-    ok('both again: Talk is back', js("() => !!document.querySelector('#pvTalk')"))
+    js(f"() => {{ T3.setTiles('claude'); FullView.open('{gp}'); FullView.render(); }}"); pg.wait_for_timeout(400)
+    ok('Claude only: no box to write in', not box()['shown'], box())
+    js(f"() => {{ T3.setTiles('both'); FullView.render(); }}"); pg.wait_for_timeout(400)
+    ok('both again: it is back', box()['shown'], box())
 
     ok('no console errors', not errors, errors[:3])
     b.close()

@@ -241,19 +241,49 @@ def work_dir(prefix='nc-', dir=None):
 
 
 def until(pg, cond, timeout=10000, every=100):
-    """Waits for what a check looks for rather than for a fixed time: cond() (a function of no arguments, true once the
-    page is there) is tried every `every` ms, at most `timeout` ms; it returns whether it came true, so the check after
-    it still prints FAIL with what it got. A cond that raises counts as not yet."""
+    """Waits for what a check looks for rather than for a fixed time: cond (a function of no arguments, or the page's own
+    as a string, true once the page is there) is tried every `every` ms, at most `timeout` ms; it returns whether it came
+    true, so the check after it still prints FAIL with what it got. A cond that raises counts as not yet."""
     end = time.monotonic() + timeout / 1000
     while True:
         try:
-            if cond():
+            if pg.evaluate(cond) if isinstance(cond, str) else cond():
                 return True
         except Exception:
             pass
         if time.monotonic() > end:
             return False
         pg.wait_for_timeout(every)
+
+
+# The leader's panel inside a building as it reads (77-chat.js, The Leader's Terminal): whose it is, its rows, the head of
+# the conversation in view, the leader's own bubbles, his, and what waits on him over the box with its buttons.
+PANEL = """() => { const c = document.querySelector('#pvLeader .ch'); if (!c) return null;
+  const T = e => (e ? [...e.childNodes].map(n => n.nodeType === 3 ? n.textContent : n.classList.contains('sr-only') ? '' : T(n)).join('').replace(/\\s+/g, ' ').trim() : '');
+  const all = (s, f) => [...c.querySelectorAll(s)].map(f), words = e => T(e.querySelector('.ch-text'));
+  return { name: T(c.querySelector('.ld-name')), role: T(c.querySelector('.ch-who-n > span')), quiet: c.classList.contains('alone'), title: T(c.querySelector('.ch-title')), line: T(c.querySelector('.ch-line')),
+    rows: all('.ch-tile', t => ({ k: t.querySelector('[data-k]').dataset.k, name: T(t.querySelector('.ch-tile-t')), state: T(t.querySelector('.ch-tile-s > span:nth-child(2)')), on: t.classList.contains('on'), x: !!t.querySelector('.ch-x') })),
+    says: all('.ch-row.theirs:not(.typing):not(:has(.ch-file))', words), mine: all('.ch-row.mine', words), typing: T(c.querySelector('.ch-thought > span')), added: all('.ch-file .pv-tnote-t, .ch-file .lc-att-name', T),
+    parts: all('.ch-in > .lc-part', x => ({ t: x.dataset.t, text: T(x.querySelector('.lc-part-text')), acts: [...x.querySelectorAll('button')].map(T) })),
+    tasks: all('.ch-text .ld-task, .ch-head a.ch-title', T), did: all('.ch-did, .ch-why, .ch-stopped', T) }; }"""
+
+
+def panel(pg):
+    return pg.evaluate(PANEL)
+
+
+def panel_row(pg, words):
+    """The row of the leader's panel whose name or state has these words, picked; whether there was one."""
+    got = pg.evaluate("""w => { const b = [...document.querySelectorAll('#pvLeader .ch-tile-b')].find(x => x.textContent.includes(w)); if (b) b.click(); return !!b; }""", words)
+    pg.wait_for_timeout(120)
+    return got
+
+
+def large(pg):
+    """What the large view of a leader's panel shows, closed again: t: and its T3 thread's id, new for a new talk, '' with
+    nothing picked; None when it is not open."""
+    pg.wait_for_timeout(100)
+    return pg.evaluate("""() => { if (!Chat.isFull()) return null; const v = Chat._test.view('full'), k = v.c ? v.c.key : Chat._test.model(v.pid).on; Chat.closeFull(); return k; }""")
 
 
 def draw_fixtures():

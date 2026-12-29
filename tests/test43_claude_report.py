@@ -112,7 +112,7 @@ with sync_playwright() as p:
         return d
     say = lambda: js("""() => { const b = document.querySelector('#ldSay'); if (b.hidden) return null;
       return { text: $('#ldSayText').textContent, type: b.dataset.type, n: ($('#ldSayCount') || {}).textContent || '', where: ($('#ldSayWhere') || {}).textContent || '',
-        words: [...b.querySelectorAll('#ldSayMore .b-claude-said')].map(x => x.textContent),
+        words: [...b.querySelectorAll('#ldSayMore .b-claude-said')].map(x => x.textContent), msg: (b.querySelector('.ch-small .ch-text') || {}).textContent || '',
         parts: [...b.querySelectorAll('#ldSayMore .ld-part')].map(x => [x.querySelector('.ld-part-text').textContent, [...x.querySelectorAll('button.btn')].map(y => y.textContent)]),
         lparts: [...b.querySelectorAll('#ldSayMore .lc-part')].map(x => [[...x.querySelector('.lc-part-text').childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join(''), [...x.querySelectorAll('button.btn')].map(y => y.textContent)]),
         acts: [...b.querySelectorAll('#ldSayActs button')].map(x => x.textContent), when: b.querySelectorAll('.b-claude-when').length }; }""")
@@ -127,7 +127,7 @@ with sync_playwright() as p:
     nxt = lambda: (js("() => document.querySelector('#ldSayNext').click()"), pg.wait_for_timeout(200))
     CARD = """() => { const b = document.querySelector('#bubble'); if (b.hidden) return null;
       return [...b.querySelectorAll('.ld-line')].map(l => ({ moment: l.dataset.moment, type: l.dataset.type, task: (l.closest('.lc').querySelector('.lc-tline') || {}).textContent || '',
-        says: l.querySelector('.ld-says').textContent, words: [...l.querySelectorAll('.b-claude-said')].map(x => x.textContent), quote: (l.querySelector('.lc-last-body') || {}).textContent || '', md: [...l.querySelectorAll('.lc-last-body .md-h2, .lc-last-body strong, .lc-last-body code, .lc-last-body a')].map(x => x.tagName),
+        says: (l.querySelector('.ld-says') || {}).textContent || '', words: [...l.querySelectorAll('.b-claude-said')].map(x => x.textContent), quote: (l.querySelector('.ch-small .ch-text') || {}).textContent || '', md: [...l.querySelectorAll(':is(.ch-small .ch-text) :is(.md-h2, strong, code, a)')].map(x => x.tagName),
         parts: [...l.querySelectorAll('.ld-part-text')].map(x => x.textContent), btns: [...l.querySelectorAll('.ld-acts button')].map(x => x.textContent), tick: !!l.querySelector('.b-claude-tick'),
         lparts: [...l.querySelectorAll('.lc-part')].map(x => [[...x.querySelector('.lc-part-text').childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join(''), [...x.querySelectorAll('button.btn')].map(y => y.textContent)]),
         h: Math.round(l.closest('.lc').getBoundingClientRect().height) })); }"""
@@ -199,7 +199,7 @@ with sync_playwright() as p:
     ok(f'Delete on the last takes the link out and the part goes; the page stays for what it asks, its news read (0.2.13) ({s and (s["n"], s["type"], s["lparts"])}, {items(gp)})', s2['notes'] == st0['notes'] and s2['links'] == st0['links']
        and s and s['type'] == 'approval' and s['n'] == '' and [x[0] for x in s['lparts']] == ['A new description for this task.'] and items(gp) == ['asks', 'finished'])
     ok(f'the finish: its words say "this task", the task in its own line (W1) ({s and (s["text"], s["where"])})', s and s['text'] == 'Claude handed this task back to you. Just now.' and s['where'] == 'Garden planner·Draw the beds on a grid')
-    ok(f'Claude\'s summary under it, in its own words, not the start of its reply (C2) ({s and s["words"]})', s and s['words'] == ['Beds drawn at 1:50; labels are left'])
+    ok(f'under it Claude\'s own last message, as it wrote it, in place of the update\'s one-line summary (The Leader\'s Terminal, Round 2, C1, 10) ({s and (s["msg"], s["words"])})', s and s['words'] == [] and s['msg'] == 'I drew the beds at 1:50; see the sketch.')
     ok(f'News has no buttons, and no Tick it (M1), and with no thread known no Check T3 ({s and s["acts"]})', s and s['acts'] == [] and not js("() => !!document.querySelector('#ldSay .b-claude-tick')")
        and js("() => [...document.querySelectorAll('#ldSay .ld-t3-link')].map(a => a.tagName + ' ' + a.textContent)") == [])
     hgt = js("() => { const r = document.querySelector('#ldSay').getBoundingClientRect(); return [Math.round(r.width), Math.round(r.height)]; }")
@@ -210,16 +210,16 @@ with sync_playwright() as p:
     # the status card: the same pages, for as long as the finish shows there
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
     c = card()
-    ok(f'the status card says the same page: the finish with Claude\'s summary, what needs your OK a part of it (0.2.13) ({c and [(x["type"], x["says"], x["lparts"]) for x in c]})', c
+    ok(f'the status card says the same page: Claude\'s last message, what needs your OK a part of it (0.2.13; The Leader\'s Terminal, M3, 16) ({c and [(x["type"], x["quote"], x["lparts"]) for x in c]})', c
        and [(x['type'], x['moment']) for x in c] == [('approval', 'finished')]
-       and c[0]['says'] == 'Claude handed this task back to you. Just now.' and c[0]['words'] == ['Beds drawn at 1:50; labels are left']
+       and c[0]['says'] == '' and c[0]['quote'] == 'I drew the beds at 1:50; see the sketch.' and c[0]['words'] == []
        and c[0]['lparts'] == [['A new description for this task.', ['Read', 'Apply', 'No']]] and c[0]['task'] == 'Draw the beds on a grid' and not c[0]['tick'])
     ok(f'and the page keeps to a few lines, the next tasks in view under it ({c and [x["h"] for x in c]} px)', c and all(x["h"] <= 380 for x in c) and pg.is_visible('#bubble .b-todos'))   # 320 since 0.2.13: the parts join the finish; 380 since 1.0.15: Claude's message in four lines with Read (Talk Without a Task, R1)
     pg.screenshot(path=str(SH / '432-report-card.png'), clip=pg.query_selector('#bubble').bounding_box())
     pg.click('#bubble .b-claude-apply'); pg.wait_for_timeout(800)
     ok('Apply gives the task its new description, and its part goes', state()['desc'] == 'Draw the six beds on a 1:50 grid.\nDone when: labels are on.' and pg.locator('#bubble .lc-part[data-t="approval"]').count() == 0
        and js("() => window.__sub.has('inbox/done/2026-10-24-1500-garden.json') && !window.__sub.has('inbox/pending/2026-10-24-1500-garden.json')"))
-    ok('with nothing left to act on, the finish shows its summary still, and no Tick it', (pg.text_content('#bubble .ld-line[data-moment="finished"] .b-claude-said') or '') == 'Beds drawn at 1:50; labels are left'
+    ok('with nothing left to act on, the finish shows its message still, and no Tick it', (pg.text_content('#bubble .ld-line[data-moment="finished"] .ch-small .ch-text') or '') == 'I drew the beds at 1:50; see the sketch.'
        and pg.locator('#bubble .ld-line[data-moment="finished"] .b-claude-tick').count() == 0)
     js("() => MapView.deselect()"); pg.wait_for_timeout(200)
 
@@ -251,7 +251,7 @@ with sync_playwright() as p:
     ok(f'a finish alone waits with its leader, as before ({say() is None} {items(gp)})', say() is None and 'finished' in items(gp))
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(700)
     fin = next((x for x in (card() or []) if x['moment'] == 'finished' and x['task'] == 'Tune the watering reminders'), None)
-    ok(f'its card page: the start of its reply read as Markdown (since 1.0.15, Talk Without a Task, K1: its heading, bold, code and link), News, so no Tick it, and Noted alone ({fin})', fin and fin['says'] == 'Claude handed this task back to you. Just now.'
+    ok(f'its card page: the start of its reply read as Markdown (since 1.0.15, Talk Without a Task, K1: its heading, bold, code and link), News, so no Tick it, and Noted alone ({fin})', fin and fin['says'] == ''
        and fin['quote'] == 'Done: the reminders now fire at 7:00, see the PR.' and fin['md'] == ['H2', 'STRONG', 'CODE', 'A'] and fin['words'] == [] and not fin['tick'] and fin['btns'] == ['Noted'] and fin['parts'] == [])
     js("() => MapView.deselect()"); pg.wait_for_timeout(200)
     for k in ('r1', 'r2', 'r3'):
@@ -275,9 +275,9 @@ with sync_playwright() as p:
         {'do': 'edit-description', 'task': 'Rework how the leaders say what Claude asks on the status card, from the first line on', 'description': 'New words.'}], project='Nullovation City'))
     settle()
     s = say()
-    ok(f'what asks first names the change itself, never Claude\'s summary, its long title whole in the task\'s line (0.1.96) ({s and (s["text"], s["where"])})', s and s['text'] == 'Claude wants your OK first: a new description for this task. Sent just now.'
+    ok(f'what asks first names the change itself, never Claude\'s summary, its long title whole in the task\'s line (0.1.96) ({s and (s["text"], s["where"], s["lparts"])})', s and s['text'] == 'Claude wants your OK first. Sent just now.'
        and s['where'] == 'Nullovation City·Rework how the leaders say what Claude asks on the status card, from the first line on'
-       and s['words'] == ['A long summary of everything that happened, which is not the change asked about'] and s['acts'][:3] == ['Read', 'Apply', 'No'])
+       and s['words'] == ['A long summary of everything that happened, which is not the change asked about'] and s['lparts'] == [['A new description for this task.', ['Read', 'Apply', 'No']]])
     pg.click('#ldSay .b-claude-dismiss'); pg.wait_for_timeout(700)
     ok('No keeps the description, with its toast, and the bubble goes on', js(f"() => getProject('{nc}').todos.find(t => t.text.startsWith('Rework how the leaders')).description") == 'Old words.'
        and 'Kept the description of Rework how the leaders' in pg.text_content('#toast') and say() is None)

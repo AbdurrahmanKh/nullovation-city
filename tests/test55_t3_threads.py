@@ -5,7 +5,7 @@ thread's state. First the helper alone, against a fake t3 command, as in pass 53
 held in memory, the helper run on what the city wrote."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY, work_dir
+from testkit import FILE, ROOT, SHOTS, TEST_CITY, work_dir, large
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -188,19 +188,19 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         first = th[0]['id']
         ok('keeping it is not work: Updated stays and Activity is left alone', ev(f"() => getProject('{gp}').updatedAt") == before and ev(f"() => getProject('{gp}').activity.length") == acts)
         ok('the toast says it was sent, with Open', said().startswith('Sent to T3: ' + task + '.'), said())
-        # its row and its panel
+        # its row and its panel; since The Leader's Terminal (Round 1, O1) both open the conversation in the city
         row = ev(f"() => {{ const b = document.querySelector('li.task[data-id=\"{tid}\"] .t3-open'); return b ? {{ title: b.title, label: b.getAttribute('aria-label'), cls: b.className }} : null; }}")
-        ok('its row wears the T3 mark, saying where it lands: the agent, and when it was sent', row and row['title'] == 'Opens its T3 thread, ' + task + ": T3's default agent, sent just now." and row['label'] == 'Open in T3: ' + task, row)
+        ok('its row wears the T3 mark, saying where it lands: the agent, and when it was sent', row and row['title'] == "Opens its conversation: T3's default agent, sent just now." and row['label'] == 'Open the conversation: ' + task, row)
         ok('the mark sits after the title, before the shift', ev(f"() => {{ const li = document.querySelector('li.task[data-id=\"{tid}\"]'); const k = [...li.children]; return k.indexOf(li.querySelector('.t3-open')) > k.indexOf(li.querySelector('.task-title')); }}"))
         ok('the task panel lists its thread over Claude, saying where it lands', ev("() => [...document.querySelectorAll('.pv-t3-sec .t3-thread')].map(e => e.textContent)") == [task + "T3's default agent, sent just now"]
            and ev("() => document.querySelector('.pv-t3-sec .lbl').textContent") == 'T3 thread', ev("() => [...document.querySelectorAll('.pv-t3-sec .t3-thread')].map(e => e.textContent)"))
         pg.screenshot(path=str(SHOTS / '550-t3-thread-panel.png'))
         ev("() => { window.__opened.length = 0; }")
         pg.click('.pv-t3-sec .t3-thread'); pg.wait_for_timeout(100)
-        ok('a click on it opens the thread in T3', ev("() => window.__opened.slice()") == ['t3code://threads/env-1234/' + first.replace(':', '%3A')], ev("() => window.__opened.slice()"))
-        ev("() => { window.__opened.length = 0; }")
-        pg.click(f'li.task[data-id="{tid}"] .t3-open'); pg.wait_for_timeout(100)
-        ok('and so does the row\'s mark, without opening or dragging the task', ev("() => window.__opened.slice()") == ['t3code://threads/env-1234/' + first.replace(':', '%3A')])
+        k = large(pg)
+        ok('a click on it opens the conversation large, in the city and not in T3', k == 't:' + first and ev("() => window.__opened.length") == 0, k)
+        pg.click(f'li.task[data-id="{tid}"] .t3-open'); k = large(pg)
+        ok('and so does the row\'s mark, without opening or dragging the task', k == 't:' + first and ev("() => window.__opened.length") == 0, k)
 
         # ---------- Build it goes on in the task's thread ----------
         open_task_panel()
@@ -262,14 +262,14 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
             ClaudeWork.voice = p => p.id === '{gp}' ? [{{ s, moment: 'waiting', v: {{ task: s.task, ago: 'just now' }}, text: '', reply: '', tick: null }}] : window.__realVoice(p); }}""")
         ev("() => FullView.refreshRounds()"); pg.wait_for_timeout(100)
         row = ev(f"() => {{ const b = document.querySelector('li.task[data-id=\"{tid}\"] .t3-open'); return b ? {{ title: b.title, cls: b.className }} : null; }}")
-        ok('with its session waiting, the row\'s mark says waiting on you, in its color', row['title'] == 'Opens its T3 thread, ' + task + ': Sonnet 5.6 at Extra high, waiting on you.' and 'waiting' in row['cls'], row)
+        ok('with its session waiting, the row\'s mark says waiting on you, in its color', row['title'] == 'Opens its conversation: Sonnet 5.6 at Extra high, waiting on you.' and 'waiting' in row['cls'], row)
         ok('and the panel\'s newest thread says so; the older one keeps when it was sent', ev("() => [...document.querySelectorAll('.pv-t3-sec .t3-thread-where')].map(e => e.textContent)")
            == ['Sonnet 5.6 at Extra high, waiting on you', "T3's default agent, sent just now"])
-        # the leader's news: Open in T3 on Claude's line
+        # the status card: what waits in T3's own window, with Open in T3
         ev("() => FullView.close()"); pg.wait_for_timeout(300)
         ev(f"() => Bubble.open('{gp}')"); pg.wait_for_timeout(300)
-        b3 = ev("() => { const b = document.querySelector('.ld-line .ld-t3'); return b ? { text: b.textContent, title: b.title } : null; }")
-        ok('on the status card, Claude\'s waiting line has Check T3, saying where it lands', b3 and b3['text'] == 'Check T3' and b3['title'] == 'Opens its T3 thread, ' + task + ': Sonnet 5.6 at Extra high, waiting on you.', b3)
+        b3 = ev("() => { const b = document.querySelector('.ld-line .lc-part .ld-t3'); return b ? { text: b.textContent, title: b.title } : null; }")
+        ok('on the status card, what waits for you in T3 has Open in T3', b3 and b3['text'] == 'Open in T3' and b3['title'] == 'Opens this conversation in T3, to give your OK', b3)
         pg.screenshot(path=str(SHOTS / '553-t3-card.png'))
         ev("() => { window.__opened.length = 0; }")
         pg.click('.ld-line .ld-t3'); pg.wait_for_timeout(100)

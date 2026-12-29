@@ -3,11 +3,12 @@
 The leader's bubble, the status card and the leader card are one card: every message a page with its type (an icon and
 a label in its color), "< 1 / 3 >" with a red dot toward a page not seen, the task in its own line and "this task" in
 the words, an x on every page (an ask only comes off the bubble and the status card), Minimize in place of closing by
-itself, the greeting on the status card, the leader card's extras, what Claude added whole with Delete, a round's
-answers updated in place, and Gus and Proxima on the same card, Proxima's news waiting in News."""
+itself, the greeting on the status card, a round's answers updated in place, and Gus and Proxima on the same card,
+Proxima's news waiting in News. Since The Leader's Terminal the place inside the building is the panel: what waits on
+you over its box, what Claude added in the conversation with Delete, its words whole, no x while it asks."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, panel
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -116,26 +117,23 @@ with sync_playwright() as p:
     pages = lambda where: js(f"() => News._test.pages('{gp}', '{where}').map(x => x.type)")
     ok(f'the x on a page with an ask takes it off the bubble and the status card ({pages("card")})', bub() is None and pages('card') == [])
     ok(f'it waits on the leader card until answered ({pages("view")})', pages('view') == ['approval'])
-    js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(800)
-    lc = js("""() => { const c = document.querySelector('#pvLeader .lc'); return c && { type: c.dataset.type, x: !!c.querySelector('.lc-x'), n: (c.querySelector('.lc-pgn') || {}).textContent,
-      face: Math.round(c.querySelector('.lc-face').getBoundingClientRect().width) }; }""")
-    ok(f'on the leader card the page with an ask has no x, the face 100 px ({lc})', lc and lc['type'] == 'approval' and not lc['x'] and lc['n'] is None and lc['face'] == 100)
-    at = js("""() => { const c = document.querySelector('#pvLeader .lc'); return c && { type: c.dataset.type, says: c.querySelector('.ld-says').textContent, notes: [...c.querySelectorAll('.lc-note .pv-tnote-t')].map(x => x.textContent),
-      del: [...c.querySelectorAll('.ld-del')].map(x => x.textContent) }; }""")
-    ok(f'Attachment, a part of it: the note whole, as under a task, with Delete ({at})', at and at['type'] == 'approval'
-       and at['notes'] == ['Where the understanding stands'] and at['del'] == ['Delete'])
+    js(f"() => {{ News._test.whole(false); FullView.open('{gp}'); }}"); pg.wait_for_timeout(800)
+    v = panel(pg)
+    ok(f'inside the building the conversation that asks has no x on its row ({v["rows"]})', [(r['name'], r['state'], r['on'], r['x']) for r in v['rows']] == [(T1, 'Tick it off?', True, False)])
+    face = js("() => Math.round(document.querySelector('#pvLeader .ch-who-f .ld-face').getBoundingClientRect().width)")
+    ok(f'the leader over the rows, its face 84 px ({v["name"]}, {face})', v['name'] == 'Ahmed' and face == 84)
+    dl = js("() => [...document.querySelectorAll('#pvLeader .ch-file .ld-del')].map(x => x.textContent)")
+    ok(f'what Claude added is in the conversation, as a file in a chat: the note whole, as under a task, with Delete ({v["added"]}, {dl})', v['added'] == ['Where the understanding stands'] and dl == ['Delete'])
     pg.screenshot(path=str(SH / '612-card-attachment.png'), clip=pg.query_selector('#pvLeader').bounding_box())
     pg.click('#pvLeader .ld-del'); pg.wait_for_timeout(400)
     gone = js(f"() => !allNotes(getProject('{gp}')).some(n => n.title === 'Where the understanding stands')")
     ok('Delete takes the note out of the city', gone)
     js("() => { const b = [...document.querySelectorAll('.toast button, #toast button')].find(x => x.textContent === 'Undo'); if (b) b.click(); }"); pg.wait_for_timeout(400)
     ok('and Undo in its toast brings it back', js(f"() => allNotes(getProject('{gp}')).some(n => n.title === 'Where the understanding stands')"))
-    fin = js("""() => { const c = document.querySelector('#pvLeader .lc'); return c && { type: c.dataset.type, says: c.querySelector('.ld-says').textContent, times: (c.querySelector('.lc-times') || {}).textContent,
-      said: [...c.querySelectorAll('.b-claude-said.whole')].map(x => x.textContent), last: [...c.querySelectorAll('.lc-last-body p')].map(x => x.textContent), t3: [...c.querySelectorAll('.lc-last .ld-t3-link')].map(x => x.textContent),
-      read: !!c.querySelector('.lc-last-read'), btns: [...c.querySelectorAll('.ld-acts .btn')].map(x => x.textContent) }; }""")
-    ok(f'the finish on the leader card: when it worked, the summary whole, the last message whole, short, so no Read; the only buttons its parts\' ({fin})', fin and fin['type'] == 'approval' and fin['says'].startswith('Claude handed this task back to you.')
-       and (fin['times'] or '').startswith('Started ') and 'worked 2 minutes' in fin['times'] and fin['times'].endswith('1 update') and fin['said'] == [upd['summary']]
-       and fin['last'] == ['I read every scene.', 'Next I check the art folder.'] and fin['t3'] == [] and not fin['read'] and fin['btns'] == ['Tick it', 'No'])
+    fin = panel(pg)
+    ok(f'the finish inside the building: the task and when it came back in the head, Claude\'s last message whole, its ask over the box; no times and no summary since The Leader\'s Terminal (Round 2, C1, 10) ({fin})',
+       fin['title'] == T1 and fin['line'] == 'Handed back to you, just now' and fin['says'] == ['I read every scene.Next I check the art folder.'] and [(x['t'], x['text'], x['acts']) for x in fin['parts']] == [('approval', 'Tick this task off.', ['Tick it', 'No'])]
+       and upd['summary'] not in js("() => document.querySelector('#pvLeader').textContent"))
     pg.screenshot(path=str(SH / '613-card-finish.png'), clip=pg.query_selector('#pvLeader').bounding_box())
     js("() => FullView.close()"); pg.wait_for_timeout(300)
     js("() => window.__cf.delete('c1.json')"); settle()

@@ -80,6 +80,7 @@
     if (Ghosts.closeCard()) return;
     if (Confirm.isOpen()) { Confirm.cancel(); return; }
     if (Panel.isOpen()) { Panel.close(); return; }
+    if (Chat.closeFull()) return;                          // a leader's conversations, large over the city
     if (Leaders.editorOpen()) { Leaders.escape(); return; }  // a leader's editor sits over the project view and All tasks (0.1.64)
     if (FullView.live()) { FullView.escape(); return; }      // the view, or a task's panel beside All tasks
     if (Attack.close()) return;                            // the Attack panel, level 1, before a card on the map (his note: "Esc should close the attack")
@@ -100,7 +101,7 @@
     let guarded = false, skip = 0;
     const drawer = () => $('#menu').classList.contains('open');
     const openNow = () => QuickAdd.isOpen() || !!$('.dropup') || ShiftPick.isOpen() || OpenInClaude.isOpen() || Usage.isOpen() || Wheel.isOpen() || Ghosts.cardOpen()
-      || Confirm.isOpen() || Panel.isOpen() || Attack.isOpen() || Leaders.editorOpen() || FullView.live() || MapView.placing() || MapView.moving()
+      || Confirm.isOpen() || Panel.isOpen() || Chat.isFull() || Attack.isOpen() || Leaders.editorOpen() || FullView.live() || MapView.placing() || MapView.moving()
       || MapView.editing() || Bubble.isOpen() || AllTasks.isOpen() || Settings.isOpen() || Reports.isOpen() || Leaders.isOpen() || drawer();
     function one() {
       if (QuickAdd.isOpen()) { QuickAdd.back(); return; }      // its list first, then the line
@@ -112,6 +113,7 @@
       if (Ghosts.closeCard()) return;
       if (Confirm.isOpen()) { Confirm.cancel(); return; }
       if (Panel.isOpen()) { Panel.close(); return; }
+      if (Chat.closeFull()) return;
       if (Leaders.editorOpen()) { Leaders.escape(); return; }
       if (FullView.live()) { FullView.back(); return; }
       if (Attack.close()) return;

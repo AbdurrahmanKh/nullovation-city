@@ -2,12 +2,13 @@
 and Needs Me, Round 1).
 
 While Claude is at a task its ask to tick it off waits for the turn's end; Working flashes in the card's head, with
-Claude's latest thought by the face, in all three places; Noted takes the x's place on what has nothing to decide; and a
-commit that is made already is never asked for again. Inside the building and in the leader's bubble, Needs you, Working
-and News are tabs (A1); on the map only what needs you shows, with how much more is inside (his note on A1)."""
+Claude's latest thought by the face; Noted takes the x's place on what has nothing to decide; and a commit that is made
+already is never asked for again. In the leader's bubble Needs you, Working and News are tabs (A1); on the map only what
+needs you shows, with how much more is inside (his note on A1). Since The Leader's Terminal the panel inside the building
+has them as groups of rows, with the thought as if Claude types and an x in Noted's place (Round 2, C1, 6 and 9)."""
 import json, sys
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until
+from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, panel, panel_row, until
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
@@ -29,7 +30,6 @@ with sync_playwright() as p:
     pg.wait_for_function("() => typeof ClaudeWork !== 'undefined' && typeof DB !== 'undefined' && DB.projects.length === 2", timeout=20000, polling=200)
     pg.wait_for_timeout(800)
     js = pg.evaluate
-    js("() => document.addEventListener('click', e => { const a = e.target.closest && e.target.closest('a'); if (a && a.href.startsWith('t3code:')) e.preventDefault(); }, true)")   # a leader at work opens T3 too: the test's browser would take no click after it
     js("() => { News._test.forget(); News._test.typeMs(0); Hold.setQuiet(true); News._test.whole(true); }")
     gp = js("() => DB.projects.find(p => p.name === 'Garden planner').id")
     js(f"() => {{ const p = getProject('{gp}'); p.links.push({{ id: uid('l'), label: '', url: {json.dumps(GARDEN)}, icon: 'folder', shortcut: true }}); persistNow(); }}")
@@ -55,11 +55,11 @@ with sync_playwright() as p:
     ok("Claude's thought sits by the face, in the side bar's bubble", c['idea'] == 'The beds snap to the grid. The paths come next.' and js("() => document.querySelector('#bubble .lc-idea').classList.contains('news-thought')"), c)
     ok('a conversation at work keeps its x, with no Noted', c['x'] and 'Noted' not in c['acts'], c)
     pg.screenshot(path=str(SH / '1370-working.png'), clip=pg.query_selector('#bubble').bounding_box())
-    js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    v = js(READ, '#pvLeader .lc')
-    ok('the same inside the building', v['label'] == ['Working'] and v['idea'].startswith('The beds snap') and 'Tick it' not in v['acts'], v)
-    js("() => FullView.close()"); pg.wait_for_timeout(500); js("() => MapView.deselect()")
-    js("() => document.querySelector('#newsWork .news-work-face').click()"); pg.wait_for_timeout(400)
+    js(f"() => {{ News._test.whole(false); FullView.open('{gp}'); }}"); pg.wait_for_timeout(700)
+    v = panel(pg)
+    ok('the same inside the building: its row at work, the thought as if it types, nothing to tick', v['rows'][0]['state'].startswith('Working') and v['typing'].startswith('The beds snap') and v['parts'] == [], v)
+    js("() => { FullView.close(); News._test.whole(true); }"); pg.wait_for_timeout(500); js("() => MapView.deselect()")
+    js("() => News.openFace('ld:proxima')"); pg.wait_for_timeout(400)
     s = js(READ, '#ldSay .lc')
     ok("and in the leader's bubble", s['label'] == ['Working'] and s['idea'].startswith('The beds snap'), s)
     js(S('r1', 'working', task=BEDS, project='Garden planner', thought='Now the paths, two tiles wide.')); settle()
@@ -115,16 +115,17 @@ with sync_playwright() as p:
     ok('what Claude added has it too, after its own buttons', c['type'] == 'attach' and c['acts'][-1] == 'Noted' and not c['x'], c)
     js("() => document.querySelector('#bubble .ld-noted').click()"); pg.wait_for_timeout(300)
 
-    # ---------- Needs you, Working, News: tabs inside, and on the map only what needs you ----------
+    # ---------- Needs you, Working, News: groups inside, and on the map only what needs you ----------
     js("() => News._test.whole(false)")
     two, three, four = js(f"() => {{ const p = getProject('{gp}'); addTasks(p, ['Pick the seed shop', 'Label the paths', 'Order the tap'].map(text => ({{ text, description: '', due: '' }})), {{ id: p.milestones[0].id }}); persistNow(); return ['Pick the seed shop', 'Label the paths', 'Order the tap']; }}")
     js(S('r1', 'done', task=BEDS, project='Garden planner', reply='The beds are on a grid.')); settle()
     put_in('i.json', BEDS, [{'do': 'done', 'task': BEDS}])
     js(S('w1', 'working', task=two, project='Garden planner', thought='Three shops sell them.')); js(S('w2', 'working', task=three, project='Garden planner')); js(S('n1', 'done', task=four, project='Garden planner', reply='Ordered.')); settle()
-    inside = lambda: js("() => { const e = document.querySelector('#bubble .lc-inside'); return e ? [e.textContent, e.classList.contains('lc-work')] : null; }")
+    inside = lambda: js("() => { const e = document.querySelector('#bubble .lc-inside'); return e ? [e.querySelector('span:not(.lc-ticon)').textContent, e.classList.contains('lc-work')] : null; }")
     pager = lambda sel: js("s => (document.querySelector(s + ' .lc-pgn') || {}).textContent || ''", sel)
     c = card()
     ok('on the map only the page that needs you shows', c['type'] == 'approval' and c['task'] == BEDS and pager('#bubble') == '', (c, pager('#bubble')))
+    ok('Claude\'s last message, a short one, whole and never faded as if cut', js("() => [document.querySelector('#bubble .ch-cut .ch-text').textContent, !!document.querySelector('#bubble .ch-cut.more')]") == ['The beds are on a grid.', False])
     ok('with how much more is inside, flashing while any of it works', inside() == ['2 working, 1 news inside', True], inside())
     pg.screenshot(path=str(SH / '1372-map.png'), clip=pg.query_selector('#bubble').bounding_box())
     js("() => document.querySelector('#ldX-card').click()"); pg.wait_for_timeout(300)
@@ -132,34 +133,35 @@ with sync_playwright() as p:
     ok('its x takes it off the map: and it is counted among what waits inside', c and not c['type'] and inside() == ['1 needs you, 2 working, 1 news inside', True], (c, inside()))
     TABS = "w => [...document.querySelectorAll('#ldTab-' + w + '-you, #ldTab-' + w + '-work, #ldTab-' + w + '-news')].map(b => [b.textContent, b.getAttribute('aria-selected') === 'true', b.disabled])"
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    t = js(TABS, 'view'); v = js(READ, '#pvLeader .lc')
-    ok('inside the building three tabs with their counts, open on what needs you', t == [['Needs you1', True, False], ['Working2', False, False], ['News1', False, False]] and v['task'] == BEDS, (t, v))
-    pg.click('#ldTab-view-work'); until(pg, lambda: js("() => (document.querySelector('#ldTab-view-work') || { getAttribute() {} }).getAttribute('aria-selected') === 'true'"))
-    v = js(READ, '#pvLeader .lc')
-    ok('Working holds the two at work alone, the focus on its tab', v['task'] in (two, three) and pager('#pvLeader') == '1 / 2' and js("() => document.activeElement.id") == 'ldTab-view-work', (v, pager('#pvLeader')))
-    js("() => document.querySelector('#ldFlipNext-view').click()"); a = js(READ, '#pvLeader .lc')['task']; js("() => document.querySelector('#ldFlipNext-view').click()"); z = js(READ, '#pvLeader .lc')['task']
-    ok('its arrows go round the tab', {a, z} == {two, three}, (a, z))
-    pg.focus('#ldTab-view-work'); pg.keyboard.press('ArrowRight'); until(pg, lambda: js("() => (document.querySelector('#ldTab-view-news') || { getAttribute() {} }).getAttribute('aria-selected') === 'true'"))
-    v = js(READ, '#pvLeader .lc')
-    ok('the arrow keys move between tabs: News has the one handed back with nothing to decide (A1a)', v['task'] == four and v['acts'][-1] == 'Noted' and js("() => document.activeElement.id") == 'ldTab-view-news', v)
-    js("() => document.querySelector('#ldX-view').click()"); pg.wait_for_timeout(300)
-    t = js(TABS, 'view')
-    ok('noted, its tab is empty and off, and the card goes to what needs you', t[2] == ['News0', False, True] and t[0][1] is True, t)
+    def groups():
+        """The panel's rows under their heads: each group's name with its count, and the names in it."""
+        return js("""() => { const out = []; for (const e of document.querySelector('#pvLeader .ch-list').children) { if (e.classList.contains('ch-g')) out.push([e.textContent, []]); else out[out.length - 1][1].push(e.querySelector('.ch-tile-t').textContent); } return out; }""")
+    g = groups(); v = panel(pg)
+    ok('inside the building a group for each, with its count, open on what needs you', [x[0] for x in g] == ['Needs you1', 'Working2', 'News1'] and g[0][1] == [BEDS] and set(g[1][1]) == {two, three} and g[2][1] == [four] and v['title'] == BEDS, (g, v['title']))
+    ok('the ones at work have an x, and what needs you none', [r['x'] for r in v['rows']] == [False, True, True, True], v['rows'])
+    pg.focus('#pvLeader .ch-tile.on .ch-tile-b'); pg.keyboard.press('End'); pg.wait_for_timeout(200)
+    ok('the arrow keys, Home and End go through the rows, the one reached opening', panel(pg)['title'] == four and js("() => document.activeElement.title") == four, panel(pg)['title'])
+    js("n => [...document.querySelectorAll('#pvLeader .ch-x')].find(x => x.getAttribute('aria-label') === 'Close ' + n).click()", four); pg.wait_for_timeout(300)
+    g = groups(); v = panel(pg)
+    ok('closed with its x, the row goes with its group, and the one before it opens', [x[0] for x in g] == ['Needs you1', 'Working2'] and v['title'] in (two, three), (g, v['title']))
     put_in('j.json', two, [{'do': 'commit', 'commits': [{'summary': 'Shops listed (1.0.8)', 'description': '- One', 'files': ['q.js']}]}])
-    t = js(TABS, 'view')
-    ok('a task at work that also asks you something is with what needs you alone (A1b)', [x[0] for x in t] == ['Needs you2', 'Working1', 'News0'], t)
-    js("() => [...document.querySelectorAll('#pvLeader .ld-acts .btn')].find(b => b.textContent === 'No').click()"); pg.wait_for_timeout(500)
-    t = js(TABS, 'view'); v = js(READ, '#pvLeader .lc')
-    ok('one answered, the other that needs you comes next in the tab', t[0][0] == 'Needs you1' and t[0][1] and v['type'] == 'approval', (t, v))
+    g = groups()
+    ok('a task at work that also asks you something is with what needs you alone (A1b)', [x[0] for x in g] == ['Needs you2', 'Working1'] and two in g[0][1], g)
+    panel_row(pg, two)
+    js("() => [...document.querySelectorAll('#pvLeader .lc-part .btn')].find(b => b.textContent === 'No').click()"); pg.wait_for_timeout(500)
+    g = groups()
+    ok('answered, it goes back among those at work', [x[0] for x in g] == ['Needs you1', 'Working2'] and two in g[1][1], g)
     js("() => FullView.close()"); pg.wait_for_timeout(500); js("() => MapView.deselect()")
     js(S('n2', 'done', task=four, project='Garden planner', reply='Ordered again.')); settle()
     js("() => { for (const e of [...ClaudeInbox.pending()]) if (e.name === 'j.json') ClaudeInbox.dismiss(e); }"); pg.wait_for_timeout(300)
     for k in range(4): js(S(f'd{k}', 'done', task=f'Old job {k}', project='Garden planner', reply='Done.'))
     settle()
     ok('with many handed back, the two at work are there still', js(f"() => News._test.pages('{gp}', 'view').filter(x => x.moment === 'working').length") == 2)
-    js("() => document.querySelector('#newsWork .news-work-face').click()"); pg.wait_for_timeout(400)
+    js("() => News.openFace('ld:proxima')"); pg.wait_for_timeout(400)
     t = js(TABS, 'say')
-    ok("the leader's bubble has the tabs too, a leader at work opening it on Working", len(t) == 3 and t[1][1] is True and js(READ, '#ldSay .lc')['work'], t)
+    ok("the leader's bubble keeps its tabs, an empty one off: what needs you was taken off it with the x", t == [['Needs you0', False, True], ['Working2', False, False], ['News5', True, False]], t)
+    pg.click('#ldTab-say-work'); until(pg, lambda: js("() => (document.querySelector('#ldTab-say-work') || { getAttribute() {} }).getAttribute('aria-selected') === 'true'"))
+    ok('Working holds those at work alone', js(READ, '#ldSay .lc')['work'] and pager('#ldSay') == '1 / 2', (js(READ, '#ldSay .lc'), pager('#ldSay')))
     pg.click('#ldTab-say-news'); until(pg, lambda: js("() => (document.querySelector('#ldTab-say-news') || { getAttribute() {} }).getAttribute('aria-selected') === 'true'")); s = js(READ, '#ldSay .lc')
     ok('and its News', not s['work'] and s['acts'][-1] == 'Noted', s)
     pg.screenshot(path=str(SH / '1373-tabs.png'), clip=pg.query_selector('#ldSay').bounding_box())

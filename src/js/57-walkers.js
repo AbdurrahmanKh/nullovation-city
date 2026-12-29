@@ -304,7 +304,7 @@ const Walkers = (() => {
       const p = viewProject(), row = p && working(p) && $('#pv [data-sec="todos"] .fv-prog'), bar = row && $('.bar', row);
       return bar ? [{ key: 'crew:' + p.id, host: row, line: onTop(row, () => [bar]), make: () => pacer({ sp: 18, inset: 6, rest: 0.7, art: (x, fl) => WalkArt.crew(x == null ? 0 : walkOf(x), fl) }) }] : []; } },
     { id: 'stroll', find() {                                   // a building with a leader
-      const p = viewProject(), l = p && leaderOf(p), box = l && $('#pvLeader .lc');
+      const p = viewProject(), l = p && leaderOf(p), box = l && $('#pvLeader .ch');
       return box ? [{ key: 'stroll:' + p.id + ':' + l.id, host: box, line: onBottom(box, 2), make: () => leaderStroll(l.color) }] : []; } },
     { id: 'ants', find() {                                     // sync sending or bringing changes in
       const m = typeof Sync !== 'undefined' && Sync.connected() ? Sync.moves() : null, host = $('#newBtns');

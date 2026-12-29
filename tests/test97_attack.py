@@ -11,7 +11,7 @@ watcher says cannot be attacked is greyed, folded under No folder ready, and say
 Claude folder held in memory, and the watcher's file written by hand."""
 import json, re
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, open_settings, close_settings, until
+from testkit import FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:400] + ')'))
@@ -291,8 +291,8 @@ with sync_playwright() as p:
     ok('each row\'s title says its branch, in its tooltip', ev("() => [...document.querySelectorAll('.atk-row:not(.atk-last) .atk-row-title')].map(e => e.title)") == ['Open this task. Its branch: ' + br[T] for T in (T1, T2)])
     ok('each row ends in its conversation\'s tile, which says its state (Moving an Attack Along, Round 1, row 8: "a tile with states")',
        ev("() => document.querySelectorAll('.atk-row:not(.atk-last) > button.atk-tile .atk-state').length") == 2)
-    pg.click('.atk-row .atk-tile'); pg.wait_for_timeout(100)
-    ok('a click on it opens the thread in T3', ev("() => window.__opened.slice(-1)[0]") == 't3code://threads/env-1234/mcp%3Ath-1', ev("() => window.__opened.slice(-1)[0]"))
+    pg.click('.atk-row .atk-tile'); k = large(pg)
+    ok(f'a click on it opens its conversation, large over the panel (The Leader\'s Terminal, Round 2, M3, 17) ({k})', k == 't:mcp:th-1')
     watch([view({T1: 'waiting', T2: 'working'}, extra={T1: {'why': 'Which grid size?'}})], ok_folder)
     st, why = texts('.atk-row:not(.atk-last) .atk-state'), texts('.atk-row:not(.atk-last) .atk-state-why')
     ok(f'a task that stopped to ask says it waits on you, with what it asks ({st[0]}, {why})', st[0] == 'Waiting on you' and why == ['Which grid size?'])

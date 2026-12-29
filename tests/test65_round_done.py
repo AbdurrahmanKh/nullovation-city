@@ -4,13 +4,13 @@ and since 0.2.16 a round just received (his task "Just recieved decision wizard 
 
 A round's page says how many questions it has, with Wizard it first; your answers are counted on that same page; Done
 Answering shows once the first answer is in, and a click with questions still open counts them as skipped. It sends
-"done" into the thread Check T3 opens, the task's own thread or the one the watcher sees for its session, as a reply
-goes, and the round's page goes with it. None with no thread to name,
-for a session in a terminal, on a ticked task, or while the sends cannot go through the Claude folder. Last, the send
+"done" into the round's conversation, the task's own thread or the one the watcher sees for its session, as a reply
+goes, and the round's page goes with it. Inside the building the round waits over the panel's box, on its task's row
+(The Leader's Terminal, Round 2, M1, 4). None with no thread to name, for a session in a terminal, on a ticked task, or while the sends cannot go through the Claude folder. Last, the send
 the city wrote goes through the real helper against a fake t3: t3 thread send, with "done" on its input."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, work_dir
+from testkit import FILE, ROOT, SH, DATA, TEST_CITY, open_settings, close_settings, work_dir, panel, panel_row
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -92,7 +92,7 @@ with sync_playwright() as p:
     s = say()
     ok(f'the round opens by itself on Quill\'s page, saying how many questions it has (0.2.16, B2) ({s and s["text"]})',
        s and s['type'] == 'wizard' and s['text'].startswith('Claude attached a wizard round with 2 questions to this task: Beds, Round 1.'), s)
-    ok(f'Wizard it first, then Read and Undo, with no Check T3 while its task has no thread (Check T3 Links, B2); no Done Answering, since nothing is answered yet (B1, A2) ({s and s["acts"]})', s and s['acts'] == ['Wizard it', 'Read', 'Undo'], s)
+    ok(f'Wizard it first, then Read and Undo; no Done Answering, since nothing is answered yet (B1, A2) ({s and s["acts"]})', s and s['acts'] == ['Wizard it', 'Read', 'Undo'], s)
     hat = js("() => { const b = document.querySelector('#ldSayActs .ld-wizard'); return b && [b.title, !!b.querySelector('.hat.hat-open svg')]; }")
     ok(f'Wizard it wears the round\'s gray hat, and says it answers the round in your wizard ({hat})', hat == ['Answers it in your wizard', True], hat)
 
@@ -101,7 +101,7 @@ with sync_playwright() as p:
       t.threads = [{{ id: 'cli:t-9', env: 'env-1234', agent: 'Opus 5.5', kind: 'think', title: 'Think: ' + t.text, at: Date.now() - 600000, last: Date.now() - 60000 }}]; window.changed(getProject('{gp}')); News.redraw(); }}""")
     pg.wait_for_timeout(300)
     s = say()
-    ok(f'with a thread, still no Done Answering before the first answer ({s and s["acts"]})', s and s['acts'] == ['Wizard it', 'Read', 'Undo', 'Check T3'], s)
+    ok(f'with a thread, still no Done Answering before the first answer ({s and s["acts"]})', s and s['acts'] == ['Wizard it', 'Read', 'Undo'], s)
     ok('and the round waits on you from the moment it arrives, as before', js(f"() => News._test.pages('{gp}', 'card').some(x => x.moment === 'round' && x.ask)"))
     pg.screenshot(path=str(SH / '650-round-done.png'), clip=pg.query_selector('#ldSay').bounding_box())
     opened()
@@ -109,13 +109,13 @@ with sync_playwright() as p:
     o = opened()
     ok(f'Wizard it opens the round in the wizard app, as the task panel\'s Wizard it does ({[x[:24] for x in o]})', len(o) == 1 and o[0].startswith('web+dwizard:open/'), o)
     s = say()
-    ok(f'and takes nothing away: the page stays, the round still to answer ({s and s["acts"]})', s and s['acts'] == ['Wizard it', 'Read', 'Undo', 'Check T3'], s)
+    ok(f'and takes nothing away: the page stays, the round still to answer ({s and s["acts"]})', s and s['acts'] == ['Wizard it', 'Read', 'Undo'], s)
 
     # ---------- the first answer: counted in place on the same page, and Done Answering (A1, A2) ----------
     answer(beds, 1)
     s = say()
     ok(f'your answers are counted in the round\'s own page ({s and s["text"]})', s and s['text'].startswith('Claude attached a wizard round with 2 questions to this task: Beds, Round 1.') and s['text'].endswith('Your answers are in: 1 of 2.'), s)
-    ok(f'Done Answering shows once the first answer is in, between Undo and Check T3 ({s and s["acts"]})', s and s['acts'] == ['Wizard it', 'Read', 'Undo', 'Done Answering', 'Check T3'], s)
+    ok(f'Done Answering shows once the first answer is in, last ({s and s["acts"]})', s and s['acts'] == ['Wizard it', 'Read', 'Undo', 'Done Answering'], s)
     ok(f'its tooltip says what it sends, where, and that the open question counts as skipped (A2a) ({s and s["done"]})',
        s and s['done'] == 'Sends “done” to Claude in its T3 thread, Think: ' + beds + ', so it goes on with your answers. The 1 open question counts as skipped', s)
     sp = js(f"() => News._test.say('{gp}').filter(x => x.type === 'wizard')")
@@ -141,12 +141,14 @@ with sync_playwright() as p:
     ok('sending it is not work: the task stays open', js(f"() => !getProject('{gp}').todos.find(x => x.text === {json.dumps(beds)}).done"))
 
     # ---------- Done Answering closes that round for good; another round on the task speaks again (0.3.33) ----------
-    card = lambda: js("""() => [...document.querySelectorAll('#pvLeader .lc')].filter(c => c.querySelector('.ld-line[data-moment="round"]'))
-      .map(c => [...c.querySelectorAll('.ld-acts button')].map(x => x.textContent))""")
+    def card():
+        """The round over the panel's box, inside the building: its buttons, on its task's row."""
+        panel_row(pg, beds)
+        return [x['acts'] for x in (panel(pg) or {'parts': []})['parts'] if x['t'] == 'wizard']
     answer(beds, 1)
     ok(f'answers saved into the same round after Done Answering bring nothing back: no news, no bubble (0.3.33; until 0.3.32 the page came back) ({quill()}, {say()})', quill() == [] and say() is None)
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    ok(f'and nothing of it on the leader card ({card()})', card() == [], card())
+    ok(f'and nothing of it inside the building ({card()})', card() == [], card())
     js("() => FullView.close()"); pg.wait_for_timeout(300)
     add_round(beds, 'Beds, Round 2', '0905')
     r2 = js("() => News._test.state().items.filter(i => i.moment === 'round').map(i => i.v.round)")
@@ -155,22 +157,25 @@ with sync_playwright() as p:
     answer(beds, 2)
     mini()
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    ok(f'on the leader card, its page with Open in wizard, since it counts as answered, Read, Undo, Done Answering and Check T3 ({card()})', card() == [['Open in wizard', 'Read', 'Undo', 'Done Answering', 'Check T3']], card())
+    ok(f'inside the building, on its task\'s row, Open in wizard, since it counts as answered, Read, Undo and Done Answering ({card()})', card() == [['Open in wizard', 'Read', 'Undo', 'Done Answering']], card())
+    row = next((r for r in panel(pg)['rows'] if r['name'] == beds), {})
+    ok(f'the row says your answers are in, under Needs you, with no x ({row})', row.get('state') == 'Your answers are in' and row.get('on') and not row.get('x'), row)
     tip = js("() => (document.querySelector('#pvLeader .ld-done') || {}).title || ''")
     ok(f'nothing open now, so its tooltip says nothing of skipping ({tip})', tip.endswith(', so it goes on with your answers'), tip)
     pg.screenshot(path=str(SH / '651-answers-done.png'), clip=pg.query_selector('#pvLeader').bounding_box())
     clear_sends()
     # T3 closed: nothing reached Claude, so the round's page is back with its buttons (1.0.20; until then it stayed closed)
-    pg.click('#pvLeader .lc:has(.ld-line[data-moment="round"]) .ld-done'); pg.wait_for_timeout(500)
+    DONE = '#pvLeader .lc-part[data-t="wizard"] .ld-done'
+    pg.click(DONE); pg.wait_for_timeout(500)
     sd = sends(); gone = card()
     if sd: helper_answers(sd[0], ok=False, down=True, error='T3 Code is not running. Open it, then send again.')
     tt = toast()
-    ok(f'Done Answering while T3 is closed: it says so with Open T3, and the round\'s page is back with its buttons ({gone}, {card()}, {tt})', gone == [] and card() == [['Open in wizard', 'Read', 'Undo', 'Done Answering', 'Check T3']]
+    ok(f'Done Answering while T3 is closed: it says so with Open T3, and the round\'s page is back with its buttons ({gone}, {card()}, {tt})', gone == [] and card() == [['Open in wizard', 'Read', 'Undo', 'Done Answering']]
        and sorted(x[0] for x in quill()) == ['answers', 'round'] and tt and tt['text'].startswith('T3 Code is not running') and tt['acts'] == ['Open T3'], (gone, card(), quill(), tt))
     clear_sends()
-    pg.click('#pvLeader .lc:has(.ld-line[data-moment="round"]) .ld-done'); pg.wait_for_timeout(500)
+    pg.click(DONE); pg.wait_for_timeout(500)
     sd = sends()
-    ok(f'Done Answering there sends "done" into the same thread, and the page goes from the card ({sd})', len(sd) == 1 and sd[0]['message'] == 'done' and sd[0]['thread'] == 'cli:t-9' and card() == [] and quill() == [], sd)
+    ok(f'Done Answering there sends "done" into the same thread, and the round goes from there ({sd})', len(sd) == 1 and sd[0]['message'] == 'done' and sd[0]['thread'] == 'cli:t-9' and card() == [] and quill() == [], sd)
     if sd: helper_answers(sd[0], ok=True, thread='cli:t-9', env='env-1234', continued=True)
     js("() => FullView.close()"); pg.wait_for_timeout(300)
     opened()
@@ -212,7 +217,7 @@ with sync_playwright() as p:
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(500)
     answer(other, 2); js("() => Bubble.refresh()"); pg.wait_for_timeout(400)
     c = sc()
-    ok(f'a session in a terminal has no conversation in T3: no Done Answering, and no Check T3; the round still opens in the wizard ({c})', len(c) == 1 and c[0]['acts'] == ['Open in wizard', 'Read'] and not js("() => !!document.querySelector('#bubble .ld-t3-link, #bubble .ld-t3')"), c)
+    ok(f'a session in a terminal has no conversation in T3: no Done Answering; the round still opens in the wizard ({c})', len(c) == 1 and c[0]['acts'] == ['Open in wizard', 'Read'], c)
     js(f"() => {{ MapView.deselect(); News._test.flat(false); }}"); pg.wait_for_timeout(300)
     add_round(beds, 'Beds, Round 3', '0950'); mini()
     answer(beds, 2)
@@ -220,9 +225,9 @@ with sync_playwright() as p:
     js("() => { T3._why = T3.why; T3.why = () => 'T3 sends go through the Claude folder'; }")
     face()
     s = say()
-    ok(f'while the sends cannot go through the Claude folder, no Done Answering, and Check T3 stays ({s and s["acts"]})', s and s['type'] == 'wizard' and s['acts'] == ['Open in wizard', 'Read', 'Undo', 'Check T3'], s)
+    ok(f'while the sends cannot go through the Claude folder, no Done Answering ({s and s["acts"]})', s and s['type'] == 'wizard' and s['acts'] == ['Open in wizard', 'Read', 'Undo'], s)
     js("() => { T3.why = T3._why; News.redraw(); }"); pg.wait_for_timeout(300)
-    ok(f'with them back, Done Answering is back ({(say() or {}).get("acts")})', (say() or {}).get('acts') == ['Open in wizard', 'Read', 'Undo', 'Done Answering', 'Check T3'], say())
+    ok(f'with them back, Done Answering is back ({(say() or {}).get("acts")})', (say() or {}).get('acts') == ['Open in wizard', 'Read', 'Undo', 'Done Answering'], say())
     js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === {json.dumps(beds)}); window.__cw = ClaudeWork.write; ClaudeWork.write = async () => {{}}; tickTask(p, t); window.changed(p); News.redraw(); }}")
     pg.wait_for_timeout(300)
     js("() => { ClaudeWork.write = window.__cw; }")

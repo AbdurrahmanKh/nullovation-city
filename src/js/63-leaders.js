@@ -208,7 +208,7 @@ const Leaders = (() => {
   /* The list, with the editor closed and the focus on the leader just edited when there is one, else on the panel. */
   function showList(focusId = null) {
     closeEditor();
-    if (fromPick) { fromPick = false; close(false); const f = $('#pvLeaderFace, #pvLeader'); if (f) f.focus({ preventScroll: true }); return; }
+    if (fromPick) { fromPick = false; close(false); const f = $('#pvLeaderFace, #chPick'); if (f) f.focus({ preventScroll: true }); return; }
     /* on a narrow window the drawer comes back on the list, as the editor covered the map (UX inspection, F10.2) */
     if (!isOpen()) open(); else if (narrowScreen()) Menu.toggleDrawer(true);
     renderSection();
@@ -856,44 +856,10 @@ const Leaders = (() => {
   }
 
   /* ---------- where a leader shows ---------- */
-  /* the leader card under the building's picture in the project view: the face at 96 px (64 until 0.1.57), the name in
-     its color, the role, and what the leader says (0.1.58): since 0.1.69 what the status card says, with its buttons
-     (Leader Bubbles, Round 2, N1: "it tells you the latest things, and if there is an action you can take, you can take
-     it there"), Claude at work included; else its greeting with the next task, in a quote with a bar in its color. The
-     full title is the line's tooltip when the line cuts it short. A building with no leader has Proxima say it, as on
-     the status card, with Pick a leader; with nothing to say, the card offers to pick one. */
-  let lastPick = null;
-  /* Since 0.1.96 (One Leader Card) the card is the same one the bubble and the status card show, its face at 100 px:
-     one page at a time, else the greeting, with Change, or Pick a leader under Proxima. */
-  function card(p, onPick) {
-    lastPick = { pid: p.id, onPick };
-    const l = leaderOf(p), el = News.card(p, 'view');
-    if (!l && !el) return h('button', { id: 'pvLeader', class: 'ld-card empty', type: 'button', title: 'Pick a leader for this building', onclick: onPick },
-      noFace(48), h('span', { class: 'ld-card-text' }, h('b', null, 'No leader yet'), h('span', null, 'Pick a leader')));
-    /* The face is the button (0.2.13, Leaders Main Box, Round 2, P10, his note: "no need, you click on its image to
-       change it"): a click opens Pick a leader, a pencil on its corner while pointed at, as the leader editor's face.
-       Until 0.2.12, Change showed at the card's foot while it was pointed at. With no leader, Pick a leader stays. */
-    const box = h('div', { id: 'pvLeader', class: 'ld-card lc-place' + (l ? '' : ' px-voice') + (el && el.classList.contains('typed') ? ' has-news' : '') }, el,
-      l ? null : h('button', { class: 'btn btn-quiet btn-small ld-change', type: 'button', title: 'Pick a leader for this building', onclick: onPick }, 'Pick a leader'));
-    const f = l && $('.lc-face', box);
-    if (f) {
-      const what = 'Pick another leader, or edit ' + leaderName(l);
-      f.replaceWith(h('button', { id: 'pvLeaderFace', class: f.className + ' lc-face-btn', type: 'button', 'aria-label': what, title: what, onclick: onPick },
-        ...f.childNodes, h('span', { class: 'ld-face-pen lc-face-pen', 'aria-hidden': 'true' }, iconEl('pencil', 14))));
-    }
-    box.style.setProperty('--ld', l ? l.color : News.speakerOf(p).color);
-    return box;
-  }
-  /* The card again, in place, when its building's news changes while the project view shows it. */
-  function redrawCard() {
-    const el = $('#pvLeader');
-    if (!el || !lastPick || typeof FullView === 'undefined' || !FullView.shows(lastPick.pid)) return;
-    const p = getProject(lastPick.pid);
-    if (!p) return;
-    const a = document.activeElement, keep = a && el.contains(a) && a.id ? { id: a.id, at: typeof a.selectionStart === 'number' ? a.selectionStart : null } : null;
-    el.replaceWith(card(p, lastPick.onPick));
-    keepFocus(keep);                                                         // a reply being typed, or an arrow, keeps the focus (0.1.94)
-  }
+  /* inside the building the leader's panel holds its conversations across the whole width (77-chat.js, The Leader's
+     Terminal); until then a leader card sat under the building's picture, a page of news at a time. Drawn again in place
+     when its building's news changes. */
+  const redrawCard = () => Chat.refresh();
   /* the status card's line under the building's name: the face at 48 px (32 until 0.1.57), the name and the role, then
      what its leader says (0.1.59): the building's news, read as the card shows it, and Claude's lines in its voice. A
      building with no leader has Proxima say it, when there is something to say. */
@@ -970,6 +936,6 @@ const Leaders = (() => {
     return lead;
   }
 
-  return { init, loadAll, seat, openCouncil, renderSection, refreshAll, create, edit, open, close, closeEditor, escape, isOpen, editing: () => editing, editorOpen: () => !!editing, pickList, card, redrawCard, statusLine, hub, face, breathe, toastLead,
+  return { init, loadAll, seat, openCouncil, renderSection, refreshAll, create, edit, open, close, closeEditor, escape, isOpen, editing: () => editing, editorOpen: () => !!editing, pickList, redrawCard, statusLine, hub, face, breathe, toastLead,
     url: id => urls.get(id) || null, frame: url => frames.get(url) || null, measure, dropAll, restore, carry, adopt, keep, forget };
 })();

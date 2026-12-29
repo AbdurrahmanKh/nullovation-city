@@ -409,10 +409,10 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.setup]]), moved = !watched || watched.sig !== sig;
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.setup]]), moved = !watched || watched.sig !== sig;
         watched = { at: d.at, setup: d.setup, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, stopping: d.stopping === 1, answering: d.answering === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
+          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof ClaudeInbox !== 'undefined' && Array.isArray(d.commits)) ClaudeInbox.madeByHand(d.commits);   // a commit you made yourself leaves the card
         if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
@@ -423,7 +423,7 @@ const T3 = (() => {
     watchT = setTimeout(readWatch, WATCH_EVERY);
   }
   setTimeout(readWatch, 1500);
-  document.addEventListener('visibilitychange', () => { if (!document.hidden) readWatch(); });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) { readWatch(); readChats(); } });
   const watchLive = () => !!watched && Date.now() - watched.at < WATCH_STALE;
   /* The number of the T3 setup that runs on this PC (Setups), as its watcher says it: 0 from one that says none, null
      while no watcher is heard from. */
@@ -440,7 +440,7 @@ const T3 = (() => {
     if (x.status !== 'waiting' || x.pending != null || !(x.background > 0) || (Array.isArray(x.asks) && x.asks.length)) return x;
     return { ...x, status: 'running', approval: false, bgWait: true };
   }
-  const watchedThread = id => (id && watchLive() && watched.running ? watched.byId.get(id) || null : null);
+  const watchedThread = id => (id && watchLive() && watched.running ? fresher(watched.byId.get(id) || null) : null);
   function watchMoved() {
     if (typeof ClaudeWork !== 'undefined' && ClaudeWork.replace) ClaudeWork.replace();   // a thread that stopped ends Claude at work (0.2.13)
     if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshThreads();
@@ -451,6 +451,71 @@ const T3 = (() => {
     if (typeof Settings !== 'undefined' && Settings.isOpen()) Settings.refresh();
     if (typeof Setups !== 'undefined') Setups.check();                 // an old T3 setup, or one just run
     if (typeof Attack !== 'undefined') Attack.fromWatch();              // an attack's record, and its popup (1.0.0)
+  }
+  /* ---------- whole conversations (The Leader's Terminal, Rounds 1 and 2) ---------- */
+  /* The watcher keeps each conversation whole in the Claude folder, t3/chats/<thread>.json: your messages and Claude's
+     words from the first on, where it stands, what it asks and the model it runs on. What Claude did in between, its
+     commands and file changes, stays in T3. The leader's panel (77-chat.js) says which ones are in view: the city reads
+     those files every CHAT_EVERY, and names them in t3/chat-open.json, written again every CHAT_ASK while they stay in
+     view, so the watcher follows them closely between two of its looks. */
+  const CHAT_EVERY = 600, CHAT_ASK = 20e3;
+  const chats = new Map(), chatSubs = new Set();      // a thread: { stamp, d }; who hears that one moved
+  let viewing = [], askedAt = 0, askedFor = '', chatT = 0, chatBusy = false;
+  const chatFile = id => SUB + '/chats/' + String(id).replace(/[^A-Za-z0-9._-]/g, '_') + '.json';
+  const chatOf = id => (chats.get(id) || {}).d || null;
+  const keepsChats = () => !!(watchLive() && watched.chats);
+  /* A conversation's own file says where it stands before the watcher's next look does. */
+  function fresher(w) {
+    const d = w && chatOf(w.id);
+    if (!d || !(d.at > watched.at)) return w;
+    return { ...w, title: d.title || w.title, status: d.status, updated: d.updated || w.updated, asks: d.asks, approval: d.approval, bgWait: d.bgWait, waits: d.waits };
+  }
+  const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : '');
+  function readChatDoc(d, id) {
+    if (!d || d.app !== 'nullovation-city' || d.kind !== 't3-chat' || d.version !== 1 || d.id !== id || !Array.isArray(d.items)) return null;
+    const items = d.items.filter(i => i && typeof i.n === 'number' && typeof i.text === 'string' && ['you', 'sent', 'claude'].includes(i.by)).map(i => ({
+      n: i.n, by: i.by, at: typeof i.at === 'number' ? i.at : 0, run: typeof i.run === 'number' ? i.run : 0, text: i.text, m: str(i.m, 200), read: i.read === true, from: str(i.from, 200), say: i.say === true, more: i.more === true }));
+    const st = d.stopped && typeof d.stopped === 'object' ? d.stopped : null;
+    return { id, at: d.at || 0, env: str(d.env, 200), title: str(d.title, 200), folder: str(d.folder, 500), status: str(d.status, 40), updated: d.updated || 0, turn: typeof d.turn === 'number' ? d.turn : 0, items,
+      bgWait: d.bgWait === true, waits: Array.isArray(d.waits) ? d.waits.filter(x => typeof x === 'string') : [], asks: Array.isArray(d.asks) ? d.asks : [], approval: d.approval === true,
+      stopped: st ? { why: str(st.why, 400), back: typeof st.back === 'number' ? st.back : null } : null,
+      queued: (Array.isArray(d.queued) ? d.queued : []).filter(q => q && typeof q.text === 'string').map(q => ({ run: str(q.run, 200), text: q.text })),
+      agent: readSel(d.agent) ? { ...readSel(d.agent), ultracode: d.agent.ultracode === true } : null, asked: d.asked && typeof d.asked === 'object' ? d.asked : null };
+  }
+  async function readChat(id) {
+    const f = await ClaudeWork.file(chatFile(id)), had = chats.get(id);
+    if (!f) return false;
+    const stamp = f.lastModified + ':' + f.size;
+    if (had && had.stamp === stamp) return false;
+    let d = null;
+    try { d = readChatDoc(JSON.parse(await f.text()), id); } catch (e) { return false; }      // being swapped: next time
+    if (!d) return false;
+    chats.set(id, { stamp, d });
+    return true;
+  }
+  async function readChats() {
+    clearTimeout(chatT);
+    if (!viewing.length) return;
+    if (!chatBusy && !document.hidden && typeof ClaudeWork !== 'undefined' && ClaudeWork.folder()) {
+      chatBusy = true;
+      const now = Date.now(), sig = viewing.join(' '), moved = [];
+      if (keepsChats() && (sig !== askedFor || now - askedAt > CHAT_ASK)) {
+        askedFor = sig; askedAt = now;
+        try { await ClaudeWork.write(SUB + '/chat-open.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-chat-open', version: 1, at: now, threads: viewing })); } catch (e) { askedFor = ''; }
+      }
+      for (const id of [...viewing]) if (await readChat(id)) moved.push(id);
+      chatBusy = false;
+      if (moved.length) for (const fn of chatSubs) { try { fn(moved); } catch (e) { console.error(e); } }      // one that cannot be drawn never ends the reading
+    }
+    clearTimeout(chatT);
+    chatT = setTimeout(readChats, CHAT_EVERY);
+  }
+  /* The conversations in view, two at most; none, and the reading rests. */
+  function viewChats(ids) {
+    const next = ids.filter((x, i, a) => threadSlug(x) && a.indexOf(x) === i).slice(0, 2);
+    if (next.join(' ') === viewing.join(' ')) return;
+    viewing = next;
+    readChats();
   }
   /* The watcher in Settings, Links: what it sees now, or what is missing. */
   function watchWords() {
@@ -463,7 +528,7 @@ const T3 = (() => {
       + (watched.organizeError ? ' Settling threads failed: ' + watched.organizeError : '')
       + (!watched.using ? " Run the T3 setup again, and it reads Claude's usage too." : !watched.trying ? ' Run the T3 setup again, and in an attack each finished task is tried early with what is merged.' : !watched.tuning ? ' Run the T3 setup again, and in an attack each task runs on a model of its own.'
         : !watched.reviewing ? ' Run the T3 setup again, and in an attack a second Claude can review each finished task.' : !watched.several ? ' Run the T3 setup again, and several attacks can run at once.' : !watched.ultracode ? ' Run the T3 setup again, and Ultracode reaches T3.' : !watched.committing ? ' Run the T3 setup again, and a commit you make yourself leaves the leader’s card.'
-        : !watched.readFirst ? ' Run the T3 setup again, and in an attack you can read each task\u2019s code before it is committed.' : !watched.stopping ? ' Run the T3 setup again, and Cancel stops an analysis in T3.' : watched.waving ? (!watched.answering ? ' Run the T3 setup again, and in an attack a round you answered goes on by itself.' : Setups.isOld('t3') ? ' It is from an older setup: run the T3 setup again.' : '') : ' Run the T3 setup again, and the waves of an attack that start by themselves can be changed until they do.');
+        : !watched.readFirst ? ' Run the T3 setup again, and in an attack you can read each task\u2019s code before it is committed.' : !watched.stopping ? ' Run the T3 setup again, and Cancel stops an analysis in T3.' : watched.waving ? (!watched.answering ? ' Run the T3 setup again, and in an attack a round you answered goes on by itself.' : !watched.chats ? ' Run the T3 setup again, and a leader\u2019s panel shows its conversations whole.' : Setups.isOld('t3') ? ' It is from an older setup: run the T3 setup again.' : '') : ' Run the T3 setup again, and the waves of an attack that start by themselves can be changed until they do.');
   }
 
   /* ---------- settling a task's threads (0.1.98, "Ticking the task also closes the T3") ---------- */
@@ -574,7 +639,7 @@ const T3 = (() => {
   function sessionThread(p, s) {
     const id = s && watchLive() && watched.running && typeof News !== 'undefined' ? News.sureThread(p, s) : '', w = id ? watched.byId.get(id) || null : null;
     if (w) keepPaired(s, w);
-    return w;
+    return fresher(w);
   }
   /* A session's thread once paired, kept in this browser (nullovation-city:t3Sure), so Check T3 still reaches
      it once the watcher no longer lists it: the watcher lists the last day's threads, and a message stays until you act
@@ -671,18 +736,24 @@ const T3 = (() => {
     return envs.size === 1 ? { id: slug, env: [...envs][0], title: (k && k.title) || '' } : null;
   }
   const openTitle = (p, t, th = latest(t)) => !th ? '' : 'Opens its T3 thread' + (th.title ? ', ' + th.title : '') + ': ' + whereOf(p, t, th) + '.';
+  /* A conversation opened from anywhere in the city opens in the leader's panel, large (The Leader's Terminal, Round 1,
+     O1), which has T3's own mark for the rest; without the Claude folder to read it from, in T3 as before. */
+  const here = () => typeof Chat !== 'undefined' && Chat.can();
+  function openHere(p, th, t = null) { if (here()) Chat.openThread(p, th, t); else openThread(th); }
+  const hereTitle = (p, t, th = latest(t)) => !here() ? openTitle(p, t, th) : !th ? '' : 'Opens its conversation' + (th.title && th.title !== t.text ? ', ' + th.title : '') + ': ' + whereOf(p, t, th) + '.';
   /* The T3 mark on a task's row, as the hat is for a round: a click opens its latest thread, its tooltip saying where.
-     A task Claude added has none until it has a conversation of its own (his task "Proper T3 linking"). */
-  function rowButton(p, t, cls = '') {
+     A task Claude added has none until it has a conversation of its own (his task "Proper T3 linking"). Since The Leader's
+     Terminal the conversation opens in the city, in its leader's panel. */
+  function rowButton(p, t, cls = '', still = false) {      // still: its color alone, as in Gus's word
     const th = latest(t);
     if (!th || !th.env) return null;
-    const st = stateOf(p, t), L = isWorking(p, t) ? look() : null;   // moving while Claude works on it (0.2.9)
-    const W = !L && waitsOnYou(p, t) ? look() : null;                // its drones parked while it waits on you
+    const st = stateOf(p, t), L = !still && isWorking(p, t) ? look() : null;   // moving while Claude works on it (0.2.9)
+    const W = !still && !L && waitsOnYou(p, t) ? look() : null;                // its drones parked while it waits on you
     if (L || W) inStep();                                            // in step with the mark it replaces (0.2.18)
     const mark = W ? 'waiting parked' : st === 'approval' ? 'waiting' : st;
-    return h('button', { class: 'icon-btn t3-open' + (mark ? ' ' + mark : '') + (L ? ' t3m-' + L.mark : '') + (cls ? ' ' + cls : ''), type: 'button', 'data-task': t.id, 'aria-label': 'Open in T3: ' + t.text,
-      title: openTitle(p, t, th), html: L ? workingMark(L) : W ? parkedMark(W) : iconSvg('t3', 12),
-      onclick: e => { e.stopPropagation(); openThread(th); } });
+    return h('button', { class: 'icon-btn t3-open' + (mark ? ' ' + mark : '') + (L ? ' t3m-' + L.mark : '') + (cls ? ' ' + cls : ''), type: 'button', 'data-task': t.id, 'aria-label': (here() ? 'Open the conversation: ' : 'Open in T3: ') + t.text,
+      title: hereTitle(p, t, th), html: L ? workingMark(L) : W ? parkedMark(W) : iconSvg('t3', 12),
+      onclick: e => { e.stopPropagation(); openHere(p, th, t); } });
   }
   /* A task's threads in its panel, newest first: each says where it lands and opens it. Since 0.2.10 the head has Link
      a thread, which finds one of Claude's threads the watcher sees and links it, and each row an x that unlinks it; an
@@ -693,7 +764,7 @@ const T3 = (() => {
     const canLink = !t.archived && tiles() !== 'claude' && !why();
     if (!all.length && !canLink) return null;
     const open = canLink && !!pick && pick.tid === t.id;
-    const row = th => h('div', { class: 't3-thread-row' }, h('button', { class: 't3-thread', type: 'button', 'data-thread': th.id, title: openTitle(p, t, th), onclick: () => openThread(th) },
+    const row = th => h('div', { class: 't3-thread-row' }, h('button', { class: 't3-thread', type: 'button', 'data-thread': th.id, title: hereTitle(p, t, th), onclick: () => openHere(p, th, t) },
       h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('t3', 14) }),
       h('span', { class: 't3-thread-text' }, h('span', { class: 't3-thread-title', dir: 'auto' }, th.title || t.text), h('span', { class: 't3-thread-where' }, whereOf(p, t, th)),
         /* its latest message, while the watcher sees it (W2c) */
@@ -723,8 +794,8 @@ const T3 = (() => {
     const from = originOf(t), th = from && (from.env ? from : threadById(from.id));
     if (!th) return null;
     const name = cutWord(from.title || th.title || '', 60);
-    return h('p', { class: 'note pv-from' }, 'Claude added this task in ' + (name ? '“' : ''), h('a', { class: 'pv-from-link', href: '#', dir: 'auto', title: 'Opens that conversation in T3',
-      onclick: e => { e.preventDefault(); openThread(th); } }, name || 'a T3 conversation'), name ? '”.' : '.');
+    return h('p', { class: 'note pv-from' }, 'Claude added this task in ' + (name ? '“' : ''), h('a', { class: 'pv-from-link', href: '#', dir: 'auto', title: here() ? 'Opens that conversation' : 'Opens that conversation in T3',
+      onclick: e => { e.preventDefault(); openHere(p, th); } }, name || 'a T3 conversation'), name ? '”.' : '.');
   }
 
   /* ---------- linking threads (0.2.10, his task "Link T3 Back to the city") ---------- */
@@ -946,7 +1017,7 @@ const T3 = (() => {
   }
 
   /* ---------- talking to a leader with no task (Talk Without a Task, Rounds 1 and 2) ---------- */
-  /* A talk is a question to a building's leader from its leader card (77-talk.js), sent as a new T3 thread in the
+  /* A talk is a question to a building's leader from its panel (77-chat.js), sent as a new T3 thread in the
      building's folder with no task in the city. Once T3 answers, its thread is kept here with the question, so its
      conversation says "your question" and is named by it. Kept 21 days in this browser, as pairings are. */
   const TALKS_KEY = 'nullovation-city:t3Talks', TALK_KEEP = 21 * 864e5;
@@ -1003,52 +1074,59 @@ const T3 = (() => {
      opens a link type of the PC's. With a thread, the helper sends it into that thread (t3 thread send) rather than
      starting one; a task's send names the task, so the thread it lands in is kept on it. A talk (kind 'talk') names
      its question (ask), which its thread is kept with. */
-  async function send({ project: p, folder, text, title, agent, effort, ultracode, task = null, thread = null, kind = 'build', ask = '', tasks = null, onThread = null, failed = null }) {
+  async function send({ project: p, folder, text, title, agent, effort, ultracode, task = null, thread = null, kind = 'build', ask = '', tasks = null, onThread = null, failed = null, on = null }) {
     const no = why();
-    if (no) { toast(no + '.', 'error'); return false; }
-    if (!folder && !thread) { toast("T3 starts a thread in the building's folder: add a link to a folder on this computer.", 'error'); return false; }
+    if (no) { if (on) on({ ok: false, error: no + '.' }); else toast(no + '.', 'error'); return false; }
+    if (!folder && !thread) {
+      const words = "T3 starts a thread in the building's folder: add a link to a folder on this computer.";
+      if (on) on({ ok: false, error: words }); else toast(words, 'error');
+      return false;
+    }
     const a = agent || agentOf(p), e = !thread && a.provider ? effort || effortOf(p) : null, id = newId(), name = String(title || '').trim() || 'the task';
     const u = !thread && offersCode(a) && (ultracode === undefined ? ultracodeOf(p, a) : ultracode);
     const doc = { app: 'nullovation-city', kind: 't3-send', version: 1, id, at: Date.now(), project: p ? p.name : '', folder, title: name.slice(0, 80), message: text,
       ...(thread ? { thread: thread.id } : a.provider ? { provider: a.provider, model: a.model, effort: e.id, ...(u ? { ultracode: true } : {}) } : {}) };
     try { await ClaudeWork.write(SUB + '/send-' + id + '.json', JSON.stringify(doc)); } catch (e) {
-      toast('The city could not write the send into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.', 'error');
+      const words = 'The city could not write the send into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.';
+      if (on) on({ ok: false, error: words }); else toast(words, 'error');
       return false;
     }
     follow('nullovation-t3:send/' + id);
     if (u && ultracode === undefined) codeOn.delete(p.id);          // off again after the send (A2b)
     const tname = task ? task.text : name;
-    pending.set(id, { p, title: name, at: Date.now(), test: false, taken: false, name: tname, kind, ask, onThread, failed, thread: thread ? thread.id : '',
+    pending.set(id, { p, title: name, at: Date.now(), test: false, taken: false, name: tname, kind, ask, onThread, failed, on, thread: thread ? thread.id : '',
       agent: thread ? thread.agent : a.short, effort: thread ? thread.effort || '' : e ? e.id : '', ultracode: thread ? !!thread.ultracode : u,
       ref: task && p ? { pid: p.id, tid: task.id } : null, args: { project: p, folder, text, title, agent: a, effort: e, ultracode: u, task, thread, kind, ask, tasks } });
-    const on = !thread && a.provider && e ? ', on ' + a.label + ' at ' + e.label + ' effort' + (u ? ' with Ultracode' : '') : '';
-    if (kind !== 'analysis') toast(thread ? 'Sending ' + tname + ' to its T3 thread.' : kind === 'talk' ? 'Sending your question to T3' + on + '.' : 'Sending ' + name + ' to T3' + on + '.');
+    const runs = !thread && a.provider && e ? ', on ' + a.label + ' at ' + e.label + ' effort' + (u ? ' with Ultracode' : '') : '';
+    if (kind !== 'analysis' && !on) toast(thread ? 'Sending ' + tname + ' to its T3 thread.' : kind === 'talk' ? 'Sending your question to T3' + runs + '.' : 'Sending ' + name + ' to T3' + runs + '.');
     watch(0);
     return true;
   }
   /* ---------- talking back (0.1.94, City as My Terminal, Round 1, R1 to R3) ---------- */
   /* A reply or an answer goes as a send does: written into the Claude folder, its link followed on the click, the
      helper doing it in T3. A reply names its mode: steer (a running turn, R2), auto (an idle thread starts on it) or
-     queue (the next turn, R2); an answer names the request and each question's answer (R3, i6). */
+     queue (the next turn, R2); an answer names the request and each question's answer (R3, i6). From a leader's panel
+     (The Leader's Terminal, M2, 12) no toast says how it went: extra.on hears it, { ok, message, run, delivery } once T3
+     has it, else why not, and the message there wears it as its mark. */
   async function talk(p, w, doc, say, extra = {}) {
-    const no = why();
-    if (no) { toast(no + '.', 'error'); return false; }
+    const no = why(), out = words => { if (extra.on) extra.on({ ok: false, error: words }); else toast(words, 'error'); return false; };
+    if (no) return out(no + '.');
     if (!w || !w.id) return false;
     const id = newId(), name = String(w.title || '').trim() || 'its thread';
     const full = { app: 'nullovation-city', kind: 't3-send', version: 1, id, at: Date.now(), project: p ? p.name : '', folder: w.folder || '', title: name.slice(0, 80), thread: w.id, ...doc };
     try { await ClaudeWork.write(SUB + '/send-' + id + '.json', JSON.stringify(full)); } catch (e) {
-      toast('The city could not write it into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.', 'error');
-      return false;
+      return out('The city could not write it into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.');
     }
     follow('nullovation-t3:send/' + id);
     pending.set(id, { p, title: name, name, at: Date.now(), test: false, taken: false, talk: true, action: doc.action, mode: doc.mode || '', request: doc.request || '', env: w.env, thread: w.id, ...extra });
-    toast(say);
+    if (!extra.on) toast(say);
     watch(0);
     return true;
   }
-  const reply = (p, w, text, mode) => talk(p, w, { action: 'reply', mode, message: text },
-    mode === 'steer' ? 'Steering Claude on ' + (w.title || 'its thread') + '.' : mode === 'queue' ? 'Queuing it for Claude’s next turn.' : 'Sending it to Claude.');
-  const answer = (p, w, request, answers) => talk(p, w, { action: 'answer', request, answers }, 'Answering Claude on ' + (w.title || 'its thread') + '.');
+  /* agent: the model and effort picked for the conversation a moment ago, which T3 changes it to first (M2, 15's note:
+     "make me able to switch model like in T3"). */
+  const reply = (p, w, text, mode, on, agent = null) => talk(p, w, { action: 'reply', mode, message: text, ...(agent && mode !== 'steer' ? { provider: agent.provider, model: agent.model, effort: agent.effort, ...(agent.ultracode ? { ultracode: true } : {}) } : {}) }, '', { on });
+  const answer = (p, w, request, answers, on) => talk(p, w, { action: 'answer', request, answers }, '', { on });
   /* Done Answering on a round's page (0.2.2, Done until 0.2.15): the word "done", as a reply, so Claude reads the
      round's answers and goes on. An idle thread starts on it; a busy one takes it as its next turn, interrupting
      nothing. A thread the task keeps needs no watcher: t3 thread send names it alone. also: what else the click did,
@@ -1078,17 +1156,16 @@ const T3 = (() => {
   }
   const commit = (p, w, commits) => talk(p, w, { action: 'reply', mode: 'auto', message: commitText(commits) }, 'Telling Claude to commit and push.', { commit: true });
   function saidTalk(s, a) {
+    if (s.on) { s.on(a); readWatch(); return; }
     const lead = s.p && typeof Leaders !== 'undefined' ? Leaders.toastLead(s.p) : null;
     const open = s.env && s.thread ? [{ label: 'Check T3', run: () => follow(threadHref(s.env, s.thread)) }] : [];        // Check T3, Round 1, M2: the name everywhere
     if (!a.ok) {
-      if (s.request && typeof News !== 'undefined') News.unanswer(s.request);
       if (s.failed) s.failed();
       toast(String(a.error || 'T3 did not take it.'), 'error', a.down ? [{ label: 'Open T3', run: () => follow(s.env && s.thread ? threadHref(s.env, s.thread) : T3_WINDOW) }] : open);
       return;
     }
-    const words = s.done ? 'Told Claude you are done on ' + s.name + '.' : s.without ? 'Told Claude to go on without your answers on ' + s.name + '.' : s.commit ? 'Told Claude to commit and push on ' + s.name + '.' : s.action === 'answer' ? 'Answered Claude on ' + s.name + '.'
-      : a.queued && s.mode === 'steer' ? 'T3 took it as Claude’s next turn on ' + s.name + ': the turn could not be steered.'
-      : s.mode === 'steer' ? 'Steered Claude on ' + s.name + '.' : s.mode === 'queue' ? 'Queued for Claude’s next turn on ' + s.name + '.' : 'Sent to Claude on ' + s.name + '.';
+    const words = s.done ? 'Told Claude you are done on ' + s.name + '.' : s.without ? 'Told Claude to go on without your answers on ' + s.name + '.'
+      : s.commit ? 'Told Claude to commit and push on ' + s.name + '.' : 'Sent to Claude on ' + s.name + '.';
     toast(words, '', open, { lead });
     readWatch();
   }
@@ -1126,17 +1203,21 @@ const T3 = (() => {
     : doc.do === 'readFirst' ? askWatcher('tune', { attack, ...doc }, 'readFirst', 'so each task\u2019s code can wait for you to read it')
     : doc.do === 'hold' ? askWatcher('tune', { attack, ...doc }, 'answering', 'so an answered round can wait for you')
     : askWatcher('tune', { attack, ...doc }, 'tuning', 'so a running attack can change a task\u2019s model'));
-  async function askWatcher(name, doc, knows, so) {
+  async function askWatcher(name, doc, knows, so, kind = 't3-attack-' + name) {
     const no = why() || (!watchLive() ? 'The T3 watcher is not running. The T3 setup starts it, in Settings, Links' : !watched.running ? 'T3 is closed: open it, then try again'
       : !watched[knows] ? 'Run the T3 setup again, in Settings, Links, ' + so : '');
     if (no) { toast(no + '.', 'error'); return false; }
     const id = newId();
-    try { await ClaudeWork.write(SUB + '/' + name + '-' + id + '.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-attack-' + name, version: 1, id, at: Date.now(), ...doc })); } catch (e) {
+    try { await ClaudeWork.write(SUB + '/' + name + '-' + id + '.json', JSON.stringify({ app: 'nullovation-city', kind, version: 1, id, at: Date.now(), ...doc })); } catch (e) {
       toast('The city could not write it into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.', 'error');
       return false;
     }
-    return true;
+    return id;
   }
+  /* Stop, and another model, on one conversation (The Leader's Terminal, M2, 14 and 15), asked the same way with
+     t3/chat-ask-<id>.json; how it went is said in the conversation's own file, by the id these return. */
+  const stopTurn = thread => askWatcher('chat-ask', { do: 'stop', thread }, 'chats', 'so Stop works from here', 't3-chat-ask');
+  const changeAgent = (thread, a) => askWatcher('chat-ask', { do: 'agent', thread, provider: a.provider, model: a.model, effort: a.effort, ...(a.ultracode ? { ultracode: true } : {}) }, 'chats', 'so a conversation can change its model from here', 't3-chat-ask');
   /* The Attack popup asks the watcher whether each building's folder can be attacked: t3/attack-check.json, written
      again while the popup is open, and the watcher answers in watch.json for as long as the ask is fresh. Since 1.0.21
      the same ask names the branches attacks left behind, for what still waits on each. */
@@ -1193,7 +1274,7 @@ const T3 = (() => {
           try { await ClaudeWork.remove(SUB + '/' + file); } catch (e) { /* the helper clears it after a day */ }
           const words = 'T3 did not pick up ' + s.title + '. Has the T3 setup run on this PC? It is in Settings, Links.';
           if (s.failed && s.failed() === false) continue;             // cancelled meanwhile: nothing to say
-          if (s.attack) s.onAnswer({ ok: false, error: words }); else toast(words, 'error');
+          if (s.attack) s.onAnswer({ ok: false, error: words }); else if (s.on) s.on({ ok: false, error: words }); else toast(words, 'error');
           continue;
         }
         s.taken = true;                               // the helper took it and T3 is starting the thread
@@ -1204,6 +1285,7 @@ const T3 = (() => {
         if (s.attack) { s.onAnswer({ ok: false, late: true, error: 'No word from T3 on the attack yet. Look in T3 Code.' }); continue; }
         const th = s.talk ? { id: s.thread, env: s.env } : s.args && s.args.thread;       // the thread it went into, else T3 Code itself
         if (s.failed && s.failed() === false) continue;
+        if (s.on) { s.on({ ok: false, late: true, error: 'No word from T3 yet. Look in T3 before you send it again.' }); continue; }
         toast('No word from T3 on ' + s.title + ' yet. Look in T3 Code.', 'error', checkAct(th));
       }
     }
@@ -1268,6 +1350,7 @@ const T3 = (() => {
       return;
     }
     if (!a.ok && s.failed && s.failed() === false) return;
+    if (!a.ok && s.on) { s.on(a); return; }                              // a talk from a leader's panel, which says it there
     if (!a.ok && s.p && (a.down || /^T3 Code is not running/.test(String(a.error || '')))) { holdSend(s); return; }
     if (!a.ok) { toast(String(a.error || 'T3 could not start the thread.'), 'error', checkAct(s.args && s.args.thread)); return; }   // sent into a thread: Check T3 on it
     /* A helper from before 0.2.11 knows no effort, and T3 starts the thread on its own: said, so the setup runs again,
@@ -1281,6 +1364,7 @@ const T3 = (() => {
     if (s.ref) keepThread(s.ref, a, s);
     if (s.onThread && a.thread) s.onThread({ thread: String(a.thread), env: String(a.env || '') });   // whose waves the Attack panel waits for (1.0.23)
     if (s.kind === 'talk' && a.thread) keepTalk(a.thread, { pid: s.p ? s.p.id : '', ask: s.ask || s.title, env: String(a.env || ''), at: Date.now() });
+    if (s.on) { s.on(a); if (oldHelper) toast(oldHelper.trim(), 'error'); readWatch(); return; }
     /* a send that went makes any held for the same task, or the same title, needless: they go, and their news with them */
     let gone = false;
     for (const [k, v] of heldSends) if (v.tid && s.args.task ? v.tid === s.args.task.id : v.name === s.name) { heldSends.delete(k); gone = true; }
@@ -1304,11 +1388,13 @@ const T3 = (() => {
 
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
     effortsOf, offersCode, ultracodeOf, agentLabel, agentHint, defaultFor, shortOf, KNOWN,                // T3's models from T3 itself (1.0.13)
-    threadsOf, latest, originOf, originEl, stateOf, whereOf, openThread, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits, missesCommits,
+    threadsOf, latest, originOf, originEl, stateOf, whereOf, openThread, openHere, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits, missesCommits,
     watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     mergeChat, setupHere,
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
+    viewChats, chatOf, keepsChats, onChat: fn => chatSubs.add(fn), stopTurn, changeAgent, T3_WINDOW,          // whole conversations, in a leader's panel
+    closed: () => !!(watchLive() && !watched.running), watching: () => watchLive(),
     fromUpdate, workedOn, onlyAdded, link, unlink, keepers, addedIn, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
     attack, checkFolders, folderState, keepThread, follow, goOn, letGo, tune, resolve, agentCols, agentFor,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
     talkOf, settleThread, stopThread, agentEls,                                          // talking to a leader with no task (1.0.15)
@@ -1316,5 +1402,5 @@ const T3 = (() => {
     watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [],   // the last word on them, the watcher away or not
     MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, waitsOnYou, dressRow, sample,   // T3 at work (0.2.9)
     _crew: () => ({ legs, drones: crewNow() }),                              // Claude's drones round the mark, for the tests (0.2.18)
-    _test: { times: (take, run) => { TAKE_MS = take; RUN_MS = run; }, warned: v => { orgWarned = !!v; } } };
+    _test: { times: (take, run) => { TAKE_MS = take; RUN_MS = run; }, warned: v => { orgWarned = !!v; }, readChats } };
 })();

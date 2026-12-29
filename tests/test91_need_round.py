@@ -6,7 +6,7 @@ Needs a round (C2); Open in Claude starts on Think (B3); the copies and the summ
 by Claude, takes the mark off, and Undo brings it back. Esc in the panel leaves it, as it leaves pins."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, open_settings, until
+from testkit import FILE, SHOTS, TEST_CITY, open_settings, until, panel_row
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -172,8 +172,9 @@ with sync_playwright() as p:
     ev("() => ClaudeWork.pollNow()")
     ok("Claude's add-round replaces the round and takes the mark off", until(pg, lambda: ev(f"() => {{ const t = {task(T1)}; return !!t.round && t.round.title === 'Draw the beds, Round 2'; }}")) and 'needRound' not in get(T1))
     pg.wait_for_timeout(300)
-    ok("its Undo, on Quill's page, puts back the answered round and the mark",
-       ev("() => { const b = document.querySelector('#pvLeader .ld-line[data-moment=\"round\"] .ld-undo'); if (!b) return false; b.click(); return true; }")
+    panel_row(pg, T1)
+    ok("its Undo, on the round over the panel's box, puts back the answered round and the mark",
+       ev("() => { const b = document.querySelector('#pvLeader .lc-part[data-t=\"wizard\"] .ld-undo'); if (!b) return false; b.click(); return true; }")
        and pg.wait_for_timeout(300) is None and get(T1)['round']['title'] == 'Draw the beds, Round 1' and get(T1).get('needRound') is True)
 
     # ---------- kept, and only where it may be ----------

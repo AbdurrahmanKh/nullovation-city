@@ -309,14 +309,15 @@ with sync_playwright() as p:
     js(f"() => MapView.select('{nc}')"); pg.wait_for_timeout(800)
     line = pg.text_content('#bubble .ld-line[data-moment="finished"]') or ''
     who = js("() => { const l = document.querySelector('#bubble .ld-line[data-moment=\"finished\"]'); return l ? l.closest('.lc').querySelector('.lc-nm').textContent : ''; }")
-    ok(f'the status card says Claude finished, and what, on a page of the leader\'s card, Proxima saying it for a building with no leader (0.1.59; 0.1.96) ({who}: {line[:80]})', who == 'Proxima Pace' and line.startswith('Claude handed Fix the bubble back to you.'))
-    ok('with the start of its reply', 'the bubble sits beside the red one now' in line)
+    what = js("() => { const l = document.querySelector('#bubble .ld-line[data-moment=\"finished\"]'); return l ? l.closest('.lc').querySelector('.lc-tline').textContent : ''; }")
+    ok(f'the status card has what Claude finished on a page of its leader\'s, Proxima for a building with no leader, the conversation named (0.1.59; 0.1.96) ({who}, {what})', who == 'Proxima Pace' and what == 'Fix the bubble')
+    ok(f'with its last words ({line[:80]})', line.startswith('Done: the bubble sits beside the red one now.'))
     pg.screenshot(path=str(SH / '242-claude-card-done.png'), clip=pg.query_selector('#bubble').bounding_box())
     ok('looking at the card counts as seeing it: the tick goes', cb(nc) is None and js(f"() => MapView.bubbleAt('{nc}')['color']") == 'red')
     js("() => MapView.deselect()"); pg.wait_for_timeout(300)
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(800)
     line = pg.text_content('#bubble .ld-line[data-moment="working"]') or ''
-    ok(f'a working session\'s card says so, with its task and start ({line[:70]})', line.startswith('Claude is working on Water the beds on time. Started 2 minutes ago.'))
+    ok(f'a working session\'s card says so, with its task and start, with nothing said by Claude yet ({line[:70]})', line.startswith('Claude is working on Water the beds on time. Started 2 minutes ago.'))
     pg.screenshot(path=str(SH / '243-claude-card-working.png'), clip=pg.query_selector('#bubble').bounding_box())
     ok('a working session stays on the map while you look', cb(gp)['state'] == 'working')
     js("() => MapView.deselect()"); pg.wait_for_timeout(200)
@@ -328,11 +329,11 @@ with sync_playwright() as p:
     js(S('t1', 'done', 'C:\\Users\\me\\city', task='Build the block art skill', project='Nullovation City', reply='The skill is built.'))
     settle()
     js(f"() => MapView.select('{nc}')"); pg.wait_for_timeout(800)
-    fp = js("""() => [...document.querySelectorAll('#bubble .ld-line[data-moment="finished"]')].map(l => ({ says: l.querySelector('.ld-says').textContent, type: l.dataset.type,
+    fp = js("""() => [...document.querySelectorAll('#bubble .ld-line[data-moment="finished"]')].map(l => ({ says: (l.querySelector('.ch-small .ch-text') || {}).textContent || '', type: l.dataset.type,
       task: (l.closest('.lc').querySelector('.lc-tline .ld-task') || {}).textContent || '', btns: [...l.querySelectorAll('.ld-acts button')].map(x => x.textContent) }))""")
     t1p = next((x for x in fp if x['task'] == 'Build the block art skill'), None)
     ok(f'a finish from a city copy is a News page naming its open task in its own line, with no Tick it (0.1.96) ({t1p})', t1p and t1p['type'] == 'news'
-       and t1p['says'].startswith('Claude handed this task back to you.') and t1p['btns'] == ['Noted'] and pg.locator('#bubble .b-claude-tick').count() == 0)
+       and t1p['says'] == 'The skill is built.' and t1p['btns'] == ['Noted'] and pg.locator('#bubble .b-claude-tick').count() == 0)
     pg.screenshot(path=str(SH / '246-claude-tick-it.png'), clip=pg.query_selector('#bubble').bounding_box())
     js("() => [...document.querySelectorAll('#bubble .lc-tline .ld-task')].find(a => a.textContent === 'Build the block art skill').click()"); pg.wait_for_timeout(600)
     t1 = js(f"() => {{ const p = getProject('{nc}'), t = p.todos.find(x => x.text === 'Build the block art skill'); return {{ done: t.done, open: FullView.shows('{nc}') && !!document.querySelector('#pvSide .pv-desc') }}; }}")
@@ -346,11 +347,11 @@ with sync_playwright() as p:
     settle()
     js(f"() => MapView.select('{nc}')"); pg.wait_for_timeout(800)
     fin = js("""() => [...document.querySelectorAll('#bubble .ld-line')].filter(l => ['working', 'waiting', 'failed', 'finished'].includes(l.dataset.moment))
-      .map(l => [l.querySelector('.ld-says').textContent.trim(), (l.closest('.lc').querySelector('.lc-tline') || {}).textContent || ''])""")
+      .map(l => [((l.querySelector('.ld-says') || l.querySelector('.ch-small .ch-text')) || {}).textContent || '', (l.closest('.lc').querySelector('.lc-tline') || {}).textContent || ''])""")
     ok(f'one page a session, the ones handed back before the working one (1.0.19), its task in its own line; no Tick it under any finish (0.1.96); the finishes seen on the card before stay until acted on (0.3.32, Messages Stay) ({fin})',
        fin and fin[-1] == ['Claude is working on this task. Started 2 minutes ago.', 'Try the project view for a week'] and ['Claude handed this task back to you. Just now.', 'Round 3: decide the block art loop'] in fin
-       and ['Claude handed A task the city does not have back to you. Just now.', ''] in fin and ['Claude handed Fix the bubble back to you. Just now.', ''] in fin
-       and ['Claude handed this task back to you. Just now.', 'Build the block art skill'] in fin and pg.locator('#bubble .b-claude-tick').count() == 0 and len(fin) == 6)
+       and ['Claude handed A task the city does not have back to you. Just now.', ''] in fin and ['Done again.', 'Fix the bubble'] in fin
+       and ['The skill is built.', 'Build the block art skill'] in fin and pg.locator('#bubble .b-claude-tick').count() == 0 and len(fin) == 6)
     js("() => MapView.deselect()"); pg.wait_for_timeout(200)
     for k in ('t1', 't2', 't3', 't4', 't5'):
         js(f"() => window.__cf.delete('{k}.json')")
@@ -410,30 +411,33 @@ with sync_playwright() as p:
     ok(f'a ? bubble for the two updates that ask, beside the spark of the session working there (1.0.19) ({cb(gp, "waiting")})',
        cb(gp, 'waiting')['text'] == '?2' and cb(gp, 'waiting')['color'] == 'ask' and cb(gp, 'working')['text'] == '' and cb(gp, 'working')['x'] < cb(gp, 'waiting')['x'])
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(800)
+    fold = pg.text_content('#bubble .lc-fold') or ''
+    ok(f'three changes: its first 2 show, the rest behind a line ({fold})', fold == 'Show 1 more' and pg.locator('#bubble .ld-line[data-moment="asks"]').nth(0).locator('.lc-part').count() == 2)
+    pg.click('#bubble .lc-fold'); pg.wait_for_timeout(200)
     asks = pg.locator('#bubble .ld-line[data-moment="asks"]')
     first = asks.nth(0) if asks.count() else None
     head = first.locator('.ld-says').text_content() if first else ''
-    lines = [x.strip() for x in first.locator('.ld-part-text').all_text_contents()] if first else []
+    lines = [x.replace('Need Approval: ', '').strip() for x in first.locator('.lc-part-text').all_text_contents()] if first else []
     ftask = js("() => { const l = document.querySelector('#bubble .ld-line[data-moment=\"asks\"]'); return l ? (l.closest('.lc').querySelector('.lc-tline') || {}).textContent || '' : ''; }")
-    btns = [[b.strip() for b in first.locator('.ld-part').nth(i).locator('button.btn').all_text_contents()] for i in range(len(lines))] if first else []
+    btns = [[b.strip() for b in first.locator('.lc-part').nth(i).locator('button.btn').all_text_contents()] for i in range(len(lines))] if first else []
     ok(f'the status card names what Claude asks, never its summary, with one time, a Need Approval page each (0.1.68; 0.1.96) ({asks.count()} | {head})', asks.count() == 2 and head == 'Claude wants your OK on 3 changes. Sent just now.'
        and first.get_attribute('data-type') == 'approval' and first.locator('.b-claude-said').text_content() == 'Plans save as files')
     ok(f'a short line for each change, each with its own buttons, No in place of Dismiss; the first change\'s task in the page\'s own line, "this task" in its words (A2; 0.1.96) ({ftask} | {lines} | {btns})', ftask == 'Save a plan as a file'
        and lines == ['Tick this task off.', 'A new description for Draw the beds on a grid.', 'Tick A task that is not there off. It is not open here.']
        and btns == [['Tick it', 'No'], ['Read', 'Apply', 'No'], ['No']])
     second = asks.nth(1).text_content() if asks.count() > 1 else ''
-    ok(f'one change alone has its buttons on the page ({second[:80]})', second.startswith('Claude wants your OK first: a new plan with 1 milestone and 1 task. Sent just now.') and [b.strip() for b in asks.nth(1).locator('.ld-acts button').all_text_contents()] == ['Read', 'Apply', 'No'])
+    ok(f'one change alone has its box and its buttons too ({second[:80]})', second.startswith('Claude wants your OK first. Sent just now.') and 'A new plan with 1 milestone and 1 task.' in second and [b.strip() for b in asks.nth(1).locator('.ld-acts button').all_text_contents()] == ['Read', 'Apply', 'No'])
     pg.screenshot(path=str(SH / '248-claude-asks-first.png'), clip=pg.query_selector('#bubble').bounding_box())
-    first.locator('.ld-part').nth(1).locator('.ld-read').click(); pg.wait_for_timeout(300)
+    first.locator('.lc-part').nth(1).locator('.ld-read').click(); pg.wait_for_timeout(300)
     rd = js("() => { const m = document.querySelector('.modal.panel.cr'); return m && [m.querySelector('#pnTitle').textContent, [...m.querySelectorAll('.cr-h')].map(x => x.textContent), [...m.querySelectorAll('.cr-text')].map(x => x.textContent)]; }")
     ok(f'Read shows the new description whole, and the one it would replace ({rd})', rd and rd[0] == 'A new description for Draw the beds on a grid' and rd[1] == ['The new description', 'Its description now'] and rd[2][0] == 'Drawn at 1:50. Left: labels.')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
-    asks.nth(0).locator('.ld-part').nth(0).locator('.b-claude-tick').click(); pg.wait_for_timeout(700)
+    asks.nth(0).locator('.lc-part').nth(0).locator('.b-claude-tick').click(); pg.wait_for_timeout(700)
     g = js(f"() => {{ const p = getProject('{gp}'); return {{ done: p.todos.find(t => t.text === 'Save a plan as a file').done, desc: p.todos.find(t => t.text === 'Draw the beds on a grid').description }}; }}")
     ok(f'Tick it ticks that task alone, and the rest waits, marked in its pending file ({g})', g['done'] is True and g['desc'] != 'Drawn at 1:50. Left: labels.'
        and js("() => { const f = window.__subjson('inbox/pending/2026-10-14-0910-garden.json'); return !!f && f.changes[0]._settled === 'applied' && !f.changes[1]._settled; }")
-       and pg.locator('#bubble .ld-line[data-moment="asks"]').nth(0).locator('.ld-part').count() == 2)
-    asks.nth(0).locator('.ld-part').nth(0).locator('.b-claude-apply').click(); pg.wait_for_timeout(700)
+       and pg.locator('#bubble .ld-line[data-moment="asks"]').nth(0).locator('.lc-part').count() == 2)
+    asks.nth(0).locator('.lc-part').nth(0).locator('.b-claude-apply').click(); pg.wait_for_timeout(700)
     g = js(f"() => getProject('{gp}').todos.find(t => t.text === 'Draw the beds on a grid').description")
     ok(f'Apply writes the description ({g})', g == 'Drawn at 1:50. Left: labels.' and 'Gave Draw the beds on a grid its new description.' in pg.text_content('#toast'))
     asks.nth(0).locator('.b-claude-dismiss').click(); pg.wait_for_timeout(700)
@@ -452,7 +456,7 @@ with sync_playwright() as p:
     rtask = js("() => { const l = document.querySelector('#bubble .ld-line[data-moment=\"asks\"]'); return l ? (l.closest('.lc').querySelector('.lc-tline') || {}).textContent || '' : ''; }")
     if asks.count(): asks.nth(0).locator('.b-claude-tick').click(); pg.wait_for_timeout(700)
     rep = js(f"() => {{ const t = getProject('{gp}').todos.find(t => t.text === 'Tune the watering reminders'); return [t.done, t.due === ymd(plusDays(startOfDay(Date.now()), 7)), !!t.waiting]; }}")
-    ok(f'Claude ticking a repeat asks first, the task in its own line, and Tick it moves it on a week, waiting ({rep} | {rtask} | {said[:90]})', 'Claude wants your OK first: tick this task off, on to its next date.' in said
+    ok(f'Claude ticking a repeat asks first, the task in its own line, and Tick it moves it on a week, waiting ({rep} | {rtask} | {said[:90]})', 'Tick this task off, on to its next date.' in said
        and rtask == 'Tune the watering reminders' and rep == [False, True, True])
     js(f"() => {{ const p = getProject('{gp}'), t = p.todos.find(t => t.text === 'Tune the watering reminders'); delete t.repeat; delete t.waiting; t.due = ''; changed(p); }}")
     js("() => MapView.deselect()"); pg.wait_for_timeout(200)

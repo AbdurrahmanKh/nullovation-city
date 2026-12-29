@@ -7,7 +7,7 @@ the box in a running attack. Played with the Claude folder held in memory and th
 watcher's side is test115's."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, open_settings, close_settings, until
+from testkit import FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
@@ -57,7 +57,7 @@ with sync_playwright() as p:
     text = lambda sel: ev(f"() => {{ const e = document.querySelector({json.dumps(sel)}); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }}")
     has = lambda sel: ev(f"() => !!document.querySelector({json.dumps(sel)})")
     files = lambda pat: ev("(p) => [...window.__sub.keys()].filter(k => new RegExp(p).test(k)).map(k => JSON.parse(window.__sub.get(k).text))", pat)
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'chats': 1, 'env': 'env-1'}
     def watch(states, extra=None, merge=None, line=(), att=None, **kw):
         ts = [{'key': k, 'title': t, 'branch': 'attack/x-' + k, 'kind': 'build', 'thread': 'mcp:th-' + k, 'state': states.get(k, 'working'), **(extra or {}).get(k, {})} for t, k in KEYS.items()]
         a = {'id': 'aX', 'project': 'Garden planner', 'folder': FOLDER, 'base': 'main', 'started': 0, 'state': 'running', 'env': 'env-1', 'line': list(line), 'merge': merge or {'thread': 'mcp:merge', 'state': 'idle'}, 'finish': {}, 'tasks': ts, 'review': True, 'reviewer': {'model': 'claude-opus-5-6', 'effort': 'high'}, **(att or {})}
@@ -123,8 +123,12 @@ with sync_playwright() as p:
     ok('the line over the rows says a second Claude reviews each', 'A second Claude reviews each finished task, then it is tried with what is merged and merged into main, one at a time.' in (pg.click('[data-key="more-about"]') or text('.atk-says')), text('.atk-says'))
     ok('a task being reviewed says so on its tile, at work', row('k2') == {'tone': 't-work', 'word': 'Being reviewed', 'sub': None, 'why': None, 'then': None, 'act': None}, row('k2'))
     ok('what runs, while something does, is on its tooltip', row('k3')['sub'] is None and ev("() => document.querySelector('.atk-row[data-row=\"k3\"] .atk-tile').title").startswith('Open the garden in a browser.'), row('k3'))
-    ok('its tile opens the review\u2019s conversation, not the task\u2019s', ev("""() => { document.querySelector('[data-key="k-k2"]').click(); return window.__opened.pop(); }""").endswith('mcp%3Arv-k2'))
-    ok('one being fixed says how much, in its own conversation', (row('k4')['word'], row('k4')['sub'], row('k4')['tone']) == ('Fixing 1 problem', None, 't-work') and ev("""() => { document.querySelector('[data-key="k-k4"]').click(); return window.__opened.pop(); }""").endswith('mcp%3Ath-k4'), row('k4'))
+    def tile(key):
+        """The conversation a row's tile opens."""
+        ev("(k) => document.querySelector('[data-key=\"k-' + k + '\"]').click()", key)
+        return large(pg)
+    k = tile('k2'); ok('its tile opens the review\u2019s conversation, not the task\u2019s', k == 't:mcp:rv-k2', k)
+    ok('one being fixed says how much, in its own conversation', (row('k4')['word'], row('k4')['sub'], row('k4')['tone']) == ('Fixing 1 problem', None, 't-work') and tile('k4') == 't:mcp:th-k4', row('k4'))
     line = lambda k: text(f'.atk-row[data-row="{k}"] .atk-reviewed')
     ok('a review that is in says what it came to, on its row', line('k1') == 'Reviewed: 1 problem fixed, 1 problem left as it is and 3 things to look at.Read the review' and line('k4') == 'Reviewed: 1 problem to fix.Read the review' and line('k2') is None, (line('k1'), line('k4')))
     ok('none of it asks anything of you: no red dot, no !', not has('.atk-btn-dot') and not has('.atk-lead-alert'))
@@ -176,7 +180,7 @@ with sync_playwright() as p:
     watch({'k1': 'merged', 'k2': 'stopped'}, extra={**V1, 'k2': RV('k2', back=now() + 3600000)})
     ok('out of usage in it asks nothing of you', row('k2')['word'] == 'Out of usage' and acts('k2') == ['Let go'], (row('k2'), acts('k2')))
     watch({'k1': 'merged', 'k2': 'waiting'}, extra={**V1, 'k2': RV('k2')}, threads=[{'id': 'mcp:rv-k2', 'env': 'env-1', 'title': 'Attack review', 'status': 'waiting', 'folder': FOLDER, 'updated': 1, 'pending': 1, 'approval': True}])
-    ok('one that waits for your OK opens where it asks', row('k2')['word'] == 'Waiting for your OK' and ev("""() => { document.querySelector('[data-key="k-k2"]').click(); return window.__opened.pop(); }""").endswith('mcp%3Arv-k2'), row('k2'))
+    ok('one that waits for your OK opens where it asks', row('k2')['word'] == 'Waiting for your OK' and tile('k2') == 't:mcp:rv-k2', row('k2'))
 
     # ---------- the box in the running attack ----------
     watch({'k1': 'merged'}, extra=V1)

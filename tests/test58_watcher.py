@@ -258,7 +258,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         ev("() => ClaudeWork.poll()"); pg.wait_for_timeout(800)
         ev(f"() => Bubble.open('{other_id}')"); pg.wait_for_timeout(300)
         line = ev("() => { const l = [...document.querySelectorAll('#bubble .ld-line, .ld-line')].find(e => /needs your OK/.test(e.textContent)); return l ? { text: l.textContent, t3: !!l.querySelector('.ld-t3'), title: (l.querySelector('.ld-t3') || {}).title || '' } : null; }")
-        ok('a session in T3 in a building\'s folder: its line gets Open in T3, saying its thread waits for your OK', line and line['t3'] and line['title'] == 'Opens its T3 thread, Run the tests: waiting for your OK.', line)
+        ok('a session in T3 in a building\'s folder: its line gets Open in T3, saying its thread waits for your OK', line and line['t3'] and line['title'] == 'Opens this conversation in T3, to give your OK', line)
         ok('and its thread\'s latest message', line and 'Running the full suite needs your OK.' in line['text'], line)
         pg.screenshot(path=str(SHOTS / '581-watch-card.png'))
         ev("() => { window.__opened.length = 0; }")

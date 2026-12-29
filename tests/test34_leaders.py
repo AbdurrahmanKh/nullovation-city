@@ -223,15 +223,15 @@ with sync_playwright() as p:
     ok('a building with no leader keeps the middle empty', ev("() => { const h = document.querySelector('.wheel-hub'); return !!h && !h.classList.contains('has-leader') && h.children.length === 0; }"))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
 
-    # ---------- the project view's leader card ----------
+    # ---------- the leader's panel in the project view: its leader ----------
     ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
     card = ev("""() => { const c = document.querySelector('#pvLeader'); if (!c) return null;
-        return { name: c.querySelector('.lc-nm').textContent, role: c.querySelector('.lc-role').textContent, img: !!c.querySelector('.lc-face img'),
-          w: Math.round(c.querySelector('.lc-face .ld-face').getBoundingClientRect().width), change: !!c.querySelector('.ld-change'),
+        return { name: c.querySelector('.ld-name').textContent, role: c.querySelector('.ch-who-n > span').textContent, img: !!c.querySelector('.ch-who-f img'),
+          w: Math.round(c.querySelector('.ch-who-f .ld-face').getBoundingClientRect().width), change: !!c.querySelector('.ld-change'),
           face: (c.querySelector('#pvLeaderFace') || {}).title || '', pen: !!c.querySelector('#pvLeaderFace .lc-face-pen'),
           under: !!document.querySelector('.pv-scene') && (document.querySelector('.pv-scene').compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 }; }""")
-    ok(f'the project view has a leader card under the building: the face, 100 px (0.1.96; 96 from 0.1.57, 64 before), the name and the role; the face is the button, a pencil on its corner, and no Change (0.2.13, P10) ({card})', card and card['name'] == 'Gus Grimsby'
-       and card['role'] == 'Garbage Man' and card['img'] and card['w'] == 100 and not card['change'] and card['face'] == 'Pick another leader, or edit Gus Grimsby' and card['pen'] and card['under'])
+    ok(f'the project view has its leader\'s panel under the building: the face, the name and the role; the face is the button, a pencil on its corner, and no Change (0.2.13, P10) ({card})', card and card['name'] == 'Gus Grimsby'
+       and card['role'] == 'Garbage Man' and card['img'] and card['w'] == 84 and not card['change'] and card['face'] == 'Pick another leader, or edit Gus Grimsby' and card['pen'] and card['under'])
     pg.screenshot(path=str(SHOTS / '345-leader-card.png'))
     pg.click('#pvLeaderFace'); pg.wait_for_timeout(300)
     opts = ev("() => [...document.querySelectorAll('#pvSide .ld-opt')].map(o => [o.querySelector('.ld-tile-name').textContent, o.getAttribute('aria-pressed'), Math.round(o.querySelector('.ld-face').getBoundingClientRect().width), o.title])")
@@ -263,7 +263,7 @@ with sync_playwright() as p:
     ok('opened again, the picker shows it pressed', ev("() => [...document.querySelectorAll('#pvSide .ld-opt')].map(o => o.getAttribute('aria-pressed'))") == ['false', 'false', 'true'])
     silc = ev("""() => { const f = document.querySelector('#pvLeader .ld-face'); return { svg: !!f.querySelector('svg'), img: !!f.querySelector('img'),
         bg: getComputedStyle(f).backgroundColor, fill: f.querySelector('svg').getAttribute('fill') }; }""")
-    ok(f'with no portrait, the card shows a silhouette on its signature color ({silc})', silc['svg'] and not silc['img'] and silc['bg'] == 'rgb(143, 208, 247)'
+    ok(f'with no portrait, the panel shows a silhouette on its signature color ({silc})', silc['svg'] and not silc['img'] and silc['bg'] == 'rgb(143, 208, 247)'
        and silc['fill'] == ev("() => shadeHex('#8FD0F7', -0.42)"))
     pg.screenshot(path=str(SHOTS / '347-leader-silhouette.png'), clip={'x': 300, 'y': 340, 'width': 480, 'height': 220})
 
@@ -284,10 +284,10 @@ with sync_playwright() as p:
     ok('its face in the Leaders panel names the buildings it leads, in its tooltip', ev(f"() => document.querySelector('#ldList .ld-tile[data-id=\"{gid}\"]').title") == 'Gus Grimsby, Garbage Man. Leads Garden planner, Nullovation City.')
     quiet(); pg.click('#pvSide .ld-opt[data-id=""]'); pg.wait_for_timeout(300)
     ok(f'No leader leaves the building without one ({toasted()})', lead(nc) == '' and toasted() == 'Nullovation City has no leader now.')
-    emp = ev("() => { const c = document.querySelector('#pvLeader'); return [c.tagName, c.classList.contains('empty'), c.textContent]; }")
-    ok(f'and the card offers to pick one ({emp})', emp == ['BUTTON', True, 'No leader yetPick a leader'])
+    emp = ev("() => { const c = document.querySelector('#pvLeader'); return [c.querySelector('.ld-name').textContent, !!c.querySelector('#pvLeaderFace'), c.querySelector('#chPick').textContent]; }")
+    ok(f'and its panel offers to pick one, under whoever speaks for it ({emp})', emp == ['Worker', False, 'Pick a leader'])
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
-    pg.click('#pvLeader'); pg.wait_for_timeout(300)
+    pg.click('#chPick'); pg.wait_for_timeout(300)
     ok('a click on it opens the picker', pg.is_visible('#pvSide') and ev("() => document.querySelectorAll('#pvSide .ld-opt').length") == 3)
     ok('none of this is work', ev(f"() => getProject('{nc}').activity.some(e => /leader/i.test(e.text))") is False)
     pg.keyboard.press('Escape'); pg.keyboard.press('Escape'); pg.wait_for_timeout(300)

@@ -7,11 +7,13 @@ this pass checks one Need Approval page with every change, Quill's round, one At
 session works on goes to the one session with no task of its own, at work or finished, or whose run it was written in;
 every update of a turn sits under its finish, each summary with its parts; the finish names the update's task; and a
 session with no task is named by its prompt in quotes. A task in a line is a link that wraps with the words, a part's
-buttons follow its words, a status card taller than the map scrolls, and Enter never sits on the card. The city opens
-with a Claude folder held in memory, as in test24."""
+buttons follow its words, a status card taller than the map scrolls, and Enter never sits on the card. Since The
+Leader's Terminal (Round 2, M3, 16) the card of a conversation is a small view of it: Claude's last message in place of
+the leader's line and the summaries, and the parts under it. The city opens with a Claude folder held in memory, as in
+test24."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, panel
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -77,10 +79,8 @@ with sync_playwright() as p:
         parts: [...b.querySelectorAll('#ldSayMore .ld-part-text')].map(x => x.textContent), lparts: [...b.querySelectorAll('.lc-part')].map(x => [[...x.querySelector('.lc-part-text').childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join(''), [...x.querySelectorAll('button.btn')].map(y => y.textContent), x.dataset.t]) }; }""")
     CARD = """() => { const b = document.querySelector('#bubble'); if (b.hidden) return null;
       return { lines: [...b.querySelectorAll('.ld-line')].map(l => ({ moment: l.dataset.moment, type: l.dataset.type, task: (l.closest('.lc').querySelector('.lc-tline') || {}).textContent || '',
-        says: l.querySelector('.ld-says').textContent, words: [...l.querySelectorAll('.b-claude-said')].map(x => x.textContent),
-        parts: [...l.querySelectorAll('.ld-part')].map(x => [x.querySelector('.ld-part-text').textContent, [...x.querySelectorAll('button.btn')].map(y => y.textContent)]),
-        lparts: [...l.querySelectorAll('.lc-part')].map(x => [[...x.querySelector('.lc-part-text').childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join(''), [...x.querySelectorAll('button.btn')].map(y => y.textContent), x.dataset.t]),
-        kids: [...l.children].map(x => x.classList.contains('b-claude-said') ? 'said' : x.classList.contains('ld-part') ? 'part' : x.className.split(' ')[0]) })),
+        says: (l.querySelector('.ld-says') || {}).textContent || '', msg: (l.querySelector('.ch-small .ch-text') || {}).textContent || '', conv: (l.closest('.lc').querySelector('.lc-conv') || {}).textContent || '', words: [...l.querySelectorAll('.b-claude-said')].map(x => x.textContent),
+        lparts: [...l.querySelectorAll('.lc-part')].map(x => [[...x.querySelector('.lc-part-text').childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join(''), [...x.querySelectorAll('button.btn')].map(y => y.textContent), x.dataset.t]) })),
         flip: (b.querySelector('.ld-flip-n') || {}).textContent || '' }; }"""
     card = lambda: js(CARD)
     flat = lambda v: js(f"() => News._test.flat({'true' if v else 'false'})")
@@ -117,10 +117,10 @@ with sync_playwright() as p:
     settle()
     open_card()
     c = card()
-    ok(f'a second update in the same run joins the first on the same page, with both summaries, the ask to tick it off waiting for the turn to end ({c and [[p[0] for p in x["lparts"]] for x in c["lines"]]})', c and len(c['lines']) == 1
+    ok(f'a second update in the same run joins the first on the same page, the ask to tick it off waiting for the turn to end ({c and [[p[0] for p in x["lparts"]] for x in c["lines"]]})', c and len(c['lines']) == 1
        and [p[0] for p in c['lines'][0]['lparts']] == ['A new description for this task.', f'A new description for {T2}.', f'A new description for {T3}.', 'Attached a wizard round with 1 question, Understand the game and its art, Round 2.',
          'Added a note, Where the understanding stands, and a link, Understanding the game (doc).']
-       and c['lines'][0]['words'] == [UPD1['summary'], UPD2['summary']])
+       and c['lines'][0]['words'] == [])                       # no one-line summaries since The Leader's Terminal (Round 2, C1, 10)
     shut(); flat(False)
 
     # ---------- its finish: one report, every part of both updates under it ----------
@@ -153,8 +153,8 @@ with sync_playwright() as p:
     shut()
     open_card()
     c = card()
-    ok(f'the status card says the same page, alone ({c and (c["flip"], [x["says"] for x in c["lines"]])})', c and len(c['lines']) == 1 and c['flip'] == ''
-       and c['lines'][0]['says'] == 'Claude handed this task back to you. Just now.' and len(c['lines'][0]['lparts']) == 6)
+    ok(f'the status card has the same page, alone, Claude\'s last message in the leader\'s line\'s place ({c and (c["flip"], [(x["says"], x["msg"]) for x in c["lines"]])})', c and len(c['lines']) == 1 and c['flip'] == ''
+       and c['lines'][0]['says'] == '' and c['lines'][0]['msg'].startswith("I've fixed the document.") and len(c['lines'][0]['lparts']) == 6)
     ok(f'each change with its own buttons, No in place of Dismiss ({c and [x[1] for x in c["lines"][0]["lparts"]]})', c and [x[1] for x in c['lines'][0]['lparts']][:4] == [
         ['Read', 'Apply', 'No'], ['Tick it', 'No'], ['Read', 'Apply', 'No'], ['Read', 'Apply', 'No']])
 
@@ -176,8 +176,9 @@ with sync_playwright() as p:
 
     # ---------- the leader card in the project view says the same ----------
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
-    v = js("() => { const l = document.querySelector('#pvLeader .ld-line'); return l && [l.querySelector('.ld-says').textContent, l.querySelectorAll('.lc-part').length, !!document.querySelector('#pvLeader .lc-pgn')]; }")
-    ok(f'the leader card in the project view says the same page, every part of it, nothing folded ({v})', v == ['Claude handed this task back to you. Just now.', 6, False]
+    v = panel(pg)
+    ok(f'the panel inside the building has the same conversation, a row of its own, everything it asks over the box and what it added in it, the note brought up to date once, where its newest version came ({v})', [r['name'] for r in v['rows']] == [T1] and v['rows'][0]['state'] == '4 changes to OK'
+       and [x['t'] for x in v['parts']] == ['approval'] * 4 + ['wizard'] and v['added'] == ['Understanding the game (doc)', 'Where the understanding stands'] and v['says'][-1:] == ["I've fixed the document. It now says the Scouts Leader is the main voice today."]
        and not js("() => !!document.querySelector('#pvLeader .lc-fold')"))
     js("() => FullView.close()"); pg.wait_for_timeout(300)
 
@@ -227,8 +228,8 @@ with sync_playwright() as p:
     open_card()
     fin = next((x for x in (card() or {'lines': []})['lines'] if x['moment'] == 'finished'), None)
     q = '\u201che is the main voice right now because I\u2026\u201d'          # cut at a word since 1.0.15
-    ok(f'a finish with no task names the prompt in quotes, cut short, never as a task ({fin and fin["says"]})', fin and fin['says'] == f'Claude handed {q} back to you. Just now.'
-       and not js("() => !!document.querySelector('#bubble .ld-line[data-moment=\"finished\"] .ld-says .ld-task')"))
+    ok(f'a finish with no task names the prompt in quotes, cut short, never as a task ({fin and (fin["conv"], fin["msg"])})', fin and fin['conv'] == q and fin['msg'].startswith('Fixed.') and fin['task'] == q
+       and not js("() => !!document.querySelector('#bubble .ld-line[data-moment=\"finished\"]').closest('.lc').querySelector('.lc-tline .ld-task')"))
     shut()
     js(S('m3', 'working', GARDEN, ask=T3))
     settle()

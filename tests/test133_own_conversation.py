@@ -9,7 +9,7 @@ fake t3 command that makes real git worktrees. Then two tasks that share a conve
 conversation really worked on it, ticks, and the tasks tied the old way."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, until, work_dir
+from testkit import FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, until, work_dir, large
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:500] + ')'))
@@ -97,8 +97,8 @@ try:
     ev(f"() => FullView.openTask('{gp}', '{tid(FIVE[0])}')"); pg.wait_for_timeout(400)
     side = ev("() => ({ rows: document.querySelectorAll('#pvSide .t3-thread-row').length, from: (document.querySelector('#pvSide .pv-from') || {}).textContent })")
     ok('its panel lists no thread, and says at its foot where Claude added it', side == {'rows': 0, 'from': 'Claude added this task in “Garden ideas”.'}, side)
-    pg.click('#pvSide .pv-from-link'); pg.wait_for_timeout(100)
-    ok('a click there opens that conversation', ev("() => window.__opened.slice(-1)[0]") == 't3code://threads/env-1234/mcp%3Achat-1', ev("() => window.__opened.slice(-1)[0]"))
+    pg.click('#pvSide .pv-from-link'); k = large(pg)
+    ok('a click there opens that conversation', k == 't:mcp:chat-1', k)
     pg.screenshot(path=str(SHOTS / 'test133_origin.png'))
 
     # ---------- Build it opens a new conversation ----------
@@ -199,8 +199,10 @@ try:
     ev(f"() => {{ const p = getProject('{gp}'); p.todos.splice(p.todos.indexOf({task(PLAN)}), 1); persistNow(); }}"); pg.wait_for_timeout(500); pg.reload()
     pg.wait_for_function("() => typeof Attack !== 'undefined' && typeof DB !== 'undefined' && DB.projects.length === 2", timeout=20000); pg.wait_for_timeout(500)
     ok('and stay loose, the others gone', threads(BEDS) == [[CHAT, 'added']], threads(BEDS))
-    link = lambda t: ev(f"() => {{ const n = News.t3LinkFor(getProject('{gp}'), {task(t)}); if (n) n.querySelector('a').click(); return n ? window.__opened.slice(-1)[0] : null; }}")
-    ok('Check T3 on a message about a task never opens the conversation that only added it; the one it goes on in, it does', link(BEDS) is None and link(ICONS) == 't3code://threads/env-1234/mcp%3Aalone', [link(BEDS), link(ICONS)])
+    def link(t):
+        """The conversation a task's T3 mark opens, or None with no mark; in T3 here, the Claude folder not let in again since the reload."""
+        return ev(f"() => {{ const n = T3.rowButton(getProject('{gp}'), {task(t)}); window.__opened.length = 0; if (n) n.click(); return window.__opened.pop() || null; }}")
+    ok('a task\'s T3 mark never opens the conversation that only added it; the one it goes on in, it does', link(BEDS) is None and link(ICONS) == 't3code://threads/env-1234/mcp%3Aalone', [link(BEDS), link(ICONS)])
     ok('no console errors', not errors, errors[:5])
     b.close()
 finally:

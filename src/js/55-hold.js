@@ -3,7 +3,7 @@
    at a break instead. Studies of interruptions (Iqbal and Bailey, 2008) found notifications held until a break in the
    work lowered frustration and sped up reactions.
    - At something: a panel open (a task, a note, Settings, Reports, the Leaders panel or a leader's editor, All tasks,
-     the line over the map, Open in Claude, a small panel or a question), inside a building, Edit City, typing in a
+     the line over the map, a leader's conversations open large, Open in Claude, a small panel or a question), inside a building, Edit City, typing in a
      field, or the city's tab out of view; since 0.3.20 a building's status card open too (UX inspection, L1, Round 3:
      "Wait until the card closes"), which you chose to look at, its closing a break.
    - A break (L2): closing a panel, stepping out of a building back to the map, coming back to the city's tab. A pause
@@ -27,7 +27,7 @@ const Hold = (() => {
     return (typeof FullView !== 'undefined' && FullView.isOpen()) || (typeof AllTasks !== 'undefined' && AllTasks.isOpen()) || (typeof Attack !== 'undefined' && Attack.isOpen())
       || (typeof Settings !== 'undefined' && Settings.isOpen()) || (typeof Reports !== 'undefined' && Reports.isOpen())
       || (typeof Leaders !== 'undefined' && (Leaders.isOpen() || Leaders.editorOpen())) || (typeof QuickAdd !== 'undefined' && QuickAdd.isOpen())
-      || (typeof OpenInClaude !== 'undefined' && OpenInClaude.isOpen()) || (typeof Usage !== 'undefined' && Usage.isOpen()) || (typeof Panel !== 'undefined' && Panel.isOpen())
+      || (typeof Chat !== 'undefined' && Chat.isFull()) || (typeof OpenInClaude !== 'undefined' && OpenInClaude.isOpen()) || (typeof Usage !== 'undefined' && Usage.isOpen()) || (typeof Panel !== 'undefined' && Panel.isOpen())
       || (typeof Confirm !== 'undefined' && Confirm.isOpen()) || (typeof MapView !== 'undefined' && MapView.editing && MapView.editing());
   }
   const card = () => typeof Bubble !== 'undefined' && Bubble.isOpen();

@@ -10,7 +10,7 @@ milestone's box picks all its tasks (row 9). And no "null" under Talk. Played wi
 the watcher's file written by hand; what the watcher does with an ask is test98's."""
 import json, re
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, open_settings, close_settings, until
+from testkit import FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:500] + ')'))
@@ -81,9 +81,9 @@ with sync_playwright() as p:
         ev("(d) => window.__subput('t3/watch.json', d)", d)
         ev("() => T3.readWatch()"); pg.wait_for_timeout(250)
 
-    # ---------- no null under Talk ----------
+    # ---------- no null in the leader's panel ----------
     ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(500)
-    ok('under the leader card: Talk, and no word "null" (under every building until 1.0.19)', (text('#pvTalk') or '').startswith('Talk to ') and 'null' not in text('#pvTalk'), text('#pvTalk'))
+    ok('the leader\'s panel, with New talk and no word "null" (under every building until 1.0.19)', 'New talk' in text('#pvLeader') and 'null' not in text('#pvLeader'), text('#pvLeader'))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
 
     ev(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: uid('l'), label: 'Garden repo', url: {json.dumps(FOLDER)}, icon: 'folder', shortcut: true }}); persistNow(); }}""")
@@ -158,11 +158,11 @@ with sync_playwright() as p:
     # the tile opens the conversation, the title the task
     tile = ev("""() => { const r = document.querySelector('.atk-row[data-row="k5"]'), t = r.querySelector('.atk-tile'), a = r.getBoundingClientRect(), b = t.getBoundingClientRect();
       return { tag: t.tagName, full: Math.abs(a.height - b.height) < 1.5 && Math.abs(a.right - b.right) < 1.5, name: t.getAttribute('aria-label'), t3: !!t.querySelector('svg[data-ic="t3"]') }; }""")
-    ok(f'the tile is a button as tall as its row, at its end ({tile})', tile == {'tag': 'BUTTON', 'full': True, 'name': 'Handed back to you. Open the conversation of Publish the app in T3', 't3': True}, tile)
+    ok(f'the tile is a button as tall as its row, at its end ({tile})', tile == {'tag': 'BUTTON', 'full': True, 'name': 'Handed back to you. Open the conversation of Publish the app', 't3': True}, tile)
     pg.click('.atk-row[data-row="k5"] .atk-tile'); pg.wait_for_timeout(100)
-    ok('a click opens its conversation, in T3 for now', opened() == 't3code://threads/env-1/mcp%3Ath-k5', opened())
+    k = large(pg); ok('a click opens its conversation', k == 't:mcp:th-k5', k)
     pg.click('.atk-row[data-row="k1"] .atk-tile'); pg.wait_for_timeout(100)
-    ok('while it merges, the merge\'s conversation', opened() == 't3code://threads/env-1/mcp%3Amerge', opened())
+    k = large(pg); ok('while it merges, the merge\'s conversation', k == 't:mcp:merge', k)
     pg.click('.atk-row[data-row="k3"] .atk-row-title'); pg.wait_for_timeout(300)
     ok('a click on the title still opens the task in its building', ev("() => FullView.isOpen()") and T3t in (text('#pvSide') or ''))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150); pg.keyboard.press('Escape'); pg.wait_for_timeout(250)
