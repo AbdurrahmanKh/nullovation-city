@@ -615,14 +615,24 @@ const Proxima = (() => {
     requestAnimationFrame(() => box.classList.add('show'));
   }
   /* A page done with: said, and gone from News. */
+  function hear(x) {
+    if (typeof x === 'string') state.spoke[x] = proximaReport(x).per.key;
+    else if (x.kind === 'usage') state.usage[x.key] = 'heard';
+    else state.parties = state.parties.filter(y => y.key !== x.key);
+    save();
+  }
   function done(i) {
-    const x = queue[i];
-    if (x == null) return;
-    if (typeof x === 'string') { state.spoke[x] = proximaReport(x).per.key; save(); }
-    else if (x.kind === 'usage') { state.usage[x.key] = 'heard'; save(); }
-    else { state.parties = state.parties.filter(y => y.key !== x.key); save(); }
+    if (queue[i] == null) return;
+    hear(queue[i]);
     queue.splice(i, 1);
     newsAgain();
+  }
+  /* Her face's x in News (1.1.10): every page she waits with is done with, unheard; a report stays in Reports, its dot on. */
+  function dismiss() {
+    if (!queue.length) return;
+    queue.forEach(hear);
+    queue = [];
+    if (saying) hush(); else newsAgain();
   }
   /* Her bubble closes; what it held waits in News, and none of it opens by itself again. */
   function hush() {
@@ -679,7 +689,7 @@ const Proxima = (() => {
     if (state.parties.length) newsAgain();
     setInterval(() => { refresh(); check(); usage(); }, 60000);        // a new day, week or month while the city stays open
   }
-  return { init, refresh, renderCard, renderDot, usage, yieldToGus, openReport, check, hush, announce, holder, open, isSaying: () => !!saying, saying: () => saying && saying.kind, report: proximaReport,
+  return { init, refresh, renderCard, renderDot, usage, yieldToGus, openReport, check, hush, announce, holder, open, dismiss, isSaying: () => !!saying, saying: () => saying && saying.kind, report: proximaReport,
     busy: () => !!saying, waiting: () => (holder() ? queue.filter(stands).length : 0), redraw: () => draw(),
     _test: { sayMs: ms => { sayMs = ms; }, state: () => JSON.parse(JSON.stringify(state)), forget: () => { state = { read: {}, spoke: {}, parties: [], usage: {} }; save(); queue = []; }, queue: () => [...queue] } };
 })();

@@ -687,12 +687,13 @@ const News = (() => {
     if (gl) { const f = own(gl); f.garbage = Gus.report().tasks; fs.splice(fs.indexOf(f), 1); fs.unshift(f); }
     for (const f of fs) {
       const reports = f.reports || 0, garbage = f.garbage != null, alone = garbage && !f.items.length && !reports;
+      const canDismiss = f.items.length || reports || (garbage && !!Gus.clean());                   // all but garbage still out (1.1.10; a building's news alone until then)
       const n = alone ? f.garbage : f.items.length + reports + (garbage ? 1 : 0);
       const who = f.name + (f.role ? ', ' + f.role : '');
       tiles.push(tile({ k: f.k, name: f.name, face: faceOf(f, 48), n, color: f.color,
         title: alone ? who + (f.garbage ? ': ' + plural(f.garbage, 'task', 'tasks') + ' between the city and clean streets' : '') + '. Open the garbage report.'
           : who + ': ' + plural(n, 'piece of news', 'pieces of news') + '. Hear it.',
-        open: () => { Menu.closeDrawer(); if (garbage) Gus.open(); else if (reports) Proxima.open(); else openFace(f.k); }, dismiss: f.items.length ? () => dismiss(f.k) : null }));
+        open: () => { Menu.closeDrawer(); if (garbage) Gus.open(); else if (reports) Proxima.open(); else openFace(f.k); }, dismiss: canDismiss ? () => dismiss(f.k) : null }));
     }
     /* Quiet (0.1.91): the switch in the section's head, the section kept in view while it is on */
     const q = typeof Hold !== 'undefined' && Hold.quiet(), qb = $('#newsQuiet');
@@ -707,14 +708,18 @@ const News = (() => {
       if (b) b.focus({ preventScroll: true }); else { const any = $('.news-face', box); if (any) any.focus({ preventScroll: true }); }
     }
   }
-  /* A face's dismiss: its news is read without being heard; what sticks for a reason (a bubble on the map, Claude's
-     changes in the status card) stays where it shows (N2). */
+  /* A face's dismiss: all it holds is read without being heard, a building's news and, since 1.1.10, its position's own,
+     the reports and street parties and Clean streets; what sticks for a reason (a bubble on the map, Claude's changes in
+     the status card, garbage still out) stays where it shows (N2). */
   function dismiss(k) {
     const es = [];
     for (const p of DB.projects) for (const pg of sayPages(p)) if (pg.sp.k === k) es.push(entryOf2(p, pg));
     const ids = es.flatMap(e => e.ids);
     if (bub && bub.list.some(e => es.some(x => x.id === e.id))) hide();
     readIds(ids);
+    const holds = who => { const l = who.holder(); return !!l && k === 'ld:' + l.id; };
+    if (holds(Proxima)) Proxima.dismiss();
+    if (holds(Gus)) Gus.dismiss();
     const next = $('#newsList .news-face');
     if (next) next.focus(); else { const s = $('#search'); if (s) s.focus({ preventScroll: true }); }
   }

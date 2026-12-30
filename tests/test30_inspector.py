@@ -366,6 +366,23 @@ with sync_playwright() as p:
     pg.click('#pxSayMin'); pg.wait_for_timeout(300)
     ok('Minimize: her bubble goes, and all three still wait in News', not pg.is_visible('#pxSay') and ev("() => Proxima.waiting()") == 3)
     ev("() => { Proxima.hush(false); }")
+    # 1.1.10: her face's x in News, with only her own reports, or a party and a building's news beside them
+    tile = lambda: ev("() => { const t = document.querySelector('.news-tile[data-k=\"ld:proxima\"]'); return t && [t.querySelector('.news-badge').textContent, !!t.querySelector('.news-dismiss')]; }")
+    ok(f'1.1.10 her face has its x with only her three reports waiting ({tile()})', tile() == ['3', True])
+    pg.hover('.news-tile[data-k="ld:proxima"]'); pg.wait_for_timeout(150)
+    ok('it shows while she is pointed at', ev("() => getComputedStyle(document.querySelector('.news-tile[data-k=\"ld:proxima\"] .news-dismiss')).opacity") == '1')
+    pg.locator('#sbNews').screenshot(path=str(SHOTS / '310-proxima-dismiss.png'))
+    hall = ev("() => DB.projects.find(p => p.name === 'Nullovation City').id")
+    ev(f"() => {{ const p = getProject('{hall}'); News.add(p, 'week_quiet', {{ task: 'Publish the app' }}, {{ ref: {{ week: ymd(weekStartOf(Date.now())) }}, key: 'week:t30' }}); Proxima.announce(p, p.milestones[0], 3); }}")
+    pg.wait_for_timeout(300)
+    ok(f'a street party and a building\'s news with them: one face, all counted ({tile()})', tile() == ['5', True])
+    px_face(); pg.wait_for_timeout(300)
+    pg.hover('.news-tile[data-k="ld:proxima"]'); pg.click('.news-tile[data-k="ld:proxima"] .news-dismiss'); pg.wait_for_timeout(500)
+    ok('one press takes all of it away, her open message too, and her face with it', tile() is None and not pg.is_visible('#pxSay') and ev("() => Proxima.waiting()") == 0
+       and ev("() => Proxima._test.state().parties.length") == 0 and not ev("() => News._test.state().items.some(x => x.key === 'week:t30')"))
+    ok('dismissed, not read: Reports keeps its dot for them', ev("() => Object.keys(Proxima._test.state().read).length") == 0 and ev("() => document.querySelector('#btnOpenReports').classList.contains('has-news')"))
+    pg.reload(); pg.wait_for_timeout(2200)
+    ok('and a reload brings none of it back', tile() is None and ev("() => Proxima.waiting()") == 0)
 
     # a narrow window: her card in the drawer, and a report that fits
     pg.set_viewport_size({'width': 700, 'height': 800}); pg.wait_for_timeout(200)

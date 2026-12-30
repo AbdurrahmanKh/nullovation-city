@@ -158,6 +158,12 @@ const Gus = (() => {
     if (clean && line === clean) clean = '';
     hush();
   }
+  /* His face's x in News, on Clean streets alone (1.1.10): garbage still out has none, since it says itself. */
+  function dismiss() {
+    if (!clean) return;
+    clean = '';
+    hush();
+  }
   function hush() {
     clearTimeout(sayTimer);
     if (T) T.hush();
@@ -217,6 +223,6 @@ const Gus = (() => {
     }
     setInterval(render, 60000);                                // a new day or a late task's new day, quietly
   }
-  return { init, loaded, render, report, reportLine, fixLine, fill, LINES, say, hush, heard, open, shows, holder, isSaying: () => saying, line: () => line, waiting: () => !!waiting, clean: () => clean,
+  return { init, loaded, render, report, reportLine, fixLine, fill, LINES, say, hush, heard, open, dismiss, shows, holder, isSaying: () => saying, line: () => line, waiting: () => !!waiting, clean: () => clean,
     _test: { sayMs: ms => { sayMs = ms; }, days: () => ({ ...days }), forget: () => { days = {}; saveDays(); } } };
 })();

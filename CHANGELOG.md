@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.10 (2026-12-30)
+
+Proxima can be dismissed from the side bar again (his report: "I cannot dismiss proxima from side bar now, the x is gone").
+- **The x on her face in News:** there whatever she holds, her reports, a street party or word of an old setup too. Until now it came only with a building's news.
+- **One press takes all of it away:** her open message with it. A report dismissed this way stays unread in Reports.
+- **Clean streets:** goes with the x on its face too. Garbage still out has none, as before.
+
 ## 1.1.9 (2026-12-30)
 
 Deleting a task takes its wizard round's row out of Needs you (his report: "I have a task with Red (not green) Decision wizard wording under it, and I cannot close this task").
