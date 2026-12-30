@@ -66,14 +66,24 @@ const Rounds = (() => {
      connected, the file in place first for the app to read; else in a tab, carrying the round. With no Claude folder,
      its answers come back as a file dropped here. */
   function wizard(p, t) {
-    const r = t && t.round;
-    if (!r) return;
+    if (t && t.round) openRound(t.round, () => stamps.delete(t.id));
+  }
+  /* A round by its file's name in the Claude folder's wizard-rounds, as a link in a conversation names it (76-chatlinks.js):
+     the one a task keeps, else the file's. false when there is none to open. */
+  async function openFile(name) {
+    for (const p of DB.projects) { const t = p.todos.find(x => x.round && x.round.file === name); if (t) { wizard(p, t); return true; } }
+    const dir = ClaudeWork.folder(), f = dir && await readFile(dir, name);
+    if (!f || !f.w || !f.w.round) return false;
+    openRound({ title: roundTitleOf(f.w.round), file: name, q: f.w.round, a: f.w.answers });
+    return true;
+  }
+  function openRound(r, wrote = () => {}) {
     const dir = typeof ClaudeWork !== 'undefined' ? ClaudeWork.folder() : null, opening = 'Opening ' + r.title + ' in your wizard.';
     const app = !!dir && wizardOpens() === 'app' && !wizardSetting();
     if (!app) openWizard(r);
     if (!dir) { toast(opening + ' Once it is answered, save its file there and drop it on this task.'); return; }
     (async () => {
-      try { if (!(await hasFile(dir, r.file))) { await writeFile(dir, r); stamps.delete(t.id); } }
+      try { if (!(await hasFile(dir, r.file))) { await writeFile(dir, r); wrote(); } }
       catch (e) {
         if (app) openWizard(r);
         toast(opening + ' Its file could not be written in the Claude folder, so save its file in the wizard once it is answered, and drop it on this task.', 'error');
@@ -370,6 +380,6 @@ const Rounds = (() => {
   /* The round's file for Cowork, when its full path is known. */
   const files = t => (t && t.round && roundPath(t.round) ? [roundPath(t.round)] : []);
 
-  return { wizard, openWizard, openLink, appLink, take, dropFile, poll, fromChange, mark, unmark, remove, hatButton, chip, card, view, answersList, answer, dropLine, files, fileText, writeFile, readFile,
+  return { wizard, openFile, openWizard, openLink, appLink, take, dropFile, poll, fromChange, mark, unmark, remove, hatButton, chip, card, view, answersList, answer, dropLine, files, fileText, writeFile, readFile,
     answersLine, ANNOUNCE_MS };
 })();

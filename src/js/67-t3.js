@@ -13,7 +13,7 @@ const T3 = (() => {
   const TILES_KEY = 'nullovation-city:openTiles';    // which tiles Open in Claude shows: both, t3 or claude
   const SETTLE_KEY = 'nullovation-city:t3Settle';    // '0' when ticking a task leaves its T3 threads as they are (0.1.98)
   const SUB = 't3', EVERY = 1000;
-  let TAKE_MS = 15000, RUN_MS = 180000;              // nobody took the send; no answer from T3 after it was taken
+  let TAKE_MS = 15000, RUN_MS = 180000, BRING_MS = 12000;              // nobody took the send; no answer from T3 after it was taken
   /* What a send can name: T3's default first, the agent and model T3 starts a new thread with (T3's own setting, under
      Settings, Threads, or the project's own), then Claude's models. Since 1.0.13 (his task "The T3 option doesn't have
      the newest Claude Models 5.6", T3 New Models, Round 1) the models come from T3 itself: the watcher reads T3's list each
@@ -414,11 +414,11 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.setup]]);
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.setup]]);
         moved = !watched || watched.sig !== sig;
         watched = { at: d.at, setup: d.setup, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, files: d.files === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
+          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, files: d.files === 1, docs: d.docs === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof ClaudeInbox !== 'undefined' && Array.isArray(d.commits)) ClaudeInbox.madeByHand(d.commits);   // a commit you made yourself leaves the card
         watched.cafe = d.cafe === 1;                                         // it writes the cafe's talks
@@ -1250,6 +1250,22 @@ const T3 = (() => {
      t3/chat-ask-<id>.json; how it went is said in the conversation's own file, by the id these return. */
   const stopTurn = thread => askWatcher('chat-ask', { do: 'stop', thread }, 'chats', 'so Stop works from here', 't3-chat-ask');
   const changeAgent = (thread, a) => askWatcher('chat-ask', { do: 'agent', thread, provider: a.provider, model: a.model, effort: a.effort, ...(a.ultracode ? { ultracode: true } : {}) }, 'chats', 'so a conversation can change its model from here', 't3-chat-ask');
+  /* A file of this PC that a conversation names, brought as it is now (76-chatlinks.js): asked with t3/chat-ask-<id>.json,
+     naming the conversation and the path, and answered as t3/<id>.done.json: { text } for a document, { file } for a
+     picture's copy in t3/files, or { why }. null when nothing came in time. */
+  const bringsFiles = () => !why() && watchLive() && watched.running && watched.docs;
+  async function bringFile(thread, path) {
+    const id = await askWatcher('chat-ask', { do: 'file', thread, path }, 'docs', 'so a document opens here', 't3-chat-ask'), until = Date.now() + BRING_MS, name = SUB + '/' + id + '.done.json';
+    while (id && Date.now() < until) {
+      await new Promise(ok => setTimeout(ok, 150));
+      let d = null;
+      try { d = JSON.parse(await ClaudeWork.read(name)); } catch (e) { continue; }      // not there yet, or being swapped
+      if (!d || d.app !== 'nullovation-city' || d.id !== id) continue;
+      try { await ClaudeWork.remove(name); } catch (e) { /* the helper clears it after a day */ }
+      return d.ok ? { text: typeof d.text === 'string' ? d.text : null, file: (ChatFiles.readList([{ name: 'a picture', file: d.file }])[0] || {}).file || '' } : { why: str(d.why, 300) };
+    }
+    return null;
+  }
   /* The Attack popup asks the watcher whether each building's folder can be attacked: t3/attack-check.json, written
      again while the popup is open, and the watcher answers in watch.json for as long as the ask is fresh. Since 1.0.21
      the same ask names the branches attacks left behind, for what still waits on each. */
@@ -1426,7 +1442,7 @@ const T3 = (() => {
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     mergeChat, setupHere,
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
-    viewChats, chatOf, keepsChats, onChat: fn => chatSubs.add(fn), stopTurn, changeAgent, T3_WINDOW,          // whole conversations, in a leader's panel
+    viewChats, chatOf, keepsChats, onChat: fn => chatSubs.add(fn), stopTurn, changeAgent, bringsFiles, bringFile, T3_WINDOW,          // whole conversations, in a leader's panel
     closed: () => !!(watchLive() && !watched.running), stopped, watching: () => watchLive(),
     fromUpdate, workedOn, onlyAdded, link, unlink, keepers, addedIn, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
     attack, checkFolders, folderState, keepThread, follow, goOn, letGo, tune, resolve, agentCols, agentFor, askWatcher,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
@@ -1435,5 +1451,5 @@ const T3 = (() => {
     watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [], able: what => !!(watched && watched[what]),   // its last word on them, and what it can do, the watcher away or not
     MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, waitsOnYou, dressRow, sample,   // T3 at work (0.2.9)
     _crew: () => ({ legs, drones: crewNow() }),                              // Claude's drones round the mark, for the tests (0.2.18)
-    _test: { times: (take, run) => { TAKE_MS = take; RUN_MS = run; }, warned: v => { orgWarned = !!v; }, readChats } };
+    _test: { times: (take, run, bring = 12000) => { TAKE_MS = take; RUN_MS = run; BRING_MS = bring; }, warned: v => { orgWarned = !!v; }, readChats } };
 })();

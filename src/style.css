@@ -964,6 +964,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .pv-desc.desc-full:focus-visible { outline-offset: 4px; }
 .desc-full .md .md-h1 { font-size: 32px; } .desc-full .md .md-h2 { font-size: 26px; } .desc-full .md .md-h3 { font-size: 21px; }
 .desc-full .md .md-h4 { font-size: 18px; } .desc-full .md .md-h5 { font-size: 16px; } .desc-full .md .md-h6 { font-size: 14.5px; }
+.doc-read .dl-wait { color: var(--ink-soft); }                      /* a document a link in a conversation opens, until it is there */
 @media (max-width: 640px) { .modal.panel.desc-full { width: 100%; height: 100%; max-height: none; } }
 .pv-task-foot { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; margin: 4px 0 6px; }
 .pv-task-foot > .btn-accent { margin-bottom: 8px; }

@@ -273,6 +273,6 @@ const ChatFiles = (() => {
   /* A file let go just beside the panel would open in the city's place: there it does nothing. */
   document.addEventListener('dragover', e => { if (!e.defaultPrevented && hasFiles(e.dataTransfer) && document.querySelector('.ch')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
 
-  return { over: o => { words = o; }, add, count, strip, hint, saving, claim, giveBack, move, wire, refAt, inked, refs, keep, held, readList, readPics, say, shots, line, claudes, clicked, close, isOpen: () => !!pop, pasted, dropOn,
+  return { over: o => { words = o; }, add, count, strip, hint, saving, claim, giveBack, move, wire, refAt, inked, refs, keep, held, readList, readPics, say, shots, line, claudes, clicked, view, close, isOpen: () => !!pop, pasted, dropOn,
     _test: { box: key => of(key).map(x => ({ file: x.file, name: x.name, img: x.img, size: x.size, w: x.w, h: x.h, waits: !!x.wait })), keys: () => [...box.keys()], clear: () => { box.clear(); kept.clear(); pics.clear(); }, kept: () => Object.fromEntries(kept) } };
 })();

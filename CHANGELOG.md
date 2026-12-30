@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.17 (2026-12-31)
+
+A link in a leader's conversation opens what it names (his task "Analyze : everything else in T3", from Everything Else in T3, Round 1).
+- **A wizard round** opens in your wizard, as Wizard it does.
+- **A document (.md)** opens over the city to read, the links inside it opening too, with Show in File Explorer.
+- **A picture** opens large over the city.
+- **Another conversation,** whose link did nothing until now, opens in its building's panel.
+- **Any other link,** or one with Ctrl held, goes where it went before, and so do links in descriptions and notes.
+- **The T3 watcher** brings the document or picture as it is now, and only one Claude named in that conversation. It needs the T3 setup run again, in Settings, Links.
+
 ## 1.1.16 (2026-12-31)
 
 The tests run shorter and trip less (his task "Optimize tests long times", from Shorter Tests, Rounds 1 and 2). In the tool itself, one fix to Sync.

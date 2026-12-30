@@ -334,5 +334,5 @@ const Markdown = (() => {
   /* a plain line without its bullet, number or box, to name something by */
   const bare = line => line.trim().replace(/^(?:[\u2022\u2610\u2611]|\d{1,9}[.)])\s+/, '');
 
-  return { schema: S, read, write, tick, dom, links, plain, bare, inline, safeHref, imgSrc };
+  return { schema: S, read, write, tick, dom, links, plain, bare, inline, safeHref, imgSrc, hrefOf };
 })();

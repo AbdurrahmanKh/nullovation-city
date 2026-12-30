@@ -129,7 +129,8 @@ city about twice a second. What Claude did in between, its commands and files, s
 works joins its turn, and an answer to its question goes in: both by an agent signed in at full access for that one
 message, as a ticked task's threads are settled, since a narrower key may not touch your threads. Stop, and a
 conversation's model changed from the city, are asks the city writes as t3/chat-ask-<id>.json, naming the thread and
-nothing to say to it.
+nothing to say to it. So is a document (.md) or a picture that a conversation names, when you click its link there: the
+watcher answers with it as it is now, and with no other file (Everything Else in T3, Round 1).
 
 A picture or another file pasted where you write to a leader (Pictures in the Chat, Round 1) is saved by the city in
 t3/files, and the send names it: it goes into T3 as your message's own attachment, so Claude sees it at once. A queued
@@ -148,7 +149,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 7                                          # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 8                                          # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -2320,6 +2321,8 @@ CHAT_BUDGET = 1.5                             # seconds one look spends on conve
 CHAT_KEEP = 21 * 86400                        # seconds a conversation's file stays after its last change
 FOLLOW_EVERY = 0.5                            # seconds between two looks at the one in view
 AGENT_EVERY = 5.0                             # seconds before the model of the one in view is read again
+BRING_PATH = re.compile(r'^[A-Za-z]:\\[^\x00-\x1f<>"|?*]{1,400}\.(?:md|markdown|png|jpe?g|webp|gif)$', re.I)       # what a click in a conversation may ask to see
+DOC_NAME, DOC_MOST = re.compile(r'\.(?:md|markdown)$', re.I), 2 * 1024 * 1024
 STOP_STALE = 60000                            # ms: an ask to stop older than this would stop a later turn
 
 
@@ -2422,14 +2425,18 @@ class Shown:
                 continue
             try:
                 path = path if os.path.exists(path) else urllib.parse.unquote(path)
-                at = os.stat(path)
-                name = self.keep(path, 'c-' + hashlib.sha1((os.path.normcase(path) + '|' + str(at.st_mtime_ns) + '|' + str(at.st_size)).encode('utf-8')).hexdigest()[:24])
+                name = self.copied(path)
                 if name:
                     out[said] = name
             except Exception:
                 if had.get(said) and (self.dir / had[said]).is_file():
                     out[said] = had[said]         # else it stays a link
         return out
+
+    def copied(self, path):
+        """A picture's copy as it is now, by its name; '' when it is none the city can show."""
+        at = os.stat(path)
+        return self.keep(path, 'c-' + hashlib.sha1((os.path.normcase(path) + '|' + str(at.st_mtime_ns) + '|' + str(at.st_size)).encode('utf-8')).hexdigest()[:24])
 
     def sweep(self, chats):
         """What no conversation kept here shows any more goes, three weeks after it came."""
@@ -2446,7 +2453,32 @@ class Shown:
 class Chats:
     def __init__(self, folder):
         self.dir, self.ask, self.kept, self.swept = folder / SUB / CHATS, folder / SUB / CHAT_OPEN, {}, 0.0
-        self.shown = Shown(folder)
+        self.shown, self.beside = Shown(folder), {}
+
+    LINKED = re.compile(r'\]\(\s*<?([^)>\n]+)>?')
+
+    def bring(self, tid, path):
+        """A document or a picture on this PC, as it is now, for the city to open from a conversation (Everything Else in T3,
+        Round 1, C1): { ok, text }, { ok, file }, or why not. Only one that Claude named in that conversation, or that a
+        document brought from there links to: an ask alone opens no other file of the PC."""
+        spelled = lambda s: s.replace('/', '\\').lower()
+        want, beside = spelled(path), self.beside.setdefault(tid, set())
+        if want not in beside and not any(want in spelled(t) or want in spelled(urllib.parse.unquote(t)) for t in (i['text'] for i in self.held(tid)['items'] if i['by'] == 'claude')):
+            return {'ok': False, 'why': 'Claude does not name that file in this conversation.'}
+        p = pathlib.Path(path)
+        try:
+            if not DOC_NAME.search(path):
+                name = self.shown.copied(path)
+                return {'ok': True, 'file': name} if name else {'ok': False, 'why': 'It is no picture the city can show.'}
+            if p.stat().st_size > DOC_MOST:
+                return {'ok': False, 'why': 'It is too long to read here.'}
+            text = p.read_text(encoding='utf-8', errors='replace')
+        except FileNotFoundError:
+            return {'ok': False, 'why': 'It is not there any more.'}
+        except Exception as e:
+            return {'ok': False, 'why': 'It could not be read: ' + (getattr(e, 'strerror', '') or type(e).__name__) + '.'}
+        beside.update(spelled(os.path.normpath(os.path.join(str(p.parent), urllib.parse.unquote(m.split('#')[0].strip())))) for m in self.LINKED.findall(text))
+        return {'ok': True, 'text': text}
 
     def path(self, tid):
         return self.dir / (re.sub(r'[^A-Za-z0-9._-]', '_', tid) + '.json')
@@ -3017,12 +3049,22 @@ class Watcher:
 
     def chat_asks(self):
         """What the city asks of one conversation (t3/chat-ask-<id>.json): Stop, or another model. Each names the thread, and
-        nothing to say to it. How it went is said in the conversation's own file."""
+        nothing to say to it. How it went is said in the conversation's own file. Or a file it names, to read: that one is
+        answered as a send is, in <id>.done.json."""
         def fine(d):
             return isinstance(d.get('thread'), str) and SLUG.match(d['thread']) and isinstance(d.get('id'), str) and SLUG.match(d['id']) and (
-                d.get('do') == 'stop' and time.time() * 1000 - d['at'] < STOP_STALE or d.get('do') == 'agent' and bool(d.get('model')) and not read_agent(d, '')[1])
+                d.get('do') == 'stop' and time.time() * 1000 - d['at'] < STOP_STALE or d.get('do') == 'agent' and bool(d.get('model')) and not read_agent(d, '')[1]
+                or d.get('do') == 'file' and isinstance(d.get('path'), str) and bool(BRING_PATH.match(d['path'])))
         for d in take_asks(self.folder, 'chat-ask', 't3-chat-ask', fine):
             tid, why = d['thread'], ''
+            if d['do'] == 'file':
+                try:
+                    if not self.chats.held(tid)['items']:      # kept by a watcher from before: read whole first
+                        self.converse(tid)
+                except Exception as e:
+                    watch_log('Reading the conversation ' + tid + ': ' + str(e))
+                write_answer(self.folder, d['id'], self.chats.bring(tid, d['path']))
+                continue
             if d['do'] == 'agent':
                 why = configure_thread(tid, read_agent(d, '')[0])
             else:
@@ -4102,6 +4144,7 @@ class Watcher:
         settles['stopping'] = 1                   # and stops the thread of an analysis you cancel, then settles it
         settles['answering'] = 1                  # and has a task go on by itself a minute after its round is answered
         settles['files'] = 1                      # a message takes pictures and other files, and those of a conversation are kept to show
+        settles['docs'] = 1                       # and brings a document or a picture a conversation names, for the city to open
         settles['waving'] = 1                     # and takes the waves to come of a running attack, changed
         settles['chats'] = 1                      # and keeps whole conversations, stops a turn and changes a model when asked (The Leader's Terminal)
         try:

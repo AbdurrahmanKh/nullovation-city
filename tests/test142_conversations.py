@@ -154,6 +154,41 @@ for bad in ({'do': 'agent', 'thread': 'mcp:one', 'provider': 'x y', 'model': 'z'
 t3.calls.clear(); t3.cli.clear(); w.rest(0.7)
 ok('an ask for anything else, or for no thread T3 would know, does nothing', not t3.cli and not [c for c in t3.calls if c[1] == 't3_thread_interrupt'] and not list(SUB.glob('chat-ask-*.json')), t3.cli)
 
+# ---------- a document or a picture a conversation names, for the city to open (Everything Else in T3, Round 1, C1) ----------
+import struct, zlib
+def png(path):
+    c = lambda k, d: struct.pack('>I', len(d)) + k + d + struct.pack('>I', zlib.crc32(k + d))
+    path.write_bytes(b'\x89PNG\r\n\x1a\n' + c(b'IHDR', struct.pack('>IIBBBBB', 2, 2, 8, 2, 0, 0, 0)) + c(b'IDAT', zlib.compress(b'\0' * 14)) + c(b'IEND', b''))
+docs = t3.garden / 'Garden docs'; docs.mkdir()
+(docs / 'plan.md').write_text('# The plan\n\nSee [the beds](beds.md#grid) and ![](shot.png).', encoding='utf-8')
+(docs / 'beds.md').write_text('Beds: \u0623\u0631\u0636', encoding='utf-8'); (docs / 'secret.md').write_text('Nobody named this', encoding='utf-8'); (docs / 'keys.json').write_text('{}', encoding='utf-8')
+png(docs / 'shot.png'); (docs / 'not.png').write_text('words', encoding='utf-8'); (docs / 'long.md').write_text('x' * (2 * 1024 * 1024 + 1), encoding='utf-8')
+f = lambda name: str(docs / name)
+t3.turn('mcp:one')
+t3.say('mcp:one', 'claude', 'It is in [the plan](<' + f('plan.md').replace('\\', '/').replace(' ', '%20') + '>), with ' + ', '.join(f(n) for n in ('not.png', 'gone.md', 'long.md', 'keys.json')) + '.')
+t3.over('mcp:one'); w.look()
+def bring(path, tid='mcp:one', **o):
+    i = ask('file', tid, path=path, **o); w.rest(0.7)
+    out = SUB / (i + '.done.json'); d = json.loads(out.read_text(encoding='utf-8')) if out.exists() else None
+    if d: out.unlink()
+    return d and {k: v for k, v in d.items() if k in ('ok', 'text', 'file', 'why')}
+t3.signins.clear(); t3.calls.clear()
+refused = lambda x: bool(x) and x['ok'] is False and bool(x.get('why')) and 'text' not in x and 'file' not in x
+ok('the watcher says it brings a document', json.loads((SUB / 'watch.json').read_text(encoding='utf-8')).get('docs') == 1)
+ok('a file nobody named there is not read, and neither is one a document names before it was opened', all(refused(x) for x in (bring(f('secret.md')), bring(f('beds.md')), bring(f('plan.md'), 'cli:long'))))
+got = bring(f('plan.md')); ok('a document Claude links comes whole, its address written the way a link is', got == {'ok': True, 'text': '# The plan\n\nSee [the beds](beds.md#grid) and ![](shot.png).'}, got)
+got = bring(f('beds.md')); ok('then the ones it links to, beside it', got == {'ok': True, 'text': 'Beds: \u0623\u0631\u0636'}, got)
+(docs / 'beds.md').write_text('Changed', encoding='utf-8'); ok('as it is now, not as it was', bring(f('beds.md')) == {'ok': True, 'text': 'Changed'})
+got = bring(f('shot.png')); ok('a picture as a copy the city can show', got and got['ok'] and (SUB / 'files' / got['file']).read_bytes() == (docs / 'shot.png').read_bytes(), got)
+got = [bring(f(n)) for n in ('not.png', 'gone.md', 'long.md')]
+ok('what cannot be shown says why', all(refused(x) for x in got) and len({x['why'] for x in got}) == 3, got)
+old = SUB / 'chats' / 'mcp_one.json'; d = chat('mcp:one'); d.pop('files'); d['items'] = []; old.write_text(json.dumps(d), encoding='utf-8'); w.chats.kept.pop('mcp:one'); w.chats.beside.clear()
+ok('a conversation kept by a watcher from before is read whole first', (bring(f('plan.md')) or {}).get('ok') is True, log()[-300:])
+t3.calls.clear()
+got = [bring(x) for x in (f('keys.json'), '\\\\server\\share\\plan.md', 'plan.md', '', 7)] + [bring(f('plan.md'), ago=20 * 60_000)]
+ok('no other kind of file, no other computer\'s, and no old ask', got == [None] * 6 and not list(SUB.glob('chat-ask-*.json')), got)
+ok('and T3 is asked nothing for any of it', not t3.signins and not [c for c in t3.calls if c[1] != 't3_thread_read' and 'configure' not in c[1] and c[1] != 't3_queue'], [c[1] for c in t3.calls][:9])
+
 # ---------- its files ----------
 t3.close(); w.look()
 ok('T3 closed, the conversations stay to read', len(list((SUB / 'chats').iterdir())) == 5 and said(chat('mcp:one')), len(list((SUB / 'chats').iterdir())))

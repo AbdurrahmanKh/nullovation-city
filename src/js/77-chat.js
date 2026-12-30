@@ -606,6 +606,7 @@ const Chat = (() => {
     ChatFiles.dropOn(v.root, () => takes(v), () => firstName(getProject(v.pid)), v.body);
     new ResizeObserver(() => { if (v.stick && inView(v)) { v.flow.scrollTop = v.flow.scrollHeight; spot(v); } }).observe(v.inn);      // a picture read a moment later grows its message
     v.root.addEventListener('click', e => clicked(v, e));
+    v.root.addEventListener('pointerover', e => ChatLinks.pointed(e, threadIn(v)));
     v.root.addEventListener('pointerdown', e => { if (e.target.closest('.lc-part button, .ch-acts button, .ch-x')) actedAt = Date.now(); }, true);
     v.root.addEventListener('keydown', e => viewKey(v, e));
     v.root.addEventListener('animationend', e => { const r = e.target.closest('.fresh'); if (r) r.classList.remove('fresh'); });
@@ -973,8 +974,9 @@ const Chat = (() => {
     else return;
     e.preventDefault(); e.stopPropagation();
   }
+  const threadIn = v => (v.c && v.c.th ? v.c.th.id : '');
   function clicked(v, e) {
-    if (ChatFiles.clicked(e)) return;
+    if (ChatFiles.clicked(e) || ChatLinks.clicked(e, getProject(v.pid), threadIn(v))) return;
     const b = e.target.closest('button');
     if (!b) return;
     const d = b.dataset;
@@ -1141,7 +1143,8 @@ const Chat = (() => {
     if (!got && !mine) return null;
     const open = e => { if (e.target.closest('a, button') || (e.type === 'keydown' && e.key !== 'Enter')) return; e.preventDefault(); e.stopPropagation(); if (where === 'say') News.hide(); openPage(p, c.pages[0].gk); };
     const cut = b => { const x = b.querySelector('.ch-b'), t = b.querySelector('.ch-text'); x.classList.add('ch-cut'); requestAnimationFrame(() => x.classList.toggle('more', t.scrollHeight > t.clientHeight + 3)); if (can()) { x.setAttribute('role', 'button'); x.tabIndex = 0; x.title = 'Open the conversation'; x.addEventListener('click', open); x.addEventListener('keydown', open); } return b; };
-    return h('div', { class: 'ch-small' }, got ? cut(bubbleEl({ kids: [md(got.text)], text: got.text, time: got.at, cls: 'noface' })) : null,
+    const id = c.th ? c.th.id : '';
+    return h('div', { class: 'ch-small', onclick: e => ChatLinks.clicked(e, p, id), onpointerover: e => ChatLinks.pointed(e, id) }, got ? cut(bubbleEl({ kids: [md(got.text)], text: got.text, time: got.at, cls: 'noface' })) : null,
       mine ? bubbleEl({ mine: true, kids: wordsOf(cutWord(mine.text, 240)), text: mine.text, time: mine.at, mark: mine.mark, cls: 'noface', foot: mine.mark === 'bad' ? h('div', { class: 'ch-bad' }, h('span', null, 'Not sent.'), h('button', { class: 'btn btn-small', type: 'button', onclick: e => { e.stopPropagation(); again(mine.id); } }, 'Send it')) : null }) : null);
   }
   function boxEl(c, where) {
