@@ -43,7 +43,7 @@ const Chat = (() => {
   const can = () => typeof T3 !== 'undefined' && T3.tiles() !== 'claude' && !T3.why();
 
   /* ---------- what you wrote, until T3 has it, and your answers ---------- */
-  /* Each is { id, pid, thread, kind: say, talk or answer, text, at, st }: st is its mark, clock on its way, one T3 has it,
+  /* Each is { id, pid, thread, kind: say, talk or answer, text, files, at, st }: st is its mark, clock on its way, one T3 has it,
      bad not sent, with why. T3's own copy takes its place once the conversation holds it. An answer keeps its question,
      and stays, since T3 shows it nowhere among the messages. */
   const SENT_KEY = 'nullovation-city:chatSent', SENT_KEEP = 21 * 864e5, SAID_KEEP = 864e5, SENT_MAX = 200;
@@ -70,6 +70,7 @@ const Chat = (() => {
   const kept = new Map();                                    // a building: conversations opened here by their thread, or stopped here, which no page of news holds
   const last = new Map();                                    // a building: its rows as last drawn, for which comes next once one goes
   const picks = new Map();                                   // a question of Claude's: what is picked so far, before it is sent
+  const pickFiles = new Map();                               // and the files that go with those answers, each with its question
   const drafts = new Map();                                  // a conversation: what is typed in its box, while the page stays open
   const picked = new Map();                                  // a thread: the model and effort asked for it, until T3 has them
   const stopping = new Map();                                // a thread: when Stop was pressed, until its turn is over
@@ -141,13 +142,13 @@ const Chat = (() => {
   }
   function nameOf(p, c) {
     if (c.news) return '';                                   // a row of news is its leader's words
-    if (c.talk0) return '“' + cutWord(c.talk0.text, 140) + '”';
+    if (c.talk0) return c.talk0.text ? '“' + cutWord(c.talk0.text, 140) + '”' : ChatFiles.say(c.talk0.files || []);
     if (c.task) return c.task.text;
     const id = c.th ? c.th.id : '', title = norm((c.doc && c.doc.title) || (c.w && c.w.title) || (c.th && c.th.title));
     if (T3.mergeChat(id) || /^Attack merge: /.test(title)) return 'The merges of the attack';
     if (/^Attack analysis: /.test(title)) return 'The analysis of the attack’s tasks';
     if (/^Attack review: /.test(title)) return 'The review of ' + title.slice(15);
-    if (c.talk) return '“' + cutWord(c.talk.ask, 140) + '”';
+    if (c.talk) return c.talk.ask ? '“' + cutWord(c.talk.ask, 140) + '”' : title || 'A talk';
     const what = c.s ? ClaudeWork.what(p, c.s) : 'a task';
     return what !== 'a task' ? what : title ? '“' + title + '”' : 'A conversation with Claude';
   }
@@ -216,7 +217,7 @@ const Chat = (() => {
     const named = re => (name(re) ? ': ' + name(re) : '');
     if (m(/^\/[a-z-]+$/)) return 'skip';                     // a command of the terminal's, such as /compact
     if (i.from) return F('Another conversation of Claude’s wrote here');
-    if (m(/^\[User attached /)) return F('You attached a file, in T3', false);
+    if (m(/^\[User attached /) && !ChatFiles.held(i).length) return F('You attached a file, in T3', false);
     if (m(/^# Attack merge:/)) {
       if (m(/^Go on with this merge/m)) return F('The attack asked Claude to go on with the merge of ' + task);
       if (m(/^The user has read this task's code: commit it now/m)) return F('You read the code of ' + task + ': commit it');
@@ -252,9 +253,10 @@ const Chat = (() => {
     return null;
   }
   /* Your words alone: what Claude gets in a new talk names the building and its leader first (message). */
-  const ownWords = i => (i.by === 'sent' ? i.text.replace(/^Project: .*\n(?:Leader: .*\n)?\n/, '') : i.text).trim();
-  /* A picture on this PC cannot show in a page: it is a link, as T3 has it. */
-  const md = text => Markdown.dom(String(text).replace(/!\[([^\]]*)\]\(([^)]*)\)/g, (w, alt, u) => (/^(https?:|data:image)/i.test(u) ? w : '[' + (alt || 'a picture') + '](' + u + ')')), { readOnly: true });
+  const ownWords = i => { const x = (i.by === 'sent' ? i.text.replace(/^Project: .*(?:\nLeader: .*)?(?:\n\n|$)/, '') : i.text).trim(); return /^\[User attached /.test(x) && ChatFiles.held(i).length ? '' : x; };
+  /* A picture on this PC that the T3 watcher could not copy cannot show in a page: it is a link, as T3 has it. */
+  const mdLinks = text => Markdown.dom(String(text).replace(/!\[([^\]]*)\]\(([^)]*)\)/g, (w, alt, u) => (/^(https?:|data:image)/i.test(u) ? w : '[' + (alt || 'a picture') + '](' + u + ')')), { readOnly: true });
+  const md = (text, pics) => (pics ? ChatFiles.claudes(text, pics, mdLinks) : mdLinks(text));       // and one it did shows where Claude put it (76-chatfiles.js)
 
   /* ---------- a message as it shows ---------- */
   const MARK = { clock: ['mClock', 11, 'On its way'], one: ['mOne', 11, 'T3 has it'], two: ['mTwo', 15, 'Claude read it'], bad: ['mBad', 11, 'Not sent'] };
@@ -267,7 +269,7 @@ const Chat = (() => {
     return h('div', { class: 'ch-row ' + (mine ? 'mine' : 'theirs') + (tail ? ' ch-tail' : '') + (cls ? ' ' + cls : '') }, face, h('div', { class: 'ch-b' + (long === false ? ' ch-long' : '') }, body,
       long === null ? null : h('button', { class: 'ch-all', type: 'button', 'aria-expanded': String(long) }, long ? 'Show less' : 'Show it all'), meta), foot);
   }
-  const wordsOf = text => String(text).split('\n').map(x => h('p', { dir: 'auto' }, ...Markdown.links(x)));
+  const wordsOf = (text, files = []) => [ChatFiles.shots(files, text), ...(String(text).trim() || !files.length ? String(text).split('\n').map(x => h('p', { dir: 'auto' }, ...ChatFiles.line(x, files))) : [])].filter(Boolean);
   const isLong = text => text.length > 1400 || text.split('\n').length > 18;
   const faceEl = (sp, on = true) => h('span', { class: 'ch-face' }, on ? News.faceOf(sp, 34) : null);
 
@@ -286,7 +288,7 @@ const Chat = (() => {
       const k = 'm' + i.n;
       if (i.by === 'claude') { rows.push({ k, at: i.at, t: answers.get(i.run) === i.n ? 'answer' : 'note', i }); continue; }
       const f = foldOf(i);
-      if (f !== 'skip') rows.push(f ? { k, at: i.at, t: 'fold', i, f } : { k, at: i.at, t: 'mine', text: ownWords(i), mark: i.read ? 'two' : 'one' });
+      if (f !== 'skip') rows.push(f ? { k, at: i.at, t: 'fold', i, f } : { k, at: i.at, t: 'mine', text: ownWords(i), files: ChatFiles.held(i), mark: i.read ? 'two' : 'one' });
     }
     /* what the city knows happened there: what Claude added and committed, your answers, and what you just wrote */
     const left = News.leftIn(p, c.lone ? { pages: c.pages } : { thread: id, session: c.s ? c.s.session : '' });
@@ -298,7 +300,7 @@ const Chat = (() => {
       for (const n of c.task.notes || []) if (byClaude(n) && !said.has(n.id) && (n.updatedAt || n.at) >= d.items[0].at) more.push({ k: 'n' + n.id, at: n.updatedAt || n.at, t: 'added', add: { todos: [], notes: [n.id], links: [], updated: [] } });
     }
     for (const e of mineIn(c)) more.push({ k: 's' + e.id, at: e.at, t: e.kind === 'answer' ? 'reply' : 'sent', e });
-    if (d) d.queued.filter(q => !sent.some(e => e.thread === id && e.kind === 'say' && norm(e.text) === norm(q.text))).forEach(q => more.push({ k: 'q' + q.run, at: Date.now(), t: 'mine', text: q.text, mark: 'one', queued: true, untimed: true }));   // T3 does not say when
+    if (d) d.queued.filter(q => !sent.some(e => e.thread === id && e.kind === 'say' && norm(e.text) === norm(q.text))).forEach(q => more.push({ k: 'q' + q.run, at: Date.now(), t: 'mine', text: q.text, files: q.files, mark: 'one', queued: true, untimed: true }));   // T3 does not say when
     more.sort((a, b) => a.at - b.at);
     const all = [];
     let j = 0;
@@ -323,23 +325,23 @@ const Chat = (() => {
         if (i < all.length && all[i].t === 'reply') { run.pop(); i--; all[i].t = 'answer'; if (!run.length) continue; }       // what it said before it asked stays, once you answered
         const live = i >= all.length && (c.run || c.bg), a = fmtTime(run[0].at), z = fmtTime(run[run.length - 1].at);
         foldLine(r.k, plural(run.length, 'note', 'notes') + (live ? ' so far' : ' while it worked'), a === z ? a : a + ' to ' + z,
-          () => run.map(x => h('div', { class: 'ch-note' }, h('time', null, fmtTime(x.at)), h('div', { class: 'md', dir: 'auto' }, md(x.i.text)))), 'left', run.length + ':' + run[run.length - 1].i.text.length);
+          () => run.map(x => h('div', { class: 'ch-note' }, h('time', null, fmtTime(x.at)), h('div', { class: 'md', dir: 'auto' }, md(x.i.text, x.i.pics)))), 'left', run.length + ':' + run[run.length - 1].i.text.length);
         continue;
       }
       if (r.t === 'answer' || r.t === 'note') {
         const last1 = !(nx && nx.t === 'answer' && same);
-        put(r.k, [r.i.text.length, r.at, last1, r.i.more].join(), () => bubbleEl({ kids: [md(r.i.text), r.i.more ? h('p', { class: 'ch-cutoff' }, 'T3 has more of it.') : null], text: r.i.text, time: r.at, tail: last1, face: faceEl(sp, last1) }));
+        put(r.k, [r.i.text.length, Object.keys(r.i.pics || {}).length, r.at, last1, r.i.more].join(), () => bubbleEl({ kids: [md(r.i.text, r.i.pics), r.i.more ? h('p', { class: 'ch-cutoff' }, 'T3 has more of it.') : null], text: r.i.text, time: r.at, tail: last1, face: faceEl(sp, last1) }));
       } else if (r.t === 'added') el(r.k, addedEl(p, sp, r));
       else if (r.t === 'commit') el(r.k, h('div', { class: 'ch-did' }, ...r.els()));
       else if (r.t === 'reply') {
         const e = r.e;
         el(r.k + 'q', bubbleEl({ kids: e.qs.flatMap(q => [q.head ? h('p', { class: 'ch-qh' }, q.head) : null, h('p', { dir: 'auto' }, ...Markdown.links(q.q))]).filter(Boolean), time: e.at, face: faceEl(sp) }));
-        mineBlock(r.k, { text: e.qs.map(q => q.a).join('\n'), at: r.at, mark: e.st === 'one' ? 'two' : e.st, e }, true);
-      } else mineBlock(r.k, r.t === 'sent' ? { text: r.e.text, at: r.at, mark: r.e.st, queued: r.e.queued && r.e.st === 'one', e: r.e } : r, !(same && r.t === 'mine'));
+        mineBlock(r.k, { text: e.qs.map(q => q.a).join('\n'), files: e.files, at: r.at, mark: e.st === 'one' ? 'two' : e.st, e }, true);
+      } else mineBlock(r.k, r.t === 'sent' ? { text: r.e.text, files: r.e.files, at: r.at, mark: r.e.st, queued: r.e.queued && r.e.st === 'one', e: r.e } : r, !(same && r.t === 'mine'));
     }
     function mineBlock(k, r, tail) {
-      const long = isLong(r.text) ? isOpen(k) : null, e = r.e || null, time = r.untimed ? 0 : r.at;
-      put(k, [r.text.length, time, r.mark, tail, long, r.queued, e ? e.why : ''].join(), () => bubbleEl({ mine: true, kids: wordsOf(r.text), text: r.text, time, mark: r.mark, tail, queued: r.queued, long, cls: e ? 'pending' : '',
+      const long = isLong(r.text) ? isOpen(k) : null, e = r.e || null, time = r.untimed ? 0 : r.at, files = r.files || [];
+      put(k, [r.text.length, files.map(f => f.file + f.name).join(), time, r.mark, tail, long, r.queued, e ? e.why : ''].join(), () => bubbleEl({ mine: true, kids: wordsOf(r.text, files), text: r.text, time, mark: r.mark, tail, queued: r.queued, long, cls: e ? 'pending' : '',
         foot: r.mark === 'bad' ? h('div', { class: 'ch-bad' }, h('span', null, /^(No word|The city was)/.test(e.why || '') ? e.why : 'Not sent: ' + (e.why || 'T3 did not take it.')),
           h('button', { class: 'btn btn-small ch-again', type: 'button', 'data-sent': e.id }, 'Send it'),
           h('button', { class: 'icon-btn ch-forget', type: 'button', 'data-sent': e.id, 'aria-label': 'Take it back', title: 'Take it back: it is not sent', html: iconSvg('close', 10) })) : null }));
@@ -396,8 +398,8 @@ const Chat = (() => {
     if (!c || !c.doc) return;
     const used = new Set(), gone = [];
     for (const e of sent.filter(x => x.kind !== 'answer' && x.thread === c.doc.id)) {
-      const i = c.doc.items.find(y => y.by !== 'claude' && !used.has(y.n) && ((e.m && y.m === e.m) || (norm(ownWords(y)) === norm(e.body || e.text) && (e.kind === 'talk' || y.at >= e.at - MIN))));
-      if (i) { used.add(i.n); gone.push(e.id); }
+      const i = c.doc.items.find(y => y.by !== 'claude' && !used.has(y.n) && ((e.m && y.m === e.m) || (norm(ownWords(y)) === norm(e.body || e.text) && (e.text || !e.m || e.queued) && (e.kind === 'talk' || y.at >= e.at - MIN))));
+      if (i) { used.add(i.n); gone.push(e.id); ChatFiles.keep(i.m, e.files); }
     }
     if (gone.length) editSent(() => { sent = sent.filter(e => !gone.includes(e.id)); });
   }
@@ -442,13 +444,14 @@ const Chat = (() => {
     if (!(one && sendAnswers(c))) moved();
   }
   function sendAnswers(c) {
-    const req = c.ask, got = picks.get(req.request) || {}, answers = {}, qs = [];
+    const req = c.ask, got = picks.get(req.request) || {}, answers = {}, qs = [], files = pickFiles.get(req.request) || [];
     for (const q of req.questions) {
       const v = got[q.id];
       if (v == null || (Array.isArray(v) && !v.length)) return false;
       answers[q.id] = v; qs.push({ head: q.header || '', q: q.question || '', a: [].concat(v).map(x => x.replace(REC, '')).join(', ') });
     }
-    const e = { id: uid('cs'), pid: c.pid, thread: c.th.id, kind: 'answer', request: req.request, qs, answers, text: '', at: Date.now(), st: 'clock' };
+    const e = { id: uid('cs'), pid: c.pid, thread: c.th.id, kind: 'answer', request: req.request, qs, answers, text: '', ...(files.length ? { files } : {}), at: Date.now(), st: 'clock' };
+    pickFiles.delete(req.request);
     editSent(() => { sent = sent.filter(x => !(x.kind === 'answer' && x.request === req.request)); sent.push(e); });
     post(c, e);
     return true;
@@ -467,20 +470,21 @@ const Chat = (() => {
     return ['Project: ' + p.name, l ? 'Leader: ' + leaderName(l) + (l.role ? ', ' + l.role : '') : null, '', text].filter(x => x != null).join('\n');
   }
   /* What you typed, sent: into the conversation c, as the answer to what it asks, or as a new talk with none. */
-  function write(p, c, text, how = '') {
+  function write(p, c, text, how = '', files = []) {
     text = String(text || '').trim();
-    if (!text) return false;
+    if (!text && !files.length) return false;
     talkedTo(p.id);
     if (c && c.task) News.backRound(p, c.task);              // a word in its conversation brings a round left for later back (Stuck Rounds, Round 1, A2)
     if (c && c.ask) {                                        // Ctrl+Enter and Queue answer too: the turn cannot end before it
       const q = c.ask.questions.find(x => !(picks.get(c.ask.request) || {})[x.id]) || c.ask.questions[0];
       picks.set(c.ask.request, { ...(picks.get(c.ask.request) || {}), [q.id]: q.multi ? [text] : text });
+      if (files.length) pickFiles.set(c.ask.request, [...(pickFiles.get(c.ask.request) || []).filter(f => f.question !== q.id), ...files.map(f => ({ ...f, question: q.id }))]);
       if (!sendAnswers(c)) moved();
       return true;
     }
     const talk = !c || !!c.news;
     if (!talk && !c.th) return false;
-    const e = { id: uid('cs'), pid: p.id, thread: talk ? '' : c.th.id, kind: talk ? 'talk' : 'say', text, at: Date.now(), st: 'clock', ...(how ? { how } : {}) };
+    const e = { id: uid('cs'), pid: p.id, thread: talk ? '' : c.th.id, kind: talk ? 'talk' : 'say', text, ...(files.length ? { files } : {}), at: Date.now(), st: 'clock', ...(how ? { how } : {}) };
     editSent(() => { sent.push(e); });
     if (talk) at.set(p.id, 'x:' + e.id);
     post(talk ? null : c, e);
@@ -494,16 +498,17 @@ const Chat = (() => {
     at.set(p.id, 'x:' + e.id);
     post(null, e);
   }
+  const titleOf = e => (e.text ? cutWord(e.text, 60) : ChatFiles.say(e.files || []));       // a talk with no words goes by what it holds, until T3 names it
   /* The way it goes: a running turn is steered, or it waits for the turn to end (Queue, and while T3 waits for an OK);
      an idle conversation starts on it. */
   function post(c, e) {
     const p = getProject(e.pid), heard = a => told(e.id, a);
     if (!p) return;
-    if (e.kind === 'talk') T3.send({ project: p, folder: OpenInClaude.folderFor(p), text: message(p, e.body || e.text), title: cutWord(e.text, 60), kind: 'talk', ask: e.text, on: heard });
+    if (e.kind === 'talk') T3.send({ project: p, folder: OpenInClaude.folderFor(p), text: message(p, e.body || e.text), title: titleOf(e), kind: 'talk', ask: e.text, files: e.files, on: heard });
     else {
       const th = (c && c.th) || T3.threadById(e.thread) || { id: e.thread, env: '' }, w = { id: th.id, env: th.env, title: c ? c.name : th.title };
-      if (e.kind === 'answer') T3.answer(p, w, e.request, e.answers, heard);
-      else T3.reply(p, w, e.text, e.how === 'queue' || (c && c.approval) ? 'queue' : c && (c.run || c.bg) ? 'steer' : 'auto', heard, picked.get(th.id) || null);
+      if (e.kind === 'answer') T3.answer(p, w, e.request, e.answers, heard, e.files);
+      else T3.reply(p, w, e.text, e.how === 'queue' || (c && c.approval) ? 'queue' : c && (c.run || c.bg) ? 'steer' : 'auto', heard, picked.get(th.id) || null, e.files);
     }
     moved();
   }
@@ -515,13 +520,14 @@ const Chat = (() => {
       if (a.ok) {
         Object.assign(e, { st: 'one', ...(a.message ? { m: String(a.message) } : {}), ...(a.queued ? { queued: true } : {}) });
         delete e.why;
-        if (e.kind === 'talk' && a.thread) { e.thread = String(a.thread); th = { pid: e.pid, id: e.thread, env: String(a.env || ''), title: cutWord(e.text, 60) }; }
+        if (e.kind === 'talk' && a.thread) { e.thread = String(a.thread); th = { pid: e.pid, id: e.thread, env: String(a.env || ''), title: titleOf(e) }; }
       } else Object.assign(e, { st: 'bad', why: a.down ? 'T3 was closed.' : String(a.error || 'T3 did not take it.') });
     });
     if (th) {                                                // the talk has its thread: its row, and what is typed since, go on as that conversation's
       const was = th.pid + '|x:' + id;
       keepHere(th.pid, th);
       if (drafts.has(was)) { drafts.set(th.pid + '|t:' + th.id, drafts.get(was)); drafts.delete(was); }
+      ChatFiles.move(was, th.pid + '|t:' + th.id);
       if (at.get(th.pid) === 'x:' + id) at.set(th.pid, 't:' + th.id);
     }
     if (a.agentWhy) toast('T3 kept the model it runs on: ' + String(a.agentWhy), 'error');
@@ -583,14 +589,21 @@ const Chat = (() => {
     v.flow = h('div', { class: 'ch-flow', tabindex: '-1', role: 'log', 'aria-label': 'The conversation', onscroll: () => spot(v) }, v.inn);
     v.end = h('button', { id: id('chEnd'), class: 'ch-toend', type: 'button', hidden: true, 'aria-label': 'To the newest', title: 'To the newest', html: iconSvg('toEnd', 14), onclick: () => { v.flow.scrollTo({ top: v.flow.scrollHeight, behavior: Motion.still() ? 'auto' : 'smooth' }); v.ta.focus({ preventScroll: true }); } });
     v.over = h('div', { class: 'ch-over' });
-    v.ta = h('textarea', { id: id('chText'), class: 'field ch-in-box', rows: '1', dir: 'auto', maxlength: '20000', oninput: () => { drafts.set(draftKey(v), v.ta.value); grow(v); swap(v); }, onkeydown: e => boxKey(v, e) });
+    v.files = h('div', { class: 'cf-strip', hidden: true });
+    v.paint = h('div', { class: 'cf-paint', dir: 'auto', 'aria-hidden': 'true' });
+    v.ta = h('textarea', { id: id('chText'), class: 'field ch-in-box', rows: '1', dir: 'auto', maxlength: '20000', oninput: () => { drafts.set(draftKey(v), v.ta.value); grow(v); swap(v); }, onscroll: () => { v.paint.scrollTop = v.ta.scrollTop; }, onkeydown: e => boxKey(v, e) });
+    v.ink = h('div', { class: 'cf-ink-box' }, v.ta, v.paint);
     v.more = h('div', { class: 'ch-more' });
     v.go = h('button', { id: id('chSend'), class: 'ch-send', type: 'button', onclick: () => (v.go.dataset.s === 'stop' ? halt(v.c) : press(v)) });
     v.wide = h('span', { class: 'ch-wide' });
     v.under = h('div', { class: 'ch-agent' });
-    v.box = h('div', { class: 'ch-box' }, v.over, h('div', { class: 'ch-box-row' }, v.ta, v.more, v.go, v.wide), v.under);
+    v.box = h('div', { class: 'ch-box' }, v.over, v.files, h('div', { class: 'ch-box-row' }, v.ink, v.more, v.go, v.wide), v.under);
     v.side = h('aside', { class: 'ch-side' }, v.who, v.bar, v.list);
-    v.root = h('div', { class: 'ch ch-' + size }, v.side, h('section', { class: 'ch-main' }, v.head, h('div', { class: 'ch-body' }, v.flow, v.end), v.box));
+    v.body = h('div', { class: 'ch-body' }, v.flow, v.end);
+    v.root = h('div', { class: 'ch ch-' + size }, v.side, h('section', { class: 'ch-main' }, v.head, v.body, v.box));
+    v.root.addEventListener('paste', e => pasteIn(v, e));
+    ChatFiles.dropOn(v.root, () => takes(v), () => firstName(getProject(v.pid)), v.body);
+    new ResizeObserver(() => { if (v.stick && inView(v)) { v.flow.scrollTop = v.flow.scrollHeight; spot(v); } }).observe(v.inn);      // a picture read a moment later grows its message
     v.root.addEventListener('click', e => clicked(v, e));
     v.root.addEventListener('pointerdown', e => { if (e.target.closest('.lc-part button, .ch-acts button, .ch-x')) actedAt = Date.now(); }, true);
     v.root.addEventListener('keydown', e => viewKey(v, e));
@@ -848,8 +861,9 @@ const Chat = (() => {
       shut ? h('p', { class: 'ch-shut' }, h('span', { class: 'ch-shut-ic', 'aria-hidden': 'true', html: iconSvg('tCritical', 16) }), h('span', null, 'T3 is closed. What you write waits here.'), h('button', { id: 'chOpenApp-' + v.size, class: 'btn btn-small', type: 'button', title: 'Opens T3', onclick: () => T3.follow(T3.T3_WINDOW) }, 'Open T3')) : null,
       quiet ? h('p', { class: 'ch-newhead' }, h('b', null, 'New talk'), h('span', null, 'a conversation of its own, with no task')) : null]));
     const say = c && c.ask ? 'Answer, or pick one above' : talk ? 'Ask ' + firstName(p) + ' something new' : 'Message ' + firstName(p);
-    v.ta.placeholder = say; v.ta.setAttribute('aria-label', say); v.ta.disabled = !!no && no !== 'x';       // while T3 starts a new talk you can write on, and send once it has it
-    const dk = draftKey(v), text = drafts.get(dk) || '';
+    const dk = draftKey(v), text = drafts.get(dk) || '', waits = ChatFiles.strip(dk);
+    fill(v, 'files', waits.sig, waits.make);
+    v.ta.placeholder = waits.sig ? ChatFiles.hint(dk) : say; v.ta.setAttribute('aria-label', say); v.ta.disabled = !!no && no !== 'x';       // while T3 starts a new talk you can write on, and send once it has it
     if (v.sig.draft !== dk || (v.ta !== document.activeElement && v.ta.value !== text)) { v.sig.draft = dk; v.ta.value = text; }
     fill(v, 'more', busy ? String(v.menu) : '', () => [h('button', { id: 'chMore-' + v.size, class: 'icon-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': String(v.menu), 'aria-label': 'More ways to send', title: 'Queue: send it as the next turn', html: iconSvg('more', 15), onclick: () => { v.menu = !v.menu; v.agents = false; draw(v); const q = v.menu && v.more.querySelector('[role="menuitem"]'); if (q) q.focus(); } }),
       v.menu ? h('div', { class: 'ch-menu', role: 'menu' }, h('button', { id: 'chQueue-' + v.size, type: 'button', role: 'menuitem', onclick: () => { v.menu = false; press(v, 'queue'); } }, h('b', null, 'Queue'), h('span', null, 'Send it as the next turn, interrupting nothing'))) : null]);
@@ -882,31 +896,69 @@ const Chat = (() => {
     });
   }
   /* Send, or Stop while Claude works and nothing is typed (Round 2, M2, 14). */
-  function swapBtn(go, c, text, off) {
-    const stop = !!(c && c.run && !c.ask && !text.trim()), going = stop && c.th && stopping.has(c.th.id), s = stop ? 'stop' : 'send';
+  function swapBtn(go, c, text, off, files = 0) {
+    const stop = !!(c && c.run && !c.ask && !text.trim() && !files), going = stop && c.th && stopping.has(c.th.id), s = stop ? 'stop' : 'send';
     if (go.dataset.s !== s) { go.dataset.s = s; go.innerHTML = iconSvg(stop ? 'stopSq' : 'plane', stop ? 14 : 18); go.classList.toggle('stop', stop); }
     go.disabled = !!off || !!going;
     const say = going ? 'Stopping' : stop ? 'Stop: ends Claude’s turn here' : c && c.ask ? 'Answer Claude' : c && (c.run || c.bg) ? 'Send: Claude reads it while it works' : 'Send';
     go.title = say; go.setAttribute('aria-label', stop ? (going ? 'Stopping' : 'Stop Claude') : say);
   }
-  const swap = v => swapBtn(v.go, v.c && !v.c.news ? v.c : null, v.ta.value, v.ta.disabled || !!(v.c && v.c.talk0));
+  const swap = v => swapBtn(v.go, v.c && !v.c.news ? v.c : null, v.ta.value, v.ta.disabled || !!(v.c && v.c.talk0), ChatFiles.count(draftKey(v)));
   /* The box grows with what is typed, the newest message kept in view over it. */
   function fit(t, max) { t.style.height = '0'; t.style.height = Math.min(t.scrollHeight + 4, max) + 'px'; }
   function grow(v) {
     if (!v.ta.offsetParent) return;
     const was = v.ta.style.height, stick = v.stick;
     fit(v.ta, v.size === 'full' ? 220 : 150);
+    paint(v);
     if (was !== v.ta.style.height && stick) { v.flow.scrollTop = v.flow.scrollHeight; spot(v); }
+  }
+  /* The numbers of the pictures among your words show as squares: the words again, laid exactly over the field, whose own are
+     see-through then (76-chatfiles.js). */
+  function paint(v) {
+    const text = v.ta.value, n = ChatFiles.count(draftKey(v)), on = !!n && ChatFiles.refs(text, n).length > 0;
+    v.ink.classList.toggle('on', on);
+    v.paint.replaceChildren(...(on ? [...ChatFiles.inked(text, n), '\u200B'] : []));
+    if (on) { v.paint.style.width = v.ta.clientWidth + 'px'; v.paint.scrollTop = v.ta.scrollTop; }
   }
   function press(v, how = '') {
     const p = getProject(v.pid), c = v.c, dk = draftKey(v), text = v.ta.value;
     if (!p || v.ta.disabled) return;
-    if (!text.trim()) { v.ta.focus(); return; }
+    if (!text.trim() && !ChatFiles.count(dk)) { v.ta.focus(); return; }
+    const wait = ChatFiles.saving(dk);                       // one is still being read: it goes the moment that is done
+    if (wait) { wait.then(() => { if (inView(v) && draftKey(v) === dk && !ChatFiles.saving(dk)) press(v, how); }); return; }
+    const files = ChatFiles.claim(dk);
     drafts.delete(dk); v.ta.value = ''; v.menu = v.agents = false; v.stick = true;
-    if (!write(p, c, text, how)) { drafts.set(dk, text); v.ta.value = text; }
+    if (!write(p, c, text, how, files)) { drafts.set(dk, text); v.ta.value = text; ChatFiles.giveBack(dk, files); }
     focusBox(v);
   }
+  /* The box a picture pasted or dropped now goes to: this one's, while it takes what you write. */
+  const takes = v => (inView(v) && !v.box.hidden && !v.ta.disabled ? draftKey(v) : '');
+  function pasteIn(v, e) {
+    const files = ChatFiles.pasted(e), key = files.length ? takes(v) : '';
+    if (!key) return;
+    e.preventDefault(); e.stopPropagation();
+    ChatFiles.add(key, files);
+    focusBox(v);
+  }
+  /* With the large panel open, a picture pasted anywhere goes to its box. */
+  document.addEventListener('paste', e => { if (pop && !e.defaultPrevented && !Panel.isOpen() && !Confirm.isOpen() && !(e.target.closest && e.target.closest('input, textarea, [contenteditable]'))) pasteIn(full, e); });
+  /* The words of a box, for the numbers in them: changed where they are typed, so Ctrl+Z still goes back over a number put in. */
+  ChatFiles.over({
+    get: key => drafts.get(key) || '',
+    set: (key, text) => { if (text) drafts.set(key, text); else drafts.delete(key); for (const v of [mid, full]) if (inView(v) && draftKey(v) === key) { v.ta.value = text; grow(v); } },
+    insert: (key, w) => {
+      const v = [full, mid].find(x => (x === mid || pop) && inView(x) && draftKey(x) === key);
+      if (!v) return;
+      const t = v.ta, a = t.selectionStart, z = t.selectionEnd, x = (a && /[^\s(]/.test(t.value[a - 1]) ? ' ' : '') + w + (/[\s.,;:!?)]/.test(t.value[z] || '') ? '' : ' ');
+      t.focus({ preventScroll: true });
+      if (!document.execCommand('insertText', false, x)) { t.setRangeText(x, a, z, 'end'); t.dispatchEvent(new Event('input')); }
+    },
+    moved: () => refresh(),
+  });
   function boxKey(v, e) {
+    const t = v.ta, back = e.key === 'Backspace', n = back || e.key === 'Delete' ? ChatFiles.count(draftKey(v)) : 0;
+    if (n && t.selectionStart === t.selectionEnd && !e.ctrlKey && !e.altKey && !e.metaKey) { const r = ChatFiles.refAt(t.value, t.selectionStart, back, n); if (r) t.setSelectionRange(r[0], r[1]); }      // a number goes whole
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); e.stopPropagation(); press(v, e.ctrlKey || e.metaKey ? 'queue' : ''); }
   }
   /* Esc: a list open under the box first; then the large view closes, and inside the building it only leaves the box. */
@@ -921,6 +973,7 @@ const Chat = (() => {
     e.preventDefault(); e.stopPropagation();
   }
   function clicked(v, e) {
+    if (ChatFiles.clicked(e)) return;
     const b = e.target.closest('button');
     if (!b) return;
     const d = b.dataset;
@@ -988,6 +1041,7 @@ const Chat = (() => {
     showTile(full); focusBox(full); seeing();
   }
   function closeFull(refocus = true) {
+    if (ChatFiles.close()) return true;                      // a picture open over it goes first
     if (!pop) return false;
     const pid = full.pid;
     pop.remove(); pop = null; full.pid = '';
@@ -1080,8 +1134,8 @@ const Chat = (() => {
     const p = getProject(c.pid), items = c.doc ? c.doc.items : [], said = [...items].reverse().find(i => i.by === 'claude');
     const seen = c.w && T3.lastOf(c.w) ? { text: T3.lastOf(c.w), at: (c.w.last && c.w.last.at) || 0 } : null;
     const got = said && (!seen || said.at >= seen.at) ? said : seen || (c.s && c.s.reply ? { text: c.s.reply, at: c.s.at } : null);
-    const own = [...items.filter(i => i.by !== 'claude' && foldOf(i) === null).map(i => ({ text: ownWords(i), at: i.at, mark: i.read ? 'two' : 'one' })),
-      ...mineIn(c).map(e => ({ text: e.kind === 'answer' ? e.qs.map(q => q.a).join(', ') : e.text, at: e.at, mark: e.kind === 'answer' && e.st === 'one' ? 'two' : e.st, id: e.id }))].sort((a, b) => a.at - b.at).pop();
+    const own = [...items.filter(i => i.by !== 'claude' && foldOf(i) === null).map(i => ({ text: ownWords(i) || ChatFiles.say(ChatFiles.held(i)), at: i.at, mark: i.read ? 'two' : 'one' })),
+      ...mineIn(c).map(e => ({ text: (e.kind === 'answer' ? e.qs.map(q => q.a).join(', ') : e.text) || ChatFiles.say(e.files || []), at: e.at, mark: e.kind === 'answer' && e.st === 'one' ? 'two' : e.st, id: e.id }))].sort((a, b) => a.at - b.at).pop();
     const mine = own && (!got || own.at > got.at) ? own : null;
     if (!got && !mine) return null;
     const open = e => { if (e.target.closest('a, button') || (e.type === 'keydown' && e.key !== 'Enter')) return; e.preventDefault(); e.stopPropagation(); if (where === 'say') News.hide(); openPage(p, c.pages[0].gk); };
@@ -1112,5 +1166,5 @@ const Chat = (() => {
 
   return { can, card, settle, still, ended: p => ended(p), refresh, release, openFull, closeFull, openThread, openPage, answered, ofPage, lastEl, askEl, boxEl, isFull: () => !!pop,
     _test: { foldOf, ownWords, message, model: pid => { const m = model(getProject(pid)); return { quiet: m.quiet, on: m.c ? m.c.key : at.get(pid) || '', rows: m.cs.map(c => ({ key: c.key, kind: c.kind, name: c.news ? lineText(c) : c.name, state: c.state, line: c.line, run: !!c.run, bg: !!c.bg, dot: !!c.dot })) }; },
-      sent: () => JSON.parse(JSON.stringify(sent)), acted: () => { actedAt = Date.now(); }, view: s => (s === 'full' ? full : mid), forget: () => { editSent(() => { sent = []; }); at.clear(); kept.clear(); drafts.clear(); picks.clear(); opened.clear(); } } };
+      sent: () => JSON.parse(JSON.stringify(sent)), acted: () => { actedAt = Date.now(); }, view: s => (s === 'full' ? full : mid), forget: () => { editSent(() => { sent = []; }); at.clear(); kept.clear(); drafts.clear(); picks.clear(); pickFiles.clear(); opened.clear(); ChatFiles._test.clear(); } } };
 })();

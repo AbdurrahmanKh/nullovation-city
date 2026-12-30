@@ -2711,6 +2711,70 @@ textarea.field.ch-in-box { flex: 1; min-width: 0; height: 38px; min-height: 38px
 .ch-shut-ic { flex: none; display: inline-flex; color: #FF4D5E; }
 .ch-shut > span:nth-child(2) { flex: 1; min-width: 0; }
 
+/* pictures and files in a conversation (Pictures in the Chat, Round 1): waiting over your words, a small one each with its
+   x and its number; in a message, over its words; and one large, over everything */
+.cf-strip { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; padding: 5px 8px 9px 2px; }
+.ch.alone .cf-strip { grid-column: 1 / -1; order: 2; padding-top: 8px; }
+.cf-strip[hidden] { display: none; }
+.cf-one { position: relative; display: block; }
+.cf-b { display: block; padding: 0; background: var(--flow); border: 0; box-shadow: 0 0 0 2px #5B5278; cursor: zoom-in; }
+.cf-b:hover, .cf-b:focus-visible { box-shadow: 0 0 0 2px #C9B8E8; }
+.cf-b img { display: block; width: auto; height: 58px; min-width: 44px; max-width: 150px; object-fit: cover; object-position: left top; }
+.ch-full .cf-b img { height: 76px; max-width: 240px; }
+.cf-b img.off { width: 58px; }
+.cf-b.wait { display: grid; place-items: center; height: 58px; padding: 0 14px; font-size: 12.5px; color: var(--muted); cursor: default; }
+.cf-n { position: absolute; left: 0; bottom: 0; min-width: 20px; padding: 2px 5px; font: 700 12px/1.25 var(--f-body); text-align: center; color: #1A1628; background: #FFD27A; border: 0; }
+button.cf-n { cursor: pointer; }
+button.cf-n:hover { background: #FFE3AC; }
+.cf-x { position: absolute; top: -8px; right: -8px; width: 21px; height: 21px; display: grid; place-items: center; padding: 0; color: #FFFFFF; background: #2F2847; border: 0; box-shadow: 0 0 0 2px #1A1628; cursor: pointer; }
+.cf-x:hover { background: #A8325C; }
+.cf-doc { position: relative; display: flex; align-items: center; gap: 10px; min-width: 170px; max-width: 300px; box-sizing: border-box; padding: 9px 20px 10px 11px; color: #C9C1DE; background: #2F2847; box-shadow: 0 0 0 2px #5B5278; }
+.cf-doc-ic { flex: none; display: inline-flex; }
+.cf-doc-n { display: grid; min-width: 0; font-size: 12px; line-height: 1.35; }
+.cf-doc-n b { overflow: hidden; font-size: 13.5px; font-weight: 500; text-overflow: ellipsis; white-space: nowrap; color: #FFFFFF; }
+.cf-one.doc .cf-doc, .cf-shots .cf-doc { padding-left: 32px; }
+.cf-shots .cf-doc:not(:has(.cf-n)) { padding-left: 11px; }
+.cf-one.doc .cf-n, .cf-shots .cf-doc .cf-n { top: 0; bottom: 0; display: grid; place-items: center; }
+
+/* a number among the words: a gold square, laid over the same three characters in the box */
+.cf-ink-box { position: relative; flex: 1; min-width: 0; display: flex; }
+.cf-ink-box.on textarea { color: transparent; caret-color: var(--ink); }
+.cf-ink-box.on textarea::selection { color: transparent; background: rgba(238, 76, 147, .35); }
+.cf-paint { display: none; position: absolute; top: 2px; bottom: 2px; left: 2px; box-sizing: border-box; padding: 7px 11px; overflow: hidden; white-space: pre-wrap; overflow-wrap: break-word; font: inherit; font-size: 14.5px; line-height: 1.45; color: var(--ink); pointer-events: none; unicode-bidi: plaintext; }
+.ch-full .cf-paint { padding: 9px 12px; font-size: 15.5px; }
+.cf-ink-box.on .cf-paint { display: block; }
+.cf-ink { color: #1A1628; background: #FFD27A; box-shadow: 0 2px 0 #FFD27A, 0 -2px 0 #FFD27A; }
+.cf-ink i { font-style: normal; color: #FFD27A; }
+.cf-ref { display: inline-block; min-width: 17px; margin: 0 1px; padding: 0 5px; font: 700 12px/1.5 var(--f-body); text-align: center; vertical-align: 1px; color: #1A1628; background: #FFD27A; border: 0; }
+button.cf-ref { cursor: zoom-in; }
+button.cf-ref:hover { background: #FFE3AC; }
+
+/* in a message: at its own size up to a limit, side by side when there are several */
+.cf-shots { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 9px; margin: 2px 0 8px; }
+.cf-shots:last-child { margin-bottom: 2px; }
+.cf-shot { position: relative; display: block; max-width: 100%; padding: 0; background: var(--flow); border: 0; box-shadow: 0 0 0 1px rgba(255, 255, 255, .25); cursor: zoom-in; }
+.cf-shot:hover, .cf-shot:focus-visible { box-shadow: 0 0 0 2px #FFFFFF; }
+.cf-shot img { --mw: 380px; --mh: 200px; display: block; height: auto; max-width: 100%; width: min(calc(var(--w, 160) * 1px), var(--mw), calc(var(--mh) * var(--w, 160) / var(--h, 100))); aspect-ratio: var(--w, 160) / var(--h, 100); }
+.ch-full .cf-shot img { --mw: 460px; --mh: 300px; }
+.cf-shots.many .cf-shot img { --mw: 230px; --mh: 130px; }
+.ch-full .cf-shots.many .cf-shot img { --mw: 290px; --mh: 170px; }
+.ch-row.theirs .ch-text .cf-shot { display: inline-block; margin: 5px 8px 3px 1px; vertical-align: top; }
+.cf-gone { font-size: 12.5px; font-style: italic; color: var(--muted); }
+
+/* one, large */
+.cf-view { position: fixed; inset: 0; z-index: 65; display: grid; grid-template-rows: auto minmax(0, 1fr); background: rgba(14, 11, 22, .94); outline: none; }
+.cf-v-top { display: flex; align-items: center; gap: 14px; min-height: 40px; padding: 10px 16px; font-size: 14px; line-height: 1.4; color: #C9C1DE; }
+.cf-v-n { font-weight: 700; color: #FFFFFF; }
+.cf-v-n:empty { display: none; }
+.cf-v-top .icon-btn { margin-inline-start: auto; }
+.cf-v-mid { display: flex; align-items: center; justify-content: center; gap: 26px; min-height: 0; padding: 0 16px 56px; }
+.cf-v-mid img { max-width: 100%; height: auto; box-shadow: 0 0 0 2px #5B5278; }
+.cf-v-go { flex: none; width: 44px; height: 44px; }
+
+/* over the messages while a file is held over the panel */
+.cf-drop { position: absolute; inset: 8px; z-index: 6; display: grid; place-items: center; font-size: 17px; font-weight: 500; line-height: 1.4; color: #D6F5F1; background: rgba(22, 48, 52, .86); outline: 2px dashed #7FD6CE; outline-offset: -2px; pointer-events: none; }
+.cf-drop span { padding: 8px 18px 10px; background: #16302F; }
+
 /* a building with nothing going on: its leader's words and a new talk, short */
 .ch.alone { height: auto; }
 .ch.alone .ch-side { justify-content: center; }

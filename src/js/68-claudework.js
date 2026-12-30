@@ -314,7 +314,7 @@ const ClaudeWork = (() => {
     const w = p && typeof T3 !== 'undefined' ? T3.sessionThread(p, s) || T3.pairedOf(s) : null, title = w && w.title ? String(w.title).replace(/\s+/g, ' ').trim() : '';
     /* a talk sent from the leader card is named by its question (Talk Without a Task, 1.0.15) */
     const tk = typeof T3 !== 'undefined' ? T3.talkOf((w && w.id) || s.thread) : null;
-    if (tk) return quoted(tk.ask);
+    if (tk && tk.ask) return quoted(tk.ask);
     if (title) return quoted(title);
     return ask ? quoted(ask) : 'a task';
   }

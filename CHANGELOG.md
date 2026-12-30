@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.12 (2026-12-30)
+
+Pictures and files can be pasted where you write to a leader (his task "Pasting images in the chat").
+- **Paste or drop:** a picture, or any other file up to 50 MB, goes into a leader's box, large or inside the building. It waits over your words as a small one with an x, up to 8, and Enter sends it all as one message.
+- **Numbers in the words:** each file has a number, a gold square where you paste it among your words. A click on it opens the picture, one Backspace takes it whole, and Claude gets the files named by their numbers.
+- **In the conversation:** pictures show over your words, those you pasted in T3 itself too, and the ones on this PC that Claude shows are drawn where it put them. A click opens one large, the arrows going through the conversation's.
+- **Everywhere you write:** a picture can go with no words, while Claude works, in the queue, as an answer to its question, or as a new talk that T3 names.
+- **Made fit:** a picture of a kind T3 does not take becomes a PNG, and one over 10 MB is made smaller. What cannot go says why.
+- **The T3 setup** sends the files and finds them again, so it runs once more on each PC (its number is 6 now). Until then a paste says so, with Get the setup.
+
 ## 1.1.11 (2026-12-30)
 
 A wizard round can be left for later, and read and answered in its conversation (his task "Wizard rounds can get stuck").

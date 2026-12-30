@@ -1514,7 +1514,7 @@ const News = (() => {
     /* a talk, a question sent from the leader card with no task (Talk Without a Task, Rounds 1 and 2): its thread kept
        with its question once T3 answered the send, so its lines say "your question" and give it whole */
     const thId = (w && w.id) || (s && s.thread) || '';
-    const tk = !t && thId && typeof T3 !== 'undefined' ? T3.talkOf(thId) : null;
+    const talk = !t && thId && typeof T3 !== 'undefined' ? T3.talkOf(thId) : null, tk = talk && talk.ask ? talk : null;      // one with no words, a picture alone, goes by the name T3 gave it
     const vv = { ...v, task, ...(asking ? { asking: true } : {}), ...(tk ? { talk: true, ask: '“' + cutWord(tk.ask, 140) + '”', askFull: tk.ask } : {}) };
     const keys = [s ? sessKey(s) : '', it ? it.key : '', s && moment === 'finished' ? finKey(s) : '', s && moment === 'waiting' ? 'waiting:' + s.session + ':' + s.since : '',
       s && moment === 'failed' ? 'failed:' + s.session + ':' + s.since : ''];

@@ -6,9 +6,10 @@ access, which alone may write into his threads. Nothing here reaches the real T3
     t3 = FakeT3(work)                      # makes a home, an AppData and a Claude folder in work
     t3.thread('cli:one', title='...')      # a thread, idle
     t3.say('cli:one', 'user', 'Hello')     # a message typed in T3; 'mcp' the city's, 'claude' Claude's, 'notice' T3's own
+    t3.attach(b'...', 'image.png')         # a file T3 holds; say(..., files=[...]) a message with some, as its own data keeps them
     t3.env                                 # what a run of the setup script needs in its environment
 """
-import base64, hashlib, http.server, json, os, pathlib, sys, threading, time, urllib.parse
+import base64, hashlib, http.server, json, os, pathlib, sqlite3, sys, threading, time, urllib.parse
 
 ENV_ID = 'env-1234'
 PAGE_BYTES = 30000
@@ -29,7 +30,10 @@ class FakeT3:
         self.threads, self.sessions, self.grants = {}, {}, {}
         self.calls, self.cli, self.signins, self.origins = [], [], [], 0          # tools called, commands run, sign-ins, requests from a web page
         self.refuse, self.n, self.deaf, self.t = {}, 0, False, 0                  # a tool -> why it fails; deaf: Stop does nothing
-        self.projects = [{'id': 'p-g', 'workspaceRoot': str(self.garden)}]
+        self.projects, self.page = [{'id': 'p-g', 'workspaceRoot': str(self.garden)}], 50
+        self.uploads = {}                                                         # what T3 was handed: id -> its name, type, size and bytes, once they came
+        self.data = self.t3home / 'userdata' / 'statev2.sqlite'
+        db = sqlite3.connect(self.data); db.execute('create table orchestration_v2_projection_messages (message_id text, thread_id text, payload_json text)'); db.commit(); db.close()
         self.lock = threading.RLock()
         fake = self
         class H(http.server.BaseHTTPRequestHandler):
@@ -85,7 +89,25 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
         t = self.threads[tid]
         t.update(active=False, status=status, updated=self.now())
 
-    def say(self, tid, who, text, read=True, say=False, sender=None, steps=3):
+    def attach(self, data, name='image.png', mime='image/png', kind='image'):
+        """A file as T3 holds it: its bytes under attachments, by its id."""
+        aid = 'att-%04d' % (len(self.uploads) + 1)
+        self.uploads[aid] = {'type': kind, 'id': aid, 'name': name, 'mimeType': mime, 'sizeBytes': len(data), 'data': data}
+        self.stored(aid)
+        return aid
+
+    def stored(self, aid):
+        d = self.t3home / 'userdata' / 'attachments'
+        d.mkdir(exist_ok=True)
+        (d / (aid + '.' + (self.uploads[aid]['name'].rsplit('.', 1)[-1]))).write_bytes(self.uploads[aid]['data'])
+
+    def holds(self, tid, mid, files, refs=()):
+        """What T3's own data keeps of a message: its attachments, and the names it gives the ones among the words."""
+        d = {'id': mid, 'attachments': [{k: v for k, v in self.uploads[a].items() if k != 'data'} for a in files], 'context': {'records': [{'contextId': c, 'attachmentId': a, 'kind': 'image'} for c, a in refs]}}
+        db = sqlite3.connect(self.data)
+        db.execute('insert into orchestration_v2_projection_messages values (?, ?, ?)', (mid, tid, json.dumps(d, separators=(',', ':')))); db.commit(); db.close()
+
+    def say(self, tid, who, text, read=True, say=False, sender=None, steps=3, files=(), refs=()):
         """One message, some steps of Claude's before it. who: user (typed in T3), mcp, claude or notice."""
         with self.lock:
             t = self.threads[tid]
@@ -96,6 +118,7 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
                   'createdBy': by, 'creationSource': src, 'type': 'assistant_message' if who == 'claude' else 'user_message', 'status': 'completed' if who == 'claude' or read else 'pending',
                   'title': None, 'text': text, 'updatedAt': self.now(), **({'senderThreadId': sender} if sender else {})}
             t['items'].append(it)
+            if files: self.holds(tid, it['messageId'], files, refs)
             t['updated'] = it['updatedAt']
             return it
 
@@ -143,7 +166,7 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
         return {'thread': self.shell(a['threadId']), 'recentRuns': [], 'items': out, 'nextPosition': out[-1]['position'] if out else None, 'hasMore': False,
                 **({'earlierPosition': first} if out and have[0]['position'] < first else {})}
 
-    def send(self, tid, text, mode):
+    def send(self, tid, text, mode, files=()):
         """A message from an agent or the t3 command: it starts an idle thread, joins a turn, or waits in the queue."""
         t = self.threads[tid]
         if t['active'] and mode == 'queue':
@@ -152,7 +175,7 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
             return {'threadId': tid, 'messageId': 'message:queued:' + str(len(t['queue'])), 'runId': q['queuedRunId'], 'status': 'queued', 'delivery': 'queued'}
         steered = t['active']
         if not steered: self.turn(tid)
-        it = self.say(tid, 'mcp', text, read=not steered)
+        it = self.say(tid, 'mcp', text or '[User attached one or more files without additional text. Respond using the conversation context and the attached files.]', read=not steered, files=files)
         return {'threadId': tid, 'messageId': it['messageId'], 'runId': it['runId'], 'status': 'running', 'delivery': 'steered' if steered else 'started'}
 
     # ---------- the t3 command ----------
@@ -172,6 +195,14 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
         if args[:2] == ['thread', 'send']:
             if args[2] not in self.threads: return 1, '', 'Thread ' + args[2] + ' was not found.'
             return 0, json.dumps(self.send(args[2], data, 'queue')), ''
+        if args[:2] == ['thread', 'start']:
+            tid = 'mcp:new-%d' % (len(self.threads) + 1)
+            self.thread(tid, args[args.index('--title') + 1] if '--title' in args else '')
+            self.send(tid, data, 'auto')
+            return 0, json.dumps({'threadId': tid, 'projectId': 'p-g', 'runId': self.rid(tid, 1)}), ''
+        if args[:2] == ['project', 'add']:
+            self.projects.append({'id': 'p-%d' % len(self.projects), 'workspaceRoot': args[2]})
+            return 0, 'Added.', ''
         if args[:2] == ['thread', 'configure']:
             if 'configure' in self.refuse: return 1, '', self.refuse['configure']
             opts = [args[i + 1].split('=') for i, x in enumerate(args) if x == '--option']
@@ -198,7 +229,14 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
         return self.reply(h, 404, {'error': 'not found'})
 
     def post(self, h):
-        raw = h.rfile.read(int(h.headers.get('Content-Length') or 0)).decode()
+        data = h.rfile.read(int(h.headers.get('Content-Length') or 0))
+        if h.path.startswith('/upload/'):                                         # the bytes of a file, to the place T3 gave for it: no key asked
+            a = self.uploads.get(h.path[8:])
+            if not a or a['data'] is not None or len(data) != a['sizeBytes'] or h.headers.get('Origin') is not None: return self.reply(h, 409, {'error': 'attachment'})
+            a['data'] = data
+            self.stored(a['id'])
+            return self.reply(h, 204)
+        raw = data.decode()
         if h.path == '/fake/cli':
             d = json.loads(raw)
             with self.lock: code, out, err = self.command(d['args'], d['stdin'])
@@ -227,11 +265,26 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
         if name in self.refuse: raise ValueError(self.refuse[name])
         tid = a.get('threadId')
         if tid and tid not in self.threads: raise ValueError('The thread was not found.')
-        writes = name in ('t3_thread_send', 't3_thread_interrupt', 't3_thread_organize') or (name == 't3_pending_request' and a.get('action') == 'respond') or (name == 't3_thread_configure' and a.get('modelSelection'))
+        writes = name in ('t3_thread_send', 't3_thread_send_attachments', 't3_thread_launch', 't3_attachment_prepare_upload', 't3_thread_interrupt', 't3_thread_organize') or (name == 't3_pending_request' and a.get('action') == 'respond') or (name == 't3_thread_configure' and a.get('modelSelection'))
         if writes and tok.startswith('rd-'): raise ValueError('This tool changes the environment, and this MCP client was approved for read-only access.')
-        if writes and self.threads[tid]['mode'] == 'full-access' and not tok.startswith('full-'):
+        if writes and tid and self.threads[tid]['mode'] == 'full-access' and not tok.startswith('full-'):
             raise ValueError(f'Thread "{tid}" runs in full-access/default, above this caller\'s approval-required/default limit.')
-        if name == 't3_project_list': return {'projects': self.projects}
+        if name == 't3_project_list':
+            at, n = a.get('cursor', 0), min(a.get('limit', 20), self.page)
+            return {'projects': self.projects[at:at + n], 'nextCursor': at + n if at + n < len(self.projects) else None}
+        if name == 't3_attachment_prepare_upload':
+            u, aid = a['upload'], 'att-%04d' % (len(self.uploads) + 1)
+            if u['type'] == 'image' and u['mimeType'] not in ('image/png', 'image/jpeg', 'image/webp', 'image/gif'): raise ValueError('Unsupported image.')
+            self.uploads[aid] = {**u, 'id': aid, 'data': None}
+            return {'attachmentId': aid, 'relativeUrl': '/upload/' + aid, 'expiresAt': '2099-01-01T00:00:00.000Z'}
+        if name in ('t3_thread_send_attachments', 't3_thread_launch'):
+            files = [x['id'] for x in a.get('attachments') or []]
+            if not files or len(files) > 8 or any(self.uploads.get(x['id'], {}).get('data') is None or set(x) != {'type', 'id', 'name', 'mimeType', 'sizeBytes'} for x in a['attachments']): raise ValueError('The attachments were not uploaded.')
+        if name == 't3_thread_launch':
+            if a['projectId'] not in [p['id'] for p in self.projects] or not a.get('message'): raise ValueError('The project was not found.')
+            tid = 'mcp:new-%d' % (len(self.threads) + 1)
+            self.thread(tid, a.get('title', ''), project=a['projectId'], **({'agent': a['modelSelection']} if a.get('modelSelection') else {}))
+            return {'threadId': tid, 'runId': self.send(tid, a['message'], 'auto', files)['runId'], 'status': 'running'}
         if name == 't3_thread_list': return {'threads': [self.shell(t) for t in sorted(self.threads, key=lambda t: self.threads[t]['updated'], reverse=True) if not self.threads[t].get('unlisted')], 'nextCursor': None}
         if name == 't3_thread_read': return self.read(a)
         if name == 'orchestrator_capabilities': return {'providers': []}
@@ -248,6 +301,7 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
         if name == 't3_thread_configure':
             return {'threadId': tid, 'modelSelection': t['agent'], 'runtimeMode': t['mode'], 'interactionMode': 'default'}
         if name == 't3_thread_send': return self.send(tid, a['message'], a.get('mode') or 'auto')
+        if name == 't3_thread_send_attachments': return {k: v for k, v in self.send(tid, a.get('message') or '', 'auto', files).items() if k != 'delivery'}
         if name == 't3_thread_interrupt':
             if not self.deaf: self.over(tid, 'interrupted'); t['background'] = []
             return {'threadId': tid, 'runId': None, 'status': 'interrupt_requested'}

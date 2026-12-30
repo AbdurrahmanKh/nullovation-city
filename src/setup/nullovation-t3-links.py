@@ -131,6 +131,12 @@ message, as a ticked task's threads are settled, since a narrower key may not to
 conversation's model changed from the city, are asks the city writes as t3/chat-ask-<id>.json, naming the thread and
 nothing to say to it.
 
+A picture or another file pasted where you write to a leader (Pictures in the Chat, Round 1) is saved by the city in
+t3/files, and the send names it: it goes into T3 as your message's own attachment, so Claude sees it at once. A queued
+message and an answer to a question carry where it is saved instead, which Claude opens. The watcher finds the pictures
+of a conversation again, those you pasted in T3 itself and those Claude shows you, and keeps a copy of each in t3/files
+for the city to show. T3's tools never say a message held one, so that is read from T3's own data on this PC, read only.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -139,10 +145,10 @@ open, or its background service). The Claude folder is the one the Claude Code a
 
 Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the task's copy itself).
 """
-import base64, hashlib, json, os, pathlib, re, secrets, shutil, subprocess, sys, time, urllib.parse, zlib
+import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 5                                          # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 6                                          # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -306,7 +312,7 @@ def tidy(folder):
         pass
 
 
-def read_send(d, ident):
+def read_send(d, ident, folder):
     """The send as the city wrote it, checked; (send, None) or (None, why)."""
     if not d or d.get('app') != APP or d.get('kind') != 't3-send' or d.get('id') != ident:
         return None, 'The send is not one Nullovation City wrote.'
@@ -321,14 +327,19 @@ def read_send(d, ident):
         return None, 'The send asks for something the helper does not do.'
     if action != 'send' and not thread:
         return None, 'A reply names its thread.'
+    files, why = read_files(d, folder)
+    if why:
+        return None, why
     if action == 'answer':
         request, answers = d.get('request'), d.get('answers')
         if not (isinstance(request, str) and SLUG.match(request)):
             return None, 'The answer names no question T3 would know.'
+        for q in list(answers) if isinstance(answers, dict) else []:
+            answers = with_files(answers, q, [f for f in files if f['question'] == q])
         ok_value = lambda v: (isinstance(v, str) and 0 < len(v) <= 20000) or (isinstance(v, list) and 0 < len(v) <= 20 and all(isinstance(x, str) and 0 < len(x) <= 2000 for x in v))
         if not isinstance(answers, dict) or not 0 < len(answers) <= 8 or not all(isinstance(k, str) and len(k) <= 200 and ok_value(v) for k, v in answers.items()):
             return None, 'The answer holds nothing T3 would take.'
-        return {'folder': '', 'message': '', 'title': '', 'provider': '', 'model': '', 'effort': '', 'thread': thread, 'action': 'answer', 'request': request, 'answers': answers, 'mode': ''}, None
+        return {'folder': '', 'message': '', 'title': '', 'provider': '', 'model': '', 'effort': '', 'thread': thread, 'action': 'answer', 'request': request, 'answers': answers, 'mode': '', 'files': files}, None
     mode = d.get('mode') or 'auto'
     if action == 'reply' and mode not in ('auto', 'steer', 'queue'):
         return None, 'The reply names a way T3 would not know.'
@@ -336,7 +347,7 @@ def read_send(d, ident):
     if not thread and (not isinstance(where, str) or not os.path.isabs(where) or not os.path.isdir(where)):
         return None, 'The building\'s folder was not found on this PC: ' + str(where)
     message = d.get('message')
-    if not isinstance(message, str) or not message.strip() or len(message) > 120000:
+    if not isinstance(message, str) or not (message.strip() or (files and thread)) or len(message) > 120000:
         return None, 'The send has no task in it.'
     provider, model = d.get('provider') or '', d.get('model') or ''
     if bool(provider) != bool(model) or (provider and not (SLUG.match(str(provider)) and SLUG.match(str(model)))):
@@ -346,8 +357,149 @@ def read_send(d, ident):
         return None, 'The send names an effort T3 would not know.'
     title = re.sub(r'\s+', ' ', d.get('title') if isinstance(d.get('title'), str) else '').strip()[:80]
     return {'folder': where if isinstance(where, str) else '', 'message': message, 'title': title, 'provider': str(provider), 'model': str(model),
-            'effort': effort, 'thread': thread, 'action': action, 'mode': mode if action == 'reply' else '',
-            **({'ultracode': True} if provider and d.get('ultracode') is True else {})}, None
+            'effort': effort, 'thread': thread, 'action': action, 'mode': mode if action == 'reply' else '', 'files': files,
+            **({'ultracode': True} if provider and d.get('ultracode') is True else {}), **({'untitled': True} if d.get('untitled') is True else {})}, None
+
+
+# ---------- pictures and files in a message (his task "Pasting images in the chat"; Pictures in the Chat, Round 1) ----------
+# The city saves what you paste in t3/files in the Claude folder, and its send names each by the name it gave it, so no
+# other file on this PC can leave this way. T3's command takes words only; its agent tools take attachments, which reach
+# Claude as the picture itself, with where it is saved. They always deliver at once, never into T3's queue, and an answer to
+# a question takes none: there the message says where each file is saved, in T3's own words, and Claude opens it.
+
+FILES = 'files'                               # in the Claude folder's t3
+FILE_NAME = re.compile(r'^[a-z0-9][a-z0-9_-]{3,120}\.[a-z0-9]{1,10}$')
+FILES_MOST = 8                                # what T3 takes in one message
+IMAGE_MOST, FILE_MOST = 10 * 1024 * 1024, 50 * 1024 * 1024
+IMAGE_EXT = {'image/png': 'png', 'image/jpeg': 'jpg', 'image/webp': 'webp', 'image/gif': 'gif'}
+
+
+def image_kind(path):
+    """The kind of picture a file is, by its first bytes, of those T3 hands to Claude; '' when it is none, or too big."""
+    try:
+        if path.stat().st_size > IMAGE_MOST:
+            return ''
+        with open(path, 'rb') as f:
+            b = f.read(12)
+    except Exception:
+        return ''
+    return 'image/png' if b.startswith(b'\x89PNG\r\n\x1a\n') else 'image/jpeg' if b.startswith(b'\xff\xd8\xff') else 'image/gif' if b.startswith(b'GIF8') \
+        else 'image/webp' if b[:4] == b'RIFF' and b[8:12] == b'WEBP' else ''
+
+
+def read_files(d, folder):
+    """The files a send names, each one the city saved: { name, path, image, mime, size }; or why it cannot go."""
+    named = d.get('files') or []
+    if not isinstance(named, list) or len(named) > FILES_MOST:
+        return None, 'T3 takes ' + str(FILES_MOST) + ' files in one message.'
+    out = []
+    for f in named:
+        saved = f.get('file') if isinstance(f, dict) else None
+        if not isinstance(saved, str) or not FILE_NAME.match(saved):
+            return None, 'The send names a file the city did not save.'
+        path = folder / SUB / FILES / saved
+        name = re.sub(r'[\x00-\x1f"<>|\[\]]+', ' ', str(f.get('name') or '')).strip()[:120] or saved
+        try:
+            size = path.stat().st_size
+        except Exception:
+            return None, name + ' is no longer in the Claude folder. Paste it again.'
+        if not 0 < size <= FILE_MOST:
+            return None, name + (' is empty.' if not size else ' is over 50 MB, the most T3 takes.')
+        kind = image_kind(path)
+        out.append({'name': name, 'path': path, 'image': bool(kind), 'mime': kind or 'application/octet-stream', 'size': size, 'question': str(f.get('question') or '')})
+    return out, None
+
+
+def file_lines(files):
+    """Where each file is saved, as T3 says it under a message that holds one."""
+    return ['[Attached ' + ('image' if f['image'] else 'file') + ' "' + f['name'] + '" is saved at: ' + str(f['path']) + ']' for f in files]
+
+
+def with_lines(message, files):
+    return '\n\n'.join([x for x in (message, *file_lines(files)) if x.strip()])
+
+
+def with_files(answers, question, files):
+    """An answer with files, as T3's own window sends it: where each is saved, after the words."""
+    if not files:
+        return answers
+    said = answers[question]
+    said = [x for x in said if x] if isinstance(said, list) else said
+    lines = '\n'.join('Attached ' + ('image' if f['image'] else 'file') + ' ' + f['name'] + ': ' + str(f['path']) for f in files)
+    return {**answers, question: [*said, lines] if isinstance(said, list) else said + '\n\n' + lines if isinstance(said, str) and said.strip() else lines}
+
+
+def upload(mcp, files):
+    """Hands each file to T3, which keeps it until the message that names it: the attachments that message takes."""
+    import urllib.request
+    out = []
+    for f in files:
+        about = {'type': 'image' if f['image'] else 'file', 'name': f['name'], 'mimeType': f['mime'], 'sizeBytes': f['size']}
+        got = mcp.tool('t3_attachment_prepare_upload', {'upload': about})
+        where = got.get('relativeUrl') if isinstance(got, dict) else None
+        if not where or not str(where).startswith('/') or not got.get('attachmentId'):
+            raise RuntimeError('T3 gave no place to upload ' + f['name'])
+        req = urllib.request.Request(mcp.origin + str(where), data=f['path'].read_bytes(), method='POST', headers={'Content-Type': f['mime']})
+        with urllib.request.urlopen(req, timeout=60):
+            pass
+        out.append({**about, 'id': str(got['attachmentId'])})
+    return out
+
+
+def project_of(mcp, folder):
+    """The T3 project that holds a folder, the deepest: its id, or ''."""
+    want, best, at = os.path.normcase(os.path.abspath(folder)), ('', ''), 0
+    for _ in range(20):
+        got = mcp.tool('t3_project_list', {'cursor': at, 'limit': 50})
+        for p in (got.get('projects') if isinstance(got, dict) else None) or []:
+            root = os.path.normcase(os.path.abspath(p['workspaceRoot'])) if isinstance(p, dict) and isinstance(p.get('workspaceRoot'), str) and p['workspaceRoot'] else ''
+            if root and (want == root or want.startswith(root.rstrip(os.sep) + os.sep)) and len(root) > len(best[0]):
+                best = (root, str(p.get('id') or ''))
+        at = got.get('nextCursor') if isinstance(got, dict) else None
+        if not isinstance(at, int) or isinstance(at, bool):
+            break
+    return best[1]
+
+
+def start_with_files(s, tell):
+    """A new talk whose first message holds files: T3's own launch takes them with it. When T3 will not, it starts as any
+    thread does, its message saying where they are saved."""
+    def go(mcp):
+        pid = project_of(mcp, s['folder'])
+        added = False
+        if not pid:
+            code, _, err = run_t3(['project', 'add', s['folder']])
+            if code != 0:
+                raise RuntimeError(plain_error(code, err))
+            added, pid = True, project_of(mcp, s['folder'])
+        effort = s['effort'] if s['provider'] else ''
+        options = {**({'effort': effort} if effort else {}), **({'ultracode': True} if s.get('ultracode') else {})}
+        got = mcp.tool('t3_thread_launch', {'projectId': pid, 'title': s['title'], 'message': s['message'], 'attachments': upload(mcp, s['files']), 'workspaceStrategy': {'type': 'root'}, **({'generateTitle': True} if s.get('untitled') else {}),
+                                            **({'modelSelection': {'instanceId': s['provider'], 'model': s['model'], **({'options': options} if options else {})}} if s['provider'] else {})})
+        if not isinstance(got, dict) or not got.get('threadId'):
+            raise RuntimeError('T3 started something but gave no thread id back')
+        tell({'ok': True, 'thread': str(got['threadId']), 'project': pid, 'env': environment_id(), 'files': len(s['files']), **({'added': True} if added else {}),
+              **({'effort': effort} if effort else {}), **({'ultracode': True} if s.get('ultracode') else {})})
+        return True
+    return or_lines(go, s, tell, lambda: start_thread({**s, 'message': with_lines(s['message'], s['files'])}))
+
+
+def or_lines(go, s, tell, instead):
+    """Runs go at full access; when T3 does not take it, the same message by T3's command (instead), its files by where they
+    are saved, so nothing you pasted is lost on the way."""
+    try:
+        got = operate(go)
+        if got is True:
+            return None
+    except Exception as e:
+        note('Not taken by T3 tools, sent by its command: ' + str(e)[:200])
+        got = None
+    if got and got.get('down'):
+        return got
+    if tell.told:                                 # T3 has it: only the clearing up after it failed
+        return None
+    sent = instead()
+    return {**sent, 'files': len(s['files'])} if sent.get('ok') and s['files'] else sent
 
 
 # ---------- a reply and an answer (0.1.94, City as My Terminal, Round 1, R1 to R3) ----------
@@ -376,33 +528,29 @@ def sent_as(got):
     return {k: str(got[of])[:300] for k, of in (('message', 'messageId'), ('run', 'runId'), ('delivery', 'delivery')) if isinstance(got.get(of), str) and got[of]}
 
 
-def steer(s, tell):
-    """A running turn steered: Claude reads the message between two of its steps. When T3 will not steer it, the message goes
-    as the next turn, and says so. tell(answer) says it to the city at once, before the keys are revoked."""
+def deliver(s, tell):
+    """A message T3's own tools take in at once: a running turn is steered, Claude reading it between two of its steps, and
+    one with files goes with them, starting an idle conversation too. When T3 will not, the message goes by T3's command:
+    as the next turn of a busy one, and says so. tell(answer) says it to the city at once, before the keys are revoked."""
+    steers = s['mode'] == 'steer'
+    kept = configure_thread(s['thread'], s) if s['files'] and s['provider'] else ''
     def go(mcp):
-        got = mcp.tool('t3_thread_send', {'threadId': s['thread'], 'message': s['message'], 'mode': 'steer'})
-        tell({'ok': True, 'thread': s['thread'], 'env': environment_id(), 'continued': True, 'steered': True, **sent_as(got)})
+        got = mcp.tool('t3_thread_send_attachments', {'threadId': s['thread'], 'attachments': upload(mcp, s['files']), **({'message': s['message']} if s['message'].strip() else {})}) if s['files'] \
+            else mcp.tool('t3_thread_send', {'threadId': s['thread'], 'message': s['message'], 'mode': 'steer'})
+        tell({'ok': True, 'thread': s['thread'], 'env': environment_id(), 'continued': True, **({'steered': True} if steers else {}), **sent_as(got),
+              **({'files': len(s['files'])} if s['files'] else {}), **({'agentWhy': kept} if kept else {})})
         return True
-    try:
-        got = operate(go)
-        if got is True:
-            return None
-    except Exception as e:
-        note('Steering ' + s['thread'] + ' failed, queued instead: ' + str(e)[:200])
-        got = None
-    if got and got.get('down'):
-        return got
-    if tell.told:                                 # T3 has it: only the clearing up after it failed
-        return None
-    queued = send_to_thread(s)
-    return {**queued, 'queued': True} if queued.get('ok') else queued
+    def instead():
+        got = send_to_thread({**s, 'provider': '', 'message': with_lines(s['message'], s['files'])})
+        return {**got, **({'queued': True} if steers else {}), **({'agentWhy': kept} if kept else {})} if got.get('ok') else got
+    return or_lines(go, s, tell, instead)
 
 
 def answer_question(s, tell):
     """A pending question answered, as T3's window would (t3_pending_request respond)."""
     def go(mcp):
         mcp.tool('t3_pending_request', {'action': 'respond', 'threadId': s['thread'], 'requestId': s['request'], 'answers': s['answers']})
-        tell({'ok': True, 'thread': s['thread'], 'env': environment_id(), 'answered': True})
+        tell({'ok': True, 'thread': s['thread'], 'env': environment_id(), 'answered': True, **({'files': len(s['files'])} if s['files'] else {})})
         return True
     try:
         got = operate(go)
@@ -517,7 +665,7 @@ def open_link(link):
         say('Nullovation City sent nothing for this link, or it was sent already.')
         return 1
     d = load_json(taken)
-    s, why = read_send(d, ident)
+    s, why = read_send(d, ident, folder)
     if not s:
         write_answer(folder, ident, {'ok': False, 'error': why})
         note('Refused ' + ident + ': ' + why)
@@ -530,8 +678,16 @@ def open_link(link):
         tell.told = answer
         write_answer(folder, ident, answer)
     tell.told = None
-    answer = (answer_question(s, tell) if s['action'] == 'answer' else steer(s, tell) if s['action'] == 'reply' and s['mode'] == 'steer'
-              else send_to_thread(s) if s['thread'] else start_thread(s))
+    files = s['files']
+    if s['action'] == 'answer':
+        answer = answer_question(s, tell)
+    elif s['thread']:                             # Queue waits in T3's own queue, which takes no files: it says where they are saved
+        now = s['action'] == 'reply' and (s['mode'] == 'steer' or (files and s['mode'] == 'auto'))
+        answer = deliver(s, tell) if now else send_to_thread({**s, 'message': with_lines(s['message'], files)})
+    else:
+        answer = start_with_files(s, tell) if files else start_thread(s)
+    if answer and answer.get('ok') and files:
+        answer = {**answer, 'files': len(files)}
     if answer:
         tell(answer)
     answer = tell.told or {}
@@ -667,7 +823,8 @@ class Mcp:
     """T3's agent tools at /mcp, as an outside MCP client: no Origin header, the bearer key, one MCP session."""
 
     def __init__(self, origin, token):
-        self.url, self.token, self.sid, self.n = origin.rstrip('/') + '/mcp', token, None, 0
+        self.origin = origin.rstrip('/')
+        self.url, self.token, self.sid, self.n = self.origin + '/mcp', token, None, 0
 
     def post(self, body):
         import urllib.request
@@ -2172,9 +2329,124 @@ def run_no(rid):
     return int(m.group(1)) if m else zlib.crc32(str(rid).encode('utf-8')) if rid else 0
 
 
+class Shown:
+    """The pictures and files of a conversation, for the city to show: what a message of yours holds, and the pictures on
+    this PC that Claude shows in its own. T3's tools give a message's words alone, so what it holds comes from T3's own
+    data, opened read only and only when a conversation changed; should an update of T3's change it, those messages read as
+    their words again, and what you paste in the city is not touched by it."""
+
+    PICTURE = re.compile(r'!\[[^\]]*\]\(([^)\n]*)\)')                       # as the city reads them (77-chat.js)
+    REF = re.compile(r'!?\[([^\]]*)\]\(t3-context://v1/[a-z-]+/([^)\s]+)\)')   # where T3 has one among your words
+    OURS = re.compile(r'\n*\[Attached (?:image|file) "([^"\n]*)" is saved at: ([^\]\n]+)\]')
+
+    def __init__(self, folder):
+        self.dir, self.held, self.said, self.known, self.asked = folder / SUB / FILES, {}, '', {}, False
+
+    def keep(self, path, name):
+        """A copy of a picture in the Claude folder under that name, made once; '' when it is no picture Claude could show."""
+        path = pathlib.Path(path)
+        kind = image_kind(path)
+        if not kind:
+            return ''
+        name += '.' + IMAGE_EXT[kind]
+        out = self.dir / name
+        if not out.exists():
+            self.dir.mkdir(parents=True, exist_ok=True)
+            tmp = out.with_suffix('.tmp')
+            shutil.copyfile(path, tmp)
+            os.replace(tmp, out)
+        return name
+
+    def load(self, tid):
+        """What T3 holds for a conversation: a message's id -> its attachments in order, and the names T3 gives them in words."""
+        out, data = {}, t3_home() / 'userdata'
+        try:
+            db = sqlite3.connect('file:' + urllib.parse.quote((data / 'statev2.sqlite').as_posix()) + '?mode=ro', uri=True, timeout=2)
+            try:
+                rows = db.execute("select message_id, payload_json from orchestration_v2_projection_messages where thread_id = ? and payload_json like '%\"attachments\":[{%'", (tid,)).fetchall()
+            finally:
+                db.close()
+            for mid, raw in rows:
+                d = json.loads(raw)
+                got = [a for a in d.get('attachments') or [] if isinstance(a, dict) and re.match(r'^[a-z0-9_-]{4,128}$', str(a.get('id') or ''), re.I)]
+                records = (d.get('context') or {}).get('records') or []
+                out[str(mid)] = {'files': [self.of_t3(a, data / 'attachments') for a in got],
+                                 'refs': {str(r.get('contextId')): [a['id'] for a in got].index(r['attachmentId']) + 1 for r in records if isinstance(r, dict) and r.get('attachmentId') in [a['id'] for a in got]}}
+        except Exception as e:
+            if str(e) != self.said:               # said once, not at every look
+                self.said = str(e)
+                watch_log("Reading the pictures of T3's messages: " + str(e))
+        self.held[tid] = out
+
+    def of_t3(self, a, where):
+        file = ''
+        if a.get('type') == 'image':
+            path = next(iter(sorted(where.glob(str(a['id']) + '.*'))), None)
+            file = self.keep(path, str(a['id']).lower()) if path else ''
+        return {'name': str(a.get('name') or 'a file')[:200], 'size': a.get('sizeBytes') if isinstance(a.get('sizeBytes'), int) else 0, **({'file': file} if file else {})}
+
+    def yours(self, tid, mid, text):
+        """A message of yours: its words with the number of a picture where T3 had it among them, and what it holds."""
+        files = []
+        def ours(m):                              # one the city sent by where it was saved
+            path = pathlib.Path(m.group(2))
+            if path.parent != self.dir or not FILE_NAME.match(path.name):
+                return m.group(0)
+            try:
+                files.append({'name': m.group(1), 'size': path.stat().st_size, **({'file': path.name} if image_kind(path) else {})})
+            except Exception:
+                files.append({'name': m.group(1), 'size': 0})
+            return ''
+        text = self.OURS.sub(ours, text)
+        known = self.known.setdefault(tid, set())
+        if mid and mid not in known:
+            known.add(mid)
+            if not self.asked:                    # once a read, however many are new in it
+                self.asked = True
+                self.load(tid)
+        got = (self.held.get(tid) or {}).get(mid) or {'files': [], 'refs': {}}
+        files += got['files']
+        text = self.REF.sub(lambda m: '[' + str(got['refs'][m.group(2)]) + ']' if m.group(2) in got['refs'] else m.group(1), text)
+        return re.sub(r'^\[User attached one or more files[^\]]*\]$', '', text.strip()) if files else text, files
+
+    def claudes(self, text, had):
+        """The pictures on this PC that a message of Claude's shows: each as it is written there -> its copy's name. had: the
+        same as last read, for one that is gone from where Claude kept it since."""
+        out = {}
+        for m in self.PICTURE.finditer(text):
+            said = m.group(1)
+            path = said.strip().strip('<>')
+            if path.lower().startswith('file:///'):
+                path = urllib.parse.unquote(path[8:] if re.match(r'^file:///[a-z]:', path, re.I) else path[7:])
+            if said in out or not os.path.isabs(path):
+                continue
+            try:
+                path = path if os.path.exists(path) else urllib.parse.unquote(path)
+                at = os.stat(path)
+                name = self.keep(path, 'c-' + hashlib.sha1((os.path.normcase(path) + '|' + str(at.st_mtime_ns) + '|' + str(at.st_size)).encode('utf-8')).hexdigest()[:24])
+                if name:
+                    out[said] = name
+            except Exception:
+                if had.get(said) and (self.dir / had[said]).is_file():
+                    out[said] = had[said]         # else it stays a link
+        return out
+
+    def sweep(self, chats):
+        """What no conversation kept here shows any more goes, three weeks after it came."""
+        if not self.dir.is_dir():
+            return
+        shown = set()
+        for f in chats.glob('*.json'):
+            shown.update(re.findall(r'"([a-z0-9][a-z0-9_-]{3,120}\.[a-z0-9]{1,10})"', f.read_text(encoding='utf-8', errors='replace')))
+        for f in self.dir.iterdir():
+            if f.is_file() and f.name not in shown and time.time() - f.stat().st_mtime > CHAT_KEEP:
+                f.unlink()
+
+
 class Chats:
     def __init__(self, folder):
         self.dir, self.ask, self.kept, self.swept = folder / SUB / CHATS, folder / SUB / CHAT_OPEN, {}, 0.0
+        self.shown = Shown(folder)
 
     def path(self, tid):
         return self.dir / (re.sub(r'[^A-Za-z0-9._-]', '_', tid) + '.json')
@@ -2184,15 +2456,16 @@ class Chats:
         c = self.kept.get(tid)
         if c is None:
             d = load_json(self.path(tid)) or {}
-            good = d.get('app') == APP and d.get('kind') == 't3-chat' and d.get('version') == 1 and d.get('id') == tid
+            good = d.get('app') == APP and d.get('kind') == 't3-chat' and d.get('version') == 1 and d.get('id') == tid and d.get('files') == 1      # one from before pictures showed is read whole again
             c = self.kept[tid] = {'items': [i for i in d.get('items') or [] if isinstance(i, dict) and isinstance(i.get('n'), int)] if good else [],
                                   'long': {}, 'queue': [], 'stamp': '', 'body': '', 'agent': d.get('agent') if good else None, 'agentAt': 0.0}
         return c
 
-    def item(self, mcp, tid, r, long):
+    def item(self, mcp, tid, r, long, was):
         """One message as the city shows it, or None for one that is nobody's words: T3's own notices to Claude, and one
         that has no text yet. by: you (typed in T3), sent (the city, its helper or its watcher; from: another
-        conversation), or claude; read: Claude has it; say: words Claude said between two steps."""
+        conversation), or claude; read: Claude has it; say: words Claude said between two steps; files: what yours holds;
+        pics: the pictures Claude shows. was: the same as last read, for one that cannot be found again."""
         typ, by = r.get('type'), None
         if typ == 'assistant_message':
             by = 'claude'
@@ -2200,13 +2473,23 @@ class Chats:
             by = 'you' if r.get('createdBy') == 'user' else 'sent'
         if not by or not str(r.get('text') or '').strip():
             return None
-        n, text, more = r['position'], str(r['text']), False
+        n, text, more, files, pics = r['position'], str(r['text']), False, [], {}
         if r.get('textTruncated'):
             had = long.get(n)
             if not had or had[0] != r.get('updatedAt'):
                 had = long[n] = (r.get('updatedAt'), *whole_text(mcp, tid, r))
             text, more = had[1], had[2]
+        if by != 'claude':
+            text, files = self.shown.yours(tid, str(r.get('messageId') or ''), text)
+            if not files and was.get('files') and was.get('m') == str(r.get('messageId') or ''):
+                text, files = was['text'], was['files']
+        elif '![' in text:
+            pics = self.shown.claudes(text, was.get('pics') or {})
         out = {'n': n, 'by': by, 'at': iso_ms(r.get('updatedAt')), 'run': run_no(r.get('runId')), 'text': text.replace('\r\n', '\n')}
+        if files:
+            out['files'] = files
+        if pics:
+            out['pics'] = pics
         if more:
             out['more'] = True
         if by == 'claude':
@@ -2224,6 +2507,7 @@ class Chats:
         """The newest messages read again, and back from them until they meet what is kept, so one taken back in T3 goes too.
         Returns the thread as T3 gave it with them."""
         c, fresh, before, th = self.held(tid), [], None, {}
+        self.shown.asked = False
         near = c['items'][-2 * CHAT_TAIL:]        # and back to one of yours Claude had not read by then: it may have since
         top = min([near[-1]['n']] + [i['n'] for i in near if i['by'] != 'claude' and not i.get('read')]) if near else -1
         for _ in range(CHAT_PAGES):
@@ -2237,7 +2521,8 @@ class Chats:
             if not rows or not isinstance(before, int) or rows[0]['position'] <= top:
                 break
         start = fresh[0]['position'] if fresh else 0
-        c['items'] = [i for i in c['items'] if i['n'] < start] + [x for x in (self.item(mcp, tid, r, c['long']) for r in fresh) if x]
+        was = {i['n']: i for i in c['items']}
+        c['items'] = [i for i in c['items'] if i['n'] < start] + [x for x in (self.item(mcp, tid, r, c['long'], was.get(r['position']) or {}) for r in fresh) if x]
         return th
 
     def write(self, tid, data):
@@ -2248,7 +2533,7 @@ class Chats:
         self.dir.mkdir(parents=True, exist_ok=True)
         out = self.path(tid)
         tmp = out.with_suffix('.tmp')
-        tmp.write_text(json.dumps({'app': APP, 'kind': 't3-chat', 'version': 1, 'at': int(time.time() * 1000), **data}, ensure_ascii=False), encoding='utf-8')
+        tmp.write_text(json.dumps({'app': APP, 'kind': 't3-chat', 'version': 1, 'files': 1, 'at': int(time.time() * 1000), **data}, ensure_ascii=False), encoding='utf-8')
         os.replace(tmp, out)                      # the city may be reading it this very moment: then the next step writes it
         c['body'] = body
 
@@ -2269,6 +2554,7 @@ class Chats:
             for f in self.dir.glob('*.json'):
                 if time.time() - f.stat().st_mtime > CHAT_KEEP:
                     f.unlink()
+            self.shown.sweep(self.dir)
         except Exception:
             pass
 
@@ -2545,10 +2831,14 @@ class Watcher:
         of the conversation back: then it is as it last said."""
         try:
             got = self.mcp.tool('t3_queue', {'action': 'list', 'threadId': tid, 'limit': 20})
-            c['queue'] = [{'run': str(q['queuedRunId']), 'text': self.queued_text(tid, q)}
+            c['queue'] = [self.queued(tid, q)
                           for q in (got.get('items') if isinstance(got, dict) else None) or [] if isinstance(q, dict) and q.get('queuedRunId')]
         except Exception as e:
             watch_log('Reading the queue of ' + tid + ': ' + str(e))
+
+    def queued(self, tid, q):
+        text, files = self.chats.shown.yours(tid, '', self.queued_text(tid, q))      # those T3's own window queued show once it runs
+        return {'run': str(q['queuedRunId']), 'text': text, **({'files': files} if files else {})}
 
     def queued_text(self, tid, q):
         if not q.get('truncated'):
@@ -3684,6 +3974,7 @@ class Watcher:
         settles['readFirst'] = 1                  # and stops a merge before its commit, for you to read it first
         settles['stopping'] = 1                   # and stops the thread of an analysis you cancel, then settles it
         settles['answering'] = 1                  # and has a task go on by itself a minute after its round is answered
+        settles['files'] = 1                      # a message takes pictures and other files, and those of a conversation are kept to show
         settles['waving'] = 1                     # and takes the waves to come of a running attack, changed
         settles['chats'] = 1                      # and keeps whole conversations, stops a turn and changes a model when asked (The Leader's Terminal)
         try:
@@ -3870,7 +4161,8 @@ watcher says which are in git already, reading it only.
 
 chats/ holds Claude's T3 conversations whole, one file each, for the city's panel to show: your messages and Claude's.
 chat-open.json says which one the city shows now, and chat-ask-<id>.json asks to stop Claude's turn there or to change
-its model. A conversation's file goes three weeks after its last change. Nothing here needs keeping.
+its model. A conversation's file goes three weeks after its last change. files/ holds the pictures those conversations
+show, and what you paste to a leader on its way to T3; they go with the conversations. Nothing here needs keeping.
 """
 
 

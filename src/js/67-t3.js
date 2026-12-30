@@ -414,11 +414,11 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.setup]]);
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.setup]]);
         moved = !watched || watched.sig !== sig;
         watched = { at: d.at, setup: d.setup, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
+          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, files: d.files === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof ClaudeInbox !== 'undefined' && Array.isArray(d.commits)) ClaudeInbox.madeByHand(d.commits);   // a commit you made yourself leaves the card
         if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
@@ -502,12 +502,13 @@ const T3 = (() => {
   function readChatDoc(d, id) {
     if (!d || d.app !== 'nullovation-city' || d.kind !== 't3-chat' || d.version !== 1 || d.id !== id || !Array.isArray(d.items)) return null;
     const items = d.items.filter(i => i && typeof i.n === 'number' && typeof i.text === 'string' && ['you', 'sent', 'claude'].includes(i.by)).map(i => ({
-      n: i.n, by: i.by, at: typeof i.at === 'number' ? i.at : 0, run: typeof i.run === 'number' ? i.run : 0, text: i.text, m: str(i.m, 200), read: i.read === true, from: str(i.from, 200), say: i.say === true, more: i.more === true }));
+      n: i.n, by: i.by, at: typeof i.at === 'number' ? i.at : 0, run: typeof i.run === 'number' ? i.run : 0, text: i.text, m: str(i.m, 200), read: i.read === true, from: str(i.from, 200), say: i.say === true, more: i.more === true,
+      files: ChatFiles.readList(i.files), pics: i.pics ? ChatFiles.readPics(i.pics) : null }));      // what a message of yours holds, and the pictures in Claude's (76-chatfiles.js)
     const st = d.stopped && typeof d.stopped === 'object' ? d.stopped : null;
     return { id, at: d.at || 0, env: str(d.env, 200), title: str(d.title, 200), folder: str(d.folder, 500), status: str(d.status, 40), updated: d.updated || 0, turn: typeof d.turn === 'number' ? d.turn : 0, items,
       bgWait: d.bgWait === true, waits: Array.isArray(d.waits) ? d.waits.filter(x => typeof x === 'string') : [], asks: Array.isArray(d.asks) ? d.asks : [], approval: d.approval === true,
       stopped: st ? { why: str(st.why, 400), back: typeof st.back === 'number' ? st.back : null } : null,
-      queued: (Array.isArray(d.queued) ? d.queued : []).filter(q => q && typeof q.text === 'string').map(q => ({ run: str(q.run, 200), text: q.text })),
+      queued: (Array.isArray(d.queued) ? d.queued : []).filter(q => q && typeof q.text === 'string').map(q => ({ run: str(q.run, 200), text: q.text, files: ChatFiles.readList(q.files) })),
       agent: readSel(d.agent) ? { ...readSel(d.agent), ultracode: d.agent.ultracode === true } : null, asked: d.asked && typeof d.asked === 'object' ? d.asked : null };
   }
   async function readChat(id) {
@@ -1102,7 +1103,7 @@ const T3 = (() => {
      opens a link type of the PC's. With a thread, the helper sends it into that thread (t3 thread send) rather than
      starting one; a task's send names the task, so the thread it lands in is kept on it. A talk (kind 'talk') names
      its question (ask), which its thread is kept with. */
-  async function send({ project: p, folder, text, title, agent, effort, ultracode, task = null, thread = null, kind = 'build', ask = '', tasks = null, onThread = null, failed = null, on = null }) {
+  async function send({ project: p, folder, text, title, agent, effort, ultracode, task = null, thread = null, kind = 'build', ask = '', files = null, tasks = null, onThread = null, failed = null, on = null }) {
     const no = why();
     if (no) { if (on) on({ ok: false, error: no + '.' }); else toast(no + '.', 'error'); return false; }
     if (!folder && !thread) {
@@ -1112,7 +1113,7 @@ const T3 = (() => {
     }
     const a = agent || agentOf(p), e = !thread && a.provider ? effort || effortOf(p) : null, id = newId(), name = String(title || '').trim() || 'the task';
     const u = !thread && offersCode(a) && (ultracode === undefined ? ultracodeOf(p, a) : ultracode);
-    const doc = { app: 'nullovation-city', kind: 't3-send', version: 1, id, at: Date.now(), project: p ? p.name : '', folder, title: name.slice(0, 80), message: text,
+    const doc = { app: 'nullovation-city', kind: 't3-send', version: 1, id, at: Date.now(), project: p ? p.name : '', folder, title: name.slice(0, 80), message: text, ...(files && files.length ? { files: ChatFiles.wire(files), ...(kind === 'talk' && !ask ? { untitled: true } : {}) } : {}),      // a talk with no words: T3 names it
       ...(thread ? { thread: thread.id } : a.provider ? { provider: a.provider, model: a.model, effort: e.id, ...(u ? { ultracode: true } : {}) } : {}) };
     try { await ClaudeWork.write(SUB + '/send-' + id + '.json', JSON.stringify(doc)); } catch (e) {
       const words = 'The city could not write the send into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.';
@@ -1153,8 +1154,9 @@ const T3 = (() => {
   }
   /* agent: the model and effort picked for the conversation a moment ago, which T3 changes it to first (M2, 15's note:
      "make me able to switch model like in T3"). */
-  const reply = (p, w, text, mode, on, agent = null) => talk(p, w, { action: 'reply', mode, message: text, ...(agent && mode !== 'steer' ? { provider: agent.provider, model: agent.model, effort: agent.effort, ...(agent.ultracode ? { ultracode: true } : {}) } : {}) }, '', { on });
-  const answer = (p, w, request, answers, on) => talk(p, w, { action: 'answer', request, answers }, '', { on });
+  const withFiles = files => (files && files.length ? { files: ChatFiles.wire(files) } : {});      // pictures and files, saved in the Claude folder already
+  const reply = (p, w, text, mode, on, agent = null, files = null) => talk(p, w, { action: 'reply', mode, message: text, ...withFiles(files), ...(agent && mode !== 'steer' ? { provider: agent.provider, model: agent.model, effort: agent.effort, ...(agent.ultracode ? { ultracode: true } : {}) } : {}) }, '', { on });
+  const answer = (p, w, request, answers, on, files = null) => talk(p, w, { action: 'answer', request, answers, ...withFiles(files) }, '', { on });
   /* Done Answering on a round's page (0.2.2, Done until 0.2.15): the word "done", as a reply, so Claude reads the
      round's answers and goes on. An idle thread starts on it; a busy one takes it as its next turn, interrupting
      nothing. A thread the task keeps needs no watcher: t3 thread send names it alone. also: what else the click did,
@@ -1392,7 +1394,7 @@ const T3 = (() => {
       + (noCode ? ' T3 started it without Ultracode: run the T3 setup again, in Settings, Links, so the switch reaches T3.' : '');
     if (s.ref) keepThread(s.ref, a, s);
     if (s.onThread && a.thread) s.onThread({ thread: String(a.thread), env: String(a.env || '') });   // whose waves the Attack panel waits for (1.0.23)
-    if (s.kind === 'talk' && a.thread) keepTalk(a.thread, { pid: s.p ? s.p.id : '', ask: s.ask || s.title, env: String(a.env || ''), at: Date.now() });
+    if (s.kind === 'talk' && a.thread) keepTalk(a.thread, { pid: s.p ? s.p.id : '', ask: s.ask, env: String(a.env || ''), at: Date.now() });
     if (s.on) { s.on(a); if (oldHelper) toast(oldHelper.trim(), 'error'); readWatch(); return; }
     /* a send that went makes any held for the same task, or the same title, needless: they go, and their news with them */
     let gone = false;
