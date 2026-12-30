@@ -461,8 +461,8 @@ kbd {
 .cr-url { margin: 0; font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .cr-list { margin: 0; padding-left: 18px; font-size: 13.5px; line-height: 1.5; color: var(--ink-soft); }
 .pick-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; margin-top: 14px; align-items: stretch; }
-.pick-card { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; margin: 2px; padding: 10px 8px 9px; background: var(--paper); border: 0; box-shadow: var(--px-edge); cursor: pointer; }
-.pick-card:hover { background: #FBF0F6; }
+.pick-card, .special-card { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 4px; margin: 2px; padding: 10px 8px 9px; background: var(--paper); border: 0; box-shadow: var(--px-edge); cursor: pointer; }
+.pick-card:hover, .special-card:hover { background: #FBF0F6; }
 .pick-card.on { box-shadow: var(--px-edge), 0 0 0 4px var(--accent); }
 .pick-art { display: grid; place-items: end center; min-height: 140px; }
 .pick-art canvas { image-rendering: pixelated; max-width: 100%; }
@@ -541,7 +541,7 @@ kbd {
   --px-edge: 0 -2px 0 0 var(--edge), 0 2px 0 0 var(--edge), -2px 0 0 0 var(--edge), 2px 0 0 0 var(--edge);
 }
 body { background: var(--haze); }
-.btn:hover, .icon-btn:hover, .pick-card:hover { background: var(--hover); }
+.btn:hover, .icon-btn:hover, .pick-card:hover, .special-card:hover { background: var(--hover); }
 .btn-accent:hover { background: var(--accent-btn-press); }
 .btn-danger:hover { background: #3A1D2E; }
 .field { background: var(--field); border-color: var(--edge); color: var(--ink); }
@@ -3380,3 +3380,60 @@ button.atk-rt-head:hover .atk-rt-name, button.atk-rt-head:focus-visible .atk-rt-
   .has-usage .map-tools { gap: 6px; right: 12px; }
   .has-usage .map-tools .btn { padding-left: 9px; padding-right: 9px; }
 }
+
+/* ---------- the Nullovation Cafe, and the leaders living in the city (Leaders' Hangout, Rounds 1 and 2) ---------- */
+/* what a leader says at the cafe, over its head, typed in its voice; and what one thinks out on a sidewalk */
+.lo-say, .lo-think { position: absolute; left: 0; top: 0; z-index: 6; max-width: 250px; padding: 6px 9px 6px; background: var(--paper); color: var(--ink);
+  border: 2px solid var(--edge); font: 400 13.5px/1.35 var(--f-body); pointer-events: none; box-shadow: 3px 3px 0 rgba(0, 0, 0, .35); }
+.lo-say[hidden], .lo-think[hidden] { display: none; }
+.lo-say { border-color: var(--ld, var(--edge)); }
+.lo-say::after { content: ''; position: absolute; left: calc(var(--tail, 50%) - 5px); top: 100%; border: 5px solid transparent; border-top-color: var(--ld, var(--edge)); }
+.lo-who { display: block; font: 600 13px/1.2 var(--f-pixel); margin-bottom: 2px; }
+.lo-say .lo-text.typing .ty { opacity: 0; }
+.lo-say .lo-text.typing .ty.on { opacity: 1; }
+.lo-think { max-width: 210px; padding: 5px 9px; border-radius: 12px; border-color: #8A83A3; color: var(--ink-soft); font-style: italic; font-size: 12.5px; }
+.lo-think .lo-dot { position: absolute; top: 100%; left: calc(var(--tail, 50%) - 3px); width: 6px; height: 6px; margin-top: 2px; border-radius: 50%; background: var(--paper); border: 2px solid #8A83A3; }
+.lo-think .lo-dot.d2 { width: 3px; height: 3px; margin-top: 10px; left: calc(var(--tail, 50%) - 1px); }
+/* a leader's small card, like a ghost's */
+.local-card { min-width: 190px; max-width: 280px; }
+.lcd-head { display: flex; align-items: center; gap: 9px; margin: 0 26px 8px 0; }
+.lcd-head .gc-project { margin: 2px 0 0; }
+.lcd-name { margin: 0; }
+.lcd-said { margin: 0 0 9px; font: 400 13.5px/1.4 var(--f-body); color: var(--ink); overflow-wrap: anywhere; }
+.lcd-thinks { font-style: italic; color: var(--ink-soft); }
+.lcd-leads { flex-wrap: wrap; }
+.lcd-none { font-size: 13px; color: var(--ink-soft); }
+/* the cafe's card, its introduction, and its conversations */
+.b-cafe-say { margin: 0 0 10px; font-size: 14px; line-height: 1.4; }
+.b-cafe-acts { display: flex; gap: 8px; flex-wrap: wrap; }
+.b-cafe-acts .btn, .cafe-foot-acts .btn { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.wheel-cup { display: grid; place-items: center; }
+.cafe-pop { max-width: 560px; }
+.cafe-intro { padding: 0 20px 20px; display: grid; gap: 12px; justify-items: center; text-align: center; }
+.cafe-intro-art { background: var(--field); border: 2px solid var(--line); padding: 10px 14px 4px; line-height: 0; }
+.cafe-intro-words { margin: 0; font-size: 15px; line-height: 1.5; max-width: 46ch; }
+.cafe-intro-acts { display: flex; gap: 10px; }
+.special-grid { padding: 0 20px 20px; }
+.special-sec { padding: 0 20px 18px; }
+.special-sec .special-grid { padding: 10px 0 0; }
+.special-fold { display: inline-flex; align-items: center; gap: 6px; }
+.special-fold[aria-expanded="true"] svg { transform: rotate(90deg); }
+.cafe-panel { padding: 0 20px 18px; max-height: 66vh; overflow: auto; scrollbar-width: thin; }
+.cafe-talk { margin: 0 0 14px; }
+.cafe-day { margin: 10px 0 6px; font: 600 14px/1.2 var(--f-pixel); color: var(--ink-soft); display: flex; gap: 8px; align-items: baseline; }
+.cafe-asked { font: 400 12px/1.2 var(--f-body); color: var(--ink-faint, var(--ink-soft)); }
+.cafe-ex { padding: 8px 10px; margin: 0 0 6px; background: var(--field); border-left: 3px solid var(--line); }
+.cafe-line { margin: 0 0 6px; font-size: 14px; line-height: 1.4; display: flex; gap: 8px; align-items: flex-start; overflow-wrap: anywhere; }
+.cafe-line:last-child { margin-bottom: 0; }
+.cafe-line .ld-face, .cafe-noface { flex: none; width: 22px; }
+.cafe-said { min-width: 0; padding-top: 1px; }
+.cafe-who { font: 600 13.5px/1.2 var(--f-pixel); }
+.cafe-more { margin: 4px 0 0; font-size: 13px; color: var(--ink-soft); }
+.cafe-foot { margin-top: 14px; padding-top: 12px; border-top: 2px solid var(--line); display: grid; gap: 8px; }
+.cafe-foot p { margin: 0; font-size: 13px; color: var(--ink-soft); }
+.cafe-foot-acts { display: flex; gap: 8px; justify-content: space-between; }
+.cafe-set-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
+.cafe-set-row select, .cafe-set-row input { font: inherit; padding: 4px 6px; background: var(--field); color: var(--ink); border: 2px solid var(--line); }
+/* How it talks, in a leader's editor */
+.ld-talks-text { width: 100%; min-height: 96px; resize: vertical; font: 400 14px/1.45 var(--f-body); padding: 8px 10px; background: var(--field); color: var(--ink); border: 2px solid var(--line); }
+.ld-talks-note { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-soft); }

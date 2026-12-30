@@ -81,7 +81,7 @@ const MapView = (() => {
      takes some away, and none moves. Bus stops keep the pattern up to today's amount, and above it some stand off the
      pattern too. Deal again lays them out anew by the same rules. A kind turned off is only taken away. */
   function propPlan() {
-    const c = DB.city, built = new Set(DB.projects.map(p => p.plot.u + ',' + p.plot.v));
+    const c = DB.city, built = new Set(buildings().map(p => p.plot.u + ',' + p.plot.v));
     const key = [NU, NV, OU, OV, c.props, c.busstop, c.vending, c.billboard, c.bin, c.amount, c.deal].join(':') + ':' + [...built].sort().join(';');
     if (propCache.key === key) return propCache.list;
     const list = [], amt = c.amount, deal = c.deal;
@@ -586,9 +586,9 @@ const MapView = (() => {
   /* Which project shows on which plot right now, including the preview while carrying one. */
   function displayLayout() {
     const m = new Map();
-    for (const p of DB.projects) m.set(p.plot.u + ',' + p.plot.v, p);
+    for (const p of buildings()) m.set(p.plot.u + ',' + p.plot.v, p);
     if (mode.name === 'move') {
-      const M = getProject(mode.id), T = mode.target;
+      const M = getBuilding(mode.id), T = mode.target;
       if (M && T && !(T.u === M.plot.u && T.v === M.plot.v)) {
         const A = M.plot.u + ',' + M.plot.v, K = T.u + ',' + T.v;
         const O = m.get(K);
@@ -657,7 +657,8 @@ const MapView = (() => {
     }
     const party = typeof Celebrate !== 'undefined';               // a street party's lights, sorted with the figures
     const haunt = typeof Ghosts !== 'undefined';               // ghost tasks creeping round their blocks, sorted with the figures
-    const items = (moving ? Traffic.items() : []).concat(propItems(), junk ? Garbage.items() : [], party ? Celebrate.items() : [], haunt ? Ghosts.items() : [], lamps ? Lamps.items() : []);
+    const items = (moving ? Traffic.items() : []).concat(propItems(), junk ? Garbage.items() : [], party ? Celebrate.items() : [], haunt ? Ghosts.items() : [], lamps ? Lamps.items() : [],
+      typeof Cafe !== 'undefined' ? Cafe.items(lay, moving) : []);   // who sits at the cafe, and its tables in front of them
     for (const it of items.length ? depthSort(plots, items) : plots) {
       if (it.plot) { drawPlot(it.u, it.v, lay, slots, T); if (junk) Garbage.drawOnPlot(ctx, it.u, it.v); } else it.draw(ctx);
     }
@@ -669,7 +670,7 @@ const MapView = (() => {
     Lanterns.drawAir(ctx);                                      // a lantern over its building for each task finished today
     if (typeof Rocket !== 'undefined') Rocket.drawAir(ctx);        // a push's rocket, with the traffic on or off
     if (moving) Airship.drawAir();                              // Claude's airship over it all, under the bubbles (1.0.18)
-    if (!noBubbles) { drawUrgency(); if (!pin) placeHoverLabel(); }
+    if (!noBubbles) { drawUrgency(); if (!pin) { placeHoverLabel(); if (typeof Locals !== 'undefined') Locals.place(); } }   // and what a leader says or thinks, over its head
   }
 
   /* One plot: its park or its building, with its ring. */
@@ -781,6 +782,7 @@ const MapView = (() => {
     red: { edge: '#5A1030', fill: '#E0356F', hi: '#FF7FA6', ink: '#FFFFFF' },
     yellow: { edge: '#6A4A08', fill: '#FFD23F', hi: '#FFF0A0', ink: '#3A2A06' },
     grey: { edge: '#7A7394', fill: '#F4F1F8', hi: '#FFFFFF', ink: '#2B2542' },        // the tasks view: near white
+    cafe: { edge: '#5B3320', fill: '#FFE7C2', hi: '#FFF8E8', ink: '#6B3A1E' },        // a break at the cafe: a cup, coffee on cream
     claude: { edge: '#5C2416', fill: '#D9775A', hi: '#F5B39A', ink: '#FFF6EE' },      // Claude Code working
     ask: { edge: '#5C2416', fill: '#FFF1E4', hi: '#FFFFFF', ink: '#C24A2A' },         // Claude Code waiting for you: Claude's colors the other way round (Claude at Work, B1)
     done: { edge: '#0F4D3C', fill: '#3CC795', hi: '#A4F0D2', ink: '#FFFFFF' },        // Claude Code finished: your turn
@@ -847,7 +849,8 @@ const MapView = (() => {
      bubble, so a question held the spark still while two others worked, and a finish beside them showed nowhere. */
   function bubblesFor(p, u, v, wall, t) {
     const out = [], bubbleMode = bubblesNow();
-    if (bubbleMode === 'tasks') {                                   // every project: how many tasks are still open
+    if (p.special) { /* no project: only its own marks, below */ }
+    else if (bubbleMode === 'tasks') {                              // every project: how many tasks are still open
       const count = openTasks(p).length;
       out.push({ kind: 'urgency', color: 'grey', count, text: String(Math.min(count, 99)) });
     } else if (bubbleMode === 'claude') {                           // each building's part of Claude's week
@@ -870,7 +873,8 @@ const MapView = (() => {
       add('done', 'done', TICK);
       add('failed', 'failed', CROSS);
     }
-    const hov = hoverAllowed(p.id);
+    if (p.special && bubbleMode !== 'none' && typeof Cafe !== 'undefined') out.push(...Cafe.marks(t));   // a break at the cafe, or Claude writing one
+    const hov = !p.special && hoverAllowed(p.id);
     if (!out.length && !hov) return out;
     const g = blockGeom(p, u, v), hh = 11, k = idHash(p.id);
     const bob = Motion.still() ? 0 : (ArtMore.more() ? v => Math.round(v * 2) / 2 : Math.round)(   // in half map pixels with the new art
@@ -990,6 +994,12 @@ const MapView = (() => {
       clampCam(); dirty = true;
       if (k >= 1) { anim.glide = null; saveUiSoon(); } else more = true;
     }
+    if (anim.fly) {                                           // to a building, closer and across at once
+      const a = anim.fly, k = clamp((t - a.t0) / a.dur, 0, 1), e = easeOut(k);
+      cam.z = lerp(a.fz, a.tz, e); cam.x = lerp(a.fx, a.tx, e); cam.y = lerp(a.fy, a.ty, e);
+      clampCam(); updateZoomLabel(); dirty = true;
+      if (k >= 1) { anim.fly = null; cam.z = a.tz; saveUiSoon(); } else more = true;
+    }
     if (anim.zoom) {
       const a = anim.zoom, k = clamp((t - a.t0) / a.dur, 0, 1);
       zoomAt(a.ax, a.ay, lerp(a.from, a.to, easeOut(k)));
@@ -1100,10 +1110,10 @@ const MapView = (() => {
     anim.zoom = { from: cam.z, to: target, t0: performance.now(), dur: 200, ax, ay };
     kick();
   }
-  function cancelGlide() { anim.glide = null; }
+  function cancelGlide() { anim.glide = null; anim.fly = null; }
   /* Glides so the building sits in the open part of the map, right of a panel that covers leftCss pixels. */
   function glideBeside(id, leftCss) {
-    const p = getProject(id); if (!p || !p.plot) return;
+    const p = getBuilding(id); if (!p || !p.plot) return;
     const g = blockGeom(p, p.plot.u, p.plot.v);
     const Wc = vw / dpr, off = Math.min(leftCss, Wc * 0.75) / 2;
     const tx = g.X - (off * dpr) / cam.z, ty = (g.top + g.base) / 2;
@@ -1119,7 +1129,7 @@ const MapView = (() => {
     kick();
   }
   function glideTo(id) {
-    const p = getProject(id); if (!p) return;
+    const p = getBuilding(id); if (!p) return;
     const g = blockGeom(p, p.plot.u, p.plot.v);
     const z = cam.z, Hc = vh / dpr;
     const bubbleH = Bubble.height() || 240;
@@ -1131,8 +1141,20 @@ const MapView = (() => {
     anim.glide = { fx: cam.x, fy: cam.y, tx, ty, t0: performance.now(), dur: 380 };
     kick();
   }
+  /* Glides to a building and zooms in on it, to at least `z` screen pixels a building pixel on a plain screen: the
+     cafe's coffee button, close enough to read what the leaders say. */
+  function zoomOn(id, z = 4) {
+    const p = getBuilding(id); if (!p) return;
+    const g = blockGeom(p, p.plot.u, p.plot.v), L = zoomLevels(), want = Math.max(cam.z, L.find(x => x >= z * dpr - 1e-6) || L[L.length - 1]);
+    const edge = panelEdge(), off = edge ? Math.min(edge, vw / dpr * 0.75) / 2 : 0;
+    const ty = g.base - 46, tx = g.X - (off * dpr) / want;
+    cancelGlide(); anim.zoom = null;
+    if (reducedMotion()) { cam.z = want; cam.x = tx; cam.y = ty; clampCam(); updateZoomLabel(); invalidate(); saveUiSoon(); return; }
+    anim.fly = { fx: cam.x, fy: cam.y, fz: cam.z, tx, ty, tz: want, t0: performance.now(), dur: 520 };
+    kick();
+  }
   function frameAll() {
-    const ps = DB.projects;
+    const ps = buildings();
     let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
     if (!ps.length) { minX = WX0; maxX = WX1; minY = WY0; maxY = WY1; }
     for (const p of ps) {
@@ -1205,6 +1227,7 @@ const MapView = (() => {
   function select(id, { glide = true } = {}) {
     Wheel.close();                                           // the wheel closes for the status bubble
     if (typeof Ghosts !== 'undefined') Ghosts.closeCard();   // and so does a ghost's card
+    if (typeof Locals !== 'undefined') Locals.closeCard();   // and a leader's
     App.selectedId = id; hideTip();
     Bubble.open(id);
     if (glide) { const edge = panelEdge(); if (edge) glideBeside(id, edge); else glideTo(id); }   // with a panel open, into the open strip
@@ -1215,7 +1238,7 @@ const MapView = (() => {
     App.selectedId = null; Bubble.close(); invalidate();
     return true;
   }
-  async function startPlace(name, generic) {
+  async function startPlace(name, generic, special = null) {
     setEditing(false);
     if (!freePlots().length) {
       if (!canResize(1)) {
@@ -1230,7 +1253,7 @@ const MapView = (() => {
     const pendingId = uid('p');
     ghost = { id: '__ghost', art: { has: false, includesPlot: false }, generic: generic || null };
     flat.delete('__ghost');
-    mode = { name: 'place', pendingName: name, pendingId, generic: generic || null, target: null };
+    mode = { name: 'place', pendingName: name, pendingId, generic: generic || null, special, target: null };
     $('#bannerName').textContent = name;
     $('#banner').hidden = false;
     canvas.classList.add('placing');
@@ -1238,8 +1261,15 @@ const MapView = (() => {
     return true;
   }
   function placeAt(t) {
-    const { pendingName, pendingId, generic } = mode;
+    const { pendingName, pendingId, generic, special } = mode;
     endPlace();
+    if (special) {                                           // a special building: no project, and nothing to step inside
+      const b = Cafe.planted(t);
+      if (reducedMotion() || !b) return;
+      planting = { id: b.id, t0: performance.now(), dur: 450, then: null };
+      kick();
+      return;
+    }
     const p = createProject(pendingName, t, pendingId, generic);
     Menu.refresh();
     const plan = () => { select(p.id, { glide: false }); FullView.open(p.id, { section: 'about' }); };
@@ -1288,7 +1318,7 @@ const MapView = (() => {
     invalidate();
   }
   function finishMove(commit = true) {
-    const M = getProject(mode.id), T = mode.target;
+    const M = getBuilding(mode.id), T = mode.target;
     mode = { name: 'idle' };
     canvas.classList.remove('moving');
     if (commit && M && T && !(T.u === M.plot.u && T.v === M.plot.v)) {
@@ -1344,6 +1374,14 @@ const MapView = (() => {
       if (w && w.t && Ghosts.cardGhost() !== gh) showTip(w.t.text, x, y); else hideTip();   // its card open: the card says it
       return;
     }
+    const lc = localAt(x, y);                               // a leader out in the city: who it is, and what it last said
+    if (lc) {
+      if (hoverId) { hoverId = null; invalidate(); }
+      armHover(null);
+      canvas.classList.add('over-building');
+      if (Locals.cardOf() !== lc) showTip(Locals.words(lc), x, y); else hideTip();
+      return;
+    }
     if (shipAt(x, y)) {                                     // Claude's airship: what its board says, a click opens the rest (1.0.18)
       if (hoverId) { hoverId = null; invalidate(); }
       armHover(null); canvas.classList.add('over-building');
@@ -1393,6 +1431,12 @@ const MapView = (() => {
     const [wx, wy] = cssToWorld(cx, cy), fl = Parade.floatAt(wx, wy);
     return fl && !bubbleOver(wx, wy) ? fl : null;
   }
+  /* The leader under a point on the canvas, out in the city or at the cafe. */
+  function localAt(cx, cy) {
+    if (typeof Locals === 'undefined' || editing || mode.name !== 'idle') return null;
+    const [wx, wy] = cssToWorld(cx, cy);
+    return bubbleOver(wx, wy) ? null : Locals.at(wx, wy);
+  }
   /* The ghost task under a point on the canvas, when the ghosts show. */
   function ghostAt(cx, cy) {
     if (typeof Ghosts === 'undefined' || editing || mode.name !== 'idle') return null;
@@ -1412,9 +1456,9 @@ const MapView = (() => {
     cancelGlide();
     if (pointers.size === 2) { beginPinch(); return; }
     if (pointers.size > 2) return;
-    const ghost = ghostAt(x, y), ship = !ghost && shipAt(x, y), lamp = !ghost && !ship && lanternAt(x, y), float = !ghost && !ship && !lamp && floatAt(x, y), hit = mode.name === 'place' || ghost || ship || lamp || float ? null : hitProject(x, y);
+    const ghost = ghostAt(x, y), who = !ghost && localAt(x, y), ship = !ghost && !who && shipAt(x, y), lamp = !ghost && !who && !ship && lanternAt(x, y), float = !ghost && !who && !ship && !lamp && floatAt(x, y), hit = mode.name === 'place' || ghost || who || ship || lamp || float ? null : hitProject(x, y);
     armHover(null);                                          // a press ends the hover; letting go starts it again
-    gesture = { type: 'maybe', id: e.pointerId, sx: x, sy: y, lx: x, ly: y, hit, ghost, ship, lamp, float, hold: null };
+    gesture = { type: 'maybe', id: e.pointerId, sx: x, sy: y, lx: x, ly: y, hit, ghost, local: who, ship, lamp, float, hold: null };
     if (hit && mode.name === 'idle' && !editing) gesture.hold = e.pointerType === 'mouse'
       ? setTimeout(() => beginMove(hit, x, y), 380)
       : setTimeout(() => holdWheel(hit, x, y), LONG_MS);
@@ -1450,13 +1494,14 @@ const MapView = (() => {
     const g = gesture; gesture = null;
     canvas.classList.remove('panning');
     if (e.type === 'pointercancel') { if (g.type === 'move') finishMove(false); return; }
-    if (g.type === 'maybe' && g.ship) { hideTip(); lastTap = null; Usage.open(); }   // the airship opens the usage panel
+    if (g.type === 'maybe' && g.local) { hideTip(); lastTap = null; Locals.open(g.local); }   // a leader in the city: its small card
+    else if (g.type === 'maybe' && g.ship) { hideTip(); lastTap = null; Usage.open(); }   // the airship opens the usage panel
     else if (g.type === 'maybe' && g.lamp) { hideTip(); lastTap = null; FullView.openTask(g.lamp.p.id, g.lamp.t.id); }   // a lantern opens its task
     else if (g.type === 'maybe' && g.float) { hideTip(); lastTap = null; Parade.openReport(); }   // a float opens the week's report
     else if (g.type === 'maybe') click(x, y, g.hit, g.ghost);
     else if (g.type === 'move') finishMove(true);
     if (e.pointerType === 'mouse' && mode.name === 'idle' && !editing) {     // the building under the pointer now
-      const hit = ghostAt(x, y) || shipAt(x, y) || lanternAt(x, y) || floatAt(x, y) ? null : hitProject(x, y);
+      const hit = ghostAt(x, y) || localAt(x, y) || shipAt(x, y) || lanternAt(x, y) || floatAt(x, y) ? null : hitProject(x, y);
       hoverId = hit ? hit.id : null; invalidate(); armHover(hoverId);
     }
   }
@@ -1473,12 +1518,17 @@ const MapView = (() => {
     }
     if (ghost) { hideTip(); lastTap = null; Ghosts.open(ghost); return; }   // a ghost task's card (C4)
     if (typeof Ghosts !== 'undefined') Ghosts.closeCard();
+    if (typeof Locals !== 'undefined') Locals.closeCard();
     /* A double-click steps inside the building the first click picked (E1): the browser counts the clicks, and the map
        may have glided under the pointer between the two, so the first click's building counts. */
     const now = performance.now(), tap = lastTap;
     lastTap = hit ? { id: hit.id, at: now } : null;
     if (tap && clicks >= 2 && now - tap.at < DOUBLE_MS && getProject(tap.id)) {
       lastTap = null; hideTip(); Wheel.close(); FullView.open(tap.id);
+      return;
+    }
+    if (tap && clicks >= 2 && now - tap.at < DOUBLE_MS && tap.id === 'cafe' && getBuilding('cafe')) {   // the cafe has no inside: a double-click goes for a coffee
+      lastTap = null; hideTip(); Wheel.close(); Cafe.coffee();
       return;
     }
     if (hit) {
@@ -1561,7 +1611,7 @@ const MapView = (() => {
      north-east side moves the grid's start, so the plots there shift by one and the city's origin by one back. */
   const SIDES = ['ne', 'se', 'sw', 'nw'];
   const lineOf = side => side === 'nw' ? (p => p.u === 0) : side === 'se' ? (p => p.u === WORLD.NU - 1) : side === 'ne' ? (p => p.v === 0) : (p => p.v === WORLD.NV - 1);
-  const lineEmpty = side => !DB.projects.some(p => lineOf(side)(p.plot));
+  const lineEmpty = side => !buildings().some(p => lineOf(side)(p.plot));
   const outerRingEmpty = () => SIDES.every(lineEmpty);
   const fits = n => n >= WORLD.MIN_N && n <= WORLD.MAX_N;
   /* A ring fits when both sides stay within 5 to 11; taking one off also needs the ring empty. */
@@ -1571,7 +1621,7 @@ const MapView = (() => {
      buildings, and everything dealt by place stays with them. */
   function reshape(du, dv, nu, nv) {
     cancelMode();
-    for (const p of DB.projects) p.plot = { u: p.plot.u + du, v: p.plot.v + dv };
+    for (const p of buildings()) p.plot = { u: p.plot.u + du, v: p.plot.v + dv };
     setWorld({ nu, nv, ou: WORLD.OU - du, ov: WORLD.OV - dv }); DB.world = worldState();
     cam.x += (du - dv) * PITCH * HW; cam.y += (du + dv) * PITCH * HH;
     applyWorld(); clampCam();
@@ -1819,7 +1869,7 @@ const MapView = (() => {
         e.preventDefault();
         if (e.repeat || mode.name !== 'idle' || editing) return;
         if (Wheel.close()) return;
-        const p = App.selectedId && getProject(App.selectedId), a = p && anchors(p.id);
+        const p = App.selectedId && getBuilding(App.selectedId), a = p && anchors(p.id);
         if (a) Wheel.open(p, a.baseX, Math.round((a.topY + a.baseY) / 2));
         return;
       }
@@ -1831,7 +1881,7 @@ const MapView = (() => {
         if (e.repeat || e.shiftKey || (t && t !== document.body && t !== canvas && t.id !== 'bubble') || mode.name !== 'idle' || editing) return;
         e.preventDefault();
         const id = Wheel.owner();
-        if (id) { Wheel.close(); FullView.open(id); } else QuickAdd.open();
+        if (id === 'cafe') { Wheel.close(); Cafe.coffee(); } else if (id) { Wheel.close(); FullView.open(id); } else QuickAdd.open();
         return;
       }
       const d = keyDir(e);
@@ -1844,7 +1894,7 @@ const MapView = (() => {
 
   let syncBar = () => {}, LIGHT_OPTIONS = [], bubbleOptions = () => [];
   function anchors(id) {
-    const p = getProject(id); if (!p) return null;
+    const p = getBuilding(id); if (!p) return null;
     let u = p.plot.u, v = p.plot.v;
     for (const [k, q] of displayLayout()) if (q.id === id) [u, v] = k.split(',').map(Number);
     const g = blockGeom(p, u, v);
@@ -1876,6 +1926,8 @@ const MapView = (() => {
       return x >>> 0;
     },
     kick: () => kick(),
+    /* for the cafe and the leaders in the city: a building's place, and the camera brought close to one */
+    geomOf: p => blockGeom(p, p.plot.u, p.plot.v), zoomOn, startSpecial: (name, id) => startPlace(name, id, id),
     thumb: (p, scale = 1) => {                             // a still, full building, for the side bar; at 2, each of its pixels whole
       let c;
       try { c = flatBlock(p, 0, scale).canvas; } catch (e) { c = mkCanvas(128, 96)[0]; }   // before the map is ready: an empty frame, redrawn later

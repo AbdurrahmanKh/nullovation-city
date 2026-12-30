@@ -36,6 +36,9 @@
   AllTasks.init();
   Garbage.refresh();                                       // the garbage already lying there, with no truck
   Lanterns.init();                                         // the tasks finished today, up over their buildings
+  tidySpecials();                                          // a special building keeps to the map
+  Cafe.init();                                             // the Nullovation Cafe: its breaks
+  $('#btnSpecial').addEventListener('click', () => Cafe.openList());
   Gus.init();                                              // the Garbage Man, and his first word of the day
   Proxima.init();                                          // the Productivity Inspector: a weekly or monthly report, after Gus
   Usage.init();                                            // how much of Claude is used: the gauge, and what Proxima says of it (1.0.18)
@@ -52,7 +55,7 @@
   Leaders.loadAll();                                       // the leaders' portraits, from the art store
   // the generic buildings and the lot scenes, decoded once, a few at a time so the page stays responsive
   (async () => {
-    const jobs = [...GENERICS.map(g => ['g:' + g.id, g.url]), ...LOTS.map(l => ['lot:' + l.id, l.url]),
+    const jobs = [...GENERICS.map(g => ['g:' + g.id, g.url]), ...SPECIALS.map(g => ['g:' + g.id, g.url]), ...LOTS.map(l => ['lot:' + l.id, l.url]),
       ...PROPS.flatMap(p => [['prop:' + p.id + ':front', p.front], ['prop:' + p.id + ':back', p.back]])];
     for (const [key, url] of jobs) {
       try { await Art.set(key, ArtMore.artUrl(key, url)); } catch (e) {}   // a park or generic redrawn for the new art (0.3.28)
@@ -78,6 +81,7 @@
     if (Usage.close()) return;
     if (Wheel.close()) return;
     if (Ghosts.closeCard()) return;
+    if (Locals.closeCard()) return;
     if (Confirm.isOpen()) { Confirm.cancel(); return; }
     if (Panel.isOpen()) { Panel.close(); return; }
     if (Chat.closeFull()) return;                          // a leader's conversations, large over the city
@@ -100,7 +104,7 @@
   (() => {
     let guarded = false, skip = 0;
     const drawer = () => $('#menu').classList.contains('open');
-    const openNow = () => QuickAdd.isOpen() || !!$('.dropup') || ShiftPick.isOpen() || OpenInClaude.isOpen() || Usage.isOpen() || Wheel.isOpen() || Ghosts.cardOpen()
+    const openNow = () => QuickAdd.isOpen() || !!$('.dropup') || ShiftPick.isOpen() || OpenInClaude.isOpen() || Usage.isOpen() || Wheel.isOpen() || Ghosts.cardOpen() || Locals.cardOpen()
       || Confirm.isOpen() || Panel.isOpen() || Chat.isFull() || Attack.isOpen() || Leaders.editorOpen() || FullView.live() || MapView.placing() || MapView.moving()
       || MapView.editing() || Bubble.isOpen() || AllTasks.isOpen() || Settings.isOpen() || Reports.isOpen() || Leaders.isOpen() || drawer();
     function one() {
@@ -111,6 +115,7 @@
       if (Usage.close()) return;
       if (Wheel.close()) return;
       if (Ghosts.closeCard()) return;
+      if (Locals.closeCard()) return;
       if (Confirm.isOpen()) { Confirm.cancel(); return; }
       if (Panel.isOpen()) { Panel.close(); return; }
       if (Chat.closeFull()) return;

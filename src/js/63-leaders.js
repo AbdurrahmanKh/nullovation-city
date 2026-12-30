@@ -115,6 +115,7 @@ const Leaders = (() => {
      the project view or All tasks, and they are back as they were once it closes. ---------- */
   let editing = null;                                        // the leader the editor shows, while it shows
   let voiceOpen = false, hushVoice = null;                   // its voice section, open or not this visit (F3); its Hear it, to stop
+  let talksOpen = false;                                     // its How it talks, open or not this visit, as Leads
   let leadsOpen = false;                                     // its Leads, open or not this visit, as Voice (Leaders View, E1)
   let voiceHooks = null;                                     // the open editor's voice: ask before a change not saved goes
   /* Leaving the editor with a voice not saved asks first (Leader Voice UX, Round 3, part 7): Done, Esc, its close
@@ -485,6 +486,24 @@ const Leaders = (() => {
       if (!leadsOpen) closeSug();
     }
 
+    /* How it talks (Leaders' Hangout, Round 1, B4): a few lines Claude reads when it writes what the leaders say at the
+       cafe. It folds as Leads does, its start on its header, and saves as it is typed. */
+    const talksCaret = h('span', { class: 'ld-vcaret', 'aria-hidden': 'true' });
+    const talksSum = h('span', { id: 'ldTalksSum', class: 'ld-vname', dir: 'auto' });
+    const talksToggle = h('button', { id: 'ldTalksToggle', class: 'ld-vtoggle', type: 'button', 'aria-controls': 'ldTalksBody', onclick: () => { talksOpen = !talksOpen; drawTalksOpen(); if (talksOpen) talksIn.focus(); } },
+      talksCaret, h('span', { class: 'lbl', id: 'ldTalksH' }, 'How it talks'), talksSum);
+    const drawTalksSum = () => { talksSum.textContent = l.talks ? cutWord(l.talks.replace(/\s+/g, ' '), 46) : 'Nothing written yet'; };
+    const talksIn = h('textarea', { id: 'ldTalks', class: 'ld-talks-text', dir: 'auto', maxlength: String(TALKS_MAX), 'aria-labelledby': 'ldTalksH', placeholder: 'Short sentences. Grumbles before the point. Never gushes.',
+      oninput: e => { const v = readTalksLike(e.target.value); if (v) l.talks = v; else delete l.talks; drawTalksSum(); save(); } }, l.talks || '');
+    const talksBody = h('div', { id: 'ldTalksBody', class: 'ld-lbody' }, talksIn, h('p', { class: 'ld-talks-note' }, 'A few lines. Claude reads them when it writes what the leaders say at the cafe.'));
+    const talksBox = h('div', { class: 'ld-field ld-leads ld-talks', role: 'group', 'aria-labelledby': 'ldTalksH' }, h('div', { class: 'ld-vhead' }, talksToggle), talksBody);
+    function drawTalksOpen() {
+      talksCaret.replaceChildren(iconEl(talksOpen ? 'caretD' : 'caretR', 12));
+      talksToggle.setAttribute('aria-expanded', String(talksOpen));
+      talksBody.hidden = !talksOpen; talksBox.classList.toggle('open', talksOpen);
+    }
+    drawTalksSum(); drawTalksOpen();
+
     function add() {
       const nm = name.value.replace(/\s+/g, ' ').trim();
       if (!nm) { err.textContent = 'Give the leader a name.'; err.hidden = false; name.focus(); return; }
@@ -822,6 +841,7 @@ const Leaders = (() => {
           h('label', { class: 'ld-field' }, h('span', { class: 'lbl' }, 'Role'), role),
           h('div', { class: 'ld-field' }, h('span', { class: 'lbl' }, 'Signature color'), swatches)),
         leadsBox,
+        talksBox,
         voiceBox),
       foot);
     /* on a touch screen an existing leader opens with the focus on the editor, so no keyboard comes up over it for

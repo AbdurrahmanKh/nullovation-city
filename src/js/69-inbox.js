@@ -93,6 +93,22 @@ const ClaudeInbox = (() => {
   async function arrive(dir, inbox, name, fh) {
     let text = '', data = null, written = 0;
     try { const file = await fh.getFile(); written = file.lastModified || 0; text = await file.text(); data = JSON.parse(text); } catch (e) { data = null; }
+    if (data && data.app === 'nullovation-city' && data.kind === 'cafe-talk') {      // what the leaders say at the cafe: no project's
+      const ok = typeof Cafe !== 'undefined' && Cafe.built() && Cafe.take(data);
+      await move(inbox, name, await sub(dir, ok ? 'inbox/done' : 'inbox/rejected'), text);
+      if (!ok) toast(typeof Cafe !== 'undefined' && !Cafe.built() ? 'Claude wrote a talk for the cafe, but the cafe is not built.' : 'Claude wrote a talk for the cafe the city could not read: ' + name + '.', 'error');
+      return;
+    }
+    if (data && data.app === 'nullovation-city' && data.kind === 'leader-talks') {   // how each leader talks, drafted by Claude and approved: into their editors
+      const got = (Array.isArray(data.leaders) ? data.leaders : []).map(x => ({ l: DB.leaders.find(l => leaderName(l).trim().toLowerCase() === str(x && x.name, 80).trim().toLowerCase()), talks: readTalksLike(x && x.talks) })).filter(x => x.l && x.talks);
+      await move(inbox, name, await sub(dir, got.length ? 'inbox/done' : 'inbox/rejected'), text);
+      if (!got.length) { toast('Claude sent how the leaders talk, but none of them is in the city: ' + name + '.', 'error'); return; }
+      const was = got.map(x => [x.l, x.l.talks]);
+      for (const x of got) x.l.talks = x.talks;
+      persistNow(); if (typeof Leaders !== 'undefined') Leaders.refreshAll();
+      toast('Claude wrote how ' + (got.length === 1 ? leaderName(got[0].l) + ' talks' : got.length + ' leaders talk') + '. It is in each one\u2019s editor, under How it talks.', '', { label: 'Undo', run: () => { for (const [l, t] of was) { if (t) l.talks = t; else delete l.talks; } persistNow(); } });
+      return;
+    }
     const p = data && data.app === 'nullovation-city' && data.kind === 'change' && Array.isArray(data.changes) ? projectNamed(data.project) : null;
     if (!p) {
       await move(inbox, name, await sub(dir, 'inbox/rejected'), text);

@@ -112,7 +112,7 @@ const Bubble = (() => {
   function init() {
     el = $('#bubble'); enter = $('#enterBtn');
     $('#doorIcon').innerHTML = iconSvg('door', 20, '#FFC2DD');
-    enter.addEventListener('click', () => { if (openId) FullView.open(openId); });
+    enter.addEventListener('click', () => { if (openId === 'cafe') Cafe.coffee(); else if (openId) FullView.open(openId); });
   }
   function clearTicks() { for (const t of ticking.values()) clearTimeout(t); ticking.clear(); }
   /* The status card and a speech card at the map's top left never share the map (UX inspection, F1.1): selecting a
@@ -143,7 +143,7 @@ const Bubble = (() => {
   }
   function refresh() {
     if (!openId) return;
-    if (!getProject(openId)) { close(); return; }
+    if (!getBuilding(openId)) { close(); return; }
     render(false); position();
   }
   function keepTop() {
@@ -186,8 +186,20 @@ const Bubble = (() => {
     if (meta) meta.replaceWith(metaRow(p));
   }
 
+  /* Enter under a building's card; Coffee under the cafe's, which has no inside (Leaders' Hangout, Round 2, A1b: "like
+     Enter but maybe it has a coffee icon"). */
+  function dress(cafe) {
+    if (enter.dataset.for === (cafe ? 'cafe' : '')) return;
+    enter.dataset.for = cafe ? 'cafe' : '';
+    $('#doorIcon').innerHTML = iconSvg(cafe ? 'cup' : 'door', 20, '#FFC2DD');
+    enter.lastChild.textContent = cafe ? 'Coffee' : 'Enter';
+    enter.title = cafe ? 'Go for a coffee: zoom in and listen' : '';
+  }
   function render(animateNew) {
-    const p = getProject(openId); if (!p) return;
+    const p = getProject(openId);
+    dress(!p && openId === 'cafe');
+    if (!p && openId === 'cafe' && getBuilding('cafe')) { tail = Cafe.card(el); return; }
+    if (!p) return;
     const focusId = document.activeElement && el.contains(document.activeElement) ? (document.activeElement.closest('li') || {}).dataset?.id : null;
     const a = document.activeElement, keep = a && el.contains(a) && a.id ? { id: a.id, at: typeof a.selectionStart === 'number' ? a.selectionStart : null } : null;
     const { list: visible, current } = bubbleTodos(p, BUBBLE_TODOS, new Set(ticking.keys()));

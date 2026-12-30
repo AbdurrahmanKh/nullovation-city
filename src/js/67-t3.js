@@ -421,6 +421,8 @@ const T3 = (() => {
           attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, files: d.files === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof ClaudeInbox !== 'undefined' && Array.isArray(d.commits)) ClaudeInbox.madeByHand(d.commits);   // a commit you made yourself leaves the card
+        watched.cafe = d.cafe === 1;                                         // it writes the cafe's talks
+        if (typeof Cafe !== 'undefined') Cafe.fromWatch(d.cafe === 1 ? d.cafeState || {} : null, d.at, !!d.running);
         if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
         if (moved) { fillKept(); keepSettled(threads); }
       }
@@ -1427,7 +1429,7 @@ const T3 = (() => {
     viewChats, chatOf, keepsChats, onChat: fn => chatSubs.add(fn), stopTurn, changeAgent, T3_WINDOW,          // whole conversations, in a leader's panel
     closed: () => !!(watchLive() && !watched.running), stopped, watching: () => watchLive(),
     fromUpdate, workedOn, onlyAdded, link, unlink, keepers, addedIn, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
-    attack, checkFolders, folderState, keepThread, follow, goOn, letGo, tune, resolve, agentCols, agentFor,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
+    attack, checkFolders, folderState, keepThread, follow, goOn, letGo, tune, resolve, agentCols, agentFor, askWatcher,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
     talkOf, settleThread, stopThread, agentEls,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), several: () => !!(watchLive() && watched.several),      // it runs several attacks at once (1.0.25)
     watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [], able: what => !!(watched && watched[what]),   // its last word on them, and what it can do, the watcher away or not

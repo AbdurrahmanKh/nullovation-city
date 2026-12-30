@@ -360,7 +360,7 @@ const ArtMore = (() => {
   const ICON_MAT = {
     sun: ['gold', 'gold'], moon: ['lav', 'lav'], dusk: ['coral', 'gold'], doc: ['white', 'lav'], task: ['white', 'green'], code: ['teal', 'teal'],
     chat: ['white', 'lav'], cowork: ['coral', 'lav'], terminal: ['lav', 'green'], folder: ['gold', 'gold'], web: ['blue', 'blue'],
-    claude: ['coral', 'coral'], github: ['lav', 'lav'], door: ['coral', 'gold'], flag: ['pink', 'pink'], camera: ['lav', 'cyan'], recap: ['white', 'gold'],
+    claude: ['coral', 'coral'], github: ['lav', 'lav'], door: ['coral', 'gold'], cup: ['white', 'coral'], flag: ['pink', 'pink'], camera: ['lav', 'cyan'], recap: ['white', 'gold'],
     car: ['pink', 'cyan'], alert: ['pink', 'pink'], pencil: ['gold', 'gold'], clock: ['lav', 'coral'], copy: ['white', 'lav'], leader: ['lav', 'lav'],
     gear: ['white', 'lav'], disk: ['blue', 'blue'], pin: ['pink', 'pink'], star: ['gold', 'gold'], chart: ['teal', 'teal'], trophy: ['gold', 'gold'],
     flame: ['coral', 'coral'], archive: ['coral', 'coral'], bin: ['lav', 'lav'], sticky: ['gold', 'gold'], bulb: ['gold', 'gold'], book: ['teal', 'teal'],

@@ -108,8 +108,8 @@ def main(path, sending=False):
         if sending:
             print(NOT_SENT)
         return 1
-    if sending and not (isinstance(data, dict) and data.get('kind') == 'change'):
-        print('ERROR: only an update (kind "change") goes to the inbox; a tasks file or a plan is loaded in the city')
+    if sending and not (isinstance(data, dict) and data.get('kind') in ('change', 'cafe-talk', 'leader-talks')):
+        print('ERROR: only an update (kind "change"), a cafe talk or how the leaders talk goes to the inbox; a tasks file or a plan is loaded in the city')
         print(NOT_SENT)
         return 1
     rc = check(data)
@@ -141,6 +141,10 @@ def check(data):
         return check_tasks(data, errors, warnings)
     if data.get('kind') == 'change':
         return check_change(data, errors, warnings)
+    if data.get('kind') == 'cafe-talk':
+        return check_cafe(data, errors, warnings)
+    if data.get('kind') == 'leader-talks':
+        return check_talks(data, errors, warnings)
     if data.get('app') != 'nullovation-city' or data.get('kind') != 'plan' or data.get('version') != 1:
         errors.append('the top level needs "app": "nullovation-city", "kind": "plan" or "tasks", "version": 1')
     p = data.get('project')
@@ -522,6 +526,80 @@ def check_committed(c, where, errors):
         errors.append(f'{where} (committed) needs "pushed": true once git push went through, false when it did not')
     elif c['pushed'] is False and (not isinstance(c.get('why'), str) or not c['why'].strip()):
         errors.append(f'{where} (committed) is not pushed, so it needs "why"')
+
+
+def leader_names():
+    """The leaders' names, from the city's summary; None when it cannot be read."""
+    inbox = inbox_folder()
+    try:
+        d = json.load(open(inbox.parent / 'city' / 'summary.json', encoding='utf-8'))
+        return {l['name'].strip().lower() for l in d['leaders']}
+    except Exception:
+        return None
+
+
+CAFE = {'lines': 16, 'exchange': (2, 4), 'text': 280, 'talks': 700}
+
+
+def check_cafe(data, errors, warnings):
+    """What the leaders say at the Nullovation Cafe (references/cafe.md): exchanges of 2 to 4 lines, 16 lines at most,
+    each line by a leader of the city, by name."""
+    if data.get('app') != 'nullovation-city' or data.get('version') != 1:
+        errors.append('the top level needs "app": "nullovation-city", "kind": "cafe-talk", "version": 1')
+    ex = data.get('exchanges')
+    if not isinstance(ex, list) or not ex:
+        errors.append('a cafe talk needs a non-empty "exchanges" list')
+        ex = []
+    known, n, who = leader_names(), 0, set()
+    for i, e in enumerate(ex):
+        lines = e.get('lines') if isinstance(e, dict) else None
+        if not isinstance(lines, list) or not lines:
+            errors.append(f'exchange {i + 1} needs a non-empty "lines" list')
+            continue
+        lo, hi = CAFE['exchange']
+        if not lo <= len(lines) <= hi:
+            errors.append(f'exchange {i + 1} has {len(lines)} lines: an exchange is {lo} to {hi}')
+        for j, l in enumerate(lines):
+            lw = f'exchange {i + 1}, line {j + 1}'
+            by, text = (l.get('by'), l.get('text')) if isinstance(l, dict) else (None, None)
+            if not isinstance(by, str) or not by.strip():
+                errors.append(f'{lw} needs "by", a leader\'s name')
+            elif known is not None and by.strip().lower() not in known:
+                errors.append(f'{lw} is by "{by}", who is not a leader in the city: use a name exactly as the cafe\'s context gives it')
+            else:
+                who.add(by.strip().lower())
+            if not isinstance(text, str) or not text.strip():
+                errors.append(f'{lw} needs "text"')
+            elif len(text) > CAFE['text']:
+                errors.append(f'{lw} is {len(text)} characters: {CAFE["text"]} at most, and shorter reads better over a head')
+            n += 1
+    if n > CAFE['lines']:
+        errors.append(f'{n} lines in all: a talk is {CAFE["lines"]} at most')
+    if ex and len(who) < 2 and not errors:
+        warnings.append('only one leader talks: a talk is among leaders')
+    return report(errors, warnings, f'A cafe talk: {len(ex)} exchanges, {n} lines, {len(who)} leaders.')
+
+
+def check_talks(data, errors, warnings):
+    """How each leader talks, a few lines each, once the user approved them: into each leader's editor."""
+    if data.get('app') != 'nullovation-city' or data.get('version') != 1:
+        errors.append('the top level needs "app": "nullovation-city", "kind": "leader-talks", "version": 1')
+    ls = data.get('leaders')
+    if not isinstance(ls, list) or not ls:
+        errors.append('it needs a non-empty "leaders" list')
+        ls = []
+    known = leader_names()
+    for i, l in enumerate(ls):
+        name, talks = (l.get('name'), l.get('talks')) if isinstance(l, dict) else (None, None)
+        if not isinstance(name, str) or not name.strip():
+            errors.append(f'leader {i + 1} needs "name"')
+        elif known is not None and name.strip().lower() not in known:
+            errors.append(f'"{name}" is not a leader in the city: use its name exactly as the summary gives it')
+        if not isinstance(talks, str) or not talks.strip():
+            errors.append(f'leader {i + 1} needs "talks", a few lines on how it talks')
+        elif len(talks) > CAFE['talks']:
+            errors.append(f'leader {i + 1}: "talks" is {len(talks)} characters, {CAFE["talks"]} at most')
+    return report(errors, warnings, f'How {len(ls)} leaders talk. It applies at once, with Undo.')
 
 
 def report(errors, warnings, summary):

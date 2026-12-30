@@ -1,0 +1,437 @@
+/* ---------- the Nullovation Cafe: the leaders' place ----------
+   Fun Things, Round 1, and Leaders' Hangout, Rounds 1 and 2. A special building: no project, planted from Special
+   buildings (Edit City's bar, and a fold in New project's picker) after a short introduction with Build and Later, then
+   moved in Edit City like any building (city.cafe, in 20-model.js). Once it stands, the leaders live in the city
+   (46-locals.js) and drop by.
+   Every morning Claude writes what they say (the T3 watcher starts it, at the hour in Settings, T3): a musing talk among
+   leaders, their work its background, each in its own voice, cut into exchanges of 2 to 4 lines, 16 lines at most. It
+   comes through the inbox as a cafe-talk file (take), and is kept with the city (city.cafeTalks, the last 30).
+   Breaks, his own model (Round 2, A1a): an exchange is a break. A break kicks in, the leaders in it walk to the cafe,
+   and a coffee bubble sits over the place. Go for a coffee (the Coffee button where a building has Enter, a
+   double-click, or just zoom in close): the exchange plays once, over their heads and in their voices, and the bubble
+   goes until the next break, 20 to 40 minutes of open city later. Once every exchange was heard, Coffee plays the day's
+   lines again from the start. Break, in its wheel and on its card, asks Claude for a new talk now: Claude's spark turns
+   over the cafe in a mug until it is in. Conversations opens the past ones in a panel.
+   With the street off, on Still or in the old art style there are no leaders on the map: Coffee then opens the panel.
+   How much of Claude the cafe took this week is counted on its own (the watcher runs it in a folder of its own), and
+   said in its panel. What was heard is kept in this browser (nullovation-city:cafe). */
+const Cafe = (() => {
+  const KEY = 'nullovation-city:cafe';
+  const FIRST_MS = 6000, GAP_MS = [20 * 60e3, 40 * 60e3], BREW_MS = 12 * 60e3;
+  const CUP = ['0100100', '0010010', '0000000', '1111110', '1111101', '1111101', '0111100'];
+  const MUG = [['0001000', '0101010', '0011100', '1111111', '0011100', '1111101', '0111110'], ['1000001', '0101010', '0011100', '0111110', '0011100', '1111101', '0111110']];
+  const built = () => !!(DB.city && DB.city.cafe);
+  const scene = () => SPECIALS.find(s => s.id === 'cafe');
+  const name = () => (built() ? DB.city.cafe.name : CAFE_NAME);
+  const INTRO = 'Your leaders need somewhere to go. Build the cafe and they start living in the city: they stroll, they think, and they drop by for a coffee and a word with each other. Every morning Claude writes what they say, each in its own voice. When a bubble sits over the cafe, they have something new: click it and listen.';
+
+  /* ---------- what this browser heard ---------- */
+  let st = (() => { try { const r = JSON.parse(localStorage.getItem(KEY)); return r && typeof r === 'object' ? r : {}; } catch (e) { return {}; } })();
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* this visit only */ } };
+  const talks = () => (DB.city && DB.city.cafeTalks) || [];
+  const cur = () => talks()[talks().length - 1] || null;
+  let phase = 'idle', ex = 0, hurry = false, gatherAt = 0, lastTick = 0, lineT = 0, gapMs = GAP_MS.slice(), firstMs = FIRST_MS, holdK = 1;
+  const rnd = (a, b) => a + Math.random() * (b - a);
+  function sync() {
+    const t = cur();
+    if (t && st.talk !== t.id) { stopPlay(); st = { ...st, talk: t.id, heard: 0, wait: firstMs }; phase = 'idle'; save(); }
+    return t;
+  }
+  const speakers = (t, k) => [...new Set(((t.exchanges[k] || {}).lines || []).map(l => l.by))].filter(id => getLeader(id));
+  const calls = id => { const t = cur(); return !!t && (phase === 'gather' || phase === 'play') && speakers(t, ex).includes(id); };
+  /* the last thing a leader said at the cafe, of what was heard here */
+  function lastLine(id) {
+    const all = talks();
+    for (let k = all.length - 1; k >= 0; k--) {
+      const t = all[k], n = t.id === st.talk ? st.heard || 0 : t.exchanges.length;
+      for (let e = n - 1; e >= 0; e--) for (let i = t.exchanges[e].lines.length - 1; i >= 0; i--) if (t.exchanges[e].lines[i].by === id) return t.exchanges[e].lines[i].text;
+    }
+    return '';
+  }
+
+  /* ---------- a break ---------- */
+  /* close enough to read: the cafe in view, three screen pixels a map pixel or more */
+  function near() {
+    if (!built() || document.hidden) return false;
+    const a = MapView.anchors('cafe'), c = MapView.camState(), wrap = $('#mapWrap');
+    return !!a && c.z / c.dpr >= 3 - 1e-6 && a.topX > 20 && a.topX < wrap.clientWidth - 20 && a.baseY > 40 && a.topY < wrap.clientHeight - 20;
+  }
+  let nearSince = 0, replaying = false, replayTo = 0;
+  function tick(now = performance.now()) {
+    const t = sync();
+    const dt = lastTick ? Math.min(5000, now - lastTick) : 0;
+    lastTick = now;
+    if (!t || !built()) return;
+    if (phase === 'idle' && (st.heard || 0) < t.exchanges.length && !document.hidden) {
+      st.wait = (st.wait == null ? firstMs : st.wait) - dt;
+      if (st.wait <= 0) { phase = 'gather'; ex = st.heard || 0; hurry = false; gatherAt = now; nearSince = 0; replaying = false; changedHere(); }
+      else if (Math.floor(st.wait / 15000) !== Math.floor((st.wait + dt) / 15000)) save();
+    }
+    if (phase === 'gather') {
+      if (!Locals.showing()) return;                            // no leaders on the map: the bubble waits, Coffee opens the panel
+      const ids = speakers(t, ex), close = near();
+      if (close || hurry) { if (!nearSince) nearSince = now; hurry = true; } else nearSince = 0;
+      if (hurry && close && (Locals.seated(ids) || now - nearSince > 4500)) { Locals.summon(ids); play(t); }
+    }
+  }
+  /* the exchange, a line at a time: typed over its speaker's head in its voice, then held long enough to read */
+  function play(t) {
+    phase = 'play'; changedHere();
+    const lines = t.exchanges[ex].lines.filter(l => getLeader(l.by)), mine = ex;
+    let k = 0;
+    const next = () => {
+      if (phase !== 'play' || ex !== mine) return;
+      if (k >= lines.length) { lineT = setTimeout(() => done(t), 700 * holdK); return; }
+      const l = lines[k++], typed = Locals.say(l.by, l.text, t.id + ':' + mine + ':' + k);
+      lineT = setTimeout(next, (typed + clamp(900 + l.text.length * 42, 1600, 5200)) * holdK);
+    };
+    lineT = setTimeout(next, 500 * holdK);
+  }
+  function done(t) {
+    const ids = speakers(t, ex);
+    Locals.hush(); Locals.release(ids);
+    if (replaying) {
+      if (ex + 1 < replayTo) { ex++; phase = 'gather'; hurry = true; nearSince = 0; changedHere(); return; }
+      replaying = false;
+    } else { st.heard = Math.max(st.heard || 0, ex + 1); st.wait = rnd(gapMs[0], gapMs[1]); save(); }
+    phase = 'idle'; hurry = false;
+    changedHere();
+  }
+  function stopPlay() { clearTimeout(lineT); if (typeof Locals !== 'undefined') Locals.hush(); }
+  function changedHere() { MapView.invalidate(); MapView.kick(); if (Bubble.openId() === 'cafe') Bubble.refresh(); if (panelOpen()) drawPanel(); }
+  /* Go for a coffee: the camera comes close, and what is there to hear plays. */
+  function coffee() {
+    if (!built()) return;
+    const t = sync();
+    if (Bubble.openId() === 'cafe') MapView.deselect();
+    if (!Locals.showing()) { if (t) { st.heard = t.exchanges.length; st.wait = 0; phase = 'idle'; save(); } openPanel(); changedHere(); return; }
+    MapView.zoomOn('cafe', 4);
+    if (!t) { toast(emptyWords()); return; }
+    const heard = st.heard || 0;
+    if (phase === 'play') return;
+    if (phase === 'gather') { hurry = true; return; }
+    if (!heard) { phase = 'gather'; ex = 0; hurry = true; nearSince = 0; replaying = false; changedHere(); return; }   // the day's first, a little early
+    replaying = true; replayTo = heard; ex = 0; phase = 'gather'; hurry = true; nearSince = 0;                       // what was said so far, again
+    changedHere();
+  }
+
+  /* ---------- Claude writes it ---------- */
+  let watch = null, brew = st.brew || null, failSaid = 0;
+  const brewing = () => (watch && watch.state === 'writing') || (!!brew && Date.now() - brew.at < BREW_MS);
+  function fromWatch(d, at, running) {
+    const was = brewing();
+    watch = d ? { folder: typeof d.folder === 'string' ? d.folder : '', state: d.state === 'writing' ? 'writing' : 'idle', last: d.last && typeof d.last === 'object' ? d.last : null, running: !!running } : null;
+    const last = watch && watch.last;
+    if (brew && last && last.at >= brew.at - 2000 && last.ok === false && failSaid !== last.at) {      // the run it asked for did not end well
+      failSaid = last.at; brew = null; st.brew = null; save();
+      toast('Claude did not write a new break: ' + (typeof last.error === 'string' && last.error ? last.error : 'its turn ended with nothing sent') + '.', 'error');
+    }
+    if (was !== brewing()) changedHere();
+    tellWatcher();
+  }
+  /* the hour and the model, for the watcher: t3/cafe.json, written when either changes and once a visit */
+  let told = '';
+  async function tellWatcher(force = false) {
+    if (typeof ClaudeWork === 'undefined' || !ClaudeWork.folder() || (typeof T3 !== 'undefined' && T3.why())) return;
+    const a = agent(), doc = { on: built(), hour: DB.city.cafeHour, provider: 'claudeAgent', model: a.model, effort: a.effort };
+    const sig = JSON.stringify(doc);
+    if (sig === told && !force) return;
+    told = sig;
+    try { await ClaudeWork.write('t3/cafe.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-cafe', version: 1, at: Date.now(), ...doc })); } catch (e) { told = ''; }
+  }
+  /* The model it is written on: the one picked in Settings, else the newest Sonnet T3 offers. */
+  function agent() {
+    const c = DB.city.cafeAgent, list = typeof T3 !== 'undefined' ? T3.AGENTS.filter(x => x.model) : [];
+    const pick = list.find(x => x.model === c.model) || list.find(x => /sonnet/i.test(x.model)) || list[0];
+    return { model: pick ? pick.model : c.model || 'claude-sonnet-5-6', effort: c.effort, label: pick ? pick.short : T3.shortOf(c.model || 'claude-sonnet-5-6') };
+  }
+  async function askBreak() {
+    if (!built()) return false;
+    if (brewing()) { toast('Claude is already writing a new break.'); return false; }
+    await writeContext();
+    await tellWatcher(true);
+    const id = await T3.askWatcher('cafe-ask', {}, 'cafe', 'so the cafe can ask Claude for a break', 't3-cafe-ask');
+    if (!id) return false;
+    brew = { at: Date.now(), id }; st.brew = brew; save();
+    toast('Asked Claude for a new break. It takes a minute or two.');
+    changedHere();
+    return true;
+  }
+  /* A talk from Claude, through the inbox: its speakers found by name, kept as the newest. */
+  function take(data) {
+    const byName = new Map(DB.leaders.map(l => [leaderName(l).trim().toLowerCase(), l.id])), ids = new Set(DB.leaders.map(l => l.id));
+    const exchanges = [];
+    for (const e of Array.isArray(data.exchanges) ? data.exchanges : []) {
+      const lines = [];
+      for (const l of e && Array.isArray(e.lines) ? e.lines : []) {
+        const who = l && typeof l.by === 'string' ? l.by.trim() : '', id = ids.has(who) ? who : byName.get(who.toLowerCase());
+        if (id && typeof l.text === 'string' && l.text.trim()) lines.push({ by: id, text: l.text });
+      }
+      if (lines.length) exchanges.push({ lines });
+    }
+    const got = readTalks([{ id: 't' + Date.now().toString(36), at: Date.now(), exchanges, ...(brew ? { asked: true } : {}) }]);
+    if (!got.length) return false;
+    DB.city.cafeTalks = readTalks(talks().concat(got));
+    brew = null; st.brew = null;
+    persistNow();
+    sync(); changedHere();
+    return true;
+  }
+  /* a session of the watcher's run is the cafe's own: no building claims it, and nothing is said of it */
+  const owns = s => /^#\s*Cafe talk/i.test((s && s.ask) || '') || (!!watch && !!watch.folder && !!s && ClaudeWork.pathKey(s.cwd) === ClaudeWork.pathKey(watch.folder));
+
+  /* What Claude reads before it writes: the leaders and how each talks, what is going on in their buildings, and life in
+     the city, all of it true. city/cafe.json, written with the city's summary. */
+  function context(now = Date.now()) {
+    const all = talks(), since = all.length ? all[all.length - 1].at : now - 36 * 3600e3, day = 24 * 3600e3;
+    const fin = milestonesFinished().filter(m => m.at >= since);
+    const inLast = new Set(all.slice(-3).flatMap(t => t.exchanges.flatMap(e => e.lines.map(l => l.by))));
+    const gus = typeof Gus !== 'undefined' ? Gus.report(now) : { overdue: 0, tasks: 0 };
+    const building = p => {
+      const done = p.todos.filter(t => t.done && (t.doneAt || 0) >= since), next = nextTask(p);
+      const ended = (p.attacks || []).filter(a => a.end && a.end >= since);
+      const lastDone = Math.max(0, ...p.todos.map(t => t.doneAt || 0));
+      return { name: p.name, about: cutWord(p.description || '', 200),
+        ...(fin.some(m => m.p === p) ? { milestonesFinished: fin.filter(m => m.p === p).map(m => m.m.name) } : {}),
+        ...(ended.length ? { attacksEnded: ended.map(a => plural(a.tasks.filter(x => x.merged).length, 'task', 'tasks') + ' built at once and merged') } : {}),
+        ...(done.length ? { finished: done.length, some: done.slice(-3).map(t => t.text) } : {}),
+        ...(next ? { next: next.text } : { nothingOpen: true }),
+        ...(typeof ClaudeWork !== 'undefined' && ClaudeWork.mapStatus(p).working ? { claudeAtWorkNow: true } : {}),
+        ...(asleep(p, now) ? { asleep: true } : {}),
+        ...(lastDone && now - lastDone > 7 * day ? { quietForDays: Math.floor((now - lastDone) / day) } : {}),
+        ...(typeof Ghosts !== 'undefined' && Ghosts.hauntOf(p).length ? { ghostsRoundItsBlock: Ghosts.hauntOf(p).length } : {}),
+        ...(done.length >= 2 && now - Math.max(...done.map(t => t.doneAt)) < day ? { lanternsOverIt: Math.min(12, done.filter(t => now - t.doneAt < day).length) } : {}),
+      };
+    };
+    const leaders = DB.leaders.map(l => {
+      const ps = leaderProjects(l), b = ps.map(building), busy = b.some(x => x.finished || x.milestonesFinished || x.attacksEnded || x.claudeAtWorkNow);
+      return { name: leaderName(l), role: l.role || '', ...(positionsOf(l).length ? { regular: true, holds: positionsOf(l).map(id => positionOf(id).name) } : {}),
+        howItTalks: l.talks || '', likely: busy ? 'high' : positionsOf(l).length ? 'some' : 'low', ...(inLast.has(l.id) ? {} : { notAtTheCafeLately: true }), buildings: b };
+    });
+    const ticks = DB.projects.flatMap(p => p.todos.filter(t => t.done && (t.doneAt || 0) >= since).map(t => new Date(t.doneAt).getHours()));
+    const late = ticks.filter(hh => hh >= 22 || hh < 5).length;
+    return { app: 'nullovation-city', kind: 'cafe-context', version: 1, written: new Date(now).toISOString(), cafe: name(),
+      rules: { lines: TALK_MAX.lines, exchange: [2, 4], speakersFrom: 'leaders, by name, exactly' },
+      leaders,
+      streets: { overdueTasks: gus.overdue, tasksBetweenTheCityAndCleanStreets: gus.tasks, clean: !gus.tasks },
+      city: { streetPartiesSince: fin.filter(m => m.p.todos.filter(t => t.milestoneId === m.m.id).length >= 2).map(m => m.p.name), saturday: new Date(now).getDay() === 6 },
+      theOneWatching: { tasksFinishedSince: ticks.length, ...(ticks.length && late / ticks.length >= 0.5 ? { worksLateAtNight: true } : {}), ...(DB.city.away ? { awayUntil: DB.city.away } : {}), ...(ticks.length ? {} : { quietSinceTheLastTalk: true }) },
+      lastTalk: all.length ? all[all.length - 1].exchanges.flatMap(e => e.lines.map(l => leaderName(getLeader(l.by) || { name: 'Someone' }) + ': ' + l.text)) : [] };
+  }
+  async function writeContext() {
+    if (!built() || typeof ClaudeWork === 'undefined' || !ClaudeWork.folder()) return false;
+    try { await ClaudeWork.write('city/cafe.json', JSON.stringify(context(), null, 1)); return true; } catch (e) { return false; }
+  }
+
+  /* ---------- on the map ---------- */
+  /* its bubbles: a cup while a break waits for you, Claude's spark in a mug while Claude writes one */
+  function marks(t) {
+    const out = [];
+    if (brewing()) { const frame = Motion.still() ? 0 : Math.floor(t / 320) % 2; out.push({ kind: 'brew', color: 'claude', count: 0, icon: MUG[frame], text: '', frame }); }
+    if (phase === 'gather' && !replaying && cur()) out.push({ kind: 'cafe', color: 'cafe', count: 1, icon: CUP, text: '' });
+    return out;
+  }
+  /* a piece of the cafe as it is lit now, through its shape: a table or a flower box, drawn again over whoever sits behind it */
+  const masks = new Map(), cut = new Map();
+  function piece(k) {
+    const s = scene(), art = Art.get('g:cafe'), flip = DB.city.cafe.flip;
+    if (!masks.has(k)) { const im = new Image(); im.src = s.pieces[k].url; masks.set(k, im); }
+    const im = masks.get(k);
+    if (!art || !art.base || !im.complete || !im.naturalWidth || art.h !== s.h) return null;
+    const key = [k, ArtStyle.lightKey(), Light.t, +flip].join('|');
+    if (cut.has(key)) return cut.get(key);
+    const [c, g] = mkCanvas(s.w, s.h);
+    if (flip) { g.translate(s.w, 0); g.scale(-1, 1); }
+    g.drawImage(im, 0, 0); g.globalCompositeOperation = 'source-in'; g.drawImage(art.base, 0, 0);
+    if (cut.size > 40) cut.clear();
+    cut.set(key, c);
+    return c;
+  }
+  function items(lay, moving) {
+    if (!built() || !moving || !Locals.on()) return [];
+    const guests = Locals.cafeItems();
+    if (!guests.length) return guests;
+    const s = scene(), c = DB.city.cafe, [X, Y] = MapView.plotTop(c.plot.u, c.plot.v), out = guests, lotA0 = Traffic.walk.lotA0;
+    for (const [k, q] of Object.entries(s.pieces)) {
+      const gx = c.flip ? s.w - q.ground[0] : q.ground[0], p = (gx - 127.5) / 30.625, r = (q.ground[1] - (s.h - 129.5)) / 15.3125;
+      const i = lotA0(c.plot.u) + clamp((p + r) / 2, 0.02, 3.98), j = lotA0(c.plot.v) + clamp((r - p) / 2, 0.02, 3.98);
+      const x0 = X - 64 + (c.flip ? s.w - q.x1 : q.x0) / 2, y0 = Y + 64 - s.h / 2 + q.y0 / 2;
+      out.push({ kind: 'cafe-piece', i, j, key: i + j, box: { x0, x1: x0 + (q.x1 - q.x0) / 2, y0, y1: y0 + (q.y1 - q.y0) / 2 }, draw: () => { const cv = piece(k); if (cv) MapView.drawHalf(cv, X - 64, Y + 64 - s.h / 2); } });
+    }
+    return out;
+  }
+
+  /* ---------- planting it, and taking it down ---------- */
+  function planted(t) {
+    DB.city.cafe = readCafe({ plot: t, builtAt: Date.now() });
+    persistNow(); MapView.invalidate(); Menu.refresh();
+    toast(name() + ' is built. Your leaders start coming by.');
+    tellWatcher(true); writeContext();
+    return DB.city.cafe;
+  }
+  function build() {
+    Panel.close();
+    if (typeof Settings !== 'undefined' && Settings.isOpen && Settings.isOpen()) Settings.close();
+    MapView.startSpecial(CAFE_NAME, 'cafe').then(ok => { if (ok) Menu.closeDrawer(); });
+  }
+  function takeDown() {
+    if (!built()) return;
+    const was = DB.city.cafe;
+    Panel.close(); stopPlay(); phase = 'idle';
+    if (App.selectedId === 'cafe') MapView.deselect();
+    DB.city.cafe = null;
+    persistNow(); MapView.invalidate(); tellWatcher(true);
+    toast(was.name + ' is taken down. Its conversations are kept.', '', { label: 'Undo', run: () => {
+      if (built()) return;
+      DB.city.cafe = was; tidySpecials(); persistNow(); MapView.invalidate(); tellWatcher(true);
+    } });
+  }
+  const preview = (zoom = 2) => {
+    const sc = MapView.previewScale(), art = MapView.genericPreview('cafe', sc);
+    art.style.width = Math.round(art.width * zoom / sc) + 'px'; art.style.height = Math.round(art.height * zoom / sc) + 'px';
+    return art;
+  };
+  /* The introduction (Round 1, E2, his note; its words Round 2, D2): what it does, then Build or Later. */
+  function intro() {
+    const kids = built()
+      ? [h('button', { class: 'btn btn-accent', type: 'button', id: 'cafeShow', onclick: () => { Panel.close(); if (MapView.editing()) MapView.setEditing(false); MapView.select('cafe'); } }, 'Show it'),
+        h('button', { class: 'btn btn-quiet', type: 'button', id: 'cafeDown', onclick: takeDown }, 'Take it down')]
+      : [h('button', { class: 'btn btn-accent', type: 'button', id: 'cafeBuild', onclick: build }, 'Build'),
+        h('button', { class: 'btn btn-quiet', type: 'button', id: 'cafeLater', onclick: () => Panel.close() }, 'Later')];
+    Panel.open(CAFE_NAME, [h('div', { class: 'cafe-intro' },
+      h('div', { class: 'cafe-intro-art' }, preview(2)),
+      h('p', { class: 'cafe-intro-words' }, INTRO),
+      built() ? h('p', { class: 'recap-range' }, 'It stands in your city. Move it in Edit City, like any building.') : null,
+      h('div', { class: 'cafe-intro-acts' }, ...kids))], 'cr cafe-pop');
+    const b = $('#cafeBuild') || $('#cafeShow'); if (b) b.focus();
+  }
+  /* Special buildings: the list, one for now. In Edit City's bar, and a fold in New project's picker (Round 2, D1). */
+  function tile(onPick = intro) {
+    return h('button', { class: 'special-card', type: 'button', 'data-id': 'cafe', onclick: () => onPick() },
+      h('span', { class: 'pick-art' }, preview(2)), h('span', { class: 'pick-name' }, CAFE_NAME), h('span', { class: 'pick-foot' }, built() ? 'Built' : 'The leaders\u2019 place'));
+  }
+  function openList() {
+    Panel.open('Special buildings', [h('p', { class: 'recap-range' }, 'Buildings that are no project. Each does something of its own in the city.'), h('div', { class: 'pick-grid special-grid' }, tile())], 'cr cafe-pop');
+    const c = $('.special-card'); if (c) c.focus();
+  }
+  /* the fold in New project's picker */
+  function pickerFold() {
+    const box = h('div', { class: 'special-fold-body', hidden: true }, h('div', { class: 'pick-grid special-grid' }, tile(() => { Panel.close(); intro(); })));
+    const btn = h('button', { class: 'btn btn-quiet btn-small special-fold', type: 'button', id: 'specialFold', 'aria-expanded': 'false', onclick: () => { const open = btn.getAttribute('aria-expanded') !== 'true'; btn.setAttribute('aria-expanded', String(open)); box.hidden = !open; } },
+      iconEl('caret', 12), 'Special buildings');
+    return h('section', { class: 'special-sec' }, btn, box);
+  }
+
+  /* ---------- its card, where a building has its status card ---------- */
+  const hourWords = hm => { const [hh, m] = hm.split(':').map(Number), h12 = hh % 12 || 12; return h12 + (m ? ':' + String(m).padStart(2, '0') : '') + (hh < 12 ? ' AM' : ' PM'); };
+  const emptyWords = () => 'Nobody has said anything yet. Claude writes every morning at ' + hourWords(DB.city.cafeHour) + ', or ask for a break now.';
+  const namesOf = ids => { const a = ids.map(id => leaderName(getLeader(id)).split(' ')[0]); return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
+  function stateWords() {
+    const t = cur(), heard = st.heard || 0;
+    if (brewing()) return 'Claude is writing a new break.';
+    if (!t) return emptyWords();
+    if (phase === 'gather' && !replaying) { const ids = speakers(t, ex); return 'A break is on: ' + namesOf(ids) + (ids.length === 1 ? ' has' : ' have') + ' something to say.'; }
+    if (phase === 'play' || replaying) return 'They are talking now.';
+    if (heard < t.exchanges.length) return 'Quiet for now. The next break comes in a while.';
+    return 'You heard today\u2019s talk. Coffee plays it again.';
+  }
+  const actionBtn = (id, icon, label, title, run) => h('button', { class: 'btn btn-small', type: 'button', id, title, onclick: run }, iconEl(icon, 14), label);
+  /* fills the status card for the cafe; the button under it is Coffee, where a building has Enter */
+  function card(el) {
+    const tail = h('span', { class: 'tail', 'aria-hidden': 'true', html: iconSvg('tail', 24) });
+    tail.style.color = 'var(--edge)'; tail.style.setProperty('--ic-o', 'var(--paper)');
+    el.replaceChildren(
+      h('button', { class: 'icon-btn b-close', type: 'button', 'aria-label': 'Close', html: iconSvg('close', 16), onclick: () => MapView.deselect() }),
+      h('h2', { class: 'b-title', dir: 'auto' }, name()),
+      h('p', { class: 'b-cafe-say', id: 'cafeState' }, stateWords()),
+      h('div', { class: 'b-actions b-cafe-acts' },
+        actionBtn('cafeBreak', 'claude', 'Break', 'Ask Claude for a new break now', () => askBreak()),
+        actionBtn('cafeTalks', 'chat', 'Conversations', 'What they said, today and before', () => openPanel())),
+      tail);
+    return tail;
+  }
+  /* its wheel of special actions (Round 2, A1a): right-click, F, or a long press */
+  const actions = () => [
+    { icon: 'cup', name: 'Coffee', title: 'Go for a coffee: zoom in and listen', run: coffee },
+    { icon: 'claude', name: 'Break', title: 'Ask Claude for a new break now', run: () => askBreak() },
+    { icon: 'chat', name: 'Conversations', title: 'What they said, today and before', run: () => openPanel() }];
+
+  /* ---------- Conversations: what they said, the newest first ---------- */
+  const panelOpen = () => !!$('.cafe-panel');
+  const dayWords = at => { const d = new Date(at), today = new Date(); const same = d.toDateString() === today.toDateString(); return (same ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')) + ', ' + fmtTime(at); };
+  function talkEl(t, newest) {
+    const whole = !newest || !Locals.showing(), n = whole ? t.exchanges.length : Math.min(st.heard || 0, t.exchanges.length), left = t.exchanges.length - n;
+    const sec = h('section', { class: 'cafe-talk', 'data-id': t.id }, h('h3', { class: 'cafe-day' }, dayWords(t.at), t.asked ? h('span', { class: 'cafe-asked' }, 'a break you asked for') : null));
+    t.exchanges.slice(0, n).forEach((e, k) => {
+      const box = h('div', { class: 'cafe-ex' });
+      for (const l of e.lines) {
+        const who = getLeader(l.by);
+        box.append(h('p', { class: 'cafe-line' }, who ? Leaders.face(who, 22) : h('span', { class: 'cafe-noface' }), h('span', { class: 'cafe-said', dir: 'auto' }, h('b', { class: 'cafe-who', style: who ? 'color:' + who.color : null }, who ? leaderName(who) : 'Someone who left'), ' ', l.text)));
+      }
+      sec.append(box);
+    });
+    if (left > 0) sec.append(h('p', { class: 'cafe-more' }, n ? plural(left, 'more break', 'more breaks') + ' to come.' : plural(left, 'break', 'breaks') + ' to come. Go for a coffee to hear the first.'));
+    return sec;
+  }
+  const pct = v => (v < 0.1 ? 'under 0.1%' : (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)) + '%');
+  function usageWords() {
+    const v = watch && watch.folder && typeof Usage !== 'undefined' ? Usage.folderPart(watch.folder) : null;
+    if (!v) return '';
+    return v.share <= 0 ? 'The cafe has used nothing of Claude this week.' : 'The cafe is ' + pct(v.share) + ' of what Claude did this week' + (v.week != null ? ', ' + pct(v.week) + ' of your week' : '') + '.';
+  }
+  function panelBody() {
+    const all = talks().slice().reverse(), a = agent(), use = usageWords();
+    return [
+      h('p', { class: 'recap-range', id: 'cafePanelState' }, stateWords()),
+      all.length ? h('div', { class: 'cafe-talks' }, ...all.map((t, k) => talkEl(t, k === 0))) : null,
+      h('div', { class: 'cafe-foot' },
+        h('p', { class: 'cafe-writes' }, 'Claude writes at ' + hourWords(DB.city.cafeHour) + ' on ' + a.label + ', ' + T3.effortName(a.effort) + '. Change it in Settings, T3.'),
+        use ? h('p', { class: 'cafe-usage', id: 'cafeUsage' }, use) : null,
+        typeof Marquee !== 'undefined' && built() ? Marquee.panel(DB.city.cafe) : null,
+        h('div', { class: 'cafe-foot-acts' },
+          actionBtn('cafePanelBreak', 'claude', 'Break', 'Ask Claude for a new break now', () => askBreak()),
+          h('button', { class: 'btn btn-quiet btn-small', type: 'button', id: 'cafeTakeDown', onclick: takeDown }, 'Take it down')))];
+  }
+  function openPanel() {
+    if (Bubble.openId() === 'cafe') MapView.deselect();
+    Panel.open(name(), [h('div', { class: 'cafe-panel', id: 'cafePanel' }, ...panelBody().filter(Boolean))], 'cr cafe-pop');
+  }
+  function drawPanel() {
+    const box = $('#cafePanel'); if (!box) return;
+    if (box.querySelector('#pvSignEdit *')) return;               // its sign being changed: left as it is
+    const sc = box.closest('.modal') ? box.closest('.modal').scrollTop : 0;
+    box.replaceChildren(...panelBody().filter(Boolean));
+    if (box.closest('.modal')) box.closest('.modal').scrollTop = sc;
+  }
+
+  /* ---------- Settings, T3: when Claude writes, and on what ---------- */
+  function settingsRows() {
+    if (!built()) return [];
+    const a = agent(), list = T3.AGENTS.filter(x => x.model), efforts = T3.EFFORTS.filter(e => e.id !== 'low');
+    const hour = h('input', { type: 'time', id: 'cafeHour', class: 'set-time', value: DB.city.cafeHour, 'aria-label': 'When Claude writes the cafe\u2019s talk', onchange: e => { if (/^\d\d:\d\d$/.test(e.target.value)) { DB.city.cafeHour = e.target.value; persistSoon(); tellWatcher(); } } });
+    const model = h('select', { id: 'cafeModel', class: 'set-select', 'aria-label': 'The model that writes it', onchange: e => { DB.city.cafeAgent = { ...DB.city.cafeAgent, model: e.target.value }; persistSoon(); tellWatcher(); } },
+      ...list.map(x => h('option', { value: x.model, selected: x.model === a.model }, x.short)));
+    const effort = h('select', { id: 'cafeEffort', class: 'set-select', 'aria-label': 'Its effort', onchange: e => { DB.city.cafeAgent = { ...DB.city.cafeAgent, effort: e.target.value }; persistSoon(); tellWatcher(); } },
+      ...efforts.map(x => h('option', { value: x.id, selected: x.id === a.effort }, x.label)));
+    return [h('section', { class: 'set-group', id: 'cafeSet' }, h('h3', { class: 'set-h' }, name()),
+      h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeHour' }, 'Claude writes its talk at'), hour, h('span', null, 'on'), model, effort),
+      h('p', { class: 'note' }, 'Every morning, by itself, once T3 is open. A run while no Claude session is going starts your 5 hour session.'))];
+  }
+
+  function init() {
+    tick();
+    setInterval(() => { if (built() && !(typeof Locals !== 'undefined' && Locals.showing())) tick(); }, 1000);   // with no leaders on the map, the breaks still come
+    window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { try { const r = JSON.parse(e.newValue); if (r && r.talk === st.talk && (r.heard || 0) > (st.heard || 0)) { st.heard = r.heard; st.wait = r.wait; } } catch (_) { /* the next one */ } } });
+  }
+
+  return {
+    init, built, scene, name, calls, hurried: () => hurry, lastLine, tick, coffee, askBreak, take, owns, fromWatch, context, writeContext, tellWatcher,
+    marks, items, planted, intro, openList, pickerFold, card, actions, openPanel, settingsRows, brewing, agent,
+    state: () => ({ phase, ex, heard: st.heard || 0, wait: st.wait, talk: st.talk || null, replaying, brewing: brewing(), near: near() }),
+    _test: {
+      times: (first, gapMin, gapMax, hold = 1) => { firstMs = first; gapMs = [gapMin, gapMax]; holdK = hold; if (st.wait > first) st.wait = first; },
+      reset: () => { stopPlay(); st = {}; brew = null; phase = 'idle'; save(); },
+      wait: ms => { st.wait = ms; }, watch: d => { watch = d; },
+    },
+  };
+})();

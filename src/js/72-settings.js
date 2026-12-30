@@ -407,6 +407,7 @@ const Settings = (() => {
     $('#optT3Drones').checked = L.drones;
     $('#optT3Now').checked = L.now;
     $('#t3Sample').replaceChildren(T3.sample());
+    if (!$('#cafeSetBox').contains(document.activeElement)) $('#cafeSetBox').replaceChildren(...Cafe.settingsRows());   // the cafe's talk: when Claude writes it, and on what
     /* the dots */
     const tabs = new Set();
     for (const row of $$('#setBody [data-set]')) {

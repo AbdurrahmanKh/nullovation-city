@@ -229,6 +229,7 @@ const Chat = (() => {
     }
     if (m(/^(?:Project: .*\n(?:Leader: .*\n)?\n)?# Command: /)) return F('You pressed ' + (name(/^# Command: (.+)$/m) || 'a command'));
     if (m(/^# Attack analysis:/)) return F('You asked Claude to read the tasks together');
+    if (m(/^# Cafe talk/)) return F('The cafe asked Claude for a new talk');
     if (m(/^# Attack review: /)) return F((m(/^Go on with this review/m) ? 'The attack asked Claude to go on with the review of ' : 'The attack asked for a review of ') + (name(/^# Attack review: (.+)$/m) || 'a task'));
     if (m(/^This task goes on in this thread/)) return F('The attack goes on with this task');
     if (m(/^# Task: /)) return F(m(/^## Attack$/m) ? 'The attack sent Claude this task' : m(/^Plan this task further with a decision wizard round/m) ? 'You asked Claude for a wizard round on this task'

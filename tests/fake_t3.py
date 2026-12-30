@@ -192,6 +192,22 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
         if args[:3] == ['auth', 'session', 'revoke']:
             self.sessions.pop(args[3], None)
             return 0, 'Revoked.', ''
+        if args[:2] == ['thread', 'start']:              # a new thread in a folder one of its projects holds, Claude at work on it at once
+            folder = pathlib.Path(args[2])
+            mine = [q for q in self.projects if folder == pathlib.Path(q['workspaceRoot']) or pathlib.Path(q['workspaceRoot']) in folder.parents]
+            if not mine: return 1, '', 'No T3 Code project matches ' + args[2]
+            if 'start' in self.refuse: return 1, '', self.refuse['start']
+            self.n += 1
+            tid = 'cli:started-%d' % self.n
+            opts = [args[i + 1].split('=') for i, x in enumerate(args) if x == '--option']
+            agent = {'instanceId': args[args.index('--provider') + 1], 'model': args[args.index('--model') + 1], 'options': [{'id': k, 'value': v} for k, v in opts]} if '--provider' in args else None
+            self.thread(tid, args[args.index('--title') + 1] if '--title' in args else '', project=mine[0]['id'], **({'agent': agent} if agent else {}))
+            self.turn(tid)
+            self.cli[-1]['ok'] = True
+            return 0, json.dumps({'threadId': tid, 'projectId': mine[0]['id'], 'runId': self.rid(tid, 1)}), ''
+        if args[:2] == ['project', 'add']:
+            self.projects.append({'id': 'p-%d' % (len(self.projects) + 1), 'workspaceRoot': args[2]})
+            return 0, 'Added.', ''
         if args[:2] == ['thread', 'send']:
             if args[2] not in self.threads: return 1, '', 'Thread ' + args[2] + ' was not found.'
             return 0, json.dumps(self.send(args[2], data, 'queue')), ''

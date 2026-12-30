@@ -13,10 +13,11 @@ const Wheel = (() => {
     const before = placeOf();                       // where the focus was, for Tab to go back to (X3, F13.4)
     close();
     if (App.selectedId && !FullView.shows(App.selectedId)) MapView.deselect();   // the status bubble closes for the wheel
-    const list = shortcutLinks(p).slice(0, MAX_SHORTCUTS), n = list.length;
+    const acts = p.special ? Cafe.actions().filter(a => a.name !== 'Coffee') : null;      // the cafe: its special actions, Coffee where Enter is
+    const list = acts ? [] : shortcutLinks(p).slice(0, MAX_SHORTCUTS), n = acts ? acts.length : list.length;
     const l = leaderOf(p);
     el = h('div', { class: 'wheel', role: 'menu', tabindex: '-1', 'aria-label': 'Shortcuts of ' + p.name + (l ? ', led by ' + leaderName(l) : ''), 'data-id': p.id },
-      Leaders.hub(p),
+      acts ? h('span', { class: 'wheel-hub wheel-cup', 'aria-hidden': 'true', html: iconSvg('cup', 28) }) : Leaders.hub(p),
       h('p', { class: 'wheel-name', dir: 'auto' }, p.name));
     list.forEach((l, k) => {
       const ang = k * 2 * Math.PI / n, t = linkTarget(l);                  // from the top, clockwise
@@ -30,8 +31,14 @@ const Wheel = (() => {
       a.addEventListener('click', () => setTimeout(close, 0));
       el.append(a);
     });
+    for (const a of acts || []) {
+      const k = acts.indexOf(a), ang = k * 2 * Math.PI / n, sx = Math.sin(ang), cy = Math.cos(ang);
+      el.append(h('button', { class: 'btn wheel-item', type: 'button', role: 'menuitem', title: a.title, 'data-act': a.name, style: `--ax: ${clamp(0.5 - sx, 0, 1).toFixed(3)}; --ay: ${((1 + cy) / 2).toFixed(3)}`,
+        onclick: () => { close(); a.run(); } }, iconEl(a.icon, 16), h('span', { class: 'wheel-label' }, a.name)));
+    }
     if (!n) el.append(h('p', { class: 'wheel-empty' }, 'No shortcuts yet. Links added in the project view show here.'));
-    const enter = h('button', { class: 'btn btn-accent wheel-enter', type: 'button', title: 'Step inside ' + p.name + ' (Enter)' }, iconEl('door', 16), 'Enter');
+    const enter = acts ? h('button', { class: 'btn btn-accent wheel-enter', type: 'button', title: 'Go for a coffee: zoom in and listen (Enter)' }, iconEl('cup', 16), 'Coffee')
+      : h('button', { class: 'btn btn-accent wheel-enter', type: 'button', title: 'Step inside ' + p.name + ' (Enter)' }, iconEl('door', 16), 'Enter');
     enter.addEventListener('click', () => step(p.id));
     el.append(enter);
     $('#overlay').append(el);
@@ -87,7 +94,7 @@ const Wheel = (() => {
   /* steps inside, as the Enter button under the status bubble does */
   function step(id) {
     close();
-    if (getProject(id)) FullView.open(id);
+    if (id === 'cafe') Cafe.coffee(); else if (getProject(id)) FullView.open(id);
   }
   function close() {
     if (!el) return false;

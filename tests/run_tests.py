@@ -39,7 +39,7 @@ PASSES = ['test02_map', 'test04_seed_data', 'test05_bubble_art', 'test06_generic
           'test119_read_first_helper', 'test120_read_first', 'test123_street_lamps', 'test124_lanterns', 'test126_parade', 'test129_hand_commit', 'test130_needs_mock', 'test131_push_rocket', 'test132_card_arrows', 'test133_own_conversation',
           'test134_analyze_lock', 'test136_attack_waves', 'test137_attack_intention', 'test139_setups', 'test140_working_card',
           'test141_leader_panel', 'test142_conversations', 'test143_attack_methodical', 'test144_leader_commands', 'test145_later_round',
-          'test146_pictures', 'test147_files_helper']
+          'test146_pictures', 'test147_files_helper', 'test148_cafe', 'test149_cafe_helper']
 # Passes that cannot share the machine, run alone after the rest. None at 0.2.12: test13 (cars against seconds) and
 # test49 (sounds in windows of seconds), which measure time as it passes, held up beside eight others.
 SOLO = []
@@ -61,6 +61,8 @@ COVERS = [
     ('src/js/58-desc.js', (96, 52, 38, 46, 47)),                         # the description's box and its full view
     ('src/js/34-artmore.js', (90, 93)),                                  # the rest of the city in the new art: drawn by every map pass
     ('src/js/36-walkart.js', (100, 13)),                                 # the walkers' art: the critters, the crew and the leaders (1.0.11)
+    ('src/js/46-cafe.js', (148, 13)),                                    # the Nullovation Cafe: its breaks, its card and its talks
+    ('src/js/46-locals.js', (148, 13)),                                  # the leaders living in the city, stepped with the street
     ('src/js/42-lamps.js', (123,)),                                     # the street lamps, drawn by every map pass
     ('src/js/46-parade.js', (126, 13)),                                  # Saturday's parade, down the traffic's front avenue
     ('src/js/41-marquee.js', (6, 7, 64, 92)),                           # the signs: drawn on the map, in the Building panel, at night
@@ -72,11 +74,11 @@ COVERS = [
     ('src/app/', (17, 42)),
     ('src/setup/nullovation-claude-status.py', (24, 54, 56, 57, 62, 67, 139)),
     ('src/js/75-attack.js', (97, 102, 108, 110, 112, 113, 116)),                     # the Attack popup (1.0.0)
-    ('src/setup/nullovation-t3-links.py', (53, 55, 56, 58, 59, 63, 65, 98, 101, 106, 109, 111, 114, 115, 119, 129, 139, 141, 142)),
-    ('tests/fake_t3.py', (142,)),                                       # the T3 held in memory
+    ('src/setup/nullovation-t3-links.py', (53, 55, 56, 58, 59, 63, 65, 98, 101, 106, 109, 111, 114, 115, 119, 129, 139, 141, 142, 149)),
+    ('tests/fake_t3.py', (142, 149)),                                       # the T3 held in memory
     ('src/js/46-airship.js', (106,)), ('src/js/71-usage.js', (106,)), ('src/air/', (106, 17)),   # how much of Claude is used (1.0.18)
     ('src/setup/nullovation-folder-links.ps1', (12,)),
-    ('.claude/skills/', (11, 17, 43, 45, 113, 119, 130)),
+    ('.claude/skills/', (11, 17, 43, 45, 113, 119, 130, 149)),
 ]
 # the files the passes read; a change anywhere else is not theirs to check
 WATCHED = ['src', 'docs', 'tools', '.claude/skills', 'tests/*.py', 'art/**/*.py', 'art/**/*.md',

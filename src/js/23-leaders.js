@@ -16,6 +16,10 @@ function blankLeader(o = {}) {
 }
 /* Makes loaded or imported leaders safe to use, as sanitizeProjects does for projects. A position has one leader: held
    twice, as two merged copies of a city might, the first keeps it (0.2.15). */
+/* How it talks: a few lines on a leader, in the leader's editor, which Claude reads when it writes what the leaders say
+   at the cafe. Its lines are kept as written. */
+const TALKS_MAX = 700;
+const readTalksLike = v => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim().slice(0, TALKS_MAX) : '');
 function sanitizeLeaders(raw) {
   const out = [], seen = new Set(), held = new Set();
   const s = (v, n) => (typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -30,7 +34,8 @@ function sanitizeLeaders(raw) {
     out.push({ id, name: s(r.name, LEADER_MAX.name) || 'Leader', role: s(r.role, LEADER_MAX.role),
       color: /^#[0-9a-f]{6}$/i.test(r.color || '') ? r.color.toUpperCase() : leaderColor(id), portrait: !!r.portrait,
       createdAt: typeof r.createdAt === 'number' ? r.createdAt : Date.now(), ...(voice ? { voice } : {}),
-      ...(positions.length ? { positions } : {}), ...(SHIPS[r.ships] ? { ships: r.ships } : {}) });
+      ...(positions.length ? { positions } : {}), ...(SHIPS[r.ships] ? { ships: r.ships } : {}),
+      ...(readTalksLike(r.talks) ? { talks: readTalksLike(r.talks) } : {}) });
   }
   return out;
 }

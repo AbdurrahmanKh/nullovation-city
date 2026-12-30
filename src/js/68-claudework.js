@@ -238,6 +238,7 @@ const ClaudeWork = (() => {
       if (!s) continue;
       lastHeard = Math.max(lastHeard, s.at);
       const p = owner(s, index);
+      if (!p && typeof Cafe !== 'undefined' && Cafe.owns(s)) continue;       // Claude writing the cafe's talk: no building's, and nothing is said of it
       if (!p) { if (now - s.at <= LASTS.done) lost.push(s); continue; }
       if (!live(s, now) || stopped(p, s, now) || quiet(s)) continue;
       if (!next.has(p.id)) next.set(p.id, []);
@@ -453,6 +454,7 @@ const ClaudeWork = (() => {
     writing = true;
     try {
       await writeFile('city/summary.json', JSON.stringify(citySummary(), null, 1));
+      if (typeof Cafe !== 'undefined' && Cafe.built()) await writeFile('city/cafe.json', JSON.stringify(Cafe.context(), null, 1));   // what Claude reads before it writes the cafe's talk
       summaryAt = Date.now(); summaryErr = '';
     } catch (e) {
       const n = e && e.name;

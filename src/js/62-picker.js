@@ -20,7 +20,8 @@ const Picker = (() => {
   function open({ name, current = null, onPick }) {
     Panel.open(['Pick a building for ', h('bdi', null, name)], [
       h('p', { class: 'recap-range' }, 'Every building here is live. Pick one, then aim at a free plot and click to plant it.'),
-      grid({ current, onPick: id => { Panel.close(); onPick(id); } })]);
+      grid({ current, onPick: id => { Panel.close(); onPick(id); } }),
+      typeof Cafe !== 'undefined' ? Cafe.pickerFold() : null].filter(Boolean));   // Special buildings, folded (Leaders' Hangout, Round 2, D1)
     const panel = $('.modal.panel'); if (panel) panel.classList.add('wide');
     const first = $('.pick-card.on', document) || $('.pick-card', document);
     if (first) first.focus();

@@ -1084,6 +1084,7 @@ const Traffic = (() => {
     }
     out.push(...Parade.items());                                   // Saturday's parade, down the avenue in front
     out.push(...Critters.items(crowd));                            // pigeons, ducks and fireflies, among the people (1.0.11)
+    if (typeof Locals !== 'undefined') out.push(...Locals.items());   // the leaders out in the city, once the cafe is built
     return out;
   }
   function drawGroundOld(g) {                                   // drone shadows, under everything else
@@ -1142,6 +1143,7 @@ const Traffic = (() => {
     }
     if (fine) crewMoods(t); else crew(t);
     Parade.step(dt);
+    if (typeof Locals !== 'undefined') Locals.step(dt, t);         // the leaders' own lives, on the street's beat
     if (beatOf(t) !== beatOf(lastDraw)) { lastDraw = t; return true; }      // drawn on the city's beat
     return false;
   }
@@ -1155,6 +1157,8 @@ const Traffic = (() => {
     setOn: v => { on = !!v; try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { /* this visit only */ } last = 0; },
     stats: () => ({ cars: cars.filter(c => c.type === 'car').length, buses: cars.filter(c => c.type === 'bus').length, drones: drones.length, crew: cdrones.filter(d => !d.leaving).length, people: people.length, extras: people.filter(q => q.home).length, bikes: riders.length }),
     busyness: p => busyness(p),
+    /* the sidewalks, for whoever else walks them: a block's loop, its length, and where it can be crossed */
+    walk: { loopPt, per: () => PER(), side: () => SIDE(), SW, lotA0: u => lotA0(u) },
     crowd: () => DB.city.crowd,
     setCrowd: v => { if (!(v in CROWD_PER)) return; DB.city.crowd = v; persistSoon(); lastBalance = 0; },
     _state: () => ({ cars, people, riders, drones, cdrones, busy, parties, pdrones, jdrones, jitems }),

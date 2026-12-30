@@ -91,7 +91,7 @@ with sync_playwright() as p:
         label: document.querySelector('#ldVoiceH').textContent, name: document.querySelector('#ldVoiceName').textContent, exp: document.querySelector('#ldVoiceToggle').getAttribute('aria-expanded'),
         body: document.querySelector('#ldVoiceBody').hidden, line: document.querySelector('#ldVoiceLine').hidden, h: Math.round(r.height),
         old: /its own|fine-tune|kid/i.test(v.textContent) || !!v.querySelector('.ld-vchip') }; }""")
-    ok(f"the Voice section sits under Leads, across the editor ({lay['order']})", lay['order'].index('ld-voice') == lay['order'].index('ld-leads') + 1 and lay['full'])
+    ok(f"the Voice section sits under Leads and How it talks, across the editor ({lay['order']})", lay['order'][lay['order'].index('ld-leads'):][:3] == ['ld-leads', 'ld-talks', 'ld-voice'] and lay['full'])
     ok(f"closed, it is one header: Voice, its voice's name and Hear it (Round 3) ({lay['head']}, {lay['name']}, {lay['h']} px)", lay['head'] == ['ldVoiceToggle', 'ldHear'] and lay['label'] == 'Voice' and lay['exp'] == 'false' and lay['body'] and lay['line'] and lay['h'] < 60)
     ok(f"a leader that never picked shows the pick its voice is closest to, never Not picked yet (0.2.5) ({lay['name']}), and nothing of Its own, Fine-tune or a Kid is left", lay['name'] == exp['name'] and not lay['old'])
     pg.screenshot(path=str(SH / '500-voice-closed.png'))

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.13 (2026-12-30)
+
+The Nullovation Cafe, where the leaders meet for a coffee and talk (his task "the leaders hangout in the coffee place and talk about what is been done").
+- **A special building:** the cafe is no project. Build it from Special buildings, in Edit City's bar or under the buildings in New project, after a short introduction, and plant it like any building.
+- **The leaders live in the city:** once it stands they are small figures, mostly inside their buildings, now and then out for a stroll, a visit or a coffee. A leader goes to its building while Claude works there. Out on a sidewalk one may think of its next task; pointing at one says who it is, and a click opens its buildings.
+- **Claude writes what they say:** each morning at 8, or the first time T3 is open after it, a musing talk in each leader's own voice, never a report. The hour and the model are in Settings, T3.
+- **Breaks:** the talk comes in short exchanges over your day. A cup sits over the cafe when there is one, and Coffee, the button under its card, zooms in and plays it over their heads. Once all were heard, Coffee plays the day's talk again.
+- **Break and Conversations,** on its card and its wheel: Break asks Claude for a new talk now, and Conversations keeps the last 30.
+- **How it talks:** a new part of the leader's editor, a few lines Claude reads each morning.
+- **Its own part of Claude:** the talks run in a folder of their own, so Conversations says how much of your week the cafe took.
+- **The T3 setup** starts the talks, so it runs once more on each PC (its number is 7 now), and the city skill is 0.1.24.
+
 ## 1.1.12 (2026-12-30)
 
 Pictures and files can be pasted where you write to a leader (his task "Pasting images in the chat").

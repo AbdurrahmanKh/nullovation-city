@@ -89,6 +89,14 @@ const Usage = (() => {
     const hits = index.filter(e => e.k.slice(e.k.lastIndexOf('\\') + 1) === copy[1]).sort((a, b) => b.k.length - a.k.length);
     return hits.length ? hits[0].p : null;
   }
+  /* One folder's own part, for the cafe, which no building links: its share of all Claude did this week, in percent, and
+     with the week's own number, how much of the week that is. The watcher counts each folder in thousandths of the work. */
+  function folderPart(folder) {
+    if (!raw || !raw.parts || !folder) return null;
+    if (raw.week && raw.week.resets <= Date.now()) return { share: 0, week: 0 };
+    const k = ClaudeWork.pathKey(folder), share = raw.parts.filter(x => ClaudeWork.pathKey(x.folder) === k).reduce((a, x) => a + x.n, 0) / 10;
+    return { share, week: raw.week && typeof raw.week.used === 'number' ? share * raw.week.used / 100 : null };
+  }
   const rows = () => { const m = parts(); return m ? [...m].map(([id, v]) => ({ p: getProject(id), v })).filter(r => r.p) : null; };
   const partWords = v => (v < 1 ? '<1%' : Math.round(v) + '%');
   /* The map's Claude view: a building's part, or null for one Claude did not work for this week. */
@@ -220,6 +228,6 @@ const Usage = (() => {
     setInterval(() => { gauge(); draw(); }, 20000);                       // "as of", and the time left
     window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { try { fromWatch(JSON.parse(e.newValue)); } catch (_) { /* the next one */ } } });
   }
-  return { init, fromWatch, has, now, level, dayAt, title, attackLine, notices, rows, parts, partWords, bubble, meters, weekFrom, weeks: () => (raw ? raw.weeks : []), outs: () => (raw ? raw.outs : []),
+  return { init, fromWatch, has, now, level, dayAt, title, attackLine, notices, rows, parts, partWords, bubble, folderPart, meters, weekFrom, weeks: () => (raw ? raw.weeks : []), outs: () => (raw ? raw.outs : []),
     open, close, isOpen, COL, _test: { raw: () => raw, moved, forget: () => { raw = null; sig = ''; owned.at = 0; try { localStorage.removeItem(KEY); } catch (e) { /* none */ } moved(); } } };
 })();

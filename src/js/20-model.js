@@ -93,9 +93,53 @@ function sanitizeCity(raw, crowdFallback = null) {
   const least = r.analyzeMin && typeof r.analyzeMin === 'object' ? r.analyzeMin : {};
   out.analyzeMin = { model: typeof least.model === 'string' && MODEL_ID.test(least.model) ? least.model : '', effort: ['low', 'medium', 'high', 'xhigh', 'max'].includes(least.effort) ? least.effort : 'medium' };
   out.council = r.council === true;                         // the city's own three seated in it once (0.2.15)
+  /* the Nullovation Cafe: where it stands, its talks, and when and on what Claude writes them */
+  out.cafe = readCafe(r.cafe);
+  out.cafeTalks = readTalks(r.cafeTalks);
+  out.cafeHour = typeof r.cafeHour === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(r.cafeHour) ? r.cafeHour : '08:00';
+  const ca = r.cafeAgent && typeof r.cafeAgent === 'object' ? r.cafeAgent : {};
+  out.cafeAgent = { model: typeof ca.model === 'string' && MODEL_ID.test(ca.model) ? ca.model : '', effort: ['medium', 'high', 'xhigh', 'max'].includes(ca.effort) ? ca.effort : 'medium' };
   out.parks = {};
   if (r.parks && typeof r.parks === 'object') for (const [k, v] of Object.entries(r.parks)) if (/^-?\d+,-?\d+$/.test(k) && typeof v === 'string') out.parks[k] = v.slice(0, 60);
   return out;
+}
+
+/* Special buildings: buildings of the city that are no project. The Nullovation Cafe is the first: the leaders' place.
+   It stands on a plot as a building does, so the map draws it, moves it in Edit City and gives it a sign, but it has no
+   tasks, no leader of its own, no garbage, lamp or lanterns, and Q and E pass it. It is kept with the city's settings
+   (city.cafe), shaped enough like a project for the map: an id, a name, a plot, its art (generic: its id), flip, sign. */
+const CAFE_NAME = 'Nullovation Cafe';
+function readCafe(raw) {
+  const pl = raw && typeof raw === 'object' ? raw.plot : null;
+  if (!pl || !Number.isInteger(pl.u) || !Number.isInteger(pl.v)) return null;
+  const sign = typeof Marquee !== 'undefined' ? Marquee.read(raw.sign) : (raw.sign && typeof raw.sign === 'object' ? raw.sign : null);
+  return { id: 'cafe', special: 'cafe', name: (typeof raw.name === 'string' ? raw.name.replace(/\s+/g, ' ').trim().slice(0, 60) : '') || CAFE_NAME,
+    plot: { u: pl.u, v: pl.v }, flip: raw.flip === true, generic: 'cafe', art: { has: false, includesPlot: false },
+    description: '', todos: [], milestones: [], links: [], notes: [], activity: [], urgency: { system: 'none' },   // empty, for what reads a building
+    builtAt: typeof raw.builtAt === 'number' ? raw.builtAt : Date.now(), ...(sign ? { sign } : {}) };
+}
+/* The cafe's talks, the newest last: what Claude wrote for the leaders, cut into exchanges of a few lines, each said by
+   a leader (its id). The last 30 are kept, for Past conversations. */
+const TALK_MAX = { talks: 30, exchanges: 8, lines: 16, text: 280 };
+function readTalks(raw) {
+  const out = [], seen = new Set();
+  for (const r of Array.isArray(raw) ? raw : []) {
+    if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !/^[\w.:-]{1,80}$/.test(r.id) || seen.has(r.id)) continue;
+    const exchanges = []; let n = 0;
+    for (const e of Array.isArray(r.exchanges) ? r.exchanges.slice(0, TALK_MAX.exchanges) : []) {
+      const lines = [];
+      for (const l of e && Array.isArray(e.lines) ? e.lines : []) {
+        if (n >= TALK_MAX.lines) break;
+        if (!l || typeof l.by !== 'string' || !l.by || typeof l.text !== 'string' || !l.text.trim()) continue;
+        lines.push({ by: l.by.slice(0, 60), text: l.text.replace(/\s+/g, ' ').trim().slice(0, TALK_MAX.text) }); n++;
+      }
+      if (lines.length) exchanges.push({ lines });
+    }
+    if (!exchanges.length) continue;
+    seen.add(r.id);
+    out.push({ id: r.id, at: typeof r.at === 'number' ? r.at : Date.now(), exchanges, ...(r.asked === true ? { asked: true } : {}) });
+  }
+  return out.sort((a, b) => a.at - b.at).slice(-TALK_MAX.talks);
 }
 
 let DB = { app: 'nullovation-city', version: 3, world: worldState(), city: sanitizeCity(null), leaders: [], projects: [] };
@@ -109,7 +153,20 @@ function getProject(id) { return DB.projects.find(p => p.id === id) || null; }
 /* The city hall: the building on the city hall's generic art, else the one named for it. An attack's drones lift off it
    (1.0.0), and its status card opens the Attack panel (1.0.25). */
 const cityHall = () => DB.projects.find(p => p.generic === 'city-hall') || DB.projects.find(p => /city hall/i.test(p.name)) || null;
-function projectAt(u, v, list = DB.projects) { return list.find(p => p.plot.u === u && p.plot.v === v) || null; }
+/* Every building on the map: the projects, and the special buildings, which are no project. */
+const specials = () => DB.city.cafe ? [DB.city.cafe] : [];
+const buildings = () => DB.city.cafe ? DB.projects.concat(DB.city.cafe) : DB.projects;
+const getBuilding = id => getProject(id) || specials().find(b => b.id === id) || null;
+function projectAt(u, v, list = buildings()) { return list.find(p => p.plot.u === u && p.plot.v === v) || null; }
+/* A special building keeps to the map: one left outside it, or on a plot a project stands on, as two synced cities
+   can leave it, moves to the free plot nearest where it stood, and goes when none is free. */
+function tidySpecials() {
+  const c = DB.city.cafe; if (!c) return;
+  const inMap = c.plot.u >= 0 && c.plot.v >= 0 && c.plot.u < WORLD.NU && c.plot.v < WORLD.NV;
+  if (inMap && !projectAt(c.plot.u, c.plot.v, DB.projects)) return;
+  const free = freePlots().sort((a, b) => Math.hypot(a.u - c.plot.u, a.v - c.plot.v) - Math.hypot(b.u - c.plot.u, b.v - c.plot.v));
+  if (free.length) c.plot = { u: free[0].u, v: free[0].v }; else DB.city.cafe = null;
+}
 function freePlots() {
   const out = [];
   for (let v = 0; v < WORLD.NV; v++) for (let u = 0; u < WORLD.NU; u++) if (!projectAt(u, v)) out.push({ u, v });
@@ -693,7 +750,7 @@ function sanitizeProjects(raw) {
 /* ---------- saving ---------- */
 const persistSoon = debounce(persistNow, 300);
 function persistNow() {
-  tidyMarks(); tidyLeaders();
+  tidyMarks(); tidyLeaders(); tidySpecials();
   saveCity();
   if (typeof DataFile !== 'undefined') DataFile.writeSoon();
   if (typeof ClaudeWork !== 'undefined') ClaudeWork.cityChanged();     // the summary Claude reads

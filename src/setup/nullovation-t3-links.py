@@ -148,7 +148,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 6                                          # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 7                                          # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -2559,9 +2559,136 @@ class Chats:
             pass
 
 
+# ---------- the Nullovation Cafe: Claude writes what its leaders say (Leaders' Hangout, Rounds 1 and 2) ----------
+CAFE_WAIT = 20 * 60 * 1000                    # ms a run may take before it counts as over
+CAFE_AGAIN = 10 * 60 * 1000                   # ms before a morning's run that would not start is tried again
+CAFE_HOUR = re.compile(r'^([01]\d|2[0-3]):[0-5]\d$')
+
+
+def cafe_path():
+    return local_dir() / 't3-cafe.json'
+
+
+def cafe_prompt(folder):
+    """The watcher's own words for a run: never the city's, as for every prompt it sends. The skill's references/cafe.md
+    says how; the rest is enough for a skill from before it."""
+    inbox, context = folder / 'inbox', folder / 'city' / 'cafe.json'
+    return '\n'.join([
+        '# Cafe talk',
+        '',
+        'Write what the leaders say at the Nullovation Cafe, as the nullovation-city skill\'s references/cafe.md says. Read it first.',
+        'Nobody is waiting on this conversation: ask nothing, and send nothing but the talk.',
+        '',
+        '- What to read: ' + str(context) + ' (the leaders, how each talks, what goes on in their buildings and in the city). If it is missing, read city/summary.json beside it.',
+        '- Where it goes: one file in ' + str(inbox) + ', sent with the skill\'s checker: python scripts/check_plan.py --send <the file>.',
+        '',
+        'For a skill with no references/cafe.md, this is all of it:',
+        '- A musing talk among 3 to 7 of the leaders, never a report. Their work is the background of their lives: what a building finished or does next, a milestone, an attack that ended. They also talk about what they saw in the city, each other\'s buildings, small things from who they are, and "the one who\'s watching", who runs the city and is never named, never a he or a she, and never said to come or enter.',
+        '- Every fact comes from what you read. The wording, the opinions and the small talk are yours. Each line sounds like its leader: its howItTalks, else its name and role.',
+        '- Leaders marked likely high have the most to say. A regular comes often, not always. Never the push of a version, a new building, counts of finished tasks as a report, wizard rounds, how much of Claude was used, or the hour of the day.',
+        '- Exchanges of 2 to 4 lines, at most 16 lines in all, each line one or two short sentences under 200 characters. Do not repeat lastTalk.',
+        '- The file: {"app": "nullovation-city", "kind": "cafe-talk", "version": 1, "exchanges": [{"lines": [{"by": "<a leader\'s name, exactly>", "text": "..."}]}]}. Name it <YYYY-MM-DD-HHMM>-cafe.json.',
+        '- If the checker does not know a cafe-talk file, write it into the inbox yourself: first as <name>.part, then rename it to <name>.json.',
+        '',
+        'Reply in one short line.'])
+
+
+class CafeRuns:
+    """Starts Claude on the cafe's talk: each morning at the hour the city names, or the first time T3 is open after it,
+    and whenever the city asks for a break (t3/cafe-ask-<id>.json, which names nothing to say). It runs in a folder of
+    its own, <the Claude folder>/cafe, so its part of Claude's usage is counted apart, on the model the city picked
+    (t3/cafe.json). One run at a time; its thread settles once its turn has ended."""
+
+    def __init__(self, folder):
+        self.folder = folder
+        self.state = load_json(cafe_path()) or {}
+
+    def keep(self):
+        local_dir().mkdir(parents=True, exist_ok=True)
+        tmp = cafe_path().with_suffix('.tmp')
+        tmp.write_text(json.dumps(self.state), encoding='utf-8')
+        os.replace(tmp, cafe_path())
+
+    def config(self):
+        d = load_json(self.folder / SUB / 'cafe.json')
+        if not d or d.get('app') != APP or d.get('kind') != 't3-cafe' or d.get('on') is not True:
+            return None
+        hour = d.get('hour') if isinstance(d.get('hour'), str) and CAFE_HOUR.match(d['hour']) else '08:00'
+        agent, why = read_agent(d, 'The cafe')
+        if why or (agent.get('effort') == 'low'):
+            agent = {'provider': '', 'model': '', 'effort': ''}
+        return {'hour': hour, 'agent': agent}
+
+    def sent(self, since):
+        """Whether a talk reached the city's inbox since: there, or taken by the city already."""
+        for sub in ('inbox', 'inbox/done'):
+            try:
+                files = [f for f in (self.folder / sub).glob('*.json') if f.stat().st_mtime * 1000 >= since - 2000]
+            except Exception:
+                files = []
+            for f in files:
+                d = load_json(f)
+                if d and d.get('app') == APP and d.get('kind') == 'cafe-talk':
+                    return True
+        return False
+
+    def step(self, w, running, now=None):
+        """One look. Returns what watch.json says of the cafe."""
+        now = now or int(time.time() * 1000)
+        st, cfg = self.state, self.config()
+        here = self.folder / 'cafe'
+        out = lambda: {'folder': str(here), 'state': 'writing' if st.get('thread') else 'idle', **({'last': st['last']} if st.get('last') else {})}
+        if st.get('thread'):                              # a run under way: over once its turn has ended
+            tid, at = st['thread'], st.get('at') or 0
+            listed = running and tid in w.all
+            over = (listed and not w.at_it(tid) and now - at > 20000) or now - at > CAFE_WAIT
+            if not over:
+                return out()
+            ok = self.sent(at)
+            said = {}
+            if listed and not ok:
+                try:
+                    w.stopped_words(said, tid)
+                except Exception:
+                    said = {}
+            why = '' if ok else said.get('why') or 'its turn ended with nothing sent'
+            st['last'] = {'at': now, 'ok': ok, **({} if ok else {'error': str(why)[:200]})}
+            st.pop('thread', None)
+            if running:
+                settle_later(tid, now)
+            self.keep()
+            return out()
+        if not cfg or not running:
+            return out()
+        asked = bool(take_asks(self.folder, 'cafe-ask', 't3-cafe-ask', lambda d: True))
+        today = time.strftime('%Y-%m-%d')
+        due = st.get('day') != today and time.strftime('%H:%M') >= cfg['hour'] and now - (st.get('tried') or 0) > CAFE_AGAIN
+        if not (asked or due):
+            return out()
+        try:
+            here.mkdir(parents=True, exist_ok=True)
+        except Exception:
+            pass
+        a = cfg['agent']
+        got = start_thread({'folder': str(here), 'title': 'Cafe talk, ' + time.strftime('%d %b').lstrip('0'), 'message': cafe_prompt(self.folder),
+                            'provider': a['provider'], 'model': a['model'], 'effort': a['effort']})
+        if got.get('ok'):
+            st.update({'thread': got['thread'], 'at': now})
+            if due:
+                st['day'] = today
+            st.pop('tried', None)
+        else:
+            st['last'] = {'at': now, 'ok': False, 'error': str(got.get('error') or 'T3 did not start it')[:200]}
+            if due:
+                st['tried'] = now
+        self.keep()
+        return out()
+
+
 class Watcher:
     def __init__(self, folder, once=False):
         self.chats = Chats(folder)
+        self.cafe = CafeRuns(folder)             # the Nullovation Cafe's talks, started by the clock or when the city asks
         self.once = once
         self.usage = Usage(1e9 if once else USAGE_READ)
         self.folder, self.mcp, self.roots, self.rooted, self.last, self.wrote, self.beat = folder, None, {}, 0, {}, '', 0.0
@@ -3984,8 +4111,13 @@ class Watcher:
         except Exception as e:
             watch_log('Reading the usage failed: ' + str(e))
         settles['using'] = 1                      # this watcher reads it: the city says to run the setup again without
+        settles['cafe'] = 1                       # it starts Claude on the Nullovation Cafe's talk, by the clock and when asked
         if not rt:
             self.mcp = None
+            try:
+                settles['cafeState'] = self.cafe.step(self, False)
+            except Exception as e:
+                watch_log('The cafe failed: ' + str(e))
             try:
                 settles['attacks'] = self.attacks(False)
             except Exception as e:
@@ -4014,6 +4146,10 @@ class Watcher:
                 settles['attacks'] = self.attacks(True, take_goes(self.folder), take_lets(self.folder), take_tunes(self.folder))
             except Exception as e:
                 watch_log('Running the attacks failed: ' + str(e))
+            try:
+                settles['cafeState'] = self.cafe.step(self, True)
+            except Exception as e:
+                watch_log('The cafe failed: ' + str(e))
             self.write({**snap, **settles})
         except Exception as e:
             self.mcp = None                       # T3 restarted, or a key it no longer takes: connect again next time
