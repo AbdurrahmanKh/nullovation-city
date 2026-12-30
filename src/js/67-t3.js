@@ -185,7 +185,7 @@ const T3 = (() => {
     if (st === 'waiting' || st === 'approval') return true;
     const attack = typeof Attack !== 'undefined' ? Attack.waitsOn(p, t) : null;
     if (attack !== null) return attack;
-    return st !== 'failed' && !!t.round && !(typeof News !== 'undefined' && News.roundDone(t)) && !roundState(t).done;
+    return st !== 'failed' && !!t.round && !(typeof News !== 'undefined' && (News.roundDone(t) || News.isLater(t))) && !roundState(t).done;
   }
   /* A row of the task, in the project view or All tasks, wears how the whole task moves while Claude works on it, or
      the same look still and yellow while it waits on you. */
@@ -466,7 +466,7 @@ const T3 = (() => {
     for (const [id, at] of all) if (now - at > SETTLED_KEEP) all.delete(id);
     if (ids() !== was) try { localStorage.setItem(SETTLED_KEY, JSON.stringify(Object.fromEntries(all))); } catch (e) { /* kept while the page stays open */ }
   }
-  const isSettled = id => settledAll().has(id);
+  const isSettled = id => settledAll().has(id), settledSince = id => settledAll().get(id) || 0;
   const watchedThread = id => (id && watchLive() && watched.running ? fresher(watched.byId.get(id) || null) : null);
   function watchMoved() {
     if (typeof ClaudeWork !== 'undefined' && ClaudeWork.replace) ClaudeWork.replace();   // a thread that stopped ends Claude at work (0.2.13)
@@ -474,6 +474,7 @@ const T3 = (() => {
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
     if (typeof Bubble !== 'undefined') Bubble.refresh();
     if (typeof Leaders !== 'undefined') Leaders.redrawCard();
+    if (typeof News !== 'undefined') News.tendLater();                 // a round whose conversation you settled in T3 is left for later
     if (typeof News !== 'undefined') News.renderSection();             // a leader at work names its thread by its title (0.1.97)
     if (typeof Settings !== 'undefined' && Settings.isOpen()) Settings.refresh();
     if (typeof Setups !== 'undefined') Setups.check();                 // an old T3 setup, or one just run
@@ -1417,7 +1418,7 @@ const T3 = (() => {
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
     effortsOf, offersCode, ultracodeOf, agentLabel, agentHint, defaultFor, shortOf, KNOWN,                // T3's models from T3 itself (1.0.13)
     threadsOf, latest, originOf, originEl, stateOf, whereOf, openThread, openHere, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits, missesCommits,
-    watched: () => (watchLive() ? watched : null), watchedThread, isSettled, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
+    watched: () => (watchLive() ? watched : null), watchedThread, isSettled, settledSince, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     mergeChat, setupHere,
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)

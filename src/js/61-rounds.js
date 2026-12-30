@@ -131,7 +131,7 @@ const Rounds = (() => {
     const brought = !!t.round.a && JSON.stringify(t.round.a) !== JSON.stringify(res === 'new' ? null : was.round && was.round.a);
     if (res === 'new') log('Attached a wizard round to ' + t.text + ': ' + t.round.title);
     else if (res === 'updated' && !brought) log('Updated the wizard round of ' + t.text + ': ' + t.round.title);
-    if (brought) log(answersLine(t.round.title, roundState(t)));
+    if (brought) { log(answersLine(t.round.title, roundState(t))); News.backRound(p, t); }
     changed(p, { touch: false });
     refresh(p);
     const dir = typeof ClaudeWork !== 'undefined' ? ClaudeWork.folder() : null;
@@ -191,7 +191,9 @@ const Rounds = (() => {
     if (moved) refresh();
     return moved;
   }
-  function announce(p, t) {
+  /* quiet: answered here, in the round's conversation (answer): its line in Activity, and no news of it */
+  function announce(p, t, quiet = false) {
+    if (quiet && waits.has(t.id)) return;                      // the one on its way says how far it is by then
     clearTimeout(waits.get(t.id));
     waits.set(t.id, setTimeout(() => {
       waits.delete(t.id);
@@ -205,10 +207,41 @@ const Rounds = (() => {
       if (Array.isArray(p.activity)) p.activity = p.activity.filter(x => !(typeof x.text === 'string' && x.text.startsWith(head)));
       logActivity(p, answersLine(t.round.title, st));
       changed(p, { touch: false });
+      if (quiet) return;
+      News.backRound(p, t, false);                             // left for later, it is back with them (Stuck Rounds, Round 1, A2)
       News.add(p, 'answers', { round: t.round.title, n: st.answered, total: st.total }, { ref: { tid: t.id }, key: 'answers:' + t.id });
     }, ANNOUNCE_MS));
   }
   const ANNOUNCE_MS = 4000;
+
+  /* ---------- answered in the city (Stuck Rounds, Round 1, B1) ---------- */
+  /* The answers show at once, then go into the round's file in wizard-rounds, over what the wizard saved there
+     meanwhile, so neither loses the other's: the file is read again for each write, and what was picked since goes into
+     it with the rest. The wizard takes a file's answers in as another device's. */
+  const pend = new Map();                // task id -> the edits not in the file yet
+  let writing = Promise.resolve();
+  function answer(p, t, edits) {
+    const r = t && t.round, dir = typeof ClaudeWork !== 'undefined' ? ClaudeWork.folder() : null;
+    if (!r || !edits.length || !dir || isBrainstorm(r)) return Promise.resolve(false);
+    r.a = answerRound(r, edits);
+    pend.set(t.id, [...(pend.get(t.id) || []), ...edits]);
+    News.backRound(p, t);                                      // an answer to a round left for later brings it back
+    changed(p, { touch: false });
+    refresh();
+    announce(p, t, true);
+    return (writing = writing.then(async () => {
+      const got = await readFile(dir, r.file), mine = pend.get(t.id);
+      if (!mine || t.round !== r) return false;                // an earlier write took them, or another round came
+      pend.delete(t.id);
+      if (got && got.w && got.w.answers && (!got.w.round || roundTitleOf(got.w.round) === r.title) && answersFit(got.w.answers, r.q)) {
+        r.a = answerRound({ ...r, a: got.w.answers }, mine);
+        changed(p, { touch: false });
+        refresh();
+      }
+      try { await writeFile(dir, r); stamps.delete(t.id); return true; }
+      catch (e) { toast('Your answers to ' + r.title + ' could not be written into its file' + (e && e.name ? ' (' + e.name + ')' : '') + ', so your wizard and Claude do not have them yet.', 'error'); return false; }
+    }));
+  }
   /* The Activity line: "Answers in for <round>: 7 of 8", in cards seen for a brainstorm. */
   const answersLine = (title, st) => 'Answers in for ' + title + ': ' + st.answered + ' of ' + st.total + (st.brainstorm ? ' cards seen' : '');
 
@@ -337,6 +370,6 @@ const Rounds = (() => {
   /* The round's file for Cowork, when its full path is known. */
   const files = t => (t && t.round && roundPath(t.round) ? [roundPath(t.round)] : []);
 
-  return { wizard, openWizard, openLink, appLink, take, dropFile, poll, fromChange, mark, unmark, remove, hatButton, chip, card, view, dropLine, files, fileText, writeFile, readFile,
+  return { wizard, openWizard, openLink, appLink, take, dropFile, poll, fromChange, mark, unmark, remove, hatButton, chip, card, view, answersList, answer, dropLine, files, fileText, writeFile, readFile,
     answersLine, ANNOUNCE_MS };
 })();

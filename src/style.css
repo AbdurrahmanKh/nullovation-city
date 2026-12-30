@@ -2647,6 +2647,38 @@ button.ch-fold-b:hover { color: var(--ink); background: var(--hover); }
 .ch-in > .lc-part .lc-part-text { display: block; margin: 1px 0 0; font-size: 14px; line-height: 1.45; overflow: visible; }
 .ch-in > .lc-part .ld-acts.lc-part-acts { margin: 8px 0 0; }
 .ch-in > .lc-part .lc-commits { margin: 7px 0 2px; }
+/* a round read in its conversation (Stuck Rounds, Round 1, B1; 77-read.js): the wizard leader over its questions, a line
+   each with your answer or Claude's pick */
+.ch-in > .lc-part:has(.rr) { width: min(760px, 100%); max-width: calc(100% - 60px); }
+.rr { min-width: 0; margin: 11px 0 0; font: 400 14px/1.45 var(--f-body); color: var(--ink); }
+.rr-who { display: flex; gap: 13px; align-items: center; margin: 0 0 11px; }
+.rr-w { min-width: 0; } .rr-role { margin-inline-start: 7px; font-size: 12.5px; color: var(--muted); }
+.rr-who .ld-says { margin: 4px 0 0; padding-inline-start: 9px; font-size: 14px; line-height: 1.45; box-shadow: inset 2px 0 0 var(--ld, var(--edge)); }
+.rr-qs { list-style: none; margin: 0; padding: 0; border-top: 1px solid color-mix(in srgb, var(--m) 30%, transparent); }
+.rr-qs > li { border-bottom: 1px solid color-mix(in srgb, var(--m) 20%, transparent); }
+.rr-qs > li.on { background: color-mix(in srgb, var(--m) 8%, transparent); }
+.rr-q { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 46%); gap: 4px 14px; align-items: baseline; width: 100%; padding: 6px 7px 7px 8px; text-align: start; font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.rr-q:hover { background: color-mix(in srgb, var(--m) 13%, transparent); }
+.rr-qs li.sub .rr-t { padding-inline-start: 16px; color: var(--ink-soft); }
+.rr-a { display: flex; gap: 7px; align-items: baseline; min-width: 0; overflow-wrap: anywhere; color: #BFE9CF; }
+.rr-a.own { font-weight: 600; color: #FFFFFF; } .rr-a.none { font-style: italic; color: var(--muted); }
+.rr-hat { flex: none; color: #74C997; transform: translateY(1px); } .rr-hat.no { visibility: hidden; }
+.rr-more { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; padding: 1px 9px 11px 8px; }
+.rr-more p { margin: 0; } .rr-ask { font-weight: 600; } .rr-why { font-size: 13px; line-height: 1.5; color: var(--ink-soft); } .rr-why b { font-weight: 600; color: var(--ink); }
+.rr-opts { display: grid; grid-template-columns: minmax(0, 1fr); gap: 7px; }
+.rr-opt { display: flex; gap: 9px; align-items: flex-start; padding: 6px 10px 7px; text-align: start; font: 400 13px/1.4 var(--f-body); color: var(--ink-soft); background: #16121F; border: 0; box-shadow: 0 0 0 1px #5B5278; cursor: pointer; }
+.rr-opt b, .rr-opt span > span { display: block; } .rr-opt b { font-weight: 600; font-size: 13.5px; color: var(--ink); } .rr-opt .rr-hat { margin-top: 3px; }
+.rr-opt:not(:disabled):hover, .rr-pill:not(:disabled):hover { box-shadow: 0 0 0 1px #A99CCB; }
+.rr-opt.on { background: #123F33; box-shadow: 0 0 0 2px #74C997; } .rr-opt.on b { color: #FFFFFF; }
+.rr-opt:disabled, .rr-pill:disabled { cursor: default; }
+.rr-rows { display: grid; grid-template-columns: minmax(0, 1fr); } .rr-row { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; justify-content: space-between; padding: 7px 0; border-top: 1px solid color-mix(in srgb, var(--m) 14%, transparent); }
+.rr-row-t { flex: 1 1 240px; min-width: 0; font-size: 13px; line-height: 1.4; color: var(--ink-soft); } .rr-row-t b, .rr-row-t span { display: block; } .rr-row-t b { font-weight: 600; color: var(--ink); }
+.rr-row-o { display: flex; flex-wrap: wrap; gap: 6px; }
+.rr-pill { display: inline-flex; gap: 6px; align-items: center; padding: 4px 9px 5px; font: 400 12.5px/1.3 var(--f-body); color: var(--ink-soft); background: #16121F; border: 0; box-shadow: 0 0 0 1px #5B5278; cursor: pointer; }
+.rr-pill.on { font-weight: 600; color: #FFFFFF; background: #123F33; box-shadow: 0 0 0 2px #74C997; }
+.rr-all { padding: 7px 8px 8px; font: 400 13px/1.3 var(--f-body); color: #C9B8E8; background: none; border: 0; text-decoration: underline; cursor: pointer; } .rr-all:hover { color: #FFFFFF; }
+@media (max-width: 640px) { .rr-q { grid-template-columns: minmax(0, 1fr); } .rr-face { align-self: start; } }
+@media (pointer: coarse) { .rr-pill { min-height: 32px; } }
 .ch-in > .lc-part .lc-commit { background: #16121F; }
 .ch-ask-q + .ch-ask-q { margin-top: 10px; }
 .ch-ask-q .lc-part-text { display: block; overflow: visible; }

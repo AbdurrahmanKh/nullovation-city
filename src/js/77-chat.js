@@ -125,6 +125,9 @@ const Chat = (() => {
     /* it has something to answer, to OK or to send, with the button for it: only then its row has no x. One that merely
        says it needs you (it stopped on an error, a round with no T3 conversation to go back to) can be closed */
     c.waits = !!(c.ask || c.approval || c.hookAsks || unsent || c.pages.some(pg => pg.ask));
+    /* only rounds wait on it: its x leaves them for later, as Later does (Stuck Rounds, Round 1, M1, 2) */
+    const asks = c.waits && !c.ask && !c.approval && !c.hookAsks && !unsent ? subs(c).filter(x => x.ask) : [];
+    c.rounds = asks.length && asks.every(x => x.moment === 'round' && News.canLeave(x.t)) ? asks.map(x => x.t) : [];
     c.kind = c.ask || c.approval || c.hookAsks || unsent || (kinds.includes('you') && !c.halted) ? 'you' : c.run || c.bg || c.talk0 || (!c.w && kinds.includes('work')) ? 'work' : 'news';
     const items = c.doc ? c.doc.items : [], li = items[items.length - 1], pg = c.pages[0], sentAt = c.lone ? Math.max(0, ...subs(c).flatMap(x => x.reps.map(r => r.at))) : 0;
     c.at = c.talk0 ? c.talk0.at : li ? li.at : c.w ? (c.w.last && c.w.last.at) || c.w.updated || Date.now() : c.s ? c.s.at : sentAt || (pg && pg.it ? pg.it.at : Date.now());
@@ -272,7 +275,7 @@ const Chat = (() => {
   function blocks(p, c, size) {
     const out = [], sp = News.speakerOf(p), fs = sp.k + (sp.l && Leaders.url(sp.l.id) ? '1' : '0'), d = c.doc, id = c.th ? c.th.id : '';
     const put = (k, sig, make, upd = null) => out.push({ k, sig: fs + '|' + sig, make, upd });
-    const el = (k, e) => put(k, e.outerHTML, () => e);
+    const el = (k, e) => put(k, e.outerHTML.replace(/--breath-at: ?-?\d+ms/g, ''), () => e);       // a face breathes on: that alone is no change
     const isOpen = k => opened.has(c.key + k);
     const says = (k, o) => el(k, bubbleEl({ face: faceEl(sp), ...o }));
     if (c.news) { for (const l of News.linesOf(c.news)) newsBlock(l, says, el); return out; }
@@ -363,7 +366,9 @@ const Chat = (() => {
     /* what waits on you, last, over the box */
     const ask = askEl(c, size);
     if (ask) el('ask', ask);
-    c.pages.forEach((pg, n) => News.partsOf(pg, 'view', true).forEach((x, m) => el('p' + n + '.' + m, x)));
+    c.pages.forEach((pg, n) => News.partsOf(pg, 'view', true, size).forEach((x, m) => el('p' + n + '.' + m, x)));
+    /* opened again after Later: its round is still there to read and answer, with nothing waiting (A1) */
+    if (c.task && c.th && !c.waits && News.isLater(c.task) && (T3.latest(c.task) || c.th).id === c.th.id) News.laterPart(p, c.task, size).forEach((x, m) => el('later' + m, x));
     return out;
   }
   /* A piece of the building's own news: its leader's words, and its buttons under them. */
@@ -466,6 +471,7 @@ const Chat = (() => {
     text = String(text || '').trim();
     if (!text) return false;
     talkedTo(p.id);
+    if (c && c.task) News.backRound(p, c.task);              // a word in its conversation brings a round left for later back (Stuck Rounds, Round 1, A2)
     if (c && c.ask) {                                        // Ctrl+Enter and Queue answer too: the turn cannot end before it
       const q = c.ask.questions.find(x => !(picks.get(c.ask.request) || {})[x.id]) || c.ask.questions[0];
       picks.set(c.ask.request, { ...(picks.get(c.ask.request) || {}), [q.id]: q.multi ? [text] : text });
@@ -627,6 +633,27 @@ const Chat = (() => {
     }
     /* what a card shows is seen, as on the status card (Messages Stay, Round 1) */
     for (const x of quiet ? m.cs : c ? [c] : []) for (const pg of x.pages) News.sawPg(pg);
+    RoundRead.drawn(v.root, v.size, sp, !!pop);
+  }
+  /* Something in the messages opened, folded or answered: drawn again where they are, or with what it opened in view, its
+     top first where it is taller than the panel. */
+  function still(fn, show = '') {
+    const vs = [mid, full].filter(inView), tops = vs.map(v => v.flow.scrollTop);
+    fn();
+    for (const v of vs) v.stick = false;
+    refresh();
+    vs.forEach((v, i) => {
+      v.flow.scrollTop = tops[i];
+      reveal(v, show);
+      spot(v);
+      if (mid === v && mid.place) mid.place = [v.stick, v.top, v.listTop, v.listLeft];
+    });
+  }
+  function reveal(v, show) {
+    const e = show && v.flow.querySelector(show), b = e && (show === '.rr' ? e.closest('.lc-part') : e);
+    if (!b) return;
+    const a = b.getBoundingClientRect(), f = v.flow.getBoundingClientRect();
+    if (a.height + 16 > f.height) v.flow.scrollTop += a.top - f.top - 8; else if (a.bottom + 8 > f.bottom) v.flow.scrollTop += a.bottom - f.bottom + 8;
   }
 
   /* the leader, over the rows: its face, a click on which picks another inside the building, and its name; under them New
@@ -673,7 +700,7 @@ const Chat = (() => {
 
   /* the rows, by group */
   function drawList(v, p, m, quiet) {
-    const row = c => [c.kind, c.key, c.news ? lineText(c) : c.name, c.state, when(c.at), c.icon, c.color, c.run || c.bg || (!!c.talk0 && c.kind === 'work') ? 1 : 0, c.dot && c !== m.c ? 1 : 0, c === m.c ? 1 : 0, c.kind === 'you' && c.waits ? '' : closeTip(c)];
+    const row = c => [c.kind, c.key, c.news ? lineText(c) : c.name, c.state, when(c.at), c.icon, c.color, c.run || c.bg || (!!c.talk0 && c.kind === 'work') ? 1 : 0, c.dot && c !== m.c ? 1 : 0, c === m.c ? 1 : 0, c.kind === 'you' && c.waits && !c.rounds.length ? '' : closeTip(c)];
     const rows = quiet ? [] : m.cs.map(row), sig = rows.length ? JSON.stringify(rows) : '';
     if (!fill(v, 'list', sig, () => GROUPS.flatMap(([g, name]) => {
       const mine = rows.filter(r => r[0] === g);
@@ -696,7 +723,7 @@ const Chat = (() => {
   }
   /* What an x does: a conversation with no task settles in T3 too, unless an open task goes on in it. */
   const loose = c => !!c.th && !c.task && !c.news && !T3.keepers(c.th.id).some(k => !k.t.archived && !T3.isTicked(k.t));
-  const closeTip = c => (loose(c) ? 'Close it: it goes, and its T3 conversation settles' + (c.kind === 'work' ? ' once Claude is done' : '') : c.kind === 'work' && !c.talk0 ? 'Take it away, until something new happens in it' : 'Take it away');
+  const closeTip = c => (c.rounds.length ? 'Later: closes it for now. Its task keeps the hat' : loose(c) ? 'Close it: it goes, and its T3 conversation settles' + (c.kind === 'work' ? ' once Claude is done' : '') : c.kind === 'work' && !c.talk0 ? 'Take it away, until something new happens in it' : 'Take it away');
   function showTile(v) {
     const on = v.list.querySelector('.ch-tile.on');
     if (!on || !on.offsetParent) return;
@@ -719,12 +746,18 @@ const Chat = (() => {
     for (const v of [mid, full]) if (v && v.pid === p.id) { v.menu = v.agents = v.cmds = false; }
     refresh();
   }
+  /* A conversation he ends himself: the row after it takes its place in view, and nothing holds it open. */
+  function ended(p, key = at.get(p.id) || '') {
+    actedAt = Date.now();
+    if (key.startsWith('t:')) kept.set(p.id, (kept.get(p.id) || []).filter(x => 't:' + x.th.id !== key));
+  }
   /* The x on a row (Round 2, C1, 9 and 11): the conversation goes from here and from News, as Noted and the x did; a talk's
      T3 thread settles with it, with Undo. */
   function drop(p, key) {
     const c = convs(p).find(x => x.key === key), l = last.get(p.id);
     if (!c) return;
-    actedAt = Date.now();
+    ended(p, key);
+    if (c.rounds.length) { for (const t of c.rounds) News.leaveRound(p, t, { th: c.th }); moved(); return; }
     if (at.get(p.id) === key && l) { const i = l.keys.indexOf(key), nx = l.keys[i + 1] || l.keys[i - 1] || ''; if (nx) at.set(p.id, nx); else at.delete(p.id); }
     kept.set(p.id, (kept.get(p.id) || []).filter(x => !c.th || x.th.id !== c.th.id));
     if (c.talk0) editSent(() => { sent = sent.filter(e => e.id !== c.talk0.id); });
@@ -951,6 +984,7 @@ const Chat = (() => {
     }
     pop.firstChild.setAttribute('aria-label', 'The conversations of ' + p.name);
     full.first = true; draw(full); full.first = false;
+    if (full.flow.querySelector('.rr')) { reveal(full, '.rr'); spot(full); }
     showTile(full); focusBox(full); seeing();
   }
   function closeFull(refocus = true) {
@@ -1076,7 +1110,7 @@ const Chat = (() => {
     document.documentElement.style.setProperty('--ch-bg', 'url(' + cv.toDataURL() + ')');
   }
 
-  return { can, card, settle, refresh, release, openFull, closeFull, openThread, openPage, answered, ofPage, lastEl, askEl, boxEl, isFull: () => !!pop,
+  return { can, card, settle, still, ended: p => ended(p), refresh, release, openFull, closeFull, openThread, openPage, answered, ofPage, lastEl, askEl, boxEl, isFull: () => !!pop,
     _test: { foldOf, ownWords, message, model: pid => { const m = model(getProject(pid)); return { quiet: m.quiet, on: m.c ? m.c.key : at.get(pid) || '', rows: m.cs.map(c => ({ key: c.key, kind: c.kind, name: c.news ? lineText(c) : c.name, state: c.state, line: c.line, run: !!c.run, bg: !!c.bg, dot: !!c.dot })) }; },
       sent: () => JSON.parse(JSON.stringify(sent)), acted: () => { actedAt = Date.now(); }, view: s => (s === 'full' ? full : mid), forget: () => { editSent(() => { sent = []; }); at.clear(); kept.clear(); drafts.clear(); picks.clear(); opened.clear(); } } };
 })();

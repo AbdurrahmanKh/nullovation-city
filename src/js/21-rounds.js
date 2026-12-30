@@ -240,6 +240,78 @@ function roundPicks(t) {
   }
   return out;
 }
+
+/* ---------- answering a round in the city ---------- */
+/* His task "Wizard rounds can get stuck", Stuck Rounds, Round 1, B1: a round read in its conversation can be answered
+   there (77-read.js). The answers are written as the wizard writes its own into the round's file, so the wizard takes
+   them in as it does another device's, and Claude reads them the same. */
+const optLabel = o => String(o && typeof o === 'object' ? o.label : o);
+const optText = o => (o && typeof o === 'object' && typeof o.text === 'string' ? o.text : '');
+const kindOfQ = q => (q.type === 'batch' && Array.isArray(q.items) ? 'batch' : ['number', 'rank', 'bracket'].includes(q.type) ? q.type : 'one');
+const followsOf = q => (kindOfQ(q) === 'one' && Array.isArray(q.followups) ? q.followups.filter(f => f && typeof f === 'object' && typeof f.id === 'string') : []);
+/* Whether an answer opens a follow-up: any answer when it names none, else one of those it names. */
+const followOpens = (f, a) => isAnswered(a) && (!Array.isArray(f.when) || !f.when.length || (a.status === 'picked' && f.when.includes(a.answer)));
+/* A question with its open follow-ups answered too, as the wizard counts it. */
+const isWhole = (q, a) => isAnswered(a) && followsOf(q).every(f => !followOpens(f, a) || isAnswered((a.followups || []).find(x => x && x.id === f.id)));
+const answerOf = (r, id) => (r.a ? r.a.answers.find(a => a && a.id === id) : null) || null;
+/* What a question's answer reads as once v is picked for it; null takes its answer off. Its note stays. */
+function entryWith(q, had, v) {
+  const e = {};
+  if (q.section !== undefined) e.section = q.section;
+  e.issue = q.title;
+  if (q.question) e.question = q.question;
+  const off = v == null, kind = kindOfQ(q);
+  e.status = off ? 'open' : kind === 'rank' ? 'ranked' : 'picked';
+  e.answer = off ? '' : v;
+  if (!off && kind === 'number' && q.unit) e.unit = q.unit;
+  if (had && String(had.comment || '').trim()) e.comment = had.comment;
+  return { id: q.id, ...e };
+}
+/* The round's answers with these edits in them, whole, a line for every question in its order. An edit is { q, v }, with
+   row for a table's row and f for a follow-up; v null takes the answer off. One of Claude's picks (pick) only fills what is
+   open: an answer the wizard saved meanwhile stays. */
+function answerRound(r, edits) {
+  const fits = (e, had) => !e.pick || !had;
+  const answers = r.q.questions.map(q => {
+    const had = answerOf(r, q.id), mine = edits.filter(e => e.q === q.id);
+    if (kindOfQ(q) === 'batch') {
+      const rows = new Map(((had && had.items) || []).filter(x => x && x.id).map(x => [x.id, x]));
+      const items = q.items.map(it => {
+        const was = rows.get(it.id) || {}, e = mine.filter(x => x.row === it.id && fits(x, was.answer)).pop();
+        return { id: it.id, label: it.label, answer: e ? e.v || '' : was.answer || '', comment: String(was.comment || '').trim() };
+      });
+      return { id: q.id, section: q.section, issue: q.title, ...(q.question ? { question: q.question } : {}), status: 'batch', answered_items: items.filter(x => x.answer).length, total_items: items.length, items };
+    }
+    const own = mine.filter(x => !x.f && fits(x, isAnswered(had))).pop(), a = own ? entryWith(q, had, own.v) : had ? { ...had } : entryWith(q, null, null);
+    const fs = followsOf(q);
+    if (fs.length) a.followups = fs.map(f => {
+      const was = ((had && had.followups) || []).find(x => x && x.id === f.id) || null, e = mine.filter(x => x.f === f.id && fits(x, isAnswered(was))).pop();
+      if (isAnswered(a) && !followOpens(f, a)) return { ...entryWith(f, null, null), status: 'not_needed' };
+      return e ? entryWith(f, was, e.v) : was && was.status !== 'not_needed' ? { ...was } : entryWith(f, was, null);
+    });
+    return a;
+  });
+  const answered = r.q.questions.filter((q, i) => isWhole(q, answers[i])).length, total = r.q.questions.length;
+  return { meta: { tool: 'decision-wizard', ...((r.a && r.a.meta) || {}), wizard_title: String(r.q.config.title || ''), exported_at: new Date().toISOString(), total, answered, open: total - answered }, answers };
+}
+/* What Claude recommends for everything still open, as edits; a question it has no pick for stays open. */
+function pickEdits(r) {
+  const out = [];
+  if (!r || isBrainstorm(r)) return out;
+  for (const q of r.q.questions) {
+    let a = answerOf(r, q.id);
+    if (kindOfQ(q) === 'batch') {
+      const had = new Set(((a && a.items) || []).filter(x => x && x.answer).map(x => x.id));
+      for (const it of q.items) if (it.recommend && !had.has(it.id)) out.push({ q: q.id, row: it.id, v: it.recommend, pick: true });
+      continue;
+    }
+    if (!isAnswered(a)) { if (q.recommend == null) continue; out.push({ q: q.id, v: q.recommend, pick: true }); a = entryWith(q, a, q.recommend); }
+    const subs = (answerOf(r, q.id) || {}).followups || [];
+    for (const f of followsOf(q)) if (f.recommend != null && followOpens(f, a) && !isAnswered(subs.find(x => x && x.id === f.id))) out.push({ q: q.id, f: f.id, v: f.recommend, pick: true });
+  }
+  return out;
+}
+
 /* The round's full path, when the round named its folder (Claude Code writes it so); else ''. */
 function roundPath(r) {
   if (!r || !r.folder) return '';

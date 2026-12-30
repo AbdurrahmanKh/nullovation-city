@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.11 (2026-12-30)
+
+A wizard round can be left for later, and read and answered in its conversation (his task "Wizard rounds can get stuck").
+- **Later, on a round in the leader's panel:** its conversation leaves Needs you and News, its task keeps the gray hat and is a plain row again, and its T3 conversation settles, with Undo.
+- **The x on a row whose round alone waits:** the same as Later. Settling the conversation in T3 yourself counts as Later too.
+- **The way back:** a round left for later returns once you answer one of its questions or write in its conversation, never by the clock. A task in a running attack has no Later.
+- **Read:** opens the round in its place, with the wizard leader talking over its questions, each with your answer or Claude's pick, and a click on a choice answers it there.
+- **Go with Claude's picks:** answers all that is open and tells Claude to go on. Where Claude has no pick for some, it fills the rest and leaves those open for the wizard.
+- **Answers given in the city:** go into the round's file as the wizard writes them, keeping what the wizard saved there meanwhile.
+
 ## 1.1.10 (2026-12-30)
 
 Proxima can be dismissed from the side bar again (his report: "I cannot dismiss proxima from side bar now, the x is gone").

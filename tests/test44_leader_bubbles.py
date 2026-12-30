@@ -12,7 +12,7 @@ from playwright.sync_api import sync_playwright
 from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, portrait_sum, PORTRAIT_SUM, panel, panel_row
 
 errors = []
-def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
+def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
 
 FAKE = (ROOT / 'tests' / 'test24_claude_work.py').read_text(encoding='utf-8').split('FAKE = """', 1)[1].split('"""', 1)[0]
 CAPTURE = """window.__opened = [];
@@ -93,12 +93,20 @@ with sync_playwright() as p:
     acts = activity(gp)
     ok(f'its line in Activity, the one Claude still writes there, and no summary (C2) ({acts[-2:]})', acts[-1] == 'Claude attached a wizard round to Publish the app: Publishing, Round 1' and not any(a.startswith('Claude: ') for a in acts))
 
-    # Read: the round in its popup, with Open in wizard
-    pg.click('#ldSay .ld-round-read'); pg.wait_for_timeout(300)
+    # Read: the round in its conversation, large (Stuck Rounds, Round 1, B1); its popup is the task panel's
+    def read_large():
+        pg.click('#ldSay .ld-round-read'); pg.wait_for_timeout(300)
+        r = js("() => { const c = document.querySelector('.ch-full .rr'); return c && [c.querySelector('.ld-name').textContent, [...c.querySelectorAll('.rr-q')].map(q => [q.querySelector('.rr-t').textContent, q.querySelector('.rr-a').textContent])]; }")
+        shut = js("() => !News.isShowing()")
+        js("() => { Chat.closeFull(); News.openFace('ld:quill'); }"); pg.wait_for_timeout(300)
+        return r, shut
+    r, shut = read_large()
+    ok(f'Read opens the conversation large on the round, Quill over its questions, in the bubble\'s place ({r})', r and r[0] == 'Quill' and len(r[1]) == 2 and shut, [r, shut])
+    js(f"() => {{ const p = getProject('{gp}'); Rounds.view(p, p.todos.find(t => t.text === 'Publish the app')); }}"); pg.wait_for_timeout(200)
     pop = js("""() => { const m = document.querySelector('.modal.panel.rd'); return m && { title: m.querySelector('#pnTitle').textContent, state: m.querySelector('.pv-round-state').textContent,
       for: m.querySelector('.rd-for').textContent, qs: [...m.querySelectorAll('.pv-round-ans li')].map(l => [l.querySelector('.id').textContent, l.querySelector('.a').textContent]),
       btn: m.querySelector('#rdWizard').textContent.trim(), w: Math.round(m.getBoundingClientRect().width) }; }""")
-    ok(f'Read opens the round in a small popup: where it stands, what it is for, each question, and Open in wizard ({pop})', pop and pop['title'] == 'Publishing, Round 1'
+    ok(f'the task panel\'s popup: where it stands, what it is for, each question, and Open in wizard ({pop})', pop and pop['title'] == 'Publishing, Round 1'
        and pop['state'] == 'Waiting: 0 of 2 answered' and pop['for'] == 'For Publish the app, in Garden planner.' and pop['qs'] == [['L1', 'Open'], ['L2', 'Open']] and pop['btn'] == 'Open in wizard' and pop['w'] <= 560)
     pg.screenshot(path=str(SH / '441-round-popup.png'))
     pg.click('#rdWizard'); pg.wait_for_timeout(500)
@@ -123,11 +131,8 @@ with sync_playwright() as p:
     s = say()
     ok(f'a click on his face: Quill says them on the round page itself, counted in it (0.2.16, one message that grows), with Wizard it and Read ({s and (s["text"], s["acts"])})', s and s['name'] == 'Quill'
        and s['text'] == 'Claude attached a wizard round with 2 questions to this task: ' + TITLE + '. Your answers are in: 1 of 2.' and s['acts'] == ['Wizard it', 'Read'])
-    pg.click('#ldSay .ld-round-read'); pg.wait_for_timeout(300)
-    pop = js("() => { const m = document.querySelector('.modal.panel.rd'); return m && [...m.querySelectorAll('.pv-round-ans li')].map(l => l.textContent); }")
-    ok(f'Read shows each answer so far, with its note ({pop})', pop and 'A grid' in pop[0] and 'Note: keep it simple' in pop[0] and pop[1].endswith('Open'))
-    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
-    ok('Esc closes it, and Quill\'s bubble is still there', not js("() => !!document.querySelector('.modal.panel.rd')") and say() is not None)
+    r, _ = read_large()
+    ok(f'Read shows each answer so far, the open one Claude\'s or his ({r})', r and r[1][0][1] == 'A grid' and r[1][1][1] != '' and len(r[1]) == 2, r)
     close_say(); pg.wait_for_timeout(300)
 
     # the status card: Quill's page on the building's card, with his face and name (0.1.96: a page says who says it,

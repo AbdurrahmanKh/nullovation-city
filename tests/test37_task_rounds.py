@@ -510,7 +510,7 @@ with sync_playwright() as p:
     until(pg, lambda: any(e['text'] == 'Answers in for ' + TITLE + ': 8 of 8' for e in proj()['activity']), 9000)   # Quill speaks 4 s after the last answer came in
     card = rounds_in(T1)
     ok(f'once they stop arriving, the leader\'s panel says so in place of the toast, on the task\'s row, the round itself counting them since 0.2.16 ({card})',
-       card == [('Attached a wizard round with 8 questions, ' + TITLE + '. Your answers are in: 8 of 8.', ['Open in wizard', 'Read'])] and said() == '')
+       card == [('Attached a wizard round with 8 questions, ' + TITLE + '. Your answers are in: 8 of 8.', ['Open in wizard', 'Read', 'Later'])] and said() == '')
     row = [(x['name'], x['state']) for x in panel(pg)['rows'] if x['on']]
     ok(f'its row says they are in ({row})', row == [(T1, 'Your answers are in')])
     ok('the panel shows it, and it still waits in News until Done Answering or its x (0.3.32, Messages Stay: seeing is not acting)', ev("() => News.items().filter(it => it.moment === 'answers').length") == 1)
@@ -518,8 +518,9 @@ with sync_playwright() as p:
     ok(f'and each time they come in, a line in Activity (0.1.69, C2) ({act_lines})', act_lines[-1:] == ['Answers in for ' + TITLE + ': 8 of 8'])
     pg.screenshot(path=str(SHOTS / '381-answers-in.png'))
     pg.click('#pvLeader .lc-part[data-t="wizard"] .ld-round-read'); pg.wait_for_timeout(300)
-    ok('Read opens the round in its popup, with Open in wizard', pg.locator('.modal.panel.rd .pv-round-ans li').count() == 8 and pg.is_visible('#rdWizard'))
-    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    got = ev("() => [...document.querySelectorAll('#pvLeader .rr-q')].map(q => q.querySelector('.rr-a').classList.contains('own'))")
+    ok(f'Read opens the round in its place, each question with its answer ({got})', len(got) >= 6 and all(got) and pg.locator('.modal.panel.rd').count() == 0, got)
+    pg.click('#pvLeader .lc-part[data-t="wizard"] .ld-round-read'); pg.wait_for_timeout(200)
     pg.click('#pvLeader .ch-head a.ch-title'); pg.wait_for_timeout(400)
     ok("the task's name at the conversation's head opens the task: no Open since 0.2.0", ev("() => !!document.querySelector('#pvSide .pv-desc')"))
     ok('and takes nothing away: the answers\' page stays until Done or its x (0.2.13, Leaders Main Box, Round 4, r3), in News too since 0.3.32', len(rounds_in(T1)) == 1 and ev("() => News.items().filter(it => it.moment === 'answers').length") == 1)
@@ -549,7 +550,7 @@ with sync_playwright() as p:
        and t3['round']['folder'] == 'D:\\City\\Claude\\wizard-rounds')
     news = rounds_in(T3); d = panel(pg)
     ok(f'at once the leader\'s panel says so in place of the toast, with Read and Undo, on the task\'s row, Claude\'s one line with it ({news}, {d["says"]})',
-       news == [('Attached a wizard round with 8 questions, Icons, Round 1.', ['Wizard it', 'Read', 'Undo'])] and d['says'] == ['A wizard round for the icons'] and d['title'] == T3 and said() == '')
+       news == [('Attached a wizard round with 8 questions, Icons, Round 1.', ['Wizard it', 'Read', 'Undo', 'Later'])] and d['says'] == ['A wizard round for the icons'] and d['title'] == T3 and said() == '')
     ok('with its line in Activity, the only one Claude writes there (0.1.69, C2)', any(e['text'] == 'Claude attached a wizard round to ' + T3 + ': Icons, Round 1' for e in proj()['activity']) and not any(e['text'].startswith('Claude: ') for e in proj()['activity']))
     ok('the change file moves to inbox/done', ev("() => [...window.__sub.keys()].some(k => k === 'inbox/done/2026-10-22-1900-garden.json') && !window.__sub.has('inbox/2026-10-22-1900-garden.json')"))
     ok('its row wears a gray hat', hat(f'li.task[data-id="{tid(T3)}"] .round-hat') == 'open')
