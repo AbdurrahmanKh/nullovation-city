@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.5 (2026-12-30)
+
+The big T3 in the leader's panel shows when its conversation is settled, and when only T3 can help (his task "The big T3 button shows if its settled").
+- **Settled:** once T3 says a conversation is settled, the big T3 at its top is greyed with a teal tick over it, inside the building and in the large view; it goes as soon as Claude works there again.
+- **Only T3 can help:** a red ! and a small nod on the big T3 while something waits that only T3's own window can take, such as your OK.
+- **Kept:** T3's last word on what is settled is kept in this browser for 21 days, so the tick stays when T3 is closed or the conversation is older than a day.
+- **Tests:** the leader's panel pass checks both signs.
+
 ## 1.1.4 (2026-12-30)
 
 A task that waits on you keeps its yellow and its drones while you point at it (his task "pointing at a task that is waiting (yellow) hides when I hover").

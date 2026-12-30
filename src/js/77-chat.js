@@ -395,12 +395,14 @@ const Chat = (() => {
   }
 
   /* ---------- what waits on you in T3 itself: a question with its choices, or an OK ---------- */
+  const outside = c => !!(c.s && c.s.entry && c.s.entry !== 't3-code');          // a session in a terminal or the Claude app
+  const onlyT3 = c => (c.approval || c.hookAsks) && !!c.th && !!c.th.env && !outside(c);    // only T3's own window can take what it waits for
   function askEl(c, where) {
     if (c.ask) return questionEl(c, where);
     if (!c.approval && !c.hookAsks) return null;
-    const asks = c.hookAsks && c.conv.type === 'answer', th = c.th && c.th.env ? c.th : null, out = c.s && c.s.entry && c.s.entry !== 't3-code';
+    const asks = c.hookAsks && c.conv.type === 'answer', th = c.th && c.th.env ? c.th : null, out = outside(c);
     return box(asks ? 'answer' : 'approval', [h('p', { class: 'lc-part-text' }, (asks ? 'Asks you something.' : 'Needs your OK before it goes on.') + (out ? '' : ' T3 takes it only in its own window.'))],
-      th && !out ? [h('button', { id: 'chOpenT3-' + where, class: 'btn btn-small ld-t3', type: 'button', title: 'Opens this conversation in T3, to ' + (asks ? 'answer it' : 'give your OK'), onclick: e => { e.stopPropagation(); T3.openThread(th); } }, iconEl('t3', 12), 'Open in T3')] : []);
+      onlyT3(c) ? [h('button', { id: 'chOpenT3-' + where, class: 'btn btn-small ld-t3', type: 'button', title: 'Opens this conversation in T3, to ' + (asks ? 'answer it' : 'give your OK'), onclick: e => { e.stopPropagation(); T3.openThread(th); } }, iconEl('t3', 12), 'Open in T3')] : []);
   }
   /* The look of a part of the leaders' news (News' partBox), for what T3 asks. */
   function box(type, body, acts) {
@@ -687,15 +689,24 @@ const Chat = (() => {
     moved();
   }
 
+  /* The big T3, which opens the conversation there (The Big T3, Round 1): greyed under a tick once T3 says it is settled
+     (A1, D), and with a red ! and a small nod now and then while only T3's own window can help (B1, 7). */
+  const T3_TICK = ['.......#', '......##', '#....##.', '##..##..', '.####...', '..##....'], T3_BANG = ['##', '##', '##', '##', '..', '##'];
+  const px = (rows, n) => `<svg width="${rows[0].length * n}" height="${rows.length * n}" viewBox="0 0 ${rows[0].length} ${rows.length}" shape-rendering="crispEdges" fill="currentColor" aria-hidden="true">${rows.map((r, y) => [...r].map((c, x) => (c === '#' ? `<rect x="${x}" y="${y}" width="1" height="1"/>` : '')).join('')).join('')}</svg>`;
+  const t3Sign = c => (!c || !c.th ? '' : onlyT3(c) ? 'call' : T3.isSettled(c.th.id) && !(c.run || c.bg || c.ask || c.approval || c.hookAsks) ? 'settled' : '');
+  function t3Btn(v, th, sign) {
+    return h('button', { id: 'chT3-' + v.size, class: 'icon-btn t3-open ch-t3' + (sign ? ' ' + sign : ''), type: 'button', 'aria-label': 'Open it in T3' + (sign === 'settled' ? ', where it is settled' : sign ? ', where it waits for you' : ''), title: 'Opens this conversation in T3',
+      html: '<span class="ch-t3-ic">' + iconSvg('t3', 16) + '</span>' + (sign ? '<span class="ch-t3-' + sign + '">' + (sign === 'settled' ? px(T3_TICK, 2) : px(T3_BANG, 1.4)) + '</span>' : ''), onclick: () => T3.openThread(th) });
+  }
   /* the head: the whole name, a link to its task, where it stands, T3's mark, Open Task, and the size */
   function drawHead(v, p, c, quiet) {
-    const talk = !c, th = c && c.th && c.th.env ? c.th : null, t = c ? c.task : null, name = c ? (c.news ? NEWS_TYPES[c.news.type].name : c.name) : 'New talk';
-    fill(v, 'head', quiet ? '' : JSON.stringify([name, c ? c.line : '', c ? c.icon : '', c ? c.color : '', th ? th.id : '', t ? t.id : '', !!c && !!(c.run || c.bg)]), () => {
+    const talk = !c, th = c && c.th && c.th.env ? c.th : null, t = c ? c.task : null, sign = th ? t3Sign(c) : '', name = c ? (c.news ? NEWS_TYPES[c.news.type].name : c.name) : 'New talk';
+    fill(v, 'head', quiet ? '' : JSON.stringify([name, c ? c.line : '', c ? c.icon : '', c ? c.color : '', th ? th.id : '', t ? t.id : '', !!c && !!(c.run || c.bg), sign]), () => {
       v.head.style.setProperty('--k', c ? c.color : News.speakerOf(p).color);
       const open = e => { e.preventDefault(); openTask(p, t); };
       return [h('div', { class: 'ch-head-t' }, t && !c.news ? h('a', { class: 'ld-task ch-title', href: '#', dir: 'auto', title: 'Open ' + t.text, 'data-task': t.id, onclick: open }, name) : h('b', { class: 'ch-title', dir: 'auto' }, name),
         h('span', { class: 'ch-line' + (c && (c.run || c.bg) ? ' work' : '') }, talk ? null : h('span', { class: 'ch-tile-ic', 'aria-hidden': 'true', html: iconSvg(c.icon, 12) }), talk ? 'A conversation of its own in T3, with no task' : c.line)),
-      h('div', { class: 'ch-head-r' }, th ? h('button', { id: 'chT3-' + v.size, class: 'icon-btn t3-open ch-t3', type: 'button', 'aria-label': 'Open it in T3', title: 'Opens this conversation in T3', html: iconSvg('t3', 16), onclick: () => T3.openThread(th) }) : null,
+      h('div', { class: 'ch-head-r' }, th ? t3Btn(v, th, sign) : null,
         t ? h('button', { id: 'chTask-' + v.size, class: 'btn btn-small btn-quiet ch-task', type: 'button', title: 'Open ' + t.text, onclick: open }, 'Open Task') : null, sizeBtn(v))];
     });
   }

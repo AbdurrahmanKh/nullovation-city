@@ -422,7 +422,7 @@ const T3 = (() => {
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof ClaudeInbox !== 'undefined' && Array.isArray(d.commits)) ClaudeInbox.madeByHand(d.commits);   // a commit you made yourself leaves the card
         if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
-        if (moved) fillKept();
+        if (moved) { fillKept(); keepSettled(threads); }
       }
       staleAt = watchLive() ? 0 : staleAt || Date.now();
       const as = watchLive() ? 'live' : stopped() ? 'stopped' : 'stale';     // gone quiet, or heard again with nothing new: what it says shows otherwise
@@ -449,6 +449,24 @@ const T3 = (() => {
     if (x.status !== 'waiting' || x.pending != null || !(x.background > 0) || (Array.isArray(x.asks) && x.asks.length)) return x;
     return { ...x, status: 'running', approval: false, bgWait: true };
   }
+  /* Which conversations are settled in T3, by T3's own word alone (The Big T3, Round 1, A1), never by what the city asked.
+     The watcher lists the last day's threads and none while T3 is closed, so its last word on each is kept in this
+     browser, 21 days: one gone on with is listed again, and says so itself. */
+  const SETTLED_KEY = 'nullovation-city:t3Settled', SETTLED_KEEP = 21 * 864e5;
+  let settledAt = null;                                // a thread's id: when T3 last said it is settled
+  function settledAll() {
+    if (settledAt) return settledAt;
+    settledAt = new Map();
+    try { for (const [id, at] of Object.entries(JSON.parse(localStorage.getItem(SETTLED_KEY) || '{}') || {})) if (typeof at === 'number') settledAt.set(id, at); } catch (e) { /* none kept */ }
+    return settledAt;
+  }
+  function keepSettled(threads) {
+    const all = settledAll(), now = Date.now(), ids = () => [...all.keys()].join(), was = ids();
+    for (const x of threads) if (x.settled === true) all.set(x.id, now); else all.delete(x.id);
+    for (const [id, at] of all) if (now - at > SETTLED_KEEP) all.delete(id);
+    if (ids() !== was) try { localStorage.setItem(SETTLED_KEY, JSON.stringify(Object.fromEntries(all))); } catch (e) { /* kept while the page stays open */ }
+  }
+  const isSettled = id => settledAll().has(id);
   const watchedThread = id => (id && watchLive() && watched.running ? fresher(watched.byId.get(id) || null) : null);
   function watchMoved() {
     if (typeof ClaudeWork !== 'undefined' && ClaudeWork.replace) ClaudeWork.replace();   // a thread that stopped ends Claude at work (0.2.13)
@@ -1398,7 +1416,7 @@ const T3 = (() => {
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
     effortsOf, offersCode, ultracodeOf, agentLabel, agentHint, defaultFor, shortOf, KNOWN,                // T3's models from T3 itself (1.0.13)
     threadsOf, latest, originOf, originEl, stateOf, whereOf, openThread, openHere, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits, missesCommits,
-    watched: () => (watchLive() ? watched : null), watchedThread, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
+    watched: () => (watchLive() ? watched : null), watchedThread, isSettled, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     mergeChat, setupHere,
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)

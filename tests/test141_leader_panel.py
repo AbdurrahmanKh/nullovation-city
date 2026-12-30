@@ -307,10 +307,36 @@ with sync_playwright() as p:
     # ---------- an OK, given only in T3's window ----------
     chat('mcp:beds', BEDS, beds3, 'waiting', 2, approval=True); watch(threads(beds={'status': 'waiting', 'approval': True, 'pending': 1}, ask={'status': 'running', 'asks': [], 'ago': 0})); until(pg, "() => !!document.querySelector('#chOpenT3-mid')", 4000); f = flow(); clear()
     ok('Claude waits for his OK: said over the box, with Open in T3', f[-1] == ['part', 'approval', 'Needs your OK before it goes on. T3 takes it only in its own window.', ['Open in T3']] and ['t:mcp:beds', 'you', 'Needs your OK in T3'] in rows(), [f[-1], rows()])
+    t3 = lambda size='mid': js("s => { const b = document.querySelector('#chT3-' + s); return b && [b.classList.contains('settled'), b.classList.contains('call'), b.getAttribute('aria-label'), getComputedStyle(b).animationName, b.title]; }", size)
+    ok(f'the big T3 has a red ! and a nod while only T3 can help (The Big T3, B1, 7) ({t3()})', t3() == [False, True, 'Open it in T3, where it waits for you', 'ch-t3-nod', 'Opens this conversation in T3'] and js("() => !!document.querySelector('#chT3-mid .ch-t3-call svg') && !document.querySelector('#chT3-mid .ch-t3-settled')"), t3())
+    pg.locator('#pvLeader .ch-head').screenshot(path=str(SH / '1414-t3-call.png'))
     pg.click('#chOpenT3-mid'); ok('which opens that conversation in T3', js('() => window.__opened') == ['t3code://threads/env-1234/mcp%3Abeds'])
     clear(); pg.click('#chText-mid'); pg.keyboard.type('Go on after it.'); pg.keyboard.press('Enter'); pg.wait_for_timeout(120); d = sends()
     ok('what he writes meanwhile waits its turn', len(d) == 1 and d[0]['mode'] == 'queue', d)
     js("() => Chat._test.forget()")
+
+    # ---------- the big T3 once its conversation is settled (The Big T3, Round 1, A1, D) ----------
+    plain = [False, False, 'Open it in T3', 'none', 'Opens this conversation in T3']; busy = {'status': 'running', 'asks': [], 'ago': 0}
+    chat('mcp:beds', BEDS, beds3, 'completed', 2); watch(threads(beds={'status': 'completed'}, ask=busy)); pick('t:mcp:beds'); until(pg, "() => !document.querySelector('#chT3-mid').classList.contains('call')", 3000)
+    ok(f'handed back and not settled, it is as it was ({t3()})', t3() == plain, t3())
+    js("() => document.querySelector('#chT3-mid').focus()")
+    watch(threads(beds={'status': 'completed', 'settled': True}, ask=busy)); until(pg, "() => document.querySelector('#chT3-mid').classList.contains('settled')", 3000)
+    look = js("() => { const b = document.querySelector('#chT3-mid'), i = getComputedStyle(b.querySelector('.ch-t3-ic')); return [i.opacity, i.filter, !!b.querySelector('.ch-t3-settled svg'), document.activeElement === b]; }")
+    ok(f'settled in T3, it is greyed under a tick at once, the focus kept ({look})', t3() == [True, False, 'Open it in T3, where it is settled', 'none', 'Opens this conversation in T3'] and look == ['0.5', 'grayscale(1)', True, True], [t3(), look])
+    pg.locator('#pvLeader .ch-head').screenshot(path=str(SH / '1415-t3-settled.png'))
+    pg.click('#chOpen'); pg.wait_for_timeout(150); ok('the large view says it too', t3('full')[0] is True, t3('full')); pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
+    pick('t:mcp:icons'); ok('one not settled keeps the T3 it had', t3() == plain, t3()); pick('t:mcp:beds')
+    kept = lambda: js("() => Object.keys(JSON.parse(localStorage.getItem('nullovation-city:t3Settled') || '{}'))")
+    session('s-beds', 'done', 'mcp:beds', BEDS, since=30, ago=1); settle(); watch(threads(ask=busy)[1:]); s1 = t3()[0]; watch([], running=False); s2 = t3()[0]
+    ok('T3\'s last word holds once the watcher no longer lists it, and while T3 is closed', s1 and s2 and kept() == ['mcp:beds'], [s1, s2, kept()])
+    chat('mcp:beds', BEDS, beds3, 'running', 2); watch(threads(beds={'status': 'running', 'settled': True}, ask=busy)); until(pg, "() => !document.querySelector('#chT3-mid').classList.contains('settled')", 3000)
+    ok('Claude at work on it again: no tick, before T3 has said so', t3() == plain, t3())
+    chat('mcp:beds', BEDS, beds3, 'completed', 2); watch(threads(beds={'status': 'completed', 'settled': False}, ask=busy)); pg.wait_for_timeout(700)
+    ok('gone on with, it is not settled any more', t3() == plain and kept() == [], [t3(), kept()])
+    js("() => { const now = Date.now(), t = DB.projects[0].todos.find(x => (x.threads || []).some(h => h.id === 'mcp:beds')); if (t) t.threads.find(h => h.id === 'mcp:beds').settled = now; Chat._test && Chat.refresh && Chat.refresh(); }")
+    ok('the city having asked T3 to settle it is not enough', t3() == plain, t3())
+    js("() => { for (const p of DB.projects) for (const t of p.todos) for (const h of t.threads || []) delete h.settled; }")
+    session('s-beds', 'working', 'mcp:beds', BEDS, since=30, ago=0, thought='The path is a kind of bed nobody plants in.'); settle()
 
     # ---------- at its tests: the box stays (C1, 8) ----------
     chat('mcp:beds', BEDS, beds3, 'running', 2, bgWait=True, waits=['Run the tests for what changed']); watch(threads(beds={'status': 'running', 'bgWait': True, 'background': 1, 'waits': ['Run the tests for what changed']}, ask={'status': 'running', 'asks': [], 'ago': 0}))
