@@ -9,7 +9,7 @@ to come until they start (Attack Waves, Round 1, A3): it sends them again, by a 
 that starts by itself is told to read how it stands by then, and one ticked off since is not started (Attack UX:
 Methodical, Round 1, 11). Against a fake t3 command that makes real git worktrees, a fake T3 server and a real git
 repository."""
-import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
+import http.server, json, os, pathlib, re, shutil, subprocess, sys, tempfile, threading, time
 from testkit import ROOT, work_dir
 
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
@@ -248,6 +248,7 @@ try:
     status[th['f1x']] = 'running'; look()
     ok('a task your click starts goes with its copy as it is, and nothing more of it', 'The copy above is from' not in starts()[-1]['message'] and starts()[-1]['message'].startswith('# Task: F one'))
     whole('f1', 'f1x', th, '2.2.0'); look(2)
+    ok('the message says when on the 12 hour clock', re.search(r'The copy above is from \d\d \w+, (1[0-2]|[1-9]):[0-5]\d [AP]M, when', starts()[-1]['message']), starts()[-1]['message'][-1200:])
     ok('one ticked off since its wave was told is not started', [t['title'] for t in view('f2')['tasks']] == ['F changed since'] and not any('F ticked off' in c['message'] for c in starts()), view('f2')['tasks'])
     m = starts()[-1]['message']
     ok('the others are told when their copy was made, and to read first how they stand now', m.startswith('# Task: F changed since') and 'The copy above is from ' + time.strftime('%d %b, ') in m and 'How it stands now is in ' + str(claude / 'city' / 'summary.json') + ', under Garden planner' in m

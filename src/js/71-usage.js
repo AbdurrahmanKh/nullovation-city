@@ -48,10 +48,9 @@ const Usage = (() => {
     return raw ? { at: raw.at, session: w(raw.session, HOUR5), week: w(raw.week, WEEK) } : { at: 0, session: null, week: null };
   }
   const level = v => (v >= 90 ? 'red' : v >= 75 ? 'gold' : 'calm');
-  const clock = ms => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
   /* When a time comes: the hour alone, and its day too only when it is over 12 hours away (Attack UX: Methodical, Round 1,
-     17: at 23:20 it said Tuesday at 01:00 for a time 100 minutes away). */
-  const dayAt = ms => (ms - Date.now() <= 12 * 3600e3 ? '' : (ymd(ms) === ymd() ? 'today' : new Date(ms).toLocaleDateString('en-GB', { weekday: 'long' })) + ' ') + 'at ' + clock(ms);   // at 03:30, or Monday at 18:00
+     17: at 11:20 PM it said Tuesday at 1:00 AM for a time 100 minutes away). */
+  const dayAt = ms => (ms - Date.now() <= 12 * 3600e3 ? '' : (ymd(ms) === ymd() ? 'today' : new Date(ms).toLocaleDateString('en-GB', { weekday: 'long' })) + ' ') + 'at ' + fmtTime(ms);   // at 3:30 AM, or Monday at 6:00 PM
   function left(ms) {
     const m = Math.max(1, Math.round((ms - Date.now()) / 60000)), hr = Math.floor(m / 60);
     return hr ? hr + ' h' + (m % 60 ? ' ' + (m % 60) + ' min' : '') : m + ' min';
@@ -96,11 +95,11 @@ const Usage = (() => {
   const bubble = p => { const m = parts(), v = m && m.get(p.id); return v ? partWords(v) : null; };
 
   /* ---------- words ---------- */
-  const sessionWords = s => (s.idle ? "No session is running. A new one starts with Claude's next message." : (s.out ? 'Used up. ' : '') + 'Starts over at ' + clock(s.resets) + ', in ' + left(s.resets) + '.');
-  const weekWords = w => (w.out ? 'Used up. ' : '') + 'Starts over ' + fmtDay(w.resets) + ', ' + clock(w.resets) + '. The mark is an even week.';
+  const sessionWords = s => (s.idle ? "No session is running. A new one starts with Claude's next message." : (s.out ? 'Used up. ' : '') + 'Starts over at ' + fmtTime(s.resets) + ', in ' + left(s.resets) + '.');
+  const weekWords = w => (w.out ? 'Used up. ' : '') + 'Starts over ' + fmtDay(w.resets) + ', ' + fmtTime(w.resets) + '. The mark is an even week.';
   const fmtDay = ms => new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
   function title(u = now()) {
-    const bits = [u.session && (u.session.idle ? 'no session running' : u.session.out ? 'this session is used up, back at ' + clock(u.session.resets) : u.session.used + '% of this session'),
+    const bits = [u.session && (u.session.idle ? 'no session running' : u.session.out ? 'this session is used up, back at ' + fmtTime(u.session.resets) : u.session.used + '% of this session'),
       u.week && (u.week.out ? 'this week is used up, back ' + dayAt(u.week.resets) : u.week.used + '% of this week')].filter(Boolean);
     return 'Claude: ' + bits.join(', ');
   }
@@ -110,8 +109,8 @@ const Usage = (() => {
     const u = now(), s = u.session, w = u.week;
     const n = x => h('b', { class: 'cu-t-' + level(x.used) }, x.used + '%');
     if (w && w.out) return h('p', { id: 'atkUsage', class: 'atk-line atk-usage' }, 'This week is used up. Claude is back ' + dayAt(w.resets) + '.');
-    const words = !s || s.idle ? ['No session is running. A new one starts with the first message.'] : s.out ? ['This session is used up. A new one starts at ' + clock(s.resets) + '.']
-      : ['This session is at ', n(s), '. A new one starts at ' + clock(s.resets) + '.'];
+    const words = !s || s.idle ? ['No session is running. A new one starts with the first message.'] : s.out ? ['This session is used up. A new one starts at ' + fmtTime(s.resets) + '.']
+      : ['This session is at ', n(s), '. A new one starts at ' + fmtTime(s.resets) + '.'];
     return h('p', { id: 'atkUsage', class: 'atk-line atk-usage' }, h('span', null, words, w && level(w.used) !== 'calm' ? [' This week is at ', n(w), '.'] : null));   // one run of words: the line's own parts sit apart
   }
 
@@ -124,7 +123,7 @@ const Usage = (() => {
     const u = now(t), out = [];
     for (const k of ['week', 'session']) {
       const w = u[k]; if (!w || w.idle) continue;
-      const when = k === 'week' ? dayAt(w.resets) : 'at ' + clock(w.resets);
+      const when = k === 'week' ? dayAt(w.resets) : 'at ' + fmtTime(w.resets);
       if (w.out) out.push({ key: 'out:' + k + ':' + w.resets, line: "We're out for this " + k + '. Claude is back ' + when + '.' });
       else if (w.used >= LOW) out.push({ key: 'low:' + k + ':' + w.resets, line: 'Fuel check: this ' + k + ' is at ' + w.used + '%. A new one starts ' + when + '.' });
     }
@@ -221,6 +220,6 @@ const Usage = (() => {
     setInterval(() => { gauge(); draw(); }, 20000);                       // "as of", and the time left
     window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { try { fromWatch(JSON.parse(e.newValue)); } catch (_) { /* the next one */ } } });
   }
-  return { init, fromWatch, has, now, level, clock, dayAt, title, attackLine, notices, rows, parts, partWords, bubble, meters, weekFrom, weeks: () => (raw ? raw.weeks : []), outs: () => (raw ? raw.outs : []),
+  return { init, fromWatch, has, now, level, dayAt, title, attackLine, notices, rows, parts, partWords, bubble, meters, weekFrom, weeks: () => (raw ? raw.weeks : []), outs: () => (raw ? raw.outs : []),
     open, close, isOpen, COL, _test: { raw: () => raw, moved, forget: () => { raw = null; sig = ''; owned.at = 0; try { localStorage.removeItem(KEY); } catch (e) { /* none */ } moved(); } } };
 })();

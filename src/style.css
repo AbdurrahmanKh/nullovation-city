@@ -2563,7 +2563,7 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .ch-row.mine { align-self: flex-end; grid-template-columns: minmax(0, max-content); max-width: 76%; justify-items: end; }
 .ch-row.ch-tail { margin-bottom: 7px; }
 .ch-face .ld-face { display: block; }
-.ch-b { --b: var(--theirs); position: relative; min-width: 56px; margin: 2px; padding: 7px 11px; background: var(--b); box-shadow: 0 -2px 0 0 var(--b), 0 2px 0 0 var(--b), -2px 0 0 0 var(--b), 2px 0 0 0 var(--b); }
+.ch-b { --b: var(--theirs); position: relative; min-width: 78px; margin: 2px; padding: 7px 11px; background: var(--b); box-shadow: 0 -2px 0 0 var(--b), 0 2px 0 0 var(--b), -2px 0 0 0 var(--b), 2px 0 0 0 var(--b); }
 .ch-row.mine .ch-b { --b: var(--mine); }
 .ch-row.ch-tail .ch-b::after { content: ''; position: absolute; bottom: -2px; width: 8px; height: 10px; background: var(--b); }
 .ch-row.theirs.ch-tail .ch-b::after { left: -10px; clip-path: polygon(100% 0, 75% 0, 75% 20%, 50% 20%, 50% 40%, 25% 40%, 25% 60%, 0 60%, 0 100%, 100% 100%); }
@@ -2578,11 +2578,11 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .ch-text code { font-size: 12.5px; background: #221C38; }
 .ch-text table { font-size: 13px; margin: 6px 0; }
 .ch-text .ld-task { color: #FFD27A; }
-.ch-gap { display: inline-block; width: 40px; height: 1px; }
-.ch-gap.wide { width: 62px; }
-.ch-gap.wide.next { width: 122px; }
+.ch-gap { display: inline-block; width: 62px; height: 1px; }
+.ch-gap.wide { width: 84px; }
+.ch-gap.wide.next { width: 144px; }
 .ch-text p.ch-gapline { height: 13px; min-height: 0; margin: 0; }
-.ch-meta { position: absolute; right: 9px; bottom: 5px; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; line-height: 1; color: #A79FC4; font-variant-numeric: tabular-nums; }
+.ch-meta { position: absolute; right: 9px; bottom: 5px; display: inline-flex; align-items: center; gap: 5px; font-size: 11px; line-height: 1; white-space: nowrap; color: #A79FC4; font-variant-numeric: tabular-nums; }
 .ch-row.mine .ch-meta { color: #C9B8E8; }
 .ch-mark { display: inline-flex; color: #C9B8E8; }
 .ch-mark.two { color: #6FE3D6; }
@@ -2614,8 +2614,8 @@ button.ch-fold-b:hover { color: var(--ink); background: var(--hover); }
 .ch-fold-body .md { --gap: 8px; font-size: 13px; white-space: normal; overflow-wrap: anywhere; }
 .ch-fold-body .md p { min-height: 0; }
 .ch-fold-body .md-h1, .ch-fold-body .md-h2, .ch-fold-body .md-h3, .ch-fold-body .md-h4 { font-size: 15px; }
-.ch-note { display: grid; grid-template-columns: 38px minmax(0, 1fr); gap: 8px; padding: 3px 0; }
-.ch-note time { font-size: 11.5px; line-height: 1.7; color: #8D86A6; font-variant-numeric: tabular-nums; }
+.ch-note { display: grid; grid-template-columns: 58px minmax(0, 1fr); gap: 8px; padding: 3px 0; }
+.ch-note time { white-space: nowrap; font-size: 11.5px; line-height: 1.7; color: #8D86A6; font-variant-numeric: tabular-nums; }
 .ch-did { align-self: center; max-width: 94%; margin: 3px 0; }
 .ch-did .lc-committed { margin: 0; padding: 3px 9px; background: #1D2A2A; }
 .ch-why, .ch-stopped { align-self: center; max-width: 86%; margin: 6px 0; padding: 5px 11px; font-size: 12.5px; line-height: 1.4; text-align: center; color: var(--ink-soft); background: #211B33; }

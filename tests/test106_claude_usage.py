@@ -111,7 +111,7 @@ with sync_playwright() as p:
     # a session that starts over at a whole minute two hours from now, a week that does in three days
     s_end = ev("() => { const d = new Date(Date.now() + 2 * 3600e3); d.setSeconds(0, 0); return d.getTime(); }")
     w_end = ev("() => { const d = new Date(Date.now() + 3 * 86400e3); d.setHours(18, 0, 0, 0); return d.getTime(); }")
-    clock = lambda ms: ev("m => new Date(m).toTimeString().slice(0, 5)", ms)
+    clock = lambda ms: (lambda d: '%d:%02d %s' % (d.tm_hour % 12 or 12, d.tm_min, 'AM' if d.tm_hour < 12 else 'PM'))(time.localtime(ms / 1000))   # worked out here, not by the city
     day = lambda ms: ev("m => new Date(m).toLocaleDateString('en-GB', { weekday: 'long' })", ms)
     PARTS = [{'folder': FOLDER + '\\app', 'n': 600}, {'folder': 'C:\\Users\\me\\.t3\\worktrees\\garden\\attack-one-1', 'n': 100}, {'folder': 'C:\\Work\\City', 'n': 100}, {'folder': 'D:\\Nobody', 'n': 200}]
     def watch(session=10, week=15, parts=PARTS, outs=(), using=True, s=None, w=None, weeks=None, **more):
@@ -174,7 +174,14 @@ with sync_playwright() as p:
         const t0 = performance.now(), go = () => { const f = Airship._test.frame(); if (out[out.length - 1] !== f) out.push(f); if (performance.now() - t0 > 4200) done([out, s.dir]); else setTimeout(go, 30); }; go(); })""")
     ok(f'at the edge it turns round, frame by frame, and comes back ({seen[0]})', seen[0][0] == 0 and seen[0][-1] == 8 and seen[0] == sorted(seen[0]) and len(seen[0]) >= 7 and seen[1] == -1, seen)
     watch(session=100, outs=[{'at': s_end - 3600000, 'resets': s_end}])
-    ok('out, its board says only when Claude is back', ev("() => Airship._test.pages().map(p => [p.k, p.v])") == [['BACK', clock(s_end)]], ev("() => Airship._test.pages()"))
+    ok('out, its board says only when Claude is back', ev("() => Airship._test.pages().map(p => [p.k, p.v + ' ' + p.half])") == [['BACK', clock(s_end)]], ev("() => Airship._test.pages()"))
+    fits = ev("""() => [0, 12, 10, 22].flatMap(h => [0, 28, 59].map(m => {
+        const c = Airship._test.face({ k: 'BACK', lv: 'red', ...Airship._test.hour(new Date(2026, 11, 30, h, m)) }), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data, lit = [];
+        for (let i = 0; i < d.length; i += 4) if (d[i] > 200) lit.push(i / 4 % c.width);
+        return [Math.min(...lit), c.width - 1 - Math.max(...lit)]; }))""")
+    ok(f'its board holds the hour with AM or PM, the longest too ({fits})', all(a >= 1 and b >= 1 for a, b in fits), fits)
+    until(pg, "() => Airship._test.frame() === 0 || Airship._test.frame() === 8", 6000); ev("() => { const s = Airship._test.ship; s.i = 14; s.j = s.lane = 16; const [X, Y] = MapView.tileToWorld(14, 16); MapView.setCam({ x: X, y: Y - 60, z: 6 }); }"); pg.wait_for_timeout(300)
+    pg.screenshot(path=str(SHOTS / '1065-airship-back.png')); ev("() => MapView.setCam({ z: 2 })")
     watch()
     ev("() => Motion.set('still')"); ok('Still holds it off', not ev("() => Airship.on()")); ev("() => Motion.set('full')")
     pg.click('#btnTraffic'); ok('and so does Traffic off', not ev("() => Airship.on()")); pg.click('#btnTraffic')

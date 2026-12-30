@@ -212,10 +212,12 @@ function fmtDate(ts) {
   if (d.getFullYear() !== now.getFullYear()) opts.year = 'numeric';
   return d.toLocaleDateString('en-GB', opts);
 }
-function fmtStamp(ts) {
-  const d = new Date(ts);
-  return fmtDate(ts) + ', ' + String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+/* A time of day, on the 12 hour clock: "10:09 PM". The one way the city writes one, whatever the browser's language. */
+function fmtTime(ts) {
+  const d = new Date(ts), hr = d.getHours();
+  return (hr % 12 || 12) + ':' + String(d.getMinutes()).padStart(2, '0') + (hr < 12 ? ' AM' : ' PM');
 }
+const fmtStamp = ts => fmtDate(ts) + ', ' + fmtTime(ts);
 function daysBetween(a, b) { return Math.round((startOfDay(b) - startOfDay(a)) / DAY); }
 /* The focus back on an element drawn again, found by its id, a field's caret where it was (0.1.94). */
 /* Text on one line, cut at a word with an ellipsis past n characters (a word longer than the room is cut where it is):

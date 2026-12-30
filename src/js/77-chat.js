@@ -32,8 +32,7 @@ const Chat = (() => {
   const GROUPS = [['you', 'Needs you'], ['work', 'Working'], ['news', 'News']];
   const REC = /\s*\(recommended\)\s*$/i;                    // how Claude's questions mark the choice they recommend
   const born = Date.now();
-  const hm = at => { const d = new Date(at); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0'); };
-  const when = at => { const n = daysBetween(at, Date.now()); return n <= 0 ? hm(at) : n < 7 ? new Date(at).toLocaleDateString('en-GB', { weekday: 'short' }) : fmtDate(at); };
+  const when = at => { const n = daysBetween(at, Date.now()); return n <= 0 ? fmtTime(at) : n < 7 ? new Date(at).toLocaleDateString('en-GB', { weekday: 'short' }) : fmtDate(at); };
   const dayName = at => { const n = daysBetween(at, Date.now()); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : new Date(at).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); };
   const forMin = at => { const m = Math.max(0, Math.floor((Date.now() - at) / MIN)); return m < 1 ? 'just now' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h' + (m % 60 ? ' ' + m % 60 + ' min' : ''); };
   const norm = s => String(s || '').replace(/\s+/g, ' ').trim();
@@ -256,7 +255,7 @@ const Chat = (() => {
   const markEl = k => h('span', { class: 'ch-mark ' + k, title: MARK[k][2], role: 'img', 'aria-label': MARK[k][2], html: iconSvg(MARK[k][0], MARK[k][1]) });
   function bubbleEl({ mine = false, kids, text = '', time = 0, mark = '', tail = true, face = null, queued = false, cls = '', long = null, foot = null }) {
     const body = h('div', { class: 'md ch-text', dir: 'auto' }, ...kids), end = body.lastElementChild;
-    const meta = time || queued ? h('span', { class: 'ch-meta' }, queued ? h('span', { class: 'ch-q' }, 'goes next') : null, time ? h('time', { title: fmtStamp(time) }, hm(time)) : null, mark ? markEl(mark) : null) : null;
+    const meta = time || queued ? h('span', { class: 'ch-meta' }, queued ? h('span', { class: 'ch-q' }, 'goes next') : null, time ? h('time', { title: fmtStamp(time) }, fmtTime(time)) : null, mark ? markEl(mark) : null) : null;
     /* room for the time at the last line's end, or under it: after a list or code, and for words read from the right */
     if (meta) { if (end && end.tagName === 'P' && !rtl(end.textContent || text)) end.append(h('i', { class: 'ch-gap' + (mine ? ' wide' : '') + (queued ? ' next' : '') })); else body.append(h('p', { class: 'ch-gapline' })); }
     return h('div', { class: 'ch-row ' + (mine ? 'mine' : 'theirs') + (tail ? ' ch-tail' : '') + (cls ? ' ' + cls : '') }, face, h('div', { class: 'ch-b' + (long === false ? ' ch-long' : '') }, body,
@@ -309,16 +308,16 @@ const Chat = (() => {
       const r = all[i], dk = ymd(r.at), nx = all[i + 1], same = nx && nx.t === r.t && ymd(nx.at) === dk;
       if (dk !== day) { day = dk; const name = dayName(r.at); put('d' + dk, name, () => h('div', { class: 'ch-day' }, h('span', null, name))); }
       i++;
-      if (r.t === 'fold') { foldLine(r.k, r.f.words, hm(r.at), r.f.body ? () => [h('div', { class: 'md', dir: 'auto' }, md(r.i.text))] : null, 'mid'); continue; }
+      if (r.t === 'fold') { foldLine(r.k, r.f.words, fmtTime(r.at), r.f.body ? () => [h('div', { class: 'md', dir: 'auto' }, md(r.i.text))] : null, 'mid'); continue; }
       /* what Claude says first after your words is its reply to them, so it shows as one; the rest of its notes fold */
       const first = r.t === 'note' && i > 1 && ['mine', 'sent', 'reply'].includes(all[i - 2].t);
       if (r.t === 'note' && !first) {
         const run = [r];
         while (i < all.length && all[i].t === 'note' && ymd(all[i].at) === dk) run.push(all[i++]);
         if (i < all.length && all[i].t === 'reply') { run.pop(); i--; all[i].t = 'answer'; if (!run.length) continue; }       // what it said before it asked stays, once you answered
-        const live = i >= all.length && (c.run || c.bg), a = hm(run[0].at), z = hm(run[run.length - 1].at);
+        const live = i >= all.length && (c.run || c.bg), a = fmtTime(run[0].at), z = fmtTime(run[run.length - 1].at);
         foldLine(r.k, plural(run.length, 'note', 'notes') + (live ? ' so far' : ' while it worked'), a === z ? a : a + ' to ' + z,
-          () => run.map(x => h('div', { class: 'ch-note' }, h('time', null, hm(x.at)), h('div', { class: 'md', dir: 'auto' }, md(x.i.text)))), 'left', run.length + ':' + run[run.length - 1].i.text.length);
+          () => run.map(x => h('div', { class: 'ch-note' }, h('time', null, fmtTime(x.at)), h('div', { class: 'md', dir: 'auto' }, md(x.i.text)))), 'left', run.length + ':' + run[run.length - 1].i.text.length);
         continue;
       }
       if (r.t === 'answer' || r.t === 'note') {
@@ -355,7 +354,7 @@ const Chat = (() => {
     }
     /* stopped: why, as T3 says it */
     if (c.failed) {
-      const e = c.end, words = c.halted ? 'You stopped it here.' : e && e.back != null ? 'Your usage ran out here' + (e.back ? ': it is back at ' + hm(e.back) : '') + '.' : 'It stopped here' + (e && e.why ? ': ' + e.why.replace(/[.\s]+$/, '') : c.cut ? '' : ' on an error') + '.';
+      const e = c.end, words = c.halted ? 'You stopped it here.' : e && e.back != null ? 'Your usage ran out here' + (e.back ? ': it is back at ' + fmtTime(e.back) : '') + '.' : 'It stopped here' + (e && e.why ? ': ' + e.why.replace(/[.\s]+$/, '') : c.cut ? '' : ' on an error') + '.';
       put('stopped', words, () => h('p', { class: 'ch-stopped' + (c.halted ? ' mine' : '') }, words));
     }
     /* what waits on you, last, over the box */
@@ -373,7 +372,7 @@ const Chat = (() => {
   function addedEl(p, sp, r) {
     const a = r.add, own = !a.todos.length && !a.links.length && [...a.notes, ...(a.updated || [])].every(id => noteTask(p, id));
     const tiles = News.addedTiles(p, a);
-    return h('div', { class: 'ch-row theirs ch-tail' }, faceEl(sp), h('div', { class: 'ch-b ch-file' + (tiles.children.length === 1 ? ' one' : '') }, tiles, h('span', { class: 'ch-meta' }, h('span', null, own ? 'Added to the task' : 'Added to ' + p.name), h('time', null, hm(r.at)))));
+    return h('div', { class: 'ch-row theirs ch-tail' }, faceEl(sp), h('div', { class: 'ch-b ch-file' + (tiles.children.length === 1 ? ' one' : '') }, tiles, h('span', { class: 'ch-meta' }, h('span', null, own ? 'Added to the task' : 'Added to ' + p.name), h('time', null, fmtTime(r.at)))));
   }
   /* Why the whole conversation is not here. */
   function missing(c) {

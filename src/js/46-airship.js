@@ -53,8 +53,8 @@ const Airship = (() => {
   }
 
   /* ---------- the board's letters: 5 by 7 for the number, 3 by 5 for its word ---------- */
-  const F5 = { 0: '01110100011000110001100011000101110', 1: '00100011000010000100001000010001110', 2: '01110100010000100010001000100011111', 3: '11111000100010000010000011000101110', 4: '00010001100101010010111110001000010', 5: '11111100001111000001000011000101110', 6: '00110010001000011110100011000101110', 7: '11111000010001000100010000100001000', 8: '01110100011000101110100011000101110', 9: '01110100011000101111000010001001100', '%': '11000110010001000100010001001100011', ':': '00000011000110000000011000110000000' };
-  const F3 = { A: '010101111101101', B: '110101110101110', C: '011100100100011', E: '111100110100111', K: '101101110101101', N: '1000111001101011001110001', O: '010101101101010', W: '1000110001101011010101010' };
+  const F5 = { 0: '01110100011000110001100011000101110', 1: '00100011000010000100001000010001110', 2: '01110100010000100010001000100011111', 3: '11111000100010000010000011000101110', 4: '00010001100101010010111110001000010', 5: '11111100001111000001000011000101110', 6: '00110010001000011110100011000101110', 7: '11111000010001000100010000100001000', 8: '01110100011000101110100011000101110', 9: '01110100011000101111000010001001100', '%': '11000110010001000100010001001100011', ':': '0010100' };
+  const F3 = { A: '010101111101101', B: '110101110101110', C: '011100100100011', E: '111100110100111', K: '101101110101101', M: '1000111011101011000110001', N: '1000111001101011001110001', O: '010101101101010', P: '110101110100100', W: '1000110001101011010101010' };
   function letters(put, s, x, y, font, scale = 1) {                      // put(x, y) for each lamp of the words; returns their width
     const H = font === F5 ? 7 : 5;
     let cx = x;
@@ -68,9 +68,10 @@ const Airship = (() => {
   }
   const wide = (s, font, scale) => letters(() => {}, s, 0, 0, font, scale);
   /* What it says: the week, then the session; out, only when Claude is back. */
+  const hour = ts => { const [v, half] = fmtTime(ts).split(' '); return { v, half }; };
   function pages(u = Usage.now()) {
-    if (u.week && u.week.out) return [{ k: 'BACK', v: Usage.clock(u.week.resets), lv: 'red' }];
-    if (u.session && u.session.out) return [{ k: 'BACK', v: Usage.clock(u.session.resets), lv: 'red' }];
+    if (u.week && u.week.out) return [{ k: 'BACK', ...hour(u.week.resets), lv: 'red' }];
+    if (u.session && u.session.out) return [{ k: 'BACK', ...hour(u.session.resets), lv: 'red' }];
     return [['WEEK', u.week], ['NOW', u.session]].filter(x => x[1]).map(([k, w]) => ({ k, v: w.used + '%', n: w.used, lv: Usage.level(w.used) }));
   }
   function face(pg, dark) {                                              // the board, flat, a pixel a lamp
@@ -79,7 +80,7 @@ const Airship = (() => {
     for (let y = 0; y < hh; y++) for (let x = 0; x < w; x++) px(x, y, (x + y) % 2 ? '#241E3B' : '#1D1830');   // unlit lamps
     const vw = wide(pg.v, F5, 2), kw = wide(pg.k, F3, 1);
     if (pg.k === 'BACK') {
-      if (!dark) { letters(lamp, pg.k, Math.floor((w - kw) / 2), 2, F3); letters(lamp, pg.v, Math.floor((w - vw) / 2), 9, F5, 2); }
+      if (!dark) { letters(lamp, pg.k, Math.floor((w - kw) / 2), 2, F3); const x = Math.floor((w - vw - 3 - wide(pg.half, F3, 1)) / 2); letters(lamp, pg.v, x, 9, F5, 2); letters(lamp, pg.half, x + vw + 3, 18, F3); }   // AM or PM small, on the hour's foot
       return c;
     }
     const x0 = Math.floor((w - (kw + 4 + vw)) / 2), full = w - 8, lit = Math.round(full * pg.n / 100);
@@ -111,7 +112,7 @@ const Airship = (() => {
     if (!at) return base;                                                // turning: its board out
     const ps = pages(); if (!ps.length) return base;
     const pg = ps[Math.floor((t + skew) / PAGE) % ps.length], dark = pg.k === 'BACK' && Math.floor((t + skew) / 700) % 4 === 3;
-    const beat = pg.lv === 'red' && Math.floor((t + skew) / 420) % 2 === 1, key = [k, pg.k, pg.v, pg.lv, dark, beat].join('|');
+    const beat = pg.lv === 'red' && Math.floor((t + skew) / 420) % 2 === 1, key = [k, pg.k, pg.v, pg.half, pg.lv, dark, beat].join('|');
     if (dressed.has(key)) return dressed.get(key);
     if (dressed.size > 24) dressed.clear();
     const [c, g] = mkCanvas(M.w, M.h), f = face(pg, dark);
@@ -141,5 +142,5 @@ const Airship = (() => {
     return bare(frameNow()).getContext('2d').getImageData(x, y, 1, 1).data[3] > 0;
   }
   return { on, step, nextIn: toBeat, drawGround, drawAir, at,
-    _test: { ship, pages, picture: () => picture(performance.now()), frame: frameNow, spot: () => spot(performance.now()), ahead: ms => { skew += ms; } } };
+    _test: { ship, pages, hour, face, picture: () => picture(performance.now()), frame: frameNow, spot: () => spot(performance.now()), ahead: ms => { skew += ms; } } };
 })();

@@ -1991,7 +1991,6 @@ const FullView = (() => {
     if (key(d) === key(y)) return 'Yesterday';
     return fmtDate(at);
   }
-  const fmtTime = at => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
   async function pickGeneric(p, id) {
     const g = GENERICS.find(x => x.id === id), pl = placeOf();   // the focus stays on the building picked (X3, F3.7)

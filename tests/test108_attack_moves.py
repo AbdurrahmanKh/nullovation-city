@@ -203,7 +203,7 @@ with sync_playwright() as p:
 
     # ---------- out of usage (row 7) ----------
     soon = ev("() => { const d = new Date(Date.now() + 2 * 3600e3); d.setSeconds(0, 0); return d.getTime(); }")
-    at = ev("(ms) => (ymd(ms) === ymd() ? 'at ' + Usage.clock(ms) : Usage.dayAt(ms))", soon)
+    at = ev("(ms) => (ymd(ms) === ymd() ? 'at ' + fmtTime(ms) : Usage.dayAt(ms))", soon)
     watch([view({'k1': 'stopped', 'k2': 'stopped', 'k3': 'stopped'}, extra={k: {'back': soon} for k in ('k1', 'k2', 'k3')})])
     ok('out of usage in place of an error, with when it is back, and nothing to press', row('k1') == {'tone': 't-out', 'word': 'Out of usage', 'sub': 'Back ' + at, 'why': None, 'act': None}, row('k1'))
     ok(f'it is nothing that waits on you: no dot, and the leader says it ({line()})', line() == 'We\u2019re out of usage until ' + re.sub('^at ', '', at) + '.' and not ev("() => !!document.querySelector('#btnAttack .atk-btn-dot')"), line())

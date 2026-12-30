@@ -259,8 +259,8 @@ const Reports = (() => {
           shown.map(w => h('span', { class: 'rp-bar' + (w.now ? ' now' : '') }, h('b', null, w.n + '%'), h('i', { style: 'height:' + Math.max(2, Math.round(w.n / 100 * 84)) + 'px' })))),
         h('div', { class: 'rp-axis cu-weeks', style: cols, 'aria-hidden': 'true' }, shown.map(w => h('span', null, dayMonth(w.start)))),
         h('p', { id: 'rpClaudeOuts', class: 'rp-line' }, !outs.length ? 'No session ran out this week.'
-          : ['Sessions that ran out this week: ', h('b', null, String(outs.length)), same ? (outs.length === 2 ? ', both on ' : ', all on ') + day(outs[0].at) + ', at ' + join(outs.map(o => Usage.clock(o.at))) + '.'
-            : ', ' + join(outs.map(o => day(o.at) + ' at ' + Usage.clock(o.at))) + '.'])),
+          : ['Sessions that ran out this week: ', h('b', null, String(outs.length)), same ? (outs.length === 2 ? ', both on ' : ', all on ') + day(outs[0].at) + ', at ' + join(outs.map(o => fmtTime(o.at))) + '.'
+            : ', ' + join(outs.map(o => day(o.at) + ' at ' + fmtTime(o.at))) + '.'])),
       group('By building, this week',
         !rows ? h('p', { class: 'rp-empty' }, 'Working out which building used it.') : !rows.length ? h('p', { class: 'rp-empty' }, 'Nothing yet this week.')
           : h('ul', { id: 'rpClaudeBy', class: 'rp-rows cu-tab' }, rows.map(r => h('li', null,

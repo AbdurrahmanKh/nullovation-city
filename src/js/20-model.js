@@ -306,7 +306,7 @@ const noteLines = n => Markdown.plain(n.text).split('\n').filter(Boolean);
 const noteHead = n => (n.title.trim() || Markdown.bare(noteLines(n)[0] || '') || 'Untitled note').slice(0, 120);
 const noteBody = n => (n.title.trim() ? n.text.trim() : n.text.trim().split('\n').slice(1).join('\n').trim());
 const notePreview = n => (n.title.trim() ? noteLines(n) : noteLines(n).slice(1)).join('\n');
-/* Who wrote it and when, in words: "By Claude, 27 Oct, 10:00. Brought up to date 28 Oct, 09:15." */
+/* Who wrote it and when, in words: "By Claude, 27 Oct, 10:00 AM. Brought up to date 28 Oct, 9:15 AM." */
 const noteWhen = n => (byClaude(n) ? 'By Claude, ' : 'Written ') + fmtStamp(n.at) + '.' + (n.updatedAt ? ' Brought up to date ' + fmtStamp(n.updatedAt) + '.' : '');
 /* A task's notes for Claude, newest first: in its copy, so the next session on it starts from them (K1). */
 function taskNotesForClaude(t) {

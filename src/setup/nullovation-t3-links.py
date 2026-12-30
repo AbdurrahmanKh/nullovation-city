@@ -1275,7 +1275,9 @@ def city_says(claude, project):
 
 def copied_at(t, run, results):
     """Where a task of a wave that started by itself stands now, for the messages that carry its copy from before."""
-    return ('The copy above is from ' + time.strftime('%d %b, %H:%M', time.localtime(t['asOf'] / 1000)) + ', when its wave was set to start by itself, and the task may have '
+    at = time.localtime(t['asOf'] / 1000)
+    hour = '%d:%02d %s' % (at.tm_hour % 12 or 12, at.tm_min, 'AM' if at.tm_hour < 12 else 'PM')   # the 12 hour clock, as the city writes every time
+    return ('The copy above is from ' + time.strftime('%d %b, ', at) + hour + ', when its wave was set to start by itself, and the task may have '
             'changed since. How it stands now is in ' + str(results.parents[1] / 'city' / 'summary.json') + ', under ' + run['project'] + ', by its title, which may have changed too.')
 
 

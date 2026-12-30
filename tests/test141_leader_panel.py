@@ -8,7 +8,7 @@ added sits where it came with Delete, and what waits on him is the last thing ov
 mark; sent while Claude works it steers it, Queue waits, and with nothing typed Send is Stop. T3 closed, it is still to
 read. The conversations are files the T3 watcher writes (test142 has the watcher and the helper); here they are written
 by hand, with the Claude folder held in memory."""
-import importlib.util, json, pathlib, sys
+import importlib.util, json, pathlib, re, sys
 from playwright.sync_api import sync_playwright
 from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until, work_dir
 
@@ -170,6 +170,10 @@ with sync_playwright() as p:
         ['mine', 'Yes, by quarter turns. / And keep the middle path wide.', 'two', False], ['claude', 'On it: a quarter turn with R.', True], ['fold', '1 note so far', False], ['typing', 'The path is a kind of bed nobody plants in.']], f)
     ok('Claude\'s words read as Markdown, a list and bold', js("() => { const l = document.querySelector('#pvLeader .ch-text ul li strong, #pvLeader .ch-text ul li b'); return l && l.textContent; }") == 'Two beds never overlap')
     ok('at the newest when it opens', js("() => { const f = document.querySelector('#pvLeader .ch-flow'); return f.scrollHeight - f.scrollTop - f.clientHeight < 3; }"))
+    ts = js("() => [...document.querySelectorAll('#pvLeader time')].filter(e => e.offsetWidth).map(e => e.textContent)")
+    ok(f'its times are on the 12 hour clock ({ts})', len(ts) > 3 and all(re.fullmatch(r'(1[0-2]|[1-9]):[0-5]\d [AP]M( to (1[0-2]|[1-9]):[0-5]\d [AP]M)?|\w{3}|\d+ \w+', t) for t in ts) and any('M' == t[-1] for t in ts), ts)
+    over = js("() => [...document.querySelectorAll('#pvLeader .ch-b')].map(b => { const t = b.querySelector('.ch-meta'), g = b.querySelector('.ch-gap'); return t && g ? g.offsetWidth - t.offsetWidth : 0; }).filter(x => x < 0)")
+    ok('and each has its room beside the last line', over == [], over)
     h1 = box('#pvLeader .ch')['h']; pick('t:mcp:talk'); h2 = box('#pvLeader .ch')['h']; pick('t:mcp:beds')
     ok(f'the panel keeps its height, whatever the conversation ({h1}, {h2})', h1 == h2)
     hd = js("() => { const h = document.querySelector('#pvLeader .ch-head'); return [h.querySelector('.ch-title').textContent, h.querySelector('.ch-title').tagName, h.querySelector('.ch-line').textContent, [...h.querySelectorAll('button')].map(b => b.getAttribute('aria-label') || b.textContent)]; }")

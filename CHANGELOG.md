@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.7 (2026-12-30)
+
+Every time on the 12 hour clock, all over the city (his task "Show every time in the 12 hour clock, all over the city").
+- **Times:** written one way everywhere, such as 10:09 PM, in Activity, notes, the Attack panel, the leaders' conversations and lines, Claude's usage, Reports and the copies for Claude.
+- **The airship's board:** says when Claude is back with AM or PM small beside the hour.
+- **The leader's conversations:** room for the longer times beside a message's last line and beside the folded notes.
+- **The T3 watcher:** tells a task whose wave started by itself when its copy was made on the 12 hour clock too, from the next run of the T3 setup.
+
 ## 1.1.6 (2026-12-30)
 
 The leader has a Commands button: start an attack, archive done tasks, and three more (his task "More Actions by the leader").

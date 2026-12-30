@@ -270,10 +270,10 @@ with sync_playwright() as p:
     # ---------- when your usage is back (17) ----------
     at = lambda h: ev(f"() => Usage.dayAt(Date.now() + {h} * 3600e3)")
     soon, half, far = at(1.7), at(11.9), at(12.2)
-    ok(f'the hour alone while it is under 12 hours away, midnight between or not (17) ({soon}, {half}, {far})', re.fullmatch(r'at \d\d:\d\d', soon) and re.fullmatch(r'at \d\d:\d\d', half) and re.fullmatch(r'(today|[A-Z][a-z]+day) at \d\d:\d\d', far), (soon, half, far))
+    ok(f'the hour alone while it is under 12 hours away, midnight between or not (17) ({soon}, {half}, {far})', re.fullmatch(r'at \d{1,2}:\d\d [AP]M', soon) and re.fullmatch(r'at \d{1,2}:\d\d [AP]M', half) and re.fullmatch(r'(today|[A-Z][a-z]+day) at \d{1,2}:\d\d [AP]M', far), (soon, half, far))
     watch([view({'k1': 'stopped'}, extra={'k1': {'back': now() + int(1.7 * 60 * MIN)}})], SAID)
-    ok(f'on the row ({row("k1")})', word('k1') == 'Out of usage' and re.fullmatch(r'Back at \d\d:\d\d', row('k1')['sub']), row('k1'))
-    ok(f'and in the leader\'s line ({line()})', re.fullmatch(r'We\u2019re out of usage until \d\d:\d\d\.', line()), line())
+    ok(f'on the row ({row("k1")})', word('k1') == 'Out of usage' and re.fullmatch(r'Back at \d{1,2}:\d\d [AP]M', row('k1')['sub']), row('k1'))
+    ok(f'and in the leader\'s line ({line()})', re.fullmatch(r'We\u2019re out of usage until \d{1,2}:\d\d [AP]M\.', line()), line())
 
     # ---------- between two waves, a folder with files of yours starts all the same (A1) ----------
     ev(f"() => {{ const a = getProject('{gp}').attacks[0]; for (const x of a.tasks) {{ delete x.merged; delete x.version; }} }}")
@@ -317,7 +317,7 @@ with sync_playwright() as p:
       {{ id: 'a1', at: Date.now() - 3 * D, end: Date.now() - 3 * D + 33 * {MIN}, folder: {json.dumps(FOLDER)}, tasks: [] }}); changed(p, {{ touch: false }}); Attack.close();
       localStorage.setItem('nullovation-city:attackSeen', JSON.stringify({{ upTo: Date.now(), ids: [] }})); Attack.open(); }}"""); pg.wait_for_timeout(200)
     past = lambda: texts('.atk-past-head')
-    ok('a past attack is a line: its building, when, how long it took, and what it came to (9)', len(past()) == 3 and re.fullmatch(r'Garden planner\d+ \w+, \d\d:\d\d, \d+ (min|h).*3 of 4 merged and pushed', past()[0]) and past()[1].endswith('33 minNothing merged') and past()[2].endswith('5 daysStopped, 1 of 2 merged, not pushed'), past())
+    ok('a past attack is a line: its building, when, how long it took, and what it came to (9)', len(past()) == 3 and re.fullmatch(r'Garden planner\d+ \w+, \d{1,2}:\d\d [AP]M, \d+ (min|h).*3 of 4 merged and pushed', past()[0]) and past()[1].endswith('33 minNothing merged') and past()[2].endswith('5 daysStopped, 1 of 2 merged, not pushed'), past())
     ok('nothing of it is listed until it is opened', not there('.atk-past .atk-row'))
     pg.locator('.atk-past-head').nth(2).click(); pg.wait_for_timeout(200)
     ok('opened, its tasks are the rows they were', [r for r in ev("() => [...document.querySelectorAll('.atk-past .atk-row')].map(r => [r.querySelector('.atk-row-title').textContent, r.querySelector('.atk-state').textContent])")] == [['A task deleted since', 'Not finished'], [T1, 'Merged, 0.9.1']] and focus() == 'past:a0', (texts('.atk-past .atk-row'), focus()))

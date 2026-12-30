@@ -1,4 +1,4 @@
-import json, pathlib
+import json, pathlib, re
 from playwright.sync_api import sync_playwright
 from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, set_due, write_note
 
@@ -120,6 +120,10 @@ with sync_playwright() as p:
     ok('Activity opens in the side panel', pg.is_visible('#pvSide') and 'Today' in pg.text_content('#pvSide'))
     ok('the side panel never overlaps the view', pg.evaluate("() => document.querySelector('#pvSide').getBoundingClientRect().left >= document.querySelector('#pv').getBoundingClientRect().right"))
     ok('the feed lists today\u2019s changes, newest first', pg.text_content('#pvSide .pv-day li:first-child span') == 'Renamed to Garden app')
+    hours = pg.evaluate("() => [[0, 5], [9, 7], [11, 59], [12, 0], [22, 9]].map(([a, b]) => fmtTime(new Date(2026, 11, 30, a, b)))")
+    ok('every time is on the 12 hour clock, midnight and noon too', hours == ['12:05 AM', '9:07 AM', '11:59 AM', '12:00 PM', '10:09 PM'])
+    times = pg.eval_on_selector_all('#pvSide .pv-day time', "l => l.map(e => e.textContent)")
+    ok('and the feed says its times that way', bool(times) and all(re.fullmatch(r'(1[0-2]|[1-9]):[0-5]\d [AP]M', t) for t in times))
     pg.screenshot(path=str(SH / 'pv-8-activity.png'))
     pg.click('#pvStatusClaude'); pg.click('.oc-panel .oc-tile[data-kind="copy"]'); pg.wait_for_timeout(150)
     st = pg.evaluate("() => navigator.clipboard.readText()")
