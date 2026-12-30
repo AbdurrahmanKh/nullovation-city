@@ -595,16 +595,24 @@ const FullView = (() => {
   /* ---------- the archive (Archiving, Round 1) ----------
      By hand (A1): a done row's button, a done task's panel, or every done task in a milestone, with a toast and Undo.
      Restore (C1) brings a task back done, for another 7 days. Neither is work: Updated and urgency stay. */
-  function archiveByHand(p, list, from = '') {
+  function archiveByHand(p, list, from = '', more = {}) {
     const snaps = archiveTasks(list);
     if (!snaps.length) return 0;
     Sound.task('archive', p);
-    changed(p, { touch: false }); render(); Bubble.refresh();
+    changed(p, { touch: false }); if (root || side) render(); Bubble.refresh(); Chat.refresh();
     toast(snaps.length === 1 ? 'Archived ' + snaps[0].t.text + '.' : 'Archived ' + snaps.length + ' done tasks' + (from ? ' from ' + from : '') + '.', '', { label: 'Undo', run: () => {
       snaps.forEach(putBackArchive); changed(p, { touch: false });
       if (root && openId === p.id) render();
-    } });
+      Chat.refresh();
+    } }, more);
     return snaps.length;
+  }
+  /* Every done task of a building at once, from its leader's commands (Leader Commands, Round 1, B1, 4): its leader says
+     it. A panel beside the view that shows one of them, or a milestone that goes with them, closes first. */
+  function archiveDone(p) {
+    const list = p.todos.filter(canArchive);
+    if (side && openId === p.id && ((sideMode === 'task' && list.some(t => t.id === sideTask)) || (sideMode === 'milestone' && p.todos.every(t => t.milestoneId !== sideMs || t.archived || list.includes(t))))) closeSide();
+    return archiveByHand(p, list, '', { lead: Leaders.toastLead(p) });
   }
   function restoreByHand(p, t) {
     const s = restoreTask(t);
@@ -2152,7 +2160,7 @@ const FullView = (() => {
     openBeside, closeBeside, beside: () => beside && !!side, besideTask: () => (beside && side && sideMode === 'task' ? sideTask : null), live: () => !!root || !!side,
     openTask: (pid, tid, o) => { open(pid); const p = getProject(pid); if (p) openTask(p, tid, o); },   // from the bubble: the view, with the task open beside it
     openNote: (pid, nid) => { open(pid); const p = getProject(pid); if (p) openNote(p, nid); },   // from a report (0.1.83): the view, with the note open beside it
-    popoverOpen: () => !!pop, closePopover, refreshRounds, refreshThreads,
+    archiveDone, popoverOpen: () => !!pop, closePopover, refreshRounds, refreshThreads,
     /* Pick a leader closes when its Edit or New leader opens the editor (UX inspection, F10.3) */
     closeLeaderPick: () => { if (side && sideMode === 'leader') { closeSide(); render(); } },
     /* A task taken back out by the one-line add's Undo (0.1.56): its panel goes, with nothing written for it. */

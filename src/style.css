@@ -2476,6 +2476,25 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .ch-who-n > .ch-who-b { color: var(--ink-soft); }
 .ch-who-n .ld-change { margin-top: 6px; }
 .ch-new { display: inline-flex; align-items: center; gap: 6px; margin: 8px 0 0 2px; padding: 5px 9px 4px; font: 500 13.5px/1.1 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: var(--ink-soft); background: none; border: 0; box-shadow: var(--px-edge); white-space: nowrap; }
+/* the leader's commands (Leader Commands, Round 1): beside New talk, the list under both */
+.ch-bar { position: relative; display: flex; gap: 8px; align-items: center; padding: 0 12px 11px 14px; }
+.ch-bar .ch-new { margin: 0; }
+.ch-side:has(.ch-bar:not([hidden])) .ch-who { padding-bottom: 9px; }
+.ch-who-n .ch-cmds { position: relative; }
+.ch-cmd-car svg { display: block; }
+.ch-menu.ch-cmd-list { top: calc(100% + 8px); right: auto; bottom: auto; left: 0; z-index: 6; width: 268px; min-width: 0; }
+.ch-bar .ch-cmd-list { top: calc(100% - 3px); left: 10px; }
+.ch-card:has(.ch-cmd-list) { position: relative; z-index: 4; }   /* over the tasks under a short panel */
+.ch-cmd-list .ch-cmd-row { grid-template-columns: 18px minmax(0, 1fr); gap: 0 10px; align-items: center; padding: 7px 10px 8px; color: var(--ink); }
+.ch-cmd-ic { display: grid; place-items: center; }
+.ch-cmd-ic svg { display: block; }
+.ch-cmd-list .ch-cmd-w { display: grid; gap: 1px; min-width: 0; color: var(--ink); }
+.ch-cmd-list .ch-cmd-w > b { font-size: 14px; }
+.ch-cmd-list .ch-cmd-w > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ch-cmd-list .ch-cmd-row.off { cursor: default; }
+.ch-cmd-row.off > * { opacity: .55; }
+.ch-cmd-row.off:hover { background: none; }
+.ch-cmd-rule { height: 1px; margin: 5px 10px; background: #5B5278; }
 .ch-new:hover, .ch-new.on { background: var(--hover); color: var(--ink); }
 .ch-new.on { box-shadow: 0 -2px 0 0 var(--ld), 0 2px 0 0 var(--ld), -2px 0 0 0 var(--ld), 2px 0 0 0 var(--ld); }
 .ch-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: thin; scrollbar-color: #4A4266 transparent; padding: 0 0 8px; border-top: 2px solid var(--rule); }
@@ -2718,6 +2737,9 @@ textarea.field.ch-in-box { flex: 1; min-width: 0; height: 38px; min-height: 38px
   .ch-who-f .ld-face { zoom: .5715; }                          /* 48 px, its picture with it */
   .ch-full .ch-who-f .ld-face { zoom: .4616; }
   .ch-new { margin-top: 4px; }
+  .ch-bar { flex: none; flex-direction: column; align-items: stretch; gap: 6px; padding: 8px 12px 8px 0; }
+  .ch-bar .ch-cmd { width: 100%; justify-content: center; }
+  .ch-bar .ch-cmd-list { left: auto; right: 12px; }
   .ch-list { display: flex; align-self: stretch; overflow-x: auto; overflow-y: hidden; padding: 0; border-top: 0; border-left: 2px solid var(--rule); }
   .ch-g { display: none; }
   .ch-tile, .ch-tile + .ch-tile { flex: none; display: flex; width: 168px; margin: 0 2px 0 0; box-shadow: inset 0 4px 0 color-mix(in srgb, var(--k) 55%, #1D182C); }

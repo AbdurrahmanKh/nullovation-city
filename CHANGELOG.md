@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.6 (2026-12-30)
+
+The leader has a Commands button: start an attack, archive done tasks, and three more (his task "More Actions by the leader").
+- **Commands:** a button beside New talk in the leader's panel, inside a building and large, with a list where each line says what it would do in this building now, or is greyed and says why.
+- **Start an attack:** opens the Attack panel with this building picked, or the attack that runs here, with how much of it is merged.
+- **Archive done tasks:** every done task of the building goes to the archive at once, with Undo.
+- **Start the next task:** sends the next task Claude can do to T3 and opens its conversation in the panel.
+- **Check what is done:** Claude goes through the open tasks, asks to tick the ones that are done and says what is left of the half done.
+- **Suggest new tasks:** Claude studies the project and comes back with a wizard round of what to add.
+- **Where Claude does not run:** on a phone, and with T3 kept out of the city, the list has Archive done tasks alone.
+- **Tests:** a new pass, test144, for the commands.
+
 ## 1.1.5 (2026-12-30)
 
 The big T3 in the leader's panel shows when its conversation is settled, and when only T3 can help (his task "The big T3 button shows if its settled").

@@ -369,6 +369,8 @@ const Attack = (() => {
   /* On the button: the attacks added together (Several Attacks at Once, Round 1, M1: "3/15 means 3 merged out of 15 tasks in
      all. The red dot means any of them needs you, and pointing at it lists each attack"). */
   const mergedOf = a => inIt(a).filter(x => x.merged).length;
+  /* how far a building's attack is, as its tile says it, or null with none, for the leader's commands */
+  const tally = p => { const r = runOf(p); return r ? { merged: mergedOf(r.a), of: sizeOf(r) } : null; };
   const needing = () => live().reduce((n, r) => n + waitsOf(r, viewOf(r.a)).length, 0);
   function paintButton() {
     const b = $('#btnAttack');
@@ -2403,6 +2405,6 @@ const Attack = (() => {
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
-  return { init, open, openOn, close, toggle, isOpen, building: () => { const r = here(); return r ? r.p.id : st.pid; }, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, cardButton, has, waitsOn, holdRound, sendRead, takeWaves, undoWaves, quietTry, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
+  return { init, open, openOn, close, toggle, isOpen, building: () => { const r = here(); return r ? r.p.id : st.pid; }, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, tally, cardButton, has, waitsOn, holdRound, sendRead, takeWaves, undoWaves, quietTry, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
     _test: { lock: p => lockOf(p), picked: () => [...st.picked], told: p => analysisText(p, toRead(p)), starting: () => starting.size, shows: () => cur, show, pick: (pid, ids) => { const at = runOf(getProject(pid)); turnTo(at ? at.a.id : 'new'); st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();

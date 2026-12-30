@@ -78,9 +78,9 @@ const Chat = (() => {
   let actedAt = 0;                                           // when a button that can end a conversation was last pressed
   const ACTED = 4000;
 
-  function keepHere(pid, th, t = null) {
+  function keepHere(pid, th, t = null, began = 0) {
     const l = (kept.get(pid) || []).filter(x => x.th.id !== th.id);
-    kept.set(pid, [...l, { th: { id: th.id, env: th.env || '', title: th.title || '' }, tid: t ? t.id : '' }]);
+    kept.set(pid, [...l, { th: { id: th.id, env: th.env || '', title: th.title || '' }, tid: t ? t.id : '', began }]);
   }
   /* Each page of Claude's news is a conversation, those in one thread one row; the building's own news is a row each. */
   function convs(p) {
@@ -115,7 +115,7 @@ const Chat = (() => {
     c.bg = c.w ? st === 'working' && !!c.w.bgWait : hook === 'working' && !!c.s.bg;
     const busy = c.w ? st === 'working' || !!req || (hook === 'working' && c.s.since > (c.w.updated || 0)) : hook === 'working';
     /* what T3 took from you a moment ago, with no word from it since: Claude starts on it before the watcher's next look */
-    const word = Math.max(c.w ? c.w.updated || 0 : 0, c.doc ? c.doc.updated || 0 : 0), took = id && !busy ? sent.find(e => e.thread === id && e.st === 'one' && !e.queued && e.at > word && Date.now() - e.at < 2 * MIN) || null : null;
+    const word = Math.max(c.w ? c.w.updated || 0 : 0, c.doc ? c.doc.updated || 0 : 0), took = id && !busy ? sent.find(e => e.thread === id && e.st === 'one' && !e.queued && e.at > word && Date.now() - e.at < 2 * MIN) || (c.kept && c.kept.began > word && Date.now() - c.kept.began < 2 * MIN ? { at: c.kept.began } : null) : null;      // or a task just sent from here
     c.run = !c.bg && !c.ask && !c.approval && (busy || !!took);
     c.hookAsks = !c.ask && !c.approval && !c.run && !c.bg && !req && !!conv && conv.moment === 'waiting' && conv.type !== 'news' && (!c.w || c.w.status === 'waiting');
     c.failed = !c.run && !c.bg && (st === 'failed' || (!c.w && !!conv && conv.moment === 'failed'));
@@ -221,6 +221,7 @@ const Chat = (() => {
       if (m(/Finish the attack, /)) return F('Every task is merged: the full tests, then the push');
       return F(m(/^- Merge this branch now:/m) ? 'The attack sent a branch to merge: ' + task : 'The attack wrote to Claude');
     }
+    if (m(/^(?:Project: .*\n(?:Leader: .*\n)?\n)?# Command: /)) return F('You pressed ' + (name(/^# Command: (.+)$/m) || 'a command'));
     if (m(/^# Attack analysis:/)) return F('You asked Claude to read the tasks together');
     if (m(/^# Attack review: /)) return F((m(/^Go on with this review/m) ? 'The attack asked Claude to go on with the review of ' : 'The attack asked for a review of ') + (name(/^# Attack review: (.+)$/m) || 'a task'));
     if (m(/^This task goes on in this thread/)) return F('The attack goes on with this task');
@@ -388,7 +389,7 @@ const Chat = (() => {
     if (!c || !c.doc) return;
     const used = new Set(), gone = [];
     for (const e of sent.filter(x => x.kind !== 'answer' && x.thread === c.doc.id)) {
-      const i = c.doc.items.find(y => y.by !== 'claude' && !used.has(y.n) && ((e.m && y.m === e.m) || (norm(ownWords(y)) === norm(e.text) && (e.kind === 'talk' || y.at >= e.at - MIN))));
+      const i = c.doc.items.find(y => y.by !== 'claude' && !used.has(y.n) && ((e.m && y.m === e.m) || (norm(ownWords(y)) === norm(e.body || e.text) && (e.kind === 'talk' || y.at >= e.at - MIN))));
       if (i) { used.add(i.n); gone.push(e.id); }
     }
     if (gone.length) editSent(() => { sent = sent.filter(e => !gone.includes(e.id)); });
@@ -477,12 +478,20 @@ const Chat = (() => {
     post(talk ? null : c, e);
     return true;
   }
+  /* A command of the leader's that is a talk of its own (77-commands.js): it goes by its name, and body is all Claude gets. */
+  function command(p, text, body) {
+    const e = { id: uid('cs'), pid: p.id, thread: '', kind: 'talk', text, body, at: Date.now(), st: 'clock' };
+    talkedTo(p.id);
+    editSent(() => { sent.push(e); });
+    at.set(p.id, 'x:' + e.id);
+    post(null, e);
+  }
   /* The way it goes: a running turn is steered, or it waits for the turn to end (Queue, and while T3 waits for an OK);
      an idle conversation starts on it. */
   function post(c, e) {
     const p = getProject(e.pid), heard = a => told(e.id, a);
     if (!p) return;
-    if (e.kind === 'talk') T3.send({ project: p, folder: OpenInClaude.folderFor(p), text: message(p, e.text), title: cutWord(e.text, 60), kind: 'talk', ask: e.text, on: heard });
+    if (e.kind === 'talk') T3.send({ project: p, folder: OpenInClaude.folderFor(p), text: message(p, e.body || e.text), title: cutWord(e.text, 60), kind: 'talk', ask: e.text, on: heard });
     else {
       const th = (c && c.th) || T3.threadById(e.thread) || { id: e.thread, env: '' }, w = { id: th.id, env: th.env, title: c ? c.name : th.title };
       if (e.kind === 'answer') T3.answer(p, w, e.request, e.answers, heard);
@@ -555,9 +564,11 @@ const Chat = (() => {
 
   /* ---------- the panel, drawn once and kept: each part again only when what it shows changed ---------- */
   function makeView(size) {
-    const v = { size, pid: '', key: null, sig: {}, blocks: new Map(), stick: true, top: 0, listTop: 0, listLeft: 0, menu: false, agents: false, c: null, first: false, onPick: null };
+    const v = { size, pid: '', key: null, sig: {}, blocks: new Map(), stick: true, top: 0, listTop: 0, listLeft: 0, menu: false, agents: false, cmds: false, c: null, first: false, onPick: null };
     const id = s => s + '-' + size;
     v.who = h('div', { class: 'ch-who' });
+    v.bar = h('div', { class: 'ch-bar' });
+    v.cmd = h('div', { class: 'ch-cmds' });
     v.list = h('div', { class: 'ch-list', role: 'tablist', 'aria-label': 'Conversations', onscroll: () => { v.listTop = v.list.scrollTop; v.listLeft = v.list.scrollLeft; }, onkeydown: e => listKey(v, e) });
     v.head = h('header', { class: 'ch-head' });
     v.inn = h('div', { class: 'ch-in' });
@@ -570,13 +581,15 @@ const Chat = (() => {
     v.wide = h('span', { class: 'ch-wide' });
     v.under = h('div', { class: 'ch-agent' });
     v.box = h('div', { class: 'ch-box' }, v.over, h('div', { class: 'ch-box-row' }, v.ta, v.more, v.go, v.wide), v.under);
-    v.side = h('aside', { class: 'ch-side' }, v.who, v.list);
+    v.side = h('aside', { class: 'ch-side' }, v.who, v.bar, v.list);
     v.root = h('div', { class: 'ch ch-' + size }, v.side, h('section', { class: 'ch-main' }, v.head, h('div', { class: 'ch-body' }, v.flow, v.end), v.box));
     v.root.addEventListener('click', e => clicked(v, e));
     v.root.addEventListener('pointerdown', e => { if (e.target.closest('.lc-part button, .ch-acts button, .ch-x')) actedAt = Date.now(); }, true);
     v.root.addEventListener('keydown', e => viewKey(v, e));
     v.root.addEventListener('animationend', e => { const r = e.target.closest('.fresh'); if (r) r.classList.remove('fresh'); });
     arrowKeys(v.under, '.oc-folders .oc-folder-opt');
+    arrowKeys(v.cmd, '.ch-cmd-row');
+    v.cmd.addEventListener('focusout', e => { if (v.cmds && e.relatedTarget && !v.cmd.contains(e.relatedTarget)) { v.cmds = false; drawCmds(v, getProject(v.pid)); } });
     return v;
   }
   /* One part, filled again when its signature changed; none, and it goes. */
@@ -614,15 +627,45 @@ const Chat = (() => {
     for (const x of quiet ? m.cs : c ? [c] : []) for (const pg of x.pages) News.sawPg(pg);
   }
 
-  /* the leader, over the rows: its face, a click on which picks another inside the building, its name, and New talk */
+  /* the leader, over the rows: its face, a click on which picks another inside the building, and its name; under them New
+     talk and Commands side by side (Leader Commands, Round 1, A1), or Commands alone by its name where the panel is short */
   function drawWho(v, p, sp, quiet) {
     const l = leaderOf(p), full = v.size === 'full', talk = !quiet && can(), on = at.get(p.id) === 'new';
-    fill(v, 'who', JSON.stringify([sp.k, sp.name, sp.role, sp.color, sp.l ? Leaders.url(sp.l.id) || '' : '', full ? p.name : '', !!l, talk, on]), () => {
+    fill(v, 'who', JSON.stringify([sp.k, sp.name, sp.role, sp.color, sp.l ? Leaders.url(sp.l.id) || '' : '', full ? p.name : '', !!l, talk]), () => {
       const face = News.faceOf(sp, full ? 104 : 84), what = l ? 'Pick another leader, or edit ' + leaderName(l) : '';
       return [l && !full ? h('button', { id: 'pvLeaderFace', class: 'ch-who-f lc-face-btn', type: 'button', 'aria-label': what, title: what, onclick: () => v.onPick && v.onPick() }, face, h('span', { class: 'ld-face-pen lc-face-pen', 'aria-hidden': 'true' }, iconEl('pencil', 14))) : h('span', { class: 'ch-who-f' }, face),
         h('div', { class: 'ch-who-n' }, h('b', { class: 'ld-name', dir: 'auto' }, sp.name), sp.role ? h('span', { dir: 'auto' }, sp.role) : null, full ? h('span', { class: 'ch-who-b', dir: 'auto' }, p.name) : null,
           !l && !full ? h('button', { id: 'chPick', class: 'btn btn-quiet btn-small ld-change', type: 'button', title: 'Pick a leader for this building', onclick: () => v.onPick && v.onPick() }, 'Pick a leader') : null,
-          talk ? h('button', { id: 'chNew-' + v.size, class: 'ch-new' + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on), title: 'Ask ' + sp.name + ' something new: a conversation with no task', onclick: () => { select(p, 'new'); focusBox(v); } }, iconEl('plus', 12), 'New talk') : null)];
+          talk ? null : v.cmd)];
+    });
+    fill(v, 'bar', talk ? JSON.stringify([sp.name, on]) : '', () => [h('button', { id: 'chNew-' + v.size, class: 'ch-new' + (on ? ' on' : ''), type: 'button', 'aria-pressed': String(on), title: 'Ask ' + sp.name + ' something new: a conversation with no task', onclick: () => { select(p, 'new'); focusBox(v); } }, iconEl('plus', 12), 'New talk'), v.cmd]);
+    drawCmds(v, p);
+  }
+  /* Commands, and its list while it is open: what each would do in this building now (77-commands.js). */
+  function drawCmds(v, p) {
+    if (!p) return;
+    const ls = v.cmds ? Commands.lines(p) : null, id = 'chCmd-' + v.size;
+    fill(v, 'cmd', JSON.stringify([p.id, ls && ls.map(l => [l.id, l.name, l.say, l.off, l.tip])]), () => [
+      h('button', { id, class: 'ch-new ch-cmd' + (ls ? ' on' : ''), type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': String(!!ls), title: 'What ' + News.speakerOf(p).name + ' can do for this building', onclick: () => showCmds(v, !v.cmds) }, 'Commands', h('span', { class: 'ch-cmd-car', 'aria-hidden': 'true', html: iconSvg('caretD', 10) })),
+      ls ? h('div', { class: 'ch-menu ch-cmd-list', role: 'menu', 'aria-labelledby': id }, ls.flatMap(l => [l.rule ? h('div', { class: 'ch-cmd-rule', role: 'separator' }) : null,
+        h('button', { id: id + '-' + l.id, class: 'ch-cmd-row' + (l.off ? ' off' : ''), type: 'button', role: 'menuitem', 'aria-disabled': l.off ? 'true' : null, title: l.tip || null, onclick: () => { if (!l.off) runCmd(v, p, l); } },
+          h('span', { class: 'ch-cmd-ic', 'aria-hidden': 'true', html: iconSvg(l.icon, 16) }), h('span', { class: 'ch-cmd-w' }, h('b', null, l.name), h('span', { dir: 'auto' }, l.say)))])) : null]);
+  }
+  function showCmds(v, on) {
+    v.cmds = on;
+    if (on) v.menu = v.agents = false;
+    draw(v);
+    const list = v.cmd.querySelector('.ch-cmd-list'), to = list ? list.querySelector('.ch-cmd-row:not(.off)') || list.querySelector('.ch-cmd-row') : v.cmd.querySelector('.ch-cmd');
+    if (list) list.scrollIntoView({ block: 'nearest' });
+    if (to) to.focus({ preventScroll: true });
+  }
+  /* The list closes first. A command that starts Claude opens its conversation here. */
+  function runCmd(v, p, l) {
+    showCmds(v, false);
+    l.run({
+      talk: (name, text) => { command(p, name, text); focusBox(v); },
+      open: (th, t) => { keepHere(p.id, th, t, Date.now()); at.set(p.id, 't:' + th.id); moved(); },
+      leave: () => { if (pop) closeFull(false); },
     });
   }
 
@@ -671,7 +714,7 @@ const Chat = (() => {
   }
   function select(p, key) {
     at.set(p.id, key);
-    for (const v of [mid, full]) if (v && v.pid === p.id) { v.menu = v.agents = false; }
+    for (const v of [mid, full]) if (v && v.pid === p.id) { v.menu = v.agents = v.cmds = false; }
     refresh();
   }
   /* The x on a row (Round 2, C1, 9 and 11): the conversation goes from here and from News, as Noted and the x did; a talk's
@@ -834,6 +877,7 @@ const Chat = (() => {
   /* Esc: a list open under the box first; then the large view closes, and inside the building it only leaves the box. */
   function viewKey(v, e) {
     if (e.key !== 'Escape') return;
+    if (v.cmds) { showCmds(v, false); e.preventDefault(); e.stopPropagation(); return; }
     const shut = v.agents || v.menu;
     if (shut) { const id = v.agents ? 'chAgent-' : 'chMore-'; v.menu = v.agents = false; draw(v); const b = document.getElementById(id + v.size); if (b) b.focus({ preventScroll: true }); }
     else if (v.size === 'full') closeFull();
@@ -861,7 +905,7 @@ const Chat = (() => {
   }
   const focusBox = v => { if (inView(v) && !v.ta.disabled && !v.box.hidden) v.ta.focus({ preventScroll: true }); };
   document.addEventListener('pointerdown', e => {
-    for (const v of [mid, full]) if (inView(v) && ((v.menu && !v.more.contains(e.target)) || (v.agents && !v.under.contains(e.target)))) { v.menu = v.agents = false; draw(v); }
+    for (const v of [mid, full]) if (inView(v) && ((v.menu && !v.more.contains(e.target)) || (v.agents && !v.under.contains(e.target)) || (v.cmds && !v.cmd.contains(e.target)))) { v.menu = v.agents = v.cmds = false; draw(v); }
   }, true);
 
   /* ---------- where it shows ---------- */
@@ -872,7 +916,7 @@ const Chat = (() => {
     if (!mid) mid = makeView('mid');
     const a = document.activeElement;
     mid.had = mid.root.contains(a) ? { el: a, sel: a === mid.ta ? [a.selectionStart, a.selectionEnd] : null } : null;
-    if (mid.pid !== p.id) { mid.pid = p.id; mid.key = null; mid.sig = {}; mid.menu = mid.agents = false; mid.stick = true; mid.top = mid.listTop = mid.listLeft = 0; }
+    if (mid.pid !== p.id) { mid.pid = p.id; mid.key = null; mid.sig = {}; mid.menu = mid.agents = mid.cmds = false; mid.stick = true; mid.top = mid.listTop = mid.listLeft = 0; }
     mid.onPick = onPick;
     mid.first = !mid.root.isConnected; draw(mid); mid.first = false;
     mid.place = [mid.stick, mid.top, mid.listTop, mid.listLeft];                // its scrolling, which the page takes away with it
@@ -895,7 +939,7 @@ const Chat = (() => {
     if (!p) return;
     talkedTo(p.id);
     if (!full) full = makeView('full');
-    if (full.pid !== p.id || !pop) { full.pid = p.id; full.key = null; full.sig = {}; full.menu = full.agents = false; full.stick = true; full.listTop = full.listLeft = 0; }
+    if (full.pid !== p.id || !pop) { full.pid = p.id; full.key = null; full.sig = {}; full.menu = full.agents = full.cmds = false; full.stick = true; full.listTop = full.listLeft = 0; }
     if (!pop) {
       back = placeOf();
       const m = h('div', { class: 'modal panel ch-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'The conversations of ' + p.name }, full.root);
