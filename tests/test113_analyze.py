@@ -135,7 +135,7 @@ with sync_playwright() as p:
     pg.click('.atk-foot [data-effort="high"]'); pg.wait_for_timeout(120)
     ok('an effort picked closes it, the focus back beside Analyze', not has('.atk-foot .atk-agents') and focus() == 'ag-least', (focus(), text('[data-key="ag-least"]')))
     ok('Claude is then told of nothing lighter', 'claude-haiku' not in told(), told()[:1500])
-    inbox([{'do': 'attack-groups', 'groups': [{'name': 'One', 'test': 'Try.', 'tasks': [{'task': T1, 'model': 'claude-haiku-5-5', 'effort': 'low'}, {'task': T2, 'model': 'claude-sonnet-5-6', 'effort': 'medium'}, {'task': T4, 'model': 'claude-opus-5-6', 'effort': 'max'}, {'task': T3t, 'model': 'claude-opus-5-6'}]}], 'merge': {'model': 'claude-haiku-5-5', 'effort': 'max'}}])
+    inbox([{'do': 'attack-groups', 'groups': [{'name': 'One', 'tasks': [{'task': T1, 'model': 'claude-haiku-5-5', 'effort': 'low'}, {'task': T2, 'model': 'claude-sonnet-5-6', 'effort': 'medium'}, {'task': T4, 'model': 'claude-opus-5-6', 'effort': 'max'}, {'task': T3t, 'model': 'claude-opus-5-6'}]}], 'merge': {'model': 'claude-haiku-5-5', 'effort': 'max'}}])
     ok('what Claude still picks under it is raised, the merges too, and what is over it stays', [row(t)['model'] for t in (T1, T2, T4, T3t)] == ['Sonnet 5.6, High', 'Sonnet 5.6, High', 'Opus 5.6, Max', 'Opus 5.6, High'], ([row(t) for t in (T1, T2, T4, T3t)], text('.atk-model:nth-child(2)')))
     o = files(r'^t3/organize-')
     ok('the waves in, the city is done with the analysis: its conversation is asked to settle', [(x['settle'], x['unsettle'], x.get('stop')) for x in o] == [(['mcp:read-1'], [], None)], o)
@@ -146,14 +146,24 @@ with sync_playwright() as p:
     ev(f"() => {{ DB.city.analyzeMin = {{ model: '', effort: 'medium' }}; const p = getProject('{gp}'), q = p.attackPlan.asked; p.attackPlan = {{ asked: {{ at: Date.now(), n: 5, thread: 'mcp:read-1', env: 'env-1' }} }}; Attack.refresh(); }}")
 
     # ---------- the waves come back ----------
-    G = [{'name': 'Beds you can draw', 'test': 'Draw two beds and drag one across the grid.', 'tasks': [{'task': T1, 'model': 'claude-opus-5-6', 'effort': 'high'}, {'task': T4, 'model': 'claude-haiku-5-5', 'effort': 'low'}]},
-         {'name': 'A plan you can keep', 'test': 'Save a plan, close the app and open it again.', 'tasks': [{'task': T2, 'after': [T1], 'why': 'it saves the beds it draws', 'model': 'claude-opus-5-5', 'effort': 'medium'}, {'task': T3t, 'after': [T1], 'why': 'the icons sit in the beds'}]},
-         {'name': 'Out in the world', 'test': 'Open it on your phone.', 'tasks': [{'task': T5, 'after': [T2, T3t], 'why': 'there is nothing to show before'}, {'task': 'A task nobody has'}]}]
+    G = [{'name': 'Beds you can draw', 'tasks': [{'task': T1, 'model': 'claude-opus-5-6', 'effort': 'high'}, {'task': T4, 'model': 'claude-haiku-5-5', 'effort': 'low'}]},
+         {'name': 'A plan you can keep', 'needs': 'A plan is made of the beds, and there are none before.', 'tasks': [{'task': T2, 'after': [T1], 'why': 'it saves the beds it draws', 'model': 'claude-opus-5-5', 'effort': 'medium'}, {'task': T3t, 'after': [T1], 'why': 'the icons sit in the beds'}]},
+         {'name': 'Out in the world', 'needs': 'A saved plan is what goes out.', 'test': 'Open it on your phone.', 'tasks': [{'task': T5, 'after': [T2, T3t], 'why': 'there is nothing to show before'}, {'task': 'A task nobody has'}]}]
     inbox([{'do': 'attack-groups', 'groups': G, 'merge': {'model': 'claude-fable-5-2', 'effort': 'max'}}])
     ok('the same for a reading whose waves came with no thread named', sum(x['settle'] == ['mcp:read-1'] for x in files(r'^t3/organize-')) == 2, files(r'^t3/organize-'))
     heads = texts('.atk-wave-title')
     ok('the waves show in the milestones\' place, in order, numbered', heads == [g['name'] for g in G] and texts('.atk-wave .atk-g-n') == ['1', '2', '3'], heads)
-    ok('each with what to test, in one sitting', texts('.atk-test') == ['To test: ' + g['test'] for g in G], texts('.atk-test'))
+    why = lambda: ev("() => [...document.querySelectorAll('.atk-wave')].map(w => { const e = w.querySelector('.atk-needs'); return e ? e.textContent : ''; })")
+    says = lambda i, g, n: g['needs'] in why()[i] and str(n) in why()[i]
+    ok('each after the first says why it comes after the one before it, by its number, and none what to test', why()[0] == '' and says(1, G[1], 1) and says(2, G[2], 2) and 'on your phone' not in text('.atk-tasks') and 'test' not in json.dumps(plan()['waves'][2]), (why(), plan()['waves']))
+    pg.click('[data-key="m-g2"]'); pg.wait_for_timeout(100); ok('folded, a wave keeps it to itself', why()[1] == '' and says(2, G[2], 2), why()); pg.click('[data-key="m-g2"]'); pg.wait_for_timeout(100)
+    was = ev(f"() => JSON.stringify(getProject('{gp}').attackPlan)")
+    sort = lambda js: (ev(f"() => {{ const p = getProject('{gp}'), w = p.attackPlan.waves; {js}; changed(p, {{ touch: false }}); Attack.refresh(); }}"), pg.wait_for_timeout(100))
+    sort("w.splice(0, 0, w.splice(1, 1)[0])")
+    ok('moved before the wave it needs, its reason holds no more and is not said; the last still has its own', why()[:2] == ['', ''] and says(2, G[2], 1), why())
+    sort(f"p.attackPlan = JSON.parse({json.dumps(was)})"); sort("w[2].tasks[0].after = [w[0].tasks[0].id]")
+    ok('one that needs an earlier wave than the last names that one', says(2, G[2], 1), why())
+    sort(f"p.attackPlan = JSON.parse({json.dumps(was)})"); ok('and back as they came, so are the reasons', says(1, G[1], 1) and says(2, G[2], 2), why())
     ok('a task it names that is not here is left out', len(texts('.atk-task')) == 5)
     ok('they change nothing else in the project: its milestones and its tasks stay, and Updated too', ev(f"() => getProject('{gp}').milestones.map(m => m.name).join()") == 'First release,Launch' and ev(f"() => getProject('{gp}').updatedAt") == before)
     ok('the reading is over', not has('.atk-read') and 'asked' not in plan(), plan())
@@ -203,7 +213,7 @@ with sync_playwright() as p:
     ok('Esc closes the list before the panel', not has('.atk-agents') and ev("() => Attack.shown()"))
     ok('picking is not work: Updated stays', ev(f"() => getProject('{gp}').updatedAt") == before)
     n = len(files(r'^t3/organize-'))
-    inbox([{'do': 'attack-groups', 'groups': [{'name': 'All of it', 'test': 'Try it.', 'tasks': [{'task': t, 'model': 'claude-haiku-5-5', 'effort': 'low'} for t in (T1, T2, T3t, T4, T5)]}]}])
+    inbox([{'do': 'attack-groups', 'groups': [{'name': 'All of it', 'tasks': [{'task': t, 'model': 'claude-haiku-5-5', 'effort': 'low'} for t in (T1, T2, T3t, T4, T5)]}]}])
     ok('waves sent from a conversation of your own settle nothing', len(files(r'^t3/organize-')) == n, files(r'^t3/organize-'))
     ok('new waves take the old ones\' place, a model picked by hand staying his', texts('.atk-wave-title') == ['All of it'] and plan()['agents'][ids[T3t]]['model'] == 'claude-opus-5-6' and plan()['agents'][ids[T1]] == {'model': 'claude-haiku-5-5', 'effort': 'medium'}, plan())
     ok('one wave has nothing after it: no tick', not has('.atk-auto'))
@@ -332,12 +342,18 @@ def check(groups, **kw):
     import os
     r = subprocess.run([sys.executable, str(CHECK), str(f)], env=dict(os.environ, HOME=str(home), USERPROFILE=str(home), PYTHONUTF8='1'), capture_output=True, text=True, encoding='utf-8')
     return r.returncode, r.stdout
-g = lambda name, *tasks, **kw: {'name': name, 'test': 'Try it.', 'tasks': [t if isinstance(t, dict) else {'task': t} for t in tasks], **kw}
-rc, out = check([g('A', 'One'), g('B', {'task': 'Two', 'after': ['One'], 'why': 'it needs it', 'model': 'claude-opus-5-6', 'effort': 'high'}, {'task': 'Three', 'after': ['Four'], 'why': 'it needs it'})], merge={'model': 'claude-opus-5-6'})
+g = lambda name, *tasks, **kw: {'name': name, **({} if name == 'A' else {'needs': 'It is built on it.'}), 'tasks': [t if isinstance(t, dict) else {'task': t} for t in tasks], **kw}
+rc, out = check([g('A', 'One'), g('B', {'task': 'Two', 'after': ['One'], 'why': 'it needs it', 'model': 'claude-opus-5-6', 'effort': 'high'}, {'task': 'Three', 'after': ['One', 'Four'], 'why': 'it needs it'})], merge={'model': 'claude-opus-5-6'})
 ok('the checker takes waves in order, a wait on an earlier wave or on a task not given', rc == 0 and 'OK' in out, out)
 bad = {'a wait on the same wave': [g('A', 'One', {'task': 'Two', 'after': ['One'], 'why': 'x'})], 'a wait with no why': [g('A', 'One'), g('B', {'task': 'Two', 'after': ['One']})], 'a task in two waves': [g('A', 'One'), g('B', 'One')],
-       'a title the project does not have': [g('A', 'Eleven')], 'a wave with nothing to test': [{**g('A', 'One'), 'test': ''}], 'an effort T3 has not': [g('A', {'task': 'One', 'model': 'claude-opus-5-6', 'effort': 'ultrathink'})], 'no waves': []}
+       'a title the project does not have': [g('A', 'Eleven')], 'a later wave that does not say why': [g('A', 'One'), {**g('B', {'task': 'Two', 'after': ['One'], 'why': 'x'}), 'needs': ' '}], 'a first wave that needs one before it': [g('B', 'One')],
+       'a task that waits for nothing in a later wave': [g('A', 'One'), g('B', {'task': 'Two', 'after': ['One'], 'why': 'x'}, 'Three')], 'one that waits only for a task not given there': [g('A', 'One'), g('B', {'task': 'Two', 'after': ['Four'], 'why': 'x'})],
+       'one a wave later than it has to be': [g('A', 'One'), g('B', {'task': 'Two', 'after': ['One'], 'why': 'x'}), g('C', {'task': 'Three', 'after': ['One'], 'why': 'x'})], 'an effort T3 has not': [g('A', {'task': 'One', 'model': 'claude-opus-5-6', 'effort': 'ultrathink'})], 'no waves': []}
 for what, groups in bad.items():
     rc, out = check(groups); ok('and refuses ' + what, rc == 1 and 'ERROR' in out, out)
+full = [f'Bed {i}' for i in range(23)]
+(work / 'claude' / 'city' / 'summary.json').write_text(json.dumps({'projects': [{'name': 'Garden planner', 'milestones': [{'name': 'x', 'open': [{'task': t} for t in full]}]}]}), encoding='utf-8')
+rc, out = check([g('A', *full[:20]), g('B', *full[20:])]); ok('what a full wave has no room for goes in the next', rc == 0 and 'OK' in out, out)
+rc, out = check([g('A', *full[:19]), g('B', *full[19:])]); ok('and not while it has room', rc == 1 and 'ERROR' in out, out)
 bad = [e for e in errors if 'favicon' not in e]
 ok('no console errors', not bad, bad[:5])

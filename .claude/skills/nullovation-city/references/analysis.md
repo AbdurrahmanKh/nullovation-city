@@ -8,32 +8,50 @@ Read this file only when a message begins `# Attack analysis:` or the user asks 
 
 An attack builds several tasks at once, each in its own copy of the folder, on its own branch. Each finished task is merged, one at a time, and everything is tested and pushed at the end. An attack in waves does that for each wave before the next one starts. So a task never sees what the others in its wave are building. A task in the next wave starts from all of it.
 
-## What to look for
+## When a task relies on another
 
-**The nature of the tasks, not the files they touch.** Two tasks that change the same file can go together: their branches are merged and a clash is settled there. Two that touch different files may still have to wait for each other. Ask of each pair: could someone build this one today, with the other not there yet?
+Every wait costs the user time: the task sits still until a whole wave is built, merged, tested and pushed. So a task waits only when one of these three is true:
 
-- **It needs what the other makes:** the game needs the multiplayer engine it runs on, a screen needs the data it shows. It waits.
-- **It would be built on sand:** the other one decides how this one looks or works, such as a style, a format or a rule everything follows. It waits.
-- **Both decide the same thing:** two tasks that each settle how saving works would come back with two answers. One goes first.
-- **Neither:** they go together, even in the same file.
+1. **It uses what the other makes.** Without it there is nothing to build on, or no way to see it work: a turn needs the engine it sends its moves through, a screen needs the data it shows.
+2. **The other decides how it looks or works,** and nothing says the answer yet: a style, a format, a rule everything follows. Built first, it would have to be built again. When the answer is written down already, in a plan, a round's answers or the task itself, there is nothing to wait for.
+3. **Both settle the same question.** Two tasks that each decide how saving works would come back with two answers. One goes first, and the other follows it.
 
-Do not make a task wait to be safe. A task that waits without a reason costs the user a whole wave.
+An order the user asked for, or one the project's own plan sets, counts too: the later task waits, and its `why` says whose order it is.
+
+**These are never a reason to wait:**
+
+- They change the same file. Each is built in its own copy, and a clash is settled at the merge.
+- They are about the same part of the project, or are tried in the same place.
+- One of them is large, or matters more.
+- Its wizard round or its mock still waits for the user. It joins the attack, and is built once they answer.
+- It would go smoother after the other: faster tests, a cleanup, better tools. What does not change what the task has to make is not needed by it.
+- You are not sure. Then it does not wait, and you say so in your reply.
+
+**Check each wait by saying it out loud:** "<this task> cannot be built before <that one>, because that one makes, or decides, <what>." If the sentence only works with "easier", "safer" or "better" in it, the task does not wait.
 
 ## How much to read
 
 As much as it takes. Read every task whole first: its description, its wizard round's answers, its notes in the city's summary. Then the project: its CLAUDE.md, its plan or design documents, and the code the tasks are about, as far as it takes to know what already exists and what a task would have to make. A project with its own plan for the order of work already says part of the answer, so follow it and say where you did not. Three tasks in a small tool take minutes; a large game takes as long as it takes.
 
-A task you cannot place because its description does not say enough goes where it does the least harm, and you say so in your reply.
+A task whose description does not say enough to tell goes in wave 1, and you say so in your reply.
 
 ## Making the waves
 
-1. **In order:** wave 1 can be built today. Each later wave needs something from an earlier one.
-2. **Something to test in one sitting:** the user tests every wave by hand, often before starting the next. A wave adds up to something they can open and try, not "everything about the map". Its `name` says what it gives, in a few plain words. Its `test` says what they try, in one sentence, as you would tell a friend.
-3. **A size they can test:** a handful of tasks is best, never more than 20. Split a larger one by what is tested together, even when nothing in it waits.
-4. **Every task you were given is in one wave.** One that belongs nowhere is a wave of its own, at the place where it can be built.
-5. **`after` names what a task waits for,** a task in an earlier wave, or an open task of the project you were not given, and `why` says it in a few plain words, with no file or function names: "it sends its moves through it". Leave both out for a task that waits for nothing.
+Which wave a task is in follows from what it waits for, and from nothing else:
 
-The message may carry the waves so far, and say when the user made or changed them. Keep what still holds, so the user finds their way, and place the new tasks among them. An order the user made by hand tells you what they want first. They asked you to sort it all again, so change it where the tasks say otherwise.
+1. **What waits for nothing goes in wave 1,** however little the tasks there have to do with each other. No wave is made to gather a theme, to keep something small apart, or for what is left over.
+2. **Every other task goes in the wave right after the last one it waits for.** So every task in wave 3 waits for one in wave 2: if it does not, it belongs earlier.
+3. **At most 20 tasks in a wave.** Only when a wave is full do the tasks left over go in the next one.
+4. **Every task you were given is in one wave.** A task alone in its wave is right when rule 2 puts it there.
+5. **`after` names what a task waits for,** a task in an earlier wave, or an open task of the project you were not given, and `why` says it in a few plain words: "it sends its moves through it". Leave both out for a task that waits for nothing. One that waits only for tasks you were not given goes in wave 1.
+6. **`needs` says why the wave comes after the one before it,** in one sentence, on every wave but the first. The user reads it under the wave's name to follow the order, so say what the earlier wave makes or decides that this one is built on: "A turn is played over the engine, and there is none before it." When its tasks wait for different things, say each in a few words. When it only holds what a full wave had no room for, say that.
+7. **`name` says what the wave gives,** in a few words.
+
+Write `needs` and `why` for someone who uses the project: no file or function names, and no wave numbers, since the city adds the number and the user can move the waves. Never say what to test.
+
+`check_plan.py` refuses a task that could go in an earlier wave, and a later wave with no `needs`. When it does, move the task: never make up a wait to get past it.
+
+The message may carry the waves so far, and say when the user made or changed them. Keep what still holds, so the user finds their way, and place the new tasks among them. An order the user made by hand tells you what they want first. They asked you to sort it all again, so change it where the rules above say otherwise.
 
 ## A model and effort for each task
 
@@ -53,9 +71,9 @@ One update, as SKILL.md says under Sending an update straight to the city, holdi
 ```json
 { "do": "attack-groups",
   "groups": [
-    { "name": "Two players in one match", "test": "Open a match on two PCs and see each other move.",
+    { "name": "Two players in one match",
       "tasks": [ { "task": "Build the multiplayer engine", "model": "claude-opus-5-6", "effort": "high" } ] },
-    { "name": "A whole turn, played together", "test": "Play one full turn against each other.",
+    { "name": "A whole turn, played together", "needs": "A turn is played over the engine, and there is none before it.",
       "tasks": [ { "task": "Play a turn", "after": ["Build the multiplayer engine"], "why": "it sends its moves through it", "model": "claude-sonnet-5-6", "effort": "medium" } ] }
   ],
   "merge": { "model": "claude-opus-5-6", "effort": "high" } }
@@ -65,4 +83,4 @@ One update, as SKILL.md says under Sending an update straight to the city, holdi
 - `model` is an id from the message's list, and `effort` one of its efforts. Asked in the user's own words, with no list, leave both out.
 - The waves replace the ones before. The user's own can be brought back.
 
-Then reply in a few lines: what the order rests on, and anything you were not sure of. Call them waves, as the city does. Do not list them again: the user sees them in the city.
+Then reply in a few lines: why each later wave needs the one before it, and anything you were not sure of. Call them waves, as the city does. Do not list them again: the user sees them in the city.

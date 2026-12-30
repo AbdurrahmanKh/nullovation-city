@@ -414,10 +414,11 @@ def open_titles(project):
 
 def check_groups(c, where, errors, warnings, known):
     """What goes together in a building's attacks (references/analysis.md): waves in the order to build them, each with its
-    name, what the user tries once it is built, and its tasks, a task waiting only for one in an earlier wave."""
+    name, why it needs the one before it, and its tasks. A task is in the first wave it can be built in: wave 1 when it waits
+    for nothing, else the one right after the last it waits for, unless every wave between is full."""
     groups = c.get('groups')
     if not isinstance(groups, list) or not groups:
-        errors.append(f'{where} (attack-groups) needs a non-empty "groups" list: {{ "name", "test", "tasks" }} each')
+        errors.append(f'{where} (attack-groups) needs a non-empty "groups" list: {{ "name", "needs", "tasks" }} each')
         return
     if len(groups) > 20:
         errors.append(f'{where} (attack-groups): at most 20 waves')
@@ -431,20 +432,26 @@ def check_groups(c, where, errors, warnings, known):
             errors.append(f'{w}: "effort" is low, medium, high, xhigh or max, and goes with a "model"')
 
     placed = {key(t['task']) for g in groups if isinstance(g, dict) and isinstance(g.get('tasks'), list) for t in g['tasks'] if isinstance(t, dict) and isinstance(t.get('task'), str)}
-    before, seen = set(), {}
+    before, seen, sizes = {}, {}, []           # before: each task placed so far, by its wave's place
     for i, g in enumerate(groups):
         w = f'{where} (wave {i + 1})'
+        sizes.append(len(g['tasks']) if isinstance(g, dict) and isinstance(g.get('tasks'), list) else 0)
         if not isinstance(g, dict) or not isinstance(g.get('name'), str) or not g['name'].strip():
             errors.append(f'{w} needs a "name": what the wave gives, in a few plain words')
             continue
-        if not isinstance(g.get('test'), str) or not g['test'].strip():
-            errors.append(f'{w} needs "test": what the user tries once it is built, in one sentence')
+        needs = g.get('needs')
+        if i and not (isinstance(needs, str) and needs.strip()):
+            errors.append(f'{w} needs "needs": why it comes after the wave before it, in one plain sentence')
+        elif not i and needs:
+            errors.append(f'{w} comes first, so it has no "needs"')
+        elif needs and (FILES.search(needs) or re.search(r'\bwaves? \d', needs, re.I)):
+            warnings.append(f'{w}: "needs" names a file or a wave\'s number; say it as someone using the project would, the city adds the number')
         tasks = g.get('tasks')
         if not isinstance(tasks, list) or not tasks:
             errors.append(f'{w} has no tasks')
             continue
         if len(tasks) > 20:
-            errors.append(f'{w}: a wave starts at most 20 tasks at once; split it by what is tested together')
+            errors.append(f'{w}: a wave starts at most 20 tasks at once; the rest go in the next one')
         here = set()
         for j, t in enumerate(tasks):
             tw = f'{w}, task {j + 1}'
@@ -463,12 +470,16 @@ def check_groups(c, where, errors, warnings, known):
             for a in after:
                 if key(a) not in before and (key(a) in placed or known is None or key(a) not in known):
                     errors.append(f'{tw} waits for "{a}", which is not in an earlier wave' + ('' if key(a) in placed else ' nor an open task you were not given'))
+            first = max([before[key(a)] + 1 for a in after if key(a) in before], default=0)      # the first wave it can be built in
+            room = next((n for n in range(first, i) if sizes[n] < 20), None)
+            if room is not None and all(key(a) in before or key(a) not in placed for a in after):
+                errors.append(f'{tw}: "{t["task"]}" ' + ('waits for nothing in an earlier wave' if not first else f'waits for nothing after wave {first}') + f', so it goes in wave {room + 1}')
             if after and not (isinstance(t.get('why'), str) and t['why'].strip()):
                 errors.append(f'{tw} waits, so it needs "why", in a few plain words')
             if FILES.search(str(t.get('why') or '')):
                 warnings.append(f'{tw}: "why" names a file; say it as someone using the project would')
             agent(t, tw)
-        before |= here
+        before.update((k, i) for k in here)
     if 'merge' in c:
         if not isinstance(c['merge'], dict):
             errors.append(f'{where} (attack-groups): "merge" is {{ "model", "effort" }}')

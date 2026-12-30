@@ -3083,8 +3083,8 @@ button.cf-ref:hover { background: #FFE3AC; }
 .anz-board.over { position: absolute; left: 0; right: 0; top: 34px; z-index: 0; pointer-events: none; }
 .anz-board.lift { opacity: 0; }
 .atk-g-n { flex: none; min-width: 18px; height: 18px; padding: 0 4px; box-sizing: border-box; display: inline-grid; place-items: center; font: 700 12px/1 var(--f-body); color: #2B2542; background: #FFD27A; }
-.atk-test { margin: -1px 0 1px; padding-left: 42px; font-size: 13px; line-height: 1.4; color: var(--ink-soft); }
-.atk-test b { font-weight: 600; color: var(--ink); }
+.atk-wave-say { margin: -1px 0 1px; padding-left: 42px; font-size: 13px; line-height: 1.4; color: var(--ink-soft); }
+.atk-wave-say b { font-weight: 600; color: var(--ink); }
 /* waves you make and change (Attack Waves, Round 1): each dragged by its head, a task by its row, onto a wave, the boxes at
    the panel's top while something is dragged, or the tasks in no wave */
 .atk-wave { padding: 6px; margin: 0 -6px; }
@@ -3136,7 +3136,7 @@ h4.atk-none-h { margin: 0; font: 400 14px/1.2 var(--f-pixel); font-variant-ligat
 .s-done .atk-g-n { background: #74C997; color: #2B2542; }
 .s-later .atk-g-n { background: #6B6288; color: #fff; }
 .s-later .atk-ms-name { color: var(--muted); }
-.atk-rwave .atk-test { margin: 0 0 8px 22px; padding-left: 0; }
+.atk-rwave .atk-wave-say { margin: 0 0 8px 22px; padding-left: 0; }
 .atk-rwave .atk-rows { margin-bottom: 0; }
 .atk-start[aria-disabled="true"] { opacity: .55; cursor: not-allowed; }
 .atk-later { grid-template-columns: auto minmax(0, 1fr); }

@@ -208,8 +208,8 @@ with sync_playwright() as p:
     ago(3725); ok('an hour in, the time still reads', head().endswith(('1:02:05', '1:02:06')), head())
 
     # ---------- the waves come ----------
-    G = [{'name': 'Beds you can draw', 'test': 'Draw two beds.', 'tasks': [{'task': T1, 'model': 'claude-opus-5-6', 'effort': 'high'}]},
-         {'name': 'A plan you can keep', 'test': 'Save a plan and open it again.', 'tasks': [{'task': T2, 'after': [T1], 'why': 'it saves the beds it draws'}, {'task': T3t, 'after': [T1], 'why': 'the icons sit in the beds'}]}]
+    G = [{'name': 'Beds you can draw', 'tasks': [{'task': T1, 'model': 'claude-opus-5-6', 'effort': 'high'}]},
+         {'name': 'A plan you can keep', 'tasks': [{'task': T2, 'after': [T1], 'why': 'it saves the beds it draws'}, {'task': T3t, 'after': [T1], 'why': 'the icons sit in the beds'}]}]
     ev(f"() => {{ getProject('{gp}').attackPlan.asked.began = {first['at']}; Attack.refresh(); }}"); pass_time(pg, 1600)
     inbox([{'do': 'attack-groups', 'groups': G}], thread='mcp:read-1')
     x = board()
@@ -247,7 +247,7 @@ with sync_playwright() as p:
     session('reads', 'mcp:read-3', state='done', since=now() - 3000, reply='Stopped.')
     ok('nor does the end of its turn say anything', ev(f"() => ClaudeWork.sessionsOf(getProject('{gp}')).length") == 0)
     news = ev("() => JSON.stringify([...document.querySelectorAll('#news .nw-face, #news button')].map(e => e.title))")
-    inbox([{'do': 'attack-groups', 'groups': [{'name': 'Too late', 'test': 'x', 'tasks': [{'task': T1}]}]}], thread='mcp:read-3')
+    inbox([{'do': 'attack-groups', 'groups': [{'name': 'Too late', 'tasks': [{'task': T1}]}]}], thread='mcp:read-3')
     ok('waves it had sent already are not taken', plan().get('waves') == before['waves'] and 'Too late' not in texts('.atk-wave-title') and not files('^inbox/2026'), texts('.atk-wave-title'))
     clear('^(reads\\.json|t3/organize-)')
     until(pg, lambda: not board(), 2500)
@@ -282,7 +282,7 @@ with sync_playwright() as p:
     pg.click('.atk-read-x'); pg.wait_for_timeout(100); ok('the x puts it away', not has('.atk-read') and 'asked' not in plan(), plan())
     s = press(); answers(s, ok=True, thread='mcp:read-7', env='env-1', effort='high'); watch([th('mcp:read-7', 'idle', ago=120000)])
     ok('one that ended a while ago is over at once', lock() is None and has('.atk-read'), (lock(), line()))
-    inbox([{'do': 'attack-groups', 'groups': [{'name': 'After all', 'test': 'Try it.', 'tasks': [{'task': T1}, {'task': T2}]}]}], thread='mcp:read-7')
+    inbox([{'do': 'attack-groups', 'groups': [{'name': 'After all', 'tasks': [{'task': T1}, {'task': T2}]}]}], thread='mcp:read-7')
     ok('waves that come after all are taken, and its leader no longer says it stopped', until(pg, lambda: texts('.atk-wave-title') == ['After all'], 3000) and not has('.atk-read'), (texts('.atk-wave-title'), line()))
 
     # ---------- waves of his own ----------

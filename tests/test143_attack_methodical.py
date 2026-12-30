@@ -83,7 +83,7 @@ with sync_playwright() as p:
     th = lambda i, status='running', last='', **kw: {'id': i, 'env': 'env-1', 'title': i, 'status': status, 'folder': FOLDER, 'model': 'claude-opus-5-6', 'updated': now(), 'created': 0, 'background': 0, 'pending': 0, 'last': {'text': last, 'more': False, 'at': now()}, **kw}
     ev(f"""() => {{ for (const [id, f] of [['{gp}', {json.dumps(FOLDER)}], ['{nc}', {json.dumps(CITY)}]]) getProject(id).links.push({{ id: uid('l'), label: 'The repo', url: f, icon: 'folder', shortcut: true }}); persistNow(); }}""")
     open_settings(pg, 'links'); pg.click('#btnClaudeConnect'); pg.wait_for_timeout(500); close_settings(pg)
-    waves = lambda *w: ev(f"(w) => {{ const p = getProject('{gp}'); if (w.length) p.attackPlan = {{ at: Date.now(), waves: w.map(([name, ids]) => ({{ name, test: '', tasks: ids.map(id => ({{ id }})) }})), hand: 'made' }}; else delete p.attackPlan; changed(p, {{ touch: false }}); Attack.refresh(); }}", [[n, [ids[t] for t in ts]] for n, ts in w])
+    waves = lambda *w: ev(f"(w) => {{ const p = getProject('{gp}'); if (w.length) p.attackPlan = {{ at: Date.now(), waves: w.map(([name, ids]) => ({{ name, tasks: ids.map(id => ({{ id }})) }})), hand: 'made' }}; else delete p.attackPlan; changed(p, {{ touch: false }}); Attack.refresh(); }}", [[n, [ids[t] for t in ts]] for n, ts in w])
     plan = lambda: ev(f"() => ((getProject('{gp}').attackPlan || {{}}).waves || []).map(w => [w.name || '', w.tasks.map(x => x.id)])")
     name_of = {v: k for k, v in ids.items()}
     planned = lambda: [[n, [name_of[i] for i in x]] for n, x in plan()]
@@ -145,7 +145,7 @@ with sync_playwright() as p:
     pg.mouse.move(5, 5)
     ev(f"""(ks) => {{ const p = getProject('{gp}'), now = Date.now(); delete p.attackPlan; p.attacks = [{{ id: 'aX', at: now - 99 * {MIN}, folder: {json.dumps(FOLDER)},
       tasks: Object.entries(ks).slice(0, 4).map(([t, k]) => ({{ id: p.todos.find(x => x.text === t).id, key: k, title: t, branch: 'attack/x-' + k, ra: '', w: 'aX' }})),
-      waves: [{{ id: 'aX', n: 1, name: 'Beds you can draw', test: 'Draw two beds.', at: now - 99 * {MIN} }}, {{ id: 'aY', n: 2, name: '', test: '', tasks: [{{ id: p.todos.find(x => x.text === {json.dumps(T5)}).id, title: {json.dumps(T5)} }}] }}] }}];
+      waves: [{{ id: 'aX', n: 1, name: 'Beds you can draw', at: now - 99 * {MIN} }}, {{ id: 'aY', n: 2, name: '', tasks: [{{ id: p.todos.find(x => x.text === {json.dumps(T5)}).id, title: {json.dumps(T5)} }}] }}] }}];
       changed(p, {{ touch: false }}); Attack.close(); }}""", keys)
     started = ev(f"() => getProject('{gp}').attacks[0].at")
     rec = lambda: ev(f"() => JSON.parse(JSON.stringify(getProject('{gp}').attacks.slice(-1)[0]))")
@@ -275,13 +275,13 @@ with sync_playwright() as p:
     ev(f"() => {{ const a = getProject('{gp}').attacks[0]; for (const x of a.tasks) {{ delete x.merged; delete x.version; }} }}")
     F = lambda states=None, **x: view(states or {'k1': 'merged', 'k2': 'merged', 'k3': 'merged', 'k4': 'let'}, extra={**{k: {'version': '1.0.%s' % k[1], 'mergedAt': now()} for k in ('k1', 'k2', 'k3')}, 'k4': {'letAt': now()}}, state='finished', ended=now(), pushed=True, **x)
     watch([F()], SAID, folders=dirty(3)); pg.wait_for_timeout(100)
-    ok('files of yours in the folder do not hold the next wave, and it says how many stay', text('.s-ready .atk-start') == 'Start wave 2' and attr('.s-ready .atk-start', 'aria-disabled') == 'false', texts('.s-ready .atk-test'))
+    ok('files of yours in the folder do not hold the next wave, and it says how many stay', text('.s-ready .atk-start') == 'Start wave 2' and attr('.s-ready .atk-start', 'aria-disabled') == 'false', texts('.s-ready .atk-wave-say'))
     ok('its number is in the plain font too', font('.atk-start .atk-num') == 'Readex Pro')
     watch([F()], SAID, running=False); ok('with T3 closed there, it says to open it, then start the wave', attr('.atk-start', 'aria-disabled') == 'true' and not there('.atk-blocked'), (text('.atk-held'), text('.atk-blocked')))
     watch([F()], SAID)
 
     # ---------- an attack that is over keeps its rows (8) ----------
-    ev(f"() => {{ const p = getProject('{gp}'); tickTask(p, {task(T1)}); changed(p); p.attackPlan = {{ at: 1, hand: 'made', waves: [{{ name: 'Beds you can draw', test: 'Draw two beds.', tasks: [{{ id: '{ids[T4]}' }}] }}, {{ name: 'Later', test: '', tasks: [{{ id: '{ids[T5]}' }}] }}] }}; const w = p.attacks[0].waves; w.length = 1; delete w[0].end; delete w[0].pushed; changed(p, {{ touch: false }}); }}")
+    ev(f"() => {{ const p = getProject('{gp}'); tickTask(p, {task(T1)}); changed(p); p.attackPlan = {{ at: 1, hand: 'made', waves: [{{ name: 'Beds you can draw', tasks: [{{ id: '{ids[T4]}' }}] }}, {{ name: 'Later', tasks: [{{ id: '{ids[T5]}' }}] }}] }}; const w = p.attacks[0].waves; w.length = 1; delete w[0].end; delete w[0].pushed; changed(p, {{ touch: false }}); }}")
     watch([F()], SAID); pg.wait_for_timeout(150)
     over = lambda: ev("() => [...document.querySelectorAll('.atk-over .atk-row')].map(r => [r.dataset.row, r.classList.contains('ticked'), r.querySelector('.atk-state').textContent, r.querySelector('.atk-tile').tagName])")
     ok('over, its rows stay, what you have not ticked first, a ticked one last with its tick (8)', over() == [['k2', False, 'Merged, 1.0.2', 'BUTTON'], ['k3', False, 'Merged, 1.0.3', 'BUTTON'], ['k4', False, 'Let go', 'BUTTON'], ['k1', True, 'Merged, 1.0.1', 'BUTTON']], over())
@@ -302,9 +302,9 @@ with sync_playwright() as p:
     ev(f"() => {{ Attack.open(); }}"); pg.click('[data-key="tile-new"]'); pg.wait_for_timeout(150); pg.click(f'[data-key="b-{gp}"]'); pg.wait_for_timeout(150)
     if attr('[data-key="loose"]', 'aria-expanded') == 'false': pg.click('[data-key="loose"]'); pg.wait_for_timeout(100)
     ok('where it is with the rest', T4 in loose() and texts('.atk-wave .atk-task-text') == [T5], (loose()[:3], texts('.atk-wave .atk-task-text')))
-    ev(f"""() => {{ Attack.close(); const p = getProject('{gp}'); p.attackPlan = {{ at: 1, hand: 'made', waves: [{{ name: 'Beds you can draw', test: '', tasks: [{{ id: '{ids[T4]}' }}] }}, {{ name: 'Mine again', test: '', tasks: [{{ id: '{ids[T3t]}' }}, {{ id: '{ids[T4]}' }}].slice(0, 1) }}] }}; changed(p, {{ touch: false }}); Attack.open(); }}"""); pg.wait_for_timeout(150)
+    ev(f"""() => {{ Attack.close(); const p = getProject('{gp}'); p.attackPlan = {{ at: 1, hand: 'made', waves: [{{ name: 'Beds you can draw', tasks: [{{ id: '{ids[T4]}' }}] }}, {{ name: 'Mine again', tasks: [{{ id: '{ids[T3t]}' }}, {{ id: '{ids[T4]}' }}].slice(0, 1) }}] }}; changed(p, {{ touch: false }}); Attack.open(); }}"""); pg.wait_for_timeout(150)
     ok('one an attack over before this left there goes as the panel opens, by its wave\'s name; one you made since stays', planned() == [['Mine again', [T3t]]], planned())
-    ev(f"""() => {{ Attack.close(); const p = getProject('{gp}'), a = p.attacks[0]; a.stopped = true; p.attackPlan = {{ at: 1, hand: 'made', waves: [{{ name: 'Beds you can draw', test: '', tasks: [{{ id: '{ids[T4]}' }}] }}] }}; changed(p, {{ touch: false }}); Attack.open(); }}"""); pg.wait_for_timeout(150)
+    ev(f"""() => {{ Attack.close(); const p = getProject('{gp}'), a = p.attacks[0]; a.stopped = true; p.attackPlan = {{ at: 1, hand: 'made', waves: [{{ name: 'Beds you can draw', tasks: [{{ id: '{ids[T4]}' }}] }}] }}; changed(p, {{ touch: false }}); Attack.open(); }}"""); pg.wait_for_timeout(150)
     ok('an attack you stopped keeps its wave, to attack again', planned() == [['Beds you can draw', [T4]]], planned())
     ev(f"() => {{ const p = getProject('{gp}'); delete p.attacks[0].stopped; delete p.attackPlan; changed(p, {{ touch: false }}); }}")
 
@@ -326,7 +326,7 @@ with sync_playwright() as p:
 
     # ---------- a wave that started by itself: its tasks as they were then (11) ----------
     ev(f"""() => {{ Attack.close(); const p = getProject('{gp}'), now = Date.now(); for (const t of p.todos) {{ delete t.round; delete t.needMock; }} p.attacks = [{{ id: 'aX', at: now - 50 * {MIN}, folder: {json.dumps(FOLDER)}, auto: true, tasks: [{{ id: '{ids[T3t]}', key: 'k3', title: {json.dumps(T3t)}, branch: 'attack/x-k3', ra: '', w: 'aX' }}],
-      waves: [{{ id: 'aX', n: 1, name: '', test: '', at: now - 50 * {MIN} }}, {{ id: 'aY', n: 2, name: 'Times', test: '', tasks: [{{ id: '{ids[T4]}', key: 'k4', title: {json.dumps(T4)}, branch: 'attack/x-k4', ra: '' }}, {{ id: '{ids[T5]}', key: 'k5', title: {json.dumps(T5)}, branch: 'attack/x-k5', ra: '', mock: true }}] }}] }}]; changed(p, {{ touch: false }}); }}""")
+      waves: [{{ id: 'aX', n: 1, name: '', at: now - 50 * {MIN} }}, {{ id: 'aY', n: 2, name: 'Times', tasks: [{{ id: '{ids[T4]}', key: 'k4', title: {json.dumps(T4)}, branch: 'attack/x-k4', ra: '' }}, {{ id: '{ids[T5]}', key: 'k5', title: {json.dumps(T5)}, branch: 'attack/x-k5', ra: '', mock: true }}] }}] }}]; changed(p, {{ touch: false }}); }}""")
     ev(f"([r, a]) => {{ const t = {task(T4)}; giveRound(t, makeRound({{ round: r, answers: a }}, 'round-x.json')); t.round.at = Date.now() - 20 * {MIN}; setNeedMock(t, true); setNeedMock({task(T5)}, false); changed(getProject('{gp}'), {{ touch: false }}); }}", [ROUND, ANS(2)])
     w1 = view({'k3': 'merged'}, which=[T3t], extra={'k3': {'version': '1.0.3', 'mergedAt': now()}}, state='finished', ended=now(), pushed=True)
     w2 = {**view({}, which=[T4, T5], id_='aY'), 'started': now()}

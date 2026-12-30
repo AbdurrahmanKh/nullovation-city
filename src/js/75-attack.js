@@ -29,7 +29,7 @@
    that want opposite things wait on you there, saying what they disagree about and whether Claude can settle it.
    Since 1.0.23 (his task "Analyze an attack's tasks before it starts, and suggest what goes together") Analyze, beside
    Attack, has Claude read the tasks together in T3, by what they are and not by the files they change; it sends back
-   waves to build in order, each something to test in one sitting, which show in the panel in the milestones' place and
+   waves to build in order, each saying why it needs the one before it, which show in the panel in the milestones' place and
    change nothing else in the project. Each task runs on a model and effort of its own, and so do the merges, picked by
    that analysis or by hand on the row, before an attack and while it runs.
    Since his task "Turn the attack's groups into waves I can create and change" (Attack Waves, Round 1) the waves are his
@@ -258,7 +258,7 @@ const Attack = (() => {
     a.waves = [...a.waves.filter(y => y.at), ...left];
     const n = nowIn(a).filter(x => x.merged).length, nv = watchedRun(nx.id);
     const said = 'Wave ' + w.n + ' of the attack on ' + p.name + ' is done: ' + plural(n, 'task', 'tasks') + ' merged' + (w.pushed ? ' and pushed. ' : '. ');
-    if (!nv) { if (a.auto && v.held) nx.why = String(v.held).slice(0, 300); return said + 'Test it, then start wave ' + nx.n + (nx.name ? ', ' + waveSaid(nx.name) : '') + '.'; }
+    if (!nv) { if (a.auto && v.held) nx.why = String(v.held).slice(0, 300); return said + 'Start wave ' + nx.n + (nx.name ? ', ' + waveSaid(nx.name) : '') + ', when you are ready.'; }
     nx.at = nv.started || Date.now();
     /* its tasks as the watcher started them, a change that came too late for it left out */
     for (const t of nv.tasks) {
@@ -469,7 +469,7 @@ const Attack = (() => {
     }
     const { a } = r, all = nowIn(a), merged = all.filter(x => x.merged).length, left = all.length - merged, w = waveNow(a), nx = laterOf(a)[0], still = stalled(a);
     if (still) return still === 'closed' ? 'T3 is closed, so nothing moves until it is open.' : 'The T3 watcher on this PC has stopped, so nothing moves. The T3 setup starts it again.';
-    if (between(a)) return 'Wave ' + w.n + ' is in' + (w.pushed ? ' and pushed' : '') + '. Test it, then start wave ' + nx.n + '.';
+    if (between(a)) return 'Wave ' + w.n + ' is in' + (w.pushed ? ' and pushed' : '') + '. Start wave ' + nx.n + ' when you are ready.';
     const every = 'Every task ' + (w ? 'of wave ' + w.n + ' ' : '') + 'is in';
     if (v && v.state === 'stopping' && !waitsOf(r, v).length) return 'Stopping. ' + (merged ? 'What\u2019s merged stays on this PC.' : 'Every branch stays.');
     const title = key => { const x = a.tasks.find(y => y.key === key); return x ? named(key, x.title) : 'a task'; };
@@ -632,7 +632,7 @@ const Attack = (() => {
     const out = [];
     (planOf(p).waves || []).forEach((w, i) => {
       const todos = waveTasks(p, w);
-      if (todos.length || !w.tasks.length) out.push({ i, n: out.length + 1, own: w.name, name: waveName(w, out.length + 1), test: w.test || '', todos });
+      if (todos.length || !w.tasks.length) out.push({ i, n: out.length + 1, own: w.name, name: waveName(w, out.length + 1), needs: w.needs || '', todos });
     });
     return out;
   }
@@ -666,11 +666,23 @@ const Attack = (() => {
     }
     return null;
   }
+  /* Why a wave comes after the one before it, as the analysis says (his task "Say why each wave needs the one before it,
+     instead of what to test": "so I can follow the order"): its sentence, with the number of the wave it needs, the last
+     one with a task that one of its own waits for. Null on the first wave, on an empty one, and once the tasks were moved
+     so that nothing in it needs an earlier one: a reason that no longer holds is not said. i: its place in placesOf; nOf:
+     a place's number. */
+  function needOf(p, i, needs, ids, at, nOf) {
+    if (!i || !needs || !ids.length) return null;
+    const rows = new Map((planOf(p).waves || []).flatMap(w => w.tasks.map(x => [x.id, x]))), after = ids.flatMap(id => (rows.get(id) || {}).after || []);
+    const before = after.map(k => at.get(k)).filter(k => k < i);
+    return after.length && !before.length ? null : { n: nOf(before.length ? Math.max(...before) : i - 1), why: needs };
+  }
+  const needEl = w => (w ? h('p', { class: 'atk-wave-say atk-needs', dir: 'auto' }, h('b', null, 'Why after wave ' + w.n + ':'), ' ' + w.why) : null);
   const takeOut = (list, id) => { for (const w of list) { const k = (w.tasks || []).findIndex(y => y.id === id); if (k >= 0) return w.tasks.splice(k, 1)[0]; } return null; };
   function unplan(p, id) { if ((planOf(p).waves || []).some(w => w.tasks.some(x => x.id === id))) setPlan(p, x => { x.waves = x.waves.filter(w => !w.tasks.some(y => y.id === id) || (takeOut([w], id), w.tasks.length)); }); }
   /* Waves an attack never started, back where they were among the building's, as they are now. */
   function backToPlan(p, waves) {
-    const back = waves.map(w => ({ name: w.name, test: w.test, tasks: waveTasks(p, w).map(t => ({ id: t.id })) })).filter(w => w.tasks.length), ids = new Set(back.flatMap(w => w.tasks.map(x => x.id)));
+    const back = waves.map(w => ({ name: w.name, needs: w.needs, tasks: waveTasks(p, w).map(t => ({ id: t.id })) })).filter(w => w.tasks.length), ids = new Set(back.flatMap(w => w.tasks.map(x => x.id)));
     if (!ids.size) return;
     setPlan(p, x => {
       const list = x.waves || [], first = list.findIndex(w => w.tasks.some(y => ids.has(y.id)));
@@ -713,8 +725,8 @@ const Attack = (() => {
       const rows = tasks.map(t => takeOut(list, t.id) || (run ? { id: t.id, title: t.text.slice(0, 200) } : { id: t.id }));
       if (to === 'new') list.push(run ? { id: newRun(), n: Math.max(...list.map(w => w.n)) + 1, name: '', tasks: rows } : { name: '', tasks: rows });
       else if (into) list[to].tasks.push(...rows);
-      /* one left empty goes, but for one with a name or something to test; in a running attack it stays, to drop tasks in */
-      if (!run) for (let i = list.length - 1; i >= 0; i--) if (!list[i].tasks.length && !list[i].name && !list[i].test) list.splice(i, 1);
+      /* one left empty goes, but for one with a name; in a running attack it stays, to drop tasks in */
+      if (!run) for (let i = list.length - 1; i >= 0; i--) if (!list[i].tasks.length && !list[i].name) list.splice(i, 1);
     });
     if (run) { for (const t of tasks) { st.picked.delete(t.id); if (to === 'none') unplan(p, t.id); } if (run.a.auto && !between(run.a)) tellWaves(run, was); }
     else for (const t of tasks) if (to === 'none') st.picked.delete(t.id); else if (joins || to === 'new') st.picked.add(t.id);
@@ -1061,7 +1073,8 @@ const Attack = (() => {
     const hand = o => (o && o.own ? o.a.label + (o.effort ? ', ' + o.effort.label : '') + (o.code ? ', Ultracode' : '') + ', picked by hand: leave it out of your answer' : '');
     const L = ['# Attack analysis: ' + p.name, 'Project: ' + p.name, ...(leaderLine(p) ? [leaderLine(p)] : []), '',
       'Read these ' + list.length + ' tasks together, before any of them is built, and say which belong in one attack and which should wait for others. An attack builds several tasks at once, each in its own copy of the folder, so none of them sees what the others build until they are merged. Follow the nullovation-city skill\'s references/analysis.md. Read as much of the project as it takes, change nothing in it, and start none of the tasks.', '',
-      'What counts is what the tasks are, not whether two of them change the same file: a task that needs what another one builds waits for it. Put them in waves to build one after another, each wave something I can test in one sitting, with at most ' + PICK_MAX + ' tasks. Pick a model and effort for each task by its size, with the strongest for the heavy builds and for the merges.', '',
+      'What counts is what the tasks are, not whether two of them change the same file: a task waits for another only when it cannot be built without what that one makes, when that one decides how it looks or works, or when both settle the same question. Being tested in the same place, being easier or safer later, or a round that still waits for my answers is no reason to wait.', '',
+      'Put them in waves to build one after another: what waits for nothing goes in the first wave, and every other task in the wave right after the last one it waits for, with at most ' + PICK_MAX + ' tasks in a wave. Each later wave says why it needs the one before it, so I can follow the order. Pick a model and effort for each task by its size, with the strongest for the heavy builds and for the merges.', '',
       '## Models T3 offers, strongest first', ...models().filter(a => !tooLight(a)).map(a => '- ' + a.id + ' (' + a.short + '): ' + effortsFrom(a).map(e => e.id).join(', ')),
       'Pick only from these: the least I allow is ' + leastWords() + '.',
       ...(hand(ownAgent(p, 'merge')) ? ['The merges: ' + hand(ownAgent(p, 'merge')) + '.'] : [])];
@@ -1075,8 +1088,8 @@ const Attack = (() => {
         d ? (d.length > cap ? d.slice(0, cap) + ' \u2026 (cut short here: the city\'s summary has the whole of it)' : d) : 'No description yet.');
     }
     L.push('', '## When you finish', 'Send Nullovation City an update with the nullovation-city skill, holding one attack-groups change, which carries the waves, every title exactly as above:', '',
-      '{ "do": "attack-groups", "groups": [ { "name": "<what the wave gives, in a few words>", "test": "<what I try once it is built, in one sentence>", "tasks": [ { "task": "<title>", "after": ["<the title of a task in an earlier wave it waits for>"], "why": "<why it waits, in a few plain words>", "model": "<an id from the list>", "effort": "<one of its efforts>" } ] } ], "merge": { "model": "<id>", "effort": "<effort>" } }', '',
-      'Leave out after and why on a task that waits for nothing. Every task above goes in one wave. No other change in the update, and no commit message. Say in your reply, in a few lines, what made you put them this way.');
+      '{ "do": "attack-groups", "groups": [ { "name": "<what the wave gives, in a few words>", "needs": "<why it needs the wave before it, in one plain sentence>", "tasks": [ { "task": "<title>", "after": ["<the title of a task in an earlier wave it waits for>"], "why": "<why it waits, in a few plain words>", "model": "<an id from the list>", "effort": "<one of its efforts>" } ] } ], "merge": { "model": "<id>", "effort": "<effort>" } }', '',
+      'Leave out needs on the first wave, and after and why on a task that waits for nothing. Every task above goes in one wave. No other change in the update, and no commit message. Say in your reply, in a few lines, what made you put them this way.');
     return L.join('\n');
   }
   /* The waves Claude sent (the inbox's attack-groups): kept in place of the ones before, their models with them; his own,
@@ -1097,7 +1110,7 @@ const Attack = (() => {
         tasks.push({ id: t.id, ...(after.length ? { after, why: row.why } : {}) });
         if (asked(row) && !(agents[t.id] && agents[t.id].own)) agents[t.id] = asked(row);
       }
-      if (tasks.length) waves.push({ name: String(g.name || '').trim(), test: g.test, tasks });
+      if (tasks.length) waves.push({ name: String(g.name || '').trim(), needs: g.needs, tasks });
     }
     if (!waves.length) return null;
     const own = planOf(p).merge, at = Date.now(), lock = lockOf(p);
@@ -1335,7 +1348,7 @@ const Attack = (() => {
     if (adding) { st.picked.clear(); st.agent = ''; opened.delete('add'); return start(p, r.a, tasks, true); }
     const id = newRun(), now = Date.now();
     const rec = { id, at: now, folder: OpenInClaude.folderFor(p), tasks: [], ...(boxOn(p, null) && reviewing() ? { review: true } : {}), ...(firstOn(p, null) && readsFirst() ? { readFirst: true } : {}),       // Extra review, and I read the code first, for all of it
-      ...(sets.length > 1 ? { waves: sets.map((w, i) => ({ id: i ? newRun() : id, n: w.n, name: w.own, ...(w.test ? { test: w.test } : {}), ...(i ? { tasks: w.todos.map(t => ({ id: t.id, title: t.text.slice(0, 200) })) } : { at: now }) })),
+      ...(sets.length > 1 ? { waves: sets.map((w, i) => ({ id: i ? newRun() : id, n: w.n, name: w.own, ...(i && w.needs ? { needs: w.needs } : {}), ...(i ? { tasks: w.todos.map(t => ({ id: t.id, title: t.text.slice(0, 200) })) } : { at: now }) })),
         ...(planOf(p).auto && tuning() ? { auto: true } : {}) } : {}) };
     p.attacks = [...recordsOf(p), rec].slice(-ATTACKS_MAX);
     cur = lastAt = id; picking = false; st.folds.clear(); kept.delete('new');      // its own part takes the place of the picking
@@ -2021,9 +2034,9 @@ const Attack = (() => {
     if (!groups.length) return h('div', { class: 'atk-col atk-tasks' }, head, cant, h('p', { class: 'note' }, 'It has no unfinished task to attack.'));
     const said = h('p', { id: 'atkMoved', class: 'sr-only', role: 'status' });
     if (byMs) return h('div', { class: 'atk-col atk-tasks' }, stripEl(p), head, cant, readingEl(p), h('div', { class: 'atk-groups' }, groups.map(g => msGroup(p, g, groups.length, ws))), said);
-    const has = new Set(ws.flatMap(w => w.todos)), rest = byMilestone(p, t => isOpenTask(t) && !has.has(t));
+    const at = placesOf(p), has = new Set(ws.flatMap(w => w.todos)), rest = byMilestone(p, t => isOpenTask(t) && !has.has(t));
     return h('div', { class: 'atk-col atk-tasks' }, stripEl(p), head, cant, readingEl(p), ws.length ? sortedEl(p, ws) : h('p', { class: 'note atk-first' }, 'No waves yet. Drag a task, and drop it on New wave at the top. Or press Analyze, and Claude suggests some.'),
-      h('div', { class: 'atk-groups' }, ws.map(w => waveEl(p, w))), noneEl(p, rest, ws.length > 0), said);
+      h('div', { class: 'atk-groups' }, ws.map(w => waveEl(p, w, at))), noneEl(p, rest, ws.length > 0), said);
   }
   /* The tasks in no wave, under them (B1), by milestone. With waves a task here is not ticked: it is dragged into one, and
      they fold away behind one line, closed at first, their milestones folding as they do in the other list (Attack UX:
@@ -2084,7 +2097,7 @@ const Attack = (() => {
     box.indeterminate = !all && picked > 0;
     return box;
   };
-  function waveEl(p, w) {
+  function waveEl(p, w, at) {
     const id = 'g' + w.n, folded = st.folds.has(id), can = w.todos.filter(pickable), k = ticked(can).length;
     const name = h('button', { class: 'atk-wave-title', type: 'button', dir: 'auto', 'data-key': 'name-' + id, title: 'Rename this wave', onclick: e => rename(p, w, e.currentTarget) }, nums(w.name));
     const head = h('div', { class: 'atk-ms-row atk-wave-head', title: 'Drag it, or press Alt and an arrow, to move the whole wave', onkeydown: e => {
@@ -2101,13 +2114,12 @@ const Attack = (() => {
         toast('Took ' + waveSaid(w.own, w.n) + ' apart.', '', { label: 'Undo', run: back });
       } }));
     dragOf(head, { wave: w.i }, w.name);
-    return dropZone(h('section', { class: 'atk-msg atk-wave', 'aria-label': 'Wave ' + w.n + (w.own ? ', ' + w.own : '') }, head, w.test && !folded ? testEl('To test:', w.test) : null,
+    return dropZone(h('section', { class: 'atk-msg atk-wave', 'aria-label': 'Wave ' + w.n + (w.own ? ', ' + w.own : '') }, head, folded ? null : needEl(needOf(p, w.n - 1, w.needs, w.todos.map(t => t.id), at, k => k + 1)),
       folded ? null : w.todos.length ? h('ul', { class: 'atk-task-list' }, w.todos.map(t => sortRow(p, taskRow(p, t), t))) : h('p', { class: 'atk-wave-empty' }, 'Drop tasks here')), p, w.i);
   }
   /* The numbers in a button or a name of the pixel font, in the body font, as the rest of the city's are: a 5 there looks like
      an S, a 2 like an 8 (Attack UX: Methodical, Round 1, 3). */
   const nums = text => h('span', null, String(text).split(/(\d+)/).map((bit, i) => (i % 2 ? h('span', { class: 'atk-num' }, bit) : bit)));
-  const testEl = (label, test) => h('p', { class: 'atk-test', dir: 'auto' }, h('b', null, label), ' ' + test);
   /* Renamed in its place: Enter or leaving it keeps the name, none gives it back its number, Esc leaves it as it was. */
   function rename(p, w, at) {
     const field = h('input', { class: 'field atk-wave-name', value: w.own, placeholder: 'Wave ' + w.n, 'aria-label': 'The name of wave ' + w.n, maxlength: 120, dir: 'auto' });
@@ -2312,9 +2324,9 @@ const Attack = (() => {
   }
   /* All its waves, in order (A2): one that is done folded, with a tick; the one at work with how many of its tasks are merged
      (Attack UX: Methodical, Round 1, 6), its rows and its last step (lastEl); and those to come, dimmed, the next with its
-     button once the one before is done, and what to test first (A1). Those can be changed until they start (A3). */
+     button once the one before is done (A1), each saying why it comes after the one before it. Those can be changed until they start (A3). */
   function wavesRun(r, rowsIn, lastEl, stops) {
-    const { p, a } = r, now = waveNow(a), rest = between(a), later = laterOf(a), sorts = canSort(a) && !stops, still = stalled(a);
+    const { p, a } = r, now = waveNow(a), rest = between(a), later = laterOf(a), sorts = canSort(a) && !stops, still = stalled(a), places = placesOf(p);
     const said = w => { const n = inIt(a).filter(x => x.w === w.id && x.merged).length; return n ? n + ' merged' + (w.pushed ? ' and pushed' : '') : 'nothing merged'; };
     const all = nowIn(a), far = stops ? 'Stopping' : still === 'closed' ? 'Waits for T3' : still ? 'Waits for the watcher' : all.length ? all.filter(x => x.merged).length + ' of ' + all.length + ' merged' : 'At work';
     return a.waves.map((w, i) => {
@@ -2328,9 +2340,9 @@ const Attack = (() => {
           h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg(folded ? 'caretR' : 'caretD', 10) }), at === 'done' ? h('span', { class: 'atk-g-n', role: 'img', 'aria-label': 'Wave ' + w.n + ', done', html: iconSvg('tick', 11, '#2B2542') }) : h('span', { class: 'atk-g-n' }, String(w.n)), h('span', { class: 'atk-ms-name', dir: 'auto' }, nums(waveName(w))), w.at ? null : h('span', { class: 'n' }, String(todos.length))),
           h('span', { class: 'atk-rwave-say' }, words),
           at === 'ready' ? h('button', { class: 'btn btn-small atk-act atk-start', type: 'button', 'data-key': 'start', 'aria-disabled': String(!!no), title: no ? no + '.' : 'Its tasks start in T3, each in its own copy of the folder', onclick: () => { if (!no) startNext(); } }, nums('Start wave ' + w.n)) : null),
-        at === 'ready' && (no || w.why) ? h('p', { class: 'atk-test atk-held', dir: 'auto' }, no ? no + '.' : 'It did not start by itself: ' + w.why.charAt(0).toLowerCase() + w.why.slice(1).replace(/\.?$/, '.')) : null,
-        at === 'ready' && !no && leftThere(a.folder) ? h('p', { class: 'atk-test' }, leftThere(a.folder)) : null,
-        at === 'ready' && was && was.test ? testEl('Test wave ' + was.n + ' first:', was.test) : at === 'work' && w.test && !folded ? testEl('To test:', w.test) : null,
+        at === 'ready' && (no || w.why) ? h('p', { class: 'atk-wave-say atk-held', dir: 'auto' }, no ? no + '.' : 'It did not start by itself: ' + w.why.charAt(0).toLowerCase() + w.why.slice(1).replace(/\.?$/, '.')) : null,
+        at === 'ready' && !no && leftThere(a.folder) ? h('p', { class: 'atk-wave-say' }, leftThere(a.folder)) : null,
+        at === 'done' || folded ? null : needEl(needOf(p, i, w.needs, w.at ? rowsOf(a).filter(x => x.w === w.id).map(x => x.id) : todos.map(t => t.id), places, k => a.waves[k].n)),
         folded ? null : rows);
       return w.at || !sorts ? el : dropZone(el, p, i);
     });

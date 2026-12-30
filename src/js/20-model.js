@@ -570,7 +570,7 @@ const leftForClaude = t => 'Work so far: on the branch ' + t.left.branch + ' of 
    none: the attack never waits on that round), and once merged, when and its version; since 1.0.21 when it was let go
    of (let), and whether the attack was stopped (stopped, with how many changes a merge it stopped in left in the folder,
    dirty). An attack in waves keeps them too (his task "Turn the attack's groups into waves I can create and change"): each
-   wave's number, name and what to test once it is built, and once started when, when it ended and whether it was pushed;
+   wave's number, name and why it needs the one before it, and once started when, when it ended and whether it was pushed;
    the tasks of a wave to come stay with it until it starts, and a started one's name their wave (w). A wave's id is what
    the T3 watcher calls the run that builds it, the first one's the attack's own (attackRun). auto: each starts by itself.
    Only what the record needs: what a running attack is doing now comes from the T3 watcher, never kept, so the city syncs a handful of times an
@@ -607,7 +607,7 @@ function readAttacks(r) {
       if (!w || !ATTACK_ID.test(w.id) || ids.has(w.id) || waves.length >= WAVES_MAX) continue;
       ids.add(w.id);
       const at = !waves.length ? a.at : num(w.at) ? w.at : 0;
-      waves.push({ id: w.id, n: num(w.n) ? Math.round(w.n) : waves.length + 1, name: str(w.name, 120), ...(str(w.test, 400) ? { test: str(w.test, 400) } : {}), ...(at ? { at } : {}), ...(at && num(w.end) ? { end: w.end } : {}), ...(at && w.pushed === true ? { pushed: true } : {}),
+      waves.push({ id: w.id, n: num(w.n) ? Math.round(w.n) : waves.length + 1, name: str(w.name, 120), ...(str(w.needs, 400) ? { needs: str(w.needs, 400) } : {}), ...(at ? { at } : {}), ...(at && num(w.end) ? { end: w.end } : {}), ...(at && w.pushed === true ? { pushed: true } : {}),
         ...(at ? {} : { ...(str(w.why, 300) ? { why: str(w.why, 300) } : {}), tasks: (Array.isArray(w.tasks) ? w.tasks : []).filter(t => t && typeof t.id === 'string' && t.id).slice(0, 40)
           .map(t => ({ ...named(t), ...(ATTACK_ID.test(t.key) ? { key: t.key, branch: str(t.branch, 80), ra: str(t.ra, 200) } : {}) })) }) });
     }
@@ -622,9 +622,10 @@ function readAttacks(r) {
   return out.length ? { attacks: out.sort((x, y) => x.at - y.at).slice(-ATTACKS_MAX) } : {};
 }
 /* What a building's attacks go by (1.0.23, his task "Analyze an attack's tasks before it starts, and suggest what goes
-   together"): its waves, in order, each a handful of tasks to build together and test in one sitting, saved in the Attack
-   panel and changing nothing else in the project (his words in Better Attack System, Brainstorm 1: "a wave is just a
-   suggestion of group of tasks that are recommended to be built together"); the model and effort of a task, and of the
+   together"): its waves, in order, each its tasks to build together and why it needs the one before it (needs, his task
+   "Say why each wave needs the one before it, instead of what to test"), saved in the Attack panel and changing nothing
+   else in the project (his words in Better Attack System, Brainstorm 1: "a wave is just a suggestion of group of tasks
+   that are recommended to be built together"); the model and effort of a task, and of the
    merges, picked by the analysis or by hand (own); whether each wave starts by itself once the one before is done; and the
    analysis asked for, until its waves come. Since his task "Turn the attack's groups into waves I can create and change"
    the waves are his to make and change too: hand says whose they are, made (his from the start) or changed (Claude's,
@@ -640,7 +641,7 @@ function readAttackPlan(r) {
   const agent = a => (a && typeof a.model === 'string' && MODEL_ID.test(a.model) ? { model: a.model, ...(THREAD_EFFORTS.includes(a.effort) ? { effort: a.effort } : {}), ...(a.ultracode === true ? { ultracode: true } : {}), ...(a.own === true ? { own: true } : {}) } : null);
   const wavesFrom = list => {
     const seen = new Set();
-    return (Array.isArray(list) ? list : []).filter(g => g && typeof g === 'object' && Array.isArray(g.tasks)).slice(0, WAVES_MAX).map(g => ({ name: str(g.name, 120), ...(str(g.test, 400) ? { test: str(g.test, 400) } : {}),
+    return (Array.isArray(list) ? list : []).filter(g => g && typeof g === 'object' && Array.isArray(g.tasks)).slice(0, WAVES_MAX).map(g => ({ name: str(g.name, 120), ...(str(g.needs, 400) ? { needs: str(g.needs, 400) } : {}),
       tasks: g.tasks.filter(t => t && typeof t.id === 'string' && !seen.has(t.id) && seen.add(t.id)).map(t => ({ id: t.id.slice(0, 80),
         ...(Array.isArray(t.after) && t.after.some(i => typeof i === 'string' && i) ? { after: t.after.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 10) } : {}), ...(str(t.why, 300) ? { why: str(t.why, 300) } : {}) })) }));
   };

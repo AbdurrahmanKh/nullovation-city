@@ -154,7 +154,7 @@ with sync_playwright() as p:
     pg.screenshot(path=str(SHOTS / 'test136_milestones.png'))
     pg.click('[data-key="by-waves"]'); pg.wait_for_timeout(100)
     # ---------- the attack goes through them one at a time ----------
-    ev(f"() => {{ const p = getProject('{gp}'), w = p.attackPlan.waves; w[0].test = 'Draw two beds.'; w[1].name = 'A plan you can keep'; w[1].tasks.find(x => x.id === '{ids[T3t]}').after = ['{ids[T2]}']; w[1].tasks.find(x => x.id === '{ids[T3t]}').why = 'it needs a file'; changed(p, {{ touch: false }}); Attack.refresh(); }}"); pg.wait_for_timeout(100)
+    ev(f"() => {{ const p = getProject('{gp}'), w = p.attackPlan.waves; w[1].name = 'A plan you can keep'; w[1].needs = 'A plan is made of the beds.'; w[1].tasks.find(x => x.id === '{ids[T3t]}').after = ['{ids[T2]}']; w[1].tasks.find(x => x.id === '{ids[T3t]}').why = 'it needs a file'; changed(p, {{ touch: false }}); Attack.refresh(); }}"); pg.wait_for_timeout(100)
     ok('a task put in the wave of the one it waits for says so in gold, and nothing stops you', row(T3t)['warn'], row(T3t))
     lift(T3t); drop('.atk-strip-box.new'); lift(T5); drop('.atk-strip-box', 2)
     ok('after it, in a wave of its own, it is as it should be', not row(T3t)['warn'] and [w[1] for w in waves()] == [[T1, T4], [T2], [T3t, T5]], (row(T3t), waves()))
@@ -167,7 +167,7 @@ with sync_playwright() as p:
     rec = lambda: ev(f"() => JSON.parse(JSON.stringify(getProject('{gp}').attacks.slice(-1)[0]))")
     answers('attack', a, ok=True, attack=a['attack'], env='env-1', base='main', tasks=[{'key': t['key'], 'ok': True, 'thread': 'mcp:w1-' + str(i), 'branch': t['branch']} for i, t in enumerate(a['tasks'])])
     LAST = 'The full tests, then the push'
-    rn = lambda: ev("() => [...document.querySelectorAll('.atk-rwave')].map(s => ({ n: s.querySelector('.atk-g-n').textContent, name: s.querySelector('.atk-ms-name').textContent, say: s.querySelector('.atk-rwave-say').textContent, at: [...s.classList].find(c => /^s-/.test(c)).slice(2), rows: [...s.querySelectorAll('.atk-row-title')].map(e => e.textContent), start: (s.querySelector('.atk-start') || {}).textContent || '', test: [...s.querySelectorAll('.atk-test')].map(e => e.textContent).join('|') }))")
+    rn = lambda: ev("() => [...document.querySelectorAll('.atk-rwave')].map(s => ({ n: s.querySelector('.atk-g-n').textContent, name: s.querySelector('.atk-ms-name').textContent, say: s.querySelector('.atk-rwave-say').textContent, at: [...s.classList].find(c => /^s-/.test(c)).slice(2), rows: [...s.querySelectorAll('.atk-row-title')].map(e => e.textContent), start: (s.querySelector('.atk-start') || {}).textContent || '', why: (s.querySelector('.atk-needs') || {}).textContent || '' }))")
     def run(ask, states, **kw):                                # what the watcher says of a wave's run
         return {'id': ask['attack'], 'project': 'Garden planner', 'folder': FOLDER, 'base': 'main', 'started': rec()['at'], 'state': 'running', 'env': 'env-1', 'line': [], 'on': {}, 'merge': {}, 'finish': {}, 'reviewer': {},
                 'tasks': [{'key': t['key'], 'title': t['title'], 'branch': t['branch'], 'kind': 'build', 'thread': 'mcp:w-' + t['key'], 'state': states[i] if isinstance(states, list) else states, **({'version': '1.2.' + str(i)} if (states[i] if isinstance(states, list) else states) == 'merged' else {})} for i, t in enumerate(ask['tasks'])], **kw}
@@ -176,7 +176,7 @@ with sync_playwright() as p:
     tile = lambda: text('.atk-tiles .atk-t:first-child .atk-t-sub')
     watch([w1(['working', 'merged'])]); got = rn()
     ok('it shows all its waves: the one at work with its rows, the ones after it dimmed, each waiting for the one before (A2)', [(w['n'], w['at'], w['say'], w['rows']) for w in got] == [('1', 'work', '1 of 2 merged', [T4, T1, LAST]), ('2', 'later', SOME, [T2]), ('3', 'later', SOME, [T3t, T5])], got)
-    ok('each by its name, the one at work with what to test', [w['name'] for w in got] == ['Beds you can draw', 'A plan you can keep', 'Wave 3'], got)
+    ok('each by its name, and one with a reason to come after the one before says it', [w['name'] for w in got] == ['Beds you can draw', 'A plan you can keep', 'Wave 3'] and [bool(w['why']) for w in got] == [False, True, False] and 'A plan is made of the beds.' in got[1]['why'] and '1' in got[1]['why'], got)
     ok('its tile and the button count every task', btn() == ['Attack1/5', False], (tile(), btn()))
     ok('what is merged leaves the building\'s own waves', waves()[0][1] == [T1], waves())
     pg.wait_for_timeout(1600); pg.screenshot(path=str(SHOTS / 'test136_running.png'))
@@ -197,7 +197,7 @@ with sync_playwright() as p:
     over = w1('merged', state='finished', ended=ev('() => Date.now()'), pushed=True)
     watch([over]); got = rn()
     ok('the wave done, the attack stays open: it is folded with a tick, and the next is ready', [(w['at'], w['say'], w['rows']) for w in got[:3]] == [('done', SOME, []), ('ready', SOME, [T2]), ('later', SOME, [T3t])] and not rec().get('end'), got)
-    ok('it says what to test, and has the button', got[1]['start'] == 'Start wave 2', got[1])
+    ok('it still says why it comes after it, and has the button', got[1]['start'] == 'Start wave 2' and 'A plan is made of the beds.' in got[1]['why'], got[1])
     ok('with the red mark on the Attack button, and its tile saying it', btn() == ['Attack2/5', True] and tile() == 'Start wave 22/5' and has('.atk-tiles .atk-t-dot'), (btn(), tile()))
     ok('the push has its rocket, and the street party waits for the last wave', [r['id'] for r in ev('() => window.__rockets')] == ['attack:' + a['attack']] and ev('() => window.__parties') == 0, ev('() => [window.__rockets, window.__parties]'))
     ok('Claude\'s crew on the map wait for him, as when a thread asks', ev(f"() => Attack.crewMood(getProject('{gp}'))") == 'ask')
@@ -260,7 +260,7 @@ with sync_playwright() as p:
     ok('over, with what it merged and pushed, and its street party', r.get('end') and r.get('pushed') and not r.get('stopped') and [w['n'] for w in r['waves']] == [1, 2, 3] and ev('() => window.__parties') == 1, (r, toast()))
     ok('the wave that never started is back among the building\'s', [w[1] for w in waves()][-1] == [T5], waves())
     ev("() => document.querySelector('[data-key=\"tile-new\"]').click()"); pg.wait_for_timeout(200)
-    ev(f"() => {{ const p = getProject('{gp}'); p.attacks = []; for (const t of p.todos) delete t.threads; p.attackPlan = {{ waves: [{{ name: 'One', test: '', tasks: [{{ id: '{ids[T1]}' }}, {{ id: '{ids[T4]}' }}] }}, {{ name: '', tasks: [{{ id: '{ids[T2]}' }}] }}, {{ name: 'Three', tasks: [{{ id: '{ids[T3t]}' }}] }}], at: Date.now(), hand: 'made', auto: true }}; changed(p); Attack._test.pick('{gp}', ['{ids[T1]}', '{ids[T4]}', '{ids[T2]}', '{ids[T3t]}']); }}"); pg.wait_for_timeout(150)
+    ev(f"() => {{ const p = getProject('{gp}'); p.attacks = []; for (const t of p.todos) delete t.threads; p.attackPlan = {{ waves: [{{ name: 'One', tasks: [{{ id: '{ids[T1]}' }}, {{ id: '{ids[T4]}' }}] }}, {{ name: '', tasks: [{{ id: '{ids[T2]}' }}] }}, {{ name: 'Three', tasks: [{{ id: '{ids[T3t]}' }}] }}], at: Date.now(), hand: 'made', auto: true }}; changed(p); Attack._test.pick('{gp}', ['{ids[T1]}', '{ids[T4]}', '{ids[T2]}', '{ids[T3t]}']); }}"); pg.wait_for_timeout(150)
     ok('with the tick on before an attack, the foot says the next starts by itself', ev("() => document.querySelector('[data-key=\"g-auto\"]').checked"), text('#atkWhy'))
     pg.click('#atkGo'); pg.wait_for_timeout(400); a = asks()[-1]
     ok('and the click carries the waves after it', [[t['title'] for t in g['tasks']] for g in a['then']] == [[T2], [T3t]], a.get('then'))
@@ -278,7 +278,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100); ok('Not yet, or Esc, leaves them', not has('.atk-sure') and focus() == 'atkAnalyze', focus())
     pg.click('#atkAnalyze'); pg.wait_for_timeout(100); pg.click('.atk-foot .atk-sure-yes'); pg.wait_for_timeout(300)
     m = files(r'^t3/send-')[-1]['message']; ok('asked, Claude is told of his waves', len(files(r'^t3/send-')) == n + 1 and 'roup' not in m.replace('attack-groups', '').replace('"groups"', ''), m[:900])
-    inbox([{'do': 'attack-groups', 'groups': [{'name': 'All of it', 'test': 'Try it.', 'tasks': [{'task': t} for t in (T1, T2, T3t)]}, {'name': 'The rest', 'test': 'Try it.', 'tasks': [{'task': T4, 'after': [T1], 'why': 'x'}]}]}]); pg.wait_for_timeout(100)
+    inbox([{'do': 'attack-groups', 'groups': [{'name': 'All of it', 'tasks': [{'task': t} for t in (T1, T2, T3t)]}, {'name': 'The rest', 'needs': 'It is built on it.', 'tasks': [{'task': T4, 'after': [T1], 'why': 'x'}]}]}]); pg.wait_for_timeout(100)
     ok('Claude\'s take their place, his one press away', heads() == ['All of it', 'The rest'] and text('.atk-sorted .note').startswith('Claude\u2019s suggestion, '), (heads(), text('.atk-sorted')))
     pg.screenshot(path=str(SHOTS / 'test136_claude.png'))
     quiet(); pg.click('.atk-was'); pg.wait_for_timeout(150)
@@ -287,9 +287,9 @@ with sync_playwright() as p:
     ok('the one in no wave is folded away', not has('.atk-none .atk-task'), text('.atk-none')); pg.click('[data-key="loose"]'); pg.wait_for_timeout(400)
     lift(T5); drop('.atk-wave', 1); ok('Claude\'s, changed by him, say so', plan()['hand'] == 'changed', text('.atk-sorted .note'))
     # how an older city kept them
-    old = ev("""() => sanitizeProjects([{ id: 'x', name: 'X', todos: [], attackPlan: { groups: [{ name: 'G', test: 't', tasks: [{ id: 'a' }] }], at: 5, auto: true },
+    old = ev("""() => sanitizeProjects([{ id: 'x', name: 'X', todos: [], attackPlan: { groups: [{ name: 'G', needs: 'n', test: 't', tasks: [{ id: 'a' }] }], at: 5, auto: true },
       attacks: [{ id: 'a1', at: 9, folder: 'C:\\\\x', tasks: [{ id: 'a', key: 'a', title: 'A', branch: 'attack/a' }], then: [{ id: 'a2', name: 'Next', tasks: [{ id: 'b', key: 'b', title: 'B', branch: 'attack/b', ra: '' }] }] }] }])[0].p""")
-    ok('groups and what followed an attack, from before, read as waves', old['attackPlan'] == {'waves': [{'name': 'G', 'test': 't', 'tasks': [{'id': 'a'}]}], 'at': 5, 'auto': True} and old['attacks'][0]['auto'] is True and [(w['id'], w['n'], w['name']) for w in old['attacks'][0]['waves']] == [('a1', 1, ''), ('a2', 2, 'Next')] and old['attacks'][0]['tasks'][0]['w'] == 'a1', old)
+    ok('groups and what followed an attack, from before, read as waves', old['attackPlan'] == {'waves': [{'name': 'G', 'needs': 'n', 'tasks': [{'id': 'a'}]}], 'at': 5, 'auto': True} and old['attacks'][0]['auto'] is True and [(w['id'], w['n'], w['name']) for w in old['attacks'][0]['waves']] == [('a1', 1, ''), ('a2', 2, 'Next')] and old['attacks'][0]['tasks'][0]['w'] == 'a1', old)
     pg.set_viewport_size({'width': 720, 'height': 1000}); pg.wait_for_timeout(300)
     wide = ev("() => { const m = document.querySelector('#attackView'); return [m.scrollWidth - m.clientWidth, [...m.querySelectorAll('.atk-task, .atk-wave-head, .atk-by')].some(e => e.getBoundingClientRect().right > m.getBoundingClientRect().right + 1)]; }")
     ok('on a narrow window nothing runs off the panel', wide == [0, False], wide); pg.screenshot(path=str(SHOTS / 'test136_narrow.png'))

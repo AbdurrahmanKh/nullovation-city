@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.18 (2026-12-31)
+
+Each wave of an attack says why it needs the one before it (his task "Say why each wave needs the one before it, instead of what to test").
+- **Why after wave 1:** one sentence under the name of every wave but the first, before an attack and while it runs. Its number follows the waves as they are moved, and a reason that no longer holds is not shown.
+- **What to test** is gone from the waves, from what the leader says and from the toast between two waves.
+- **Analyze** has clear rules for when a task waits for another: only when it needs what that one makes, that one decides how it looks or works, or both settle the same question. What waits for nothing goes in wave 1, and everything else right after the last task it waits for.
+- **The nullovation-city skill (0.1.25)** has the same rules, and its checker refuses a later wave with no reason and a task that could go in an earlier wave.
+
 ## 1.1.17 (2026-12-31)
 
 A link in a leader's conversation opens what it names (his task "Analyze : everything else in T3", from Everything Else in T3, Round 1).

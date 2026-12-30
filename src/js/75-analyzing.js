@@ -255,7 +255,7 @@ const Analyzing = (() => {
       r.animate([{ opacity: 0 }, { opacity: 0, offset: 0.999 }, { opacity: 1 }], { duration: at, fill: 'backwards' });
       n.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, delay: at, fill: 'forwards' }); n.dot.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 1, delay: at, fill: 'forwards' });
     });
-    for (const e of col.querySelectorAll('.atk-ms-row, .atk-test, .atk-sorted, .atk-none-h, .atk-none-name, .atk-task[data-id]')) if (!rows.includes(e)) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: gone - 120, fill: 'backwards' });
+    for (const e of col.querySelectorAll('.atk-ms-row, .atk-wave-say, .atk-sorted, .atk-none-h, .atk-none-name, .atk-task[data-id]')) if (!rows.includes(e)) e.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 260, delay: gone - 120, fill: 'backwards' });
     for (const e of col.querySelectorAll('.atk-none')) e.animate({ borderTopColor: ['transparent', getComputedStyle(e).borderTopColor] }, { duration: 260, delay: gone - 120, fill: 'backwards' });      // its line would cross the cork
     S.el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, delay: gone - 380, easing: 'steps(6, end)', fill: 'both' });
     col.style.minHeight = S.H + 34 + 'px';                       // the panel's foot stays where it is until the board is gone
