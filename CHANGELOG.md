@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.14 (2026-12-30)
+
++ Task stays beside New project when the side bar scrolls (his report: "task used to be beside new project now it is lower").
+- **The side bar's scroll bar** is thin, and its room is always kept, so nothing in the side bar moves when its lists grow past the window. Until now it took 15 px once they did, and + Task dropped under New project.
+
 ## 1.1.13 (2026-12-30)
 
 The Nullovation Cafe, where the leaders meet for a coffee and talk (his task "the leaders hangout in the coffee place and talk about what is been done").

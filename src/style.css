@@ -128,6 +128,8 @@ select.field { appearance: none; -webkit-appearance: none; padding-right: 30px; 
   border-right: 2px solid var(--ink);
   overflow-y: auto;
 }
+/* the scroll bar is thin and its room is always kept, out of the right padding, so + Task stays beside + New project when the lists run past the window (1.1.14) */
+@media (hover: hover) and (pointer: fine) { #menu { padding-right: 9px; scrollbar-gutter: stable; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; } }
 .brand { display: flex; align-items: center; gap: 10px; }
 .brand-mark { flex: none; display: block; }
 .brand-name { margin: 0; font: 700 25px/1 var(--f-pixel); letter-spacing: .01em; }

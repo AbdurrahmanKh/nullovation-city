@@ -164,4 +164,17 @@ with sync_playwright() as p2:
        and [x[0] for x in sizes] == ['btnOpenAllTasks', 'btnOpenLeaders', 'btnOpenReports', 'btnOpenSettings'])
     box = q.locator('.sb-foot').bounding_box(); q.screenshot(path=str(SH / '102-foot.png'), clip={'x': 0, 'y': box['y'] - 10, 'width': 292, 'height': box['height'] + 20})
     b2.close()
+# 1.1.14: + Task stays beside New project when the lists run past the window; a scroll bar takes room, as on his screen
+with sync_playwright() as p3:
+    b3 = p3.chromium.launch(channel='chrome', ignore_default_args=['--hide-scrollbars'])
+    seen = []
+    for h in (1300, 500):
+        q = b3.new_page(viewport={'width': 1440, 'height': h}); q.on('pageerror', lambda e: errors.append(str(e)))
+        q.add_init_script(TEST_CITY); q.goto(FILE); q.wait_for_selector('#btnTask'); q.wait_for_timeout(1500)
+        seen.append(q.evaluate('''() => { const m = document.querySelector('#menu'), r = s => { const b = document.querySelector(s).getBoundingClientRect(); return [b.left, b.top, b.width].map(Math.round); };
+          return { scrolls: m.scrollHeight > m.clientHeight, room: Math.round(document.querySelector('.new-btns').clientWidth), n: r('#btnNew'), t: r('#btnTask') }; }'''))
+        q.screenshot(path=str(SH / f'103-task-{h}.png'), clip={'x': 0, 'y': 0, 'width': 300, 'height': min(h, 700)})
+    ok(f'+ Task sits beside New project with the lists scrolling or not ({seen})', [s['scrolls'] for s in seen] == [False, True] and all(s['n'][1] == s['t'][1] and s['t'][0] > s['n'][0] for s in seen))
+    ok('and the side bar is as wide inside either way, 250 px or more', seen[0]['room'] == seen[1]['room'] >= 250)
+    b3.close()
 print(errors or 'no console errors')
