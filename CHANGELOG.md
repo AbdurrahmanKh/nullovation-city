@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.8 (2026-12-30)
+
+Links in a conversation open, a web page in the browser (his task "The links in chat are not clickable and doesn't open the browser").
+- **Links to files:** one written with its path between < and >, as Claude writes a path with spaces, opens; until now a click on it did nothing. One that names a line, such as page.js:42, finds its file.
+- **Web addresses:** one in your own messages or in Claude's questions is a link, and so is one Claude writes in code marks.
+- **Web pages on this PC:** a link to an .html file opens it in the browser rather than selecting it in its folder, once the folder links setup has run again (Settings, Links, Get the setup).
+- **Descriptions and notes:** read their links the same way, and keep the text as it was written.
+
 ## 1.1.7 (2026-12-30)
 
 Every time on the 12 hour clock, all over the city (his task "Show every time in the 12 hour clock, all over the city").

@@ -61,6 +61,10 @@ with sync_playwright() as p:
        ev("(s) => { const p = Markdown.read(s).child(1), m = []; p.forEach(c => c.marks.forEach(x => m.push(x.type.name))); return [...new Set(m)].sort().join(); }", SAME[5]) == 'code,em,link,strike,strong')
     ok('a bare address is a link; "[Need Wizard]", "#1" and "5 * 3" stay text', ev("(s) => { const p = Markdown.read(s).firstChild, links = []; p.forEach(c => c.marks.forEach(m => m.type.name === 'link' && links.push(c.text))); return links; }", SAME[6]) == ['https://example.com/a_(b)']
        and ev("(s) => Markdown.read(s).firstChild.type.name", SAME[6]) == 'paragraph')
+    kept = '[a](<D:/My plans/a (1).html>), [b](https://example.com/a_(b)) and [c](https://example.com "The guide"), "https://example.com/d". <https://example.com/e>'
+    r = ev("(s) => [Markdown.write(Markdown.read(s)), [...Markdown.dom(s).querySelectorAll('a')].map(a => a.getAttribute('href'))]", kept)
+    ok(f'a link written any of these ways opens, and the text comes back as written ({r[1]})', r == [kept, ['file:///D:/My%20plans/a%20(1).html', 'https://example.com/a_(b)', 'https://example.com', 'https://example.com/d', 'https://example.com/e']])
+    ok('no script gets in that way', ev("() => [...Markdown.dom('[x](<javascript:alert(1)>)').querySelectorAll('a')].every(a => !a.hasAttribute('href'))"))
     ticked = ev("(s) => Markdown.tick(s, s.split('\\n').indexOf('- [ ] A box to tick'), true)", SAME[5])
     ok('a box ticked where it is read changes its one line, nothing else', ticked == SAME[5].replace('- [ ] A box to tick', '- [x] A box to tick'))
 

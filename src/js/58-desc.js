@@ -22,7 +22,7 @@ const Desc = (() => {
     if ($s.parent.type.spec.code) return null;
     return state.tr.replaceWith(s, end, S.text(m[1], type.create().addToSet($s.marks()))).removeStoredMark(type);
   });
-  const linkRule = new P.InputRule(/(?:^|[^!])\[([^\]]+)\]\(([^)]+)\)$/, (state, m, start, end) => {
+  const linkRule = new P.InputRule(/(?:^|[^!])\[([^\]]+)\]\((<[^<>]+>|[^<)][^)]*)\)$/, (state, m, start, end) => {
     const s = start + m[0].indexOf('[');
     return state.tr.replaceWith(s, end, S.text(m[1], M.link.create({ href: m[2].trim() }).addToSet(state.doc.resolve(s).marks()))).removeStoredMark(M.link);
   });

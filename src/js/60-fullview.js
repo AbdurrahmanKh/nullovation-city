@@ -35,15 +35,18 @@ function paragraphs(text) {
     return p;
   });
 }
+/* a web page on a drive of this PC, as the helper knows one */
+const isPage = win => /^[A-Za-z]:\\.*\.html?$/i.test(win);
 /* Where a link goes when clicked, the same in the project view and on the shortcut wheel: a folder or file on this
-   PC opens in File Explorer with the setup, or else in the browser; anything else in a new tab. href is null when
+   PC opens in File Explorer with the setup, or else in the browser; a web page on this PC (.html) opens in the browser
+   either way, by the setup's helper; anything else in a new tab. href is null when
    the address cannot be opened. A link without a label shows the name its address suggests. */
 function linkTarget(l) {
   const win = winPathOf(l.url);
   if (win) {
     const inExplorer = explorerLinks(), copies = !inExplorer && location.protocol !== 'file:';
     return { win, href: inExplorer ? explorerHref(win) : fileUrlOf(win), blank: !inExplorer, copies, name: l.label || suggestLabel(win) || win,
-      title: (inExplorer ? 'Opens in File Explorer: ' : copies ? 'Copies the path: ' : 'Opens in the browser: ') + win };
+      title: (inExplorer ? (isPage(win) ? 'Opens in your browser: ' : 'Opens in File Explorer: ') : copies ? 'Copies the path: ' : 'Opens in the browser: ') + win };
   }
   const url = safeUrl(l.url);
   return { win: null, href: url, blank: true, name: l.label || suggestLabel(l.url) || l.url || 'Link', title: url || 'This address cannot be opened. Fix it with the pencil.' };

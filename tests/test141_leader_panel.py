@@ -433,6 +433,24 @@ with sync_playwright() as p:
     ok('T3 closed: said over the box, the conversation still to read', js("() => document.querySelector('#pvLeader .ch-shut > span:nth-child(2)').textContent") == 'T3 is closed. What you write waits here.' and len(flow()) >= n - 1 and any(x[0] == 'mine' for x in flow()), flow())
     pg.click('#chOpenApp-mid'); ok('Open T3 opens it', len(js('() => window.__opened')) == 1 and js('() => window.__opened[0]').startswith('t3code://'), js('() => window.__opened'))
     watch(base); until(pg, "() => !document.querySelector('#pvLeader .ch-shut')", 3000)
+    # ---------- the links in it (his task "The links in chat are not clickable and doesn't open the browser") ----------
+    ctx.route('https://example.com/**', lambda r: r.fulfill(body='here', content_type='text/html'))
+    chat('mcp:talk', TALK, talk + [item(4, 'you', 3, 'I read https://example.com/tomatoes, is it right?', 2),
+        item(6, 'claude', 2, 'Mostly. [The guide](<https://example.com/guide one>) and [the mock](<D:/My Garden (old)/beds-mock.html>), with [the plan](D:\\Garden\\plan.md:42) beside it. Or `https://example.com/code`.', 2)])
+    pick('t:mcp:talk'); until(pg, "() => document.querySelectorAll('#pvLeader .ch-text a.md-a').length === 5", 4000)
+    hrefs = lambda: js("() => [...document.querySelectorAll('#pvLeader .ch-text a.md-a')].map(a => [a.textContent, a.getAttribute('href'), a.target])")
+    ok('every link in a conversation goes somewhere: his own addresses, and Claude\'s, a path between < and > too', hrefs() == [['https://example.com/tomatoes', 'https://example.com/tomatoes', '_blank'], ['The guide', 'https://example.com/guide one', '_blank'],
+       ['the mock', 'file:///D:/My%20Garden%20(old)/beds-mock.html', '_blank'], ['the plan', 'file:///D:/Garden/plan.md', '_blank'], ['https://example.com/code', 'https://example.com/code', '_blank']], hrefs())
+    went = []
+    for n in (0, 1, 4):
+        with ctx.expect_page(timeout=5000) as np: pg.click(f'#pvLeader .ch-text a.md-a >> nth={n}')
+        np.value.wait_for_load_state(); went.append(np.value.url); np.value.close()
+    ok(f'a click opens it in a tab of the browser ({went})', went == ['https://example.com/tomatoes', 'https://example.com/guide%20one', 'https://example.com/code'], went)
+    js("() => { localStorage.setItem('nullovation-city:explorerLinks', '1'); Chat._test.view('mid').blocks.clear(); FullView.render(); }"); pg.wait_for_timeout(200)
+    got = js("() => [...document.querySelectorAll('#pvLeader .ch-text a.md-a')].slice(2, 4).map(a => [a.getAttribute('href'), a.title])")
+    ok('with the folder links\' setup, a page on this PC is said to open in the browser, any other file in File Explorer', got == [['nullovation-folder:D%3A%5CMy%20Garden%20(old)%5Cbeds-mock.html', 'Opens in your browser: D:\\My Garden (old)\\beds-mock.html'],
+       ['nullovation-folder:D%3A%5CGarden%5Cplan.md', 'Opens in File Explorer: D:\\Garden\\plan.md']], got)
+    pg.screenshot(path=str(SH / '1414-links.png')); js("() => localStorage.removeItem('nullovation-city:explorerLinks')")
     js("() => FullView.close()")
 
     # ---------- a building with nothing going on, and a long About (M3, 18 and 19) ----------

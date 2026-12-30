@@ -1,6 +1,6 @@
-import pathlib
+import pathlib, subprocess, sys, urllib.parse
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, open_settings, close_settings
+from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, open_settings, close_settings, work_dir
 
 SETUP = (ROOT / 'src' / 'setup' / 'nullovation-folder-links.ps1').read_text(encoding='utf-8')
 errors = []
@@ -45,7 +45,7 @@ with sync_playwright() as p:
     got = pathlib.Path(dl.value.path()).read_text()
     ok('Get the setup saves the setup script, exactly as written', dl.value.suggested_filename == 'nullovation-folder-links.ps1' and got == SETUP)
     ok('the setup registers only for this user, and can be undone', 'HKCU:\\Software\\Classes\\$scheme' in got and '-Uninstall' in got and 'HKLM' not in got)
-    ok('the helper accepts drive and share paths only, and never runs a file', "'^(?:[A-Za-z]:\\\\|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)'" in got and '/select,' in got and 'Invoke-Item' not in got)
+    ok('the helper accepts drive and share paths only, and never runs a file but opening a web page', "'^(?:[A-Za-z]:\\\\|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)'" in got and '/select,' in got and 'Invoke-Item' not in got)
     pg.check('#optExplorer'); pg.wait_for_timeout(150)
     open_btn = lambda: (js("() => MapView.setCam({ x: 0, y: 230, z: 2 })"), pg.wait_for_timeout(250))
     open_btn()
@@ -69,4 +69,18 @@ with sync_playwright() as p:
     last = js(f"() => DB.projects.find(p => p.id === '{wz}').links.slice(-1)[0]")
     ok('it is saved as typed, as a folder link', last['url'] == 'E:\\Builds\\Nullovation' and last['icon'] == 'folder')
     b.close()
+
+# ---------- the helper itself, as Windows runs it, with what it would open written down instead ----------
+if sys.platform == 'win32':
+    d = pathlib.Path(work_dir('nc-12')); helper = d / 'open-folder.ps1'; page = d / 'Beds #1 100% (new).html'; doc = d / 'plan.md'; evil = d / 'run.html.bat'
+    helper.write_text(SETUP.split("@'\n", 1)[1].split("\n'@", 1)[0], encoding='utf-8-sig')
+    for f in (page, doc, evil): f.write_text('x', encoding='utf-8')
+    (d / 'try.ps1').write_text("param($h, $l)\nfunction Start-Process { param($FilePath, $ArgumentList) [Console]::Out.WriteLine($FilePath + '|' + $ArgumentList) }\nfunction Start-Sleep { }\n& $h $l\n", encoding='utf-8')
+    def opens(path):
+        r = subprocess.run(['powershell', '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', str(d / 'try.ps1'), str(helper), 'nullovation-folder:' + urllib.parse.quote(str(path), safe='')], capture_output=True, text=True, timeout=60)
+        return r.stdout.strip()
+    got = opens(page); exe, _, arg = got.partition('|')
+    ok(f'a web page on this PC opens in the browser by its address ({got})', exe.lower().endswith('.exe') and 'explorer.exe' not in exe.lower() and '%23' in arg and '%25' in arg and urllib.parse.unquote(arg.strip('"')) == urllib.parse.unquote(page.as_uri()))
+    got = [opens(x) for x in (doc, evil, d)]
+    ok(f'any other file is only selected in its folder, never opened, and a folder opens as before ({got})', all('explorer.exe|' in x.lower() for x in got) and [('/select,' in x) for x in got] == [True, True, False])
 print(errors or 'no console errors')

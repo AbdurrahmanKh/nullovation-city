@@ -261,7 +261,7 @@ const Chat = (() => {
     return h('div', { class: 'ch-row ' + (mine ? 'mine' : 'theirs') + (tail ? ' ch-tail' : '') + (cls ? ' ' + cls : '') }, face, h('div', { class: 'ch-b' + (long === false ? ' ch-long' : '') }, body,
       long === null ? null : h('button', { class: 'ch-all', type: 'button', 'aria-expanded': String(long) }, long ? 'Show less' : 'Show it all'), meta), foot);
   }
-  const wordsOf = text => String(text).split('\n').map(x => h('p', { dir: 'auto' }, x));
+  const wordsOf = text => String(text).split('\n').map(x => h('p', { dir: 'auto' }, ...Markdown.links(x)));
   const isLong = text => text.length > 1400 || text.split('\n').length > 18;
   const faceEl = (sp, on = true) => h('span', { class: 'ch-face' }, on ? News.faceOf(sp, 34) : null);
 
@@ -327,7 +327,7 @@ const Chat = (() => {
       else if (r.t === 'commit') el(r.k, h('div', { class: 'ch-did' }, ...r.els()));
       else if (r.t === 'reply') {
         const e = r.e;
-        el(r.k + 'q', bubbleEl({ kids: e.qs.flatMap(q => [q.head ? h('p', { class: 'ch-qh' }, q.head) : null, h('p', { dir: 'auto' }, q.q)]).filter(Boolean), time: e.at, face: faceEl(sp) }));
+        el(r.k + 'q', bubbleEl({ kids: e.qs.flatMap(q => [q.head ? h('p', { class: 'ch-qh' }, q.head) : null, h('p', { dir: 'auto' }, ...Markdown.links(q.q))]).filter(Boolean), time: e.at, face: faceEl(sp) }));
         mineBlock(r.k, { text: e.qs.map(q => q.a).join('\n'), at: r.at, mark: e.st === 'one' ? 'two' : e.st, e }, true);
       } else mineBlock(r.k, r.t === 'sent' ? { text: r.e.text, at: r.at, mark: r.e.st, queued: r.e.queued && r.e.st === 'one', e: r.e } : r, !(same && r.t === 'mine'));
     }
@@ -416,7 +416,7 @@ const Chat = (() => {
     const req = c.ask, got = picks.get(req.request) || {}, one = req.questions.length === 1 && !req.questions[0].multi;
     const body = req.questions.map((q, qi) => {
       const sel = got[q.id], has = l => (q.multi ? Array.isArray(sel) && sel.includes(l) : sel === l);
-      return h('div', { class: 'ch-ask-q' }, q.header ? h('p', { class: 'ch-qh', dir: 'auto' }, q.header) : null, h('p', { class: 'lc-part-text', dir: 'auto' }, q.question),
+      return h('div', { class: 'ch-ask-q' }, q.header ? h('p', { class: 'ch-qh', dir: 'auto' }, q.header) : null, h('p', { class: 'lc-part-text', dir: 'auto' }, ...Markdown.links(q.question)),
         h('div', { class: 'ld-acts lc-part-acts', role: q.multi ? 'group' : 'radiogroup', 'aria-label': q.header || q.question }, ...(q.options || []).map((o, oi) => {
           const rec = REC.test(o.label), label = o.label.replace(REC, '');
           return h('button', { id: 'chQ-' + where + '-' + qi + '-' + oi, class: 'btn btn-small ld-q-opt' + (rec ? ' rec' : '') + (has(o.label) ? ' on' : ''), type: 'button', 'aria-pressed': String(has(o.label)),

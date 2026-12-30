@@ -58,6 +58,28 @@ const Markdown = (() => {
   const N = S.nodes, M = S.marks;
 
   /* ---------- reading a line ---------- */
+  /* Where a link goes, in brackets: an address, or one between < and >, as a path with spaces is written; a ( ) inside it
+     stays with it. The text keeps it as written (write), and hrefOf is the address alone: with no < >, no "title" after
+     it, and for a file on this PC no line number (page.js:42, page.js#L42), which File Explorer cannot find. */
+  const TO = '<[^<>\\n]+>|(?:[^()]|\\([^()]*\\))+';
+  const LINK = new RegExp('^\\[([^\\]]+)\\]\\((' + TO + ')\\)');
+  const hrefOf = raw => {
+    let u = String(raw || '').trim();
+    const m = u.match(/^<([^<>]*)>/);
+    u = m ? m[1].trim() : u.replace(/\s+(?:"[^"]*"|'[^']*')$/, '');
+    if (!winPathOf(u)) return u;
+    if (/%[0-9a-f]{2}/i.test(u) && !/^file:/i.test(u)) { try { u = decodeURIComponent(u); } catch (e) { /* a % of its own */ } }
+    return u.replace(/(?:#L\d+(?:-L?\d+)?|(\.\w+):\d+(?::\d+)?)$/i, '$1');
+  };
+  /* an address written bare, with what only ends the sentence left off it */
+  const URL_AT = /^https?:\/\/[^\s<>"`]+/i;
+  const bareUrl = (s, i) => {
+    const m = (i === 0 || !/[\p{L}\p{N}_]/u.test(s[i - 1])) && s.slice(i).match(URL_AT);
+    if (!m) return null;
+    let u = m[0].replace(/[.,;:!?'*]+$/, '');
+    if (u.endsWith(')') && !u.includes('(')) u = u.slice(0, -1).replace(/[.,;:!?'*]+$/, '');
+    return /^https?:\/\/./i.test(u) ? u : null;
+  };
   function inline(s, marks = []) {
     const out = []; let buf = '', i = 0;
     const flush = () => { if (buf) { out.push(S.text(buf, marks)); buf = ''; } };
@@ -66,15 +88,11 @@ const Markdown = (() => {
       const r = s.slice(i), c = s[i]; let m = null;
       if (c === '`' && (m = r.match(/^(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/))) { flush(); out.push(S.text(m[2], add(M.code))); }
       else if (c === '!' && (m = r.match(/^!\[([^\]]*)\]\(([^)\s]+)\)/))) { flush(); out.push(N.image.create({ src: m[2], alt: m[1] })); }
-      else if (c === '[' && (m = r.match(/^\[([^\]]+)\]\(([^)]+)\)/))) { flush(); out.push(...inline(m[1], add(M.link, { href: m[2].trim() }))); }
+      else if (c === '[' && (m = r.match(LINK))) { flush(); out.push(...inline(m[1], add(M.link, { href: m[2].trim() }))); }
       else if (c === '*' && (m = r.match(/^\*\*(?=\S)([\s\S]*?\S)\*\*/))) { flush(); out.push(...inline(m[1], add(M.strong))); }
       else if (c === '~' && (m = r.match(/^~~(?=\S)([\s\S]*?\S)~~/))) { flush(); out.push(...inline(m[1], add(M.strike))); }
       else if (c === '*' && s[i - 1] !== '*' && (m = r.match(/^\*(?=[^\s*])([\s\S]*?[^\s*])\*(?!\*)/))) { flush(); out.push(...inline(m[1], add(M.em))); }
-      else if (/[hH]/.test(c) && (i === 0 || /[\s(]/.test(s[i - 1])) && (m = r.match(/^https?:\/\/[^\s<]+/i))) {
-        let u = m[0].replace(/[.,;:!?'"]+$/, '');
-        if (u.endsWith(')') && !u.includes('(')) u = u.slice(0, -1);
-        flush(); out.push(S.text(u, add(M.link, { href: u, bare: true }))); m = [u];
-      }
+      else if (/[hH]/.test(c) && (m = bareUrl(s, i))) { flush(); out.push(S.text(m, add(M.link, { href: m, bare: true }))); m = [m]; }
       if (m) { i += m[0].length; continue; }
       buf += c; i++;
     }
@@ -258,16 +276,36 @@ const Markdown = (() => {
   }
 
   /* the description to read: links that open as the project's links do, and boxes to tick unless it is only to read */
+  function aim(a, to) {
+    const t = linkTarget({ url: hrefOf(to) });
+    if (t.href) a.setAttribute('href', t.href);
+    if (t.blank) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
+    a.title = t.title;
+    if (t.copies) a.addEventListener('click', linkClick(t));
+    if (!t.href) a.addEventListener('click', e => e.preventDefault());
+    return a;
+  }
+  /* plain words with the web addresses in them as links, for what is not Markdown: your own messages, and a question */
+  function links(text) {
+    const s = String(text || ''), out = [];
+    let from = 0;
+    for (let i = 0; i < s.length; i++) {
+      const u = /[hH]/.test(s[i]) && bareUrl(s, i);
+      if (!u) continue;
+      if (i > from) out.push(s.slice(from, i));
+      out.push(aim(h('a', { class: 'md-a' }, u), u));
+      from = i + u.length; i = from - 1;
+    }
+    if (from < s.length) out.push(s.slice(from));
+    return out;
+  }
   function dom(text, { readOnly = false } = {}) {
     const frag = PM.DOMSerializer.fromSchema(S).serializeFragment(read(text).content);
     for (const cb of frag.querySelectorAll('input.cb')) cb.disabled = readOnly;
-    for (const a of frag.querySelectorAll('a.md-a')) {
-      const t = linkTarget({ url: a.getAttribute('data-href') });
-      if (t.href) a.setAttribute('href', t.href);
-      if (t.blank) { a.target = '_blank'; a.rel = 'noopener noreferrer'; }
-      a.title = t.title;
-      if (t.copies) a.addEventListener('click', linkClick(t));
-      if (!t.href) a.addEventListener('click', e => e.preventDefault());
+    for (const a of frag.querySelectorAll('a.md-a')) aim(a, a.getAttribute('data-href'));
+    for (const c of frag.querySelectorAll('code')) {                         // an address in code marks opens too
+      const u = c.textContent;
+      if (!c.closest('pre, a') && bareUrl(u, 0) === u) { const a = aim(h('a', { class: 'md-a' }), u); c.replaceWith(a); a.append(c); }
     }
     return frag;
   }
@@ -296,5 +334,5 @@ const Markdown = (() => {
   /* a plain line without its bullet, number or box, to name something by */
   const bare = line => line.trim().replace(/^(?:[\u2022\u2610\u2611]|\d{1,9}[.)])\s+/, '');
 
-  return { schema: S, read, write, tick, dom, plain, bare, inline, safeHref, imgSrc };
+  return { schema: S, read, write, tick, dom, links, plain, bare, inline, safeHref, imgSrc };
 })();

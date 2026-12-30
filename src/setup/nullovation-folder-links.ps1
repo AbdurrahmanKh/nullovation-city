@@ -7,9 +7,10 @@ this PC: right-click this file and choose Run with PowerShell. No admin rights n
 it only touches your own user account.
 
 What the helper accepts: a folder or a file on a drive or a network share, nothing
-else. A folder opens in File Explorer; a file opens its folder with the file selected.
-It never runs or opens a file itself, so a link from any other website can do no more
-than open a folder window.
+else. A folder opens in File Explorer; a file opens its folder with the file selected; a
+web page on a drive of this PC (.html, .htm) opens in your browser, as a double-click on it
+would. It never runs or opens any other file, so a link from any other website can do no
+more than open a folder window or a web page you already have.
 
 Or run it from a normal PowerShell window (no admin needed), in the folder where you saved it:
   powershell -ExecutionPolicy Bypass -File .\nullovation-folder-links.ps1
@@ -46,7 +47,7 @@ New-Item -ItemType Directory -Path $dir -Force | Out-Null
 param([string]$Link)
 # Opens a Nullovation City folder link in File Explorer. Only paths on a drive (C:\...) or a
 # network share (\\server\share\...) are accepted. A folder opens; a file opens its folder with
-# the file selected. Nothing is ever run. Each click is noted in last-link.txt beside this file.
+# the file selected, and a web page (.html, .htm) on a drive opens in the browser. Nothing else is ever opened or run. Each click is noted in last-link.txt beside this file.
 $log = Join-Path $PSScriptRoot 'last-link.txt'
 function Note([string]$t) { try { Set-Content -LiteralPath $log -Value ((Get-Date -Format s) + "`r`n" + $t + "`r`nReceived: " + $Link) -Encoding UTF8 } catch { } }
 function Say([string]$t) { try { (New-Object -ComObject WScript.Shell).Popup($t, 10, 'Nullovation City', 48) | Out-Null } catch { } }
@@ -62,6 +63,23 @@ if ($path -notmatch '^(?:[A-Za-z]:\\|\\\\[^\\]+\\[^\\]+)') {
     exit 1
 }
 $explorer = Join-Path $env:SystemRoot 'explorer.exe'
+# The browser Windows opens web links with, asked by name: .html files may belong to an editor.
+function Get-Browser {
+    try {
+        $id = (Get-ItemProperty -LiteralPath 'HKCU:\Software\Microsoft\Windows\Shell\Associations\UrlAssociations\https\UserChoice').ProgId
+        $cmd = (Get-Item -LiteralPath "Registry::HKEY_CLASSES_ROOT\$id\shell\open\command").GetValue('')
+        if ($cmd -match '^\s*(?:"([^"]+\.exe)"|(\S+\.exe))') { $exe = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }; if (Test-Path -LiteralPath $exe) { return $exe } }
+    } catch { }
+    return $null
+}
+if ($path -match '^[A-Za-z]:\\.*\.html?$' -and (Test-Path -LiteralPath $path -PathType Leaf)) {
+    $browser = Get-Browser
+    if ($browser) {
+        Note ('Opened in the browser: ' + $path)
+        Start-Process -FilePath $browser -ArgumentList ('"{0}"' -f ([System.Uri]$path).AbsoluteUri)
+        exit 0
+    }
+}
 if (Test-Path -LiteralPath $path -PathType Container) {
     Note ('Opened: ' + $path)
     Start-Process -FilePath $explorer -ArgumentList ('"{0}"' -f $path)
