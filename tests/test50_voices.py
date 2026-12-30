@@ -11,7 +11,7 @@ sounds and How it talks. Nothing saves until Save; closing the section (F1) or l
 asks Save it or Drop it. Hear it with the section closed types the line under the header while it plays (F2). A test has
 no ears: sounds are rendered offline."""
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SH, TEST_CITY
+from testkit import FILE, SH, TEST_CITY, round_news
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -266,7 +266,7 @@ with sync_playwright() as p:
     js("() => { if (Leaders.editorOpen()) Leaders.closeEditor(); if (Leaders.isOpen()) Leaders.close(); }"); pg.wait_for_timeout(200)
     js("() => News._test.typeMs(26)")
     clear()
-    js(f"() => News.add(getProject('{gp}'), 'round', {{ task: 'Draw the beds', round: 'Beds, Round 1' }})"); pg.wait_for_timeout(400)
+    round_news(pg, gp, js(f"() => getProject('{gp}').todos.find(t => !t.done).id"), 'Beds, Round 1'); pg.wait_for_timeout(400)
     ok(f"Quill says a round in his own voice ({said()})", said() == ['voice:ld:quill'] and js("() => Sound.voices.of('ld:quill').base") == 523)
     js("() => News.hide({ read: true })"); clear()
     js("() => { getLeader('quill').name = 'The Wizard'; }")
@@ -274,7 +274,7 @@ with sync_playwright() as p:
     ok("his voice goes with him, renamed, and not with another leader named Quill (0.2.15)", js("() => Sound.voices.of('ld:quill').base") == 523 and js(f"() => Sound.voices.of('ld:{other}').base") != 523)
     js(f"() => {{ getLeader('quill').name = 'Quill'; DB.leaders = DB.leaders.filter(l => l.id !== '{other}'); }}")
     js(f"() => {{ getLeader('{qid}').voice = sanitizeVoice({{ ...Sound.voices.presets[0].v, from: 'm-deep', pitch: 0 }}); }}")
-    js(f"() => News.add(getProject('{gp}'), 'round', {{ task: 'Draw the beds', round: 'Beds, Round 2' }})"); pg.wait_for_timeout(400)
+    round_news(pg, gp, js(f"() => getProject('{gp}').todos.find(t => !t.done).id"), 'Beds, Round 2'); pg.wait_for_timeout(400)
     ok(f"with a voice saved, that leader says his rounds in it ({said()})", said() == ['voice:ld:' + qid])
     js("() => News.hide({ read: true })"); clear()
 

@@ -9,7 +9,7 @@ only the page it shows."""
 import json
 from playwright.sync_api import sync_playwright
 import base64
-from testkit import FILE, SHOTS, TEST_CITY, fixture, panel
+from testkit import FILE, SHOTS, TEST_CITY, fixture, panel, round_news
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -163,12 +163,12 @@ with sync_playwright() as p:
 
     # ---------- the line's task and its building, as links; pictures that load late (0.1.60) ----------
     plan = tid('Save a plan as a file')
-    ev(f"() => News.add(getProject('{gp}'), 'round', {{ task: 'Save a plan as a file', round: 'Plans, Round 2' }}, {{ ref: {{ tid: '{plan}' }} }})")
+    round_news(pg, gp, plan, 'Plans, Round 2')
     settle()
     link = ev("""() => { const a = document.querySelector('#ldSayWhere .ld-task'); return a ? { text: a.textContent, tag: a.tagName, title: a.title, color: getComputedStyle(a).color, task: a.dataset.task,
         line: document.querySelector('#ldSayText').textContent, inWords: !!document.querySelector('#ldSayText .ld-task') } : null; }""")
     ok(f'the task is a link in its own color, in its own line after the building, the words saying "this task" (a button until 0.1.95, in the words until 0.1.96) ({link})', link and link['tag'] == 'A'
-       and link['text'] == 'Save a plan as a file' and link['color'] == 'rgb(255, 210, 122)' and link['task'] == plan and link['line'] == 'Claude attached a wizard round to this task: Plans, Round 2.' and not link['inWords'])
+       and link['text'] == 'Save a plan as a file' and link['color'] == 'rgb(255, 210, 122)' and link['task'] == plan and link['line'] == 'Claude attached a wizard round with 2 questions to this task: Plans, Round 2.' and not link['inWords'])
     bld = ev("() => { const b = document.querySelector('#ldSayWhere .ld-say-bld'); return b ? [b.tagName, b.textContent, b.title] : null; }")
     ok(f'the building is a button too ({bld})', bld == ['BUTTON', 'Garden planner', 'Show Garden planner on the map'])
     ev("() => MapView.setCam({ x: -400, y: 200, z: 2 })"); settle(300)
@@ -177,7 +177,7 @@ with sync_playwright() as p:
        ev(f"() => {{ const a = MapView.anchors('{gp}'), w = document.querySelector('#mapWrap'); return Math.abs(a.baseX - w.clientWidth / 2) < 60; }}") and not ev("() => FullView.isOpen()") and say() is not None)
     ev(f"() => News.add(getProject('{nc}'), 'added', {{ what: '1 link' }})"); settle()
     ok(f'what Claude added does not join it: it waits in News (0.1.96) ({unread()})', (say() or {}).get('count') == '' and 'added:Nullovation City' in unread())
-    ev(f"() => News.add(getProject('{nc}'), 'round', {{ task: 'Build the block art skill', round: 'Blocks, Round 1' }}, {{ ref: {{ tid: '{tid('Build the block art skill', nc)}' }} }})"); settle()
+    round_news(pg, nc, tid('Build the block art skill', nc), 'Blocks, Round 1'); settle()
     ok('with another page behind it, 1 / 2', (say() or {}).get('count') == '1 / 2')
     pg.click('#ldSay .ld-task'); settle(900)
     shown = ev("() => FullView.isOpen() && FullView.currentId() === '" + gp + "' ? (document.querySelector('#pvTaskName') || {}).textContent : null")
@@ -285,9 +285,8 @@ with sync_playwright() as p:
 
     # ---------- several at once ----------
     ev("() => News.hide()")
-    ev(f"""() => {{ const p = getProject('{gp}'), q = getProject('{nc}');
-        News.add(q, 'added', {{ what: '2 links' }}); News.add(p, 'round', {{ task: 'Publish the app', round: 'Launch plan, Round 1' }}, {{ ref: {{ tid: '{tid('Publish the app')}' }} }});
-        News.add(q, 'round', {{ task: 'Build the block art skill', round: 'Blocks, Round 2' }}, {{ ref: {{ tid: '{tid('Build the block art skill', nc)}' }} }}); }}""")
+    ev(f"() => News.add(getProject('{nc}'), 'added', {{ what: '2 links' }})")
+    round_news(pg, gp, tid('Publish the app'), 'Launch plan, Round 1'); round_news(pg, nc, tid('Build the block art skill', nc), 'Blocks, Round 2')
     settle()
     s = say()
     ok(f'news while a bubble shows joins it, one more page; what Claude added waits in News (0.1.96) ({s and s["count"]}, {unread()})', s and s['count'] == '1 / 2' and 'added:Nullovation City' in unread())
@@ -338,9 +337,9 @@ with sync_playwright() as p:
     # ---------- what is kept ----------
     ev(f"() => News.add(getProject('{gp}'), 'week', {{ n: 1, task: 'Save a plan as a file' }}, {{ ref: {{ week: ymd(weekStartOf(Date.now())) }}, key: 'week:k' }})"); settle()
     ev(f"() => News.add(getProject('{gp}'), 'added', {{ what: '1 link' }})"); settle()
-    ev(f"() => News.add(getProject('{gp}'), 'round', {{ task: 'Publish the app', round: 'Launch plan, Round 2' }}, {{ ref: {{ tid: '{tid('Publish the app')}' }}, undo: {{ todos: [], ms: [], notes: [], links: [], rounds: [] }} }})"); settle()
+    round_news(pg, gp, tid('Publish the app'), 'Launch plan, Round 2', undo=True); settle()
     s = say()
-    ok(f'a round that opened by itself has Undo while the page stays open ({s and s["acts"]})', s and s['acts'] == ['Undo'])
+    ok(f'a round that opened by itself has Undo while the page stays open ({s and s["acts"]})', s and s['acts'] == ['Wizard it', 'Read', 'Undo'])
     mini()
     ok('the city keeps nothing new: the project and the leader as they were', ev(f"() => Object.keys(getProject('{gp}')).sort().join(',')") == before_keys
        and ev("() => Object.keys(DB.leaders.find(l => l.name === 'Talal')).sort().join(',')") == 'color,createdAt,id,name,portrait,role')

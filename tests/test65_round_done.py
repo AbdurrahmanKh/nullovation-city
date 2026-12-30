@@ -6,7 +6,9 @@ A round's page says how many questions it has, with Wizard it first; your answer
 Answering shows once the first answer is in, and a click with questions still open counts them as skipped. It sends
 "done" into the round's conversation, the task's own thread or the one the watcher sees for its session, as a reply
 goes, and the round's page goes with it. Inside the building the round waits over the panel's box, on its task's row
-(The Leader's Terminal, Round 2, M1, 4). None with no thread to name, for a session in a terminal, on a ticked task, or while the sends cannot go through the Claude folder. Last, the send
+(The Leader's Terminal, Round 2, M1, 4). None with no thread to name, for a session in a terminal, on a ticked task, or while the sends cannot go through the Claude folder.
+A round's messages go with their round (1.1.9): its task deleted, or the round taken off it, with Undo bringing them back;
+and a row in Needs you with nothing there to answer has its x. Last, the send
 the city wrote goes through the real helper against a fake t3: t3 thread send, with "done" on its input."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
@@ -234,6 +236,57 @@ with sync_playwright() as p:
     s = say()
     ok(f'a ticked task\'s work is over: its round\'s page goes with the tick, nothing on it waiting on you (Round 4, C1) ({s})', s is None, s)
     mini()
+
+    # ---------- a round's messages go with their round (1.1.9): deleted with its task, or taken off it ----------
+    # "Now I have a task with Red (not green) Decision wizard wording under it, and I cannot close this task": the
+    # message outlived its task, in Needs you with nothing to press and no x
+    pond = 'Dig the pond'
+    js(f"""() => {{ const p = getProject('{gp}'), t = {{ id: uid('t'), text: '{pond}', description: '', done: false, milestoneId: p.milestones[0].id,
+      threads: [{{ id: 'cli:t-20', env: 'env-1234', agent: 'Opus 5.5', kind: 'think', title: 'Think: {pond}', at: Date.now() - 600000, last: Date.now() - 60000 }}] }}; p.todos.push(t); window.changed(p); }}""")
+    add_round(pond, 'Pond, Round 1', '1000')
+    s = say()
+    ok(f'a round for a new task opens the bubble ({s and s["text"]})', s and 'Pond, Round 1' in s['text'], s)
+    # what is left of it: its news, its pages, and rows of a round (the other task's, answered before, stays)
+    left = lambda: [[x for x in quill() if x[1] != tid(other)], js(f"() => News._test.pages('{gp}', 'view').filter(x => x.type === 'wizard' && x.task !== {json.dumps(other)}).length"),
+                    [r for r in (panel(pg) or {'rows': []})['rows'] if r['name'] != other and (r['state'] == 'Decision Wizard' or 'question' in r['state'])]]
+    js(f"() => {{ const p = getProject('{gp}'); window.__was = snapProject(p); p.todos = p.todos.filter(t => t.text !== '{pond}'); window.changed(p); }}"); pg.wait_for_timeout(500)
+    ok(f'its task gone while the bubble shows it, the bubble closes and nothing waits in News ({say()}, {left()})', say() is None and left() == [[], 0, []])
+    js(f"() => {{ const p = getProject('{gp}'); restoreProject(p, window.__was); window.changed(p); }}"); pg.wait_for_timeout(400); mini()
+    js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
+    row = lambda name: next((r for r in panel(pg)['rows'] if r['name'] == name), {})
+    ok(f'back with its task, it needs you on its row, with no x while it waits for your answers ({row(pond)})', row(pond).get('state') == '2 questions for you' and row(pond).get('x') is False, row(pond))
+    js(f"() => FullView.openTask('{gp}', '{tid(pond)}')"); pg.wait_for_timeout(400)
+    pg.click('#pvTaskDelete'); pg.wait_for_timeout(500)
+    ok(f'the task deleted from its panel, no row is left saying Decision Wizard ({left()})', left() == [[], 0, []], left())
+    wx = [r for r in panel(pg)['rows'] if not r['x']]
+    ok(f'and every row left has its x ({wx})', wx == [], wx)
+    pg.screenshot(path=str(SH / '653-round-task-deleted.png'), clip=pg.query_selector('#pvLeader').bounding_box())
+    pg.click('#toast .toast-act'); pg.wait_for_timeout(500)
+    ok(f'Undo brings the task back, and its round with it ({row(pond)}, {quill()})', row(pond).get('state') == '2 questions for you' and ['round', tid(pond)] in quill(), row(pond))
+    js(f"() => {{ const p = getProject('{gp}'); Rounds.remove(p, p.todos.find(t => t.text === '{pond}')); }}"); pg.wait_for_timeout(400)
+    ok(f'the round taken off its task, its messages go too ({left()})', left() == [[], 0, []], left())
+    pg.click('#toast .toast-act'); pg.wait_for_timeout(400)
+    ok(f'and come back with Undo ({row(pond)})', row(pond).get('state') == '2 questions for you', row(pond))
+
+    # ---------- a row in Needs you with nothing there to answer has its x ----------
+    js(f"() => {{ const p = getProject('{gp}'); delete p.todos.find(t => t.text === '{pond}').threads; window.changed(p); FullView.close(); }}"); pg.wait_for_timeout(300)
+    js(S('f1', 'failed', 1, entry='t3-code', task=other, project='Garden planner', ask='# Task: ' + other)); poll(1200); mini()
+    js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
+    ok(f'a round with no conversation in T3 to go back to can be closed ({row(pond)})', row(pond).get('state') == '2 questions for you' and row(pond).get('x') is True, row(pond))
+    ok(f'and so can a conversation that stopped on an error ({row(other)})', row(other).get('state') == 'Stopped on an error' and row(other).get('x') is True, row(other))
+    for name in (pond, other):
+        js("n => [...document.querySelectorAll('#pvLeader .ch-x')].find(x => x.getAttribute('aria-label') === 'Close ' + n).click()", name); pg.wait_for_timeout(300)
+    ok(f'their x takes them away, the round staying on its task ({panel(pg)["rows"]})', row(pond) == {} and row(other).get('state') != 'Stopped on an error'
+       and js(f"() => getProject('{gp}').todos.find(t => t.text === '{pond}').round.title") == 'Pond, Round 1', panel(pg)['rows'])
+    js("() => FullView.close()"); pg.wait_for_timeout(300)
+
+    # ---------- what is left of one is thrown away as the city opens ----------
+    add_round(pond, 'Pond, Round 2', '1010'); mini()
+    js(f"() => {{ const p = getProject('{gp}'); p.todos = p.todos.filter(t => t.text !== '{pond}'); window.changed(p); persistNow(); }}"); pg.wait_for_timeout(400)
+    kept = "() => News._test.state().items.filter(i => i.moment === 'round' && i.v.round === 'Pond, Round 2').length"
+    was = js(kept)
+    pg.reload(); pg.wait_for_function("() => typeof News !== 'undefined' && typeof DB !== 'undefined' && DB && DB.projects.length === 2", timeout=20000); pg.wait_for_timeout(800)
+    ok(f'passed over while an Undo can still bring its task back, thrown away once the city opens again ({was}, {js(kept)})', was == 1 and js(kept) == 0)
 
     # ---------- a brainstorm counts cards ----------
     ok('a brainstorm says how many cards it has, one in the singular', js("() => [roundSize({ total: 17, brainstorm: 1 }), roundSize({ total: 1, brainstorm: 2 }), roundSize({ total: 1 })]") == ['17 cards', '1 card', '1 question'])

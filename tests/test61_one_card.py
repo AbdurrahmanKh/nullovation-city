@@ -141,11 +141,12 @@ with sync_playwright() as p:
     # ---------- a round's answers: one message, its count brought up to date ----------
     js("() => News._test.forget()")
     a = js(f"""() => {{ const p = getProject('{gp}'), t = nextTask(p);
+      t.round = makeRound({{ round: {{ config: {{ title: 'R' }}, questions: [{{ id: 'A1', question: 'Which?', options: ['One', 'Two'] }}] }} }}, 'r.json');
       const x = News.add(p, 'answers', {{ round: 'R', n: 3, total: 14 }}, {{ ref: {{ tid: t.id }}, key: 'answers:' + t.id }});
       const y = News.add(p, 'answers', {{ round: 'R', n: 7, total: 14 }}, {{ ref: {{ tid: t.id }}, key: 'answers:' + t.id }});
       return [x.id === y.id, News.items().filter(it => it.moment === 'answers').map(it => it.v.n)]; }}""")
     ok(f'a round\'s answers are one message, its count updated in place ({a})', a == [True, [7]])
-    js("() => News._test.forget()")
+    js(f"() => {{ News._test.forget(); delete nextTask(getProject('{gp}')).round; }}")
 
     # ---------- Gus and Proxima on the same card ----------
     gs = js("() => { Gus.say('The city is getting dirty! We should do something about it.'); const c = document.querySelector('#gusCard'); return [c.dataset.type, c.querySelector('.lc-tname').textContent, !!document.querySelector('#gusSayMin')]; }")

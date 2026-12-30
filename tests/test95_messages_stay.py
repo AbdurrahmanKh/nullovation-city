@@ -6,7 +6,7 @@ reports stay with their message past 13 hours, and a street party waits again af
 closed is kept across a reload too, checked in test56 where the fake T3 holds one."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, TEST_CITY
+from testkit import FILE, TEST_CITY, round_news
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -39,7 +39,7 @@ with sync_playwright() as p:
     tid1 = ev(f"() => getProject('{gp}').todos.filter(t => !t.done && !t.repeat)[0].id")
 
     # ---------- a card shows it: it stays in News, seen and shown ----------
-    ev(f"() => News.add(getProject('{gp}'), 'round', {{ task: {json.dumps(t1)}, round: 'Plans, Round 2' }}, {{ ref: {{ tid: '{tid1}' }} }})"); settle()
+    round_news(pg, gp, tid1, 'Plans, Round 2'); settle()
     ok('a round attached opens the bubble by itself, as before', say_open())
     mini()
     ok('minimized, it waits in News', unread() == ['round:Garden planner'], unread())
@@ -61,11 +61,10 @@ with sync_playwright() as p:
     ok('and no bubble opens for it', not say_open())
 
     # news that comes while you look at the building shows on its card, and opens no bubble after
-    t2 = ev(f"() => getProject('{gp}').todos.filter(t => !t.done && !t.repeat)[1].text")
     tid2 = ev(f"() => getProject('{gp}').todos.filter(t => !t.done && !t.repeat)[1].id")
     ev("() => News._test.flat(true)")                   # every page of the card at once, so each is shown
     card(gp)
-    ev(f"() => News.add(getProject('{gp}'), 'round', {{ task: {json.dumps(t2)}, round: 'Icons, Round 1' }}, {{ ref: {{ tid: '{tid2}' }} }})"); settle()
+    round_news(pg, gp, tid2, 'Icons, Round 1'); settle()
     ok('a round that comes while the card is open shows on it', item('round') is not None and len(ev(f"() => News._test.held('{gp}')")) == 2)
     uncard(); ev("() => News._test.flat(false)"); settle(1200)
     ok('shown on the card as it came, it opens no bubble after the card closes, and both wait in News',

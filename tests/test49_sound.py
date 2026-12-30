@@ -10,7 +10,7 @@ Every sound is rendered offline for its level, since a test has no ears. The pag
 document.hidden a value the test sets; a Claude folder is held in memory, as in test24."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until
+from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until, round_news
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -233,7 +233,7 @@ with sync_playwright() as p:
     due(nc); pg.wait_for_timeout(400)
     ok(f"a building with no leader: Proxima brings it, in her voice ({said()})", said() == ['bubble', 'voice:ld:proxima'])
     js("() => News.hide({ read: true })"); clear()
-    js(f"() => News.add(getProject('{gp}'), 'round', {{ task: 'Draw the beds', round: 'Beds, Round 1' }})"); pg.wait_for_timeout(400)
+    round_news(pg, gp, js(f"() => getProject('{gp}').todos.find(t => !t.done).id"), 'Beds, Round 1'); pg.wait_for_timeout(400)
     ok(f"Quill's rounds in his own voice ({said()})", said() == ['bubble', 'voice:ld:quill'])
     js("() => News.hide({ read: true })"); clear()
     js("() => Motion.set('still')")

@@ -122,6 +122,9 @@ const Chat = (() => {
     c.cut = !!c.w && (c.w.status === 'interrupted' || c.w.status === 'cancelled');
     c.halted = c.failed && (c.end ? /^You stopped it/.test(c.end.why) : c.cut && stopping.has(id));      // by you, here or in T3
     const kinds = c.pages.map(News.kindOf), unsent = c.talk0 && c.talk0.st === 'bad';
+    /* it has something to answer, to OK or to send, with the button for it: only then its row has no x. One that merely
+       says it needs you (it stopped on an error, a round with no T3 conversation to go back to) can be closed */
+    c.waits = !!(c.ask || c.approval || c.hookAsks || unsent || c.pages.some(pg => pg.ask));
     c.kind = c.ask || c.approval || c.hookAsks || unsent || (kinds.includes('you') && !c.halted) ? 'you' : c.run || c.bg || c.talk0 || (!c.w && kinds.includes('work')) ? 'work' : 'news';
     const items = c.doc ? c.doc.items : [], li = items[items.length - 1], pg = c.pages[0], sentAt = c.lone ? Math.max(0, ...subs(c).flatMap(x => x.reps.map(r => r.at))) : 0;
     c.at = c.talk0 ? c.talk0.at : li ? li.at : c.w ? (c.w.last && c.w.last.at) || c.w.updated || Date.now() : c.s ? c.s.at : sentAt || (pg && pg.it ? pg.it.at : Date.now());
@@ -670,7 +673,7 @@ const Chat = (() => {
 
   /* the rows, by group */
   function drawList(v, p, m, quiet) {
-    const row = c => [c.kind, c.key, c.news ? lineText(c) : c.name, c.state, when(c.at), c.icon, c.color, c.run || c.bg || (!!c.talk0 && c.kind === 'work') ? 1 : 0, c.dot && c !== m.c ? 1 : 0, c === m.c ? 1 : 0, c.kind === 'you' ? '' : closeTip(c)];
+    const row = c => [c.kind, c.key, c.news ? lineText(c) : c.name, c.state, when(c.at), c.icon, c.color, c.run || c.bg || (!!c.talk0 && c.kind === 'work') ? 1 : 0, c.dot && c !== m.c ? 1 : 0, c === m.c ? 1 : 0, c.kind === 'you' && c.waits ? '' : closeTip(c)];
     const rows = quiet ? [] : m.cs.map(row), sig = rows.length ? JSON.stringify(rows) : '';
     if (!fill(v, 'list', sig, () => GROUPS.flatMap(([g, name]) => {
       const mine = rows.filter(r => r[0] === g);

@@ -1355,8 +1355,9 @@ const T3 = (() => {
       toast('T3 Code is not running, so ' + s.name + ' waits in News.', 'error', [{ label: 'Open T3', run: () => openApp(hid) }]);
     }, 150);
   }
-  /* A send waiting, while its building is there. */
-  const held = id => { const x = id ? heldSends.get(id) : null; return x && getProject(x.pid) ? x : null; };
+  /* A send waiting, while its building is there, and its task when it is about one: deleted, there is nothing to send,
+     and its message goes with it (Undo brings both back). */
+  const held = id => { const x = id ? heldSends.get(id) : null, p = x && getProject(x.pid); return p && (!x.tid || p.todos.some(t => t.id === x.tid)) ? x : null; };
   /* T3's window: the task's thread when it has one, else T3 as it was left. Windows starts T3 for it. */
   function openApp(id) {
     const a = argsOf(held(id)), th = a && a.task ? latest(a.task) : null;

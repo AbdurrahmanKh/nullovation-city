@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.9 (2026-12-30)
+
+Deleting a task takes its wizard round's row out of Needs you (his report: "I have a task with Red (not green) Decision wizard wording under it, and I cannot close this task").
+- **A round's messages go with their round:** when its task is deleted, turned into a note or left out of a new plan, or the round is taken off it. Until now they stayed in the leader's panel as a red "Decision Wizard" with nothing to press and no x. Undo brings them back with the task.
+- **The x on a row in Needs you:** there again when nothing in the conversation waits for your answer: one that stopped on an error, or a round with no T3 conversation to go back to. The round stays on its task.
+- **A send held while T3 is closed:** goes with its task when that is deleted, and comes back with Undo.
+
 ## 1.1.8 (2026-12-30)
 
 Links in a conversation open, a web page in the browser (his task "The links in chat are not clickable and doesn't open the browser").

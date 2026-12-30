@@ -4,7 +4,7 @@ holds a position says its lines; an empty one goes unsaid, but for wizard rounds
 buildings with no leader (the Worker)."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, DATA, TEST_CITY, until
+from testkit import FILE, SHOTS, DATA, TEST_CITY, until, round_news
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -129,7 +129,7 @@ with sync_playwright() as p:
 
     # ---------- wizard rounds: their holder, else the building's own leader (Round 2, W1) ----------
     plan = ev(f"() => getProject('{gp}').todos[1].id")
-    ev(f"() => News.add(getProject('{gp}'), 'round', {{ task: 'Save a plan as a file', round: 'Plans, Round 2' }}, {{ ref: {{ tid: '{plan}' }} }})"); pg.wait_for_timeout(200)
+    round_news(pg, gp, plan, 'Plans, Round 2'); pg.wait_for_timeout(200)
     rb = lambda: [x['by'] for x in ev(f"() => News._test.say('{gp}')") if x['type'] == 'wizard']
     ok(f'a round is said by whoever holds wizard rounds, Quill ({rb()})', rb() == ['Quill'])
     ev("() => { setHolder('rounds', ''); Leaders.refreshAll(); }")

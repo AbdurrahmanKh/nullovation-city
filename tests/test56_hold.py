@@ -7,7 +7,7 @@ take because it is closed waits, its bubble carrying Open T3 and Send it. Waitin
 hooks and the T3 helper, run as Claude Code and Windows run them, then the city with a Claude folder held in memory."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY, work_dir
+from testkit import FILE, ROOT, SHOTS, TEST_CITY, work_dir, round_news
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -121,10 +121,9 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         def news(what='Bed layout'):
             """A wizard round Claude attached: news that opens a bubble by itself (what Claude added no longer does, 0.1.96)."""
             n[0] += 1
-            return ev(f"""() => {{ const p = getProject('{other}'), t = p.todos.find(t => !t.done);
-              return News.add(p, 'round', {{ task: t.text, round: {json.dumps(what)} + ' {n[0]}' }}, {{ ref: {{ tid: t.id }} }}).id; }}""")
+            return round_news(pg, other, ev(f"() => getProject('{other}').todos.find(t => !t.done).id"), f'{what} {n[0]}')
         why = lambda: ev("() => Hold.why()")
-        ROUND = 'Claude attached a wizard round to this task: Bed layout'
+        ROUND = 'Claude attached a wizard round with 2 questions to this task: Bed layout'
 
         # ---------- on the map, nothing holds ----------
         ok('on the map, nothing holds a bubble', why() == '', why())
@@ -320,6 +319,12 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         kept = ev("""() => { const it = News.items().find(it => it.moment === 't3closed'), x = it && T3.held(it.ref.held);
           return it && x ? { task: it.v.task, name: x.name, tid: x.tid, folder: !!x.folder } : null; }""")
         ok(f'after a reload the held send is still there, and so is its news ({kept})', kept is not None and kept['task'] == task and kept['name'] == task and kept['tid'] == tid and kept['folder'], kept)
+        # its task deleted, there is nothing to send: its message goes with the task, and comes back with it (1.1.9)
+        waits = lambda: ev("() => News.items().some(it => it.moment === 't3closed')")
+        ev(f"() => {{ const p = getProject('{gp}'); window.__was = snapProject(p); p.todos = p.todos.filter(t => t.id !== '{tid}'); window.changed(p); }}"); pg.wait_for_timeout(300)
+        gone = waits()
+        ev(f"() => {{ const p = getProject('{gp}'); restoreProject(p, window.__was); window.changed(p); }}"); pg.wait_for_timeout(300)
+        ok(f'its task deleted, the held send and its message go; back with Undo ({gone}, {waits()})', gone is False and waits() is True)
         b.close()
 finally:
     shutil.rmtree(work, ignore_errors=True)

@@ -155,7 +155,7 @@ with sync_playwright() as p2:
     q.add_init_script(TEST_CITY)
     q.goto(FILE); q.wait_for_timeout(1800)
     import datetime as _dt
-    q.evaluate("() => { const p = DB.projects.find(p => p.name.startsWith('Garden')); p.todos[0].due = '" + (_dt.date.today() + _dt.timedelta(days=1)).isoformat() + "'; changed(p); Menu.refresh(); News.add(p, 'answers', { round: 'Plan, Round 1', n: 1, total: 2 }); }")
+    q.evaluate("() => { const p = DB.projects.find(p => p.name.startsWith('Garden')); p.todos[0].due = '" + (_dt.date.today() + _dt.timedelta(days=1)).isoformat() + "'; changed(p); Menu.refresh(); News.add(p, 'added', { what: '1 link' }); }")
     tops = q.evaluate("""() => ['#btnNew', '#search', '#btnRecap', '#btnBriefClaude', '#sbNews', '#sbDue', '#btnOpenSettings']
       .map(s => { const e = document.querySelector(s); return e && !e.hidden ? e.getBoundingClientRect().top : null; })""")
     ok('F1 top to bottom: new, search, the week with the status brief, News (in Urgent\'s place), due, and Settings at the bottom', all(x is not None for x in tops) and tops == sorted(tops))

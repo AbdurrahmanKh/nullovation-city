@@ -5,7 +5,7 @@ news in the leaders' place; Gus is as he was; and Motion on Still holds all of i
 import json
 from playwright.sync_api import sync_playwright
 from PIL import Image, ImageChops
-from testkit import FILE, SHOTS, TEST_CITY
+from testkit import FILE, SHOTS, TEST_CITY, round_news
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -149,11 +149,11 @@ with sync_playwright() as p:
     # Next types the next page's line; minimizing, and opening it again from the face, types it again. Since 0.1.96 what
     # Claude added waits in News, so a round attached (Quill's, which opens by itself) is the news that joins
     plan = ev(f"() => getProject('{gp}').todos.find(t => t.text === 'Save a plan as a file').id")
-    ev(f"() => News.add(getProject('{gp}'), 'round', {{ task: 'Save a plan as a file', round: 'Plans, Round 2' }}, {{ ref: {{ tid: '{plan}' }} }})"); pg.wait_for_timeout(150)
+    round_news(pg, gp, plan, 'Plans, Round 2'); pg.wait_for_timeout(150)
     ok('news joining the bubble leaves the line on show as it is', not talk()['typing'] and ev("() => document.querySelector('#ldSayCount').textContent") == '1 / 2')
     pg.click('#ldSayNext'); pg.wait_for_timeout(60)
     n1 = talk()
-    ok(f'Next types the next line ({n1["text"]})', n1['typing'] and n1['text'] == 'Claude attached a wizard round to this task: Plans, Round 2.' and n1['talking'])
+    ok(f'Next types the next line ({n1["text"]})', n1['typing'] and n1['text'] == 'Claude attached a wizard round with 2 questions to this task: Plans, Round 2.' and n1['talking'])
     pg.wait_for_timeout(2200)                                   # a long line, as the round's is, in under 2 seconds
     ok('and settles', not talk()['typing'] and not talk()['talking'])
     pg.click('#ldSayMin'); pg.wait_for_timeout(300)

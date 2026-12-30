@@ -136,7 +136,16 @@ const News = (() => {
      side bar, then the oldest first. */
   const proximaSays = it => (leaderOf(getProject(it.pid)) ? 0 : 1);
   const sortItems = list => [...list].sort((a, b) => rankOf(a) - rankOf(b) || proximaSays(a) - proximaSays(b) || a.at - b.at);
-  const live = () => st.items.filter(it => getProject(it.pid) && !heldGone(it));
+  const live = () => st.items.filter(it => getProject(it.pid) && !heldGone(it) && !roundOver(it));
+  /* A round's messages go with their round: one Done Answering closed, one another round took the place of, one taken
+     off its task, and one whose task is gone (deleted, turned into a note, or left out of a new plan). Until 1.1.8 the
+     last two stayed in Needs you with nothing to press and no x ("I cannot close this task"). They are only passed
+     over while the page is open, so Undo brings them back with the task, and thrown away as the city opens (init). */
+  function roundOver(it) {
+    if (!ROUND_MOMENTS.has(it.moment)) return false;
+    const p = getProject(it.pid), t = p && (it.ref && it.ref.tid ? p.todos.find(x => x.id === it.ref.tid) : taskFor(p, it));
+    return !t || !t.round || roundDone(t) || (!!it.v.round && it.v.round !== t.round.title);
+  }
 
   /* ---------- raising news ---------- */
   function raise(p, moment, v, ref = {}, key = null) {
@@ -268,7 +277,7 @@ const News = (() => {
       if (st.items.length !== n0) moved = true;
     });
     for (const it of gone) dropHeld(it.pid, it.id);
-    if (moved) after();
+    if (moved) after(); else if (bub) prune();               // a task gone takes its round's page off the open bubble
   }
   /* Whether a building's news is still true: back on pace, nothing due today any more, a milestone no longer one task
      from done and last week's news in a new week are not. Since 0.2.13 due today and the week follow their task:
@@ -1619,8 +1628,7 @@ const News = (() => {
     const pg = mkPage(p, { keys: [it.key], it, moment: it.moment, type: newsType(it.moment, it.v), t, sp: speakerFor(it) });
     pg.view = where => ({ nodes: sayNodes(p, it.moment, it.v, t, where, it), more: [], acts: actsOf(p, it, pg, where) });
     pg.line = () => ({ k: it.key, at: it.at, nodes: lineNodes(p, leaderParts(it.moment, it.v), t), acts: actsOf(p, it, pg, 'view') });
-    if (it.moment === 't3closed' || it.moment === 'answers') pg.go = () => t3GoTask(p, t);
-    if (it.moment === 'answers') pg.ask = roundWaits(p, t);   // Done still to press
+    if (it.moment === 't3closed') pg.go = () => t3GoTask(p, t);
     /* a send held while T3 was closed is left while it is held: Open T3 keeps the page, so Send it is there once T3
        has started; Send it, a new send for the task or its x take it away (UX inspection, F6.1) */
     if (it.moment === 't3closed') pg.left = () => typeof T3 !== 'undefined' && !!T3.held(it.ref.held);
@@ -1641,9 +1649,9 @@ const News = (() => {
     }
     if (it.moment === 'asks' && entriesOf(it).length) return asksPage(p, entriesOf(it), entriesOf(it).map(n => [...st.reports].reverse().find(r => r.entry === n)).filter(Boolean), it.v.task || '', it.key, it);
     if (it.moment === 'added') return addedPage(p, addRepsOf(it), it.v.task || '', it.key, it);
-    if (it.moment === 'round') { const t = taskFor(p, it); if (t) return roundPage(p, reportOf(it.ref.report), t, it); }
+    if (it.moment === 'round') return roundPage(p, reportOf(it.ref.report), taskFor(p, it), it);
     /* your answers bring the round's own page back, unread, with them counted in it (0.2.16, A1: one message that grows) */
-    if (it.moment === 'answers') { const t = taskFor(p, it); if (t && t.round && (!it.v.round || it.v.round === t.round.title)) return roundPage(p, null, t, null, it); }
+    if (it.moment === 'answers') return roundPage(p, null, taskFor(p, it), null, it);
     return itemPage(p, it);
   }
   function actsOf(p, it, pg, where) {
@@ -1656,11 +1664,6 @@ const News = (() => {
     /* the report of an attack's reviews (1.0.24), which reading settles */
     if (it.moment === 'review' && reviewedAttack(p, it)) {
       out.push(act(p, pg, where, 'Read the review', 'btn-quiet ld-read', 'What it tried, what it had fixed, and what is left for you, to turn into tasks', () => Attack.openReview(p, reviewedAttack(p, it))));
-    }
-    /* a round's answers: Read and Done (0.2.2) */
-    if (it.moment === 'answers') {
-      const t = p.todos.find(x => x.id === it.ref.tid);
-      if (t && t.round) out.push(roundRead(p, t), doneBtn(p, pg, where, t, t3GoFor(p, t)));
     }
     return out.filter(Boolean);
   }
@@ -1739,7 +1742,7 @@ const News = (() => {
       if (it.ref && [it.ref.report, ...(it.ref.reports || [])].some(r => r && said.has(r))) continue;
       if (NEWS_CLAUDE.has(it.moment) && inVoice(it.ref.session)) continue;
       if (inVoice(finSid(it))) continue;                     // an earlier turn's part: its conversation says what of it still waits (C2a)
-      if (ROUND_MOMENTS.has(it.moment)) { const t = taskFor(p, it); if (roundDone(t) || (t && t.round && it.v.round && it.v.round !== t.round.title)) continue; }   // Done, or another round on the task since
+      if (roundOver(it)) continue;                           // held on a card since before its round went
       const pg = pageOfItem(p, it);
       if (!pg) continue;
       const t = pg.t, sid = (it.ref && it.ref.sid) || '';
@@ -2002,6 +2005,7 @@ const News = (() => {
       toast(q ? 'Quiet: bubbles wait in News until you turn it off.' : 'Quiet is off: bubbles open again.');
       if (!q) pumpSoon();
     });
+    edit(() => { st.items = st.items.filter(it => !roundOver(it)); });   // no Undo is left for them
     check();
     claude();
     renderSection();

@@ -256,6 +256,15 @@ def until(pg, cond, timeout=10000, every=100):
         pg.wait_for_timeout(every)
 
 
+def round_news(pg, pid, tid, title, undo=False):
+    """A wizard round Claude attached to a task, and its news, as the inbox brings them: the task holds the round, since a
+    message whose round is gone goes with it (1.1.9). The news's id."""
+    return pg.evaluate("""([pid, tid, title, undo]) => { const p = getProject(pid), t = p.todos.find(x => x.id === tid);
+      t.round = makeRound({ round: { config: { title }, questions: ['A1', 'A2'].map(id => ({ id, title: id, question: id + '?', options: ['Yes', 'No'] })) } }, 'a-round.json');
+      window.changed(p, { touch: false });
+      return News.add(p, 'round', { task: t.text, round: title, size: roundSize(roundState(t)) }, { ref: { tid }, ...(undo ? { undo: { todos: [], ms: [], notes: [], links: [], rounds: [] } } : {}) }).id; }""", [pid, tid, title, undo])
+
+
 # The leader's panel inside a building as it reads (77-chat.js, The Leader's Terminal): whose it is, its rows, the head of
 # the conversation in view, the leader's own bubbles, his, and what waits on him over the box with its buttons.
 PANEL = """() => { const c = document.querySelector('#pvLeader .ch'); if (!c) return null;
