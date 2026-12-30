@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.4 (2026-12-30)
+
+A task that waits on you keeps its yellow and its drones while you point at it (his task "pointing at a task that is waiting (yellow) hides when I hover").
+- **Waiting rows:** the yellow and the drones with their ? stay while the mouse is on the row, in the project view and All tasks, with any task look; from 1.0.49 they went while it was pointed at.
+- **Tests:** the T3 at work pass checks a waiting row pointed at, in Work stripes, Runner, Pulse line and All tasks.
+
 ## 1.1.3 (2026-12-30)
 
 Working now leaves out tasks that wait on you (his task "Remove paused (waiting) tasks from working now").

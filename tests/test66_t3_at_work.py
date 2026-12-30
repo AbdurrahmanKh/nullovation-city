@@ -83,7 +83,7 @@ with sync_playwright() as p:
     ok('a task with no thread is as it was', plain and plain['cls'] == [] and plain['mark'] is None, plain)
     ok('no Working now group by default', js("() => !document.querySelector('#pv .pv-now')"))
 
-    # ---------- it waits on you: yellow, parked and hovering, gone while pointed at ----------
+    # ---------- it waits on you: yellow, parked and hovering, pointed at or not ----------
     ROW = f"[...document.querySelectorAll('#pv .ms-list li.task')].find(li => li.querySelector('.task-title').textContent === {json.dumps(PLAN)})"
     def waits():
         return js(f"""() => {{ const li = {ROW}, m = li.querySelector('.t3-open'), c = m.querySelector('.t3-crew'), d = m.querySelector('.t3-drone');
@@ -105,10 +105,23 @@ with sync_playwright() as p:
     pg.screenshot(path=str(SH / '668-t3-waits.png'), clip={'x': bb['x'] - 40, 'y': bb['y'] - 70, 'width': bb['width'] + 80, 'height': bb['height'] + 100})
     pg.hover('#pv .ms-list li.task.t3-waits'); pg.wait_for_timeout(300)
     h = waits()
-    ok(f'while the mouse is on it, the yellow and the drones are gone, the mark stays ({h["crew"]})', h['bg'] == 'none' and h['crew'] == 'hidden' and h['mark'] == 'rgb(239, 179, 2)', h)
-    pg.mouse.move(5, 5); pg.wait_for_timeout(300)
-    back = waits()
-    ok('and back once it leaves', back['bg'] != 'none' and back['crew'] == 'visible', back)
+    ok(f'while the mouse is on it, the yellow and the drones stay ({h["crew"]})', 'rgb(77, 61, 28)' in h['bg'] and h['crew'] == 'visible' and h['mark'] == 'rgb(239, 179, 2)', h)
+    pg.screenshot(path=str(SH / '669-t3-waits-hover.png'), clip={'x': bb['x'] - 40, 'y': bb['y'] - 70, 'width': bb['width'] + 80, 'height': bb['height'] + 100})
+    EDGE = f"() => {{ const li = {ROW}; return [li.matches(':hover'), getComputedStyle(li).boxShadow, getComputedStyle(li, '::after').display, getComputedStyle(li, '::after').content]; }}"
+    look_set(task='runner'); e = js(EDGE)
+    ok('so does Runner\'s yellow frame', e[0] and 'rgba(239, 179, 2' in e[1], e)
+    look_set(task='pulse'); e = js(EDGE)
+    ok('and Pulse line\'s yellow line', e[0] and e[2] == 'block' and e[3] == '""', e)
+    look_set(task='stripes')
+    js("() => FullView.close()"); pg.wait_for_timeout(300); js("() => AllTasks.open()"); pg.wait_for_timeout(500)
+    AT = '#atList li.at-row.t3-waits'
+    pg.hover(AT); pg.wait_for_timeout(300)
+    a = js(f"() => {{ const li = document.querySelector('{AT}'); return [li.matches(':hover'), getComputedStyle(li).backgroundImage, getComputedStyle(li.querySelector('.t3-crew')).visibility]; }}")
+    ok('and in All tasks, the yellow and the drones', a[0] and 'rgb(69, 55, 25)' in a[1] and a[2] == 'visible', a)
+    ab = pg.query_selector(AT).bounding_box()
+    pg.screenshot(path=str(SH / '66a-t3-waits-all-hover.png'), clip={'x': ab['x'] - 10, 'y': ab['y'] - 40, 'width': ab['width'] + 20, 'height': ab['height'] + 80})
+    js("() => AllTasks.close()"); js(f"() => FullView.open('{gp}')")
+    pg.mouse.move(5, 5); pg.wait_for_timeout(500)
 
     # ---------- a wizard round with questions open waits too ----------
     ICONS = 'Add plant icons'

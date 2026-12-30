@@ -2205,8 +2205,8 @@ ul.tasks.t3-sample { margin: 10px 0 2px; padding: 0; }
 .m-still .t3-drones, .m-still .t3-fx { display: none !important; }
 /* ---------- a task that waits on you (his task "Stop the working animation on a task that waits for me") ---------- */
 /* The task's look, still and yellow (the mocks' shade 3, #4D3D1C on the panel, as strong as the working orange beside
-   it), and the drones parked by the mark, hovering there with a ? each. The yellow and the drones go while the mouse is
-   on the row, and come back when it leaves ("it should go away when I hover it"); the mark stays yellow. */
+   it), and the drones parked by the mark, hovering there with a ? each. All of it stays while the mouse is on the row
+   ("when I hover it should stay"). */
 li.task.t3-waits, li.at-row.t3-waits { position: relative; }
 li.at-row.t3-waits { padding: 3px 6px 7px; margin: -3px -6px -7px; }
 :is(li.task, li.at-row).t3-waits.t3t-stripes { --t3-wait: #4D3D1C; background-image: linear-gradient(45deg, var(--t3-wait) 25%, transparent 25% 50%, var(--t3-wait) 50% 75%, transparent 75%); background-size: 16px 16px; }
@@ -2222,9 +2222,6 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .t3-q { display: block; }
 .t3-crew > .t3-q { align-self: center; }                                             /* Drones off: the ? alone */
 .t3-open .t3-park .t3-drone { position: relative; display: block; left: 0; top: 0; }
-:is(li.task, li.at-row).t3-waits:hover { background-image: none; box-shadow: none; }
-:is(li.task, li.at-row).t3-waits:hover::after { display: none; }
-.t3-waits:hover .t3-crew { visibility: hidden; }
 .m-still .t3-crew, .m-still .t3-crew * { animation: none !important; }
 /* In the task panel, over Claude: each thread, newest first, saying where it lands. */
 .pv-t3-slot:empty { display: none; }
