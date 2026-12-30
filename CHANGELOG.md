@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.15 (2026-12-31)
+
+A leader's talk still needs a folder link (his task "Think about: allowing no folder T3 conversation", from Talks With No Folder, Round 1). Nothing in the tool changes.
+- **The knowledge file:** the decision and why. A building with no folder link still asks for one before its leader talks, and a building with a folder always talks in it.
+
 ## 1.1.14 (2026-12-30)
 
 + Task stays beside New project when the side bar scrolls (his report: "task used to be beside new project now it is lower").
