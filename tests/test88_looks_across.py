@@ -3,7 +3,7 @@ with white words at 4.5 to 1 or more (X1, M3); News' badges with a dark outline 
 of their own, each on one line, under the words on a phone (X8); and numbers in the body font, where the pixel font's 2
 read as 8 and its 5 as S (X15)."""
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY
+from testkit import FILE, SHOTS, TEST_CITY, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -11,7 +11,7 @@ def page(b, **kw):
     ctx = b.new_context(**kw); ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     return ctx, pg
 def lum(rgb):
     c = [x / 255 for x in rgb]

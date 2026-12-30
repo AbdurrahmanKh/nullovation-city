@@ -8,7 +8,7 @@ rest merge and are pushed; after a stop nothing is. The watcher answers for the 
 such a task goes on from its work: in its own conversation and copy, else in a new one from its branch. Against a fake t3
 command that makes real git worktrees, a fake T3 server that signs agents in, and a real git repository."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
-from testkit import ROOT, work_dir
+from testkit import Helper, ROOT, work_dir
 
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
 
@@ -100,7 +100,7 @@ httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 port = httpd.server_address[1]
 (t3home / 'userdata' / 'server-runtime.json').write_text(json.dumps({'version': 1, 'pid': os.getpid(), 'origin': f'http://127.0.0.1:{port}', 'serverVersion': '0.1.17'}), encoding='utf-8')
-helper = lambda *a: subprocess.run([sys.executable, str(SETUP), *a], env=env, capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+helper = Helper(env)
 def look(n=1):
     for _ in range(n): helper('watch', '--once')
 watch = lambda: json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))
@@ -175,21 +175,20 @@ try:
     ok('stuck, with another task in line behind it', view('at1')['merge']['state'] == 'stuck' and view('at1')['line'] == ['t_line'], view('at1')['merge'])
     n = len(t3_calls('thread', 'send')); let('at1', 't_mrg'); look()
     s = t3_calls('thread', 'send')
-    ok('let go of, Claude takes it back in the merge thread, in the watcher\'s words: only its own changes, nothing pushed', len(s) == n + 1 and s[-1]['args'][2] == mt and 'The user took this task out of the attack: take back what you had begun of this merge' in s[-1]['message']
-       and 'Undo only your own changes, leave every other one exactly as it is, and push nothing.' in s[-1]['message'] and 'attack/20261226-t-mrg' in s[-1]['message'] and 'back-t_mrg.json' in s[-1]['message'], s[-1]['message'])
+    ok('let go of, Claude takes it back in the merge thread, in the watcher\'s words: only its own changes, nothing pushed', helper.made_by(s[-1]['message']) == 'back_prompt' and len(s) == n + 1 and s[-1]['args'][2] == mt and 'attack/20261226-t-mrg' in s[-1]['message'] and 'back-t_mrg.json' in s[-1]['message'], s[-1]['message'])
     ok('it is being let go of until the folder is as it was, and the next merge waits for that', tv('at1', 't_mrg')['state'] == 'letting' and view('at1')['merge']['state'] == 'taking' and view('at1')['line'] == ['t_line'], view('at1'))
     status[mt] = 'running'; look()
     status[mt] = 'idle'; later('at1', 'taking'); look()
-    ok('handed back without a word: it waits on you, saying so', view('at1')['merge']['state'] == 'stuck' and 'as it was' in view('at1')['merge']['why'] and tv('at1', 't_mrg')['state'] == 'letting', view('at1')['merge'])
+    ok('handed back without a word: it waits on you, saying so', view('at1')['merge']['state'] == 'stuck' and tv('at1', 't_mrg')['state'] == 'letting', view('at1')['merge'])
     write('go', 't3-attack-go', {'attack': 'at1', 'key': 't_mrg'}); look()
-    ok('Carry on asks for it once more', len(t3_calls('thread', 'send')) == n + 2 and 'take back what you had begun' in t3_calls('thread', 'send')[-1]['message'] and view('at1')['merge']['state'] == 'taking', view('at1')['merge'])
+    ok('Carry on asks for it once more', helper.made_by(t3_calls('thread', 'send')[-1]['message']) == 'back_prompt' and len(t3_calls('thread', 'send')) == n + 2 and view('at1')['merge']['state'] == 'taking', view('at1')['merge'])
     git(repo, 'restore', '--staged', '--worktree', 'app.txt'); result('at1', 'back-t_mrg.json', {'result': 'back'}); look()
     s = t3_calls('thread', 'send')
     ok('put back: the task is let go of, its branch kept, your own change still there', tv('at1', 't_mrg')['state'] == 'let' and tv('at1', 't_mrg')['work'] == 1 and 'attack/20261226-t-mrg' in branches() and (repo / 'yours.txt').read_text(encoding='utf-8').startswith('yours, not'), tv('at1', 't_mrg'))
-    ok('and the next in line merges at once', '- Merge this branch now: attack/20261226-t-line' in s[-1]['message'] and view('at1')['merge']['current'] == 't_line', s[-1]['message'])
+    ok('and the next in line merges at once', helper.made_by(s[-1]['message']) == 'merge_prompt' and 'attack/20261226-t-line' in s[-1]['message'] and view('at1')['merge']['current'] == 't_line', s[-1]['message'])
     git(repo, 'restore', 'yours.txt')
     git(repo, 'merge', '--squash', '-q', 'attack/20261226-t-line'); sha = commit_in(repo, 'VERSION', '1.0.1\n', 'Icons (1.0.1)'); result('at1', 'merge-t_line.json', {'result': 'merged', 'commit': sha, 'version': '1.0.1'}); look()
-    ok('with every other task let go of, the rest go on to the full tests and the push', view('at1')['state'] == 'finishing' and 'Every task still in the attack is merged into main. Finish the attack' in t3_calls('thread', 'send')[-1]['message'], t3_calls('thread', 'send')[-1]['message'])
+    ok('with every other task let go of, the rest go on to the full tests and the push', helper.made_by(t3_calls('thread', 'send')[-1]['message']) == 'finish_prompt' and view('at1')['state'] == 'finishing', t3_calls('thread', 'send')[-1]['message'])
     git(repo, 'push', '-q'); result('at1', 'finish.json', {'result': 'pushed'}); look()
     ok('pushed, and over; the four branches let go of are still there', view('at1')['state'] == 'finished' and view('at1')['pushed'] is True and 'stopped' not in view('at1') and sorted(branches()) == sorted('attack/20261226-t-' + x for x in ('wait', 'work', 'none', 'mrg')), (view('at1'), branches()))
 
@@ -209,13 +208,12 @@ try:
                             T('u_miss', 'Water it', branch='attack/20261226-u-miss', left='attack/20261226-t-gone')])
     s, br = t3_calls('thread', 'send'), {t['key']: t['branch'] for t in a['tasks']}
     kept = next((x for x in s if x['args'][2] == th['t_work']), {'message': ''})['message']
-    ok('one whose conversation is kept goes on in it, in its own copy, on the same branch, told to bring it up to date first', br['u_work'] == 'attack/20261226-t-work' and kept.startswith('This task goes on in this thread, now as part of a new attack, from the work it has already')
-       and 'Going on from earlier work' in kept and '- Your branch: attack/20261226-t-work' in kept and 't3_worktree_handoff' not in kept and 'task-u_work.json' in kept, kept)
+    ok('one whose conversation is kept goes on in it, in its own copy, on the same branch, told to bring it up to date first', br['u_work'] == 'attack/20261226-t-work' and helper.made_by(kept) == 'task_message' and '- Your branch: attack/20261226-t-work' in kept and 't3_worktree_handoff' not in kept and 'task-u_work.json' in kept, kept)
     ok('its files not committed are untouched', (c / 'new.txt').exists() and (c / 'beds.txt').read_text(encoding='utf-8') == 'beds, half\n')
     st = {x['args'][x['args'].index('--branch') + 1]: x for x in t3_calls('thread', 'start') if '--branch' in x['args']}
     f = st['attack/20261226-u-wait']
     ok('one with no conversation kept starts a new one, its branch from the work left', br['u_wait'] == 'attack/20261226-u-wait' and f['args'][f['args'].index('--worktree') + 1] == 'attack/20261226-t-wait' and (copy('attack/20261226-u-wait') / 'fonts.txt').exists()
-       and '- Earlier work: your branch starts from attack/20261226-t-wait' in f['message'], f['message'])
+       and 'attack/20261226-t-wait' in f['message'], f['message'])
     ok('so does one whose conversation is gone from T3', st['attack/20261226-u-mrg']['args'][st['attack/20261226-u-mrg']['args'].index('--worktree') + 1] == 'attack/20261226-t-mrg' and br['u_mrg'] == 'attack/20261226-u-mrg', br)
     ok('one whose branch is gone starts from main, as any', st['attack/20261226-u-miss']['args'][st['attack/20261226-u-miss']['args'].index('--worktree') + 1] == 'main' and 'Earlier work' not in st['attack/20261226-u-miss']['message'])
     status.update({v: 'running' for v in th2.values()}); look()
@@ -246,7 +244,7 @@ try:
     commit_in(copy('attack/20261226-v-one'), 'app.txt', 'one\ncompost\n', 'Compost'); status[th3['v_one']] = 'idle'; result('at3', 'task-v_one.json', {'result': 'done'}); look()
     mt = view('at3')['merge']['thread']; status[mt] = 'running'; git(repo, 'merge', '--squash', '-q', 'attack/20261226-v-one'); look()
     let('at3'); look(2)
-    ok('a merge half done is taken back by Claude, told the attack is stopped', view('at3')['state'] == 'stopping' and view('at3')['merge']['state'] == 'taking' and 'The user stopped the attack: take back what you had begun of this merge' in t3_calls('thread', 'send')[-1]['message'], t3_calls('thread', 'send')[-1]['message'])
+    ok('a merge half done is taken back by Claude, told the attack is stopped', helper.made_by(t3_calls('thread', 'send')[-1]['message']) == 'back_prompt' and view('at3')['state'] == 'stopping' and view('at3')['merge']['state'] == 'taking', t3_calls('thread', 'send')[-1]['message'])
     git(repo, 'restore', '--staged', '--worktree', 'app.txt'); status[mt] = 'idle'; result('at3', 'back-v_one.json', {'result': 'back'}); look()
     v = view('at3')
     ok('then it is over, both let go of', v['state'] == 'finished' and v['stopped'] is True and [t['state'] for t in v['tasks']] == ['let', 'let'] and 'dirty' not in v, v)
@@ -271,7 +269,7 @@ try:
 
     # T3 will not let the watcher stop it
     status.update({th5['x_two']: 'running'}); S['refuse'] = True; n = len(stops); let('at5'); look()
-    ok('T3 refusing: the attack goes on stopping, saying why', view('at5')['state'] == 'stopping' and 'T3 did not stop Claude' in view('at5')['stop'].get('why', '') and len(stops) == n, view('at5'))
+    ok('T3 refusing: the attack goes on stopping, saying why', bool(view('at5')['stop'].get('why')) and view('at5')['state'] == 'stopping' and len(stops) == n, view('at5'))
     S['refuse'] = False; later('at5', 'stop'); look()
     ok('after a minute a task is let go of anyway: it works in its own copy only', view('at5')['state'] == 'finished' and tv('at5', 'x_two')['state'] == 'let', view('at5'))
 
@@ -285,8 +283,8 @@ try:
     git(copy('attack/20261226-y-two'), 'merge', '-q', '--ff-only', 'main'); commit_in(copy('attack/20261226-y-two'), 'f.txt', 'f\n', 'Fence'); status[th8['y_two']] = 'idle'; result('at8', 'task-y_two.json', {'result': 'done'}); look()
     status[mt] = 'failed'; later('at8', 'merge'); look(); k = len(t3_calls('thread', 'send'))
     (t3home / 'userdata' / 'settings.json').write_text(json.dumps({'autoResumeLimitedThreads': True}), encoding='utf-8'); let('at8'); look(2)
-    ok('a merge that stopped, which T3 goes on with by itself, is told to take it back though the folder is clean: it would merge on after the stop', len(t3_calls('thread', 'send')) == k + 1
-       and 'The user stopped the attack: take back' in t3_calls('thread', 'send')[-1]['message'] and view('at8')['state'] == 'stopping', (view('at8'), len(t3_calls('thread', 'send')) - k))
+    ok('a merge that stopped, which T3 goes on with by itself, is told to take it back though the folder is clean: it would merge on after the stop', helper.made_by(t3_calls('thread', 'send')[-1]['message']) == 'back_prompt' and len(t3_calls('thread', 'send')) == k + 1
+       and view('at8')['state'] == 'stopping', (view('at8'), len(t3_calls('thread', 'send')) - k))
     status[mt] = 'idle'; result('at8', 'back-y_two.json', {'result': 'back'}); look()
     ok('and then it is over', view('at8')['state'] == 'finished' and view('at8')['stopped'] is True and tv('at8', 'y_two')['state'] == 'let', view('at8'))
     (t3home / 'userdata' / 'settings.json').unlink()

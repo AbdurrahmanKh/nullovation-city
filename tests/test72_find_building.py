@@ -2,7 +2,7 @@
 Round 2): Enter in Search the city goes to the first match and opens its card, Enter again to the next, Shift+Enter
 back (F2.1); a search hides the bubbles and ghosts of the buildings it leaves out (F2.2)."""
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, until
+from testkit import FILE, SHOTS, TEST_CITY, until, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -13,7 +13,7 @@ with sync_playwright() as p:
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     wait = lambda js, t=5000: until(pg, lambda: ev(js), t)
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
@@ -62,7 +62,7 @@ with sync_playwright() as p:
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     pg.tap('#menuToggle'); pg.wait_for_timeout(400)
     ok('the menu is open, with the search', ev("() => document.querySelector('#menu').classList.contains('open')") and pg.is_visible('#search'))

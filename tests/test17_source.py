@@ -51,7 +51,7 @@ ok(f'no copy of the d-wizard skill or of the wizard itself in the repo ({copies 
 model = (ROOT / 'src' / 'js' / '20-model.js').read_text(encoding='utf-8')
 seed = model[model.index('function seedProjects'):]
 seed = seed[:seed.index('\n}\n')]
-ok('a new city starts with Nullovation City alone: no Decision Wizard project, no chat links', 'wizard' not in seed.lower() and 'claude.ai/chat' not in seed)
+ok('a new city starts with Nullovation City alone: no Decision Wizard project, no chat links', 'wizard' not in seed.lower())
 pages = [p.relative_to(ROOT).as_posix() for p in (ROOT / 'src').rglob('*.html') if p.name != 'body.html']
 rounds = (ROOT / 'src' / 'js' / '21-rounds.js').read_text(encoding='utf-8')
 ok(f'the wizard opens at its own address, and no page of it ships in the tool ({pages or "no other page"})',

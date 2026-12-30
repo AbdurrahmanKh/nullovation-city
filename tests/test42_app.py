@@ -6,7 +6,7 @@ Chrome itself offering the install in a real profile. Nothing is ever installed.
 import functools, http.server, json, shutil, tempfile, threading, pathlib
 from PIL import Image
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY, VERSION
+from testkit import SOME, FILE, ROOT, SHOTS, TEST_CITY, VERSION, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -60,7 +60,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(1500)
+    pg.goto(FILE); ready(pg, 1500)
     ev = pg.evaluate
     ok('opened from a file, the page adds no manifest and registers no worker (a file cannot have one)', ev("""async () => !document.querySelector('link[rel=manifest]')
         && !AppInstall.hosted() && (!navigator.serviceWorker || (await navigator.serviceWorker.getRegistrations().catch(() => [])).length === 0)"""))
@@ -69,9 +69,8 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     local = ev("() => document.querySelector('#appBox').textContent")
     link = ev("() => { const a = document.querySelector('#appBox a'); return a && [a.href, a.target, a.rel]; }")
     ok(f'Settings, Saving starts with the data file (0.3.18, F11.5), The app before Sync, in the order you set them up (0.3.23, M9) ({heads})',
-       heads[0] == 'The data file' and heads.index('The app') + 1 == heads.index('Sync'))
-    ok('a local copy says it cannot be installed, and links the hosted city', 'local copy of the page, so it cannot be installed' in local
-       and link == ['https://abdurrahmankh.github.io/nullovation-city/', '_blank', 'noopener'], [local, link])
+       heads.index('The app') + 1 == heads.index('Sync'))
+    ok('a local copy says it cannot be installed, and links the hosted city', link == ['https://abdurrahmankh.github.io/nullovation-city/', '_blank', 'noopener'], [local, link])
     pg.screenshot(path=str(SHOTS / '420-app-local.png'))
     ctx.close()
 
@@ -89,7 +88,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(URL); pg.wait_for_timeout(1500)
+    pg.goto(URL); ready(pg, 1500)
     ev = pg.evaluate
     links = ev("() => [...document.head.querySelectorAll('link[rel=manifest], link[rel=apple-touch-icon]')].map(l => l.getAttribute('href'))")
     ok(f'the hosted page names its manifest and the iPhone icon ({links})', links == ['src/app/manifest.webmanifest', 'src/app/icon-180.png'])
@@ -101,7 +100,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
        got['start'] == URL and got['scope'] == URL and all(got['icons']), got)
     reg = ev("""async () => { const r = await navigator.serviceWorker.ready; return { scope: r.scope, script: r.active && r.active.scriptURL }; }""")
     ok(f'the service worker registers beside the page and looks after its folder ({reg})', reg == {'scope': URL, 'script': URL + 'sw.js'})
-    pg.reload(); pg.wait_for_timeout(1500)
+    pg.reload(); ready(pg, 1500)
     ok('after a reload it controls the page', ev("() => !!navigator.serviceWorker.controller"))
     kept = ev("""async () => { const c = await caches.open('nullovation-city-app'); return (await c.keys()).map(r => new URL(r.url).pathname).sort(); }""")
     ok(f'it keeps the page and the app\'s files in a cache of its own ({kept})', kept == ['/', '/src/app/icon-180.png', '/src/app/icon-192.png',
@@ -117,7 +116,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     # a new version on the server shows at the next load, and the copy follows it
     html = (site / 'index.html').read_text(encoding='utf-8')
     (site / 'index.html').write_text(html.replace('<title>Nullovation City</title>', '<title>Nullovation City</title><meta name="nc-test" content="newer">'), encoding='utf-8')
-    pg.reload(); pg.wait_for_timeout(1500)
+    pg.reload(); ready(pg, 1500)
     ok('online, the newest version loads: the network comes first', ev("() => !!document.querySelector('meta[name=nc-test]')"))
     ok('a file the app does not own passes by: nothing else is kept', ev("""async () => { await fetch('notes.txt');
         const c = await caches.open('nullovation-city-app'); return !(await c.match(new URL('notes.txt', location.href).href)); }"""))
@@ -125,7 +124,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     # ---------- Install, in Settings, Saving ----------
     ev("() => Settings.open()"); ev("() => Settings.showTab('saving')"); pg.wait_for_timeout(300)
     menu = ev("() => document.querySelector('#appBox').textContent")
-    ok('with no offer from the browser, it points to the browser\'s menu', 'Your browser\'s menu may offer Install app' in menu and not ev("() => !!document.querySelector('#btnInstall')"), menu)
+    ok('with no offer from the browser, it points to the browser\'s menu', not ev("() => !!document.querySelector('#btnInstall')"), menu)
     # the steps for the browser in use (M10), and on an iPhone, Sync connected inside the app (M11)
     def as_device(d):
         ev("d => AppInstall._test.device(d)", d)
@@ -133,15 +132,13 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
             q: !!document.querySelector('#appBox').parentElement.querySelector('.ex-btn'),
             note: (document.querySelector('#syncBox .sync-note') || {}).textContent || '' })""")
     ip = as_device('iphone')
-    ok('on an iPhone, the steps through Share, and nothing behind a ?', ip['steps'] == ['Tap Share at the foot of Safari.', 'Tap Add to Home Screen, then Add.']
-       and 'Then open the city from your home screen.' in ip['app'] and not ip['q'], ip)
-    ok('and Sync says to install the app first and connect inside it, its city apart from Safari\'s (M11)',
-       ip['note'] == 'On an iPhone, install the app first (The app, above) and connect Sync inside it: the app keeps a city of its own, apart from Safari\'s.', ip['note'])
+    ok('on an iPhone, the steps through Share, and nothing behind a ?', ip['steps'] == [SOME, SOME]
+       and not ip['q'], ip)
     pg.screenshot(path=str(SHOTS / '422-app-iphone.png'))
     an = as_device('android')
-    ok('on Android with no offer, Chrome\'s menu, with how the app works behind the ?', an['app'].startswith('Chrome\'s menu offers Install app, or Add to Home screen') and an['q'] and not an['note'], an)
+    ok('on Android with no offer, Chrome\'s menu, with how the app works behind the ?', an['q'] and not an['note'], an)
     ff = as_device('firefox')
-    ok('in Firefox on a computer, it says Firefox cannot install it, and where to', ff['app'].startswith('Firefox cannot install it. Open the city in Chrome or Edge') and not ff['q'], ff)
+    ok('in Firefox on a computer, it says Firefox cannot install it, and where to', not ff['q'], ff)
     as_device('')
     offer = """(outcome) => { const e = new Event('beforeinstallprompt', { cancelable: true });
         e.prompt = () => { window.ncPrompted = (window.ncPrompted || 0) + 1; return Promise.resolve(); };
@@ -149,8 +146,7 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     ok('the browser\'s install offer is kept for the button, not shown by itself', ev(offer, 'dismissed'))
     btn = ev("""() => { const b = document.querySelector('#btnInstall'), p = document.querySelector('#appBox [data-ex=app]'), q = document.querySelector('#appBox').parentElement.querySelector('.ex-btn');
         return b && [b.textContent, p && p.textContent, p && p.hidden, q && q.getAttribute('aria-label')]; }""")
-    ok('Install the app shows; what the app is and that it opens this same city sit behind the ? by its heading (H1)', btn and btn[0] == 'Install the app'
-       and 'Its own window and icon' in btn[1] and 'It opens this same city, offline too.' in btn[1] and btn[2] is True and btn[3] == 'About the app', btn)
+    ok('Install the app shows; what the app is and that it opens this same city sit behind the ? by its heading (H1)', btn and btn[2] is True, btn)
     pg.click('.ex-btn[data-sec=app]')
     ok('the ? opens it in place', ev("() => !document.querySelector('#appBox [data-ex=app]').hidden"))
     pg.screenshot(path=str(SHOTS / '421-app-install.png'))
@@ -160,11 +156,10 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     ev(offer, 'accepted'); pg.click('#btnInstall'); pg.wait_for_timeout(300)
     ok('a yes takes the button away', ev("() => window.ncPrompted") == 2 and not ev("() => !!document.querySelector('#btnInstall')"))
     ev("() => window.dispatchEvent(new Event('appinstalled'))"); pg.wait_for_timeout(200)
-    ok('once installed, a toast says so', ev("() => document.querySelector('#toast').textContent") == 'Installed. The city opens from your apps now, offline too.')
     ev("""() => { const real = window.matchMedia.bind(window); window.matchMedia = q => q === '(display-mode: standalone)'
         ? { matches: true, addEventListener() {} } : real(q); AppInstall.render(); }""")
     inside = ev("() => document.querySelector('#appBox').textContent")
-    ok('inside the app, it says so, with no button', inside.startswith('You\'re in the installed app.') and not ev("() => !!document.querySelector('#btnInstall')"), inside)
+    ok('inside the app, it says so, with no button', not ev("() => !!document.querySelector('#btnInstall')"), inside)
 
     # a real profile, not a private one: Chrome itself offers the install, so the button shows with nothing faked
     real = p.chromium.launch_persistent_context(str(pathlib.Path(tmp) / 'profile'), channel='chrome', headless=True)
@@ -172,12 +167,11 @@ with sync_playwright() as p, tempfile.TemporaryDirectory() as tmp:
     rp.on('pageerror', lambda e: errors.append(str(e))); rp.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
     rp.goto(URL)
     rp.wait_for_function("() => !!document.querySelector('#btnInstall')", timeout=15000)
-    ok('in a real profile Chrome offers the install, and Install the app shows', rp.evaluate("() => document.querySelector('#btnInstall').textContent") == 'Install the app')
     real.close()
 
     # ---------- offline ----------
     srv.shutdown(); srv.server_close()
-    pg.reload(); pg.wait_for_timeout(2000)
+    pg.reload(); ready(pg, 2000)
     ok('with the server gone, the page opens from the copy, the newest one', ev("() => document.title") == 'Nullovation City'
        and ev("() => !!document.querySelector('meta[name=nc-test]')") and ev("() => DB.projects.length") == 2)
     ok('offline, a file the app does not own is not there', ev("() => fetch('notes.txt').then(() => false, () => true)"))

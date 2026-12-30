@@ -1,6 +1,6 @@
 import pathlib
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, write_desc
+from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, write_desc, ready
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -12,7 +12,7 @@ with sync_playwright() as p:
     ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     left = pg.evaluate("() => document.querySelector('#mapWrap').getBoundingClientRect().left")
     wz = pg.evaluate("() => DB.projects.find(p => p.name.startsWith('Garden')).id")
     proj = lambda: pg.evaluate(f"() => JSON.parse(JSON.stringify(DB.projects.find(p => p.id === '{wz}')))")
@@ -83,7 +83,7 @@ with sync_playwright() as p:
     pg.click('#pvLinkIcon'); pg.click('.icon-pop button[aria-label="Chat"]'); pg.wait_for_timeout(100)
     pg.fill('.pv-add-link input[aria-label="New link label"]', 'Team thread'); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
     ok('1 the picked icon is kept, with no edit mode', proj()['links'][-1]['icon'] == 'chat' and pg.locator('[data-sec="links"] .pv-done').count() == 0)
-    pg.reload(); pg.wait_for_timeout(1800)
+    pg.reload(); ready(pg, 1800)
     ok('descriptions, collapse state, and order survive a reload', pg.evaluate(f"() => {{ const p = DB.projects.find(p => p.id === '{wz}'); return p.milestones.length === 1 && p.todos.every(t => typeof t.description === 'string'); }}"))
     b.close()
 print(errors or 'no console errors')

@@ -521,9 +521,11 @@ const Sync = (() => {
     running = true;
     try { await cycle(); }
     catch (e) {
-      if (!e.kind) console.warn('Sync:', e);              // not GitHub's answer: something in the city went wrong
-      const k = e.kind || 'github';
-      if (k === 'network' || k === 'github' || k === 'refused') { if (!netSince) netSince = Date.now(); netKind = k === 'network' ? 'network' : 'github'; }
+      const over = !e.kind && (!base || !cfg());          // disconnected, or handed to another tab, in the middle of a check: it ends there
+      if (!e.kind && !over) console.warn('Sync:', e);     // not GitHub's answer: something in the city went wrong
+      const k = over ? '' : e.kind || 'github';
+      if (over) { /* nothing was sent, and nothing is wrong */ }
+      else if (k === 'network' || k === 'github' || k === 'refused') { if (!netSince) netSince = Date.now(); netKind = k === 'network' ? 'network' : 'github'; }
       else { problem = k; if (k === 'newer') { newer = e.wrote || ''; newerHead = lastHead; } }
       render();
     }

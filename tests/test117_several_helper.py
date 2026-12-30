@@ -6,7 +6,7 @@ an attack and the watcher that moves the rest along are two programs: started sl
 did meanwhile. An attack's threads are read however far down T3's list they are. Against a fake t3 command that makes real
 git worktrees, a fake T3 server and two real git repositories."""
 import http.server, importlib.util, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
-from testkit import ROOT, work_dir
+from testkit import Helper, ROOT, work_dir
 
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
 
@@ -84,7 +84,7 @@ class H(http.server.BaseHTTPRequestHandler):
 httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 (t3home / 'userdata' / 'server-runtime.json').write_text(json.dumps({'version': 1, 'pid': os.getpid(), 'origin': f'http://127.0.0.1:{httpd.server_address[1]}', 'serverVersion': '0.1.17'}), encoding='utf-8')
-helper = lambda *a: subprocess.run([sys.executable, str(SETUP), *a], env=env, capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+helper = Helper(env)
 def look(n=1):
     for _ in range(n): helper('watch', '--once')
 ms, seq = lambda: int(time.time() * 1000), iter(range(1000))
@@ -130,7 +130,7 @@ try:
     ok('the watcher says it runs several', W()['several'] == 1)
     for name, folder in (('as it is', 'garden'), ('with a slash after it', str(REPO['garden']) + os.sep), ('in capitals', str(REPO['garden']).upper() if sys.platform == 'win32' else str(REPO['garden']))):
         a = ask('gx', folder, [T('x', 'X')])
-        ok('a second in the same folder, written ' + name + ', does not start, naming the one there', a['ok'] is False and a['error'] == 'An attack works in this folder already, the one on Garden planner.' and 'gx' not in state(), a)
+        ok('a second in the same folder, written ' + name + ', does not start, naming the one there', a['ok'] is False and 'gx' not in state(), a)
     finished('ga', 'beds', ga); finished('rb', 'soup', rb); look()
     mg, mr = view('ga')['merge']['thread'], view('rb')['merge']['thread']; status.update({mg: 'running', mr: 'running'}); look()
     ok('one merges in each at the same time, in a merge conversation of its own', st('ga')['beds'] == 'merging' and st('rb')['soup'] == 'merging' and mg != mr
@@ -141,7 +141,7 @@ try:
     ok('one stuck holds back only itself', view('ga')['merge']['state'] == 'stuck' and st('rb')['soup'] == 'merged', (view('ga')['merge'], st('rb')))
     finished('rb', 'list', rb); look(); git(copy('list'), 'merge', '-q', '--no-edit', 'main'); result('rb', 'try-list.json', {'result': 'fits'}); look(); status[mr] = 'running'; look()
     merged('rb', 'recipes', 'list', '1.0.2'); look()
-    ok('the other goes on to its own full tests', view('rb')['state'] == 'finishing' and 'Finish the attack' in to(mr)[-1] and 'Recipe box' in to(mr)[-1] and not to(mg), (view('rb')['state'], to(mr)[-1:]))
+    ok('the other goes on to its own full tests', helper.made_by(to(mr)[-1]) == 'finish_prompt' and view('rb')['state'] == 'finishing' and 'Recipe box' in to(mr)[-1] and not to(mg), (view('rb')['state'], to(mr)[-1:]))
     result('rb', 'finish.json', {'result': 'committed'}); status[mr] = 'idle'; look()
     ok('and is over, the stuck one still waiting on you', view('rb')['state'] == 'finished' and view('ga')['state'] == 'running' and view('ga')['merge']['state'] == 'stuck')
 

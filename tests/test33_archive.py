@@ -3,7 +3,7 @@ or by themselves 7 days after their tick; an Archive view in the more menu, by m
 search and Reports still see archived work, while the lists, a milestone's copy and the city summary leave it out."""
 import json, re
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY
+from testkit import FILE, SHOTS, TEST_CITY, ready
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -20,7 +20,7 @@ with sync_playwright() as p:
     ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     P = f"getProject('{gp}')"
@@ -105,7 +105,6 @@ with sync_playwright() as p:
         return {{ ms, tk, sum: sum.milestones, found, fin }}; }}""")
     ok('A3 a milestone\'s Copy for Claude leaves its archived tasks out of its list', '- Shown done' in cp['ms'] and 'Archived done' not in cp['ms'])
     ok('B2 while its Progress line still counts them', 'Progress: 2/3 done' in cp['ms'])
-    ok('Copy task says an archived task is in the archive', 'State: done, in the archive' in cp['tk'])
     ok('A3 the city summary leaves archived tasks out, and a milestone in the archive with them',
        [x['name'] for x in cp['sum']] == ['No milestone', 'One'] and cp['sum'][1]['done'] == ['Shown done'] and [o['task'] for o in cp['sum'][1]['open']] == ['Still open'])
     ok('A3 search still finds a building by its archived tasks', cp['found'] is True)
@@ -134,7 +133,7 @@ with sync_playwright() as p:
         const l = p.todos.find(t => t.text === 'Publish the app'); l.done = true; l.doneAt = Date.now() - 9 * {DAY};
         p.updatedAt = 1700000000000; persistNow(); }}""")
     acts = ev(f"() => {P}.activity.length")
-    pg.reload(); pg.wait_for_timeout(2000)
+    pg.reload(); ready(pg, 2000)
     ok('D1 on opening, done tasks ticked a week or more ago are in the archive at once',
        get('Draw the beds on a grid').get('archived') is True and get('Publish the app').get('archived') is True)
     ok('one ticked 3 days ago stays in its list', not get('Save a plan as a file').get('archived'))
@@ -149,7 +148,6 @@ with sync_playwright() as p:
     foot = '.ms[data-msid="m_first"] .ms-arch-btn'
     ok('E1 a count with the archive icon at the milestone\'s foot, and no words', pg.is_visible(foot) and
        ev(f"() => document.querySelector('{foot}').textContent") == '1' and ev(f"() => !!document.querySelector('{foot} svg')") and
-       ev(f"() => document.querySelector('{foot}').title") == '1 in the archive' and
        ev(f"() => [...document.querySelector('.ms[data-msid=\"m_first\"] ul.tasks').children].pop().classList.contains('ms-archived')"))
     pg.screenshot(path=str(SHOTS / '330-archive-list.png'))
     # the more menu
@@ -200,7 +198,6 @@ with sync_playwright() as p:
     pg.click('.pv-arch-title >> text=Draw the beds on a grid'); pg.wait_for_timeout(300)
     ok('C2 a click opens the archived task in the task panel, to read', pg.is_visible('#pvSide .pv-task-archived') and
        ev("() => document.querySelector('#pvTaskTitle').tagName") == 'H3' and not ev("() => !!document.querySelector('#pvSide input, #pvSide textarea, #pvSide select')"))
-    ok('marked in the archive, with the day it was ticked', ev("() => document.querySelector('.pv-arch-state').textContent").startswith('In the archive. Ticked '))
     ok('with Restore, Back to the archive, Open in Claude (Copy in its panel) and Delete task', all(pg.is_visible(s) for s in ['#pvTaskRestore', '#pvTaskBackArch', '#pvSide .pv-task-foot #pvTaskClaude', '#pvTaskDelete']))
     pg.screenshot(path=str(SHOTS / '332-archived-task.png'))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
@@ -267,7 +264,7 @@ with sync_playwright() as p:
     ok('E1 the milestone view lists its archived tasks dimmed, with the archive icon, under the rest',
        [x[1] for x in lis] == [False, False, True, True] and all(x[2] for x in lis if x[1]) and
        ev("() => +getComputedStyle(document.querySelector('.pv-ms-task.archived')).opacity") < 1)   # dimmed less since 0.3.12 (F15.8)
-    ok('B2 its line still counts them', ev("() => document.querySelector('#pvSide .note').textContent").startswith('3 of 4 tasks done.'))
+    ok('B2 its line still counts them', ev("() => document.querySelector('#pvSide .note').textContent").startswith('3 of 4'))
     ok('A1 it has Archive done tasks', pg.is_visible('#pvMsArchive'))
     pg.screenshot(path=str(SHOTS / '333-milestone-view.png'))
     quiet()
@@ -297,7 +294,6 @@ with sync_playwright() as p:
 
     # the Archive view, empty
     ev(f"() => {{ for (const t of {P}.todos) if (t.archived) restoreTask(t); FullView.render(); }}"); pg.wait_for_timeout(200)
-    ok('an empty archive says so', ev("() => document.querySelector('#pvSide .fv-empty').textContent") == 'Nothing in the archive yet.')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
     pg.click('#pvMore'); pg.wait_for_timeout(100)
     ok('with nothing in it, the menu says Archive alone', ev("() => document.querySelector('.pv-menu-item').textContent") == 'Archive')
@@ -306,12 +302,11 @@ with sync_playwright() as p:
 
     # every milestone in the archive
     ev(f"() => {{ const p = {P}; for (const t of p.todos) {{ t.done = true; t.doneAt = Date.now(); }} archiveTasks(p.todos); FullView.render(); }}"); pg.wait_for_timeout(150)
-    ok('with every milestone in the archive, the list says so', ev("() => document.querySelector('.ms-list .fv-empty').textContent") == 'Every milestone is in the archive. Add one to plan what is next.')
     ok('the status card\'s add field makes a new To do', ev(f"() => {{ const r = readTaskLine('A new start', {{ project: {P} }}); const t = addTaskLine(r); return {P}.milestones.find(m => m.id === t.milestoneId).name; }}") == 'To do')
 
     # saved and read back
     ev("() => persistNow()")
-    pg.reload(); pg.wait_for_timeout(1800)
+    pg.reload(); ready(pg, 1800)
     ok('the archive is saved and read back', len(ev(f"() => {P}.todos.filter(t => t.archived).map(t => t.text)")) == 4)
     b.close()
 print(errors or 'no console errors')

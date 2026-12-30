@@ -4,9 +4,10 @@ query. Checked by what each frame draws, not by the clock: how many pictures rea
 by piece any more, that the shrunk frame matches the old way of drawing pixel for pixel where it must, and when the
 garbage's pictures are drawn again."""
 import base64, io
+import numpy as np
 from PIL import Image, ImageChops
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SH, TEST_CITY
+from testkit import FILE, SH, TEST_CITY, ready
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -28,7 +29,7 @@ with sync_playwright() as p:
     ctx.add_init_script("try { if (!sessionStorage.getItem('nc-t51')) { sessionStorage.setItem('nc-t51', '1'); localStorage.setItem('nullovation-city:light', 'day'); localStorage.setItem('nullovation-city:bubbles', 'none'); localStorage.setItem('nullovation-city:motion', 'still'); } } catch (e) {}")
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(1500)
+    pg.goto(FILE); ready(pg, 1500)
     js = pg.evaluate
     hall = js("() => DB.projects.find(p => p.generic === 'city-hall').id")
     lab = js("() => DB.projects.find(p => p.generic === 'research-lab').id")
@@ -116,16 +117,12 @@ with sync_playwright() as p:
     ok(f'drawn the old way, each building, park, prop and garbage picture was copied on its own ({old["clearRect"]} copies a frame)', old['clearRect'] > 20 and old['staged'] is False)
     ok(f'the shrunk frame matches the old way within a tenth of a percent: {d} of {staged.width * staged.height} pixels apart', d < 0.001 * staged.width * staged.height)
     # the ground lands on whole pixels: each of its pixels a 3 by 3 square, on the same grid as the old way
-    px = staged.load(); W, H = staged.size
+    px = np.asarray(staged); W, H = staged.size
     tx, ty = js("() => MapView.worldCss(0, 0)")
     def uniform(ox, oy):
-        same = total = 0
-        for by in range(int(H * 0.1) // 3, int(H * 0.9) // 3, 2):
-            for bx in range(int(W * 0.1) // 3, int(W * 0.9) // 3, 2):
-                x0, y0 = bx * 3 + ox, by * 3 + oy
-                c = px[x0, y0]; total += 1
-                same += all(px[x0 + i, y0 + j] == c for i in range(3) for j in range(3))
-        return same / total
+        xs, ys = (np.arange(int(n * 0.1) // 3, int(n * 0.9) // 3, 2) * 3 for n in (W, H))
+        at = lambda i, j: px[np.ix_(ys + oy + j, xs + ox + i)]           # one pixel of every square, by its place in it
+        return float(np.all([(at(i, j) == at(0, 0)).all(axis=2) for i in range(3) for j in range(3)], axis=0).mean())
     on_grid, off_grid = uniform(round(tx) % 3, round(ty) % 3), uniform((round(tx) + 1) % 3, (round(ty) + 1) % 3)
     ok(f'the ground stays crisp at 3x: {on_grid:.0%} of its squares one color on the map\'s grid, {off_grid:.0%} off it', on_grid > 0.6 and on_grid > off_grid + 0.2)
     js("() => ArtStyle.setStyle('new')")
@@ -171,7 +168,7 @@ with sync_playwright() as p:
     errors2 = []
     q = ctx2.new_page()
     q.on('pageerror', lambda e: errors2.append(str(e))); q.on('console', lambda m: errors2.append(m.text) if m.type in ('error', 'warning') else None)
-    q.goto(FILE); q.wait_for_timeout(1500)
+    q.goto(FILE); ready(q, 1500)
     hall2 = q.evaluate("() => DB.projects.find(p => p.generic === 'city-hall').id")
     q.evaluate(f"() => Garbage._test.force('{hall2}', 300)")
     q.evaluate(f"""() => {{ const p = getProject('{hall2}').plot, [x, y] = MapView.tileToWorld(WORLD.MARGIN + p.u * WORLD.PITCH + 2, WORLD.MARGIN + p.v * WORLD.PITCH + 2);
@@ -180,7 +177,7 @@ with sync_playwright() as p:
     ok(f'on a screen at 1.5, 5 screen pixels to a building pixel is drawn at 6 and shrunk in one go ({q.evaluate("() => MapView.camState().z")})', r['staged'] is True and r['mapDraw'] == 1 and r['clearRect'] == 0)
     q.evaluate(f"() => FullView.open('{hall2}')"); q.wait_for_timeout(900)
     scene = Image.open(io.BytesIO(q.locator('.pv-scene canvas').screenshot())).convert('RGB')
-    colors = len(set(scene.tobytes()[i:i + 3] for i in range(0, len(scene.tobytes()), 3)))
+    colors = len(np.unique(np.asarray(scene).reshape(-1, 3), axis=0))
     ok(f'the project view\'s picture at 3 canvas pixels to a map pixel is drawn whole too, and shows its street ({colors} colors)', q.evaluate("() => MapView.previewScale()") == 3 and colors > 40)
     q.locator('.pv-hero-pic').screenshot(path=str(SH / '512-frame-scene-1.5.png'))
     print('console errors:', errors2[:5]) if errors2 else None

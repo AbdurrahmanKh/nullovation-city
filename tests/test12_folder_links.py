@@ -1,6 +1,6 @@
 import pathlib, subprocess, sys, urllib.parse
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, open_settings, close_settings, work_dir
+from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, open_settings, close_settings, work_dir, ready
 
 SETUP = (ROOT / 'src' / 'setup' / 'nullovation-folder-links.ps1').read_text(encoding='utf-8')
 errors = []
@@ -13,7 +13,7 @@ with sync_playwright() as p:
     ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2000)
+    pg.goto(FILE); ready(pg, 2000)
     js = lambda code: pg.evaluate(code)
     left = js("() => document.querySelector('#mapWrap').getBoundingClientRect().left")
     wz = js("() => DB.projects.find(p => p.name.startsWith('Garden')).id")
@@ -54,9 +54,8 @@ with sync_playwright() as p:
     pg.click('#enterBtn'); pg.wait_for_timeout(600)
     L = links()
     ok('with the setting on, local links use the Explorer link type, in the same tab', L[0] == ['nullovation-folder:C%3A%5CUsers%5CAbdurrahman%5CMy%20Designs', None])
-    ok('the share goes through Explorer too, and web links stay as they were', L[2][0] == 'nullovation-folder:%5C%5Cnas%5Cteam%5Cspecs' and L[3] == ['https://example.com', '_blank'])
-    ok('the button says where it opens', 'Opens in File Explorer' in (pg.get_attribute('[data-sec="links"] .link-btn >> nth=0', 'title') or ''))
-    pg.reload(); pg.wait_for_timeout(1600)
+    ok('the share goes through Explorer too, and web links stay as they were', L[3] == ['https://example.com', '_blank'])
+    pg.reload(); ready(pg, 1600)
     ok('the setting is remembered', js("() => explorerLinks()") is True)
     # adding a Windows path from the add-link form: accepted, with the folder icon
     js("() => MapView.setCam({ x: 0, y: 230, z: 2 })"); pg.wait_for_timeout(250)

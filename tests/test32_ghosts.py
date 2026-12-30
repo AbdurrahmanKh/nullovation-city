@@ -7,7 +7,7 @@ view's picture (S2)."""
 import io, json, pathlib
 from PIL import Image
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY
+from testkit import fast_clock, pass_time, FILE, SHOTS, TEST_CITY, ready
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -16,11 +16,11 @@ EDGE_RED, EDGE_YELLOW = (255, 61, 127), (255, 200, 30)
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome')
-    ctx = b.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1)
+    ctx = b.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1); fast_clock(ctx)
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     nc = ev("() => DB.projects.find(p => p.name === 'Nullovation City').id")
@@ -35,7 +35,7 @@ with sync_playwright() as p:
         ev(f"""() => {{ for (const id of ['{gp}', '{nc}']) {{ const p = getProject(id); for (const t of p.todos) {{ t.done = false; t.doneAt = null; t.due = null; t.repeat = null; t.waiting = false; }}
             p.pin = null; p.star = null; p.urgency = {{ system: 'none', days: 1, lastWorked: null, pickedAt: null }}; changed(p); }}
             DB.city.rest = []; DB.city.away = ''; DB.city.awaySpans = []; Ghosts._test.reset(); }}""")
-        pg.wait_for_timeout(1300)
+        pass_time(pg, 1300)
     rect = lambda: ev("() => { const b = document.querySelector('#mapWrap').getBoundingClientRect(); return { x: b.left, y: b.top, w: b.width, h: b.height }; }")
     def center_on(wx, wy, z):
         ev(f"() => MapView.setCam({{ x: 0, y: 0, z: {z} }})"); pg.wait_for_timeout(60)
@@ -58,7 +58,7 @@ with sync_playwright() as p:
     ok('a city with nothing overdue and no building behind its pace has no ghosts', ghosts() == [] and texts(gp) == [] and texts(nc) == [])
     due(gp, 'Save a plan as a file', -1); due(gp, 'Draw the beds on a grid', -6); due(gp, 'Add plant icons', -3)
     ok('every overdue task haunts, the most overdue first', texts(gp) == ['Draw the beds on a grid', 'Add plant icons', 'Save a plan as a file'])
-    pg.wait_for_timeout(1300)
+    pass_time(pg, 1300)
     g3 = sorted(g['tid'] for g in ghosts() if g['pid'] == gp)
     ok('three ghosts round its block', len(g3) == 3 and all(g['u'] == ev(f"() => {P(gp)}.plot.u") and g['v'] == ev(f"() => {P(gp)}.plot.v") for g in ghosts()))
     ok('they glow red, its bubble\'s color', {g['color'] for g in ghosts()} == {'red'} and ev(f"() => urgencyOf({P(gp)}).color") == 'red')
@@ -75,10 +75,10 @@ with sync_playwright() as p:
     ev(f"() => {{ const p = {P(nc)}; p.urgency = {{ system: 'pace', days: 3, pickedAt: Date.now() - 0.5 * 864e5, lastWorked: null }}; changed(p); }}")
     first = ev(f"() => bubbleTodos({P(nc)}, 1).list[0].text")
     ok(f'one period behind its pace: its next task haunts ({first})', texts(nc) == [first] and ev(f"() => urgencyOf({P(nc)}).color") == 'yellow')
-    pg.wait_for_timeout(1300)
+    pass_time(pg, 1300)
     ok('in yellow, its bubble\'s color', [g['color'] for g in ghosts() if g['pid'] == nc] == ['yellow'])
     ev(f"() => {{ const p = {P(nc)}; p.urgency.pickedAt = Date.now() - 4 * 864e5; changed(p); }}")
-    pg.wait_for_timeout(1300)
+    pass_time(pg, 1300)
     ok('two periods behind: red, the same ghost', texts(nc) == [first] and [g['color'] for g in ghosts() if g['pid'] == nc] == ['red'])
     ev(f"() => {{ const p = {P(nc)}; p.urgency.lastWorked = Date.now() - 4 * 864e5; p.urgency.pickedAt = Date.now() - 9 * 864e5; changed(p); }}")
     ok('(a task finished 4 days ago: behind its pace)', texts(nc) == [first])
@@ -103,10 +103,10 @@ with sync_playwright() as p:
     names = ['Draw the beds on a grid', 'Save a plan as a file', 'Add plant icons', 'Tune the watering reminders', 'Publish the app', 'Extra task 0', 'Extra task 1']
     for k, n in enumerate(names): due(gp, n, -(10 - k))
     ok('seven overdue: five ghosts, the five most overdue (G2)', texts(gp) == names[:5])
-    pg.wait_for_timeout(1300)
+    pass_time(pg, 1300)
     ok('and five on the map', len([g for g in ghosts() if g['pid'] == gp]) == 5)
     ev(f"() => {{ tickTask({P(gp)}, {T(gp, 'Draw the beds on a grid')}); changed({P(gp)}); }}")
-    pg.wait_for_timeout(1300)
+    pass_time(pg, 1300)
     out = [g for g in ghosts() if g['pid'] == gp]
     sixth = next((g for g in out if g['tid'] == tid(gp, 'Extra task 0')), None)
     ok('one ticked: the sixth comes out of its building\'s front, fading in', sixth is not None and sixth['mode'] in ('out', 'walk') and len([g for g in out if g['mode'] != 'leave']) == 5)
@@ -115,7 +115,7 @@ with sync_playwright() as p:
     # ---------- on the sidewalk, round its own block (C3, M1) ----------
     fresh()
     due(gp, 'Draw the beds on a grid', -6); due(gp, 'Add plant icons', -3)
-    ev("() => Ghosts._test.reset()"); pg.wait_for_timeout(1300)
+    ev("() => Ghosts._test.reset()"); pass_time(pg, 1300)
     gs = [g for g in ghosts() if g['pid'] == gp]
     ok('after the city opens they are already on their rounds, not coming out', len(gs) == 2 and all(g['mode'] != 'out' for g in gs))
     W = ev("() => ({ S: WORLD.S, M: WORLD.MARGIN, P: WORLD.PITCH })")
@@ -130,7 +130,7 @@ with sync_playwright() as p:
     p0 = {g['tid']: g['p'] for g in gs}
     ev("() => { for (const g of Ghosts._test.list()) Ghosts._test.set(g.tid, { mode: 'walk', blocked: 0 }); }")
     ev("() => { window.__rnd = Math.random; Math.random = () => 0.99; }")    # no pauses, no peeks: just walking
-    pg.wait_for_timeout(2000)
+    pass_time(pg, 2000)
     moved = [abs(next(g for g in ghosts() if g['tid'] == k)['p'] - p0[k]) for k in p0]
     ev("() => { Math.random = window.__rnd; }")
     ok(f'they creep: about half walking speed ({", ".join(f"{m:.2f}" for m in moved)} tiles in 2 s)', all(0.12 < m < 0.4 for m in moved))
@@ -146,11 +146,11 @@ with sync_playwright() as p:
     g = find(t0)
     ev("() => { Math.random = window.__rnd; }")
     ok('at a corner it stops and peeks round it', g['mode'] == 'peek' and abs(g['p'] - side) < 1e-6)
-    pg.wait_for_timeout(800)
+    pass_time(pg, 800)
     g = find(t0)
     corner = ev(f"() => {{ const g = Ghosts._test.list().find(g => g.tid === '{t0}'); return [g.at, {a0} + {W['S']} + 0.15, {b0} - 0.15]; }}")
     ok('leaning round, its eyes on the new side', g['mode'] == 'peek' and g['look'] == [0, 1] and abs(g['at'][0] - corner[1]) < 1e-6 and 0.05 < g['at'][1] - corner[2] < 0.2)
-    pg.wait_for_timeout(1500)
+    pass_time(pg, 1500)
     g = find(t0)
     ok('then it carries on along the new side', g['mode'] in ('walk', 'pause', 'linger', 'peek') and g['p'] >= side - 1e-6)
 
@@ -175,7 +175,7 @@ with sync_playwright() as p:
     # on the map, by day and by night: the glow keeps its color
     fresh()
     due(gp, 'Draw the beds on a grid', -6)
-    ev("() => { MapView.setBubbleMode('none'); }"); pg.wait_for_timeout(1300)
+    ev("() => { MapView.setBubbleMode('none'); }"); pass_time(pg, 1300)
     t1 = tid(gp, 'Draw the beds on a grid')
     hold(t1, p=(W['S'] + 0.3) * 1.5)
     pg.wait_for_timeout(300)
@@ -231,22 +231,22 @@ with sync_playwright() as p:
     ok('Tick ticks the task off, as a tick anywhere does', ev(f"() => {T(gp, 'Draw the beds on a grid')}.done") and ev(f"() => {P(gp)}.activity.some(e => e.text === 'Done: Draw the beds on a grid')"))
     ok('the card closes, and a toast says so with Undo', not pg.is_visible('#ghostCard') and 'Ticked off: Draw the beds on a grid.' in pg.text_content('#toast') and pg.is_visible('#toast .toast-act'))
     ok('its ghost rises and fades', g is not None and g['mode'] == 'leave' and 0 < g['alpha'] < 1 and g['lift'] >= 1)
-    pg.wait_for_timeout(1000)
+    pass_time(pg, 1000)
     ok('and is gone in about a second', find(t1) is None)
-    pg.click('#toast .toast-act'); pg.wait_for_timeout(1400)
+    pg.click('#toast .toast-act'); pass_time(pg, 1400)
     ok('Undo opens the task again, and it haunts again, coming out of its building', not ev(f"() => {T(gp, 'Draw the beds on a grid')}.done") and find(t1) is not None and find(t1)['mode'] in ('out', 'walk'))
 
     # a tick from anywhere else, and a task that stops haunting without a tick
-    pg.wait_for_timeout(3500)
+    pass_time(pg, 3500)
     ev(f"() => {{ tickTask({P(gp)}, {T(gp, 'Draw the beds on a grid')}); changed({P(gp)}); }}"); pg.wait_for_timeout(150)
     ok('a tick from the status card or the project view lays it to rest too, at once', find(t1)['mode'] == 'leave')
-    ev(f"() => {{ untickTask({P(gp)}, {T(gp, 'Draw the beds on a grid')}); changed({P(gp)}); }}"); pg.wait_for_timeout(2600)
-    due(gp, 'Draw the beds on a grid', 5); pg.wait_for_timeout(1300)
+    ev(f"() => {{ untickTask({P(gp)}, {T(gp, 'Draw the beds on a grid')}); changed({P(gp)}); }}"); pass_time(pg, 2600)
+    due(gp, 'Draw the beds on a grid', 5); pass_time(pg, 1300)
     g = find(t1)
     ok('a new due date ahead: it stops haunting, rising and fading the same way', g is None or g['mode'] == 'leave')
 
     # Enter: inside, with the task open
-    due(gp, 'Draw the beds on a grid', -6); ev("() => Ghosts._test.reset()"); pg.wait_for_timeout(1300)
+    due(gp, 'Draw the beds on a grid', -6); ev("() => Ghosts._test.reset()"); pass_time(pg, 1300)
     hold(t1, p=(W['S'] + 0.3) * 1.5); pg.wait_for_timeout(200)
     cx, cy = gcss(); pg.mouse.click(r['x'] + cx, r['y'] + cy); pg.wait_for_timeout(300)
     pg.click('#ghostCard .gc-enter'); pg.wait_for_timeout(500)
@@ -259,7 +259,7 @@ with sync_playwright() as p:
 
     # a repeat ticked from its card moves on, with its own toast
     ev(f"() => {{ const t = {T(gp, 'Draw the beds on a grid')}; t.repeat = {{ every: 'day', n: 1 }}; changed({P(gp)}); }}")
-    ev("() => Ghosts._test.reset()"); pg.wait_for_timeout(1300)
+    ev("() => Ghosts._test.reset()"); pass_time(pg, 1300)
     center_on((bx['x0'] + bx['x1']) / 2, (bx['y0'] + bx['y1']) / 2, 4)
     hold(t1, p=(W['S'] + 0.3) * 1.5); pg.wait_for_timeout(250)
     cx, cy = gcss(); pg.mouse.click(r['x'] + cx, r['y'] + cy); pg.wait_for_timeout(300)
@@ -268,7 +268,7 @@ with sync_playwright() as p:
     ev(f"() => {{ const t = {T(gp, 'Draw the beds on a grid')}; t.repeat = null; t.waiting = false; t.due = ymd(Date.now() - 6 * 864e5); changed({P(gp)}); }}")
 
     # ---------- when they show (S1, S2) ----------
-    ev("() => Ghosts._test.reset()"); pg.wait_for_timeout(1300)
+    ev("() => Ghosts._test.reset()"); pass_time(pg, 1300)
     hold(t1, p=(W['S'] + 0.3) * 1.5); pg.wait_for_timeout(250)
     ev("() => Traffic.setOn(false)"); pg.wait_for_timeout(400)
     ok('Traffic off leaves them', len(ev("() => Ghosts.items()")) == 1 and pixels(EDGE_RED, clip) > 100)
@@ -280,7 +280,7 @@ with sync_playwright() as p:
     ok('off: no ghosts on the map', not ev("() => Ghosts.isOn()") and ev("() => Ghosts.items()") == [] and pixels(EDGE_RED, clip) == 0)
     ok('with a dot on the setting and its tab', ev("() => document.querySelector('[data-set=\"ghosts\"]').classList.contains('changed') && document.querySelector('.set-tab[data-tab=\"look\"]').classList.contains('changed')"))
     ok('kept on this computer', ev("() => localStorage.getItem('nullovation-city:ghosts')") == '0')
-    pg.reload(); pg.wait_for_timeout(2000)
+    pg.reload(); ready(pg, 2000)
     ok('and after a reload', not ev("() => Ghosts.isOn()"))
     if not pg.is_visible('#settings'): pg.click('#btnOpenSettings')
     pg.click('#setTabs [data-tab="look"]'); pg.wait_for_timeout(200)
@@ -289,19 +289,19 @@ with sync_playwright() as p:
     ok('Reset to defaults turns them on again', ev("() => Ghosts.isOn()") and pg.is_checked('#optGhosts'))
     pg.click('#setBack'); pg.wait_for_timeout(200)
     ev("() => { Light.setMode('day'); MapView.setBubbleMode('none'); }")
-    pg.wait_for_timeout(1300)
+    pass_time(pg, 1300)
     center_on((bx['x0'] + bx['x1']) / 2, (bx['y0'] + bx['y1']) / 2, 4)
     ok('back on their rounds after the reload, not coming out', len(ghosts()) == 1 and ghosts()[0]['mode'] != 'out')
     hold(t1, p=(W['S'] + 0.3) * 1.5); pg.wait_for_timeout(250)
 
     ev("() => { Motion.set('still'); MapView.invalidate(); MapView.kick(); }"); pg.wait_for_timeout(400)
     ok('Motion on Still hides them (S2)', ev("() => Ghosts.items()") == [] and pixels(EDGE_RED, clip) == 0)
-    ev("() => { Motion.set(null); MapView.invalidate(); MapView.kick(); }"); pg.wait_for_timeout(1300)
+    ev("() => { Motion.set(null); MapView.invalidate(); MapView.kick(); }"); pass_time(pg, 1300)
     ok('and back on Full, they are on their rounds again', len(ghosts()) == 1 and ghosts()[0]['mode'] != 'out')
     hold(t1, p=(W['S'] + 0.3) * 1.5); pg.wait_for_timeout(250)
     ev("() => MapView.setEditing(true)"); pg.wait_for_timeout(300)
     ok('Edit City hides them', ev("() => Ghosts.items()") == [])
-    ev("() => MapView.setEditing(false)"); pg.wait_for_timeout(1300)
+    ev("() => MapView.setEditing(false)"); pass_time(pg, 1300)
     hold(t1, p=(W['S'] + 0.3) * 1.5); pg.wait_for_timeout(250)
     with pg.expect_download() as dl:
         pg.click('#btnPostcard')
@@ -309,7 +309,7 @@ with sync_playwright() as p:
     ok('the postcard shows them (S2)', EDGE_RED in set(card.get_flattened_data()))
 
     # its building moves: its ghosts go with it
-    ev(f"() => {{ const p = {P(gp)}; p.plot = {{ u: 0, v: 0 }}; changed(p, {{ touch: false }}); }}"); pg.wait_for_timeout(1300)
+    ev(f"() => {{ const p = {P(gp)}; p.plot = {{ u: 0, v: 0 }}; changed(p, {{ touch: false }}); }}"); pass_time(pg, 1300)
     ok('its building moved: its ghost goes round the new block', all(g['u'] == 0 and g['v'] == 0 for g in ghosts() if g['pid'] == gp) and len(ghosts()) == 1)
     ev(f"() => {{ const p = {P(gp)}; p.plot = {{ u: 2, v: 1 }}; changed(p, {{ touch: false }}); }}")
 
@@ -321,7 +321,7 @@ with sync_playwright() as p:
     fresh()
     for k, n in enumerate(['Draw the beds on a grid', 'Save a plan as a file', 'Add plant icons', 'Tune the watering reminders', 'Publish the app']): due(gp, n, -(6 - k))
     ev(f"() => {{ const p = {P(nc)}; p.urgency = {{ system: 'pace', days: 3, pickedAt: Date.now() - 0.5 * 864e5, lastWorked: null }}; changed(p); MapView.setBubbleMode('all'); Ghosts._test.reset(); }}")
-    pg.wait_for_timeout(5000)
+    pass_time(pg, 5000)
     a = ev(f"() => MapView.anchors('{gp}')"); c = ev("() => MapView.camState()")
     center_on(*ev(f"() => {{ const [X, Y] = MapView.cssWorld({a['baseX']}, {a['baseY']}); return [X, Y + 20]; }}"), 2)
     pg.wait_for_timeout(400)

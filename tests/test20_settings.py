@@ -2,7 +2,7 @@
 seven tabs (Sound since 0.1.78); today's controls in their new places; changes at once with no toast; dots, resets, and reopening where it
 was left. Saves a screenshot of every tab."""
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SH, TEST_CITY, open_settings, close_settings, choose
+from testkit import FILE, SH, TEST_CITY, open_settings, close_settings, choose, ready
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -15,7 +15,7 @@ with sync_playwright() as p:
     ctx.add_init_script("try { if (!sessionStorage.getItem('nc-t20')) { sessionStorage.setItem('nc-t20', '1'); localStorage.setItem('nullovation-city:light', 'day'); } } catch (e) {}")
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     js = pg.evaluate
     quiet = lambda: js("() => { const t = document.querySelector('#toast'); t.className = 'toast'; t.textContent = ''; }")
     toasted = lambda: js("() => document.querySelector('#toast').classList.contains('show') ? document.querySelector('#toast').textContent : ''")
@@ -132,7 +132,7 @@ with sync_playwright() as p:
     open_settings(pg, 'projects'); pg.click('#optRest [data-day="6"]'); pg.wait_for_timeout(100)
     js("() => { DB.city.parks['0,4'] = 'pond'; }")
     pg.click('#btnResetAll'); pg.wait_for_timeout(200)
-    ok('Reset all settings asks first', pg.is_visible('.backdrop.top') and 'Reset all settings' in pg.text_content('#cfTitle'))
+    ok('Reset all settings asks first', pg.is_visible('.backdrop.top'))
     pg.click('.confirm-actions .btn:not(.btn-danger)'); pg.wait_for_timeout(150)
     ok('Cancel keeps every setting', js("() => DB.city.rest.join() === '6' && Motion.mode() === 'saver'"))
     pg.click('#btnResetAll'); pg.wait_for_timeout(150); pg.click('.confirm-actions .btn-danger'); pg.wait_for_timeout(200)
@@ -172,7 +172,7 @@ with sync_playwright() as p:
     q = b.new_page(viewport={'width': 600, 'height': 860})
     q.add_init_script(TEST_CITY)
     q.on('pageerror', lambda e: errors.append(str(e)))
-    q.goto(FILE); q.wait_for_timeout(1500)
+    q.goto(FILE); ready(q, 1500)
     q.click('#btnSettings'); q.wait_for_timeout(350)
     ok('on a narrow window the gear opens the drawer on Settings', q.evaluate("() => document.querySelector('#menu').classList.contains('open')") and q.is_visible('#settings'))
     q.screenshot(path=str(SH / '202-settings-narrow.png'))

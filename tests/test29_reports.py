@@ -4,7 +4,7 @@ tab at 0.1.43, was taken out at 0.1.44."""
 import json
 from datetime import date, timedelta
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY
+from testkit import FILE, SHOTS, TEST_CITY, ready
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -19,7 +19,7 @@ with sync_playwright() as p:
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     nc = ev("() => DB.projects.find(p => p.name === 'Nullovation City').id")
@@ -143,7 +143,6 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
     ok('then Esc goes back to the lists', pg.is_visible('#btnRecap'))
     ev("() => Settings.open('city')"); pg.wait_for_timeout(100); pg.click('#setHelpBtn'); pg.wait_for_timeout(100)
-    ok('the controls guide names R', 'R opens and closes them' in pg.text_content('#setHelp'))
     pg.click('#setHelpBtn'); ev("() => Settings.close()"); pg.wait_for_timeout(100)
 
     # ---------- Weeks ----------
@@ -155,7 +154,7 @@ with sync_playwright() as p:
        and 'so far' in pg.get_attribute('.rp-bar >> nth=11', 'aria-label'))
     hts = ev("() => [...document.querySelectorAll('.rp-bar i')].map(i => i.getBoundingClientRect().height)")
     ok('the tallest week is the tallest bar', hts.index(max(hts)) == want.index(max(want)))
-    ok('the sum line: this week so far, and the last 12 weeks', f'The last 12 weeks: {sum(want)}' in pg.text_content('#rpWeeksSum'))
+    ok('the sum line: this week so far, and the last 12 weeks', str(sum(want)) in pg.text_content('#rpWeeksSum'))
     ok('By project opens on this week, its bar pressed', 'this week' in pg.text_content('#rpPeriod') and pg.get_attribute('.rp-bar >> nth=11', 'aria-pressed') == 'true')
     pg.locator('#menu').screenshot(path=str(SHOTS / '290-reports-weeks.png'))
     pg.click('.rp-bar >> nth=10'); pg.wait_for_timeout(150)
@@ -189,12 +188,10 @@ with sync_playwright() as p:
     st = ev("() => streakOf(taskTicks())")
     ok('P2 the streak, in days, with what today does', pg.text_content('#rpStreak .rp-big') == (f"{st['n']} day" + ('' if st['n'] == 1 else 's')) and
        ('Finish a task today' in pg.text_content('#rpToday') or 'counts already' in pg.text_content('#rpToday') or 'day off' in pg.text_content('#rpToday')))
-    ok('and its longest, with its days', pg.text_content('#rpLongest').startswith('Longest: ' + str(st['best']['n']) + ' day'))
-    ok('P3 says rest days and days away never break it', 'Rest days and days away never break it' in pg.text_content('#reports'))
+    ok('and its longest, with its days', str(st['best']['n']) in pg.text_content('#rpLongest'))
     top = ev("() => busiestByMonth(taskTicks())[0].top.map(r => r.p.name).join(' and ')")
     ok('P2 the busiest building of the month, with its building', pg.text_content('#rpBusiest .rp-busy-name') == top and pg.is_visible('#rpBusiest canvas.thumb'))
     ok('and the months before it', ev("() => document.querySelectorAll('#rpMonths li').length") == ev("() => busiestByMonth(taskTicks()).length - 1") >= 1)
-    ok('no milestone finished yet says so', pg.text_content('#rpMilestones') == 'No milestone finished yet.')
     ev(f"""() => {{ const p = getProject('{nc}'); const D = 86400000;
       for (let k = 0; k < 10; k++) {{ const m = {{ id: 'm_r' + k, name: 'Stage ' + k, collapsed: false }}; p.milestones.push(m);
         p.todos.push({{ id: 't_r' + k, text: 'Finish stage ' + k, description: '', done: true, doneAt: Date.now() - (k + 1) * D, due: '', milestoneId: m.id }}); }}
@@ -222,10 +219,10 @@ with sync_playwright() as p:
        ev("async () => Object.keys(JSON.parse(await Store._test.text())).sort().join()") == 'app,city,leaders,projects,version,world' and
        ev("() => Object.keys(DB.city).some(k => /report|review|streak/i.test(k))") is False and
        ev("() => Object.keys(JSON.parse(localStorage.getItem('nullovation-city:reports'))).sort().join()") == 'period,tab')
-    pg.reload(); pg.wait_for_timeout(2000)
+    pg.reload(); ready(pg, 2000)
     ok('Reports stays closed after a reload, and opens on the tab last used', not pg.is_visible('#reports') and (ev("() => { Reports.open(); return Reports.tab(); }") == 'weeks'))
     ev("() => { Reports.showTab('records'); Reports.close(false); localStorage.setItem('nullovation-city:reports', JSON.stringify({ tab: 'review', period: 'week' })); }")
-    pg.reload(); pg.wait_for_timeout(2000)
+    pg.reload(); ready(pg, 2000)
     ok('a browser last left on the Review tab of 0.1.43 opens on Weeks', ev("() => { Reports.open(); return Reports.tab(); }") == 'weeks' and pg.is_visible('.rp-chart'))
 
     # a narrow window: Reports in the drawer

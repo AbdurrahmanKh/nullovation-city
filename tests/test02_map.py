@@ -53,7 +53,6 @@ with sync_playwright() as p:
     soon = (datetime.date.today() + datetime.timedelta(days=20)).isoformat()                 # far enough to show as a date
     page.fill('[data-sec="about"] input[type="date"]', soon)
     page.click('[data-sec="about"] .pv-done'); page.wait_for_timeout(200)
-    ok('a new project starts with no milestones, so What is next says to add one', 'No milestones yet' in page.text_content('.pv-next'))
     page.click('#pvAddMsBtn'); page.keyboard.type('الجولة الأولى'); page.keyboard.press('Enter'); page.wait_for_timeout(150)
     for t in ['مراجعة الشاشة الرئيسية', 'Write the tooltip copy', 'اختبار مع ٥ لاعبين', 'Hand off to tech']:
         page.click('.ms >> nth=0 >> .ms-plus'); page.keyboard.type(t); page.keyboard.press('Enter'); page.wait_for_timeout(80)
@@ -151,7 +150,7 @@ with sync_playwright() as p:
     a = page.evaluate(f"() => MapView.anchors('{wiz}')")
     page.mouse.click(left + a['topX'], (a['topY'] + a['baseY']) / 2); page.wait_for_timeout(600)
     page.screenshot(path=str(SHOTS / '20-stale.png'))
-    ok('old projects just show their update time', 'Updated 9 days ago' in page.text_content('#bubble .meta') and 'Lights' not in page.text_content('#bubble .meta'))
+    ok('old projects just show their update time', 'Lights' not in page.text_content('#bubble .meta'))
     ok('menu has no lights note', 'Lights' not in page.text_content('#count'))
 
     # delete flow

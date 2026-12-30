@@ -1,5 +1,5 @@
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY
+from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, ready
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -11,7 +11,7 @@ with sync_playwright() as p:
     ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2000)
+    pg.goto(FILE); ready(pg, 2000)
     js = lambda code: pg.evaluate(code)
     wz = js("() => DB.projects.find(p => p.name.startsWith('Garden')).id")
     js(f"""() => {{ const p = DB.projects.find(p => p.id === '{wz}');
@@ -32,7 +32,7 @@ with sync_playwright() as p:
     card.hover(); pg.wait_for_timeout(150)
     card.locator('.pv-note-copy').click(); pg.wait_for_timeout(200)
     c = clip()
-    ok('the card button copies the note for Claude', c.startswith('# Note: Idea: a seed library') and 'Project: Garden planner' in c and 'Keep every seed in a side drawer' in c and 'Plant any of them again.' in c)
+    ok('the card button copies the note for Claude', c.startswith('# Note: Idea: a seed library') and 'Project: Garden planner' in c and 'Keep every seed in a side drawer' in c)
     ok('without the project\'s About, as tasks copy', '## About the project' not in c)
     ok('and it copies without opening the note', not pg.is_visible('#pvNoteTitle'))
     pg.screenshot(path=str(SHOTS / 'notes-copy.png'), clip=pg.query_selector('[data-sec="notes"]').bounding_box())
@@ -49,7 +49,7 @@ with sync_playwright() as p:
     ok(f'the milestone view lists its {len(ms["tasks"])} tasks, in order', items.count() == len(ms['tasks']) and [items.nth(i).locator('.pv-ms-text').text_content().replace(' (done)', '') for i in range(items.count())] == [t for t, _ in ms['tasks']])
     ok('done tasks are marked done', [('done' in (items.nth(i).get_attribute('class') or '')) for i in range(items.count())] == [d for _, d in ms['tasks']])
     ok('the list is to read: nothing in it can be clicked or ticked', pg.locator('.pv-ms-tasks button, .pv-ms-tasks input, .pv-ms-tasks a, .pv-ms-tasks [draggable="true"]').count() == 0)
-    ok('an open task shows its due date and the first line of its description', 'Due tomorrow' in items.nth(0).text_content() and 'Draw each bed on the grid' in items.nth(0).text_content() and 'Done when' not in items.nth(0).text_content())
+    ok('an open task shows its due date and the first line of its description', 'Due tomorrow' in items.nth(0).text_content() and 'Done when' not in items.nth(0).text_content())
     ok('the name can still be changed there', pg.is_visible('#pvMsName'))
     pg.screenshot(path=str(SHOTS / 'milestone-view.png'), clip=pg.query_selector('.pv-side').bounding_box())
     pg.click('#pvMsClaude'); pg.click('.oc-panel .oc-tile[data-kind="copy"]'); pg.wait_for_timeout(200)

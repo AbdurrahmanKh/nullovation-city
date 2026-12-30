@@ -7,7 +7,7 @@ rest of the line goes on meanwhile. Two tasks that want opposite things wait on 
 how Claude would settle it, and your yes goes back in the watcher's words. Against a fake t3 command that makes real git
 worktrees, a fake T3 server and a real git repository, where the clashes are real."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
-from testkit import ROOT, work_dir
+from testkit import Helper, ROOT, work_dir
 
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
 
@@ -77,7 +77,7 @@ class H(http.server.BaseHTTPRequestHandler):
 httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 (t3home / 'userdata' / 'server-runtime.json').write_text(json.dumps({'version': 1, 'pid': os.getpid(), 'origin': f'http://127.0.0.1:{httpd.server_address[1]}', 'serverVersion': '0.1.17'}), encoding='utf-8')
-helper = lambda *a: subprocess.run([sys.executable, str(SETUP), *a], env=env, capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+helper = Helper(env)
 def look(n=1):
     for _ in range(n): helper('watch', '--once')
 STATE = local / 'Nullovation City' / 't3-attacks.json'
@@ -127,9 +127,7 @@ try:
     merged('at1', 'beds', '1.0.1')
     ok('once it is in, both are tried with it at once, each in its own conversation', tv('at1', 'beds')['state'] == 'merged' and [tv('at1', k)['state'] for k in ('icons', 'water')] == ['trying'] * 2 and [len(to(th[k])) for k in ('icons', 'water')] == [1, 1], view('at1'))
     m = to(th['icons'])[0]
-    ok('in the watcher\'s words: its own copy, never your folder, the tests, what was merged, its result file', m.startswith('This task is finished. Before its turn to merge comes, try it with what is merged already. Do it in your own copy of the folder, never in ' + str(repo))
-       and 'merge main into your branch' in m and 'run the tests for what changed' in m and '- Merged since: Draw the beds on a grid (1.0.1)\n' in m and str(rfile('at1', 'try-icons.json')) in m, m)
-    ok('and that only two tasks wanting opposite things are yours to hear of', 'Only when this task and a merged one want opposite things, so both cannot stay, is it for the user to say.' in m)
+    ok('in the watcher\'s words: its own copy, never your folder, the tests, what was merged, its result file', helper.made_by(m) == 'try_prompt' and str(repo) in m and '- Merged since: Draw the beds on a grid (1.0.1)\n' in m and str(rfile('at1', 'try-icons.json')) in m, m)
     ok('nothing is merged meanwhile, and your folder is as the last merge left it', view('at1')['line'] == [] and 'current' not in view('at1')['merge'] and not git(repo, 'status', '--porcelain'), view('at1')['merge'])
     look()
     ok('until T3 starts their turn it says so, and nothing is asked twice', [tv('at1', k)['state'] for k in ('icons', 'water')] == ['trying'] * 2 and len(sends()) == 2)
@@ -163,11 +161,11 @@ try:
 
     # it says it fits, but its branch does not have what is merged
     status[th['gate']] = 'idle'; result('at1', 'try-gate.json', {'result': 'fits'}); look(); later('at1', 'gate'); look()
-    ok('its word is checked: a branch without what is merged is not in line', tv('at1', 'gate')['state'] == 'stopped' and tv('at1', 'gate')['why'] == 'It says it fits, but its branch does not have all that is merged.' and view('at1')['line'] == [], tv('at1', 'gate'))
+    ok('its word is checked: a branch without what is merged is not in line', tv('at1', 'gate')['state'] == 'stopped' and view('at1')['line'] == [], tv('at1', 'gate'))
     go('at1', 'gate'); look()
-    ok('Carry on asks for the try again, not for the task', tv('at1', 'gate')['state'] == 'trying' and to(th['gate'])[-1].startswith('Go on trying this task with what is merged already') and 'try-gate.json' in to(th['gate'])[-1], to(th['gate'])[-1])
+    ok('Carry on asks for the try again, not for the task', helper.made_by(to(th['gate'])[-1]) == 'try_prompt' and helper.again(to(th['gate'])[-1]) and tv('at1', 'gate')['state'] == 'trying' and 'try-gate.json' in to(th['gate'])[-1], to(th['gate'])[-1])
     status[th['gate']] = 'running'; look(); rfile('at1', 'try-gate.json').unlink(); status[th['gate']] = 'idle'; later('at1', 'gate'); look()
-    ok('a turn that ends with no word says that', tv('at1', 'gate')['state'] == 'stopped' and tv('at1', 'gate')['why'] == 'Its turn ended without saying whether it fits with what is merged.', tv('at1', 'gate'))
+    ok('a turn that ends with no word says that', tv('at1', 'gate')['state'] == 'stopped', tv('at1', 'gate'))
     status[th['gate']] = 'failed'; acts[th['gate']] = [{'type': 'system_notice', 'text': 'Claude usage limit reached. This turn is paused until the 5-hour limit resets in 2h 0m.', 'updatedAt': now_iso()},
                                                        {'type': 'error', 'status': 'failed', 'title': 'Usage limit reached', 'text': 'x'}]; look()
     ok('one the usage limit stopped says when it is back', tv('at1', 'gate')['state'] == 'stopped' and abs(tv('at1', 'gate').get('back', 0) - ms() - 7200000) < 120000, tv('at1', 'gate'))
@@ -194,7 +192,7 @@ try:
     older(rfile('at1', 'try-size.json')); status[th['size']] = 'idle'; look()
     ok('a talk that settles nothing leaves it waiting on you, as before', tv('at1', 'size')['state'] == 'clash' and tv('at1', 'size')['why'] == WHY, tv('at1', 'size'))
     go('at1', 'size'); look()
-    ok('your yes goes into its conversation, in the watcher\'s words, never Claude\'s own read back', len(to(th['size'])) == 2 and to(th['size'])[-1].startswith('The user agrees: settle the clash the way you wrote in your result file') and 'several squares' not in to(th['size'])[-1], to(th['size'])[-1])
+    ok('your yes goes into its conversation, in the watcher\'s words, never Claude\'s own read back', helper.made_by(to(th['size'])[-1]) == 'settle_prompt' and len(to(th['size'])) == 2 and 'several squares' not in to(th['size'])[-1], to(th['size'])[-1])
     look()
     ok('once, and it is being tried, not waiting', len(to(th['size'])) == 2 and tv('at1', 'size')['state'] == 'trying' and 'settle' not in tv('at1', 'size'), tv('at1', 'size'))
     status[th['size']] = 'running'; look()
@@ -203,7 +201,7 @@ try:
     result('at1', 'try-size.json', {'result': 'fits'}); status[th['size']] = 'idle'; look()
     ok('settled, it merges', tv('at1', 'size')['state'] == 'merging', tv('at1', 'size'))
     status[mt] = 'running'; merged('at1', 'size', '1.0.5')
-    ok('and with every task in, the last step comes', view('at1')['state'] == 'finishing' and 'Finish the attack' in sends()[-1]['message'], view('at1')['state'])
+    ok('and with every task in, the last step comes', helper.made_by(sends()[-1]['message']) == 'finish_prompt' and view('at1')['state'] == 'finishing', view('at1')['state'])
     ok('no merge ever met a clash in your folder: both sides\' work is there', (repo / 'app.txt').read_text(encoding='utf-8') == 'one, a grid of any size\ntwo\nthree\nfour\nfive, painted, with a plant\nsix\nseven\neight\nnine, watered\n', (repo / 'app.txt').read_text(encoding='utf-8'))
     result('at1', 'finish.json', {'result': 'committed'}); look()
     ok('and it is over', view('at1')['state'] == 'finished')

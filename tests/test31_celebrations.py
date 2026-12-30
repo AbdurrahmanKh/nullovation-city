@@ -6,7 +6,7 @@ Leader Card) her word on it waits in News with her face, and opens from it."""
 import io, json
 from PIL import Image
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY
+from testkit import fast_clock, pass_time, FILE, SHOTS, TEST_CITY, ready
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -19,11 +19,11 @@ LINES = ["Milestone landed! {milestone}: {n} tasks done in {project}. Street par
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome')
-    ctx = b.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1)
+    ctx = b.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1); fast_clock(ctx)
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     nc = ev("() => DB.projects.find(p => p.name === 'Nullovation City').id")
@@ -38,7 +38,7 @@ with sync_playwright() as p:
     def calm():
         """Ends every burst and party, and forgets the day's parties, so a check starts clean."""
         ev("() => { Celebrate._test.end(); Celebrate._test.forget(); Proxima.hush(false); Proxima._test.forget(); }")
-        pg.wait_for_timeout(1900)
+        pass_time(pg, 1900)
     def px_face():
         """A click on Proxima's face in News: her card opens on her first page (0.1.96)."""
         pg.click('#newsList .news-tile[data-k="ld:proxima"] .news-face'); pg.wait_for_timeout(300)
@@ -81,11 +81,11 @@ with sync_playwright() as p:
     ok('T1 a tick sets off a burst at its own building, of 16 particles', len(bs) == 1 and bs[0]['pid'] == gp and bs[0]['n'] == 16)
     pg.wait_for_timeout(450)
     ok('the burst shows on the map round the building, in its colors (stars: gold)', count(gp, '#F2C75C') >= gold0 + 20)
-    pg.wait_for_timeout(1500)
+    pass_time(pg, 1500)
     ok('the burst is over after 1.5 seconds', bursts() == [])
     tick(gp, 'Save a plan as a file'); tick(gp, 'Add plant icons')
     ok('T1 every tick bursts: two ticks, two bursts', len(bursts()) == 2)
-    pg.wait_for_timeout(1700)
+    pass_time(pg, 1700)
     untick(gp, 'Add plant icons')
     ok('unticking plays nothing', bursts() == [])
     pink0 = count(gp, '#EE4C93')
@@ -93,12 +93,12 @@ with sync_playwright() as p:
     tick(gp, 'Add plant icons'); pg.wait_for_timeout(450)
     ok('the building\'s own kind bursts: hearts in neon pink', count(gp, '#EE4C93') >= pink0 + 20)
     pg.screenshot(path=str(SHOTS / '310-burst.png'))
-    pg.wait_for_timeout(1500)
+    pass_time(pg, 1500)
     ev("() => Light.setMode('night')"); pg.wait_for_timeout(500)
     pink0 = count(gp, '#EE4C93')
     untick(gp, 'Add plant icons'); tick(gp, 'Add plant icons'); pg.wait_for_timeout(450)
     ok('particles keep their colors at night, like the neon', count(gp, '#EE4C93') >= pink0 + 20)
-    pg.wait_for_timeout(1500)
+    pass_time(pg, 1500)
     ev("() => Light.setMode('day')"); pg.wait_for_timeout(400)
     ev("() => Motion.set('still')"); pg.wait_for_timeout(200)
     untick(gp, 'Add plant icons'); tick(gp, 'Add plant icons')
@@ -110,14 +110,14 @@ with sync_playwright() as p:
     ev(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(500)
     pg.locator('#bubble input.cb').first.check(); pg.wait_for_timeout(100)
     ok('a tick in the status card bursts', [x['pid'] for x in bursts()] == [gp])
-    pg.wait_for_timeout(1700)
+    pass_time(pg, 1700)
     ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(500)
     pg.locator('#pv input.cb:not(:checked)').first.click(); pg.wait_for_timeout(100)
     ok('a tick in the project view bursts', [x['pid'] for x in bursts()] == [gp])
     pg.wait_for_timeout(300)
     shown = shot_count(pg.locator('#pv .pv-scene canvas').screenshot(), '#EE4C93')
     ok('it plays in the project view\'s picture of the building too', shown >= 20)
-    pg.wait_for_timeout(1700)
+    pass_time(pg, 1700)
 
     # ---------- the picker in the Building panel (T2) ----------
     pg.click('#pv .pv-scene'); pg.wait_for_timeout(400)
@@ -142,7 +142,7 @@ with sync_playwright() as p:
     ok('picking plays the burst on the map', [x['pid'] for x in bursts()] == [gp])
     ok('picking is not work: Updated stays and nothing goes in Activity', ev(f"() => [{P(gp)}.updatedAt, {P(gp)}.activity.length]") == [upd, acts])
     pg.screenshot(path=str(SHOTS / '311-picker.png'))
-    pg.wait_for_timeout(1700)
+    pass_time(pg, 1700)
     ev("() => persistNow()")
     ok('the pick travels with the city: in a backup', ev(f"async () => (await buildBackup()).projects.find(x => x.id === '{gp}').particles") == 'binary')
     ev("() => FullView.close()")
@@ -170,6 +170,8 @@ with sync_playwright() as p:
     ok('six party drones fly in, in the colors of its particles (binary: cyan)', st['drones'] == 6 and st['colors'] == ['#3FE0F0'])
     ok('a crowd of about 20 dances or walks over to dance', 12 <= st['dancers'] <= 40)
     ok('the nearest bus heads over', st['bus'] == 1)
+    # how far it is, and what drives ahead of it, is dealt by chance: an empty road and a quicker bus, so it is there before the party ends
+    ev("() => { const cars = Traffic._state().cars, bus = cars.filter(c => c.party); cars.splice(0, cars.length, ...bus); for (const c of bus) c.v = 5; }")
     ok('party lights hang over its four streets, three to a street', ev("() => Celebrate.items().filter(x => x.light).length") == 12)
     seen = set()
     for _ in range(18):
@@ -188,10 +190,10 @@ with sync_playwright() as p:
         bus = ev(f"() => {{ const c = Traffic._state().cars.find(c => c.watching); return Traffic._curbs({P(gp)}.plot.u, {P(gp)}.plot.v).includes(c.ri + ',' + c.rj + ',' + c.h); }}")
         ok('alongside the party\'s block, with the block on its right', bus)
     pg.screenshot(path=str(SHOTS / '312-party.png'))
-    ev("() => Light.setMode('night')"); pg.wait_for_timeout(700)
+    ev("() => Light.setMode('night')"); pass_time(pg, 700)
     pg.screenshot(path=str(SHOTS / '313-party-night.png'))
     ev("() => Light.setMode('day')")
-    pg.click('#pxSayWhere .ld-say-bld'); pg.wait_for_timeout(600)
+    pg.click('#pxSayWhere .ld-say-bld'); pass_time(pg, 600)
     a = ev(f"() => MapView.anchors('{gp}')"); w = ev("() => document.querySelector('#mapWrap').getBoundingClientRect().width")
     ok('the building\'s name brings the building to the middle of the map, her bubble still there', pg.is_visible('#pxSay') and abs(a['topX'] - w / 2) < 40)
     pg.click('#pxSayClose'); pg.wait_for_timeout(300)
@@ -200,11 +202,11 @@ with sync_playwright() as p:
     ok('once a day: unticking and ticking again throws no second party, and she says nothing more',
        ev("() => Proxima._test.queue().length") == 0 and not ev("() => Proxima.isSaying()") and parties() == [gp])
     ok('the day is kept for the milestone', ev("() => Celebrate._test.state().ms.m_first") == ev("() => ymd(Date.now())"))
-    ev("() => Celebrate._test.end()"); pg.wait_for_timeout(2500)
+    ev("() => Celebrate._test.end()"); pass_time(pg, 2500)
     st = ev("() => { const s = Traffic._state(); return { parties: s.parties.size, dancing: s.people.filter(q => q.mode === 'dance').length, leaving: s.pdrones.every(d => d.leaving), guests: s.people.filter(q => q.guest && !q.guestDone).length }; }")
     ok('when it ends: no one dances, the drones fly off, the guests walk off', st['parties'] == 0 and st['dancing'] == 0 and st['leaving'] and st['guests'] == 0)
     ok('and the lights come down', ev("() => Celebrate.items().length") == 0 and parties() == [])
-    pg.wait_for_timeout(3000)
+    pass_time(pg, 3000)
     ok('the bus drives on', not ev("() => Traffic._state().cars.some(c => c.party || c.watching)"))
 
     # a one-task milestone and a milestone with a repeat never party
@@ -223,25 +225,25 @@ with sync_playwright() as p:
     ev("() => Panel.open('A panel', h('p', null, 'Open'))"); pg.wait_for_timeout(200)
     for t in ['Round 3: decide the block art loop', 'Build the block art skill', 'Make block art for each project']: tick(nc, t)
     ok('the party starts at once, and her word waits in News while the panel is open', parties() == [nc] and not ev("() => Proxima.isSaying()") and len(ev("() => Proxima._test.queue()")) == 1)
-    ev("() => Panel.close()"); pg.wait_for_timeout(900)
+    ev("() => Panel.close()"); pass_time(pg, 900)
     ok('the panel closed, it still waits in News: she no longer opens by herself (0.1.96)', not ev("() => Proxima.isSaying()") and ev("() => Proxima.waiting()") == 1)
     reopen_all(gp)
     for t in ['Draw the beds on a grid', 'Save a plan as a file', 'Add plant icons', 'Tune the watering reminders']: tick(gp, t)
     ok('a second milestone finished meanwhile waits too, a page of its own', len(ev("() => Proxima._test.queue()")) == 2 and ev("() => Proxima.waiting()") == 2)
     px_face()
     ok('her face opens the first, "1 / 2"', ev("() => Proxima.saying()") == 'milestone' and 'Block art' in pg.inner_text('#pxSayText') and pg.inner_text('#pxPager .lc-pgn') == '1 / 2')
-    pg.click('#pxSayClose'); pg.wait_for_timeout(900)
+    pg.click('#pxSayClose'); pass_time(pg, 900)
     ok('her x: the first heard, and the second said after it', ev("() => Proxima.saying()") == 'milestone' and 'First release' in pg.inner_text('#pxSayText') and ev("() => Proxima.waiting()") == 1)
     calm()
 
     # inside the building: the party starts and her word waits in News; stepping out it still waits, her face opens it
     # (0.1.96; from 0.1.91 she waited for the break, and until 0.1.90 she spoke beside the project view)
     reopen_all(gp)
-    ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(600)
+    ev(f"() => FullView.open('{gp}')"); pass_time(pg, 600)
     for t in ['Draw the beds on a grid', 'Save a plan as a file', 'Add plant icons', 'Tune the watering reminders']: tick(gp, t)
-    pg.wait_for_timeout(1200)
+    pass_time(pg, 1200)
     ok('inside the building the party starts, and her word waits in News', parties() == [gp] and not ev("() => Proxima.isSaying()") and len(ev("() => Proxima._test.queue()")) == 1)
-    ev("() => FullView.close()"); pg.wait_for_timeout(1200)
+    ev("() => FullView.close()"); pass_time(pg, 1200)
     ok('stepping out back to the map, it still waits: no bubble by itself (0.1.96)', not ev("() => Proxima.isSaying()") and ev("() => Proxima.waiting()") == 1)
     px_face()
     ok('her face opens it: she announces it', ev("() => Proxima.saying()") == 'milestone' and 'First release' in pg.inner_text('#pxSayText'))
@@ -265,7 +267,7 @@ with sync_playwright() as p:
     ev("() => Motion.set('full')")
     calm()
 
-    pg.reload(); pg.wait_for_timeout(2200)
+    pg.reload(); ready(pg)
     ok('the pick is kept after a reload', ev(f"() => {P(gp)}.particles") == 'binary')
 
     ok('no console errors', not errors)

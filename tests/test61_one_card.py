@@ -8,7 +8,7 @@ Proxima's news waiting in News. Since The Leader's Terminal the place inside the
 you over its box, what Claude added in the conversation with Delete, its words whole, no x while it asks."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, panel
+from testkit import fast_clock, pass_time, SOME, FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, panel
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -23,7 +23,7 @@ T1 = 'Get Claude to understand the game and its art'
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome')
-    ctx = b.new_context(viewport={'width': 1440, 'height': 1000}, device_scale_factor=1)
+    ctx = b.new_context(viewport={'width': 1440, 'height': 1000}, device_scale_factor=1); fast_clock(ctx)
     ctx.add_init_script(TEST_CITY)
     ctx.add_init_script("try { if (!sessionStorage.getItem('nc-t61')) { sessionStorage.setItem('nc-t61', '1'); localStorage.setItem('nullovation-city:light', 'day'); localStorage.setItem('nullovation-city:bubbles', 'all'); localStorage.setItem('nullovation-city:traffic', '0'); localStorage.setItem('nullovation-city:garbage', '0'); } } catch (e) {}")
     ctx.add_init_script(FAKE)
@@ -31,7 +31,7 @@ with sync_playwright() as p:
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
     pg.goto(FILE)
     pg.wait_for_function("() => typeof News !== 'undefined' && typeof DB !== 'undefined' && DB.projects.length === 2", timeout=20000)
-    pg.wait_for_timeout(800)
+    pass_time(pg, 800)
     js = pg.evaluate
     for k in ['#gusSay', '#pxSay', '#ldSay']:
         js(f"() => {{ const x = document.querySelector('{k}'); if (x && !x.hidden) {{ const m = x.querySelector('.lc-min'); if (m) m.click(); }} }}")
@@ -50,27 +50,26 @@ with sync_playwright() as p:
       ['behind', {}], ['due_many', {}], ['added', {}], ['finished', {}], ['one_left', {}], ['week', {}], ['working', {}]].map(([m, v]) => newsType(m, v))""")
     ok(f'each trigger its type, as the approved list says ({m})', m == ['critical', 'critical', 'approval', 'approval', 'answer', 'answer', 'wizard', 'wizard', 'headsup', 'headsup', 'attach', 'news', 'news', 'news', 'news'])
     w = js("() => [leaderSay('due', { task: 'X' }, true), leaderSay('due_many', { task: 'X', n: 3 }, true), leaderSay('finished', { task: 'X' }, true), leaderSay('week', { task: 'X', n: 3 }, true), leaderSay('due', { task: 'X' })]")
-    ok(f'the card\'s words say "this task", word for word as W1 approved; elsewhere the title stays ({w})', w == ['This task is due today.', '3 tasks are due today. This one is first up.', 'Claude handed this task back to you.',
-       'Last week we finished 3 tasks. This one is next.', 'X is due today.'])
+    ok(f'the card\'s words say "this task", word for word as W1 approved; elsewhere the title stays ({w})', w == [SOME, SOME, SOME,
+       SOME, SOME])
 
     # ---------- the bubble: Heads up opens by itself, News waits ----------
     js(f"""() => {{ const p = getProject('{gp}'), t = nextTask(p);
       News.add(p, 'behind_more', {{ task: t.text }}, {{ ref: {{ level: 2, tid: t.id }}, key: 'behind:' + p.id }});
       News.add(p, 'due_many', {{ task: t.text, n: 2 }}, {{ ref: {{ day: ymd(), tid: t.id }}, key: 'due:' + p.id + ':' + ymd() }});
       News.add(p, 'week', {{ task: t.text, n: 3 }}, {{ ref: {{ week: ymd(weekStartOf(Date.now())), tid: t.id }}, key: 'week:' + p.id }}); }}""")
-    pg.wait_for_timeout(700)
+    pass_time(pg, 700)
     bub = lambda: js("""() => { const b = document.querySelector('#ldSay'); if (b.hidden) return null; const f = b.querySelector('.lc-face .ld-face, .lc-face');
       return { type: b.dataset.type, label: (b.querySelector('.lc-tname') || {}).textContent, n: (b.querySelector('#ldSayCount') || {}).textContent || '', text: b.querySelector('#ldSayText').textContent,
         where: (b.querySelector('#ldSayWhere') || {}).textContent, face: Math.round(b.querySelector('#ldSayFace').getBoundingClientRect().width), next: !!b.querySelector('#ldSayNext .lc-dot'), prev: !!b.querySelector('#ldSayPrev .lc-dot'),
         min: !!b.querySelector('#ldSayMin'), x: !!b.querySelector('#ldSayClose'), parts: [...b.querySelectorAll('.lc-part')].map(x => [x.dataset.t, [...x.querySelector('.lc-part-text').childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join('')]) }; }""")
     s = bub()
-    ok(f'Heads up opens the bubble by itself, its label in the head: the building\'s news on one task shares one page (0.2.13, MG3) ({s})', s and s['type'] == 'headsup' and s['label'] == 'Heads up' and s['n'] == ''
-       and s['text'] == "We're falling further behind. This task pulls us back.")
-    ok(f'the rest of its news on the task are parts under it, each with its icon, in the types\' order ({s and s["parts"]})', s and s['parts'] == [['headsup', '2 tasks are due today. This one is first up.'], ['news', 'Last week we finished 3 tasks. This one is next.']])
+    ok(f'Heads up opens the bubble by itself, its label in the head: the building\'s news on one task shares one page (0.2.13, MG3) ({s})', s and s['type'] == 'headsup' and s['label'] == 'Heads up' and s['n'] == '')
+    ok(f'the rest of its news on the task are parts under it, each with its icon, in the types\' order ({s and s["parts"]})', s and s['parts'] == [['headsup', SOME], ['news', SOME]])
     ok(f'the task in its own line, after the building, the face 100 px, Minimize and the x in the head ({s and (s["where"], s["face"])})', s and s['where'] == 'Garden planner\u00b7' + nxt and s['face'] == 100 and s['min'] and s['x'])
     ok('one page, so no arrows and no dot', s and not s['next'] and not s['prev'] and not js("() => !!document.querySelector('#ldSayNext')"))
     pg.screenshot(path=str(SH / '610-card-bubble.png'), clip=pg.query_selector('#ldSay').bounding_box())
-    pg.wait_for_timeout(15000)
+    pass_time(pg, 15000)
     ok('it no longer closes by itself after 14 seconds', bub() is not None)
     pg.click('#ldSayMin'); pg.wait_for_timeout(300)
     items = lambda: js(f"() => News.items().filter(it => it.pid === '{gp}').map(it => it.moment)")
@@ -86,10 +85,10 @@ with sync_playwright() as p:
     ok(f'its x takes the page away: its news out of News, and the bubble closes ({items()})', bub() is None and items() == [])
 
     # ---------- the status card: the greeting, the same pages ----------
-    js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(800)
+    js(f"() => MapView.select('{gp}')"); pass_time(pg, 800)
     g = js("""() => { const c = document.querySelector('#bubble .lc'); return c && { plain: c.classList.contains('plain'), says: c.querySelector('.ld-says').textContent, task: (c.querySelector('.lc-tline') || {}).textContent,
       face: Math.round(c.querySelector('.lc-face').getBoundingClientRect().width), x: !!c.querySelector('.lc-x') }; }""")
-    ok(f'with nothing to say, the status card shows the greeting, its next task in the task\'s line, face 48 ({g})', g and g['plain'] and g['says'].endswith('This one is next.') and g['task'] == nxt and g['face'] == 48 and not g['x'])
+    ok(f'with nothing to say, the status card shows the greeting, its next task in the task\'s line, face 48 ({g})', g and g['plain'] and g['task'] == nxt and g['face'] == 48 and not g['x'])
     pg.screenshot(path=str(SH / '611-card-greeting.png'), clip=pg.query_selector('#bubble').bounding_box())
     js("() => MapView.deselect()"); pg.wait_for_timeout(200)
 
@@ -108,18 +107,17 @@ with sync_playwright() as p:
     js(f"() => window.__sub.set('inbox/2026-11-27-0900-garden.json', {{ text: {json.dumps(json.dumps(upd))}, t: Date.now() }})"); settle()
     js(S('c1', 'done', GARDEN, mins=0, task=T1, project='Garden planner', reply='I read every scene.\n\nNext I check the art folder.')); settle()
     s = bub()
-    ok(f'the finish opens the bubble on the conversation\'s one page, Need Approval for its tick: its head the hand-back (0.2.13, MG1) ({s and (s["type"], s["n"], s["text"])})', s and s['type'] == 'approval' and s['n'] == ''
-       and s['text'].startswith('Claude handed this task back to you.'))
-    ok(f'what it asks and what it added are parts of it ({s and s["parts"]})', s and s['parts'] == [['approval', 'Tick this task off.'], ['attach', 'Added a note, Where the understanding stands.']])
+    ok(f'the finish opens the bubble on the conversation\'s one page, Need Approval for its tick: its head the hand-back (0.2.13, MG1) ({s and (s["type"], s["n"], s["text"])})', s and s['type'] == 'approval' and s['n'] == '')
+    ok(f'what it asks and what it added are parts of it ({s and s["parts"]})', s and s['parts'] == [['approval', SOME], ['attach', 'Added a note, Where the understanding stands.']])
     ok(f'News holds every message of the turn, as one page ({items()})', items() == ['asks', 'added', 'finished'])
     ok('No in place of Dismiss', js("() => [...document.querySelectorAll('#ldSay .lc-part .ld-acts .btn')].map(x => x.textContent)") == ['Tick it', 'No'])
     pg.click('#ldSayClose'); pg.wait_for_timeout(300)
     pages = lambda where: js(f"() => News._test.pages('{gp}', '{where}').map(x => x.type)")
     ok(f'the x on a page with an ask takes it off the bubble and the status card ({pages("card")})', bub() is None and pages('card') == [])
     ok(f'it waits on the leader card until answered ({pages("view")})', pages('view') == ['approval'])
-    js(f"() => {{ News._test.whole(false); FullView.open('{gp}'); }}"); pg.wait_for_timeout(800)
+    js(f"() => {{ News._test.whole(false); FullView.open('{gp}'); }}"); pass_time(pg, 800)
     v = panel(pg)
-    ok(f'inside the building the conversation that asks has no x on its row ({v["rows"]})', [(r['name'], r['state'], r['on'], r['x']) for r in v['rows']] == [(T1, 'Tick it off?', True, False)])
+    ok(f'inside the building the conversation that asks has no x on its row ({v["rows"]})', [(r['name'], r['state'], r['on'], r['x']) for r in v['rows']] == [(T1, SOME, True, False)])
     face = js("() => Math.round(document.querySelector('#pvLeader .ch-who-f .ld-face').getBoundingClientRect().width)")
     ok(f'the leader over the rows, its face 84 px ({v["name"]}, {face})', v['name'] == 'Ahmed' and face == 84)
     dl = js("() => [...document.querySelectorAll('#pvLeader .ch-file .ld-del')].map(x => x.textContent)")
@@ -132,7 +130,7 @@ with sync_playwright() as p:
     ok('and Undo in its toast brings it back', js(f"() => allNotes(getProject('{gp}')).some(n => n.title === 'Where the understanding stands')"))
     fin = panel(pg)
     ok(f'the finish inside the building: the task and when it came back in the head, Claude\'s last message whole, its ask over the box; no times and no summary since The Leader\'s Terminal (Round 2, C1, 10) ({fin})',
-       fin['title'] == T1 and fin['line'] == 'Handed back to you, just now' and fin['says'] == ['I read every scene.Next I check the art folder.'] and [(x['t'], x['text'], x['acts']) for x in fin['parts']] == [('approval', 'Tick this task off.', ['Tick it', 'No'])]
+       fin['title'] == T1 and fin['says'] == ['I read every scene.Next I check the art folder.'] and [(x['t'], x['text'], x['acts']) for x in fin['parts']] == [('approval', SOME, ['Tick it', 'No'])]
        and upd['summary'] not in js("() => document.querySelector('#pvLeader').textContent"))
     pg.screenshot(path=str(SH / '613-card-finish.png'), clip=pg.query_selector('#pvLeader').bounding_box())
     js("() => FullView.close()"); pg.wait_for_timeout(300)

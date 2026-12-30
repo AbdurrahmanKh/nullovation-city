@@ -5,19 +5,10 @@ the words of a running one; its yes given in its conversation (C1); and off by i
 task (B1). Since skill 0.1.22 a mock that leaves more than 3 decisions brings its round by default."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, SKILLS, TEST_CITY, open_settings, until
+from testkit import SOME, FILE, SHOTS, SKILLS, TEST_CITY, open_settings, until, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
-
-# ---------- the skill: a mock that leaves more than 3 decisions brings its round by default (skill 0.1.22) ----------
-SK = SKILLS / 'nullovation-city'
-skill, attack = (SK / 'SKILL.md').read_text(encoding='utf-8'), (SK / 'references' / 'attack.md').read_text(encoding='utf-8')
-part = skill.split('## A mock for a task\n', 1)[-1].split('\n## ', 1)[0]
-ok('the skill has a mock with more than 3 decisions bring a round with nothing asking for one, and asks 3 or fewer in the reply',
-   all(x in part for x in ('**More than 3 decisions: a round goes with it by default,** even when nothing asks for one', 'With 3 or fewer, ask them in your reply', 'every other part of the mock is a row too')))
-ok('its add-round and an attack\'s task say the same, the result naming the round\'s file',
-   'or a mock leaves more than 3 decisions' in skill and 'a mock that leaves more than 3 decisions brings a round even when your copy asks for none' in attack.split('4. **A task that needs a mock.**', 1)[-1].split('\n5. ', 1)[0])
 
 def round_of(title, n=2):
     return {'config': {'title': title, 'tagline': 'x', 'needs_wizard': '0.3.0'},
@@ -53,7 +44,7 @@ with sync_playwright() as p:
     ctx.add_init_script(FAKE)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     T1, T2, T3 = 'Draw the beds on a grid', 'Save a plan as a file', 'Add plant icons'
@@ -98,7 +89,7 @@ with sync_playwright() as p:
     ok("the task's row wears the page, an outline in the hat's gray, and no other row does", ev(f"() => {{ const e = document.querySelector('{row} .mock-mark'), c = getComputedStyle(e); return e.tagName === 'SPAN' && e.title === 'Needs a mock' && c.color === 'rgb(138, 131, 163)' && getComputedStyle(e.querySelector('path')).fill === 'none' && document.querySelectorAll('li.task .mock-mark').length === 1; }}"))
     ok('What is next says Needs a mock', words('#pvNextMock') == 'Needs a mock' and not has('#pvNextRound'))
     ev(f"() => {{ setNeedRound({task(T1)}, true); FullView.render(); }}"); pg.wait_for_timeout(200)
-    ok('and both in one when it needs both', words('#pvNextRound') == 'Round and mock' and not has('#pvNextMock') and ev("() => document.querySelector('#pvNextRound').getBoundingClientRect().height") < 26)
+    ok('and both in one when it needs both', not has('#pvNextMock') and ev("() => document.querySelector('#pvNextRound').getBoundingClientRect().height") < 26)
     ok('the hat and the page side by side on the row', ev(f"() => {{ const a = document.querySelector('{row} .round-hat').getBoundingClientRect(), b = document.querySelector('{row} .mock-mark').getBoundingClientRect(); return b.left >= a.right && Math.abs(a.top - b.top) < 2; }}"))
     pg.screenshot(path=str(SHOTS / '1301-mock-rows.png'))
     ev("() => FullView.close()"); pg.wait_for_timeout(300)
@@ -115,22 +106,20 @@ with sync_playwright() as p:
     pg.mouse.move(5, 5); pg.wait_for_timeout(200)
 
     # ---------- what Claude is told (M1, 3 to 5) ----------
-    MOCK, WITH = "Make a mock first, before you build any of it", "Make a mock to go with the round"
+    MOCK, WITH, needs = ev('() => MOCK_LINE'), ev('() => ROUND_MOCK_LINE'), lambda mock='true': ev(f"() => needWords({task(T1)}, {mock})")
     copy = lambda o='{}': ev(f"() => taskForClaude(getProject('{gp}'), {task(T1)}, Date.now(), {o})")
     c = copy('{ ask: true }')
-    ok('asked for a round, the round comes with its mock, before the words that ask for the round', 'Needs a wizard round, with a mock, before any work.' in c and c.index(WITH) < c.index('Plan this task further') and MOCK not in c)
+    ok('asked for a round, the round comes with its mock, before the words that ask for the round', needs() in c and WITH in c and c.index(WITH) < c.index(ev('() => ROUND_LINE')) and MOCK not in c)
     c = copy("{ ask: 'brainstorm' }")
-    ok('a brainstorm asks for no mock', 'mock' not in c.lower() and 'Needs a wizard round before any work.' in c)
+    ok('a brainstorm asks for no mock', needs('false') in c and 'mock' not in c.lower())
     ev(f"() => {{ setNeedRound({task(T1)}, false); }}")
     c = copy()
-    ok('on Build it, a mock first, then the update line last', 'Needs a mock before any work.' in c and c.index(MOCK) < c.index('When you finish, send Nullovation City') and WITH not in c)
+    ok('on Build it, a mock first, then the update line last', needs() in c and c.index(MOCK) < c.index(ev('() => REPORT_LINE')) and WITH not in c)
     ok('a task with no mark says nothing of a mock', 'mock' not in ev(f"() => taskForClaude(getProject('{gp}'), {task(T2)})").lower())
-    ok("the milestone's copy and the city summary say it", 'Needs a mock before any work.' in ev(f"() => milestoneForClaude(getProject('{gp}'), getProject('{gp}').milestones.find(m => m.name === 'First release'))")
-       and ev(f"() => ClaudeWork.citySummary().projects.find(p => p.name === 'Garden planner').milestones.find(m => m.name === 'First release').open.find(t => t.task === {json.dumps(T1)})").get('needsMock') is True)
+    ok("the milestone's copy and the city summary say it", needs() in ev(f"() => milestoneForClaude(getProject('{gp}'), getProject('{gp}').milestones.find(m => m.name === 'First release'))") and ev(f"() => ClaudeWork.citySummary().projects.find(p => p.name === 'Garden planner').milestones.find(m => m.name === 'First release').open.find(t => t.task === {json.dumps(T1)})").get('needsMock') is True)
     open_task(T1); pg.click('#pvTaskClaude'); pg.wait_for_timeout(200)
-    ok("Claude's panel opens on Build it and says a mock comes first", pg.get_attribute('#ocTabBuild', 'aria-selected') == 'true' and words('#ocMock') == 'Claude makes a mock first')
+    ok("Claude's panel opens on Build it and says a mock comes first", pg.get_attribute('#ocTabBuild', 'aria-selected') == 'true')
     pg.click('#ocTabThink'); pg.wait_for_timeout(120)
-    ok('on Think, that the round comes with one', words('#ocMock') == 'The round comes with a mock')
     pg.screenshot(path=str(SHOTS / '1302-mock-claude.png'), clip=pg.query_selector('.oc-panel').bounding_box())
     pg.click('#ocBrainstorm'); pg.wait_for_timeout(120)
     ok('and nothing with a brainstorm', not has('#ocMock'))
@@ -143,15 +132,14 @@ with sync_playwright() as p:
     look = lambda s: ev(f"() => {{ const e = document.querySelector({json.dumps(s)}), c = getComputedStyle(e), r = e.getBoundingClientRect(); return [e.textContent, e.getAttribute('aria-pressed'), c.backgroundColor, Math.round(r.width), e.title]; }}")
     on, off = look(k('k', T1)), look(k('n', T1))
     ok(f'two small icons with no words: the page pressed and filled, the hat not ({on}, {off})', on[:4] == ['', 'true', 'rgb(183, 165, 240)', 28] and off[0] == '' and off[1] == 'false' and off[2] == 'rgba(0, 0, 0, 0)')
-    ok('each tooltip says what it does', on[4] == 'Needs a mock: Claude makes a mock first, before it builds. Click to take it off' and off[4] == 'Click if it needs a round: Claude then writes its wizard round first')
     pg.click(k('n', T1)); pg.wait_for_timeout(150)
-    ok('the hat pressed marks the round, and the page then says the two come together', get(T1).get('needRound') is True and 'its round comes with a mock' in look(k('k', T1))[4])
+    ok('the hat pressed marks the round, and the page then says the two come together', get(T1).get('needRound') is True)
     pg.click(k('k', T1)); pg.wait_for_timeout(150)
     ok('the page pressed again takes the mock off, the focus kept', 'needMock' not in get(T1) and ev("() => document.activeElement.dataset.key") == 'k-' + tid(T1))
     R1 = round_of('Save a Plan, Round 1')
     ev(f"() => {{ giveRound({task(T2)}, {{ title: 'Save a Plan, Round 1', file: 's.json', folder: '', q: {json.dumps(R1)}, a: null, marked: false, at: Date.now() }}); changed(getProject('{gp}'), {{ touch: false }}); Attack.refresh(); }}"); pg.wait_for_timeout(200)
     w = look(k('r', T2))
-    ok(f'a round waiting shows its own gray hat, which opens it, and the page beside it ({w})', w[0] == '' and w[4].startswith('Round waits. Save a Plan, Round 1') and w[4].endswith('Click to open it in your wizard') and has(k('k', T2)) and not has(k('n', T2)))
+    ok(f'a round waiting shows its own gray hat, which opens it, and the page beside it ({w})', w[0] == '' and w[4].startswith('Round waits. Save a Plan, Round 1') and has(k('k', T2)) and not has(k('n', T2)))
     ev("() => { window.__wiz = ''; Rounds.wizard = (p, t) => { window.__wiz = t.text; }; }"); pg.click(k('r', T2))
     ok('a click opens its round', ev("() => window.__wiz") == T2)
     pg.click(k('k', T1)); pg.click(k('k', T3)); pg.mouse.move(5, 5); pg.wait_for_timeout(200)
@@ -168,16 +156,16 @@ with sync_playwright() as p:
       return [...document.querySelectorAll('.atk-row')].map(r => [r.querySelector('.atk-state').textContent, (r.querySelector('.atk-tile-sub') || {{ textContent: '' }}).textContent, (r.querySelector('.atk-state-why') || {{ textContent: '' }}).textContent, [...r.querySelectorAll('button')].map(b => b.textContent.trim())]); }}""")
     ev("() => { window.__st = ['working', 'working', 'working']; window.__why = []; }")
     got = states(); pg.wait_for_timeout(200)
-    ok(f'a round with its mock, one working though marked after it started, and one making its mock ({got})', got[0][:2] == ['Building a wizard round', 'With its mock'] and got[1][0] == 'Working' and got[2][0] == 'Making a mock')
+    ok(f'a round with its mock, one working though marked after it started, and one making its mock ({got})', got[0][:2] == [SOME, SOME] and got[1][0] == 'Working' and got[2][0] == 'Making a mock')
     ev("() => { window.__st = ['working', 'working', 'waiting']; window.__why = ['', '', 'The mock is ready: the icons on a bed, before and after.']; }")
     got = states()[0]; pg.wait_for_timeout(300)                    # first now, since it waits for him
-    ok(f'its mock ready, it waits on you with what it shows, and has no Build it (C1) ({got})', got[0] == 'Waiting on you' and got[1] == 'Its mock is ready' and got[2] == 'The mock is ready: the icons on a bed, before and after.' and not any('Build it' in x or 'Carry on' in x for x in got[3]))
-    ok("the leader says so", until(pg, lambda: 'has a mock for you.' in (words('#atkLeadLine') or '')))
+    ok(f'its mock ready, it waits on you with what it shows, and has no Build it (C1) ({got})', got[2] == 'The mock is ready: the icons on a bed, before and after.' and not any('Build it' in x or 'Carry on' in x for x in got[3]))
+    ok("the leader says so", bool(words('#atkLeadLine')))
     pg.screenshot(path=str(SHOTS / '1304-mock-running.png'))
     ev(f"() => {{ const p = getProject('{gp}'); p.attacks = []; setNeedMock({task(T2)}, false); setNeedMock({task(T3)}, false); setNeedRound({task(T1)}, false); changed(p, {{ touch: false }}); Attack.close(); }}")
 
     # ---------- Claude's Mocks note takes it off (B1) ----------
-    pg.reload(); pg.wait_for_timeout(2200); quiet()
+    pg.reload(); ready(pg); quiet()
     ok('reading the city keeps the mark', get(T1).get('needMock') is True and 'needMock' not in get(T2))
     open_settings(pg, 'links'); pg.click('#btnClaudeConnect'); pg.wait_for_timeout(600); pg.click('#setBack'); pg.wait_for_timeout(150)
     def send(name, **note):

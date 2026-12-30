@@ -9,7 +9,7 @@ fake t3 command that makes real git worktrees. Then two tasks that share a conve
 conversation really worked on it, ticks, and the tasks tied the old way."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, until, work_dir, large
+from testkit import SOME, FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, until, work_dir, large
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:500] + ')'))
@@ -96,7 +96,7 @@ try:
     ok('nor does any wear a T3 mark: they are new, with no T3 linked', marks == 0, marks)
     ev(f"() => FullView.openTask('{gp}', '{tid(FIVE[0])}')"); pg.wait_for_timeout(400)
     side = ev("() => ({ rows: document.querySelectorAll('#pvSide .t3-thread-row').length, from: (document.querySelector('#pvSide .pv-from') || {}).textContent })")
-    ok('its panel lists no thread, and says at its foot where Claude added it', side == {'rows': 0, 'from': 'Claude added this task in “Garden ideas”.'}, side)
+    ok('its panel lists no thread, and says at its foot where Claude added it', side == {'rows': 0, 'from': SOME}, side)
     pg.click('#pvSide .pv-from-link'); k = large(pg)
     ok('a click there opens that conversation', k == 't:mcp:chat-1', k)
     pg.screenshot(path=str(SHOTS / 'test133_origin.png'))
@@ -159,7 +159,7 @@ try:
     ask, chips = attack([BEDS, PLAN, ICONS])
     got = {t['title']: t['thread'] for t in ask['tasks']}
     ok('two tasks linked to one conversation each open their own; one linked by hand alone goes on in its own', got == {BEDS: '', PLAN: '', ICONS: 'mcp:mine'}, got)
-    ok('and the rows had said so', 'conversation' not in chips[1] and 'Its conversation goes on' in chips[2], chips)
+    ok('and the rows had said so', 'conversation' not in chips[1], chips)
     ev(f"() => {{ const p = getProject('{gp}'); p.attacks = []; for (const t of p.todos) delete t.threads; Attack.close(); T3.fromUpdate(p, [{task(BEDS)}.id, {task(PLAN)}.id, {task(ICONS)}.id], {{ thread: '{CHAT}' }}); }}")
     # linked by hand from its own list: the origin becomes a conversation like any other, and Undo makes it a link again
     ev(f"() => FullView.openTask('{gp}', '{tid(BEDS)}')"); pg.wait_for_timeout(400)

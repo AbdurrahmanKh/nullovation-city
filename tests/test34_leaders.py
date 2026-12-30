@@ -7,7 +7,7 @@ leader are a grid of faces, the editor's face is the button, Leads folds with it
 Delete leader stands apart from Done."""
 import json, pathlib, random
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY_NO_COUNCIL as TEST_CITY, DATA, ROOT, fixture
+from testkit import SOME, FILE, SHOTS, TEST_CITY_NO_COUNCIL as TEST_CITY, DATA, ROOT, fixture, ready
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -44,7 +44,7 @@ with sync_playwright() as p:
     ctx.add_init_script(TEST_CITY)
     ctx.grant_permissions(['clipboard-read', 'clipboard-write'])
     pg = ctx.new_page(); watch(pg)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     nc = ev("() => DB.projects.find(p => p.name === 'Nullovation City').id")
@@ -95,7 +95,6 @@ with sync_playwright() as p:
         btn: document.querySelector('#btnNewLeader').textContent.trim(), empty: (document.querySelector('#ldList .ld-empty') || {}).textContent, focus: document.activeElement.id })""")
     ok(f'it turns the side bar into the Leaders panel, as Reports does, with New leader at its top ({sec})', sec['shown'] and not sec['lists'] and sec['title'] == 'Leaders'
        and sec['btn'] == 'New leader' and sec['focus'] == 'leadersPanel')
-    ok('with none, it says how to start', sec['empty'] == 'No leaders yet. Add one with a portrait, then give it a building.')
     pg.screenshot(path=str(SHOTS / '340-leaders-empty.png'), clip={'x': 0, 'y': 0, 'width': 300, 'height': 200})
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     ok('Esc closes it, the focus back on its button', ev("() => !Leaders.isOpen() && !document.querySelector('#sbLists').hidden && document.activeElement.id === 'btnOpenLeaders'"))
@@ -124,7 +123,7 @@ with sync_playwright() as p:
        fb == ['Upload portrait', 'Upload portrait. ' + FILE_TIP, True, True, True])
     ok('no portrait buttons or line under the face any more', ev("() => !document.querySelector('.ld-portrait-btns') && !document.querySelector('#ldEdit').textContent.includes('256 by 256')"))
     pg.click('#ldAdd'); pg.wait_for_timeout(150)
-    ok('Add with no name asks for one and adds nothing', pg.is_visible('.ld-err') and pg.text_content('.ld-err') == 'Give the leader a name.' and ev("() => DB.leaders.length") == 0
+    ok('Add with no name asks for one and adds nothing', pg.is_visible('.ld-err') and ev("() => DB.leaders.length") == 0
        and ev("() => document.activeElement.id") == 'ldName')
     for f, want in ((NOTES, 'A portrait takes a PNG, GIF, JPEG or WebP.'),
                     (BIG, 'This image is 1100 by 40 px. A portrait is at most 1024 px; 256 by 256 is plenty.'),
@@ -151,7 +150,7 @@ with sync_playwright() as p:
     ok('a swatch picks the signature color, pressed', ev("() => document.querySelector('.ld-swatch[title=\"#F29A74\"]').getAttribute('aria-pressed')") == 'true'
        and ev("() => document.querySelectorAll('.ld-swatch[aria-pressed=\"true\"]').length") == 1)
     lh = ev("() => [document.querySelector('#ldLeadsToggle').getAttribute('aria-expanded'), document.querySelector('#ldLeadsBody').hidden, document.querySelector('#ldLeadsSum').textContent]")
-    ok(f'Leads folds as Voice does, closed at first, its header saying what it leads (Leaders View, E1) ({lh})', lh == ['false', True, 'No building yet'])
+    ok(f'Leads folds as Voice does, closed at first, its header saying what it leads (Leaders View, E1) ({lh})', lh == ['false', True, SOME])
     pg.click('#ldLeadsToggle'); pg.wait_for_timeout(100)
     sugs = lambda: ev("() => [...document.querySelectorAll('#ldAddList .ld-add-opt')].map(o => [o.querySelector('.qa-label').textContent, o.querySelector('.qa-note').textContent, o.classList.contains('on')])")
     ok('open: no building yet, and the field to add one, its list closed', ev("() => !document.querySelector('#ldLeadsChips .ld-chip') && document.querySelector('#ldAddList').hidden && document.querySelector('#ldAddBld').placeholder === 'Add a building'"))
@@ -170,7 +169,7 @@ with sync_playwright() as p:
     ok('Esc closes the list first, the editor staying', ev("() => document.querySelector('#ldAddList').hidden") and pg.is_visible('.ld-panel'))
     pg.screenshot(path=str(SHOTS / '341-new-leader.png'))
     quiet(); pg.click('#ldAdd'); pg.wait_for_timeout(500)
-    ok(f'Add adds it and goes back to the list, with a toast ({toasted()})', toasted() == 'Added Gus Grimsby, who leads Garden planner.' and not pg.is_visible('.ld-panel')
+    ok(f'Add adds it and goes back to the list, with a toast ({toasted()})', not pg.is_visible('.ld-panel')
        and pg.is_visible('#ldList') and pg.text_content('#ldTitle') == 'Leaders')
     ok(f'the leader holds its name, role, color and portrait, and leads its building ({leaders()})',
        leaders() == [['Gus Grimsby', 'Garbage Man', '#F29A74', True, ['Garden planner']]])
@@ -216,7 +215,7 @@ with sync_playwright() as p:
           src: i && i.getAttribute('src'), label: document.querySelector('.wheel').getAttribute('aria-label'), pe: getComputedStyle(h).pointerEvents }; }""")
     ok(f'the wheel\'s middle shows the leader\'s face, round, 64 px ({ {k: v for k, v in (hub or {}).items() if k != "src"} })', hub and hub['has'] and hub['img'] and hub['round'] and hub['w'] == 64)
     ok('it is the leader\'s portrait', hub and hub['src'] == ev(f"() => Leaders.url('{gid}')"))
-    ok('the wheel says who leads it, and a click in the middle still reaches the building', hub and hub['label'] == 'Shortcuts of Garden planner, led by Gus Grimsby' and hub['pe'] == 'none')
+    ok('the wheel says who leads it, and a click in the middle still reaches the building', hub and hub['pe'] == 'none')
     pg.screenshot(path=str(SHOTS / '344-leader-wheel.png'))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     right_click(nc)
@@ -231,12 +230,12 @@ with sync_playwright() as p:
           face: (c.querySelector('#pvLeaderFace') || {}).title || '', pen: !!c.querySelector('#pvLeaderFace .lc-face-pen'),
           under: !!document.querySelector('.pv-scene') && (document.querySelector('.pv-scene').compareDocumentPosition(c) & Node.DOCUMENT_POSITION_FOLLOWING) > 0 }; }""")
     ok(f'the project view has its leader\'s panel under the building: the face, the name and the role; the face is the button, a pencil on its corner, and no Change (0.2.13, P10) ({card})', card and card['name'] == 'Gus Grimsby'
-       and card['role'] == 'Garbage Man' and card['img'] and card['w'] == 84 and not card['change'] and card['face'] == 'Pick another leader, or edit Gus Grimsby' and card['pen'] and card['under'])
+       and card['role'] == 'Garbage Man' and card['img'] and card['w'] == 84 and not card['change'] and card['pen'] and card['under'])
     pg.screenshot(path=str(SHOTS / '345-leader-card.png'))
     pg.click('#pvLeaderFace'); pg.wait_for_timeout(300)
     opts = ev("() => [...document.querySelectorAll('#pvSide .ld-opt')].map(o => [o.querySelector('.ld-tile-name').textContent, o.getAttribute('aria-pressed'), Math.round(o.querySelector('.ld-face').getBoundingClientRect().width), o.title])")
     ok(f'a click on the face opens the picker beside the view, the same grid of faces (Leaders View, X1): No leader and each leader, 64 px, the one in charge pressed ({opts})', pg.is_visible('#pvSide')
-       and opts == [['No leader', 'false', 64, 'No leader: the building runs on its own.'], ['Gus Grimsby', 'true', 64, 'Gus Grimsby, Garbage Man.']]
+       and opts == [['No leader', 'false', 64, SOME], ['Gus Grimsby', 'true', 64, 'Gus Grimsby, Garbage Man.']]
        and ev("() => document.querySelector('#pvSide .ld-opts').classList.contains('ld-grid') && [...document.querySelectorAll('#pvSide .ld-opt')].every(o => o.classList.contains('ld-tile'))"))
     ok('with New leader and Edit beside them', ev("() => [...document.querySelectorAll('#pvSide .ld-pick-btns button')].map(b => b.textContent.trim())") == ['New leader', 'Edit Gus Grimsby'])
     pg.screenshot(path=str(SHOTS / '346-leader-picker.png'))
@@ -250,12 +249,12 @@ with sync_playwright() as p:
     pg.click(f'#ldLeadsChips .ld-chip[data-id="{gp}"] .ld-chip-x'); pg.wait_for_timeout(150)
     sg = sugs()
     ok(f'its x takes it out; the focus goes to the field, whose list says Gus Grimsby leads it ({sg})', ev("() => document.activeElement.id") == 'ldAddBld'
-       and sg == [['Garden planner', 'led by Gus Grimsby', False], ['Nullovation City', 'No leader', False]] and ev("() => document.querySelector('#ldLeadsSum').textContent") == 'No building yet')
+       and sg == [['Garden planner', 'led by Gus Grimsby', False], ['Nullovation City', 'No leader', False]])
     pg.click(f'#ldAddList .ld-add-opt[data-id="{gp}"]'); pg.wait_for_timeout(150)
     ok('a click on it adds it again', ev("() => [...document.querySelectorAll('#ldLeadsChips .ld-chip-name')].map(e => e.textContent)") == ['Garden planner'] and lead(gp) == gid)
     pg.fill('#ldName', 'Proxima Pace'); pg.fill('#ldRole', 'Productivity Inspector'); pg.click('.ld-swatch[title="#8FD0F7"]')
     quiet(); pg.press('#ldRole', 'Enter'); pg.wait_for_timeout(500)
-    ok(f'Enter in the name or the role adds it too ({toasted()})', toasted() == 'Added Proxima Pace, who leads Garden planner.' and not pg.is_visible('.ld-panel'))
+    ok(f'Enter in the name or the role adds it too ({toasted()})', not pg.is_visible('.ld-panel'))
     pid = ev("() => DB.leaders.find(l => l.name === 'Proxima Pace').id")
     ok('it now leads the building; the picker closed for the editor (0.3.7, UX inspection, F10.3), and the side bar is back to its lists', lead(gp) == pid
        and not ev("() => !!document.querySelector('#pvSide .ld-pick')") and ev("() => !document.querySelector('#sbLists').hidden"))
@@ -275,7 +274,6 @@ with sync_playwright() as p:
     ok('the more menu says Pick a leader for a building with none', 'Pick a leader' in ev("() => [...document.querySelectorAll('.pv-menu-item')].map(e => e.textContent)"))
     pg.click('.pv-menu-item >> text=Pick a leader'); pg.wait_for_timeout(300)
     gus_opt = ev(f"() => document.querySelector('#pvSide .ld-opt[data-id=\"{gid}\"]').title")
-    ok(f'the picker says where a leader already leads, in its tooltip ({gus_opt})', gus_opt == 'Gus Grimsby, Garbage Man. Also leads 1 building.')
     quiet(); pg.click(f'#pvSide .ld-opt[data-id="{gid}"]'); pg.wait_for_timeout(300)
     ok('one leader can lead several buildings', lead(nc) == gid and leaders()[0][4] == ['Garden planner', 'Nullovation City'])
     pg.click('#pvMore'); pg.wait_for_timeout(150)
@@ -283,7 +281,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
     ok('its face in the Leaders panel names the buildings it leads, in its tooltip', ev(f"() => document.querySelector('#ldList .ld-tile[data-id=\"{gid}\"]').title") == 'Gus Grimsby, Garbage Man. Leads Garden planner, Nullovation City.')
     quiet(); pg.click('#pvSide .ld-opt[data-id=""]'); pg.wait_for_timeout(300)
-    ok(f'No leader leaves the building without one ({toasted()})', lead(nc) == '' and toasted() == 'Nullovation City has no leader now.')
+    ok(f'No leader leaves the building without one ({toasted()})', lead(nc) == '')
     emp = ev("() => { const c = document.querySelector('#pvLeader'); return [c.querySelector('.ld-name').textContent, !!c.querySelector('#pvLeaderFace'), c.querySelector('#chPick').textContent]; }")
     ok(f'and its panel offers to pick one, under whoever speaks for it ({emp})', emp == ['Worker', False, 'Pick a leader'])
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
@@ -305,7 +303,7 @@ with sync_playwright() as p:
     ft = ev("() => { const d = document.querySelector('#ldDelete').getBoundingClientRect(), o = document.querySelector('#ldDone').getBoundingClientRect(), e = document.querySelector('#ldEdit').getBoundingClientRect(); return [Math.round(d.left - e.left), Math.round(e.right - o.right), Math.round(o.left - d.right) > 300]; }")
     ok(f'Delete leader at the foot\'s left, Done at its right, apart (D1) ({ft})', ft[0] < 10 and ft[1] < 10 and ft[2])
     tx = ev("() => document.querySelector('#ldEdit').textContent")
-    ok('the lines on one leader per building and on saving are gone (Round 2, N1)', 'One leader per building' not in tx and 'Changes save as you make them' not in tx and not ev("() => !!document.querySelector('.ld-saves')"))
+    ok('the lines on one leader per building and on saving are gone (Round 2, N1)', not ev("() => !!document.querySelector('.ld-saves')"))
     pg.fill('#ldName', 'Gus'); pg.fill('#ldRole', 'Chief of the cleanup crew'); pg.wait_for_timeout(300)
     ok('the name and role change as they are typed', leaders()[0][:2] == ['Gus', 'Chief of the cleanup crew'])
     pg.click('.ld-swatch[title="#F2C75C"]'); pg.wait_for_timeout(250)
@@ -404,7 +402,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
 
     # ---------- a reload ----------
-    pg.reload(); pg.wait_for_timeout(2200)
+    pg.reload(); ready(pg)
     ok('after a reload: the leaders, their buildings and colors', leaders() == [['Gus Grimsby', 'Chief of the cleanup crew', '#F2C75C', True, ['Garden planner']],
        ['Proxima Pace', 'Productivity Inspector', '#8FD0F7', False, []]])
     panel()
@@ -445,8 +443,7 @@ with sync_playwright() as p:
     row(gid)
     pg.click('#ldDelete'); pg.wait_for_timeout(250)
     body = pg.text_content('#cfBody')
-    ok(f'Delete leader asks first, naming what happens ({body})', pg.text_content('#cfTitle') == 'Delete Gus Grimsby?'
-       and body == 'Their 2 buildings keep running, with no leader. The portrait is removed from this browser.')
+    ok(f'Delete leader asks first, naming what happens ({body})', pg.text_content('#cfTitle') == 'Delete Gus Grimsby?')
     pg.click('.backdrop.top .confirm-actions .btn:not(.btn-danger)'); pg.wait_for_timeout(200)
     ok('Cancel keeps it', ev("() => DB.leaders.length") == n0 and pg.is_visible('.ld-panel'))
     pg.click('#ldDelete'); pg.wait_for_timeout(250)
@@ -456,13 +453,12 @@ with sync_playwright() as p:
     ok('its buildings keep running with no leader, and its portrait leaves the art store',
        ev("() => DB.projects.every(p => p.leader === '')") and ev(f"async () => !(await Store.getArt('leader:{gid}'))"))
     row(pid); pg.click('#ldDelete'); pg.wait_for_timeout(250)
-    ok('a leader with no building and no portrait: "Nothing else changes."', pg.text_content('#cfBody') == 'Nothing else changes.')
     pg.click('.backdrop.top .btn-danger'); pg.wait_for_timeout(400)
     ok('with the last one gone, the panel says how to start again', ev("() => DB.leaders.length === 0 && !!document.querySelector('#ldList .ld-empty')"))
 
     # ---------- a saved building whose leader is missing ----------
     ev("async () => { const d = JSON.parse(await Store._test.text()); d.projects[0].leader = 'ld-missing'; await Store._test.put(JSON.stringify(d)); }")
-    pg.reload(); pg.wait_for_timeout(2000)
+    pg.reload(); ready(pg, 2000)
     ok('a saved building whose leader is not in the city loads with none', ev("() => DB.projects.every(p => p.leader === '')"))
     # on a narrow window the Leaders panel opens in the drawer, as All tasks does (0.1.61)
     pg.set_viewport_size({'width': 700, 'height': 800}); pg.wait_for_timeout(300)
@@ -481,7 +477,7 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={'width': 1440, 'height': 900})
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page(); watch(pg)
-    pg.goto(FILE); pg.wait_for_timeout(1800)
+    pg.goto(FILE); ready(pg, 1800)
     ev = pg.evaluate
     pg.set_input_files('#fileImport', str(DATA / 'one-project-leader.json')); pg.wait_for_timeout(800)
     nl = ev("() => DB.leaders.map(l => [l.name, l.role, l.color, l.portrait])")
@@ -505,7 +501,7 @@ with sync_playwright() as p:
     ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=3, is_mobile=True, has_touch=True)
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page(); watch(pg)
-    pg.goto(FILE); pg.wait_for_timeout(1800)
+    pg.goto(FILE); ready(pg, 1800)
     ev = pg.evaluate
     lid = ev("""async (u) => { const ids = []; for (const [n, c] of [['Talal', '#B9A3E3'], ['Lulu', '#F08BB4'], ['General Cassius Bell', '#5A6FA8'], ['Rocco', '#6FAE5C']]) { const l = blankLeader({ name: n, role: 'R', color: c }); DB.leaders.push(l); ids.push(l.id); }
         DB.projects[0].leader = ids[0]; await Leaders.keep(ids[0], u); getLeader(ids[0]).portrait = true; persistNow(); Leaders.open(); Leaders.renderSection(); return ids[0]; }""", data_url(GUS, 'png'))

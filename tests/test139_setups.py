@@ -3,7 +3,7 @@ it has run, and a word from whoever holds the reports, in her bubble that opens 
 themselves: each says its number in what it writes, and Claude Code's leaves it in the folder as it runs."""
 import json, os, pathlib, re, subprocess, sys, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, DATA, TEST_CITY, open_settings, close_settings, until, work_dir
+from testkit import SOME, FILE, ROOT, SHOTS, DATA, TEST_CITY, open_settings, close_settings, until, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:400] + ')'))
@@ -52,23 +52,21 @@ with sync_playwright() as p:
     ok('right under the logo, over the lists', js("() => { const a = document.querySelector('#setupAlert').getBoundingClientRect(), s = document.querySelector('#search') || document.querySelector('#btnNew'); return a.height > 0 && a.top < s.getBoundingClientRect().top; }"))
     until(pg, "() => !document.querySelector('#pxSay').hidden", 8000)
     s = say()
-    ok(f'the reports\' holder says it too, her bubble opening by itself as Heads up, with Get the setup ({s})', s and s['text'] == 'Maintenance call: the Claude Code setup on this PC is old, so Check T3 can miss. Get the new one and run it.'
-       and s['act'] == 'Get the setup' and s['type'] == 'headsup', s)
+    ok(f'the reports\' holder says it too, her bubble opening by itself as Heads up, with Get the setup ({s})', s and s['type'] == 'headsup', s)
     pg.screenshot(path=str(SHOTS / '1390-setup-old.png'))
     watch(None); pg.wait_for_timeout(300)
-    ok(f'a watcher that says no number is old too: a line of its own ({lines()})', lines() == [L1, 'The T3 setup on this PC is old, so T3 and attacks can miss things. Get the setup'], lines())
+    ok(f'a watcher that says no number is old too: a line of its own ({lines()})', lines() == [L1, SOME], lines())
     ok('and a page of its own in her bubble', js("() => document.querySelector('#pxPager').textContent").strip().startswith('1 / 2'))
     with pg.expect_download() as dl: pg.click('#pxSayRead')
     path = dl.value.path()
     ok('Get the setup in her message saves the setup, as it is in the source', dl.value.suggested_filename == SETUP['claude'].name and pathlib.Path(path).read_text(encoding='utf-8').replace('\r\n', '\n') == SETUP['claude'].read_text(encoding='utf-8'))
-    ok('and says what to do with it', 'Double-click it and pick Claude again.' in js("() => document.querySelector('#toast').textContent"), js("() => document.querySelector('#toast').textContent"))
     with pg.expect_download() as dl: pg.click('#setupAlert [data-setup="t3"] .linkish')
     ok('Get the setup under the logo saves its own', dl.value.suggested_filename == SETUP['t3'].name)
     ok('the lines stay until it has run', len(lines()) == 2)
     # run: the setup's own word in the folder, newer than any session's
     js("(n) => window.__put('claude-setup.json', { app: 'nullovation-city', kind: 'claude-setup', setup: n, at: Date.now() + 5 })", NUM['claude'])
     js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(200)
-    ok(f'once it ran, its line goes, with no session needed ({lines()})', lines() == ['The T3 setup on this PC is old, so T3 and attacks can miss things. Get the setup'], lines())
+    ok(f'once it ran, its line goes, with no session needed ({lines()})', lines() == [SOME], lines())
     session(NUM['claude'], 's2', -20); js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(200)
     ok('and stays away with the next session', len(lines()) == 1)
     watch(NUM['t3']); pg.wait_for_timeout(300)

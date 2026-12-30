@@ -1,5 +1,5 @@
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY
+from testkit import FILE, ROOT, SHOTS, SH, DATA, SKILLS, VERSION, fixture, TEST_CITY, ready
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -11,7 +11,7 @@ with sync_playwright() as p:
     ctx.add_init_script("try { if (!localStorage.getItem('nullovation-city:light')) localStorage.setItem('nullovation-city:light', 'day'); } catch (e) {}")
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2000)
+    pg.goto(FILE); ready(pg, 2000)
     js = lambda code: pg.evaluate(code)
     items = lambda: pg.eval_on_selector_all('.dropup-btn', 'els => els.map(e => [e.dataset.value, e.getAttribute("aria-pressed")])')
     STYLE = "el => { const s = getComputedStyle(el); return [s.fontFamily, s.fontSize, s.paddingTop, s.paddingLeft, s.backgroundColor, s.color, s.borderTopWidth, s.boxShadow === 'none' ? 'none' : 'shadow']; }"
@@ -49,7 +49,7 @@ with sync_playwright() as p:
     kept = False
     for attempt in range(3):                                      # the test browser sometimes drops a page's stored writes on reload
         pg.wait_for_timeout(1500)
-        pg.reload(); pg.wait_for_timeout(2000)
+        pg.reload(); ready(pg, 2000)
         if js("() => localStorage.getItem('nullovation-city:light')") != 'dusk':      # missing, or an older value kept
             print(f'NOTE the test browser dropped the stored choice on reload (attempt {attempt + 1}); setting it again')
             js("() => { Light.setMode('dusk'); }"); continue

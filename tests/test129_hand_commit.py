@@ -7,7 +7,7 @@ Then that commit's part goes and Claude's finish keeps a line with the commit's 
 of several, only the ones left stay (A3). First the watcher against real repositories, T3 closed; then the city."""
 import json, os, pathlib, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, work_dir
+from testkit import Helper, FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, work_dir
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:500] + ')'))
@@ -31,7 +31,7 @@ for n in ('src/a.js', 'src/b.js', 'src/c.js', 'log.md'): put(n, 'one\n')
 git('add', '.'); git('commit', '-q', '-m', 'Beds on a grid (1.0.4)', at=now - 5000)
 def look(commits, at=None):
     (claude / 't3' / 'commit-check.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 't3-commit-check', 'version': 1, 'at': at or int(time.time() * 1000), 'commits': commits}), encoding='utf-8')
-    r = subprocess.run([sys.executable, str(SETUP), 'watch', '--once'], env=env, capture_output=True, text=True, encoding='utf-8', timeout=60)
+    r = Helper(env)('watch', '--once')
     try: return json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))
     except Exception: return {'failed': r.stdout + r.stderr}
 def ask(summary, files, n=0, folders=None, **kw): return {'key': 'a.json:0', 'n': n, 'summary': summary, 'files': files, 'folders': [str(f) for f in (folders or [repo])], 'since': since, **kw}
@@ -109,7 +109,6 @@ with sync_playwright() as p:
     ok('a watcher from before is asked nothing', asked() is None)
     FLAGS = dict(running=True, using=1, trying=1, tuning=1, reviewing=1, several=1, ultracode=1, readFirst=1, waving=1, answering=1, stopping=1, chats=1)
     watch(**FLAGS, committing=0)
-    ok('Settings says to run the T3 setup again for it', js("() => T3.watchWords()").endswith('Run the T3 setup again, and a commit you make yourself leaves the leader’s card.'))
     watch(**FLAGS)
     ok('and nothing once it looks for commits', 'setup again' not in js("() => T3.watchWords()"))
     watch(); settle()

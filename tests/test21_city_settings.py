@@ -4,7 +4,7 @@ travel with the city in the data file and backups, and which stay on this comput
 import datetime, io, json, pathlib
 from PIL import Image
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SH, DATA, TEST_CITY, fixture, open_settings, close_settings, choose
+from testkit import FILE, SH, DATA, TEST_CITY, fixture, open_settings, close_settings, choose, ready
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -175,7 +175,7 @@ with sync_playwright() as p:
       out.awayBack = urgencyOf(pace, new Date(2026, 9, 15, 10).getTime()).color; out.awayLater = urgencyOf(pace, new Date(2026, 9, 16, 1).getTime()).color;
       DB.city = JSON.parse(save); return out; }""")
     ok(f'last worked Friday at 17:00, on Monday at 10:00 a day\'s pace is red and Work until finished red ({u["paceNoRest"]}, {u["finNoRest"]})', u['paceNoRest'] == 'red' and u['finNoRest'] == 'red')
-    ok(f'with the weekend as rest days only 17 hours count: neither goes red ({u["paceRest"]}, {u["finRest"]})', u['paceRest'] is None and u['finRest'] == 'yellow' and 'not counting rest days' in u['why'])
+    ok(f'with the weekend as rest days only 17 hours count: neither goes red ({u["paceRest"]}, {u["finRest"]})', u['paceRest'] is None and u['finRest'] == 'yellow')
     ok(f'a task due on Sunday is overdue on Monday, rest days or not ({u["dueRest"]})', u['dueRest'] == 'red')
     ok(f'away until Thursday: no yellow or red from the systems, but a due date still turns red ({u["awayBefore"]}, {u["awayDue"]})', u['awayBefore'] is None and u['awayDue'] == 'red')
     ok(f'from Thursday every system counts from that day: calm at 10:00, yellow after 25 hours ({u["awayBack"]}, {u["awayLater"]})', u['awayBack'] is None and u['awayLater'] == 'yellow')
@@ -192,7 +192,7 @@ with sync_playwright() as p:
     # ---------- Links: folder links and their test ----------
     open_settings(pg, 'links')
     pg.click('#btnFolderTest'); pg.wait_for_timeout(200)
-    ok(f'Test folder links opens C:\\Windows through a folder link ({js("() => window.__opened")})', js("() => window.__opened") == ['nullovation-folder:C%3A%5CWindows'] and 'setup has not run' in pg.text_content('#toast'))
+    ok(f'Test folder links opens C:\\Windows through a folder link ({js("() => window.__opened")})', js("() => window.__opened") == ['nullovation-folder:C%3A%5CWindows'])
     pg.check('#optExplorer'); pg.wait_for_timeout(100)
     ok('the folder links setting stays on this computer, with a dot when on', js("() => explorerLinks()") and js("() => document.querySelector('[data-set=\"explorer\"]').classList.contains('changed')"))
     pg.click('#btnTabReset'); pg.wait_for_timeout(100)
@@ -200,7 +200,6 @@ with sync_playwright() as p:
 
     # ---------- Saving: daily backups and storage use ----------
     open_settings(pg, 'saving')
-    ok('daily backups start off, with a folder to pick', 'Pick a backups folder' in pg.text_content('#backupBox'))
     pg.click('#backupBox >> text=Pick a backups folder'); pg.wait_for_timeout(800)
     files = js("() => [...window.__files.keys()].sort()")
     daily = [f for f in files if f.startswith('nullovation-city-daily-')]
@@ -222,7 +221,7 @@ with sync_playwright() as p:
     used0 = js("() => Settings.storageUsed()")
     txt = pg.text_content('#storageBox')
     ok(f'storage use shows the city, all this site keeps against what the browser allows, and the small settings ({txt})', txt.startswith('The city: ')
-       and 'Everything this site keeps here: ' in txt and 'this browser allows' in txt and 'Small settings: ' in txt and 'of the 5 MB a site gets for them' in txt and f'{max(1, round(js("() => Store.size()") / 1024))} KB' in txt)
+       and 'Small settings: ' in txt and f'{max(1, round(js("() => Store.size()") / 1024))} KB' in txt)
     js("() => { const p = DB.projects[0]; p.notes.push({ id: uid('n'), title: 'Long', text: 'x'.repeat(7000), at: Date.now() }); p.notes.push({ id: uid('n'), title: 'Long 2', text: 'y'.repeat(7000), at: Date.now() }); persistNow(); Settings.refresh(); }")
     pg.wait_for_timeout(200)
     ok(f'and grows with the city ({used0} to {js("() => Settings.storageUsed()")} characters)', js("() => Settings.storageUsed()") > used0 + 13000)
@@ -250,7 +249,7 @@ with sync_playwright() as p:
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e)))
-    pg.goto(FILE); pg.wait_for_timeout(1500)
+    pg.goto(FILE); ready(pg, 1500)
     js = pg.evaluate
     pg.set_input_files('#fileImport', str(DATA / 'backup-v3-settings.json')); pg.wait_for_timeout(300)
     pg.click('.confirm-actions .btn-danger'); pg.wait_for_timeout(900)

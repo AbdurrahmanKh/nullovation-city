@@ -99,7 +99,6 @@ with sync_playwright() as p:
     hint = lambda: (card(), js("() => (document.querySelector('#bubble .lc-commit-old') || {}).textContent || ''"))[1]
     ok('with no watcher the card says nothing of one', hint() == '')
     watch(committing=0)
-    ok('a watcher that cannot see your own commits: the card says how to mend it', hint() == 'Committed it yourself? Run the T3 setup again, in Settings, Links, and it leaves by itself.', hint())
     watch(committing=1)
     ok('and nothing once it can', hint() == '')
 

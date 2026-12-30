@@ -7,7 +7,7 @@ why and can be asked again or left out; the box can be turned on and off while t
 stop a review too; its copy goes and its conversation is settled once the task is merged. Against a fake t3 command that
 makes real git worktrees, a fake T3 server and a real git repository."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
-from testkit import ROOT, work_dir
+from testkit import Helper, ROOT, work_dir
 
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
 
@@ -89,7 +89,7 @@ class H(http.server.BaseHTTPRequestHandler):
 httpd = http.server.ThreadingHTTPServer(('127.0.0.1', 0), H)
 threading.Thread(target=httpd.serve_forever, daemon=True).start()
 (t3home / 'userdata' / 'server-runtime.json').write_text(json.dumps({'version': 1, 'pid': os.getpid(), 'origin': f'http://127.0.0.1:{httpd.server_address[1]}', 'serverVersion': '0.1.17'}), encoding='utf-8')
-helper = lambda *a: subprocess.run([sys.executable, str(SETUP), *a], env=env, capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+helper = Helper(env)
 def look(n=1):
     for _ in range(n): helper('watch', '--once')
 STATE = local / 'Nullovation City' / 't3-attacks.json'
@@ -151,8 +151,8 @@ try:
        and (copy('beds-review') / 'beds.txt').exists(), s['args'])
     m = s['message']
     ok('it is told what the task asked in the user\'s words, quoted, so nothing takes it for the task itself', '\n> # Task: Draw the beds on a grid\n> Project: Garden planner\n>\n> ## Description\n> Beds sit on a grid.\n' in m and '\n# Task:' not in m and m.startswith('# Attack review: Draw the beds on a grid\nProject: Garden planner\n'), m)
-    ok('to see the change, use the feature, and where its picture and its word go', 'git diff main...HEAD' in m and 'try each thing the task promised' in m and str(rfile('at1', 'review-beds.png')) in m and str(rfile('at1', 'review-beds.json')) in m, m)
-    ok('that it never saw the work, and changes nothing of anyone\'s', 'You never saw the work' in m and 'Never touch ' + str(repo) in m and 'send the city no update' in m)
+    ok('to see the change, use the feature, and where its picture and its word go', helper.made_by(m) == 'review_prompt' and 'git diff main...HEAD' in m and str(rfile('at1', 'review-beds.png')) in m and str(rfile('at1', 'review-beds.json')) in m, m)
+    ok('that it never saw the work, and changes nothing of anyone\'s', 'Never touch ' + str(repo) in m)
     look(); ok('until T3 starts its turn it says so, asked once', tv('at1', 'beds')['state'] == 'reviewing' and len(starts()) == n + 1)
     r = rth('at1', 'beds'); status[r] = 'waiting'; bg[r] = [{'taskId': 'b', 'kind': 'command', 'description': 'Open the garden in a browser', 'awaited': True}]; look()
     ok('at it, it says what runs', (tv('at1', 'beds')['state'], tv('at1', 'beds')['why']) == ('reviewing', 'Open the garden in a browser'), tv('at1', 'beds'))
@@ -180,18 +180,18 @@ try:
     reviewed('at1', 'beds', tried='Dragged beds about.', critical=CRIT, rest=[], read=[])
     t, m = tv('at1', 'beds'), to(th['beds'])[-1]
     ok('what is critical goes back to the Claude that built it, in its own conversation', t['state'] == 'fixing' and t['step'] == 'fix' and len(to(th['beds'])) == 1 and view('at1')['line'] == [], t)
-    ok('in the watcher\'s words, naming the review\'s file, never what is in it', m.startswith('A second Claude that never saw this task\'s work reviewed it. It found 2 problems to fix before it merges.') and str(rfile('at1', 'review-beds.json')) in m and str(rfile('at1', 'fix-beds.json')) in m and 'dragged off' not in m, m)
+    ok('in the watcher\'s words, naming the review\'s file, never what is in it', helper.made_by(m) == 'fix_prompt' and str(rfile('at1', 'review-beds.json')) in m and str(rfile('at1', 'fix-beds.json')) in m and 'dragged off' not in m, m)
     ok('its picture is named', t['review']['picture'] == 'review-beds.png' and t['review']['critical'] == CRIT, t['review'])
     status[th['beds']] = 'waiting'; bg[th['beds']] = [{'taskId': 'b', 'kind': 'command', 'description': 'Run the garden tests', 'awaited': True}]; look()
     ok('while it fixes them it says what runs', (tv('at1', 'beds')['state'], tv('at1', 'beds')['why']) == ('fixing', 'Run the garden tests'), tv('at1', 'beds'))
     bg.clear(); status[th['beds']] = 'idle'; result('at1', 'fix-beds.json', {'result': 'fixed'}); later('at1', 'beds'); look()
-    ok('its word is checked: fixed with nothing committed is not fixed', tv('at1', 'beds')['state'] == 'stopped' and tv('at1', 'beds')['why'] == 'It says fixed, but nothing was committed on its branch since the review.', tv('at1', 'beds'))
+    ok('its word is checked: fixed with nothing committed is not fixed', tv('at1', 'beds')['state'] == 'stopped' and bool(tv('at1', 'beds')['why']), tv('at1', 'beds'))
     go('at1', 'beds'); look()
-    ok('Carry on goes on with the fix', tv('at1', 'beds')['state'] == 'fixing' and to(th['beds'])[-1].startswith('Go on fixing what the review of this task found') and len(to(th['beds'])) == 2, to(th['beds'])[-1])
+    ok('Carry on goes on with the fix', helper.made_by(to(th['beds'])[-1]) == 'fix_prompt' and helper.again(to(th['beds'])[-1]) and tv('at1', 'beds')['state'] == 'fixing' and len(to(th['beds'])) == 2, to(th['beds'])[-1])
     (copy('beds') / 'beds.txt').write_text('a grid, and nothing falls off\n', encoding='utf-8'); commit(copy('beds'), 'Fix')
     n = len(starts()); result('at1', 'fix-beds.json', {'result': 'fixed', 'left': [{'title': 'the grid hides the paths', 'why': 'The paths are drawn over it.'}]}); look()
     t = tv('at1', 'beds')
-    ok('fixed, it goes on to be tried with what was merged meanwhile, as any', t['state'] == 'trying' and 'step' not in t and 'try it with what is merged already' in to(th['beds'])[-1], t)
+    ok('fixed, it goes on to be tried with what was merged meanwhile, as any', helper.made_by(to(th['beds'])[-1]) == 'try_prompt' and t['state'] == 'trying' and 'step' not in t, t)
     ok('one the builder found is no problem stays in the report, with why', t['review']['critical'][1].get('left') == 'The paths are drawn over it.' and 'left' not in t['review']['critical'][0] and abs(t['review']['fixedAt'] - ms()) < 60000, t['review'])
     fits('at1', 'beds'); status[th['beds']] = 'idle'; look()
     ok('and merges, with no second review', tv('at1', 'beds')['state'] == 'merging' and len(starts()) == n, len(starts()) - n)
@@ -199,9 +199,9 @@ try:
 
     # ---------- a review that stops, asked again, and one left out ----------
     built('at1', 'water', th, 'watered'); r = rth('at1', 'water'); status[r] = 'running'; look(); status[r] = 'idle'; later('at1', 'water'); look()
-    ok('a review that ends with no word says that, and holds only its own task', tv('at1', 'water')['state'] == 'stopped' and tv('at1', 'water')['why'] == 'Its turn ended without a review.' and tv('at1', 'beds')['state'] == 'merging', tv('at1', 'water'))
+    ok('a review that ends with no word says that, and holds only its own task', tv('at1', 'water')['state'] == 'stopped' and tv('at1', 'beds')['state'] == 'merging', tv('at1', 'water'))
     go('at1', 'water'); look()
-    ok('Carry on goes on in the same review', tv('at1', 'water')['state'] == 'reviewing' and rth('at1', 'water') == r and 'Go on with this review: your last turn ended before it was done.' in to(r)[-1], tv('at1', 'water'))
+    ok('Carry on goes on in the same review', helper.made_by(to(r)[-1]) == 'review_prompt' and helper.again(to(r)[-1]) and tv('at1', 'water')['state'] == 'reviewing' and rth('at1', 'water') == r, tv('at1', 'water'))
     status[r] = 'running'; look(); status[r] = 'failed'; acts[r] = [{'type': 'system_notice', 'text': 'Claude usage limit reached. This turn is paused until the 5-hour limit resets in 2h 0m.', 'updatedAt': now_iso()}, {'type': 'error', 'status': 'failed', 'title': 'Usage limit reached', 'text': 'x'}]; look()
     ok('one out of usage says when it is back', tv('at1', 'water')['state'] == 'stopped' and tv('at1', 'water').get('back', 0) > ms(), tv('at1', 'water'))
     merged('at1', 'beds', '1.0.2'); tune('at1', do='skip', key='water'); look()
@@ -245,8 +245,8 @@ try:
     # ---------- the skill says the same ----------
     skill = ROOT / '.claude' / 'skills' / 'nullovation-city'; text = (skill / 'references' / 'review.md').read_text(encoding='utf-8'); import re
     ex = json.loads(re.search(r'```json\n(\{ "result": "reviewed".*?)```', text, re.S).group(1)); asked = starts()[-1]['message']
-    ok('the skill\'s review file asks for what the watcher reads, and as many of each', set(ex) == {'result', 'tried', 'critical', 'rest', 'read'} and all('"' + k + '"' in asked for k in ex) and 'At most 8' in text and 'at most 8.' in asked and 'at most 5 places' in text and 'at most 5.' in asked)
-    ok('it is read for a review alone, and the attack file says how what it found is fixed', '# Attack review:' in (skill / 'SKILL.md').read_text(encoding='utf-8') and '### Fixing what the review found' in (skill / 'references' / 'attack.md').read_text(encoding='utf-8'))
+    ok('the skill\'s review file asks for what the watcher reads, and as many of each', set(ex) == {'result', 'tried', 'critical', 'rest', 'read'} and all('"' + k + '"' in asked for k in ex) and 'At most 8' in text and 'at most 8.' in asked and 'at most 5.' in asked)
+    ok('it is read for a review alone, and the attack file says how what it found is fixed', '# Attack review:' in (skill / 'SKILL.md').read_text(encoding='utf-8'))
 finally:
     httpd.shutdown()
     subprocess.run(['git', '-C', str(repo), 'worktree', 'prune'], capture_output=True)

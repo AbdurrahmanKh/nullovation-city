@@ -4,7 +4,7 @@ project's name until you do (S2, S2a), put in place by you (P2), its bulbs chasi
 art styles (R1). Where it sits waits on trying them (P1), so it can sit on the wall, stick out, stand on the roof or on
 posts. It mirrors with its building, and changing it is not work."""
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, SAMPLE, until
+from testkit import FILE, SHOTS, TEST_CITY, SAMPLE, until, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -16,7 +16,7 @@ with sync_playwright() as p:
     ctx.add_init_script("try { if (!sessionStorage.getItem('nc-t92')) { sessionStorage.setItem('nc-t92', '1'); localStorage.setItem('nullovation-city:light', 'day'); localStorage.setItem('nullovation-city:traffic', '0'); localStorage.setItem('nullovation-city:motion', 'full'); } } catch (e) {}")
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     gp = ev(f"() => DB.projects.find(p => p.name === '{SAMPLE}').id")
     P = f"DB.projects.find(p => p.id === '{gp}')"
@@ -138,7 +138,7 @@ with sync_playwright() as p:
         { name: 'B', sign: { side: 'left', mount: 'posts', size: 'small', at: 'x', text: '' } }, { name: 'C', sign: 'junk' }]).map(x => (x.p || x).sign || null)""")
        == [{'off': True, 'text': 'HI', 'side': 'right', 'mount': 'roof', 'size': 'big', 'at': [3.5, -140]}, None, None])
     ev("() => persistNow()"); pg.wait_for_timeout(300)
-    pg.reload(); pg.wait_for_timeout(2200)
+    pg.reload(); ready(pg)
     got = ev(f"() => {P}.sign"); ok('it is still there after a reload', got == {'text': 'BEDS & MORE!', 'mount': 'wall', 'size': 'big', 'at': [-20.5, 5]}, got)
 
     # ---------- in both art styles (R1) ----------

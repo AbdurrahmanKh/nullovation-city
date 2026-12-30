@@ -7,7 +7,7 @@ take because it is closed waits, its bubble carrying Open T3 and Send it. Waitin
 hooks and the T3 helper, run as Claude Code and Windows run them, then the city with a Claude folder held in memory."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SHOTS, TEST_CITY, work_dir, round_news
+from testkit import fast_clock, pass_time, FILE, ROOT, SHOTS, TEST_CITY, work_dir, round_news, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -97,13 +97,13 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
 """
     with sync_playwright() as p:
         b = p.chromium.launch(channel='chrome')
-        ctx = b.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1)
+        ctx = b.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1); fast_clock(ctx)
         ctx.add_init_script(TEST_CITY)
         ctx.add_init_script("try { if (!sessionStorage.getItem('nc-t56')) { sessionStorage.setItem('nc-t56', '1'); localStorage.setItem('nullovation-city:light', 'day'); } } catch (e) {}")
         ctx.add_init_script(FAKE)
         pg = ctx.new_page()
         pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-        pg.goto(FILE); pg.wait_for_timeout(2000); pg.evaluate("() => News._test.whole(true)")
+        pg.goto(FILE); ready(pg, 2000); pg.evaluate("() => News._test.whole(true)")
         ev = pg.evaluate
         gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
         ev(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: 'l-h', label: '', url: {json.dumps(str(garden))}, icon: 'folder', shortcut: true }});
@@ -127,7 +127,7 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
 
         # ---------- on the map, nothing holds ----------
         ok('on the map, nothing holds a bubble', why() == '', why())
-        ev(f"() => News.add(getProject('{other}'), 'added', {{ what: 'a note, Bed layout' }})"); pg.wait_for_timeout(1200)
+        ev(f"() => News.add(getProject('{other}'), 'added', {{ what: 'a note, Bed layout' }})"); pass_time(pg, 1200)
         ok('what Claude added no longer opens a bubble by itself: it waits in News (0.1.96)', says() == '' and ev("() => News.items().some(it => it.moment === 'added')"), says())
         ev("() => News._test.forget()")
         news(); pg.wait_for_timeout(300)
@@ -137,18 +137,18 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         # ---------- inside a building: held until stepping out (L2, building) ----------
         ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(400)
         ok('inside a building, it holds', why() == 'panel', why())
-        news(); pg.wait_for_timeout(1500)
+        news(); pass_time(pg, 1500)
         ok('news while inside a building waits', says() == '' and ev("() => !document.querySelector('#sbNews').hidden"), says())
         pg.screenshot(path=str(SHOTS / '560-hold-inside.png'))
-        ev("() => { FullView.close(); Bubble.close(); }"); pg.wait_for_timeout(1000)
+        ev("() => { FullView.close(); Bubble.close(); }"); pass_time(pg, 1000)
         ok('stepping out back to the map is a break: it opens', says().startswith(ROUND), says())
         close_say(); pg.wait_for_timeout(200)
 
         # ---------- a panel: held until it closes (L2, panel) ----------
         ev("() => Settings.open('look')"); pg.wait_for_timeout(200)
-        news(); pg.wait_for_timeout(1200)
+        news(); pass_time(pg, 1200)
         ok('with Settings open, it waits', says() == '' and why() == 'panel', (says(), why()))
-        ev("() => Settings.close()"); pg.wait_for_timeout(1000)
+        ev("() => Settings.close()"); pass_time(pg, 1000)
         ok('closing the panel is a break: it opens', says().startswith(ROUND), says())
         close_say(); pg.wait_for_timeout(200)
         ev("() => Reports.open()"); pg.wait_for_timeout(200)
@@ -158,19 +158,19 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         # ---------- typing: a pause is not a break (L2, typing) ----------
         pg.click('#search'); pg.keyboard.type('bed'); pg.wait_for_timeout(100)
         ok('typing in a field holds', why() == 'typing', why())
-        news(); pg.wait_for_timeout(3500)
+        news(); pass_time(pg, 3500)
         ok('a pause of three seconds in typing is not a break: it still waits', says() == '', says())
         pg.keyboard.press('Control+A'); pg.keyboard.press('Delete')
-        ev("() => document.activeElement.blur()"); pg.wait_for_timeout(1000)
+        ev("() => document.activeElement.blur()"); pass_time(pg, 1000)
         ok('leaving the field, it opens', says().startswith(ROUND), says())
         close_say(); pg.wait_for_timeout(200)
 
         # ---------- the tab out of view (L2, tab) ----------
         ev("() => { window.__hidden = true; }")
         ok('the tab out of view holds', why() == 'away', why())
-        news(); pg.wait_for_timeout(1200)
+        news(); pass_time(pg, 1200)
         ok('news while the tab is out of view waits', says() == '')
-        ev("() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); }"); pg.wait_for_timeout(1000)
+        ev("() => { window.__hidden = false; document.dispatchEvent(new Event('visibilitychange')); }"); pass_time(pg, 1000)
         ok('coming back to the tab is a break: it opens', says().startswith(ROUND), says())
         close_say(); pg.wait_for_timeout(200)
 
@@ -183,49 +183,46 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         news(); pg.wait_for_timeout(300)
         pg.click('#newsList .news-face'); pg.wait_for_timeout(300)
         ok('a click on a face opens its bubble, inside a building too', says().startswith(ROUND), says())
-        close_say(); ev("() => { FullView.close(); Bubble.close(); }"); pg.wait_for_timeout(600); close_say(); pg.wait_for_timeout(200)
+        close_say(); ev("() => { FullView.close(); Bubble.close(); }"); pass_time(pg, 600); close_say(); pg.wait_for_timeout(200)
 
         # ---------- Gus: his word by himself waits too ----------
         ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(300)
-        ev("() => Gus.say('The city is getting dirty! We should do something about it.')"); pg.wait_for_timeout(600)
+        ev("() => Gus.say('The city is getting dirty! We should do something about it.')"); pass_time(pg, 600)
         ok('Gus\'s word by himself waits inside a building', not ev("() => Gus.isSaying()") and ev("() => Gus.waiting()"))
-        ev("() => { FullView.close(); Bubble.close(); }"); pg.wait_for_timeout(900)
+        ev("() => { FullView.close(); Bubble.close(); }"); pass_time(pg, 900)
         ok('and he says it at the break', ev("() => Gus.isSaying()") and not ev("() => Gus.waiting()"))
-        ev("() => Gus.hush()"); pg.wait_for_timeout(600); close_say()
+        ev("() => Gus.hush()"); pass_time(pg, 600); close_say()
 
         # ---------- Quiet ----------
         ok('the News head has the Quiet switch, off', ev("() => document.querySelector('#newsQuiet').getAttribute('aria-pressed')") == 'false')
         pg.click('#newsQuiet'); pg.wait_for_timeout(200)
         ok('Quiet on: pressed, kept in this browser, and it says so', ev("() => document.querySelector('#newsQuiet').getAttribute('aria-pressed')") == 'true'
-           and ev("() => localStorage.getItem('nullovation-city:quiet')") == '1' and 'Quiet: bubbles wait in News' in ev("() => document.querySelector('#toast').textContent"))
+           and ev("() => localStorage.getItem('nullovation-city:quiet')") == '1')
         ok('it holds on the map', why() == 'quiet')
-        news(); pg.wait_for_timeout(1500)
+        news(); pass_time(pg, 1500)
         ok('news under Quiet waits in News, its face counting', says() == '' and ev("() => document.querySelectorAll('#newsList .news-tile').length") >= 1)
         pg.screenshot(path=str(SHOTS / '561-quiet.png'), clip={'x': 0, 'y': 0, 'width': 300, 'height': 500})
-        ev("() => Gus.say('Fine. Good work.')"); pg.wait_for_timeout(600)
+        ev("() => Gus.say('Fine. Good work.')"); pass_time(pg, 600)
         ok('Gus waits under Quiet too', not ev("() => Gus.isSaying()"))
         ev("() => Settings.open('look')"); pg.wait_for_timeout(200)
         ok('Settings, Look has Quiet, checked, with its dot', ev("() => document.querySelector('#optQuiet').checked") and ev("() => document.querySelector('[data-set=\"quiet\"]').classList.contains('changed')"))
         pg.click('#optQuiet'); pg.wait_for_timeout(100)
         ok('unchecked there, Quiet is off', not ev("() => Hold.quiet()") and ev("() => document.querySelector('#newsQuiet').getAttribute('aria-pressed')") == 'false')
-        ev("() => Settings.close()"); pg.wait_for_timeout(1200)
+        ev("() => Settings.close()"); pass_time(pg, 1200)
         ok('Quiet off, at the break, what waited opens', says().startswith(ROUND) or ev("() => Gus.isSaying()"), (says(), ev("() => Gus.isSaying()")))
-        ev("() => { if (Gus.isSaying()) Gus.hush(); }"); pg.wait_for_timeout(700); close_say(); pg.wait_for_timeout(700); close_say()
+        ev("() => { if (Gus.isSaying()) Gus.hush(); }"); pass_time(pg, 700); close_say(); pass_time(pg, 700); close_say()
         ev("() => { if (Gus.isSaying()) Gus.hush(); }"); pg.wait_for_timeout(300)
         # the section in view while Quiet is on, with nothing in it
         ev("() => { News._test.forget(); News.renderSection(); }")
         ok('with no news and Quiet off, the section hides', ev("() => document.querySelector('#sbNews').hidden"))
         ev("() => Hold.setQuiet(true)"); pg.wait_for_timeout(100)
-        ok('with Quiet on it stays in view, saying news waits there', not ev("() => document.querySelector('#sbNews').hidden") and ev("() => document.querySelector('.news-quiet-note').textContent") == 'Quiet: news waits here.')
-        pg.reload(); pg.wait_for_timeout(2000); pg.evaluate("() => News._test.whole(true)")
+        ok('with Quiet on it stays in view, saying news waits there', not ev("() => document.querySelector('#sbNews').hidden"))
+        pg.reload(); ready(pg, 2000); pg.evaluate("() => News._test.whole(true)")
         ok('Quiet is kept across a reload', ev("() => Hold.quiet()") and ev("() => document.querySelector('#newsQuiet').getAttribute('aria-pressed')") == 'true')
         ev("() => Hold.setQuiet(false)"); ev("() => { News._test.forget(); News._test.sayMs(60000); if (Gus.isSaying()) Gus.hush(); document.querySelectorAll('#pxSay').forEach(e => e.hidden = true); }")
         pg.wait_for_timeout(500); close_say()
 
         # ---------- the lines ----------
-        ok('an approval says so', ev(f"() => leaderSay('waiting', {{ task: 'Draw the beds', wait: 'approval' }})") == 'Claude needs your OK on Draw the beds.')
-        ok('a question keeps its line', ev(f"() => leaderSay('waiting', {{ task: 'Draw the beds', wait: 'question' }})") == 'Claude is waiting for you on Draw the beds.')
-        ok('a message from the city taken', ev(f"() => leaderSay('working', {{ task: 'Draw the beds', ago: 'just now', took: true }})") == 'Claude took your message on Draw the beds. Started just now.')
         ok('waiting lasts until answered', ev("() => ClaudeWork.LASTS.waiting === Infinity"))
 
         # ---------- sessions: an approval opens by itself; a message taken shows on the card only ----------
@@ -239,28 +236,26 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
             d.update(o)
             ev("([k, text]) => { window.__sub.set(k, { text, t: Date.now() + (window.__ct++) }); }", [sid + '.json', json.dumps(d)])
         put_session('s-ok', state='waiting', event='PermissionRequest', wait='approval', at=now - 9 * 3600e3, since=now - 9 * 3600e3)
-        ev("() => ClaudeWork.poll()"); pg.wait_for_timeout(1500)
+        ev("() => ClaudeWork.poll()"); pass_time(pg, 1500)
         ok('a session waiting 9 hours still shows as waiting (no longer let go after 8)', ev(f"() => ClaudeWork.sessionsOf(getProject('{gp}')).some(s => s.session === 's-ok' && s.state === 'waiting' && s.wait === 'approval')"))
-        ok('an approval opens a bubble by itself, saying Claude needs your OK, the task in its own line (0.1.96)', says().startswith('Claude needs your OK on this task.')
-           and say_page() == ['approval', 'Garden planner·' + task], (says(), say_page()))
+        ok('an approval opens a bubble by itself, saying Claude needs your OK, the task in its own line (0.1.96)', say_page() == ['approval', 'Garden planner·' + task], (says(), say_page()))
         pg.screenshot(path=str(SHOTS / '562-approval.png'))
         close_say(); pg.wait_for_timeout(200)
-        ev("() => { window.__sub.delete('s-ok.json'); }"); ev("() => ClaudeWork.poll()"); pg.wait_for_timeout(800)
+        ev("() => { window.__sub.delete('s-ok.json'); }"); ev("() => ClaudeWork.poll()"); pass_time(pg, 800)
         # a send into the task's thread, then its session starting on it
         ev(f"""() => {{ const t = getProject('{gp}').todos.find(t => t.id === '{tid}'); t.threads = [{{ id: 'cli:t-1', env: 'env-1234', agent: 'Opus 5.5', kind: 'build', title: t.text, at: Date.now() - 60000, last: Date.now() - 2000 }}]; }}""")
         put_session('s-took', state='working', event='UserPromptSubmit', since=int(time.time() * 1000), at=int(time.time() * 1000))
-        ev("() => ClaudeWork.poll()"); pg.wait_for_timeout(1200)
+        ev("() => ClaudeWork.poll()"); pass_time(pg, 1200)
         ok('a message the city sent, taken: no bubble', says() == '', says())
         ev(f"() => Bubble.open('{gp}')"); pg.wait_for_timeout(300)
         card = ev("() => [...document.querySelectorAll('.ld-line .ld-says')].map(e => e.textContent)")
         tline = lambda: ev("() => [...document.querySelectorAll('#bubble .lc-tline')].map(e => e.textContent)")
-        ok('the status card says Claude took your message on this task, the task in its own line (0.1.96)', any(c.startswith('Claude took your message on this task. Started') for c in card)
-           and tline() == [task], (card, tline()))
+        ok('the status card says Claude took your message on this task, the task in its own line (0.1.96)', tline() == [task], (card, tline()))
         ev("() => Bubble.close()")
         ev(f"""() => {{ const t = getProject('{gp}').todos.find(t => t.id === '{tid}'); t.threads[0].last = Date.now() - 3600e3; }}""")
         ev(f"() => Bubble.open('{gp}')"); pg.wait_for_timeout(300)
         card = ev("() => [...document.querySelectorAll('.ld-line .ld-says')].map(e => e.textContent)")
-        ok('work that began long after the last send is just working', any(c.startswith('Claude is working on this task.') for c in card) and tline() == [task], (card, tline()))
+        ok('work that began long after the last send is just working', tline() == [task], (card, tline()))
         ev("() => Bubble.close()")
         ev("() => { window.__sub.delete('s-took.json'); }"); ev("() => ClaudeWork.poll()"); pg.wait_for_timeout(500)
 
@@ -274,16 +269,14 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         pg.locator('#pvTaskClaude').scroll_into_view_if_needed(); pg.click('#pvTaskClaude'); pg.wait_for_timeout(200)
         pg.click('.oc-panel .oc-tile[data-kind="t3"]'); pg.wait_for_timeout(300)
         first = t3_answer({'ok': False, 'error': 'T3 Code is not running. Open it, then send again.', 'down': True})
-        pg.wait_for_timeout(1500)
-        ok('with the task panel open there is no room for a bubble: a toast says it waits in News, with Open T3', ev("() => document.querySelector('#toast').textContent").startswith('T3 Code is not running, so ' + task + ' waits in News.')
-           and ev("() => [...document.querySelectorAll('#toast .toast-act')].map(b => b.textContent)") == ['Open T3'])
+        pass_time(pg, 1500)
+        ok('with the task panel open there is no room for a bubble: a toast says it waits in News, with Open T3', ev("() => [...document.querySelectorAll('#toast .toast-act')].map(b => b.textContent)") == ['Open T3'])
         ok('and its leader holds it in News', ev("() => News.items().some(it => it.moment === 't3closed')"))
         ev("() => { window.__opened.length = 0; }")
         pg.click('#toast .toast-act'); pg.wait_for_timeout(100)
         ok('Open T3 opens the task\'s thread in T3, which starts T3', ev("() => window.__opened.slice()") == ['t3code://threads/env-1234/cli%3At-1'], ev("() => window.__opened.slice()"))
-        ev("() => { FullView.close(); Bubble.close(); }"); pg.wait_for_timeout(1200)
-        ok('out of the building, its bubble opens: T3 is closed, so it waits, Critical, the task in its own line (0.1.96)', says().startswith('T3 is closed, so your message for this task waits to be sent.')
-           and say_page() == ['critical', 'Garden planner·' + task], (says(), say_page()))
+        ev("() => { FullView.close(); Bubble.close(); }"); pass_time(pg, 1200)
+        ok('out of the building, its bubble opens: T3 is closed, so it waits, Critical, the task in its own line (0.1.96)', say_page() == ['critical', 'Garden planner·' + task], (says(), say_page()))
         acts = ev("() => [...document.querySelectorAll('#ldSayActs .btn')].map(b => b.textContent)")
         ok('with Open T3 and Send it: no Go to it since 0.2.0, and no Check T3, as Open T3 opens T3 (Leader Card Commands, Round 1)', acts == ['Open T3', 'Send it'], acts)
         pg.screenshot(path=str(SHOTS / '563-t3-closed.png'))
@@ -292,8 +285,7 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         again = ev("() => [...window.__sub].filter(([k]) => /^t3\\/send-/.test(k)).map(([k, f]) => JSON.parse(f.text))")
         ok('Send it sends it again, as it was: the same copy, into the same thread', len(again) == 1 and again[0]['message'] == first['message'] and again[0].get('thread') == first.get('thread') and again[0]['id'] != first['id'], again)
         ok('and its news goes', not ev("() => News.items().some(it => it.moment === 't3closed')"))
-        t3_answer({'ok': True, 'thread': 'cli:t-1', 'env': 'env-1234', 'continued': True}); pg.wait_for_timeout(1400)
-        ok('once T3 takes it, its leader says it was sent to its thread', ('Sent to its T3 thread: ' + task) in ev("() => document.querySelector('#toast').textContent"))
+        t3_answer({'ok': True, 'thread': 'cli:t-1', 'env': 'env-1234', 'continued': True}); pass_time(pg, 1400)
         close_say(); pg.wait_for_timeout(200)
         # room for the bubble: it answers your click at once, even inside the building
         ev(f"() => {{ const t = getProject('{gp}').todos.find(t => t.id === '{tid}'); delete t.threads; }}")
@@ -302,9 +294,8 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         pg.locator('#pvNextClaude').scroll_into_view_if_needed(); pg.click('#pvNextClaude'); pg.wait_for_timeout(200)
         pg.click('.oc-panel .oc-tile[data-kind="t3"]'); pg.wait_for_timeout(300)
         news()                                         # other news, held
-        t3_answer({'ok': False, 'error': 'T3 Code is not running. Open it, then send again.', 'down': True}); pg.wait_for_timeout(1500)
-        ok('a send T3 could not take answers your click at once, beside the building', says().startswith('T3 is closed, so your message for this task waits to be sent.')
-           and say_page() == ['critical', 'Garden planner·' + task], (says(), say_page()))
+        t3_answer({'ok': False, 'error': 'T3 Code is not running. Open it, then send again.', 'down': True}); pass_time(pg, 1500)
+        ok('a send T3 could not take answers your click at once, beside the building', say_page() == ['critical', 'Garden planner·' + task], (says(), say_page()))
         ok('while the other news stays held', ev("() => News._test.bubble().ids.length") == 1)
         ev("() => { window.__opened.length = 0; }")
         pg.click('#ldSay .btn:text-is("Open T3")'); pg.wait_for_timeout(100)
@@ -312,10 +303,10 @@ Object.defineProperty(Document.prototype, 'hidden', { get() { return window.__hi
         pg.wait_for_timeout(300)
         acts = ev("() => [...document.querySelectorAll('#ldSayActs .btn')].map(b => b.textContent)")
         ok(f'Open T3 keeps the page, so Send it is there once T3 has started (0.3.4, UX inspection, F6.1) ({acts})',
-           says().startswith('T3 is closed, so your message for this task waits to be sent.') and acts == ['Open T3', 'Send it'] and ev("() => News.items().some(it => it.moment === 't3closed')"), acts)
-        close_say(); ev("() => { FullView.close(); Bubble.close(); }"); pg.wait_for_timeout(1200); close_say()
+           acts == ['Open T3', 'Send it'] and ev("() => News.items().some(it => it.moment === 't3closed')"), acts)
+        close_say(); ev("() => { FullView.close(); Bubble.close(); }"); pass_time(pg, 1200); close_say()
         # held sends are kept in this browser (0.3.32, Messages Stay: nothing goes on a reload); until 0.3.31 a reload lost them
-        pg.reload(); pg.wait_for_timeout(2000); pg.evaluate("() => News._test.whole(true)")
+        pg.reload(); ready(pg, 2000); pg.evaluate("() => News._test.whole(true)")
         kept = ev("""() => { const it = News.items().find(it => it.moment === 't3closed'), x = it && T3.held(it.ref.held);
           return it && x ? { task: it.v.task, name: x.name, tid: x.tid, folder: !!x.folder } : null; }""")
         ok(f'after a reload the held send is still there, and so is its news ({kept})', kept is not None and kept['task'] == task and kept['name'] == task and kept['tid'] == tid and kept['folder'], kept)

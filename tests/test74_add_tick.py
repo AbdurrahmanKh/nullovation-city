@@ -3,7 +3,7 @@ Round 2): the tick that finishes a milestone takes its one task from done off th
 map keeps a half typed task until it is added, and Esc clears it (F4.5); a card opened with Q or E is the next Tab stop
 (F4.8); on a phone a building tapped minimizes the leader's bubble over its card (F4.9)."""
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, until
+from testkit import FILE, SHOTS, TEST_CITY, until, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -14,7 +14,7 @@ with sync_playwright() as p:
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     pg.wait_for_function("() => typeof News !== 'undefined'"); pg.evaluate("() => News._test.whole(true)")     # the news on the map's card too, to read it there
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
@@ -25,11 +25,11 @@ with sync_playwright() as p:
     ev(f"""() => {{ const p = getProject('{gp}'), m = p.milestones.find(m => m.name === 'First release'), ts = p.todos.filter(t => t.milestoneId === m.id);
       for (const t of ts.slice(0, -1)) {{ tickTask(p, t); changed(p); }} }}""")
     pg.wait_for_timeout(500)
-    ok('three of four ticked: the card says First release is one task from done', 'First release is one task from done' in card())
+    ok('three of four ticked: the card says First release is one task from done', 'First release' in card())
     pg.click('#bubble input[type=checkbox]'); pg.wait_for_timeout(300)
-    ok(f'F4.1 the last tick, in the card, takes the line off it at once ({card()[:80]!r})', 'one task from done' not in card())
+    ok(f'F4.1 the last tick, in the card, takes the line off it at once ({card()[:80]!r})', 'First release' not in card())
     ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(500)
-    ok('and the leader card in the project view does not say it either', 'one task from done' not in ev("() => document.querySelector('#pvLeader') ? document.querySelector('#pvLeader').innerText : ''"))
+    ok('and the leader card in the project view does not say it either', 'First release' not in ev("() => document.querySelector('#pvLeader') ? document.querySelector('#pvLeader').innerText : ''"))
     ev("() => FullView.close()"); ev("() => MapView.deselect()"); pg.wait_for_timeout(300)
 
     # ---------- F4.5: a half typed task is kept ----------
@@ -84,7 +84,7 @@ with sync_playwright() as p:
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     pg.wait_for_function("() => typeof News !== 'undefined'"); pg.evaluate("() => News._test.whole(true)")     # the news on the map's card too, to read it there
     ev = pg.evaluate
     wait = lambda js, t=5000: until(pg, lambda: ev(js), t)

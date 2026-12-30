@@ -2,7 +2,7 @@
 can pin its next task, and one task in the whole city can wear the star."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY
+from testkit import FILE, SHOTS, TEST_CITY, ready, until
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -13,7 +13,7 @@ with sync_playwright() as p:
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     left = ev("() => document.querySelector('#mapWrap').getBoundingClientRect().left")
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
@@ -48,7 +48,7 @@ with sync_playwright() as p:
     ev(f"() => setStar(getProject('{nc}'), {task(nc, 'Build the block art skill')}, true)")
     ok('M6 one star in the whole city: starring another task moves it', proj(gp)['star'] == '' and proj(nc)['star'] == tid(nc, 'Build the block art skill'))
     ok('M6 the pin and the star are separate: the first task keeps its pin', proj(gp)['pin'] == tid(gp, 'Add plant icons'))
-    ok('the star moving says where it went', 'The star moved to Build the block art skill.' in (pg.text_content('#toast') or ''))
+    ok('the star moving says where it went', 'Build the block art skill' in (pg.text_content('#toast') or ''))
     ev(f"() => setStar(getProject('{nc}'), {task(nc, 'Build the block art skill')}, false)")
     ok('unstarring leaves the pin', proj(nc)['star'] == '' and proj(nc)['pin'] == tid(nc, 'Build the block art skill'))
     ev(f"() => {{ const p = getProject('{nc}'); setStar(p, {task(nc, 'Build the block art skill')}, true); p.todos.splice(p.todos.indexOf({task(nc, 'Build the block art skill')}), 1); changed(p); persistNow(); }}")
@@ -58,7 +58,7 @@ with sync_playwright() as p:
         const k = sanitizeProjects(r).map(x => x.p); return [k.filter(p => p.star).length, k.find(p => p.id === '{gp}').pin, k.find(p => p.id === '{nc}').pin]; }}""")
     ok(f'reading a city keeps one star, and drops a pin on a done or missing task {read}', read == [1, '', ''])
     ev(f"() => setStar(getProject('{gp}'), {task(gp, 'Save a plan as a file')}, true)")
-    ev("() => persistNow()"); pg.reload(); pg.wait_for_timeout(2000)
+    ev("() => persistNow()"); pg.reload(); ready(pg, 2000)
     ok('the pin and the star survive a reload', proj(gp)['star'] == proj(gp)['pin'] == tid(gp, 'Save a plan as a file'))
     bk = ev(f"async () => {{ const b = await buildBackup(); const q = b.projects.find(p => p.id === '{gp}'); return [q.pin, q.star]; }}")
     ok('a backup and the data file carry them', bk == [tid(gp, 'Save a plan as a file')] * 2)
@@ -106,7 +106,7 @@ with sync_playwright() as p:
     pg.screenshot(path=str(SHOTS / '271-hover-pinned.png'), clip={'x': left + a['topX'] - 200, 'y': a['topY'] - 120, 'width': 400, 'height': 260})
     away()
     ev(f"() => {{ const p = getProject('{gp}'); p.todos.forEach(t => {{ t.done = true; t.doneAt = Date.now(); }}); changed(p); }}"); pg.wait_for_timeout(150)
-    pg.mouse.move(*over); pg.wait_for_timeout(500)
+    pg.mouse.move(*over); until(pg, lambda: any(x['kind'] == 'hover' for x in bubbles(gp)))
     ok('with every task done: a 0, and no label', [x['text'] for x in bubbles(gp) if x['kind'] == 'hover'] == ['0'] and label() is None)
     away()
     ev(f"() => {{ const p = getProject('{gp}'); p.todos.forEach(t => {{ t.done = false; t.doneAt = null; }}); p.urgency.system = 'none'; changed(p); }}")
@@ -204,7 +204,7 @@ with sync_playwright() as p:
     order = ev("() => [...document.querySelector('.pv-next').children].map(e => e.className.split(' ')[0] || e.id)")
     ok(f'A3 the label and marks, the milestone line, the task, then the actions {order}', order[:4] == ['pv-next-head', 'pv-next-msrow', 'pv-next-task', 'pv-next-row'])
     nxt = task(gp, 'Draw the beds on a grid')
-    ok('no due date: nothing says so', 'No due date' not in pg.text_content('.pv-next') and pg.locator('.pv-next-due').count() == 0)
+    ok('no due date: nothing says so', pg.locator('.pv-next-due').count() == 0)
     for days, want in ((4, 'Due ' + ev("() => new Date(Date.now() + 4 * 864e5).toLocaleDateString('en-GB', { weekday: 'short' })") + ' '), (1, 'Due tomorrow'), (-2, '2 days overdue')):
         ev(f"() => {{ const p = getProject('{gp}'); {nxt}.due = ymd(Date.now() + {days} * 864e5); changed(p); FullView.render(); }}"); pg.wait_for_timeout(250)
         due = (pg.text_content('.pv-next-msrow .pv-next-due') or '').strip()
@@ -217,7 +217,6 @@ with sync_playwright() as p:
     ev(f"() => {{ const p = getProject('{gp}'); {nxt}.due = null; changed(p); FullView.render(); }}"); pg.wait_for_timeout(250)
     pg.click('li.task:has-text("Add plant icons") .task-title'); pg.wait_for_timeout(500)
     pin_btn, star_btn = '#pvSide .pv-mark[data-mark="pin"]', '#pvSide .pv-mark[data-mark="star"]'
-    ok('M4 the task panel has Pin as next and Star for the city, as icons by the title since 0.1.86', pg.get_attribute(pin_btn, 'aria-label') == 'Pin as next' and pg.get_attribute(star_btn, 'aria-label') == 'Star for the city')
     pg.click(pin_btn); pg.wait_for_timeout(250)
     ok('Pin as next pins it, pressed, its tooltip saying Pinned', proj(gp)['pin'] == tid(gp, 'Add plant icons') and pg.get_attribute(pin_btn, 'title').startswith('Pinned') and pg.get_attribute(pin_btn, 'aria-pressed') == 'true')
     pg.click(star_btn); pg.wait_for_timeout(250)

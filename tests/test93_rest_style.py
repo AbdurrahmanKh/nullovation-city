@@ -4,7 +4,7 @@ lights, the map's bubbles and rings, the headlight beams, the shadows, Claude's 
 comms spire at 0.3.30), all with the new art style; Old, in Settings,
 Look, brings back today's, the icons and the parks and buildings swapped in place."""
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, SAMPLE, until
+from testkit import FILE, SHOTS, TEST_CITY, SAMPLE, until, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -17,7 +17,7 @@ with sync_playwright() as p:
     ctx.add_init_script("try { localStorage.setItem('nullovation-city:light', 'day'); } catch (e) {}")
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     wait = lambda js, t=10000: until(pg, lambda: ev(js), t)
     P = f"DB.projects.find(p => p.name === '{SAMPLE}')"

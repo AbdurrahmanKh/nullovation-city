@@ -3,19 +3,19 @@ in the buildings' style by default, the old style kept in Settings, Look, to go 
 on jobs: the two Flutters ship a ticked task off the map and bring a repeat back, nothing waiting when both are busy;
 Claude's crew show how Claude is doing; a Copter brings Claude's update. The city's own change comes first, at once."""
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, SAMPLE, until
+from testkit import fast_clock, pass_time, FILE, SHOTS, TEST_CITY, SAMPLE, until, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome')
-    ctx = b.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1)
+    ctx = b.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1); fast_clock(ctx)
     ctx.add_init_script(TEST_CITY)
     ctx.add_init_script("try { localStorage.setItem('nullovation-city:light', 'day'); } catch (e) {}")
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     P = f"DB.projects.find(p => p.name === '{SAMPLE}')"
     jobs = lambda: ev("() => Traffic._state().drones.map(d => d.job ? d.job.kind + ':' + d.job.ph : 'wander')")
@@ -114,9 +114,9 @@ with sync_playwright() as p:
     ok(f'the delivery drones follow the street traffic again ({ev("Traffic.stats().drones")})', ev('Traffic.stats().drones') == 4)
     r = ev(f"() => {{ const p = {P}; tickTask(p, openTasks(p)[0]); return [Traffic._state().drones.filter(d => d.job).length, Traffic.mail(p)]; }}")
     ok(f'and take on no jobs ({r})', r == [0, False])
-    pg.wait_for_timeout(600)
+    pass_time(pg, 600)
     pg.screenshot(path=str(SHOTS / 'test90_old.png'))
-    pg.reload(); pg.wait_for_timeout(2000)
+    pg.reload(); ready(pg, 2000)
     ok('Old stays after a reload', ev('ArtStyle.style()') == 'old')
     ev("() => Settings.open('look')"); pg.wait_for_timeout(300)
     pg.click('#btnTabReset'); pg.wait_for_timeout(300)

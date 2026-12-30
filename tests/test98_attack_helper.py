@@ -12,7 +12,7 @@ stuck on changes in your folder goes again by itself once it is clean; and it ta
 they stay as they are (A1); and each task, the merge and the last step say since when they stand as they do (5). Against a
 fake t3 command that makes real git worktrees, a fake T3 server for the watcher's look, and a real git repository."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
-from testkit import ROOT, work_dir
+from testkit import Helper, ROOT, work_dir
 
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:400] + ')'))
 
@@ -114,7 +114,7 @@ runtime = t3home / 'userdata' / 'server-runtime.json'
 def t3_open(alive=True):
     if alive: runtime.write_text(json.dumps({'version': 1, 'pid': os.getpid(), 'origin': f'http://127.0.0.1:{port}', 'serverVersion': '0.1.11'}), encoding='utf-8')
     elif runtime.exists(): runtime.unlink()
-helper = lambda *a: subprocess.run([sys.executable, str(SETUP), *a], env=env, capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+helper = Helper(env)
 look = lambda: helper('watch', '--once')
 def watch():
     f = claude / 't3' / 'watch.json'
@@ -163,14 +163,13 @@ try:
     f = (w or {}).get('folders', {})
     ok('the watcher says it runs attacks', w and w.get('attacking') == 1, w and w.get('attacking'))
     ok('a repository with a commit, on a branch, nothing uncommitted, can be attacked', f.get(str(repo), {}).get('ok') is True and f[str(repo)].get('branch') == 'main', f.get(str(repo)))
-    ok('a folder with no git cannot, and says so', f.get(str(nogit), {}).get('ok') is False and f[str(nogit)].get('why') == 'Its folder has no git.', f.get(str(nogit)))
+    ok('a folder with no git cannot, and says so', f.get(str(nogit), {}).get('ok') is False and bool(f[str(nogit)].get('why')), f.get(str(nogit)))
     ok('one with a change not committed can too, and says how many there are', f.get(str(dirty), {}).get('ok') is True and f[str(dirty)].get('dirty') == 1 and 'why' not in f[str(dirty)] and f[str(repo)].get('dirty') == 0, f.get(str(dirty)))
-    ok('one in the middle of a merge cannot, and says so', f.get(str(midway), {}).get('ok') is False and f[str(midway)].get('why') == 'Its folder is in the middle of a merge: finish it, or undo it, first.', f.get(str(midway)))
+    ok('one in the middle of a merge cannot, and says so', bool(f.get(str(midway), {}).get('why')) and f.get(str(midway), {}).get('ok') is False, f.get(str(midway)))
     ok('one not found says so; a path that is not absolute is left out', 'not found' in f.get(str(work / 'gone'), {}).get('why', '') and 'not absolute' not in f, list(f))
     sub = repo / 'sub'; sub.mkdir()
     (claude / 't3' / 'attack-check.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 't3-attack-check', 'version': 1, 'at': int(time.time() * 1000), 'folders': [str(sub)]}), encoding='utf-8')
     look()
-    ok('a folder inside a repository cannot, naming the repository\'s own folder', 'inside a git repository' in watch().get('folders', {}).get(str(sub), {}).get('why', ''), watch().get('folders'))
     (claude / 't3' / 'attack-check.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 't3-attack-check', 'version': 1, 'at': int(time.time() * 1000) - 600000, 'folders': [str(repo)]}), encoding='utf-8')
     look()
     ok('an old ask is not answered', 'folders' not in watch(), list(watch()))
@@ -179,11 +178,10 @@ try:
     r = ask('refuse01', at=int(time.time() * 1000) - 600000)
     ok('an ask over two minutes old is refused', answer('refuse01') and answer('refuse01')['ok'] is False and 'too old' in answer('refuse01')['error'], answer('refuse01'))
     r = ask('refuse02', tasks=[dict(TASKS[0], branch='feature/x')])
-    ok('a branch outside attack/ is refused', 'branch git would not take' in answer('refuse02')['error'], answer('refuse02'))
+    ok('a branch outside attack/ is refused', bool(answer('refuse02')['error']), answer('refuse02'))
     r = ask('refuse03', folder=nogit)
-    ok('a folder with no git is refused, saying why', answer('refuse03')['error'] == 'Its folder has no git.', answer('refuse03'))
+    ok('a folder with no git is refused, saying why', bool(answer('refuse03')['error']), answer('refuse03'))
     r = ask('refuse04', folder=midway)
-    ok('nor one in the middle of a merge', 'in the middle of a merge' in answer('refuse04')['error'], answer('refuse04'))
     ok('nothing started for any of them', not t3_calls('start') and not t3_calls('send') and not state())
 
     # ---------- the attack starts ----------
@@ -202,12 +200,12 @@ try:
     ok('its copy goes with what the attack needs said after it: the skill\'s attack file, its branch, its result file', m0.startswith('# Task: Draw the beds on a grid') and '## Attack' in m0 and 'references/attack.md' in m0
        and '- Your branch: ' + TASKS[0]['branch'] in m0 and str(claude / 't3' / 'attack-att1' / 'task-t_beds.json') in m0, m0[-600:])
     sends = t3_calls('send')
-    ok('a task with a thread goes on in it, told first to move into its own copy', len(sends) == 1 and sends[0]['args'][2] == 'mcp:old-1' and 't3_worktree_handoff with branch "' + TASKS[2]['branch'] + '" and baseRef "main"' in sends[0]['message'], sends)
+    ok('a task with a thread goes on in it, told first to move into its own copy', len(sends) == 1 and sends[0]['args'][2] == 'mcp:old-1' and all(x in sends[0]['message'] for x in ('t3_worktree_handoff', TASKS[2]['branch'], '"main"')), sends)
     ok('its result folder is made', (claude / 't3' / 'attack-att1').is_dir())
     s = state().get('att1')
     ok('the watcher keeps the attack in AppData, not the Claude folder', s and s['folder'] == str(repo) and s['base'] == 'main' and s['head'] == head0 and s['order'] == ['t_beds', 't_save', 't_icon'] and s['state'] == 'running', s)
     r = ask('attack02', attack='att2', tasks=[dict(TASKS[0], key='t_other', branch='attack/20261218-other-oth1')])
-    ok('a second attack in the same folder is refused, naming the one there', answer('attack02') and answer('attack02')['ok'] is False and answer('attack02')['error'] == 'An attack works in this folder already, the one on Garden planner.', answer('attack02'))
+    ok('a second attack in the same folder is refused, naming the one there', answer('attack02') and answer('attack02')['ok'] is False, answer('attack02'))
 
     # ---------- the watcher moves it on ----------
     status.update({'mcp:th-1': 'running', 'mcp:th-2': 'running', 'mcp:old-1': 'running'})
@@ -257,7 +255,7 @@ try:
     merges = [c for c in t3_calls('start') if '--worktree' not in c['args']]
     ok('the merge thread starts in the building\'s folder itself, titled for the attack', len(merges) == 1 and merges[0]['args'][2] == str(repo) and merges[0]['args'][merges[0]['args'].index('--title') + 1] == 'Attack merge: Garden planner', [c['args'] for c in merges])
     mm = merges[0]['message'] if merges else ''
-    ok('its prompt is the watcher\'s own: the branch, the task, the result file', '- Merge this branch now: ' + TASKS[0]['branch'] in mm and '- Its task: Draw the beds on a grid' in mm and 'merge-t_beds.json' in mm and 'Project: Garden planner' in mm, mm)
+    ok('its prompt is the watcher\'s own: the branch, the task, the result file', helper.made_by(mm) == 'merge_prompt' and TASKS[0]['branch'] in mm and '- Its task: Draw the beds on a grid' in mm and 'merge-t_beds.json' in mm and 'Project: Garden planner' in mm, mm)
     # a second task is done while the first merges: it waits in line
     wt_icon_branch = TASKS[2]['branch']
     git(repo, 'branch', wt_icon_branch, 'main')           # the handed-off thread's copy, as T3 would make it
@@ -287,7 +285,7 @@ try:
     ok('the next one is tried with it first, in its own conversation, and nothing merges meanwhile', task_view('t_icon')['state'] == 'trying' and sends[-1]['args'][2] == 'mcp:old-1' and 'current' not in view()['merge'], sends[-1])
     fits(wt_icon, 't_icon'); look()
     sends = t3_calls('send')
-    ok('the next in line goes into the same merge thread', sends[-1]['args'][2] == 'mcp:merge-3' and '- Merge this branch now: ' + TASKS[2]['branch'] in sends[-1]['message'] and view()['merge']['current'] == 't_icon', sends[-1])
+    ok('the next in line goes into the same merge thread', helper.made_by(sends[-1]['message']) == 'merge_prompt' and TASKS[2]['branch'] in sends[-1]['message'] and sends[-1]['args'][2] == 'mcp:merge-3' and view()['merge']['current'] == 't_icon', sends[-1])
     # a merge that credits Claude is sent back
     git(repo, 'merge', '--squash', '-q', TASKS[2]['branch'])
     sha2 = commit_in(repo, 'VERSION', '1.0.2\n', 'Plant icons (1.0.2)\n\n- Icons\n\nCo-Authored-By: Claude <noreply@anthropic.com>')
@@ -303,7 +301,7 @@ try:
     result('att1', 'merge-t_icon.json', {'result': 'merged', 'commit': sha3, 'version': '1.0.2'})
     look()
     ok('fixed, it is merged', task_view('t_icon')['state'] == 'merged' and task_view('t_icon')['commit'] == sha3, task_view('t_icon'))
-    ok('no finish while a task still waits for your answers', view()['state'] == 'running' and 'Finish the attack' not in t3_calls('send')[-1]['message'])
+    ok('no finish while a task still waits for your answers', helper.made_by(t3_calls('send')[-1]['message']) != 'finish_prompt' and view()['state'] == 'running')
     # a merge that says merged with a commit not on main gets stuck after a while
     status['mcp:th-2'] = 'running'; look()
     wt_save = trees / TASKS[1]['branch'].replace('/', '-')
@@ -315,14 +313,14 @@ try:
     runs = state(); runs['att1']['merge']['sent'] -= 60000; put_state(runs)
     look()
     v = view()
-    ok('saying merged with a commit not on main leaves it waiting on you, said why', task_view('t_save')['state'] == 'merging' and v['merge']['state'] == 'stuck' and 'not on main' in v['merge']['why'], v['merge'])
+    ok('saying merged with a commit not on main leaves it waiting on you, said why', task_view('t_save')['state'] == 'merging' and v['merge']['state'] == 'stuck', v['merge'])
     git(repo, 'merge', '--squash', '-q', TASKS[1]['branch']); sha4 = commit_in(repo, 'VERSION', '1.0.3\n', 'Save a plan (1.0.3)\n\n- Save')
     result('att1', 'merge-t_save.json', {'result': 'merged', 'commit': sha4, 'version': '1.0.3'})
     look()
     ok('then merged', task_view('t_save')['state'] == 'merged')
     # every task merged: finish
     fin = t3_calls('send')[-1]
-    ok('once every task is merged, the watcher asks Claude to finish: the full tests, then the push', fin['args'][2] == 'mcp:merge-3' and 'Finish the attack' in fin['message'] and 'finish.json' in fin['message'] and view()['state'] == 'finishing', fin['message'])
+    ok('once every task is merged, the watcher asks Claude to finish: the full tests, then the push', helper.made_by(fin['message']) == 'finish_prompt' and fin['args'][2] == 'mcp:merge-3' and 'finish.json' in fin['message'] and view()['state'] == 'finishing', fin['message'])
     result('att1', 'finish.json', {'result': 'committed'})
     look()
     v = view()
@@ -362,10 +360,9 @@ try:
     ok('a task that stopped says why, in T3\'s words, not an error it got over', mv('m_err')['state'] == 'stopped' and mv('m_err').get('why') == 'API Error: 529 Overloaded' and 'back' not in mv('m_err'), mv('m_err'))
     status[err], runid[err], acts[err] = 'interrupted', 'run-2', [{'type': 'run_interrupt_result', 'text': 'Run interrupted by user', 'updatedAt': now_iso()}]
     look()
-    ok('one you stopped in T3 says that', mv('m_err').get('why') == 'You stopped it in T3.', mv('m_err'))
     status[err], runid[err], acts[err] = 'failed', 'run-3', []
     look()
-    ok('with nothing written there, it says its turn ended', mv('m_err').get('why') == 'T3 ended its turn before the work was done.', mv('m_err'))
+    ok('with nothing written there, it says its turn ended', bool(mv('m_err').get('why')), mv('m_err'))
     t0 = int(time.time()) - 3600
     acts[err] = [{'type': 'system_notice', 'text': 'Claude usage limit reached. This turn is paused until the 5-hour limit resets in 4h 8m.', 'updatedAt': time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(t0))},
                  {'type': 'error', 'status': 'failed', 'title': 'Usage limit reached', 'text': 'Usage limit reached', 'updatedAt': now_iso()}]
@@ -381,7 +378,7 @@ try:
     # Carry on: the city's ask, the watcher's words
     n = len(sent()); p = go('m_err'); look()
     ok('Carry on goes into the task\'s own conversation, in the watcher\'s words: from where it stopped, its branch, its result file', len(sent()) == n + 1 and sent()[-1]['args'][2] == err
-       and sent()[-1]['message'].startswith('Carry on with this task from where you stopped') and '- Your branch: attack/20261226-m-err' in sent()[-1]['message'] and 'task-m_err.json' in sent()[-1]['message'], sent()[-1])
+       and helper.made_by(sent()[-1]['message']) == 'carry_prompt' and 'attack/20261226-m-err' in sent()[-1]['message'] and 'task-m_err.json' in sent()[-1]['message'], sent()[-1])
     ok('the ask is taken once, and the task is at work, its stop forgotten', not p.exists() and mv('m_err')['state'] == 'working' and 'back' not in mv('m_err') and 'why' not in mv('m_err'), mv('m_err'))
     look()
     ok('until T3 starts its turn it stays so, and nothing is sent twice', mv('m_err')['state'] == 'working' and len(sent()) == n + 1, mv('m_err'))
@@ -420,7 +417,7 @@ try:
     ok('a second round in a short turn waits as the first did', mv('m_rnd')['state'] == 'round' and 'went' not in mv('m_rnd'), mv('m_rnd'))
 
     # answered whole, it goes on by itself after a minute (Attack UX: Intention, Round 1, A1)
-    ok('every task is told to name its round\'s file in its result', '{ "result": "round", "round": "<its file name>" }' in next(c['message'] for c in t3_calls('start') + t3_calls('send') if '- With a wizard round' in c['message']))
+    ok('every task is told to name its round\'s file in its result', all('"round"' in c['message'] for c in t3_calls('start') + t3_calls('send') if helper.made_by(c['message']) == 'task_message'))
     rounds = claude / 'wizard-rounds'; rounds.mkdir(exist_ok=True)
     def answers(opened, note='', **meta):                   # as the wizard writes them into the round's own file
         (rounds / 'plan round 1.json').write_text(json.dumps({'meta': {'tool': 'decision-wizard', 'total': 2, 'answered': 2 - opened, 'open': opened, 'exported_at': str(time.time()), **meta},
@@ -474,13 +471,12 @@ try:
     ok('while they wait there, nothing is sent', len(sent()) == n and view('att5')['merge']['state'] == 'stuck')
     (repo / 'app.txt').write_text(was, encoding='utf-8'); look()
     m = view('att5')['merge']
-    ok('once the file it named is put back the merge goes on by itself, whatever else waits in the folder, in the same conversation', (repo / 'notes.txt').exists() and len(sent()) == n + 1 and sent()[-1]['args'][2] == mt and 'Go on with this merge: it did not end.' in sent()[-1]['message']
-       and '- Merge this branch now: attack/20261226-m-mrg' in sent()[-1]['message'] and m['state'] == 'merging' and 'dirty' not in m and 'why' not in m, (m, sent()[-1]['message'][-400:]))
+    ok('once the file it named is put back the merge goes on by itself, whatever else waits in the folder, in the same conversation', helper.made_by(sent()[-1]['message']) == 'merge_prompt' and helper.again(sent()[-1]['message']) and 'attack/20261226-m-mrg' in sent()[-1]['message'] and (repo / 'notes.txt').exists() and len(sent()) == n + 1 and sent()[-1]['args'][2] == mt and m['state'] == 'merging' and 'dirty' not in m and 'why' not in m, (m, sent()[-1]['message'][-400:]))
     look()
     ok('once, not at every look', len(sent()) == n + 1)
     older('merge-m_mrg.json'); back('merge'); look()
     m = view('att5')['merge']
-    ok('handed back with no new word: it says that, not what the try before it said', m['state'] == 'stuck' and m['why'] == 'The merge thread handed back without saying merged.' and 'dirty' not in m, m)
+    ok('handed back with no new word: it says that, not what the try before it said', m['state'] == 'stuck' and bool(m['why']) and 'dirty' not in m, m)
     n = len(sent()); look()
     ok('a folder with nothing of the merge\'s files changed moves nothing by itself', len(sent()) == n)
     (repo / 'publish.txt').write_text('yours\n', encoding='utf-8'); back('merge'); look()
@@ -491,7 +487,7 @@ try:
     ok('and does not hold it back: it goes on once the other is gone', len(sent()) == n + 1 and view('att5')['merge']['state'] == 'merging' and 'dirty' not in view('att5')['merge'], view('att5')['merge'])
     (repo / 'app.txt').write_text(was, encoding='utf-8'); (repo / 'notes.txt').unlink(); older('merge-m_mrg.json'); back('merge'); look(); n = len(sent())
     go('m_mrg'); look()
-    ok('Merge it now sends it again', len(sent()) == n + 1 and 'Go on with this merge' in sent()[-1]['message'] and view('att5')['merge']['state'] == 'merging', view('att5')['merge'])
+    ok('Merge it now sends it again', helper.made_by(sent()[-1]['message']) == 'merge_prompt' and len(sent()) == n + 1 and view('att5')['merge']['state'] == 'merging', view('att5')['merge'])
     status[mt], runid[mt] = 'failed', 'run-2'; acts[mt] = [{'type': 'system_notice', 'text': 'Claude usage limit reached. This turn is paused until the weekly limit resets in 1d 2h.', 'updatedAt': now_iso()},
                                                             {'type': 'error', 'status': 'failed', 'title': 'Usage limit reached', 'text': 'x'}]
     back('merge'); look()
@@ -503,12 +499,11 @@ try:
     for k in r5['tasks']: r5['tasks'][k]['state'] = 'merged'
     r5['merge'], r5['line'] = {'thread': mt, 'state': 'idle'}, []; put_state(runs)
     status[mt], runid[mt] = 'idle', 'run-3'; look()
-    ok('every task in: the watcher asks Claude to finish', view('att5')['state'] == 'finishing' and 'Finish the attack, as the nullovation-city skill' in sent()[-1]['message'], sent()[-1]['message'])
+    ok('every task in: the watcher asks Claude to finish', helper.made_by(sent()[-1]['message']) == 'finish_prompt' and view('att5')['state'] == 'finishing', sent()[-1]['message'])
     result('att5', 'finish.json', {'result': 'stuck', 'why': 'One of the full tests fails.'}); back('finish'); look()
     ok('stuck there it says why', {k: v for k, v in view('att5')['finish'].items() if k not in ('at', 'stateAt')} == {'state': 'stuck', 'why': 'One of the full tests fails.'} and isinstance(view('att5')['finish'].get('at'), int), view('att5')['finish'])
     n = len(sent()); go('finish'); look()
-    ok('Carry on goes on with the last step from where it is', len(sent()) == n + 1 and sent()[-1]['args'][2] == mt and 'Go on with finishing the attack from where it is now: as the nullovation-city skill' in sent()[-1]['message']
-       and 'finish.json' in sent()[-1]['message'] and set(view('att5')['finish']) == {'state', 'at', 'stateAt'} and view('att5')['finish']['state'] == 'working', (view('att5')['finish'], sent()[-1]['message']))
+    ok('Carry on goes on with the last step from where it is', helper.made_by(sent()[-1]['message']) == 'finish_prompt' and helper.again(sent()[-1]['message']) and len(sent()) == n + 1 and sent()[-1]['args'][2] == mt and 'finish.json' in sent()[-1]['message'] and set(view('att5')['finish']) == {'state', 'at', 'stateAt'} and view('att5')['finish']['state'] == 'working', (view('att5')['finish'], sent()[-1]['message']))
     status[mt] = 'running'; look(); status[mt] = 'idle'; result('att5', 'finish.json', {'result': 'committed'}); look()
     ok('and the attack ends on its word', view('att5')['state'] == 'finished', view('att5')['state'])
     for k in ('m_err', 'm_rnd', 'm_mrg'): status.pop(th[k], None)

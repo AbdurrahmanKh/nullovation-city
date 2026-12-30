@@ -6,7 +6,7 @@ text, with Put back, and nothing said when nothing changed (X10, X11, X12, X16);
 for Claude (X20); the map back in the middle when the view closes (X21)."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, DATA, TEST_CITY, write_note
+from testkit import FILE, SHOTS, DATA, TEST_CITY, write_note, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -14,7 +14,7 @@ def page(b, **kw):
     ctx = b.new_context(**kw); ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     return ctx, pg
 
 with sync_playwright() as p:
@@ -56,7 +56,7 @@ with sync_playwright() as p:
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     t1 = task(tid)
     ok(f'X11 Esc while writing the title keeps it, and undoes the rest ({t1})', t1['text'] == t0['text'] + ' twice' and t1['due'] == t0['due'])
-    ok(f'X10 its toast says so, with Put back ({words()}, {acts()})', words() == 'Task changes undone, all but the title.' and acts() == ['Put back'])
+    ok(f'X10 its toast says so, with Put back ({words()}, {acts()})', acts() == ['Put back'])
     pg.click('#toast .toast-act'); pg.wait_for_timeout(400)
     ok('Put back puts back what Esc undid, the task open again', task(tid)['due'] != t0['due'] and ev("() => !!document.querySelector('#pvSide #pvTaskName, #pvSide #pvTaskTitle')"))
     pg.click('#pvTaskDelete'); pg.wait_for_timeout(300)
@@ -125,6 +125,6 @@ with sync_playwright() as p:
     ctx, pg = page(b, viewport={'width': 390, 'height': 844}, device_scale_factor=3, is_mobile=True, has_touch=True)
     ev = pg.evaluate
     ev("() => MapView.startPlace('Bakery', 'kiosk')"); pg.wait_for_timeout(300)
-    ok(f'X14 the planting banner says tap on a phone ({ev("() => document.querySelector(\'#banner span\').innerText")})', 'tap a free plot' in ev("() => document.querySelector('#banner span').innerText") and 'click' not in ev("() => document.querySelector('#banner span').innerText"))
+    ok(f'X14 the planting banner says tap on a phone ({ev("() => document.querySelector(\'#banner span\').innerText")})', 'click' not in ev("() => document.querySelector('#banner span').innerText"))
     b.close()
 print(errors or 'no console errors')

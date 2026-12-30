@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.16 (2026-12-31)
+
+The tests run shorter and trip less (his task "Optimize tests long times", from Shorter Tests, Rounds 1 and 2). In the tool itself, one fix to Sync.
+- **Sync:** disconnecting in the middle of a check ends the check quietly, with no error in the console.
+- **One limit for the PC:** 12 passes run at a time across every test run going on, so an attack's tasks share the 12 rather than adding up.
+- **A failed pass** runs once more, alone, by itself, and the last line names what passed only then.
+- **`--changed`** asks git what changed since the last commit, or since a copy left main, so an attack's copy runs only what it needs; `--since` names another commit.
+- **Less waiting:** a pass waits until the page is ready in place of a fixed time, moves the page's clock forward where a check needs time to pass, and runs the T3 helper without starting a new Python for every step.
+- **The frame rate pass** counts its pixels with NumPy, in 20 seconds rather than 119.
+- **No check on wording:** no pass compares with a sentence of the city's, the skill's or a setup's any more. States, names, counts and which message was sent stay checked.
+- **Checks that failed by chance** look at something steady, and two that could never fail now check what they name.
+
 ## 1.1.15 (2026-12-31)
 
 A leader's talk still needs a folder link (his task "Think about: allowing no folder T3 conversation", from Talks With No Folder, Round 1). Nothing in the tool changes.

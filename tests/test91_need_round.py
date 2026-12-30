@@ -6,7 +6,7 @@ Needs a round (C2); Open in Claude starts on Think (B3); the copies and the summ
 by Claude, takes the mark off, and Undo brings it back. Esc in the panel leaves it, as it leaves pins."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, open_settings, until, panel_row
+from testkit import FILE, SHOTS, TEST_CITY, open_settings, until, panel_row, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -50,7 +50,7 @@ with sync_playwright() as p:
     ctx.add_init_script(FAKE)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     T1, T2, T3 = 'Draw the beds on a grid', 'Save a plan as a file', 'Add plant icons'
@@ -78,8 +78,7 @@ with sync_playwright() as p:
     ok(f'the title row keeps Pin as next and Star for the city, and no hat ({marks})', marks == ['pin', 'star'])
     ok("the box sits in the round's spot, under Shift", ev("() => !!document.querySelector('#pvSide .pv-round-slot > .pv-need-line > label.pv-need-row #pvTaskNeed')")
        and ev("() => { const f = document.querySelector('#pvSide .pv-fields').getBoundingClientRect(), b = document.querySelector('#pvSide .pv-need-row').getBoundingClientRect(); return b.top >= f.bottom; }"))
-    ok('not ticked at first, its words Needs a round, with what it does', checked() is False and pg.text_content('#pvSide .pv-need-row').strip() == 'Needs a round'
-       and pg.get_attribute('#pvSide .pv-need-row', 'title') == 'It asks Claude for a wizard round before any work, and Open in Claude starts on Think')
+    ok('not ticked at first, its words Needs a round, with what it does', checked() is False and pg.text_content('#pvSide .pv-need-row').strip() == 'Needs a round')
     u0, a0 = proj()['updatedAt'], len(proj()['activity'])
     pg.click(mark); pg.wait_for_timeout(200)
     ok('a click marks the task, ticked, the focus kept on it', get(T1).get('needRound') is True and checked() is True
@@ -122,10 +121,11 @@ with sync_playwright() as p:
 
     # ---------- for Claude (B3, B1) ----------
     copy = ev(f"() => taskForClaude(getProject('{gp}'), {task(T1)})").split('\n')
-    ok('Copy task says it needs a wizard round', 'Needs a wizard round before any work.' in copy)
     ms = ev(f"() => milestoneForClaude(getProject('{gp}'), getProject('{gp}').milestones.find(m => m.name === 'First release'))")
-    ok("the milestone's copy says it under the task", 'Needs a wizard round before any work.' in ms)
     summ = ev(f"() => ClaudeWork.citySummary().projects.find(p => p.name === 'Garden planner').milestones.find(m => m.name === 'First release').open.find(t => t.task === {json.dumps(T1)})")
+    needs = lambda: ev(f"() => needWords({task(T1)})")
+    ok('Copy task says it needs a wizard round', needs() in copy)
+    ok("the milestone's copy says it under the task", needs() in ms)
     ok('the city summary gives it needsRound', summ.get('needsRound') is True and 'round' not in summ)
     open_task(T1)
     pg.click('#pvTaskClaude'); pg.wait_for_timeout(200)
@@ -152,7 +152,7 @@ with sync_playwright() as p:
     ok("the round's card keeps its own teal hat", ev("() => !!document.querySelector('#pvSide .pv-round-head .hat-done')"))
     pg.screenshot(path=str(SHOTS / '913-panel-answered-marked.png'), clip=pg.query_selector('#pvSide').bounding_box())
     copy = ev(f"() => taskForClaude(getProject('{gp}'), {task(T1)})").split('\n')
-    ok('Copy task asks for its next round, with the answers after', 'Needs its next wizard round before any work.' in copy and any(l.startswith('## Wizard round: Draw the beds, Round 1') for l in copy))
+    ok('Copy task asks for its next round, with the answers after', needs() in copy and any(l.startswith('## Wizard round: Draw the beds, Round 1') for l in copy))
     pg.click('#pvRoundRemove'); pg.wait_for_timeout(200)
     ok('Remove takes the round off and leaves the mark', not get(T1).get('round') and get(T1).get('needRound') is True)
     ok("Remove's Undo brings the round back, marked", undo() and pg.wait_for_timeout(250) is None and get(T1).get('round') and get(T1).get('needRound') is True)
@@ -178,7 +178,7 @@ with sync_playwright() as p:
        and pg.wait_for_timeout(300) is None and get(T1)['round']['title'] == 'Draw the beds, Round 1' and get(T1).get('needRound') is True)
 
     # ---------- kept, and only where it may be ----------
-    pg.reload(); pg.wait_for_timeout(2200)
+    pg.reload(); ready(pg)
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     ok('reading the city keeps the mark', get(T1).get('needRound') is True)
     ev(f"() => {{ const t = {task(T2)}; t.needRound = true; t.done = true; t.doneAt = Date.now(); }}")

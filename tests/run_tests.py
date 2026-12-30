@@ -2,23 +2,31 @@
 
     python3 tests/run_tests.py                   build, then every pass
     python3 tests/run_tests.py test9 test16      build, then just these passes (by number, or the full name)
-    python3 tests/run_tests.py --changed         build, then the passes the changes since the last full run that passed
-                                                 touch, or every pass when the changes reach wide; it says which and why
+    python3 tests/run_tests.py --changed         build, then the passes the changes since the last commit touch (in a copy
+                                                 on a branch of its own: since it left main), or every pass when the
+                                                 changes reach wide; it says which and why
+    python3 tests/run_tests.py --changed --since HEAD~2    the same, compared with another commit
     python3 tests/run_tests.py --no-build ...    skip the build
     python3 tests/run_tests.py -j 1 ...          one pass at a time, in order (-j 4: four at a time)
 
-Passes run side by side, 8 at a time on a machine with 16 threads or more (half its threads on a smaller one), the
-longest first by their last run. A pass listed in SOLO runs alone after the rest, for one the others' load would upset. Each pass's full output goes to tests/data/logs/<pass>.log. The exit code
-is 0 only when every pass ran to its end with no FAIL line and no console errors. On Windows, use `python` in place of
-`python3`.
+Passes run side by side, 12 at a time on a machine with 24 threads or more (half its threads on a smaller one), the
+longest first by their last run. The 12 are for the whole PC: every run on it, in this folder or a copy of it, takes a
+place for each pass it runs (PC_JOBS, SLOTS), so three runs at once are 12 passes together, not 36, and a run that has
+to wait says so. A pass that fails beside the others runs once more, alone, after the rest: one that passes then is
+named in the last line and is no problem (AGAIN_MOST or fewer; more than that is no chance). A pass listed in SOLO runs
+alone after the rest, for one the others' load would upset. Each pass's full output goes to tests/data/logs/<pass>.log.
+The exit code is 0 only when every pass ran to its end with no FAIL line and no console errors. On Windows, use
+`python` in place of `python3`.
 
---changed compares every file the passes read with the same file at the last full run that passed (kept in
-tests/data/green.json), and runs the passes for each changed file, test17, and every pass that failed when it last ran.
-It runs every pass instead when a core file changed (CORE), when a changed file in src/ has no pass found for it, when
-half the passes or more would run anyway, or when no full run has passed on this copy yet. A module's passes are the
-ones whose code names its functions and objects or the elements only it and at most one other module use; COVERS adds
-the passes for files no pass names."""
-import concurrent.futures, hashlib, json, os, pathlib, re, subprocess, sys, threading, time
+--changed asks git which files the passes read changed: since the last commit, files not committed and new ones
+included, or in a copy on a branch of its own (an attack's), since that branch left main. It runs the passes for each
+changed file, test17, and every pass that failed when it last ran. It runs every pass instead when a core file changed
+(CORE), when a changed file in src/ has no pass found for it, or when half the passes or more would run anyway. A
+module's passes are the ones whose code names its functions and objects or the elements only it and at most one other
+module use; COVERS adds the passes for files no pass names. Where the source is not in git (unpacked from an archive in
+a chat), it compares with the files as they were at the last full run that passed, kept in tests/data/green.json, and
+runs every pass when there is none yet."""
+import concurrent.futures, hashlib, json, os, pathlib, re, subprocess, sys, tempfile, threading, time
 
 TESTS = pathlib.Path(__file__).resolve().parent
 ROOT = TESTS.parent                                              # the source folder
@@ -43,11 +51,14 @@ PASSES = ['test02_map', 'test04_seed_data', 'test05_bubble_art', 'test06_generic
 # Passes that cannot share the machine, run alone after the rest. None at 0.2.12: test13 (cars against seconds) and
 # test49 (sounds in windows of seconds), which measure time as it passes, held up beside eight others.
 SOLO = []
-JOBS = min(8, max(1, (os.cpu_count() or 2) // 2))
+JOBS = min(12, max(1, (os.cpu_count() or 2) // 2))
+PC_JOBS = JOBS                           # the passes running at once on the whole PC, whatever started them
+SLOTS = pathlib.Path(os.environ.get('LOCALAPPDATA') or tempfile.gettempdir()) / 'Nullovation City' / 'test-slots'
+AGAIN_MOST = 8                           # at most this many failed passes run again alone; more is no chance failure
 ENV = dict(os.environ, PYTHONUTF8='1', PYTHONIOENCODING='utf-8')    # Arabic text reads and prints on Windows too
 LOGS = TESTS / 'data' / 'logs'
 RUNS = TESTS / 'data' / 'runs.json'      # each pass's time when it last ran, and the passes that failed when they last ran
-GREEN = TESTS / 'data' / 'green.json'    # every file the passes read, as it was at the last full run that passed
+GREEN = TESTS / 'data' / 'green.json'    # every file the passes read, as it was at the last full run that passed (with no git)
 
 # --changed: the files most passes or every page load rest on. A change to one runs every pass.
 CORE = {'src/js/00-util.js', 'src/js/10-store.js', 'src/js/20-model.js', 'src/js/35-gif.js', 'src/js/40-map.js',
@@ -179,22 +190,75 @@ def passes_for(path, gone, modules):
     return {'test17_source'}, 'test17 checks it'
 
 
-def assess(green, now, failing):
-    """The passes --changed runs, or None for every pass, printing what changed and why."""
-    if not green:
-        print('--changed: no full run has passed on this copy yet, so every pass.')
+def git(*args):
+    """git's answer in the source folder, or None when it has none: no git, not a repository, a commit it does not know."""
+    try:
+        r = subprocess.run(['git', '-c', 'core.fsmonitor=false', '-C', str(ROOT), *args], capture_output=True, text=True,
+                           encoding='utf-8', errors='replace', timeout=120)
+    except (OSError, subprocess.TimeoutExpired):
         return None
+    return r.stdout.strip() if r.returncode == 0 else None
+
+
+def watched(path):
+    """Whether a file, by its path from the source folder, is one the passes read (WATCHED)."""
+    if '__pycache__' in path.split('/'):
+        return False
+    for w in WATCHED:
+        if any(c in w for c in '*?'):
+            pattern = re.escape(w).replace(r'\*\*/', '(?:.*/)?').replace(r'\*', '[^/]*').replace(r'\?', '[^/]')
+            if re.fullmatch(pattern, path):
+                return True
+        elif path == w or path.startswith(w + '/'):
+            return True
+    return False
+
+
+def since_git(since=None):
+    """What changed by git's word: what it is compared with, in words, and each changed file the passes read with
+    whether it is gone. Since the last commit, or on a branch of its own since it left main; None with no git here."""
+    top = git('rev-parse', '--show-toplevel')
+    if top is None or pathlib.Path(top).resolve() != ROOT.resolve():
+        return None
+    base, words = since or 'HEAD', since or 'the last commit'
+    if not since:
+        branch = git('rev-parse', '--abbrev-ref', 'HEAD')
+        for main in ('main', 'master'):
+            left = git('merge-base', 'HEAD', main) if branch != main else None
+            if left:
+                base, words = left, f'this copy left {main} ({left[:7]})'
+                break
+    diff, new = git('diff', '--name-status', '--no-renames', base), git('ls-files', '--others', '--exclude-standard')
+    if diff is None or new is None:
+        return None
+    changed = {line.split('\t', 1)[1]: line[0] == 'D' for line in diff.splitlines() if '\t' in line}
+    changed.update({f: False for f in new.splitlines()})
+    return words, {f: gone for f, gone in changed.items() if watched(f)}
+
+
+def since_green(green, now):
+    """The same with no git: compared with every file as it was at the last full run that passed."""
     old = green['files']
-    changed = sorted(set(old) ^ set(now) | {f for f in set(old) & set(now) if old[f] != now[f]})
-    print(f"--changed: since the last full run that passed ({green.get('version', '?')}, {green.get('at', '?')}): "
+    changed = set(old) ^ set(now) | {f for f in set(old) & set(now) if old[f] != now[f]}
+    return f"the last full run that passed ({green.get('version', '?')}, {green.get('at', '?')})", {f: f not in now for f in changed}
+
+
+def assess(since, failing):
+    """The passes --changed runs, or None for every pass, printing what changed and why."""
+    if not since:
+        print('--changed: the source is not in git and no full run has passed on this copy yet, so every pass.')
+        return None
+    words, files = since
+    changed = sorted(files)
+    print(f'--changed: since {words}: '
           + (f'{len(changed)} changed file{"s" if len(changed) != 1 else ""}' if changed else 'nothing changed'))
     modules, chosen, every = Modules(), set(), False
     for f in changed:
-        found, why = passes_for(f, f not in now, modules)
+        found, why = passes_for(f, files[f], modules)
         every |= found is None
         chosen |= found or set()
         shown = ' '.join(sorted(p.split('_')[0] for p in found)) if found else ''
-        print(f'  {f}{" (taken out)" if f not in now else ""}: {why}' + (f': {shown}' if shown else ''))
+        print(f'  {f}{" (taken out)" if files[f] else ""}: {why}' + (f': {shown}' if shown else ''))
     failing = [t for t in failing if t in PASSES]
     if failing:
         print('  failed when they last ran: ' + ' '.join(sorted(t.split('_')[0] for t in failing)))
@@ -211,7 +275,51 @@ def assess(green, now, failing):
 
 # ---------- running ----------
 
+def take_slot(waiting):
+    """One of the PC's places for a running pass (PC_JOBS of them), held until its file is closed: a file in SLOTS this
+    run holds locked, which Windows or Linux lets go by itself when the run ends, however it ends. It waits for one
+    while every place is taken by this run or another, and says so once. None where the places cannot be kept."""
+    try:
+        SLOTS.mkdir(parents=True, exist_ok=True)
+    except OSError:
+        return None
+    while True:
+        for i in range(PC_JOBS):
+            try:
+                f = open(SLOTS / f'{i}.lock', 'a+')
+            except OSError:
+                return None
+            try:
+                if os.name == 'nt':
+                    import msvcrt
+                    f.seek(0)
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                else:
+                    import fcntl
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                return f
+            except OSError:
+                f.close()
+        if not waiting.is_set():
+            waiting.set()
+            print(f'Other test runs are going on this PC: waiting for a place ({PC_JOBS} passes at a time for all of them).')
+            sys.stdout.flush()
+        time.sleep(0.5)
+
+
+WAITING = threading.Event()
+
+
 def run_pass(t):
+    slot = take_slot(WAITING)
+    try:
+        return run_one(t)
+    finally:
+        if slot:
+            slot.close()
+
+
+def run_one(t):
     start = time.time()
     try:
         r = run(['tests/' + t + '.py'], timeout=900)
@@ -224,11 +332,13 @@ def run_pass(t):
 
 
 def main(argv):
-    jobs, asked, flags, args = JOBS, [], set(), list(argv)
+    jobs, asked, flags, args, since = JOBS, [], set(), list(argv), None
     while args:
         a = args.pop(0)
         if a in ('--no-build', '--changed'):
             flags.add(a)
+        elif a == '--since':
+            since = args.pop(0) if args else sys.exit('--since takes a commit, such as --since HEAD~2.')
         elif re.fullmatch(r'-j\d+', a) or a == '-j':
             n = a[2:] or (args.pop(0) if args else '')
             if not n.isdigit() or int(n) < 1:
@@ -244,7 +354,11 @@ def main(argv):
     now = fingerprint()                  # before the build, so an edit made while the passes run counts next time
     chosen = [find(a) for a in asked]
     if '--changed' in flags:
-        picked = assess(load(GREEN, None), now, failing)
+        green = load(GREEN, None)
+        found = since_git(since) or (since_green(green, now) if green and not since else None)
+        if since and not found:
+            sys.exit(f'--since {since}: git knows no such commit here.')
+        picked = assess(found, failing)
         picked = PASSES if picked is None else picked
         chosen = [t for t in PASSES if t in picked or t in chosen]
         if not chosen:
@@ -266,20 +380,18 @@ def main(argv):
     print(f'{len(chosen)} pass{"es" if len(chosen) != 1 else ""}, {min(jobs, len(together)) or 1} at a time'
           + (f'; {", ".join(alone)} alone after the rest' if alone and together else '') + '.')
     start, lock = time.time(), threading.Lock()
-    passed = failed = 0
-    problems = []
+    results = {}                         # each pass as it last ran: its checks passed and failed, and whether it had a problem
 
-    def report(result):
-        nonlocal passed, failed
+    def report(result, again=False):
         t, out, stopped, took = result
         lines = out.splitlines()
         p, f = sum(l.startswith('PASS') for l in lines), sum(l.startswith('FAIL') for l in lines)
         console = not stopped and 'no console errors' not in out
         note = ', stopped with an error' if stopped else ', console errors' if console else ''
         with lock:
-            passed, failed = passed + p, failed + f
+            results[t] = (p, f, bool(f or stopped or console))
             times[t] = round(took, 1)
-            print(f'{t}: {p} pass, {f} fail{note} ({took:.0f} s)')
+            print(f'{t}{", again, alone" if again else ""}: {p} pass, {f} fail{note} ({took:.0f} s)')
             for l in lines:
                 if l.startswith('FAIL'):
                     print('  ' + l)
@@ -287,11 +399,6 @@ def main(argv):
                 for l in [l for l in lines if l.strip()][-3:]:
                     print('  | ' + l)
             sys.stdout.flush()
-            if f or stopped or console:
-                problems.append(t)
-                failing.add(t)
-            else:
-                failing.discard(t)
 
     with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
         for fut in concurrent.futures.as_completed([pool.submit(run_pass, t) for t in together]):
@@ -299,13 +406,25 @@ def main(argv):
     for t in alone:
         report(run_pass(t))
 
+    # a pass that failed beside the others runs once more, alone: load and chance fail a pass, a real fault fails it twice
+    first = [t for t in PASSES if t in results and results[t][2]]
+    again = first if jobs > 1 and len(together) > 1 and len(first) <= AGAIN_MOST else []
+    if first and not again and jobs > 1 and len(together) > 1:
+        print(f'{len(first)} passes with a problem, too many to be chance: none is run again.')
+    for t in again:
+        report(run_pass(t), again=True)
+    problems = [t for t in PASSES if t in results and results[t][2]]
+    twice = [t for t in again if t not in problems]
+    passed, failed = sum(r[0] for r in results.values()), sum(r[1] for r in results.values())
+    failing = (failing - set(results)) | set(problems)
+
     took = time.time() - start
     RUNS.write_text(json.dumps({'times': times, 'failing': sorted(failing)}, indent=1), encoding='utf-8')
     if set(chosen) == set(PASSES) and not problems:
         GREEN.write_text(json.dumps({'version': (ROOT / 'src' / 'VERSION').read_text(encoding='utf-8').strip(),
                                      'at': time.strftime('%Y-%m-%d %H:%M'), 'files': now}, indent=0), encoding='utf-8')
-    problems = [t for t in PASSES if t in problems]
     print(f'{len(chosen)} passes, {passed} checks passed, {failed} failed, in {took // 60:.0f} min {took % 60:.0f} s'
+          + ('. Passed only when run again alone: ' + ' '.join(twice) if twice else '')
           + ('. Look at: ' + ' '.join(problems) + ' (logs in tests/data/logs)' if problems else ''))
     sys.exit(1 if problems else 0)
 

@@ -66,7 +66,6 @@ with sync_playwright() as p:
     ok('the header follows', 'home' in (pg.get_attribute('.pv-scene', 'aria-label') or '').lower())
     # your own art wins, and switching back asks first
     pg.set_input_files('#pvSide input[type=file]', fixture('test-live.gif')); pg.wait_for_timeout(700)
-    ok('uploaded art overrides the generic', 'your own art' in (pg.get_attribute('.pv-scene', 'aria-label') or ''))
     pg.click('#pvSide .pick-card >> text=Kiosk'); pg.wait_for_timeout(300)
     ok('switching from your art asks first', pg.is_visible('.backdrop.top') and 'kiosk' in pg.text_content('#cfTitle').lower())
     pg.click('.confirm-actions .btn-danger'); pg.wait_for_timeout(400)

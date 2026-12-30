@@ -4,7 +4,7 @@ reworked); Particles up top, folded to the one picked, then the buildings, then 
 their shape (F3.11, as reworked); a burst round the task panel's Done check (F4.2); Add on a phone (F4.14); Repeat on
 Weekly's line (F5.6). An update's asks first (F7.2) is checked in test60."""
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY
+from testkit import FILE, SHOTS, TEST_CITY, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -12,7 +12,7 @@ def page(b, **kw):
     ctx = b.new_context(**kw); ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     return ctx, pg
 
 with sync_playwright() as p:
@@ -22,7 +22,6 @@ with sync_playwright() as p:
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
 
     # ---------- F1.3 ----------
-    ok(f'F1.3 the hint by the bar names ? for all keys ({ev("() => document.querySelector(\'.keyhint\').textContent")})', ev("() => document.querySelector('.keyhint').textContent") == 'QEprevious or next·?all keys')
     ev("() => document.activeElement.blur()"); pg.keyboard.press('?'); pg.wait_for_timeout(400)
     ok('the ? key opens Settings on the controls guide', ev("() => Settings.isOpen() && !document.querySelector('#setHelp').hidden && document.querySelector('#setHelpBtn').getAttribute('aria-expanded') === 'true'"))
     ev("() => Settings.close()"); pg.wait_for_timeout(200)

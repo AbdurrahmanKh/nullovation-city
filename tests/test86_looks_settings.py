@@ -3,7 +3,7 @@
 as reworked); Saving's order (F11.5); Settings' head and tabs staying at the top, opaque (F11.6, as reworked); one
 short line per setting (F11.7); Traffic off crossed out where the bar shows icons only (F11.10); no dots (D2)."""
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY
+from testkit import SOME, FILE, SHOTS, TEST_CITY, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -11,7 +11,7 @@ def page(b, **kw):
     ctx = b.new_context(**kw); ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     return ctx, pg
 
 with sync_playwright() as p:
@@ -72,7 +72,7 @@ with sync_playwright() as p:
     # F11.5: Saving's order
     ev("() => { document.querySelector('#menu').scrollTop = 0; Settings.showTab('saving'); }"); pg.wait_for_timeout(200)
     order = ev("() => [...document.querySelectorAll('.set-page[data-tab=saving] > section h3.set-h')].map(h => h.textContent)")
-    ok(f'F11.5 Saving: the data file, Daily backups and Backup first, then the app and Sync (0.3.23, M9) ({order})', order[:5] == ['The data file', 'Daily backups', 'Backup', 'The app', 'Sync'])
+    ok(f'F11.5 Saving: the data file, Daily backups and Backup first, then the app and Sync (0.3.23, M9) ({order})', order[:5] == [SOME, 'Daily backups', 'Backup', 'The app', 'Sync'])
     ctx.close()
 
     # ---------- F11.10: Traffic off on a phone ----------

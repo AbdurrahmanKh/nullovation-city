@@ -3,7 +3,7 @@
 Every path is built from the source folder, one up from here, so the passes run wherever the source is unpacked:
 /home/claude/nc in a claude.ai chat, or any folder on Windows, macOS or Linux for Claude Code. The files the passes
 upload are drawn here on first use, into tests/data/, so a fresh copy of the source needs nothing else."""
-import atexit, json, os, pathlib, shutil, stat, subprocess, sys, tempfile, time
+import atexit, contextlib, inspect, io, json, os, pathlib, shutil, stat, subprocess, sys, tempfile, threading, time
 
 if os.name == 'nt' and not sys.flags.utf8_mode:      # Windows: run again in UTF-8 mode, so Arabic text reads and prints
     sys.exit(subprocess.call([sys.executable, '-X', 'utf8', *sys.argv]))
@@ -240,20 +240,169 @@ def work_dir(prefix='nc-', dir=None):
     return path
 
 
+_FAST = []                                           # the browser contexts whose clock the pass moves
+
+
+def fast_clock(ctx):
+    """Puts the page's clock in the pass's hands, called before the page loads: it goes on as a clock does, and pass_time
+    moves it forward, so a party's 30 seconds or a bubble's 14 take as long as their timers and frames need to run and no
+    longer. Not for sound, which keeps its own time, nor for a check on how smooth something is."""
+    ctx.clock.install()
+    _FAST.append(ctx)
+
+
+def pass_time(pg, ms):
+    """`ms` of the page's time go by, every timer and frame in them run. A plain wait where the clock is the browser's own."""
+    if pg.context in _FAST:
+        pg.clock.run_for(int(ms))
+    else:
+        pg.wait_for_timeout(ms)
+
+
 def until(pg, cond, timeout=10000, every=100):
     """Waits for what a check looks for rather than for a fixed time: cond (a function of no arguments, or the page's own
     as a string, true once the page is there) is tried every `every` ms, at most `timeout` ms; it returns whether it came
-    true, so the check after it still prints FAIL with what it got. A cond that raises counts as not yet."""
-    end = time.monotonic() + timeout / 1000
+    true, so the check after it still prints FAIL with what it got. A cond that raises counts as not yet. With the clock
+    in the pass's hands (fast_clock) the time between two tries goes by at once, `timeout` being the page's time."""
+    fast, left = pg.context in _FAST, timeout
+    end = time.monotonic() + timeout / (4000 if fast else 1000)
     while True:
         try:
             if pg.evaluate(cond) if isinstance(cond, str) else cond():
                 return True
         except Exception:
             pass
-        if time.monotonic() > end:
+        if time.monotonic() > end and (left <= 0 or not fast):
             return False
-        pg.wait_for_timeout(every)
+        if fast:
+            pass_time(pg, every); left -= every
+            pg.wait_for_timeout(5)                   # for what the browser itself answers: a file read, a picture
+        else:
+            pg.wait_for_timeout(every)
+
+
+# The page once it is ready after a load: the city started and every picture it ships decoded, the last thing its boot
+# does (the buildings, the special ones, the parks and the street props).
+READY = """() => typeof Art !== 'undefined' && typeof PROPS !== 'undefined' && [...GENERICS.map(g => 'g:' + g.id),
+  ...SPECIALS.map(g => 'g:' + g.id), ...LOTS.map(l => 'lot:' + l.id), ...PROPS.flatMap(p => ['prop:' + p.id + ':front', 'prop:' + p.id + ':back'])].every(k => Art.get(k))"""
+
+
+def ready(pg, most=2200, settle=300):
+    """Waits until the page is ready after a load, in place of a fixed 2.2 seconds: its pictures decoded (about 0.85 s
+    on this page), then `settle` ms for what its boot starts by itself. Never longer than `most` ms, which is all a page
+    with no city gets (one that could not open, or another site's); whether it was ready."""
+    start = time.monotonic()
+    try:
+        pg.wait_for_function(READY, timeout=most, polling=50)
+    except Exception:
+        return False
+    pg.wait_for_timeout(max(0, min(settle, most - (time.monotonic() - start) * 1000)))
+    return True
+
+
+class _Some:
+    """Any words: equal to every string that is not empty. A check on a whole row of the page (its state, its button, its
+    words) holds the words with it, since how the city says a thing is his to change and no pass's to pin."""
+    def __eq__(self, other): return isinstance(other, str) and bool(other.strip())
+    def __ne__(self, other): return not self == other
+    __hash__ = None
+    def __repr__(self): return 'SOME'
+
+
+SOME = _Some()
+
+
+@contextlib.contextmanager
+def _as_process(argv, env, stdin):
+    """This process standing in for a new one: its arguments, environment, input and output, all put back after."""
+    kept = sys.argv, dict(os.environ), sys.stdin, sys.stdout, sys.stderr
+    out, err = (io.TextIOWrapper(io.BytesIO(), encoding='utf-8', write_through=True) for _ in range(2))
+    try:
+        os.environ.clear(); os.environ.update(env)
+        sys.argv, sys.stdin, sys.stdout, sys.stderr = argv, io.TextIOWrapper(io.BytesIO(stdin or b''), encoding='utf-8'), out, err
+        yield out, err
+    finally:
+        sys.argv, sys.stdin, sys.stdout, sys.stderr = kept[0], *kept[2:]
+        os.environ.clear(); os.environ.update(kept[1])
+
+
+_CODE = {}                                           # a script's code, compiled once
+
+
+def _run_here(script, args, env, stdin=b'', call=None, wrap=None):
+    """A script run as a new Python would run it, from a clean start, without the 0.3 to 0.5 s one takes on Windows. Not
+    for a script that has to run beside the pass."""
+    script = str(script)
+    if script not in _CODE:
+        _CODE[script] = compile(pathlib.Path(script).read_text(encoding='utf-8'), script, 'exec')
+    space, code = {'__name__': '__main__' if call is None else 'helper', '__file__': script}, 0
+    with _as_process([script, *args], env, stdin) as (out, err):
+        try:
+            exec(_CODE[script], space)
+            if call:
+                if wrap:
+                    wrap(space)
+                code = space[call](list(args))
+        except SystemExit as e:
+            code = e.code if isinstance(e.code, int) else 0 if e.code is None else 1
+        out, err = out.buffer.getvalue(), err.buffer.getvalue()
+    return subprocess.CompletedProcess([script, *args], code or 0, out, err)
+
+
+class Helper:
+    """The T3 helper (src/setup/nullovation-t3-links.py) as the passes run it: helper('watch', '--once'), helper('open',
+    link). Its code is loaded once and each run starts clean, as a new process would, in the environment given; the fake t3
+    command it starts, a Python script of the pass's, runs here too. `real` runs it as Windows does, in a process of its own,
+    and so does a run from a thread of the pass's, beside another.
+
+    made_by(message) names the builder of a message the helper sent ('merge_prompt', 'review_prompt', ...), and again(message)
+    whether it was built to ask for the same thing once more: so a pass checks which message went, never how it is worded."""
+    SCRIPT = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
+
+    def __init__(self, env):
+        self.env, self.made, self.says = env, {}, {}
+
+    def __call__(self, *args):
+        if threading.current_thread() is not threading.main_thread():      # two at once: a process each, as on the PC
+            return self.real(*args)
+        return _run_here(self.SCRIPT, [str(a) for a in args], self.env, call='main', wrap=self._wrap)
+
+    def real(self, *args):
+        return subprocess.run([sys.executable, str(self.SCRIPT), *map(str, args)], env=self.env, capture_output=True, timeout=120, stdin=subprocess.DEVNULL)
+
+    def _wrap(self, space):
+        def kept(name, build):
+            names = inspect.signature(build)
+            def f(*a, **k):
+                text = build(*a, **k)
+                self.made[text] = name, bool(names.bind(*a, **k).arguments.get('again'))
+                return text
+            return f
+        self.says = {k: v for k, v in space.items() if k in ('READ_FIRST', 'LEFT_THERE')}
+        for name, thing in list(space.items()):
+            if callable(thing) and (name.endswith('_prompt') or name == 'task_message'):
+                space[name] = kept(name, thing)
+
+        class Starts:                                # subprocess as the helper sees it: a Python script runs here
+            def __getattr__(self, name): return getattr(subprocess, name)
+            @staticmethod
+            def run(argv, **k):
+                if str(argv[0]) == sys.executable and str(argv[1]).endswith('.py'):
+                    return _run_here(argv[1], [str(a) for a in argv[2:]], k.get('env') or os.environ.copy(), k.get('input') or b'')
+                return subprocess.run(argv, **k)
+        space['subprocess'] = Starts()
+
+    def _of(self, message):
+        found = [t for t in self.made if t and t in (message or '')]
+        return self.made[max(found, key=len)] if found else (None, False)
+
+    def holds(self, message, name):
+        """Whether the message carries one of the helper's standing instructions, by its name there (READ_FIRST, LEFT_THERE)."""
+        text = self.says[name]
+        return ('\n'.join(text) if isinstance(text, list) else text) in message
+
+    def made_by(self, message): return self._of(message)[0]
+    def again(self, message): return self._of(message)[1]
 
 
 def round_news(pg, pid, tid, title, undo=False):

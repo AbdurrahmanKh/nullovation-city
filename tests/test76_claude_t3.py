@@ -3,7 +3,7 @@ Round 2): the greyed T3 tile takes the focus and a tap and says why under the ti
 is (F6.12), checked on a live tile in test53 and test55. Open T3 keeping a held send (F6.1) is checked in test56, with the T3 helper."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, DATA, TEST_CITY
+from testkit import FILE, SHOTS, DATA, TEST_CITY, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -15,7 +15,7 @@ with sync_playwright() as p:
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     ev(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: 'l-t3', label: '', url: {json.dumps(folder)}, icon: 'folder', shortcut: true }}); changed(p); }}""")

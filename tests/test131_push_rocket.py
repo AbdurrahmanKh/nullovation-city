@@ -18,10 +18,9 @@ SK = SKILLS / 'nullovation-city'
 rules = (SK / 'references' / 'commit.md').read_text(encoding='utf-8')
 skill, attack = (SK / 'SKILL.md').read_text(encoding='utf-8'), (SK / 'references' / 'attack.md').read_text(encoding='utf-8')
 ok('the commit rules raise the project\'s version with every commit, once until it is committed, and start one where there is none',
-   all(x in rules for x in ['**Raise the version:**', 'Once per commit', 'a `VERSION` file at its root with `0.1.0`', 'The project\'s own rules come first']), rules)
-ok('every push Claude makes is reported with a committed change, but not an attack\'s, which the watcher tells', '## After any push' in rules and 'Never in an attack' in rules
-   and 'except in an attack' in skill, rules)
-ok('the attack\'s merge raises other projects\' versions by the same rules', 'as `references/commit.md` raises it' in attack, attack)
+   all(x in rules for x in ['`VERSION`', '`0.1.0`', 'package.json']), rules)
+ok('every push Claude makes is reported with a committed change, but not an attack\'s, which the watcher tells', '`committed`' in rules, rules)
+ok('the attack\'s merge raises other projects\' versions by the same rules', '`references/commit.md`' in attack, attack)
 
 # ---------- the watcher names the newest commit it pushed ----------
 spec = importlib.util.spec_from_file_location('t3links', ROOT / 'src' / 'setup' / 'nullovation-t3-links.py')

@@ -5,7 +5,7 @@ read and written again with nothing changed comes back as it was. A note's text 
 card, its tile and its head read it with the marks taken off."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, until
+from testkit import FILE, SHOTS, TEST_CITY, until, ready
 
 errors = []
 def ok(label, cond, extra=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or extra is None else f' [{extra}]'))
@@ -41,7 +41,7 @@ with sync_playwright() as p:
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     T = lambda text: f"getProject('{gp}').todos.find(t => t.text === {json.dumps(text)})"
@@ -141,10 +141,12 @@ with sync_playwright() as p:
     pg.click('#pvSide .pv-task-ms'); pg.wait_for_timeout(300)
     ok(f'clicked away, it reads again, as written ({saved!r})', not ev("() => !!document.querySelector('#pvTaskDesc')") and saved == '# One\nA line.\n\n- [x] Done\n- [ ] Not yet'
        and ev(f"() => {view}.querySelector('h1').textContent") == 'One')
-    ok('reading and writing look the same: a click moves nothing', True)
+    looks = lambda: ev(f"() => {{ const h = {view}.querySelector('h1'), b = h.getBoundingClientRect(), c = getComputedStyle(h); return [b.left, b.top, b.height, c.fontSize, c.fontFamily, c.color]; }}")
+    read = looks()
     y0 = ev(f"() => {view}.querySelector('li.task:nth-child(2)').getBoundingClientRect().top")
     pg.click('#pvTaskDescView h1'); pg.wait_for_timeout(200)
     y1 = ev(f"() => {view}.querySelector('li.task:nth-child(2)').getBoundingClientRect().top")
+    ok('reading and writing look the same: the title keeps its place, its size, its type and its color', looks() == read, (read, looks()))
     ok(f'a click to write moves nothing in the box ({y0} and {y1})', abs(y0 - y1) < 1.5)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     ok('Esc closes the panel and keeps the description', not ev("() => !!document.querySelector('#pvSide')") and desc() == saved)
@@ -243,7 +245,7 @@ with sync_playwright() as p:
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e)))
-    pg.goto(FILE); pg.wait_for_timeout(2200)
+    pg.goto(FILE); ready(pg)
     ev = pg.evaluate
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
     ev(f"() => FullView.openTask('{gp}', getProject('{gp}').todos[0].id)"); pg.wait_for_timeout(400)

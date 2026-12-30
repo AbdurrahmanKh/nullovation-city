@@ -4,14 +4,14 @@ lanterns let go and fly away in front of him, waiting while a panel is over the 
 repeat counts for each tick, reopening takes one down, the mouse on one says its task and a click opens it."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, SHOTS, TEST_CITY, until
+from testkit import fast_clock, pass_time, FILE, SHOTS, TEST_CITY, until
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else f'  got {got}'))
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome')
-    ctx = b.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1)
+    ctx = b.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1); fast_clock(ctx)
     ctx.add_init_script(TEST_CITY)
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
@@ -64,14 +64,14 @@ with sync_playwright() as p:
     ls = {l['tid']: l['slot'] for l in up()}
     ok('one more, and the oldest lets go to make room, the others staying where they hang',
        len(ls) == 12 and 'ln0' not in ls and ls['op0'] == slots['ln0'] and all(ls[k] == v for k, v in slots.items() if k != 'ln0') and flying() == 1, (ls, flying()))
-    ev("() => Light.setMode('night')"); pg.wait_for_timeout(1700)
+    ev("() => Light.setMode('night')"); pass_time(pg, 1700)
     pg.screenshot(path=str(SHOTS / '1240-lanterns-night.png'))
     ev("() => Light.setMode('day')"); pg.wait_for_timeout(300)
     pg.screenshot(path=str(SHOTS / '1241-lanterns-day.png'))
 
     # ---------- the mouse, and a click ----------
     until(pg, lambda: flying() == 0, 20000)
-    only([T[0]]); pg.wait_for_timeout(1600)
+    only([T[0]]); pass_time(pg, 1600)
     def css():
         q = up()[0]
         return ev("([x, y]) => { const [a, b] = MapView.worldCss(x, y), r = document.querySelector('#map').getBoundingClientRect(); return [a + r.left, b + r.top]; }", [q['x'], q['y']])
@@ -85,7 +85,7 @@ with sync_playwright() as p:
     ok('past midnight it is still up', len(up()) == 1 and flying() == 0, (up(), flying()))
     at('2026-12-26T09:00'); ev("() => { Lanterns._test.away(); }")
     pg.mouse.move(700, 300)
-    pg.wait_for_timeout(1300)
+    pass_time(pg, 1300)
     ok('the next day, with a panel over the map, it waits', len(up()) == 1 and flying() == 0, (up(), flying()))
     ev("() => FullView.close()"); pg.wait_for_timeout(400)
     ok('a building\'s status card is left open on the map', ev("() => Bubble.isOpen()"))
@@ -96,7 +96,7 @@ with sync_playwright() as p:
     ev("([pid, a]) => { const p = getProject(pid); p.todos.push({ ...JSON.parse(JSON.stringify(p.todos.find(t => t))), id: 'new', text: 'This morning', doneAt: new Date(a).getTime() }); Lanterns.refresh(); }", [gp, '2026-12-26T08:50'])
     pg.mouse.move(710, 310)
     ok('at the city, it lets go in front of you, and this morning\'s stays', until(pg, lambda: [l['tid'] for l in up()] == ['new'] and flying() == 1, 6000), (up(), flying()))
-    pg.wait_for_timeout(3500); pg.screenshot(path=str(SHOTS / '1242-lanterns-fly.png'))
+    pass_time(pg, 3500); pg.screenshot(path=str(SHOTS / '1242-lanterns-fly.png'))
     ok('and is gone out of sight', until(pg, lambda: flying() == 0, 20000), flying())
     kept = json.loads(ev("() => localStorage.getItem('nullovation-city:lanterns')"))
     ok('only what has flown is kept, in this browser', kept == {'freed': ev("() => new Date('2026-12-26T05:00').getTime()")}, kept)

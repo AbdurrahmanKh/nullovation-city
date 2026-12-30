@@ -6,7 +6,7 @@ reports stay with their message past 13 hours, and a street party waits again af
 closed is kept across a reload too, checked in test56 where the fake T3 holds one."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, TEST_CITY, round_news
+from testkit import FILE, TEST_CITY, round_news, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -18,7 +18,7 @@ with sync_playwright() as p:
     ctx.add_init_script("try { if (!sessionStorage.getItem('nc-t95')) { sessionStorage.setItem('nc-t95', '1'); localStorage.setItem('nullovation-city:light', 'day'); } } catch (e) {}")
     pg = ctx.new_page()
     pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); pg.wait_for_timeout(2000); pg.evaluate("() => News._test.whole(true)")
+    pg.goto(FILE); ready(pg, 2000); pg.evaluate("() => News._test.whole(true)")
     ev = pg.evaluate
     settle = lambda ms=400: pg.wait_for_timeout(ms)
     gp = ev("() => DB.projects.find(p => p.name === 'Garden planner').id")
@@ -110,13 +110,13 @@ with sync_playwright() as p:
     ev(f"() => Proxima.announce(getProject('{gp}'), getProject('{gp}').milestones[0], 3)"); settle()
     parties = lambda: ev("() => Proxima._test.queue().filter(x => typeof x !== 'string').map(x => x.key)")
     ok('the party waits in News', parties() == [mid], parties())
-    pg.reload(); pg.wait_for_timeout(2000); pg.evaluate("() => News._test.whole(true)")
+    pg.reload(); ready(pg, 2000); pg.evaluate("() => News._test.whole(true)")
     ok(f'after a reload the party still waits ({parties()})', parties() == [mid] and ev("() => Proxima.waiting()") >= 1)
     heard = ev("""() => { Proxima.open(); for (let i = 0; i < 6; i++) { if (Proxima.saying() === 'milestone') { document.querySelector('#pxSayClose').click(); return true; }
         const n = document.querySelector('#pxSayNext'); if (!n || n.disabled) return false; n.click(); } return false; }""")
     settle()
     ok('its x hears it', heard and parties() == [] and ev("() => Proxima._test.state().parties.length") == 0)
-    pg.reload(); pg.wait_for_timeout(2000); pg.evaluate("() => News._test.whole(true)")
+    pg.reload(); ready(pg, 2000); pg.evaluate("() => News._test.whole(true)")
     ok('heard, it does not come back after a reload', parties() == [])
     b.close()
 

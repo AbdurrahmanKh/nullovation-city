@@ -6,7 +6,7 @@ higher; a page that scrolls takes no room from the arrows; ten pages and more ke
 where an arrow was. Inside the building there are none since The Leader's Terminal: each page is a row."""
 import json, sys
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until, panel
+from testkit import SOME, FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until, panel
 
 errors, fails = [], []
 def ok(label, cond, got=None):
@@ -75,7 +75,7 @@ with sync_playwright() as p:
     js(f"() => {{ News._test.whole(false); FullView.open('{gp}'); }}"); pg.wait_for_selector('#pvLeader .ch-tile'); pg.wait_for_timeout(500)
     v = panel(pg)
     ok('inside the building each page is a row, with no arrows to flip', len(v['rows']) == 4 and not js("() => !!document.querySelector('#pvLeader .lc-pg, #pvLeader .lc-pager')"), v['rows'])
-    ok('the one that waits on you has no x, and the others have one', [(r['state'], r['x']) for r in v['rows']][0] == ('Tick it off?', False) and all(r['x'] for r in v['rows'][1:]), v['rows'])
+    ok('the one that waits on you has no x, and the others have one', [(r['state'], r['x']) for r in v['rows']][0] == (SOME, False) and all(r['x'] for r in v['rows'][1:]), v['rows'])
     js("() => { FullView.close(); News._test.whole(true); }"); pg.wait_for_timeout(400)
 
     # ---------- the status card: its top stays as its pages get longer and shorter ----------
