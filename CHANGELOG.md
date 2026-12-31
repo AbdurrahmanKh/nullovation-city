@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.33 (2027-01-01)
+
+The knowledge file is light (his task "Make the knowledge file light").
+- **A short file, always loaded:** what the city is, the rules that hold everywhere, and a list of topics with when to open each. A conversation started 54% full because of the old one, and starts about 6% full now.
+- **32 topics** in `docs/knowledge/` hold everything else, word for word: how it works, its code, its tests, its decisions and what is open.
+- **A note for each topic** (`.claude/rules/`) shows which one to read when Claude opens its code.
+- **Old rules that a newer one replaced** are marked, with what holds now; none was deleted.
+- **An attack's tasks** write in their own topics, so they no longer change the same lines of one file. The line that listed every version and the test counts are not written any more.
+- **`tools/knowledge.py`** lists the topics, says what does not hold together, and finds a line that went missing.
+
 ## 1.1.32 (2027-01-01)
 
 Search lists its matches under the field (his task "Search that finds the task, not only its building").

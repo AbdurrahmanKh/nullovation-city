@@ -42,8 +42,11 @@ GitHub Pages serves `index.html` straight from the branch: in Settings, Pages, p
 - `tests/`: the test passes, `testkit.py` for their shared setup, and `run_tests.py`.
 - `tools/pack.py`: the source archive that carries the work to a claude.ai chat and back.
 - `tools/pack_skill.py`: the city's skill as the file claude.ai takes, checked against its limits first.
-- `docs/nullovation-city-knowledge.md`: everything about the tool: features, code, data, art, decisions and open items.
-- `CLAUDE.md`: the working rules for Claude Code. It imports the knowledge file.
+- `docs/nullovation-city-knowledge.md`: the rules that hold everywhere and the list of topics.
+- `docs/knowledge/`: everything about the tool, a file for each topic: how it works, its code, its tests, decisions and open items.
+- `.claude/rules/`: which topic each piece of code belongs to, shown to Claude Code when it opens that code.
+- `tools/knowledge.py`: lists the topics and checks that they hold together.
+- `CLAUDE.md`: the working rules for Claude Code. It imports the short knowledge file.
 - `.claude/skills/`: the `nullovation-city` skill (tasks, plans, updates and building designs), where Claude Code loads it.
 
 ## Art

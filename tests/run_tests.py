@@ -97,7 +97,7 @@ COVERS = [
     ('.claude/skills/', (11, 17, 43, 45, 113, 119, 130, 149)),
 ]
 # the files the passes read; a change anywhere else is not theirs to check
-WATCHED = ['src', 'docs', 'tools', '.claude/skills', 'tests/*.py', 'art/**/*.py', 'art/**/*.md',
+WATCHED = ['src', 'docs', 'tools', '.claude/skills', '.claude/rules', 'tests/*.py', 'art/**/*.py', 'art/**/*.md',
            'build.py', 'CHANGELOG.md', 'CLAUDE.md', 'README.md', 'requirements.txt', '.gitignore', '.nojekyll']
 
 

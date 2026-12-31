@@ -1,6 +1,6 @@
 """Pass 17: the source travels. No browser: it checks that the build, tests and art scripts work from any folder,
 that the archive carries what a new chat or Claude Code needs, and that applying an archive is safe."""
-import os, pathlib, re, subprocess, sys, tempfile, zipfile
+import os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile
 from testkit import ROOT, VERSION
 
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -64,7 +64,45 @@ named = sorted({m for m in re.findall(r'`([\w./-]+\.(?:py|md|json|ps1))`', claud
 missing = [m for m in named if not (ROOT / m).exists()]
 ok(f'every file CLAUDE.md names exists ({len(named)} named; missing {missing or "none"})', named and not missing)
 knowledge = ROOT / 'docs' / 'nullovation-city-knowledge.md'
-ok('the knowledge file is in docs/ and states this version', knowledge.exists() and f'version {VERSION}' in knowledge.read_text(encoding='utf-8'))
+top = re.search(r'^## (\S+)', (ROOT / 'CHANGELOG.md').read_text(encoding='utf-8'), re.M)
+ok(f'the changelog starts with this version ({top and top.group(1)})', top is not None and top.group(1) == VERSION)
+# the knowledge by topic (1.1.33): a short file always loaded, the rest opened when a task needs it
+sys.path.insert(0, str(ROOT / 'tools'))
+import knowledge as topics
+wrong = topics.problems()
+ok(f'the knowledge holds together: {len(topics.topics())} topics, each listed, every module with its topic and its row, and the short file short '
+   f'({wrong or "nothing wrong"})', knowledge.exists() and len(topics.topics()) > 1 and not wrong)
+with tempfile.TemporaryDirectory() as tmp:
+    tmp = pathlib.Path(tmp) / 'copy'
+    for part in ('docs', '.claude/rules', 'src/js'):
+        shutil.copytree(ROOT / part, tmp / part)
+    one = sorted((tmp / 'docs' / 'knowledge').glob('*.md'))[0]
+    whole = one.read_text(encoding='utf-8')
+    git = lambda *a: subprocess.run(['git', '-c', 'user.name=t', '-c', 'user.email=t@t', '-c', 'core.autocrlf=false', *a], cwd=tmp, capture_output=True, check=True)
+    git('init', '-q'), git('add', '-A'), git('commit', '-qm', 'one')
+    words = next(l for l in whole.split('\n') if len(l) > 80 and whole.count(l) == 1)
+    kept = topics.lost('HEAD', tmp)
+    one.write_text(whole.replace(words, 'other words'), encoding='utf-8', newline='\n')
+    ok('a line taken out of a topic is found, and nothing else', not kept and topics.lost('HEAD', tmp) == [words])
+    one.write_text(whole, encoding='utf-8', newline='\n')
+    (tmp / 'src' / 'js' / '99-new.js').write_text('', encoding='utf-8')
+    new = topics.problems(tmp)
+    (tmp / 'src' / 'js' / '99-new.js').unlink()
+    (tmp / 'docs' / 'knowledge' / 'extra.md').write_text('# Extra\n', encoding='utf-8')
+    extra = topics.problems(tmp)
+    (tmp / 'docs' / 'knowledge' / 'extra.md').rename(tmp / 'docs' / 'knowledge' / 'claude.md')
+    taken = topics.problems(tmp)
+    (tmp / 'docs' / 'knowledge' / 'claude.md').unlink()
+    ok('a topic named claude is turned down: Windows takes it for a CLAUDE.md, which Claude Code loads by itself', len(taken) == 2)
+    one.unlink()
+    gone = topics.problems(tmp)
+    one.write_text(whole, encoding='utf-8', newline='\n')
+    short = tmp / 'docs' / 'nullovation-city-knowledge.md'
+    short.write_text(short.read_text(encoding='utf-8') + 'x' * topics.MOST, encoding='utf-8', newline='\n')
+    long = topics.problems(tmp)
+    ok('a module with no topic, a topic not listed, a listed one gone and a short file grown long are each named',
+       len(new) == 2 and all('99-new' in x for x in new) and len(extra) == 1 and 'extra' in extra[0]
+       and any(one.stem in x for x in gone) and len(long) == 1)
 skills = sorted(p.parent.name for p in (ROOT / '.claude' / 'skills').glob('*/SKILL.md'))
 names = [re.search(r'^name:\s*"?([\w-]+)"?', (ROOT / '.claude' / 'skills' / s / 'SKILL.md').read_text(encoding='utf-8'), re.M) for s in skills]
 skill_md = (ROOT / '.claude' / 'skills' / 'nullovation-city' / 'SKILL.md').read_text(encoding='utf-8')
@@ -75,7 +113,6 @@ ok(f'one skill for the city (0.1.72): tasks, plans, updates and building designs
    and (ROOT / '.claude' / 'skills' / 'nullovation-city' / 'references' / 'builder.md').exists() and 'references/builder.md' in skill_md)
 
 # what claude.ai takes (26 December 2026): it turned 0.1.12 down for a compatibility line of 684 characters, 500 at most
-sys.path.insert(0, str(ROOT / 'tools'))
 import pack_skill
 head = pack_skill.header(skill_md)
 ok('the skill keeps to claude.ai\'s limits: ' + ', '.join(f'{k} {len(head.get(k, ""))} of {most}' for k, most in pack_skill.LIMITS.items())
@@ -102,7 +139,8 @@ with tempfile.TemporaryDirectory() as tmp:
     ok(f'pack_skill.py writes nullovation-city.skill, the folder at its top, every file whole with LF line ends ({len(held)} files)', r.returncode == 0
        and held == {f'nullovation-city/{p.relative_to(folder).as_posix()}': p.read_bytes().replace(b'\r\n', b'\n') for p in pack_skill.files(folder)})
 
-texts = [ROOT / 'CLAUDE.md', ROOT / 'README.md', ROOT / 'CHANGELOG.md', ROOT / 'requirements.txt', knowledge,
+texts = [ROOT / 'CLAUDE.md', ROOT / 'README.md', ROOT / 'CHANGELOG.md', ROOT / 'requirements.txt', knowledge, ROOT / 'tools' / 'knowledge.py',
+         *(ROOT / 'docs' / 'knowledge').glob('*.md'), *(ROOT / '.claude' / 'rules').glob('*.md'),
          ROOT / 'tests' / 'testkit.py', ROOT / 'tests' / 'run_tests.py', ROOT / 'tools' / 'pack.py',
          ROOT / 'tools' / 'pack_skill.py', ROOT / 'build.py',
          ROOT / 'tests' / 'test17_source.py', ROOT / 'art' / 'sources' / 'README.md',
@@ -117,7 +155,7 @@ with tempfile.TemporaryDirectory() as tmp:
     archive = tmp / f'nullovation-city-source-v{VERSION}.zip'
     ok(f'pack.py writes nullovation-city-source-v{VERSION}.zip', r.returncode == 0 and archive.exists())
     names = zipfile.ZipFile(archive).namelist() if archive.exists() else []
-    need = ['nc/CLAUDE.md', 'nc/README.md', 'nc/docs/nullovation-city-knowledge.md', 'nc/src/VERSION', 'nc/build.py',
+    need = ['nc/CLAUDE.md', 'nc/README.md', 'nc/docs/nullovation-city-knowledge.md', 'nc/docs/knowledge/code.md', 'nc/.claude/rules/code.md', 'nc/src/VERSION', 'nc/build.py',
             'nc/tests/testkit.py', 'nc/tests/run_tests.py', 'nc/tools/pack.py', 'nc/src/buildings/meta.json', 'nc/index.html',
             'nc/.claude/skills/nullovation-city/SKILL.md', 'nc/.claude/skills/nullovation-city/references/builder.md',
             'nc/src/portraits/gus.png', 'nc/src/portraits/proxima.png', 'nc/src/portraits/quill.png', 'nc/sw.js', 'nc/src/app/manifest.webmanifest', 'nc/src/app/sw.js']

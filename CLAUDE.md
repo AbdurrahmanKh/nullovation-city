@@ -4,13 +4,14 @@ Abdurrahman's personal project tracker, drawn as an isometric pixel-art city. Ev
 
 @docs/nullovation-city-knowledge.md
 
-The file imported above is the knowledge file: features, code, data, art, skills, decisions and open items. Read it before answering anything about the tool, and treat its Decisions section as settled. Build on what was decided; do not re-argue it unless Abdurrahman reopens it. Verify against the source, not memory: read the code, data or files before stating how something works or what was decided.
+The file imported above is short: the rules that hold everywhere, and the list of topics in `docs/knowledge/`, which hold the rest: features, code, data, art, skills, decisions and open items. Open the topics a task touches before you answer, propose or build anything, and treat their decisions as settled. Build on what was decided; do not re-argue it unless Abdurrahman reopens it. Verify against the source, not memory: read the code, data or files before stating how something works or what was decided.
 
 ## Where things go
 
 - `src/`: everything the page is built from, and nothing else: `VERSION`, `body.html`, `style.css`, the modules in `src/js/`, the shipped buildings and lots in `src/buildings/`, the characters' portraits in `src/portraits/`, Claude's airship in `src/air/`, the fonts, the setups for folder links and Claude Code at work in `src/setup/`, and the installed app's manifest, icons and service worker source in `src/app/`.
 - `art/`: how the buildings are drawn. `art/kit/` is the 256 px kit, `art/buildings/` has one script per building, `art/lots/` the park lots, `art/props/` the street props, `art/canon/` the original 128 px designs, `art/sources/` the stills a script starts from, and `art/projects/` the art for Abdurrahman's own projects, which git leaves out, and `art/app/` the app's icon. Scripts render into `art/out/`.
 - `tests/`: the passes, `tests/testkit.py` and `tests/run_tests.py`. `tools/`: `tools/pack.py`, `tools/pack_skill.py`, which packs the city's skill for claude.ai, and `tools/open_c.py`, which opens the pixel font's c in the city's copy from the upstream file in `tools/fonts/`.
+- `docs/`: `docs/nullovation-city-knowledge.md`, always loaded, its topics in `docs/knowledge/`, and the plans and reports. `.claude/rules/` has one note a topic, which names the code that belongs to it. `tools/knowledge.py` lists the topics and says what does not hold together.
 - The root keeps `build.py`, `index.html` (the page it builds), `sw.js` (the app's service worker, built beside the page since a worker only looks after its own folder), the docs and the config. New files go in their folder, never the root.
 
 ## Setup, once per machine
@@ -39,7 +40,11 @@ The file imported above is the knowledge file: features, code, data, art, skills
 - When a change to a script in `src/setup/` needs a PC to run that setup again, raise its `SETUP` number: the city then says the one on the PC is old, under the logo and through whoever holds the reports (`src/js/69-setups.js`).
 - Back every change with tests: add checks for new behavior, run `--changed` after each edit while working, then run all passes once before calling the work done, and fix or explain every failure.
 - Look before presenting: open the screenshots of what changed, and for art, show side-by-side comparisons.
-- Keep `docs/nullovation-city-knowledge.md` true: the version line, features, code, decisions and open items.
+- Keep the knowledge true, in the topic it belongs to: how it works now, its code's row, its pass, the decision with his words, and what is open. Say it once, as short as it reads well.
+  - When something replaces an older line, add a line under that one that begins `**Replaced since <version>:**` and says what holds now, and where. Never delete a decision or his words.
+  - No history of versions and no test counts there: `CHANGELOG.md` and the logs hold them.
+  - The short file changes only when a rule that holds everywhere does, or the list of topics.
+  - A new module gets its row in its topic's Code and its place in that topic's note in `.claude/rules/`; test17 fails while one is missing.
 - Never branch, commit or push, and never add or change a remote: Abdurrahman does all of git himself. Work in the folder and leave the changes for him to commit, unless he tells you to. He tells you to in an attack (since 1.0.0), where each task commits on its own branch and the merge thread commits and pushes, as `.claude/skills/nullovation-city/references/attack.md` says (The New Attack System, Round 1, B1); and when he presses Commit and push on your page in the city, or asks in his own words, where you commit and push as `.claude/skills/nullovation-city/references/commit.md` says (Commit and Push Button, Round 1, R2). Every commit follows that file's rules and never credits Claude. With an update to the city, send the commit message as its `commit` change, so he can commit with one press. After every build, end with the push description: a one-line summary, and a description as bullet points, one per addition or change, each saying what it is and what it does; each in its own code block, ready to paste into GitHub Desktop. It says what changed in the tool, as anyone would write it in a repo's history: no test counts or check numbers.
 - Report briefly: what changed, the new version, and the test count.
 
@@ -47,7 +52,7 @@ The file imported above is the knowledge file: features, code, data, art, skills
 
 The source travels as `nullovation-city-source-v<version>.zip`, with one `nc/` folder inside. Chats in the Nullovation City project on claude.ai unzip it into `/home/claude`, which makes `/home/claude/nc`, and work there.
 
-- To continue in a chat: `python3 tools/pack.py` writes the archive one folder up, beside this folder. Abdurrahman attaches it to the chat, and replaces the project's knowledge file with `docs/nullovation-city-knowledge.md` when it changed.
+- To continue in a chat: `python3 tools/pack.py` writes the archive one folder up, beside this folder. Abdurrahman attaches it to the chat, and replaces the project's knowledge file with `docs/nullovation-city-knowledge.md` when it changed; its topics travel in the archive, in `docs/knowledge/`.
 - When a chat delivers a new archive: once Abdurrahman has committed his work, run `python3 tools/pack.py --apply <path to the zip> --dry-run` to see what changes, then the same without `--dry-run`. It refuses an archive older than this folder. Then build, run the tests, and hand him the chat's report as the commit message.
 
 ## Decisions
@@ -67,7 +72,7 @@ The source travels as `nullovation-city-source-v<version>.zip`, with one `nc/` f
 
 - Art fidelity over reinvention: when refining a building, keep its original design, size and proportions, and add detail, color and character. Never simplify, shrink, or swap in a different design unless asked.
 - The style: pastel sci-fi in SNES-era pixel art, colorful with a lead color, never white on white, a little strange. The city hall, Abdurrahman's own building, is the standard to reach.
-- Building art is 256 px wide, true pixel art, 2:1 isometric, lit from the top left, with a 1 px dark outline, drawn on the plot geometry in the knowledge file. Animations are GIFs with calm motion.
+- Building art is 256 px wide, true pixel art, 2:1 isometric, lit from the top left, with a 1 px dark outline, drawn on the plot geometry in `docs/knowledge/art.md`. Animations are GIFs with calm motion.
 - Every GIF must decode exactly in the tool's own decoder. Optimize with `art/slim_gifs.py`, which keeps a file only if it decodes pixel-identical and smaller.
 - Show redesigns and new buildings for approval before installing them in the tool.
 - No image model runs here. Images are drawn in code, or made by Abdurrahman in a service such as PixelLab from the city skill's building prompts.
