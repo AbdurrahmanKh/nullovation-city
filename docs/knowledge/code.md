@@ -109,7 +109,7 @@ Abdurrahman's task "Make the knowledge file light" in Nullovation City Hall, Opt
 
 ### Decided: Versioning
 
-- **Versioning:** the tool started at 0.1.0. Every small fix or UI change bumps the patch (0.1.1, 0.1.2, and so on). 1.0.0 is the attack system's build, at his word on 18 December 2026, "I want the city to be 1.0.0 after this" (`docs/attack-plan.md`); until then it waited for production. 1.1.0 came on 29 December 2026, after 1.0.52, at his word while an attack of seven tasks merged: "after the final merge: I want you to make the app 1.1.0 please"; it changed nothing else in the tool. The version shows in very small text under the side bar logo.
+- **Versioning:** the tool started at 0.1.0. Every small fix or UI change bumps the patch (0.1.1, 0.1.2, and so on). 1.0.0 is the attack system's build, at his word on 18 December 2026, "I want the city to be 1.0.0 after this" (`docs/attack-plan.md`); until then it waited for production. 1.1.0 came on 29 December 2026, after 1.0.52, at his word while an attack of seven tasks merged: "after the final merge: I want you to make the app 1.1.0 please"; it changed nothing else in the tool. 1.2.0 came the same way on 1 January 2027, after 1.1.34: "when this is all done, let the version be 1.2.0". The version shows in very small text under the side bar logo.
 
 ### Decided: Repo layout
 

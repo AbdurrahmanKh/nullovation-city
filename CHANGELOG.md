@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.2.0 (2027-01-01)
+
+The city is 1.2.0, at Abdurrahman's word ("when this is all done, let the version be 1.2.0"), after the attack of 31 December, whose last task is 1.1.34. Nothing else changes in the tool; patches go on from here.
+
 ## 1.1.34 (2027-01-01)
 
 Take it from here: a building's leader makes its own attack, and every attack ends in one report (his task "The one-click-attack").
