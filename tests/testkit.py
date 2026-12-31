@@ -417,7 +417,7 @@ def round_news(pg, pid, tid, title, undo=False):
 # The leader's panel inside a building as it reads (77-chat.js, The Leader's Terminal): whose it is, its rows, the head of
 # the conversation in view, the leader's own bubbles, his, and what waits on him over the box with its buttons.
 PANEL = """() => { const c = document.querySelector('#pvLeader .ch'); if (!c) return null;
-  const T = e => (e ? [...e.childNodes].map(n => n.nodeType === 3 ? n.textContent : n.classList.contains('sr-only') ? '' : T(n)).join('').replace(/\\s+/g, ' ').trim() : '');
+  const T = e => (e ? [...e.childNodes].map(n => n.nodeType === 3 ? n.textContent : n.classList.contains('sr-only') ? '' : n.classList.contains('ty') ? n.textContent : T(n)).join('').replace(/\\s+/g, ' ').trim() : '');
   const all = (s, f) => [...c.querySelectorAll(s)].map(f), words = e => T(e.querySelector('.ch-text'));
   return { name: T(c.querySelector('.ld-name')), role: T(c.querySelector('.ch-who-n > span')), quiet: c.classList.contains('alone'), title: T(c.querySelector('.ch-title')), line: T(c.querySelector('.ch-line')),
     rows: all('.ch-tile', t => ({ k: t.querySelector('[data-k]').dataset.k, name: T(t.querySelector('.ch-tile-t')), state: T(t.querySelector('.ch-tile-s > span:nth-child(2)')), on: t.classList.contains('on'), x: !!t.querySelector('.ch-x') })),

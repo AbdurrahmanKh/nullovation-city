@@ -145,7 +145,7 @@ const ClaudeWork = (() => {
       /* a session closed after it finished is no news: it finished already */
       if (!primed || s.ended || !['done', 'waiting', 'failed'].includes(s.state) || now - s.at > 120e3) continue;
       const p = owner(s, index);
-      if (p && typeof Sound !== 'undefined') Sound.claude(s.state, p);
+      if (p && !LeaderVoice.session(p, s)) Sound.claude(s.state, p);      // inside that building its leader calls instead (77-voice.js)
     }
     for (const k of [...lastState.keys()]) if (!keep.has(k)) lastState.delete(k);
     primed = true;

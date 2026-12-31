@@ -337,6 +337,7 @@ const toast = (() => {
     el.className = 'toast show' + (kind ? ' ' + kind : '') + (acts.length || stay ? ' has-act' : '') + (lead ? ' has-lead' : '');
     clearTimeout(t);
     if (!stay) t = setTimeout(hide, kind === 'error' || acts.length ? 6000 : 3200);
+    LeaderVoice.toasted(el, lead);                           // inside its building the leader says it aloud
   };
 })();
 

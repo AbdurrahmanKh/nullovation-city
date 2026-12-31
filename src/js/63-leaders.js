@@ -953,6 +953,7 @@ const Leaders = (() => {
     const lead = h('span', { class: 'toast-lead' }, face(l, 40),
       h('span', { class: 'toast-who' }, h('b', { class: 'ld-name', dir: 'auto' }, leaderName(l)), h('span', { dir: 'auto' }, p.name)));
     lead.style.setProperty('--ld', l.color);
+    lead.dataset.pid = p.id;                                 // whose building, for its voice there (77-voice.js)
     return lead;
   }
 

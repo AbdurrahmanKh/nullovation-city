@@ -5,7 +5,7 @@ news in the leaders' place; Gus is as he was; and Motion on Still holds all of i
 import json
 from playwright.sync_api import sync_playwright
 from PIL import Image, ImageChops
-from testkit import FILE, SHOTS, TEST_CITY, round_news, ready
+from testkit import FILE, SHOTS, TEST_CITY, round_news, ready, until
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -91,7 +91,7 @@ with sync_playwright() as p:
         const d = Math.abs(a.phase - c.phase); return Math.min(d, a.dur - d); }}""")
     ok(f'a face drawn while hidden falls in step once it shows ({late and round(late)} ms apart)', late is not None and late < 60)
     ev("() => Leaders.close(false)"); ev("() => Bubble.close()")
-    ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(600)
+    ev(f"() => FullView.open('{gp}')"); until(pg, "() => !document.querySelector('#pvLeader .talking') && LeaderVoice._test.now().done", 6000)      # it talks as he steps in (test155)
     lc = face('#pvLeader .ld-face')
     ok(f'the face in its panel breathes ({lc})', lc and lc['breathes'] and lc['anim'] == 'face-breathe' and lc['w'] == 84)
     ev("() => FullView.close()"); pg.wait_for_timeout(300)

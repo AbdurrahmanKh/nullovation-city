@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.22 (2026-12-31)
+
+A leader talks inside its building again (his task "Leader has no voice anymore", Leader Voices, Round 1).
+- **Its words aloud:** its line as you step into a building with nothing going on, a new message of Claude's in the conversation in view, the last one of a conversation with a red dot, and its short lines at the foot of the screen, typing out in the voice it is tuned to. A click shows the rest.
+- **Its hello** as you step in: a beep for each syllable of its name, the same every time.
+- **A call for you,** in place of the alert while you are inside its building: Hm-hm? for a question or a wizard round, Yoo-hoo! for an OK, Uh-oh when it stopped, Ta-da! when it is done; and Mm-hm once Claude read what you wrote.
+- **A long message** comes in at its first line, and the leader's faces bob while it talks.
+- **Silent** over words you have seen before, and on Still but for its hello and calls. On the map, out of view and with voices off, the alerts play as before.
+
 ## 1.1.21 (2026-12-31)
 
 An attack shows as tracks too, to see where its hours went (his task "Show an attack as tracks, to see where its hours went", from Attack UX: Creative, Round 1).

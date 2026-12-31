@@ -166,7 +166,7 @@ with sync_playwright() as p:
     pg.keyboard.type('/garden Weed the beds'); pg.keyboard.press('Enter'); pg.wait_for_timeout(300)
     ok(f'a task added from the line over the map ({said()})', said() == ['added'])
     quiet(); clear()
-    js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(500)
+    js(f"() => FullView.open('{gp}')"); until(pg, "() => !LeaderVoice._test.now() || LeaderVoice._test.now().done", 6000); clear()      # its leader's hello and line first (test155)
     arch = pg.locator('.task .mark-archive').first
     arch.hover(); arch.click(); pg.wait_for_timeout(300)
     ok(f'a done task archived by hand files itself away ({said()})', said() == ['archive'])

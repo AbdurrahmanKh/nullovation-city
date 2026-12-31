@@ -114,6 +114,7 @@ const RoundRead = (() => {
     const say = root.querySelector('#rrSay-' + view);
     if (!say || !talk || say.classList.contains('typing') || (view === 'mid' && large)) return;      // said once, in the large view over the building's
     const T = typed[view] || (typed[view] = News.typer('#rrSay-' + view, '#rrFace-' + view)), l = holderOf('rounds');
+    if (T.state().id !== 'rd:' + talk) LeaderVoice.hush();           // one at a time
     T.speak('rd:' + talk, l ? 'ld:' + l.id : sp.k);
   }
   return { isOpen, open: openIt, flip, canAnswer, el, drawn, words };

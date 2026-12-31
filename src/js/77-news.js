@@ -513,8 +513,11 @@ const News = (() => {
       else { rep.sid = s.session; if (s.state === 'done') attach(p, rep, s); }
     });
     flush = true;
+    if (rounds.length && (!s || s.state === 'done')) LeaderVoice.call('ask', p);      // a round with no finish still to come: a question for you
     return rep;
   }
+  /* Whether the turn a session just ended sent a round that waits for your answers. */
+  const sentRound = (p, s) => st.reports.some(r => r.pid === p.id && r.sid === s.session && (!r.fin || r.fin === s.at) && (r.rounds || []).some(x => { const t = p.todos.find(y => y.id === x.tid); return !!t && roundWaits(p, t); }));
   /* Whether Claude is still at a task, so its ask to tick it off is too early to show ("While the task is working, the
      Done should be removed. It is not done."): a turn not over on the task, or, for a task with no conversation of its
      own, the turn that sent the ask. A task merged in an attack has its own, so the merge thread at work on the next one
@@ -978,12 +981,16 @@ const News = (() => {
   let typeMs = LINE_MS;
   const graphemes = str => (typeof Intl !== 'undefined' && Intl.Segmenter
     ? [...new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(str)].map(x => x.segment) : Array.from(str));
+  /* Each { e, gs, at }: a span, its letters, and how many come before it. A long message is a word a span, so a page of
+     it stays light. */
+  const BY_WORDS = 700;
   function letters(root) {
-    const out = [];
+    const out = [], cut = root.textContent.length > BY_WORDS ? str => str.match(/\s+|\S+/g) || [] : graphemes;
+    let at = 0;
     const walk = node => {
       for (const c of [...node.childNodes]) {
         if (c.nodeType === 3) {
-          const parts = graphemes(c.data).map(ch => { const s = document.createElement('span'); s.className = 'ty'; s.textContent = ch; out.push(s); return s; });
+          const parts = cut(c.data).map(x => { const e = document.createElement('span'), gs = graphemes(x); e.className = 'ty'; e.textContent = x; out.push({ e, gs, at }); at += gs.length; return e; });
           c.replaceWith(...parts);
         } else if (c.nodeType === 1) walk(c);
       }
@@ -994,43 +1001,51 @@ const News = (() => {
   /* A bubble's line and face: speak(id, who) types the line, paced by the clock a frame at a time, so a busy map makes
      no letter wait; who is the voice it carries (Sound.say), a speaker or a voice itself, and its speed paces the
      letters too (0.1.82), so a quick voice types its line quicker. The voice never goes faster for a longer line: past
-     3 seconds only the words do, and it stops when they are in (1.0.16). */
+     3 seconds only the words do, and it stops when they are in (1.0.16). textSel and faceSel are selectors, or functions
+     that give the line's element and the faces that talk; after: milliseconds until it starts (77-voice.js). */
   function typer(textSel, faceSel) {
     let talk = { id: null, n: 0, done: false, raf: 0, voice: null };
+    const line = () => (typeof textSel === 'function' ? textSel() : $(textSel)), faces = () => (typeof faceSel === 'function' ? faceSel() : [$(faceSel)]).filter(Boolean);
     const quiet = () => { if (talk.voice) talk.voice.stop(); talk.voice = null; };
     /* A click on the words while they type (1.0.16, S1): the rest shows with the next frame and the voice stops. A link
        in the line keeps its own click. */
     const skip = e => { if (!e.target.closest('a, button')) { quiet(); talk.done = true; } };
-    function speak(id, who = null) {
-      const el = $(textSel), f = $(faceSel);
+    function speak(id, who = null, after = 0) {
+      const el = line();
       cancelAnimationFrame(talk.raf);
-      if (talk.id !== id) { quiet(); talk = { id, n: 0, done: false, raf: 0, voice: null }; }
+      if (talk.id !== id) { quiet(); talk = { id, n: 0, done: false, raf: 0, voice: null, from: performance.now() + after, until: 0 }; }
       if (talk.done || Motion.still() || typeMs <= 0) { settle(); return; }
       const ls = letters(el);
       if (!ls.length) { settle(); return; }
       const speed = who && typeof Sound !== 'undefined' && Sound.voices ? Sound.voices.speed(who) : 1;
-      const { every, step, said } = linePace(ls.length, speed, typeMs);
-      talk.n = Math.min(talk.n, ls.length);
-      ls.slice(0, talk.n).forEach(x => x.classList.add('on'));
+      const gs = ls.flatMap(x => x.gs), { every, step, said } = linePace(gs.length, speed, typeMs);
+      let i = 0;
+      const show = () => { while (i < ls.length && ls[i].at < talk.n) ls[i++].e.classList.add('on'); };
+      talk.n = Math.min(talk.n, gs.length);
+      show();
       el.classList.add('typing');
       el.onclick = skip;
-      if (f) f.classList.add('talking');
-      if (!talk.voice && who && typeof Sound !== 'undefined') talk.voice = Sound.say(who, ls.slice(talk.n, talk.n + said(ls.length - talk.n)).map(x => x.textContent), step / 1000);
-      const t0 = performance.now() - talk.n * every;
+      let still = true;
+      const bob = () => { still = false; for (const f of faces()) f.classList.add('talking'); };
+      const start = performance.now(), t0 = Math.max(start - talk.n * every, talk.from);
+      if (!talk.voice && who && typeof Sound !== 'undefined') talk.voice = Sound.say(who, gs.slice(talk.n, talk.n + said(gs.length - talk.n)), step / 1000, Math.max(0, talk.from - start) / 1000);
+      talk.until = t0 + gs.length * every;
       const frame = now => {
-        if (!document.contains(ls[0])) return;                      // drawn again: that draw carries on
-        const n = Math.min(ls.length, Math.floor((now - t0) / every) + 1);
-        while (talk.n < n) ls[talk.n++].classList.add('on');
-        if (talk.done || talk.n >= ls.length) settle(); else talk.raf = requestAnimationFrame(frame);
+        if (!document.contains(ls[0].e)) return;                    // drawn again: that draw carries on
+        if (still && now >= t0) bob();
+        talk.n = Math.max(talk.n, Math.min(gs.length, Math.floor((now - t0) / every) + 1));
+        show();
+        if (talk.done || talk.n >= gs.length) settle(); else talk.raf = requestAnimationFrame(frame);
       };
+      if (start >= t0) bob();
       talk.raf = requestAnimationFrame(frame);
     }
     /* The line whole: its letters back to plain words, the face at rest. */
     function settle() {
       cancelAnimationFrame(talk.raf);
       if (talk.id) talk.done = true;
-      const el = $(textSel), f = $(faceSel);
-      if (f) f.classList.remove('talking');
+      const el = line();
+      for (const f of faces()) f.classList.remove('talking');
       if (!el) return;
       el.classList.remove('typing');
       el.onclick = null;
@@ -1041,7 +1056,8 @@ const News = (() => {
     }
     /* Closed: the line stops, voice and all. */
     function hush() { settle(); quiet(); talk = { id: null, n: 0, done: false, raf: 0, voice: null }; }
-    return { speak, settle, hush, state: () => ({ id: talk.id, n: talk.n, done: talk.done }) };
+    /* left: the milliseconds its words still take. */
+    return { speak, settle, hush, left: () => (talk.id && !talk.done && talk.until ? Math.max(0, talk.until - performance.now()) : 0), state: () => ({ id: talk.id, n: talk.n, done: talk.done }) };
   }
   const T = typer('#ldSayText', '#ldSayFace');
   const hush = () => T.hush();
@@ -2150,7 +2166,7 @@ const News = (() => {
       [...add.notes, ...add.updated].forEach(id => newer.add(id)); return { id: r.id, at: r.at, add }; };
     return { said, added: mine.filter(r => r.add).reverse().map(once).reverse().filter(x => addLive(p, x.add)), committed: mine.filter(r => r.commits && r.commits.length).map(r => ({ id: r.id, at: r.at, els: () => committedEls([r]) })) };
   }
-  return { init, check, claude, ticked, add, report, madeByHand, stillAt, commitsSince, renderSection, take, release, card, cardPages, openFace, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, speakerOf, speakerFor, faceOf,
+  return { init, check, claude, ticked, add, report, sentRound, madeByHand, stillAt, commitsSince, renderSection, take, release, card, cardPages, openFace, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, speakerOf, speakerFor, faceOf,
     /* for the leader's panel: a building's pages, what waits on each, its own news, and a page's x */
     pagesFor: p => cardList(p, 'view'), kindOf, isClaudes, partsOf, linesOf, greeting, leftIn, addedTiles: (p, add) => addedTiles(p, add, null, 'view'), unseenPg, sawPg, workOn, sureThread, sessOf,
     close: (p, pg) => xOut(p, pg, 'view'),

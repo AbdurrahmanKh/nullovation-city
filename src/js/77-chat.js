@@ -277,10 +277,10 @@ const Chat = (() => {
   /* ---------- the messages of a conversation, in blocks: each kept as it is until its own words change ---------- */
   function blocks(p, c, size) {
     const out = [], sp = News.speakerOf(p), fs = sp.k + (sp.l && Leaders.url(sp.l.id) ? '1' : '0'), d = c.doc, id = c.th ? c.th.id : '';
-    const put = (k, sig, make, upd = null) => out.push({ k, sig: fs + '|' + sig, make, upd });
-    const el = (k, e) => put(k, e.outerHTML.replace(/--breath-at: ?-?\d+ms/g, ''), () => e);       // a face breathes on: that alone is no change
+    const put = (k, sig, make, upd = null, is = '') => out.push({ k, sig: fs + '|' + sig, make, upd, is });        // is: says, its leader's words; mine or read, yours (newWords)
+    const el = (k, e, is) => put(k, e.outerHTML.replace(/--breath-at: ?-?\d+ms/g, ''), () => e, null, is);       // a face breathes on: that alone is no change
     const isOpen = k => opened.has(c.key + k);
-    const says = (k, o) => el(k, bubbleEl({ face: faceEl(sp), ...o }));
+    const says = (k, o) => el(k, bubbleEl({ face: faceEl(sp), ...o }), 'says');
     if (c.news) { for (const l of News.linesOf(c.news)) newsBlock(l, says, el); return out; }
     /* what T3 holds, in its order */
     const rows = [], answers = new Map(), more = [], turn = c.run && d ? d.turn : 0;       // a turn's last words are its answer once it is over
@@ -331,7 +331,7 @@ const Chat = (() => {
       }
       if (r.t === 'answer' || r.t === 'note') {
         const last1 = !(nx && nx.t === 'answer' && same);
-        put(r.k, [r.i.text.length, Object.keys(r.i.pics || {}).length, r.at, last1, r.i.more].join(), () => bubbleEl({ kids: [md(r.i.text, r.i.pics), r.i.more ? h('p', { class: 'ch-cutoff' }, 'T3 has more of it.') : null], text: r.i.text, time: r.at, tail: last1, face: faceEl(sp, last1) }));
+        put(r.k, [r.i.text.length, Object.keys(r.i.pics || {}).length, r.at, last1, r.i.more].join(), () => bubbleEl({ kids: [md(r.i.text, r.i.pics), r.i.more ? h('p', { class: 'ch-cutoff' }, 'T3 has more of it.') : null], text: r.i.text, time: r.at, tail: last1, face: faceEl(sp, last1) }), null, 'says');
       } else if (r.t === 'added') el(r.k, addedEl(p, sp, r));
       else if (r.t === 'commit') el(r.k, h('div', { class: 'ch-did' }, ...r.els()));
       else if (r.t === 'reply') {
@@ -345,7 +345,7 @@ const Chat = (() => {
       put(k, [r.text.length, files.map(f => f.file + f.name).join(), time, r.mark, tail, long, r.queued, e ? e.why : ''].join(), () => bubbleEl({ mine: true, kids: wordsOf(r.text, files), text: r.text, time, mark: r.mark, tail, queued: r.queued, long, cls: e ? 'pending' : '',
         foot: r.mark === 'bad' ? h('div', { class: 'ch-bad' }, h('span', null, /^(No word|The city was)/.test(e.why || '') ? e.why : 'Not sent: ' + (e.why || 'T3 did not take it.')),
           h('button', { class: 'btn btn-small ch-again', type: 'button', 'data-sent': e.id }, 'Send it'),
-          h('button', { class: 'icon-btn ch-forget', type: 'button', 'data-sent': e.id, 'aria-label': 'Take it back', title: 'Take it back: it is not sent', html: iconSvg('close', 10) })) : null }));
+          h('button', { class: 'icon-btn ch-forget', type: 'button', 'data-sent': e.id, 'aria-label': 'Take it back', title: 'Take it back: it is not sent', html: iconSvg('close', 10) })) : null }), null, r.mark === 'two' ? 'read' : 'mine');
     }
     function foldLine(k, words, time, body, cls, sig = '') {
       const on = !!body && isOpen(k);
@@ -648,7 +648,48 @@ const Chat = (() => {
     }
     /* what a card shows is seen, as on the status card (Messages Stay, Round 1) */
     for (const x of quiet ? m.cs : c ? [c] : []) for (const pg of x.pages) News.sawPg(pg);
+    if (v.root.isConnected) speakUp(v);                      // inside the building once it stands in the page again (settle)
     RoundRead.drawn(v.root, v.size, sp, !!pop);
+  }
+
+  /* ---------- what its leader says of it (Leader Voices, Round 1; 77-voice.js says it) ---------- */
+  /* Which words are new since the last drawing. In a conversation that just came into view: its last ones, when it had
+     something new (dot), or the first of a building with nothing going on as you step in. After that, a bubble of
+     Claude's that was not there, while you are at the end. What a conversation holds as it is first read is not new. */
+  function newWords(v, m, bs, came, goes, dot, quiet) {
+    const c = quiet ? null : m.c, says = bs.filter(b => b.is === 'says'), read = bs.filter(b => b.is === 'read').length;
+    const talk = c && !c.news, base = talk && c.doc ? 'whole' : 'part', w = v.words;
+    if (goes) { v.words = { base: 'whole', heard: new Set(), read: 0, due: false }; return; }      // a new talk of yours has its thread: all of it is new
+    if (came || !w || v.stepped === 'draw') v.words = { base: '', heard: new Set(), read, due: quiet ? !!v.stepped : dot };
+    if (v.stepped === 'draw') v.stepped = 'say';
+    if (talk && c.th && !c.doc && comes()) return;           // its messages are read in a moment
+    if (talk && c.doc && c.doc.turn && !(c.run || c.bg || c.ask || c.approval || c.hookAsks || c.failed)) return;       // its turn is over, and its last words still to be read
+    const n = v.words, first = !n.base || (n.base === 'part' && base === 'whole');
+    if (!first && n.base === 'whole' && base === 'part') return;
+    if (first) {
+      const x = talk ? says[says.length - 1] : says[0];
+      if (n.due && x && !(talk && bs.slice(bs.indexOf(x)).some(b => b.is === 'mine' || b.is === 'read'))) v.say = { k: x.k };
+      n.base = base; n.due = false;
+    } else {
+      const x = talk ? says[says.length - 1] : says.find(b => !n.heard.has(b.k) && b.k !== 'greet');
+      if (x && !n.heard.has(x.k) && v.stick) v.say = { k: x.k }; else if (read > n.read) v.say = { read: true };
+    }
+    n.heard = new Set([...n.heard, ...says.map(b => b.k)]); n.read = read;
+  }
+  const comes = () => T3.watching() && !T3.closed() && T3.keepsChats();
+  function speakUp(v) {
+    const s = v.say, p = getProject(v.pid), key = v.key, away = v.size === 'mid' && !!pop;        // the large one talks, not the one behind it
+    v.say = null;
+    if (v.stepped) { v.stepped = ''; if (!away) LeaderVoice.hello(p); }
+    if (s && s.read && !away) LeaderVoice.read(p);
+    const row = () => { const x = inView(v) && v.key === key && v.blocks.get(s.k); return x && x.el.isConnected ? x.el : null; }, e = s && s.k && !away && !document.hidden ? row() : null;
+    if (!e) { LeaderVoice.check(); return; }
+    if (e.offsetHeight > v.flow.clientHeight - 16) {         // taller than the panel: from its first line
+      v.stick = false;
+      v.flow.scrollTop += e.getBoundingClientRect().top - v.flow.getBoundingClientRect().top - 12;
+      spot(v);
+    }
+    LeaderVoice.say([v.size, p.id, key, s.k].join('|'), News.speakerOf(p), () => { const r = row(); return r && r.querySelector('.ch-text'); }, () => { const r = row(); return r && r.querySelector('.ch-face .ld-face'); });
   }
   /* Something in the messages opened, folded or answered: drawn again where they are, or with what it opened in view, its
      top first where it is taller than the panel. */
@@ -816,8 +857,10 @@ const Chat = (() => {
   function drawFlow(v, p, m, quiet) {
     const c = m.c, key = quiet ? 'quiet' : c ? c.key : 'new';
     let whole = v.first;                                      // drawn from nothing: no word of it is new
-    if (v.key !== key) { const goes = v.key && v.key.startsWith('x:') && key.startsWith('t:'); v.key = key; if (!goes) { v.blocks.clear(); v.inn.replaceChildren(); v.stick = whole = true; } }
+    const came = v.key !== key, goes = came && !!v.key && v.key.startsWith('x:') && key.startsWith('t:');
+    if (came) { v.key = key; if (!goes) { v.blocks.clear(); v.inn.replaceChildren(); v.stick = whole = true; } }
     const bs = quiet || !c ? quietBlocks(p, quiet ? m.cs : [], !quiet) : blocks(p, c, v.size), keep = new Set(bs.map(b => b.k));
+    newWords(v, m, bs, came, goes, !!c && c.dot, quiet);
     for (const [k, x] of v.blocks) if (!keep.has(k)) { x.el.remove(); v.blocks.delete(k); }
     let prev = null;
     for (const b of bs) {
@@ -841,12 +884,12 @@ const Chat = (() => {
   /* A building with nothing going on (Round 2, M3, 18), or a new talk: its leader's words, its news a bubble each with
      an x, else where the building stands. */
   function quietBlocks(p, cs, withFace) {
-    const out = [], news = cs.filter(c => c.news), sp = News.speakerOf(p), put = (k, e) => out.push({ k, sig: e.outerHTML, make: () => e });
+    const out = [], news = cs.filter(c => c.news), sp = News.speakerOf(p), put = (k, e, is = '') => out.push({ k, sig: e.outerHTML, make: () => e, is });
     for (const c of news) for (const l of News.linesOf(c.news)) {
-      put('l' + l.k, bubbleEl({ kids: [h('p', { dir: 'auto' }, ...l.nodes)], time: l.at, cls: 'noface', foot: h('button', { class: 'icon-btn ch-x', type: 'button', 'data-x': c.key, 'aria-label': 'Take it away', title: 'Take it away', html: iconSvg('close', 11), onclick: () => drop(p, c.key) }) }));
+      put('l' + l.k, bubbleEl({ kids: [h('p', { dir: 'auto' }, ...l.nodes)], time: l.at, cls: 'noface', foot: h('button', { class: 'icon-btn ch-x', type: 'button', 'data-x': c.key, 'aria-label': 'Take it away', title: 'Take it away', html: iconSvg('close', 11), onclick: () => drop(p, c.key) }) }), 'says');
       if (l.acts.length) put('b' + l.k, h('div', { class: 'ch-acts' }, ...l.acts));
     }
-    if (!news.length) put('greet', bubbleEl({ kids: [h('p', { dir: 'auto' }, ...News.greeting(p))], face: withFace ? faceEl(sp) : null, cls: withFace ? '' : 'noface' }));
+    if (!news.length) put('greet', bubbleEl({ kids: [h('p', { dir: 'auto' }, ...News.greeting(p))], face: withFace ? faceEl(sp) : null, cls: withFace ? '' : 'noface' }), 'says');
     return out;
   }
 
@@ -1013,6 +1056,8 @@ const Chat = (() => {
     mid.place = [mid.stick, mid.top, mid.listTop, mid.listLeft];                // its scrolling, which the page takes away with it
     return h('div', { id: 'pvLeader', class: 'ch-card' }, mid.root);
   }
+  /* Stepping into a building: its leader says hello, and what is new there. */
+  function stepIn() { if (!mid) mid = makeView('mid'); mid.stepped = 'draw'; }
   function settle() {
     if (!inView(mid)) return;
     const [stick, top, lt, ll] = mid.place || [true, 0, 0, 0], g = mid.had;
@@ -1022,6 +1067,7 @@ const Chat = (() => {
     spot(mid);
     showTile(mid);
     mid.had = null;
+    speakUp(mid);
     if (g && g.el.isConnected && !mid.root.contains(document.activeElement)) { g.el.focus({ preventScroll: true }); if (g.sel) try { mid.ta.setSelectionRange(...g.sel); } catch (e) { /* its words changed */ } }
     seeing();
   }
@@ -1050,6 +1096,7 @@ const Chat = (() => {
     pop.remove(); pop = null; full.pid = '';
     if (!FullView.shows(pid) && Bubble.openId() !== pid) release(pid);
     refresh();
+    LeaderVoice.check();
     if (refocus) { const pl = back; if (pl && pl.el.isConnected) pl.el.focus({ preventScroll: true }); focusBack(pl); }
     back = null;
     seeing();
@@ -1168,7 +1215,7 @@ const Chat = (() => {
     document.documentElement.style.setProperty('--ch-bg', 'url(' + cv.toDataURL() + ')');
   }
 
-  return { can, card, settle, still, ended: p => ended(p), refresh, release, openFull, closeFull, openThread, openPage, answered, ofPage, lastEl, askEl, boxEl, isFull: () => !!pop,
+  return { can, card, stepIn, settle, still, ended: p => ended(p), refresh, release, openFull, closeFull, openThread, openPage, answered, ofPage, lastEl, askEl, boxEl, isFull: () => !!pop, isIn: pid => !!pop && full.pid === pid,
     _test: { foldOf, ownWords, message, model: pid => { const m = model(getProject(pid)); return { quiet: m.quiet, on: m.c ? m.c.key : at.get(pid) || '', rows: m.cs.map(c => ({ key: c.key, kind: c.kind, name: c.news ? lineText(c) : c.name, state: c.state, line: c.line, run: !!c.run, bg: !!c.bg, dot: !!c.dot })) }; },
       sent: () => JSON.parse(JSON.stringify(sent)), acted: () => { actedAt = Date.now(); }, view: s => (s === 'full' ? full : mid), forget: () => { editSent(() => { sent = []; }); at.clear(); kept.clear(); drafts.clear(); picks.clear(); pickFiles.clear(); opened.clear(); ChatFiles._test.clear(); } } };
 })();

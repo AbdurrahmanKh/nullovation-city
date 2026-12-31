@@ -122,6 +122,7 @@ const FullView = (() => {
     }
     const switching = openId !== id;
     openId = id;
+    if (switching) Chat.stepIn();                            // its leader says hello
     if (switching) { allNotes = false; editing = null; adding = null; closeMenu(); closeSide(); }
     render();
     if (switching) root.scrollTop = 0;
@@ -139,6 +140,7 @@ const FullView = (() => {
     closePopover(); closeMenu(); closeSide(); OpenInClaude.close();
     const was = openId;
     root.remove(); root = null; openId = null; editing = null;
+    LeaderVoice.check();                                   // and stops talking
     News.release(was);                                     // its leader card's news, read
     Bubble.refresh(); Bubble.position();
     if (getProject(was) && App.selectedId === was) MapView.glideTo(was);   // back to the middle of the map, out of the strip beside the view (X21)

@@ -1889,8 +1889,14 @@ li.ms-archived { display: flex; padding: 2px 0 0; }
 .breathes > * { transform: translateY(1px); animation: face-breathe var(--breath, 4400ms) steps(1, end) var(--breath-at, 0ms) infinite; }
 @keyframes face-breathe { 0% { transform: translateY(1px); } 60% { transform: translateY(0); } 94% { transform: translateY(1px); } }
 .ld-say-face.talking .breathes > * { animation: face-talk 620ms steps(1, end) infinite; }
+.ld-face.talking.breathes > * { animation: face-talk 620ms steps(1, end) infinite; }      /* inside its building, and on a toast there (77-voice.js) */
+.ch-text.typing, .toast-msg.typing { cursor: pointer; }
+.ch-text.typing .ty, .toast-msg.typing .ty { opacity: 0; }
+.ch-text.typing .ty.on, .toast-msg.typing .ty.on { opacity: 1; }
+.ch-text.typing li:not(:has(.ty.on))::marker { color: transparent; }
+.ch-text.typing :is(code, pre):not(:has(.ty.on)) { visibility: hidden; }
 @keyframes face-talk { 0% { transform: translateY(0); } 18% { transform: translateY(1px); } 34% { transform: translateY(0); } 58% { transform: translateY(1px); } 70% { transform: translateY(0); } 88% { transform: translateY(1px); } }
-.m-still .breathes > *, .m-still .ld-say-face.talking .breathes > * { animation: none; }
+.m-still .breathes > *, .m-still .ld-face.talking.breathes > *, .m-still .ld-say-face.talking .breathes > * { animation: none; }
 .gus-say-text.typing .ty { opacity: 0; }
 .gus-say-text.typing .ty.on { opacity: 1; }
 .ld-says.typing .ty { opacity: 0; }                                  /* the leaders' card in its bubble types its words too (0.1.96) */

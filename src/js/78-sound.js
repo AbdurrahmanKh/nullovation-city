@@ -308,7 +308,7 @@ const Sound = (() => {
   const waves = tn => (tn < 0.25 ? [['triangle', 1 - tn / 0.25], ['pulse0.5', tn / 0.25]] : [['pulse' + dutyOf(tn), 1]]);
   /* A robot speaks in two steady notes, further apart the wider its range. */
   const robotStep = r => (r <= 0 ? 0 : r <= 2 ? 3 : r <= 5 ? 7 : 12);
-  function blip(A, t, f, dur, v, dest, lfo, jitter) {
+  function blip(A, t, f, dur, v, dest, lfo, jitter, bend = []) {      // bend: notes it steps to as it sounds, [seconds in, Hz]
     const c = A.ctx, g = c.createGain(), p = g.gain, peak = 0.15;
     if (v.robot) { p.setValueAtTime(0, t); p.linearRampToValueAtTime(peak, t + 0.001); p.setValueAtTime(peak, t + Math.max(0.002, dur - 0.006)); p.linearRampToValueAtTime(0, t + Math.max(0.004, dur)); }
     else { const a = 0.002, hold = dur * 0.6; p.setValueAtTime(0.0001, t); p.linearRampToValueAtTime(peak, t + a); p.setValueAtTime(peak, t + a + hold); p.linearRampToValueAtTime(0, t + Math.max(dur, a + hold + 0.01)); }
@@ -316,17 +316,19 @@ const Sound = (() => {
       if (w < 0.001) continue;
       const s = mkOsc(A, type, f, t, t + dur), pg = c.createGain();
       s.detune.value = jitter; if (lfo) lfo.connect(s.detune);
+      for (const [at, hz] of bend) s.frequency.setValueAtTime(hz, t + at);
       pg.gain.value = w * (loud(type) ? 0.55 : 1); s.connect(pg); pg.connect(g);
     }
     g.connect(dest);
   }
-  /* chars: the line's letters from the one typing next; step: seconds a letter, the voice's speed in it already. */
-  function talk(A, t, v, chars, step) {
+  /* What a voice's beeps go through for so many seconds: its gain, its metal, its shake, and its radio with a click at
+     each end. t: when the first beep may sound; shut(): the last click, and how long it all takes. */
+  function throat(A, t, v, secs) {
     const c = A.ctx, bus = c.createGain(), t0 = t;
     bus.gain.value = v.gain;
     let out = A.out;
     if (v.radio) { const hp = biq(c, 'highpass', 450, 0.7), lp = biq(c, 'lowpass', 3200, 0.7); hp.connect(lp); lp.connect(A.out); out = hp; t += 0.06; }
-    const end = t + chars.length * step;
+    const end = t + secs;
     if (v.robot) {                       // a metallic ring under it, and a short tin can echo
       const sum = c.createGain(), dry = c.createGain(), ring = c.createGain(), wet = c.createGain(), car = c.createOscillator();
       dry.gain.value = 0.6; ring.gain.value = 0; wet.gain.value = 0.55;
@@ -337,7 +339,11 @@ const Sound = (() => {
     } else bus.connect(out);
     let lfo = null;
     if (v.wobble > 0) { const o = c.createOscillator(); lfo = c.createGain(); o.frequency.value = 6.2; lfo.gain.value = v.wobble * 45; o.connect(lfo); o.start(t); o.stop(end + 0.5); }
-    const R = Math.round(v.range);
+    return { bus, lfo, t, shut: () => { if (v.radio) { radio(A, t0); radio(A, end + 0.04); } return end - t0 + 0.5; } };
+  }
+  /* chars: the line's letters from the one typing next; step: seconds a letter, the voice's speed in it already. */
+  function talk(A, t0, v, chars, step) {
+    const { bus, lfo, t, shut } = throat(A, t0, v, chars.length * step), R = Math.round(v.range);
     let n = 0;
     chars.forEach((ch, i) => {
       if (!lettered(ch) || n++ % v.every) return;
@@ -346,8 +352,41 @@ const Sound = (() => {
       const dur = Math.min(v.len, step * v.every * (v.robot ? 0.8 : 0.92));
       blip(A, t + i * step, v.base * Math.pow(2, semi / 12), dur, v, bus, lfo, v.wobble ? (A.r() * 2 - 1) * v.wobble * 25 : 0);
     });
-    if (v.radio) { radio(A, t0); radio(A, end + 0.04); }
-    return end - t0 + 0.5;
+    return shut();
+  }
+  /* ---------- a leader's calls and its hello (Leader Voices, Round 1, C1): its own beeps on a little tune ----------
+     Said letter by letter a word as short as Uh-oh is one or two quick beeps, so each syllable is one beep held for as
+     long as it lasts, in the leader's own note, tone, shake, robot and radio ("Sure.", 30 December 2026). The tunes are
+     the mock's: up for a question, down when it stopped. A syllable: [when, how long, its notes in semitones over the
+     voice's own, stepped through one after another]. */
+  const CALLS = {
+    ask: [[0, 0.13, [0]], [0.17, 0.33, [0, 4, 7]]],              // Hm-hm?
+    ok: [[0, 0.2, [7]], [0.23, 0.42, [4]]],                      // Yoo-hoo! the two notes everybody calls with
+    stopped: [[0, 0.12, [4]], [0.2, 0.32, [0, -3]]],             // Uh-oh
+    done: [[0, 0.13, [0]], [0.17, 0.5, [7]]],                    // Ta-da!
+    read: [[0, 0.12, [0]], [0.165, 0.2, [2, 5]]],                // Mm-hm
+  };
+  /* A name's syllables, one to four: its groups of vowels, a silent e aside, i-a and i-o as two. */
+  const TITLES = /^(mr|mrs|ms|dr|general|professor|uncle|aunt|captain|sir|chef)\.?$/i;
+  const calledBy = name => { const ws = String(name).trim().split(/\s+/); return ws.length > 1 && TITLES.test(ws[0]) ? ws[ws.length - 1] : ws[0] || ''; };
+  function syllables(word) {
+    const w = word.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+    const n = /[a-z]/.test(w) ? (w.replace(/y(?=[aeiou])/g, '-').replace(/i(?=[ao])/g, 'i-').replace(/([^aeiouyl])e$/, '$1').match(/[aeiouy]+/g) || []).length : Math.ceil([...w].length / 3);
+    return Math.max(1, Math.min(4, n));
+  }
+  /* Its hello: a beep a syllable of its name, two at least, on notes that end home or up, picked from its name, so it is
+     the same every time you step in and seldom another leader's. */
+  const HELLOS = { 2: [[7, 12], [0, 7], [5, 9], [4, 0], [9, 7], [0, 4], [7, 4], [2, 9]], 3: [[0, 4, 7], [7, 4, 9], [5, 7, 12], [0, 7, 4], [4, 7, 5], [9, 7, 12], [2, 5, 9], [7, 9, 5]], 4: [[0, 2, 4, 7], [7, 5, 4, 9], [4, 7, 9, 12], [0, 7, 5, 9]] };
+  function helloOf(v, name) {
+    const l = HELLOS[Math.max(2, syllables(calledBy(name)))], notes = l[Math.floor(rng(hash('hello:' + name))() * l.length)], down = v.base > 300 ? 5 : 0;
+    return notes.map((s, i) => [i * 0.168, i === notes.length - 1 ? 0.36 : 0.15, [s - down]]);
+  }
+  /* A flat voice keeps a tune's shape, only smaller, and a wide one opens it up; a quick voice says it a little quicker. */
+  function sing(A, t0, v, tune) {
+    const k = Math.max(0.62, Math.min(1.3, 0.62 + v.range / 11)), q = Math.max(0.85, Math.min(1.12, v.speed)), last = tune[tune.length - 1];
+    const { bus, lfo, t, shut } = throat(A, t0, v, (last[0] + last[1]) / q), hz = s => v.base * Math.pow(2, Math.round(s * k) / 12);
+    for (const [at, dur, notes] of tune) blip(A, t + at / q, hz(notes[0]), dur / q, v, bus, lfo, 0, notes.slice(1).map((s, i) => [dur / q * (i + 1) * 0.3, hz(s)]));
+    return shut();
   }
   /* How loud a voice is to the ear, saying the greeting: rendered offline and weighed roughly as ears weigh a quiet
      sound (low notes count less), over the moments it sounds, as the voice board measured. */
@@ -467,12 +506,21 @@ const Sound = (() => {
 
   /* A line typing out, a blip per letter; stop() when the bubble closes before it ends. who is a speaker, or a voice
      itself (the leader editor's Hear it). */
-  function say(who, chars, step) {
+  function say(who, chars, step, after = 0) {            // after: seconds until it starts
     if (!who || !chars || !chars.length || !may('voices')) return null;
     const key = typeof who === 'string' ? who : 'preview', v = voiceFor('voices', 0, 1, hash(key));
-    drop(v, talk(v.A, ctx.currentTime + 0.02, voiceOf(who), chars, step));
+    drop(v, after + talk(v.A, ctx.currentTime + 0.02 + after, voiceOf(who), chars, step));
     note2log('voice:' + key, 'voices', 0, 1);
     return { stop: () => { try { v.g.gain.setTargetAtTime(0, ctx.currentTime, 0.02); } catch (e) { /* gone */ } } };
+  }
+
+  /* A leader's call, or its hello, which is made from its name: how many seconds it takes, 0 when nothing may sound. */
+  function call(who, kind, name = '') {
+    if (!may('voices')) return 0;
+    const own = voiceOf(who), v = voiceFor('voices', 0, 1, hash(who + kind)), secs = sing(v.A, ctx.currentTime + 0.02, own, kind === 'hello' ? helloOf(own, name) : CALLS[kind]);
+    drop(v, secs);
+    note2log(kind + ':' + who, 'voices', 0, 1);
+    return secs - 0.5;
   }
 
   /* The street party: the cheer, then its music for as long as it lasts, quieter once its block leaves the view. */
@@ -859,7 +907,7 @@ const Sound = (() => {
 
   return { init, OPTIONS, GROUPS, mode: () => set.mode, setMode, vol: g => set.vol[g], setVol, VOL_DEF, onChange: fn => listeners.push(fn),
     OFTEN_OPTIONS, OFTEN_DEF, often: () => set.often, setOften,
-    ticked, task, claude, bubble, gusAlarm, liftoff, say, party, stopParty, truck,
+    ticked, task, claude, bubble, gusAlarm, liftoff, say, call, party, stopParty, truck,
     /* the voices (31 October): the presets, a leader's own, a speaker's, its speed, and a picked voice's gain */
     voices: { presets: PRESETS, make: V, own: ownVoice, start: startVoice, nearest: nearestPick, of: voiceOf, speed: who => voiceOf(who).speed || 1, loudness },
     /* whether a voice can be heard now, and why not: off, or Character voices at 0% */
@@ -872,7 +920,7 @@ const Sound = (() => {
       /* every sound rendered offline, for its level without ears: peak, loudness, length, and any bad sample */
       city: () => city && { dark: Math.round(city.dark * 100) / 100, street: Math.round(STREET * city.zl * 100) / 100, work: city.zl, layers: city.layersOn, claude: !!city.power, counts: { ...counts },
         f: city.f, ahead: city.layers.map(at => Math.round((at - ctx.currentTime) * 100) / 100), relayAhead: Math.round((city.relayAt - ctx.currentTime) * 100) / 100 },
-      zoomLevel: () => zoomLevel(),
+      zoomLevel: () => zoomLevel(), syllables: name => syllables(calledBy(name)), helloOf, CALLS,
       ids: () => [...Object.keys(TASKS), ...Object.keys(ALERTS), 'liftoff', 'party', 'voice:gus', 'voice:proxima', 'voice:quill', 'voice:ld:x1', ...CITY_IDS],
       render: async (id, secs = 6) => {
         const sr = 44100, c = new OfflineAudioContext(2, Math.ceil(sr * secs), sr), m = masterChain(c, MASTER * VOL_DEF);
@@ -893,6 +941,9 @@ const Sound = (() => {
           else if (id === 'crickets') crickets(A, st, 0, secs);
           return measure(id, await c.startRendering(), sr);
         }
+        /* call:<kind>:<who>, with a name for a hello: a leader's call as it sounds */
+        const said = id.match(/^call:(\w+):([^|]+)\|?(.*)$/);
+        if (said) { const own = voiceOf(said[2]), v = voiceFor('voices', 0, 1, hash(id), c, chain(c, m, STYLE.voices)); sing(v.A, 0.02, own, said[1] === 'hello' ? helloOf(own, said[3]) : CALLS[said[1]]); return measure(id, await c.startRendering(), sr); }
         const group = TASKS[id] || ALERTS[id] || id === 'liftoff' ? 'alerts' : id === 'party' ? 'music' : 'voices';
         const v = voiceFor(group, 0, 1, hash(id), c, chain(c, m, STYLE[group]));
         if (TASKS[id]) TASKS[id](v.A, 0.02);
