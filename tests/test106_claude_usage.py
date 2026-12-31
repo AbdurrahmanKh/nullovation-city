@@ -77,6 +77,12 @@ try:
     u, d, err = look()
     parts = {x['folder']: x['n'] for x in u['parts']}
     ok("weighed by each model's price from T3's list, what is read from the cache at its own", parts == {A: 400, W: 100, B: 500}, parts)
+    # the cafe's own runs: told by their words, since T3 runs them in the project that holds the folder asked for
+    ask = lambda t: json.dumps({'type': 'user', 'timestamp': iso(NOW - 70), 'cwd': B, 'message': {'role': 'user', 'content': t}}) + '\n'
+    (projects / 'b' / 'cafe.jsonl').write_text(ask("[T3 Code: this message came through T3 Code's tools, not from the user typing in this chat.]\n\n# Cafe talk\n\nWrite it.") + msg('c1', B, 250), encoding='utf-8')
+    (projects / 'b' / 'plain.jsonl').write_text(ask([{'type': 'text', 'text': 'What does # Cafe talk mean?'}]) + msg('p1', B, 750), encoding='utf-8')
+    u, d, err = look()
+    ok("the cafe's runs are counted apart, on no folder, and a conversation that only names them stays its folder's", u.get('cafe') == 125 and {x['folder']: x['n'] for x in u['parts']} == {A: 200, W: 50, B: 625}, u)
     r = Helper(env)('--help')
     ok('--help says it reads it, and that it costs no usage', b'costs no usage' in r.stdout)
 finally:

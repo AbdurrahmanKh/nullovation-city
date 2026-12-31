@@ -189,6 +189,9 @@ with sync_playwright() as p:
     ok('P2 the streak, in days, with what today does', pg.text_content('#rpStreak .rp-big') == (f"{st['n']} day" + ('' if st['n'] == 1 else 's')) and
        ('Finish a task today' in pg.text_content('#rpToday') or 'counts already' in pg.text_content('#rpToday') or 'day off' in pg.text_content('#rpToday')))
     ok('and its longest, with its days', str(st['best']['n']) in pg.text_content('#rpLongest'))
+    if not ev("() => busiestByMonth(taskTicks())[0].top.length"):           # a month's first day: nothing finished in it yet
+        ok('on a month\'s first day no building is the busiest yet', not pg.query_selector('#rpBusiest .rp-busy-name') and bool(pg.text_content('#rpBusiest').strip()))
+        ev(f"() => {{ const p = getProject('{nc}'); p.activity.push({{ at: Date.now(), text: 'Done: Draw the first block' }}); changed(p); }}"); pg.wait_for_timeout(150)
     top = ev("() => busiestByMonth(taskTicks())[0].top.map(r => r.p.name).join(' and ')")
     ok('P2 the busiest building of the month, with its building', pg.text_content('#rpBusiest .rp-busy-name') == top and pg.is_visible('#rpBusiest canvas.thumb'))
     ok('and the months before it', ev("() => document.querySelectorAll('#rpMonths li').length") == ev("() => busiestByMonth(taskTicks()).length - 1") >= 1)

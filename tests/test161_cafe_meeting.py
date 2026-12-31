@@ -99,7 +99,8 @@ with sync_playwright() as p:
     ok('its file is put away, its conversation asked to settle, and it says so', len(files(r'^inbox/done/')) == 1 and until(pg, lambda: any('th-1' in (x.get('settle') or []) for x in files(r'^t3/organize-')), 4000) and 'Hana' in toast(), toast())
     ok('the topic is the one he wrote, its building the one Claude named', ev("() => { const m = DB.city.cafeTalks.find(t => t.meeting).meeting; return [m.topic, getProject(m.project).name, m.who.length]; }") == ['Is a grid worth it?', SAMPLE, 3])
     ev("() => Cafe.openPanel()"); pg.wait_for_timeout(300)
-    ok('not heard yet, Conversations keeps its lines back, with a way to read it', ev("() => document.querySelectorAll('.cafe-talk .mt-came').length") == 0 and has('.mt-wait .linkish')); pg.keyboard.press('Escape')
+    ok('not heard yet, Conversations keeps its lines back, with a way to read it', ev("() => document.querySelectorAll('.cafe-talk .mt-came').length") == 0 and has('.mt-wait .linkish'))
+    ok('it is a page of Conversations, named a meeting in the list of days', ev("() => document.querySelector('#cafePick').selectedOptions[0].textContent").endswith('meeting') and ev("() => document.querySelectorAll('#cafePanel .cafe-talk').length") == 1); pg.keyboard.press('Escape')
 
     # ---------- heard, with its strip ----------
     ev("() => { Locals._test.speed(6); Cafe._test.times(400, 6e5, 7e5, 0.6); Cafe.coffee(); }")

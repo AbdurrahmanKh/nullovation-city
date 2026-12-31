@@ -11,12 +11,12 @@
    double-click, or just zoom in close): the exchange plays once, over their heads and in their voices, and the bubble
    goes until the next break, 20 to 40 minutes of open city later. Once every exchange was heard, Coffee plays the day's
    lines again from the start. Break, in its wheel and on its card, asks Claude for a new talk now: Claude's spark turns
-   over the cafe in a mug until it is in. Conversations opens the past ones in a panel.
+   over the cafe in a mug until it is in. Conversations opens the past ones in a panel, a talk a page.
    With the street off, on Still or in the old art style there are no leaders on the map: Coffee then opens the panel.
    A meeting (Meetings at the Cafe, Round 1; 46-meeting.js) is a talk you call: it plays here too, whole and once, before
    any break, with a bubble of its own.
-   How much of Claude the cafe took this week is counted on its own (the watcher runs it in a folder of its own), and
-   said in its panel. What was heard is kept in this browser (nullovation-city:cafe). */
+   Its hour and model, how much of Claude it took this week (the watcher counts its runs apart, by their words), its sign
+   and Take it down are in settings of its own, behind the gear on its card. What was heard is kept in this browser (nullovation-city:cafe). */
 const Cafe = (() => {
   const KEY = 'nullovation-city:cafe';
   const FIRST_MS = 6000, GAP_MS = [20 * 60e3, 40 * 60e3], BREW_MS = 12 * 60e3;
@@ -361,13 +361,15 @@ const Cafe = (() => {
     return 'You heard today\u2019s talk. Coffee plays it again.';
   }
   const actionBtn = (id, icon, label, title, run) => h('button', { class: 'btn btn-small', type: 'button', id, title, onclick: run }, iconEl(icon, 14), label);
+  const SET_TIP = 'Settings: when Claude writes, its sign, and taking it down';
   /* fills the status card for the cafe; the button under it is Coffee, where a building has Enter */
   function card(el) {
     const tail = h('span', { class: 'tail', 'aria-hidden': 'true', html: iconSvg('tail', 24) });
     tail.style.color = 'var(--edge)'; tail.style.setProperty('--ic-o', 'var(--paper)');
     el.replaceChildren(
       h('button', { class: 'icon-btn b-close', type: 'button', 'aria-label': 'Close', html: iconSvg('close', 16), onclick: () => MapView.deselect() }),
-      h('h2', { class: 'b-title', dir: 'auto' }, name()),
+      h('button', { class: 'icon-btn b-gear', id: 'cafeGear', type: 'button', 'aria-label': 'Settings', title: SET_TIP, html: iconSvg('gear', 16), onclick: openSettings }),
+      h('h2', { class: 'b-title b-cafe-title', dir: 'auto' }, name()),
       h('p', { class: 'b-cafe-say', id: 'cafeState' }, stateWords()),
       h('div', { class: 'b-actions b-cafe-acts' },
         actionBtn('cafeBreak', 'claude', 'Break', 'Ask Claude for a new break now', () => askBreak()),
@@ -381,15 +383,18 @@ const Cafe = (() => {
     { icon: 'cup', name: 'Coffee', title: 'Go for a coffee: zoom in and listen', run: coffee },
     { icon: 'claude', name: 'Break', title: 'Ask Claude for a new break now', run: () => askBreak() },
     { icon: 'leader', name: 'Meeting', title: 'Call a meeting: you pick the topic and who comes', run: () => Meeting.form() },
-    { icon: 'chat', name: 'Conversations', title: 'What they said, today and before', run: () => openPanel() }];
+    { icon: 'chat', name: 'Conversations', title: 'What they said, today and before', run: () => openPanel() },
+    { icon: 'gear', name: 'Settings', title: SET_TIP, run: openSettings }];
 
-  /* ---------- Conversations: what they said, the newest first ---------- */
+  /* ---------- Conversations: what they said, a talk a page ----------
+     His task "Show the history in a better way": "why not make it arrows and you can flip one by one? like reports for
+     example?". It opens on the newest; the day between the arrows is a list of every talk. */
   const panelOpen = () => !!$('#cafePanel');
   const dayWords = at => { const d = new Date(at), today = new Date(); const same = d.toDateString() === today.toDateString(); return (same ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')) + ', ' + fmtTime(at); };
   function talkEl(t, newest) {
-    if (t.meeting) return Meeting.el(t);
+    if (t.meeting) return Meeting.el(t, true);
     const whole = !newest || !Locals.showing(), n = whole ? t.exchanges.length : Math.min(st.heard || 0, t.exchanges.length), left = t.exchanges.length - n;
-    const sec = h('section', { class: 'cafe-talk', 'data-id': t.id }, h('h3', { class: 'cafe-day' }, dayWords(t.at), t.asked ? h('span', { class: 'cafe-asked' }, 'a break you asked for') : null));
+    const sec = h('section', { class: 'cafe-talk', 'data-id': t.id }, t.asked ? h('p', { class: 'cafe-asked' }, 'A break you asked for') : null);
     t.exchanges.slice(0, n).forEach((e, k) => {
       const box = h('div', { class: 'cafe-ex' });
       for (const l of e.lines) {
@@ -403,47 +408,83 @@ const Cafe = (() => {
   }
   const pct = v => (v < 0.1 ? 'under 0.1%' : (v < 10 ? Math.round(v * 10) / 10 : Math.round(v)) + '%');
   function usageWords() {
-    const v = watch && watch.folder && typeof Usage !== 'undefined' ? Usage.folderPart(watch.folder) : null;
+    const v = typeof Usage !== 'undefined' ? Usage.cafePart() : null;
     if (!v) return '';
     return v.share <= 0 ? 'The cafe has used nothing of Claude this week.' : 'The cafe is ' + pct(v.share) + ' of what Claude did this week' + (v.week != null ? ', ' + pct(v.week) + ' of your week' : '') + '.';
   }
+  let shown = null;                                              // the talk in view by its id; null the newest, whichever that is
+  const newestFirst = () => talks().slice().reverse();
+  function flip(id) { const all = newestFirst(); shown = all.length && all[0].id === id ? null : id; drawPanel(true); }
+  function nav(all, i) {
+    const arrow = (id, words, to) => h('button', { class: 'icon-btn', type: 'button', id, 'aria-label': words, title: words, html: iconSvg('caretR', 10), disabled: !all[to], onclick: () => flip(all[to].id) });
+    const back = arrow('cafePrev', 'The talk before', i + 1); back.style.transform = 'scaleX(-1)';
+    return h('div', { class: 'px-nav cafe-nav' }, back,
+      h('select', { id: 'cafePick', class: 'field px-pick', 'aria-label': 'Every talk', onchange: e => flip(e.target.value) }, all.map(t => h('option', { value: t.id, selected: t === all[i] }, dayWords(t.at) + (t.meeting ? ', meeting' : '')))),
+      arrow('cafeNext', 'The talk after', i - 1));
+  }
   function panelBody() {
-    const all = talks().slice().reverse(), a = agent(), use = usageWords();
-    return [
-      h('p', { class: 'recap-range', id: 'cafePanelState' }, stateWords()),
-      all.length ? h('div', { class: 'cafe-talks' }, ...all.map(t => talkEl(t, t === cur()))) : null,
-      h('div', { class: 'cafe-foot' },
-        h('p', { class: 'cafe-writes' }, 'Claude writes at ' + hourWords(DB.city.cafeHour) + ' on ' + a.label + ', ' + T3.effortName(a.effort) + '. Change it in Settings, T3.'),
-        use ? h('p', { class: 'cafe-usage', id: 'cafeUsage' }, use) : null,
-        typeof Marquee !== 'undefined' && built() ? Marquee.panel(DB.city.cafe) : null,
-        h('div', { class: 'cafe-foot-acts' },
-          actionBtn('cafePanelBreak', 'claude', 'Break', 'Ask Claude for a new break now', () => askBreak()),
-          h('button', { class: 'btn btn-quiet btn-small', type: 'button', id: 'cafeTakeDown', onclick: takeDown }, 'Take it down')))];
+    const all = newestFirst(); if (!all.length) return [h('p', { class: 'recap-range', id: 'cafePanelState' }, stateWords())];
+    const i = Math.max(0, all.findIndex(t => t.id === shown));
+    return [nav(all, i), h('div', { class: 'cafe-page' }, talkEl(all[i], all[i] === cur()))];
+  }
+  /* left and right flip too; on the list of days they stay the list's own */
+  function flipKey(e) {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight' || e.altKey || e.ctrlKey || e.metaKey || e.target.id === 'cafePick') return;
+    const b = $(e.key === 'ArrowLeft' ? '#cafePrev' : '#cafeNext');
+    if (b) { e.preventDefault(); b.click(); }                     // off at the ends, where a click does nothing
   }
   function openPanel() {
     if (Bubble.openId() === 'cafe') MapView.deselect();
-    Panel.open(name(), [h('div', { class: 'cafe-panel', id: 'cafePanel' }, ...panelBody().filter(Boolean))], 'cr cafe-pop');
+    shown = null;
+    Panel.open('Conversations', [h('div', { class: 'cafe-panel' + (talks().length ? ' cafe-paged' : ''), id: 'cafePanel' }, ...panelBody())], 'cr cafe-pop');
+    $('#cafePanel').closest('.modal').addEventListener('keydown', flipKey);
   }
-  function drawPanel() {
+  /* drawn again: a flip starts at the page's top, news keeps the place; the focus stays on the arrow, or goes to the
+     other one at an end */
+  function drawPanel(flipped = false) {
     const box = $('#cafePanel'); if (!box) return;
-    if (box.querySelector('#pvSignEdit *')) return;               // its sign being changed: left as it is
-    const sc = box.closest('.modal') ? box.closest('.modal').scrollTop : 0;
-    box.replaceChildren(...panelBody().filter(Boolean));
-    if (box.closest('.modal')) box.closest('.modal').scrollTop = sc;
+    const page = box.querySelector('.cafe-page'), sc = page && !flipped ? page.scrollTop : 0, had = box.contains(document.activeElement) ? document.activeElement.id : '';
+    box.classList.toggle('cafe-paged', talks().length > 0);
+    box.replaceChildren(...panelBody());
+    if (sc) box.querySelector('.cafe-page').scrollTop = sc;
+    const el = had && $('#' + had);
+    if (el) (el.disabled ? $(had === 'cafePrev' ? '#cafeNext' : '#cafePrev') : el).focus();
+    if (had && !box.contains(document.activeElement)) box.closest('.modal').focus();
+  }
+
+  /* ---------- its own settings, behind the gear on its card ("its ok to have its own button") ---------- */
+  function openSettings() {
+    if (!built()) return;
+    if (App.selectedId === 'cafe') MapView.deselect();
+    const c = controls('cafeOwn'), use = usageWords();
+    const talk = h('div', null, h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeOwnHour' }, 'Claude writes it at'), c.hour),
+      h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeOwnModel' }, 'On'), c.model, c.effort),
+      Explain.line('cafe', WHEN), use ? h('p', { class: 'cafe-usage', id: 'cafeUsage' }, use) : null);
+    const sec = h('section', null, h('div', { class: 'set-hrow' }, h('h3', { class: 'set-h' }, 'Its talk')), talk);
+    Explain.mark(talk, 'cafe', 'its talk');
+    Panel.open('Cafe settings', [h('div', { class: 'cafe-panel cafe-sets', id: 'cafeSettings' }, sec,
+      typeof Marquee !== 'undefined' ? Marquee.panel(DB.city.cafe) : null,
+      h('div', { class: 'cafe-down' }, h('button', { class: 'btn btn-quiet btn-small', type: 'button', id: 'cafeTakeDown', onclick: takeDown }, 'Take it down')))], 'cr cafe-pop');
   }
 
   /* ---------- Settings, T3: when Claude writes, and on what ---------- */
+  const WHEN = 'Every morning, by itself, once T3 is open. A run while no Claude session is going starts your 5 hour session.';
+  /* the hour, the model and the effort, the same in Settings, T3 and in its own settings */
+  function controls(pre) {
+    const a = agent(), list = T3.AGENTS.filter(x => x.model), efforts = T3.EFFORTS.filter(e => e.id !== 'low');
+    const set = put => { put(); persistSoon(); tellWatcher(); if (Settings.isOpen()) Settings.refresh(); };   // the other place follows
+    const hour = h('input', { type: 'time', id: pre + 'Hour', class: 'set-time', value: DB.city.cafeHour, 'aria-label': 'When Claude writes the cafe\u2019s talk', onchange: e => { const v = e.target.value; if (/^\d\d:\d\d$/.test(v)) set(() => { DB.city.cafeHour = v; }); } });
+    const pick = (id, words, key, options) => h('select', { id: pre + id, class: 'set-select', 'aria-label': words, onchange: e => { const v = e.target.value; set(() => { DB.city.cafeAgent = { ...DB.city.cafeAgent, [key]: v }; }); } }, ...options);
+    return { hour,
+      model: pick('Model', 'The model that writes it', 'model', list.map(x => h('option', { value: x.model, selected: x.model === a.model }, x.short))),
+      effort: pick('Effort', 'Its effort', 'effort', efforts.map(x => h('option', { value: x.id, selected: x.id === a.effort }, x.label))) };
+  }
   function settingsRows() {
     if (!built()) return [];
-    const a = agent(), list = T3.AGENTS.filter(x => x.model), efforts = T3.EFFORTS.filter(e => e.id !== 'low');
-    const hour = h('input', { type: 'time', id: 'cafeHour', class: 'set-time', value: DB.city.cafeHour, 'aria-label': 'When Claude writes the cafe\u2019s talk', onchange: e => { if (/^\d\d:\d\d$/.test(e.target.value)) { DB.city.cafeHour = e.target.value; persistSoon(); tellWatcher(); } } });
-    const model = h('select', { id: 'cafeModel', class: 'set-select', 'aria-label': 'The model that writes it', onchange: e => { DB.city.cafeAgent = { ...DB.city.cafeAgent, model: e.target.value }; persistSoon(); tellWatcher(); } },
-      ...list.map(x => h('option', { value: x.model, selected: x.model === a.model }, x.short)));
-    const effort = h('select', { id: 'cafeEffort', class: 'set-select', 'aria-label': 'Its effort', onchange: e => { DB.city.cafeAgent = { ...DB.city.cafeAgent, effort: e.target.value }; persistSoon(); tellWatcher(); } },
-      ...efforts.map(x => h('option', { value: x.id, selected: x.id === a.effort }, x.label)));
+    const c = controls('cafe');
     return [h('section', { class: 'set-group', id: 'cafeSet' }, h('h3', { class: 'set-h' }, name()),
-      h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeHour' }, 'Claude writes its talk at'), hour, h('span', null, 'on'), model, effort),
-      h('p', { class: 'note' }, 'Every morning, by itself, once T3 is open. A run while no Claude session is going starts your 5 hour session.'))];
+      h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeHour' }, 'Claude writes its talk at'), c.hour, h('span', null, 'on'), c.model, c.effort),
+      h('p', { class: 'note' }, WHEN))];
   }
 
   function init() {
@@ -454,7 +495,7 @@ const Cafe = (() => {
 
   return {
     init, built, scene, name, calls, heardIt, dayWords, namesOf, folder: () => (watch && watch.running ? watch.folder : ''), hurried: () => hurry, lastLine, tick, coffee, askBreak, take, owns, fromWatch, context, writeContext, tellWatcher,
-    marks, items, planted, intro, openList, pickerFold, card, actions, openPanel, settingsRows, brewing, agent,
+    marks, items, planted, intro, openList, pickerFold, card, actions, openPanel, openSettings, settingsRows, brewing, agent,
     state: () => ({ phase, meeting: act && act.meeting ? act.id : null, ex, heard: st.heard || 0, wait: st.wait, talk: st.talk || null, replaying, brewing: brewing(), near: near() }),
     _test: {
       times: (first, gapMin, gapMax, hold = 1) => { firstMs = first; gapMs = [gapMin, gapMax]; holdK = hold; if (st.wait > first) st.wait = first; },

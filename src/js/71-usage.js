@@ -22,12 +22,13 @@ const Usage = (() => {
     const out = { at: d.at, session: win(d.session), week: win(d.week),
       weeks: list(d.weeks, w => num(w.used) && num(w.resets)).map(w => ({ resets: w.resets, used: clamp(Math.round(w.used), 0, 100) })).sort((a, b) => a.resets - b.resets),
       outs: list(d.outs, o => num(o.at) && num(o.resets)).map(o => ({ at: o.at, resets: o.resets, week: o.week === true })),
-      parts: Array.isArray(d.parts) ? list(d.parts, x => typeof x.folder === 'string' && num(x.n) && x.n > 0).map(x => ({ folder: x.folder, n: x.n })) : null };
+      parts: Array.isArray(d.parts) ? list(d.parts, x => typeof x.folder === 'string' && num(x.n) && x.n > 0).map(x => ({ folder: x.folder, n: x.n })) : null,
+      cafe: num(d.cafe) && d.cafe >= 0 ? d.cafe : null };
     return out.session || out.week ? out : null;
   }
   function take(d) {
     const next = read(d); if (!next) return false;
-    if (!next.parts && raw && raw.parts) next.parts = raw.parts;          // a watcher just started still works them out
+    if (!next.parts && raw && raw.parts) { next.parts = raw.parts; next.cafe = raw.cafe ?? null; }          // a watcher just started still works them out
     const s = JSON.stringify(next); if (s === sig) return false;
     raw = next; sig = s; owned.at = 0;
     try { localStorage.setItem(KEY, JSON.stringify({ ...next, parts: next.parts && next.parts.slice(0, KEEP_FOLDERS) })); } catch (e) { /* this visit only */ }
@@ -91,10 +92,10 @@ const Usage = (() => {
   }
   /* One folder's own part, for the cafe, which no building links: its share of all Claude did this week, in percent, and
      with the week's own number, how much of the week that is. The watcher counts each folder in thousandths of the work. */
-  function folderPart(folder) {
-    if (!raw || !raw.parts || !folder) return null;
+  function cafePart() {
+    if (!raw || raw.cafe == null) return null;
     if (raw.week && raw.week.resets <= Date.now()) return { share: 0, week: 0 };
-    const k = ClaudeWork.pathKey(folder), share = raw.parts.filter(x => ClaudeWork.pathKey(x.folder) === k).reduce((a, x) => a + x.n, 0) / 10;
+    const share = raw.cafe / 10;
     return { share, week: raw.week && typeof raw.week.used === 'number' ? share * raw.week.used / 100 : null };
   }
   const rows = () => { const m = parts(); return m ? [...m].map(([id, v]) => ({ p: getProject(id), v })).filter(r => r.p) : null; };
@@ -228,6 +229,6 @@ const Usage = (() => {
     setInterval(() => { gauge(); draw(); }, 20000);                       // "as of", and the time left
     window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { try { fromWatch(JSON.parse(e.newValue)); } catch (_) { /* the next one */ } } });
   }
-  return { init, fromWatch, has, now, level, dayAt, title, attackLine, notices, rows, parts, partWords, bubble, folderPart, meters, weekFrom, weeks: () => (raw ? raw.weeks : []), outs: () => (raw ? raw.outs : []),
+  return { init, fromWatch, has, now, level, dayAt, title, attackLine, notices, rows, parts, partWords, bubble, cafePart, meters, weekFrom, weeks: () => (raw ? raw.weeks : []), outs: () => (raw ? raw.outs : []),
     open, close, isOpen, COL, _test: { raw: () => raw, moved, forget: () => { raw = null; sig = ''; owned.at = 0; try { localStorage.removeItem(KEY); } catch (e) { /* none */ } moved(); } } };
 })();

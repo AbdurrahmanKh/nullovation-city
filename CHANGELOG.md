@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.30 (2027-01-01)
+
+The cafe's conversations flip a page at a time, and its settings have a button of their own (his task "Show the history in a better way").
+- **Conversations:** one talk a page, with arrows like the reports' and a list of every talk between them, in place of one long list. The left and right keys flip too, and the panel keeps its size, so the arrows never move.
+- **Cafe settings:** a gear on the cafe's card, and Settings in its wheel: the hour, the model and the effort Claude writes on, how much of Claude the cafe took, its sign, and Take it down.
+- **The cafe's part of Claude:** counted by its own conversations. Until now the city said it had used nothing, and its cost went to the building whose folder T3 ran it in.
+- **The T3 setup** runs once more on the PC for that count, from the line under the logo or Settings, Links.
+
 ## 1.1.29 (2026-12-31)
 
 You can call a meeting of your leaders at the Nullovation Cafe (his task "The Cafe: Start a meeting").

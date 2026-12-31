@@ -170,7 +170,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 14                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 15                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -2272,6 +2272,10 @@ def usage_path():
     return local_dir() / USAGE_FILE
 
 
+CAFE_HEAD = '# Cafe '                             # what a run of the Nullovation Cafe's begins with (cafe_prompt)
+CAFE_PART = '\0cafe'                               # and where its cost is kept, apart from every folder
+
+
 def whole_lines(path, offset, most=None):
     """The whole lines of a file from an offset on, at most about `most` bytes of them, and the offset after them: a
     line still being written waits for its end."""
@@ -2299,6 +2303,7 @@ class Usage:
         self.logs, self.cache_at = {}, 0.0        # a log's path -> how far it is read; T3's cache as last read
         self.since, self.files, self.queue, self.listed, self.first = 0, {}, [], 0.0, False
         self.messages, self.costs = {}, {}        # a message's id -> (folder, cost); a folder -> its cost this week
+        self.cafe = set()                         # the transcripts of the cafe's own runs
         self.rates, self.rates_at = {}, None
 
     # --- the session and the week ---
@@ -2423,9 +2428,25 @@ class Usage:
         i, o = next(((a, b) for k, a, b in PRICES if k in model), PRICES[1][1:])
         return i, o, i * 0.05, i * 1.25, i * 2
 
-    def count(self, line):
-        """One line of a transcript: an assistant message's cost, on the folder it was written in. Claude Code writes a
-        message's id on several lines, and again in a session forked from another: the last one stands."""
+    def is_cafe(self, line):
+        """Whether a transcript's line is a person's prompt that starts a run of the cafe's (cafe_prompt). By its words, not
+        its folder: T3 runs it in the project that holds the folder asked for, which can be a building's own."""
+        if CAFE_HEAD.encode() not in line or b'"user"' not in line:
+            return False
+        try:
+            d = json.loads(line)
+        except ValueError:
+            return False
+        m = d.get('message') if isinstance(d, dict) and d.get('type') == 'user' else None
+        said = m.get('content') if isinstance(m, dict) else None
+        if isinstance(said, list):
+            said = next((x.get('text') for x in said if isinstance(x, dict) and x.get('type') == 'text'), None)
+        return isinstance(said, str) and re.sub(r'^\s*\[T3 Code:[^\n]*\]\s*', '', said).startswith(CAFE_HEAD)
+
+    def count(self, line, cafe=False):
+        """One line of a transcript: an assistant message's cost, on the folder it was written in, or on the cafe when it is
+        one of its runs. Claude Code writes a message's id on several lines, and again in a session forked from another:
+        the last one stands."""
         if b'"assistant"' not in line or b'"usage"' not in line:
             return
         try:
@@ -2441,7 +2462,7 @@ class Usage:
         hour = n(c, 'ephemeral_1h_input_tokens')
         i, o, read, five, one = self.price(str(m['model']))
         cost = n(u, 'input_tokens') * i + n(u, 'output_tokens') * o + n(u, 'cache_read_input_tokens') * read + max(0, n(u, 'cache_creation_input_tokens') - hour) * five + hour * one
-        folder, had = str(d.get('cwd') or ''), self.messages.get(m['id'])
+        folder, had = CAFE_PART if cafe else str(d.get('cwd') or ''), self.messages.get(m['id'])
         if had:
             self.costs[had[0]] -= had[1]
         self.messages[m['id']] = (folder, cost)
@@ -2451,7 +2472,7 @@ class Usage:
         since = self.week_start(now)
         if abs(since - self.since) > HOUR_MS:                         # a new week: counted from nothing
             self.since, self.files, self.queue, self.listed, self.first = since, {}, [], 0.0, False
-            self.messages, self.costs = {}, {}
+            self.messages, self.costs, self.cafe = {}, {}, set()
         end = time.monotonic() + self.budget
         if not self.queue and time.monotonic() - self.listed > USAGE_LIST or not self.listed:
             self.listed = time.monotonic()
@@ -2471,7 +2492,9 @@ class Usage:
                 self.queue.pop()
                 continue
             for line in lines:
-                self.count(line)
+                if f not in self.cafe and self.is_cafe(line):
+                    self.cafe.add(f)
+                self.count(line, f in self.cafe)
             if at == self.files.get(f, 0):                            # nothing more in it for now
                 self.queue.pop()
             self.files[f] = at
@@ -2486,12 +2509,13 @@ class Usage:
             return None
         self.parts(now)
         total = sum(self.costs.values())
-        top = sorted(((f, c) for f, c in self.costs.items() if f and c > 0), key=lambda x: -x[1])[:USAGE_FOLDERS]
+        top = sorted(((f, c) for f, c in self.costs.items() if f and f != CAFE_PART and c > 0), key=lambda x: -x[1])[:USAGE_FOLDERS]
         out = {'at': self.seen, **{k: {'used': w['used'], 'resets': w['resets']} for k, w in self.windows.items()},
                'weeks': [{'resets': int(k), 'used': v} for k, v in self.weeks.items()],
                'outs': self.outs}
         if self.first:                                                # in thousandths, so it moves only when a part does
             out['parts'] = [{'folder': f, 'n': max(1, round(c / total * 1000))} for f, c in top] if total else []
+            out['cafe'] = round(self.costs.get(CAFE_PART, 0) / total * 1000, 2) if total else 0      # the cafe's own runs, apart from every folder
         return out
 
 
@@ -2841,7 +2865,7 @@ def cafe_prompt(folder):
     says how; the rest is enough for a skill from before it."""
     inbox, context = folder / 'inbox', folder / 'city' / 'cafe.json'
     return '\n'.join([
-        '# Cafe talk',
+        CAFE_HEAD + 'talk',
         '',
         'Write what the leaders say at the Nullovation Cafe, as the nullovation-city skill\'s references/cafe.md says. Read it first.',
         'Nobody is waiting on this conversation: ask nothing, and send nothing but the talk.',
@@ -2862,8 +2886,9 @@ def cafe_prompt(folder):
 
 class CafeRuns:
     """Starts Claude on the cafe's talk: each morning at the hour the city names, or the first time T3 is open after it,
-    and whenever the city asks for a break (t3/cafe-ask-<id>.json, which names nothing to say). It runs in a folder of
-    its own, <the Claude folder>/cafe, so its part of Claude's usage is counted apart, on the model the city picked
+    and whenever the city asks for a break (t3/cafe-ask-<id>.json, which names nothing to say). It asks for a folder of
+    its own, <the Claude folder>/cafe, though T3 runs it in the project that holds that folder when one does, so its part
+    of Claude's usage is told by its words (Usage.is_cafe), on the model the city picked
     (t3/cafe.json). One run at a time; its thread settles once its turn has ended."""
 
     def __init__(self, folder):

@@ -3568,7 +3568,7 @@ button.tk-tile:hover, button.tk-tile:focus-visible { background: color-mix(in sr
 /* the cafe's card, its introduction, and its conversations */
 .b-cafe-say { margin: 0 0 10px; font-size: 14px; line-height: 1.4; }
 .b-cafe-acts { display: flex; gap: 8px; flex-wrap: wrap; }
-.b-cafe-acts .btn, .cafe-foot-acts .btn { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
+.b-cafe-acts .btn { display: inline-flex; align-items: center; gap: 6px; margin: 0; }
 .wheel-cup { display: grid; place-items: center; }
 .cafe-pop { max-width: 560px; }
 .cafe-intro { padding: 0 20px 20px; display: grid; gap: 12px; justify-items: center; text-align: center; }
@@ -3583,7 +3583,8 @@ button.tk-tile:hover, button.tk-tile:focus-visible { background: color-mix(in sr
 .cafe-panel { padding: 0 20px 18px; max-height: 66vh; overflow: auto; scrollbar-width: thin; }
 .cafe-talk { margin: 0 0 14px; }
 .cafe-day { margin: 10px 0 6px; font: 600 14px/1.2 var(--f-pixel); color: var(--ink-soft); display: flex; gap: 8px; align-items: baseline; }
-.cafe-asked { font: 400 12px/1.2 var(--f-body); color: var(--ink-faint, var(--ink-soft)); }
+.cafe-day span { font: 400 12px/1.2 var(--f-body); }
+.cafe-asked { margin: 0 0 6px; font-size: 13px; color: var(--ink-soft); }
 .cafe-ex { padding: 8px 10px; margin: 0 0 6px; background: var(--field); border-left: 3px solid var(--line); }
 .cafe-line { margin: 0 0 6px; font-size: 14px; line-height: 1.4; display: flex; gap: 8px; align-items: flex-start; overflow-wrap: anywhere; }
 .cafe-line:last-child { margin-bottom: 0; }
@@ -3591,9 +3592,19 @@ button.tk-tile:hover, button.tk-tile:focus-visible { background: color-mix(in sr
 .cafe-said { min-width: 0; padding-top: 1px; }
 .cafe-who { font: 600 13.5px/1.2 var(--f-pixel); }
 .cafe-more { margin: 4px 0 0; font-size: 13px; color: var(--ink-soft); }
-.cafe-foot { margin-top: 14px; padding-top: 12px; border-top: 2px solid var(--line); display: grid; gap: 8px; }
-.cafe-foot p { margin: 0; font-size: 13px; color: var(--ink-soft); }
-.cafe-foot-acts { display: flex; gap: 8px; justify-content: space-between; }
+.cafe-paged { padding: 6px 4px 0; height: min(800px, calc(100vh - 190px)); max-height: none; overflow: hidden; display: flex; flex-direction: column; }
+.cafe-page { flex: 1; min-height: 0; overflow: auto; scrollbar-width: thin; }
+.cafe-nav { flex-wrap: nowrap; margin-bottom: 12px; }
+.cafe-nav .icon-btn { flex: none; }
+.cafe-nav .px-pick { margin: 0; width: 210px; min-width: 0; font-size: 15px; }
+.b-gear { position: absolute; top: 8px; right: 44px; }
+.b-cafe-title { padding-right: 68px; }
+.cafe-sets { display: grid; gap: 22px; padding: 6px 4px 4px; }
+.cafe-sets .cafe-set-row { margin-top: 8px; }
+.cafe-sets .cafe-set-row label { width: 150px; }
+.cafe-sets .ex-line { margin: 8px 0 0; }
+.cafe-usage { margin: 10px 0 0; font-size: 13px; color: var(--ink-soft); }
+.cafe-down { border-top: 2px solid var(--line); padding-top: 14px; }
 .cafe-set-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 .cafe-set-row select, .cafe-set-row input { font: inherit; padding: 4px 6px; background: var(--field); color: var(--ink); border: 2px solid var(--line); }
 /* a meeting (Meetings at the Cafe, Round 1): its form, the strip while they talk, and what came of it */

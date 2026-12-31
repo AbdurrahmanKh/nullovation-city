@@ -200,16 +200,17 @@ const Meeting = (() => {
     const kids = [...part('They agree', c.agree), ...part('They don\u2019t agree', c.not), ...part('What they would do next', c.next, btn)];
     return kids.length ? h('section', { class: 'mt-came' }, h('h3', null, 'What came of it'), ...kids) : null;
   }
-  function el(t) {
+  /* on a page of Conversations the day is between its arrows already */
+  function el(t, paged = false) {
     const m = t.meeting, who = m.who.map(getLeader).filter(Boolean);
-    const head = [h('h3', { class: 'cafe-day' }, Cafe.dayWords(t.at), h('span', { class: 'cafe-asked' }, 'a meeting you called')), h('p', { class: 'mt-topic-said', dir: 'auto' }, m.topic), h('span', { class: 'mt-faces' }, ...who.map(l => { const f = Leaders.face(l, 28); f.title = leaderName(l); return f; }))];
+    const head = [paged ? h('p', { class: 'cafe-asked' }, 'A meeting you called') : h('h3', { class: 'cafe-day' }, Cafe.dayWords(t.at), h('span', null, 'a meeting you called')), h('p', { class: 'mt-topic-said', dir: 'auto' }, m.topic), h('span', { class: 'mt-faces' }, ...who.map(l => { const f = Leaders.face(l, 28); f.title = leaderName(l); return f; }))];
     if (!t.heard) return h('section', { class: 'cafe-talk', 'data-id': t.id }, ...head, h('p', { class: 'cafe-more mt-wait' }, 'They are waiting for you. Go for a coffee to hear it, or ', h('button', { class: 'linkish', type: 'button', onclick: () => { Cafe.heardIt(t.id); Cafe.tick(); redraw(); open(t.id); } }, 'read it instead'), '.'));
     return h('section', { class: 'cafe-talk', 'data-id': t.id }, ...head, cameEl(t), h('div', { class: 'cafe-ex' }, ...t.exchanges[0].lines.map(l => { const w = getLeader(l.by);
       return h('p', { class: 'cafe-line' }, w ? Leaders.face(w, 22) : h('span', { class: 'cafe-noface' }), h('span', { class: 'cafe-said', dir: 'auto' }, h('b', { class: 'cafe-who', style: w ? 'color:' + w.color : null }, w ? leaderName(w) : 'Someone who left'), ' ', l.text)); })));
   }
   function open(id) { const t = talk(id); if (t) Panel.open('The meeting', [h('div', { class: 'cafe-panel mt-read' }, el(t))], 'cr cafe-pop'); }
   /* drawn again where it stands, in its own panel or among Conversations */
-  function drawOpen() { for (const s of $$('.cafe-talk')) { const t = talk(s.dataset.id); if (!t) continue; const a = document.activeElement, had = a && s.contains(a), n = el(t); s.replaceWith(n); if (had) { const b = $('.mt-task', n); if (b) b.focus({ preventScroll: true }); } } }
+  function drawOpen() { for (const s of $$('.cafe-talk')) { const t = talk(s.dataset.id); if (!t) continue; const a = document.activeElement, had = a && s.contains(a), n = el(t, !!s.closest('.cafe-page')); s.replaceWith(n); if (had) { const b = $('.mt-task', n); if (b) b.focus({ preventScroll: true }); } } }
 
   /* Hold a meeting about this, in a task's panel (E1) */
   const taskButton = (p, t) => (Cafe.built() && isOpenTask(t) ? h('button', { id: 'pvTaskMeet', class: 'btn btn-small btn-plain', type: 'button', title: 'Call leaders to the Nullovation Cafe to talk about it', onclick: () => form({ p, t }) }, iconEl('leader', 14), 'Hold a meeting about this') : null);
