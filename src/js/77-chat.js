@@ -28,9 +28,11 @@
    answers to Claude's questions, which T3 shows nowhere among the messages, and the building last talked to. */
 const Chat = (() => {
   const MIN = 60e3, BY_THE_END = 40;
-  const K = { you: '#FF4D5E', work: '#FF8B6B', news: '#A39BBD', wizard: '#74C997' };
-  const GROUPS = [['you', 'Needs you'], ['work', 'Working'], ['news', 'News']];
+  const K = { atk: '#FFC94D', you: '#FF4D5E', work: '#FF8B6B', news: '#A39BBD', wizard: '#74C997' };
+  const GROUPS = [['atk', 'Attack'], ['you', 'Needs you'], ['work', 'Working'], ['news', 'News']];
   const REC = /\s*\(recommended\)\s*$/i;                    // how Claude's questions mark the choice they recommend
+  const FOLD_KEY = 'nullovation-city:attackFold';
+  let folded = (() => { try { return localStorage.getItem(FOLD_KEY) === '1'; } catch (e) { return false; } })();      // the Attack section, as you left it
   const born = Date.now();
   const when = at => { const n = daysBetween(at, Date.now()); return n <= 0 ? fmtTime(at) : n < 7 ? new Date(at).toLocaleDateString('en-GB', { weekday: 'short' }) : fmtDate(at); };
   const dayName = at => { const n = daysBetween(at, Date.now()); return n <= 0 ? 'Today' : n === 1 ? 'Yesterday' : new Date(at).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }); };
@@ -138,6 +140,7 @@ const Chat = (() => {
     c.since = took ? took.at : c.run ? (hook === 'working' && c.s.since) || (heard ? heard.at : c.at) : c.at;
     c.dot = c.pages.some(News.unseenPg);
     c.name = nameOf(p, c);
+    c.grp = ofAttack(p, c) ? 'atk' : c.kind;
     Object.assign(c, saysOf(p, c));
     return c;
   }
@@ -146,13 +149,33 @@ const Chat = (() => {
     if (c.talk0) return c.talk0.text ? '“' + cutWord(c.talk0.text, 140) + '”' : ChatFiles.say(c.talk0.files || []);
     if (c.task) return c.task.text;
     const id = c.th ? c.th.id : '', title = norm((c.doc && c.doc.title) || (c.w && c.w.title) || (c.th && c.th.title));
-    if (T3.mergeChat(id) || /^Attack merge: /.test(title)) return 'The merges of the attack';
-    if (/^Attack analysis: /.test(title)) return 'The analysis of the attack’s tasks';
-    if (/^Attack review: /.test(title)) return 'The review of ' + title.slice(15);
+    const [part, of] = attackChat(c, title);
+    if (part) return part === 'merge' ? 'The merges of the attack' : part === 'analysis' ? 'The analysis of the attack’s tasks' : 'The review of ' + of;
     if (c.talk) return c.talk.ask ? '“' + cutWord(c.talk.ask, 140) + '”' : title || 'A talk';
     const what = c.s ? ClaudeWork.what(p, c.s) : 'a task';
     return what !== 'a task' ? what : title ? '“' + title + '”' : 'A conversation with Claude';
   }
+  /* Which of an attack's own conversations it is, merge, analysis or review, by its T3 title, or by what Claude was sent
+     once the watcher lists it no more. */
+  function attackChat(c, title = norm((c.doc && c.doc.title) || (c.w && c.w.title) || (c.th && c.th.title))) {
+    const m = /^Attack (merge|analysis|review): (.*)/.exec(title) || /^# Attack (merge|analysis|review): (.*)/.exec(norm(c.s && c.s.ask));
+    return m ? [m[1], m[2]] : c.th && T3.mergeChat(c.th.id) ? ['merge', ''] : ['', ''];
+  }
+  /* Whether a row belongs to the Attack section (A, all of the attack: its questions, its tasks at work, what it merged,
+     its merges, reviews and analysis): by the last attack its task was in. Let go of, or gone on with once the attack
+     was over, a task's conversation is among your own again. */
+  function ofAttack(p, c) {
+    if (c.news) return subs(c).some(x => x.moment === 'review');
+    if (c.talk0) return false;
+    if (attackChat(c)[0]) return true;
+    if (!c.task) return false;
+    for (const a of [...(p.attacks || [])].reverse()) { const x = a.tasks.find(y => y.id === c.task.id); if (x) return a.end ? c.at <= a.end : !x.let; }
+    return false;
+  }
+  const asksOf = c => subs(c).flatMap(x => (x.asks ? x.asks() : []));
+  /* The section's order: what asks you, what is to tick off, what is at work, the rest. */
+  const onlyTick = c => { const l = asksOf(c); return c.kind === 'you' && !c.ask && !c.approval && !c.hookAsks && !c.failed && l.length > 0 && l.every(d => d === 'done'); };
+  const rankOf = c => (c.kind === 'you' ? (onlyTick(c) ? 1 : 0) : c.kind === 'work' ? 2 : 3);
   /* When an attack merged a task last, and as which version. */
   function mergedOf(p, t) {
     if (t) for (const a of [...(p.attacks || [])].reverse()) { const x = a.tasks.find(y => y.id === t.id && y.merged); if (x) return x; }
@@ -186,7 +209,7 @@ const Chat = (() => {
     if (c.halted) return S('You stopped it', 'You stopped it, ' + ago, 'tNews', K.news);
     if (c.failed) { const why = c.end && c.end.back != null ? 'Out of usage' : c.cut ? 'Stopped' : 'Stopped on an error'; return S(why, why + ', ' + ago, 'tCritical', K.you); }
     if (c.kind === 'you') {
-      const does = subs(c).flatMap(x => (x.asks ? x.asks() : [])), round = subs(c).find(x => x.moment === 'round' && x.t && x.t.round);
+      const does = asksOf(c), round = subs(c).find(x => x.moment === 'round' && x.t && x.t.round);
       if (does.length) {
         const one = does.length === 1 ? does[0] : '';
         return S(does.includes('commit') ? 'A commit to OK' : does.every(d => d === 'done') ? (m ? 'Merged: tick it off?' : 'Tick it off?') : one === 'edit-description' ? 'A new description to OK' : one === 'replace-plan' ? 'A new plan to OK' : does.length + ' changes to OK', back, 'tApproval', K.you);
@@ -207,7 +230,7 @@ const Chat = (() => {
      first what needs you, else what works, else the news. One you ended yourself gives its place to the row after it;
      one that left by itself stays while you look at it. */
   function model(p) {
-    const list = () => { const cs = convs(p); return GROUPS.flatMap(([g]) => cs.filter(c => c.kind === g)); };
+    const list = () => { const cs = convs(p); return GROUPS.flatMap(([g]) => { const l = cs.filter(c => c.grp === g); return g === 'atk' ? l.sort((a, b) => rankOf(a) - rankOf(b)) : l; }); };
     let cs = list(), k = at.get(p.id) || '', c = cs.find(x => x.key === k) || null;
     const was = last.get(p.id);
     if (k && k !== 'new' && !c && was && was.c && was.c.key === k) {
@@ -215,7 +238,7 @@ const Chat = (() => {
       else if (was.c.th && !was.c.news && Date.now() - actedAt > ACTED) { keepHere(p.id, was.c.th, was.c.task); cs = list(); c = cs.find(x => x.key === k) || null; }
       if (!c) { const nx = [...was.keys.slice(was.keys.indexOf(k) + 1), ...was.keys.slice(0, Math.max(0, was.keys.indexOf(k))).reverse()]; c = nx.map(y => cs.find(x => x.key === y)).find(Boolean) || null; }
     }
-    if (!c && k !== 'new') c = cs[0] || null;
+    if (!c && k !== 'new') { const l = folded && cs.some(x => x.grp !== 'atk') ? cs.filter(x => x.grp !== 'atk') : cs; c = l.find(x => x.kind === 'you') || l.find(x => x.kind === 'work') || l[0] || null; }
     k = c ? c.key : k === 'new' ? 'new' : '';
     if (k) at.set(p.id, k); else at.delete(p.id);
     last.set(p.id, { c, keys: cs.map(x => x.key) });
@@ -774,17 +797,29 @@ const Chat = (() => {
 
   /* the rows, by group */
   function drawList(v, p, m, quiet) {
-    const row = c => [c.kind, c.key, c.news ? lineText(c) : c.name, c.state, when(c.at), c.icon, c.color, c.run || c.bg || (!!c.talk0 && c.kind === 'work') ? 1 : 0, c.dot && c !== m.c ? 1 : 0, c === m.c ? 1 : 0, c.kind === 'you' && c.waits && !c.rounds.length ? '' : closeTip(c)];
-    const rows = quiet ? [] : m.cs.map(row), sig = rows.length ? JSON.stringify(rows) : '';
+    const row = c => [c.grp, c.key, c.news ? lineText(c) : c.name, c.state, when(c.at), c.icon, c.color, c.run || c.bg || (!!c.talk0 && c.kind === 'work') ? 1 : 0, c.dot && c !== m.c ? 1 : 0, c === m.c ? 1 : 0, c.kind === 'you' && c.waits && !c.rounds.length ? '' : closeTip(c)];
+    const rows = quiet ? [] : m.cs.map(row), n = k => m.cs.filter(c => c.grp === 'atk' && rankOf(c) === k).length, say = [[n(0), n(0) === 1 ? 'asks' : 'ask'], [n(1), 'to tick'], [n(2), 'at work']].filter(x => x[0]).slice(0, 2).map(x => x.join(' ')).join(', ');
+    const sig = rows.length ? JSON.stringify([folded, say, rows]) : '';
     if (!fill(v, 'list', sig, () => GROUPS.flatMap(([g, name]) => {
       const mine = rows.filter(r => r[0] === g);
       if (!mine.length) return [];
-      const hd = h('div', { class: 'ch-g', role: 'presentation' }, name, h('b', null, String(mine.length)));
+      const atk = g === 'atk', hd = h('div', { class: 'ch-g' + (atk ? ' ch-g-atk' : ''), role: 'presentation' }, ...(atk
+        ? [h('button', { class: 'ch-g-b', type: 'button', 'aria-expanded': String(!folded), title: folded ? 'Show what the attack holds' : 'Fold the attack', onclick: () => fold(v) },
+          h('span', { class: 'ch-g-ic', 'aria-hidden': 'true', html: iconSvg('attack', 13) }), name, h('b', null, String(mine.length)), folded ? h('span', { class: 'ch-g-say' }, say) : null, h('span', { class: 'ch-g-car', 'aria-hidden': 'true', html: iconSvg(folded ? 'caretR' : 'caretD', 9) }))]
+        : [name, h('b', null, String(mine.length))]));
       hd.style.setProperty('--k', K[g]);
-      return [hd, ...mine.map(r => tileEl(v, p, r))];
+      return [hd, ...(atk && folded ? [] : mine).map(r => tileEl(v, p, r))];
     }))) return;
+    const tabs = [...v.list.querySelectorAll('.ch-tile-b')];
+    if (tabs.length && !tabs.some(b => b.tabIndex === 0)) tabs[0].tabIndex = 0;      // the one in view is folded away
     v.list.scrollTop = v.listTop; v.list.scrollLeft = v.listLeft;
     if (v.sig.on !== (m.c && m.c.key)) { v.sig.on = m.c && m.c.key; showTile(v); }
+  }
+  function fold(v) {
+    folded = !folded;
+    try { localStorage.setItem(FOLD_KEY, folded ? '1' : ''); } catch (e) { /* this visit only */ }
+    refresh();
+    const b = v.list.querySelector('.ch-g-b'); if (b) b.focus({ preventScroll: true });
   }
   const lineText = c => { const l = News.linesOf(c.news)[0]; return l ? norm(l.nodes.map(n => (n.nodeType ? n.textContent : n)).join('')) : NEWS_TYPES[c.news.type].name; };
   function tileEl(v, p, [, key, name, state, time, icon, color, work, dot, on, x]) {
@@ -1234,6 +1269,6 @@ const Chat = (() => {
   }
 
   return { can, card, stepIn, settle, still, ended: p => ended(p), refresh, release, openFull, closeFull, openThread, openPage, answered, ofPage, lastEl, askEl, boxEl, isFull: () => !!pop, isIn: pid => !!pop && full.pid === pid,
-    _test: { foldOf, ownWords, message, model: pid => { const m = model(getProject(pid)); return { quiet: m.quiet, on: m.c ? m.c.key : at.get(pid) || '', rows: m.cs.map(c => ({ key: c.key, kind: c.kind, name: c.news ? lineText(c) : c.name, state: c.state, line: c.line, run: !!c.run, bg: !!c.bg, dot: !!c.dot })) }; },
+    _test: { foldOf, ownWords, message, model: pid => { const m = model(getProject(pid)); return { quiet: m.quiet, on: m.c ? m.c.key : at.get(pid) || '', rows: m.cs.map(c => ({ key: c.key, kind: c.kind, grp: c.grp, name: c.news ? lineText(c) : c.name, state: c.state, line: c.line, run: !!c.run, bg: !!c.bg, dot: !!c.dot })) }; },
       sent: () => JSON.parse(JSON.stringify(sent)), acted: () => { actedAt = Date.now(); }, view: s => (s === 'full' ? full : mid), forget: () => { editSent(() => { sent = []; }); at.clear(); kept.clear(); drafts.clear(); picks.clear(); pickFiles.clear(); opened.clear(); ChatFiles._test.clear(); } } };
 })();

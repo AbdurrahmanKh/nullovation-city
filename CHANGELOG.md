@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.27 (2026-12-31)
+
+An attack has its own section in the leader's panel (his task "Attack news are their own section").
+- **Attack section:** everything of an attack sits in one place, on top over Needs you: its tasks, merges, reviews and analysis. Needs you, Working and News hold only what is outside it.
+- **Order:** what asks you comes first, then what is to tick off, what is at work, and the rest.
+- **Folding:** a press on the Attack line folds it, and it then says what waits, such as "1 asks, 7 to tick". It stays as you left it.
+- **Out of it:** a task you let go of, or whose conversation goes on after the attack, is among your own again.
+- **Names:** a merge or an analysis no longer shows as its first line once T3 lists it no more.
+
 ## 1.1.26 (2026-12-31)
 
 An attack can be left to its leader, who answers for you while you are away (his task "Tell an attack's leader I'm leaving, so it goes on without me").
