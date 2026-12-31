@@ -50,7 +50,7 @@ PASSES = ['test02_map', 'test04_seed_data', 'test05_bubble_art', 'test06_generic
           'test146_pictures', 'test147_files_helper', 'test148_cafe', 'test149_cafe_helper', 'test150_chat_links',
           'test151_attack_tracks', 'test152_tracks_helper', 'test153_attack_wall', 'test154_wall_helper', 'test155_leader_voice', 'test156_copy_blocks',
           'test158_leaving', 'test159_leaving_helper', 'test160_attack_section',
-          'test161_cafe_meeting', 'test163_search']
+          'test161_cafe_meeting', 'test163_search', 'test166_one_click_helper', 'test167_one_click']
 # Passes that cannot share the machine, run alone after the rest. None at 0.2.12: test13 (cars against seconds) and
 # test49 (sounds in windows of seconds), which measure time as it passes, held up beside eight others.
 SOLO = []
@@ -89,12 +89,14 @@ COVERS = [
     ('src/app/', (17, 42)),
     ('src/setup/nullovation-claude-status.py', (24, 54, 56, 57, 62, 67, 139)),
     ('src/js/75-tracks.js', (151,)),                                    # an attack as tracks
-    ('src/js/75-attack.js', (97, 102, 108, 110, 112, 113, 116, 151, 153, 158)),                   # the Attack popup (1.0.0)
-    ('src/setup/nullovation-t3-links.py', (53, 55, 56, 58, 59, 63, 65, 98, 101, 106, 109, 111, 114, 115, 119, 129, 139, 141, 142, 149, 152, 154, 159)),
+    ('src/js/75-attack.js', (97, 102, 108, 110, 112, 113, 116, 151, 153, 158, 167)),              # the Attack popup (1.0.0)
+    ('src/js/75-oneclick.js', (167,)),                                   # Take it from here, the one-click attack
+    ('src/js/75-report.js', (167,)),                                     # the report every attack has
+    ('src/setup/nullovation-t3-links.py', (53, 55, 56, 58, 59, 63, 65, 98, 101, 106, 109, 111, 114, 115, 119, 129, 139, 141, 142, 149, 152, 154, 159, 166)),
     ('tests/fake_t3.py', (142, 149, 154)),                                       # the T3 held in memory
     ('src/js/46-airship.js', (106,)), ('src/js/71-usage.js', (106,)), ('src/air/', (106, 17)),   # how much of Claude is used (1.0.18)
     ('src/setup/nullovation-folder-links.ps1', (12,)),
-    ('.claude/skills/', (11, 17, 43, 45, 113, 119, 130, 149)),
+    ('.claude/skills/', (11, 17, 43, 45, 113, 119, 130, 149, 166)),
 ]
 # the files the passes read; a change anywhere else is not theirs to check
 WATCHED = ['src', 'docs', 'tools', '.claude/skills', '.claude/rules', 'tests/*.py', 'art/**/*.py', 'art/**/*.md',

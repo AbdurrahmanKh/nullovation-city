@@ -99,6 +99,11 @@ const LEADER_LINES = {
   finished: 'Claude handed {task} back to you.',                             // whether it is done is yours to say (0.1.69)
   answers: 'Your answers are in for {round}: {n} of {total}.',
   review: 'A second Claude reviewed the attack: {what}.',                       // Extra review's report, once, as the attack ends (1.0.24)
+  /* an attack a building's leader made by itself, Take it from here (The One-Click Attack, Round 2, part 6): its branch came
+     back to try, or with nothing on it, or it found nothing it can finish */
+  back: "We're back. {what}",
+  back_none: "We're back. {what}",
+  nothing: 'I read them all, and nothing starts. {why}',
   week: 'Last week we finished {n} tasks. Next up: {task}.',
   week_quiet: 'Quiet week: nothing finished. {task} is a good start.',
   working: 'Claude is working on {task}. Started {ago}.',                       // the status card only

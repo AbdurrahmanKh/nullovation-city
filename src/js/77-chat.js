@@ -150,22 +150,22 @@ const Chat = (() => {
     if (c.task) return c.task.text;
     const id = c.th ? c.th.id : '', title = norm((c.doc && c.doc.title) || (c.w && c.w.title) || (c.th && c.th.title));
     const [part, of] = attackChat(c, title);
-    if (part) return part === 'merge' ? 'The merges of the attack' : part === 'analysis' ? 'The analysis of the attack’s tasks' : 'The review of ' + of;
+    if (part) return part === 'merge' ? 'The merges of the attack' : part === 'pick' ? 'The reading and the merges of the attack' : part === 'analysis' ? 'The analysis of the attack’s tasks' : 'The review of ' + of;
     if (c.talk) return c.talk.ask ? '“' + cutWord(c.talk.ask, 140) + '”' : title || 'A talk';
     const what = c.s ? ClaudeWork.what(p, c.s) : 'a task';
     return what !== 'a task' ? what : title ? '“' + title + '”' : 'A conversation with Claude';
   }
-  /* Which of an attack's own conversations it is, merge, analysis or review, by its T3 title, or by what Claude was sent
-     once the watcher lists it no more. */
+  /* Which of an attack's own conversations it is, merge, analysis or review, or, of one its leader made by itself, the one
+     it reads and merges in (pick), by its T3 title, or by what Claude was sent once the watcher lists it no more. */
   function attackChat(c, title = norm((c.doc && c.doc.title) || (c.w && c.w.title) || (c.th && c.th.title))) {
-    const m = /^Attack (merge|analysis|review): (.*)/.exec(title) || /^# Attack (merge|analysis|review): (.*)/.exec(norm(c.s && c.s.ask));
-    return m ? [m[1], m[2]] : c.th && T3.mergeChat(c.th.id) ? ['merge', ''] : ['', ''];
+    const ask = norm(c.s && c.s.ask), m = /^Attack (merge|analysis|review): (.*)/.exec(title) || /^# Attack (merge|analysis|review): (.*)/.exec(ask), own = /^(?:# )?Take it from here: (.*)/.exec(title) || /^# Take it from here: (.*)/.exec(ask);
+    return m ? [m[1], m[2]] : own ? ['pick', own[1]] : c.th && T3.mergeChat(c.th.id) ? ['merge', ''] : ['', ''];
   }
   /* Whether a row belongs to the Attack section (A, all of the attack: its questions, its tasks at work, what it merged,
      its merges, reviews and analysis): by the last attack its task was in. Let go of, or gone on with once the attack
      was over, a task's conversation is among your own again. */
   function ofAttack(p, c) {
-    if (c.news) return subs(c).some(x => x.moment === 'review');
+    if (c.news) return subs(c).some(x => ['review', 'back', 'back_none'].includes(x.moment));
     if (c.talk0) return false;
     if (attackChat(c)[0]) return true;
     if (!c.task) return false;
@@ -176,9 +176,10 @@ const Chat = (() => {
   /* The section's order: what asks you, what is to tick off, what is at work, the rest. */
   const onlyTick = c => { const l = asksOf(c); return c.kind === 'you' && !c.ask && !c.approval && !c.hookAsks && !c.failed && l.length > 0 && l.every(d => d === 'done'); };
   const rankOf = c => (c.kind === 'you' ? (onlyTick(c) ? 1 : 0) : c.kind === 'work' ? 2 : 3);
-  /* When an attack merged a task last, and as which version. */
+  /* When an attack merged a task last, and as which version; on the attack's own branch alone (branch) until you keep one its
+     leader made by itself, and nowhere once you threw it away. */
   function mergedOf(p, t) {
-    if (t) for (const a of [...(p.attacks || [])].reverse()) { const x = a.tasks.find(y => y.id === t.id && y.merged); if (x) return x; }
+    if (t) for (const a of [...(p.attacks || [])].reverse()) { const x = !a.thrown && a.tasks.find(y => y.id === t.id && y.merged); if (x) return a.one && !a.kept ? { merged: x.merged, branch: true } : x; }
     return null;
   }
   /* Claude's helpers at work: how many, then a line for each, the agents of a workflow under its words; past HELPERS, how many more. */
@@ -203,7 +204,7 @@ const Chat = (() => {
     if (c.talk0) return c.talk0.st === 'bad' ? S('Not sent', 'Not sent', 'tCritical', K.you) : S('On its way', 'On its way to T3', 't3', K.work);
     const m = mergedOf(p, c.task), t3 = !c.s || !c.s.entry || c.s.entry === 't3-code';
     const work = c.run ? 'Working, started ' + relAgo(c.since) : c.bg ? (atTests(c) ? 'Running its tests' : c.helpers.length ? 'Waiting for its helpers' : 'Waiting for a command it runs') + ', started ' + relAgo(c.since) : '';
-    const back = work || (c.lone ? (subs(c).some(x => x.reps.length) ? 'Sent ' + ago : cap(ago)) : m ? 'Merged' + (m.version ? ' as ' + m.version : '') + ', ' + relAgo(m.merged) : (c.talk ? 'Answered you, ' : 'Handed back to you, ') + ago);
+    const back = work || (c.lone ? (subs(c).some(x => x.reps.length) ? 'Sent ' + ago : cap(ago)) : m ? (m.branch ? 'On the attack’s branch' : 'Merged' + (m.version ? ' as ' + m.version : '')) + ', ' + relAgo(m.merged) : (c.talk ? 'Answered you, ' : 'Handed back to you, ') + ago);
     if (c.ask || (c.hookAsks && c.conv.type === 'answer')) return S('Asks you something', 'Asks you something, ' + ago, 'tAnswer', K.you);
     if (c.approval || c.hookAsks) { const words = 'Needs your OK' + (t3 ? ' in T3' : ''); return S(words, words + ', ' + ago, 'tApproval', K.you); }
     if (c.halted) return S('You stopped it', 'You stopped it, ' + ago, 'tNews', K.news);
@@ -212,7 +213,7 @@ const Chat = (() => {
       const does = asksOf(c), round = subs(c).find(x => x.moment === 'round' && x.t && x.t.round);
       if (does.length) {
         const one = does.length === 1 ? does[0] : '';
-        return S(does.includes('commit') ? 'A commit to OK' : does.every(d => d === 'done') ? (m ? 'Merged: tick it off?' : 'Tick it off?') : one === 'edit-description' ? 'A new description to OK' : one === 'replace-plan' ? 'A new plan to OK' : does.length + ' changes to OK', back, 'tApproval', K.you);
+        return S(does.includes('commit') ? 'A commit to OK' : does.every(d => d === 'done') ? (m && !m.branch ? 'Merged: tick it off?' : 'Tick it off?') : one === 'edit-description' ? 'A new description to OK' : one === 'replace-plan' ? 'A new plan to OK' : does.length + ' changes to OK', back, 'tApproval', K.you);
       }
       if (round) {
         const rs = roundState(round.t), left = rs.done ? 0 : rs.open, one = rs.brainstorm ? 'card' : 'question';
@@ -223,7 +224,7 @@ const Chat = (() => {
     if (work) return S((c.bg && atTests(c) ? 'At its tests, ' : 'Working, ') + forMin(c.since), work, t3 ? 't3' : 'claude', K.work);
     if (c.kind === 'work') return S('Working', 'Working', t3 ? 't3' : 'claude', K.work);
     if (c.lone) { const ty = NEWS_TYPES[c.pages[0].type]; return S(ty.name, back, ty.icon, ty.color); }
-    return S(c.task && T3.isTicked(c.task) ? 'Ticked off' : c.talk ? 'Answered you' : m ? 'Merged' : 'Handed back', back, 'tNews', K.news);
+    return S(c.task && T3.isTicked(c.task) ? 'Ticked off' : c.talk ? 'Answered you' : m ? (m.branch ? 'On the branch' : 'Merged') : 'Handed back', back, 'tNews', K.news);
   }
   const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
   /* A building's rows by group, and the conversation in view: the one picked, which stays until the building closes; at
@@ -262,11 +263,15 @@ const Chat = (() => {
       if (m(/^The user took this task out of the attack: take back/m)) return F('You let go of ' + task + ': take back what was begun');
       if (m(/^Go on with finishing the attack/m)) return F('The attack asked Claude to go on with its last step');
       if (m(/^The user is back and asks for the push that waited/m)) return F('You pressed Push it');
+      if (m(/^The user tried this branch and takes one task out of it\./m)) return F('You took a task off the branch' + named(/^- The task to take out: (.+)$/m));
+      if (m(/^The user keeps the work of this branch\./m)) return F('You kept the work: Claude brings it in');
+      if (m(/ is on attack\/\S+\. Finish it, /)) return F('Every task is on the branch: the full tests');
       if (m(/Finish the attack, /)) return F(m(/Push nothing: /) ? 'Every task is merged: the full tests. The push waits for you' : 'Every task is merged: the full tests, then the push');
       return F(m(/^- Merge this branch now:/m) ? 'The attack sent a branch to merge: ' + task : 'The attack wrote to Claude');
     }
     if (m(/^(?:Project: .*\n(?:Leader: .*\n)?\n)?# Command: /)) return F('You pressed ' + (name(/^# Command: (.+)$/m) || 'a command'));
     if (m(/^# Attack analysis:/)) return F('You asked Claude to read the tasks together');
+    if (m(/^# Take it from here:/)) return F('You pressed Take it from here');
     if (m(/^# Cafe talk/)) return F('The cafe asked Claude for a new talk');
     if (m(/^# Attack review: /)) return F((m(/^Go on with this review/m) ? 'The attack asked Claude to go on with the review of ' : 'The attack asked for a review of ') + (name(/^# Attack review: (.+)$/m) || 'a task'));
     if (m(/^This task goes on in this thread/)) return F('The attack goes on with this task');
@@ -275,7 +280,9 @@ const Chat = (() => {
     if (m(/^This task is finished\. Before its turn to merge comes, try it/) || m(/^Go on trying this task/)) return F('The attack asked Claude to try it with what is merged');
     if (m(/^The user agrees: settle the clash/)) return F('You said yes: Claude settles the clash its way');
     if (m(/^A second Claude that never saw this task's work reviewed it/) || m(/^Go on fixing what the review/)) return F('The attack sent what the review found');
-    if (m(/^Carry on with this task from where you stopped/)) return F('You pressed Carry on');
+    if (m(/^Carry on from where you stopped: your last turn ended before you said which tasks/)) return F('The attack asked Claude which tasks it takes');
+    if (m(/^Carry on (with this task )?from where you stopped/)) return F('You pressed Carry on');
+    if (m(/^The open questions of your wizard round are answered in its own file now/)) return F('Its round is answered, with what Claude recommends');
     if (m(/^The user is away, and left this attack to its leader/)) return F('You were away: its leader told Claude to go with what it recommends');
     if (m(/^Project: .*\n\nThe commit \S+ credits Claude/)) return F('The attack sent a commit back: it credits Claude');
     if (m(/^# Note: /)) return F('You sent Claude a note' + named(/^# Note: (.+)$/m));

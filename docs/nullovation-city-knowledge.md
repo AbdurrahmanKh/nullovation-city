@@ -52,6 +52,7 @@ Always loaded, so it stays short: only what holds now, wherever you work. Everyt
 | [attack](knowledge/attack.md) | The panel, starting, the rows, merges, the push, letting go, stopping, several at once, tracks, the wall of pictures, I'm leaving | anything of an attack while it runs, or its panel |
 | [attack-waves](knowledge/attack-waves.md) | Analyze and its case board, waves, what waits for what, Auto start waves, a model for each task, the least model | an attack's analysis, waves or models |
 | [attack-checks](knowledge/attack-checks.md) | Trying a finished task early, Extra review, reading its code first | how an attack's work is tried, reviewed or read before it is committed |
+| [one-click](knowledge/one-click.md) | Take it from here, a normal and a rushed one, the branch that comes back, the report of every attack | an attack a leader makes by itself, or the report of any attack |
 | [tasks](knowledge/tasks.md) | The line over the map and its marks, repeats and copies, pins and the star, What is next, a task into a note and back, the first round of task ideas | adding or ticking a task, repeats, pins, the star |
 | [all-tasks](knowledge/all-tasks.md) | The list of every open task, Create, Think and Errand, archiving and restoring | the All tasks panel, a task's shift, the archive |
 | [description](knowledge/description.md) | A task's description and a note's text as Markdown, the editor, Full view | writing or reading a description or a note's text, Markdown anywhere |

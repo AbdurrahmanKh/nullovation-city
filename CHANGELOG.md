@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.34 (2027-01-01)
+
+Take it from here: a building's leader makes its own attack, and every attack ends in one report (his task "The one-click-attack").
+- **Take it from here:** beside Enter on a building's wheel, and in its leader's commands. The leader reads the open tasks, picks up to 6 it can finish, gives each a model and starts them, in no waves. Where it cannot, it says why.
+- **Normal or Rushed:** a warning first, with two cards. In a Normal Attack rounds, mocks and questions wait for you. In a Rushed Attack, marked Experimental, Claude answers its own rounds, and only how something looks, what only you know and anything outside the folder wait.
+- **A branch of its own:** every task is merged and fully tested there. Your folder, the main branch and GitHub stay as they are until you keep it.
+- **When it is back:** Try it in my folder, Back to main, Keep it and Throw it away, with Take it out on each task. No other attack starts there until you decide.
+- **Trying it:** your folder goes on the branch whole or not at all, and a file Unity or an editor has open is named.
+- **The report:** every attack that is over has one page: the decisions you may want to change, the rounds answered without you, what got done with its picture, and what waits for you.
+- **Auto-answered:** a round Claude answered wears a brighter violet hat, and is yours once you keep the work.
+- **Settings, T3:** the most tasks a leader takes, 1 to 20, 6 until changed.
+- **The city's skill** (0.1.29) has a file for this attack, and says how each task writes its part of the report.
+- **The T3 setup** runs once more on the PC for these attacks, from the line under the logo or Settings, Links.
+
 ## 1.1.33 (2027-01-01)
 
 The knowledge file is light (his task "Make the knowledge file light").

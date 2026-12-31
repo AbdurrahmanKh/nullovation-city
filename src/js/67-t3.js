@@ -414,11 +414,11 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.tracks, d.leaving, d.setup]]);
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.tracks, d.leaving, d.oneClick, d.setup]]);
         moved = !watched || watched.sig !== sig;
         watched = { at: d.at, setup: d.setup, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, pulling: d.pulling === 1, leaving: d.leaving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, files: d.files === 1, pictures: d.pictures === 1, docs: d.docs === 1, tracks: d.tracks === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
+          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, pulling: d.pulling === 1, leaving: d.leaving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, files: d.files === 1, pictures: d.pictures === 1, docs: d.docs === 1, tracks: d.tracks === 1, oneClick: d.oneClick === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof ClaudeInbox !== 'undefined' && Array.isArray(d.commits)) ClaudeInbox.madeByHand(d.commits);   // a commit you made yourself leaves the card
         watched.cafe = d.cafe === 1;                                         // it writes the cafe's talks
@@ -481,6 +481,7 @@ const T3 = (() => {
     if (typeof Settings !== 'undefined' && Settings.isOpen()) Settings.refresh();
     if (typeof Setups !== 'undefined') Setups.check();                 // an old T3 setup, or one just run
     if (typeof Attack !== 'undefined') Attack.fromWatch();              // an attack's record, and its popup (1.0.0)
+    if (typeof Wheel !== 'undefined') Wheel.tend();                     // Take it from here on an open wheel, once its folder is checked
   }
   /* ---------- what an attack's tasks look like (Attack UX: Creative, Round 1, A3) ---------- */
   /* The watcher copies the last pictures each task's Claude looked at while checking its own work into t3/files, and lists
@@ -1258,6 +1259,9 @@ const T3 = (() => {
     : doc.do === 'hold' ? askWatcher('tune', { attack, ...doc }, 'answering', 'so an answered round can wait for you')
     : doc.do === 'leave' || doc.do === 'back' ? askWatcher('tune', { attack, ...doc }, 'leaving', 'so an attack can go on without you')
     : askWatcher('tune', { attack, ...doc }, 'tuning', 'so a running attack can change a task\u2019s model'));
+  /* What you decide on an attack whose branch came back (Take it from here, 75-oneclick.js), asked the same way with
+     t3/one-<id>.json: do try or home, your folder on its branch or off it again; out, with a task's key; keep; or throw. */
+  const askOne = (attack, doc) => askWatcher('one', { attack, ...doc }, 'oneClick', 'so an attack\u2019s branch can be tried, kept or thrown away');
   async function askWatcher(name, doc, knows, so, kind = 't3-attack-' + name) {
     const no = why() || (!watchLive() ? 'The T3 watcher is not running. The T3 setup starts it, in Settings, Links' : !watched.running ? 'T3 is closed: open it, then try again'
       : !watched[knows] ? 'Run the T3 setup again, in Settings, Links, ' + so : '');
@@ -1468,7 +1472,7 @@ const T3 = (() => {
     viewChats, chatOf, keepsChats, onChat: fn => chatSubs.add(fn), stopTurn, changeAgent, bringsFiles, bringFile, T3_WINDOW,          // whole conversations, in a leader's panel
     closed: () => !!(watchLive() && !watched.running), stopped, watching: () => watchLive(), heardAt: () => (watched ? watched.at : 0),
     fromUpdate, workedOn, onlyAdded, link, unlink, keepers, addedIn, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
-    attack, checkFolders, folderState, keepThread, follow, goOn, letGo, tune, resolve, agentCols, agentFor, askWatcher,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
+    attack, checkFolders, folderState, keepThread, follow, goOn, letGo, tune, askOne, resolve, agentCols, agentFor, askWatcher,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
     talkOf, settleThread, stopThread, agentEls,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), several: () => !!(watchLive() && watched.several),      // it runs several attacks at once (1.0.25)
     watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [], picturesOf, able: what => !!(watched && watched[what]),   // its last word on them, and what it can do, the watcher away or not

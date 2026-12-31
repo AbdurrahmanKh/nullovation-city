@@ -75,6 +75,9 @@ const CITY_DEFAULTS = {
   night: '19:00', day: '06:30', rest: [], away: '',
 };
 const AMOUNTS = { min: 0.25, max: 2, step: 0.25 };   // the sliders: a quarter to twice today's counts
+/* Take it from here (75-oneclick.js): the most tasks a building's leader takes by itself, six until you change it (The
+   One-Click Attack, Round 2, R1, his note: "Allow me to increase that number in settings"), and what an attack starts at most. */
+const ONE_MOST = { min: 1, max: 20, def: 6 };
 function sanitizeCity(raw, crowdFallback = null) {
   const r = raw && typeof raw === 'object' ? raw : {}, out = {};
   const CROWDS = ['none', 'small', 'medium', 'large'];
@@ -92,6 +95,7 @@ function sanitizeCity(raw, crowdFallback = null) {
   /* the least Claude may pick when it analyzes an attack (Minimum Allowed Model, Round 1); no model: any, down to the lightest */
   const least = r.analyzeMin && typeof r.analyzeMin === 'object' ? r.analyzeMin : {};
   out.analyzeMin = { model: typeof least.model === 'string' && MODEL_ID.test(least.model) ? least.model : '', effort: ['low', 'medium', 'high', 'xhigh', 'max'].includes(least.effort) ? least.effort : 'medium' };
+  out.oneMost = Number.isInteger(r.oneMost) ? clamp(r.oneMost, ONE_MOST.min, ONE_MOST.max) : ONE_MOST.def;       // Take it from here: the most tasks its leader takes
   out.council = r.council === true;                         // the city's own three seated in it once (0.2.15)
   /* the Nullovation Cafe: where it stands, its talks, and when and on what Claude writes them */
   out.cafe = readCafe(r.cafe);
@@ -579,6 +583,16 @@ function readTrack(y) {
   const s = x.s.length > TRACK_MAX ? x.s.slice(0, x.s.lastIndexOf(' ', TRACK_MAX)) : x.s;
   return /^[a-z-]\d{0,8}(?: [a-z-]\d{0,8})*$/.test(s) ? { track: { at: x.at, s } } : {};
 }
+/* What a task's Claude says of it for the attack's report (The One-Click Attack, Round 1, D1, and Round 2, part 9, his note:
+   "is there any reason not to have the final attack report like this for normal attacks?"): what changed for you, and at most
+   two things it decided that you may want to change, each with why, hard on one that is hard to undo. */
+function readReport(t) {
+  const x = t && t.report, str = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+  if (!x || typeof x !== 'object') return {};
+  const text = str(x.text, 600), decisions = (Array.isArray(x.decisions) ? x.decisions : []).filter(d => d && str(d.what, 300)).slice(0, 2)
+    .map(d => ({ what: str(d.what, 300), ...(str(d.why, 400) ? { why: str(d.why, 400) } : {}), ...(d.hard === true ? { hard: true } : {}) }));
+  return text || decisions.length ? { report: { text, ...(decisions.length ? { decisions } : {}) } } : {};
+}
 /* A building's attacks (1.0.0, The New Attack System; docs/attack-plan.md), kept with the city so Past attacks travel
    with it: each its id, when it started and ended, the folder it ran in, whether it was pushed, and its tasks, each with
    its key for the T3 helper, its title and branch, the title of the round it had answered as it joined (ra, '' with
@@ -588,9 +602,13 @@ function readTrack(y) {
    wave's number, name and why it needs the one before it, and once started when, when it ended and whether it was pushed;
    the tasks of a wave to come stay with it until it starts, and a started one's name their wave (w). A wave's id is what
    the T3 watcher calls the run that builds it, the first one's the attack's own (attackRun). auto: each starts by itself.
+   One its leader made by itself (Take it from here, 75-oneclick.js) says so: one, normal or rushed, the branch all of it went
+   on, when it came back (back), and how it ended, kept or thrown away; its tasks may be out, taken off that branch again, and
+   stay, with why, when they came back without a place on it: a mock, a round or a question that waits for you. led: the round
+   of a task its leader or its own Claude answered for you, by its file. report: what its Claude says of it (readReport).
    Only what the record needs: what a running attack is doing now comes from the T3 watcher, never kept, so the city syncs a handful of times an
    attack, not every few seconds. At most ATTACKS_MAX, the latest kept. */
-const ATTACKS_MAX = 30, ATTACK_ID = /^[A-Za-z0-9_-]{1,40}$/, WAVES_MAX = 20;
+const ATTACKS_MAX = 30, ATTACK_ID = /^[A-Za-z0-9_-]{1,40}$/, WAVES_MAX = 20, ONE_KINDS = ['normal', 'rushed'];
 /* Whether an attack is the one a run of the T3 watcher builds, as a whole or as one of its waves. */
 const attackRun = (a, id) => a.id === id || (a.waves || []).some(w => w.id === id);
 /* The review of an attack's task by a second Claude (1.0.24, his task "Add Extra review to an attack"), as the watcher
@@ -629,8 +647,10 @@ function readAttacks(r) {
     const tasks = (Array.isArray(a.tasks) ? a.tasks : []).filter(t => t && typeof t.id === 'string' && ATTACK_ID.test(t.key) && !keys.has(t.key) && keys.add(t.key)).slice(0, 200)
       .map(t => ({ ...named(t), key: t.key, branch: str(t.branch, 80), ...(typeof t.ra === 'string' ? { ra: str(t.ra, 200) } : {}), ...(waves.length ? { w: ids.has(t.w) ? t.w : a.id } : {}),
         ...(typeof t.merged === 'number' && isFinite(t.merged) ? { merged: t.merged } : {}), ...(str(t.version, 30) ? { version: str(t.version, 30) } : {}),
-        ...(typeof t.let === 'number' && isFinite(t.let) ? { let: t.let } : {}), ...(t.soon === true ? { soon: true } : {}), ...readTrack(t), ...readReview(t) }));
+        ...(typeof t.let === 'number' && isFinite(t.let) ? { let: t.let } : {}), ...(t.soon === true ? { soon: true } : {}), ...(t.out === true ? { out: true } : {}), ...(safeRoundFile(t.led) ? { led: safeRoundFile(t.led) } : {}),
+        ...(t.stays && typeof t.stays === 'object' && str(t.stays.as, 20) ? { stays: { as: str(t.stays.as, 20), ...(str(t.stays.why, 300) ? { why: str(t.stays.why, 300) } : {}) } } : {}), ...readTrack(t), ...readReview(t), ...readReport(t) }));
     out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}), ...(str(a.base, 80) ? { base: str(a.base, 80) } : {}), ...readTrack(a),
+      ...(ONE_KINDS.includes(a.one) ? { one: a.one, ...(str(a.branch, 80) ? { branch: str(a.branch, 80) } : {}), ...(a.kept === true ? { kept: true } : a.thrown === true ? { thrown: true } : {}), ...(a.untested === true ? { untested: true } : {}), ...(num(a.back) ? { back: a.back } : {}) } : {}),
       ...(a.stopped === true ? { stopped: true } : {}), ...(a.review === true ? { review: true } : {}), ...(a.readFirst === true ? { readFirst: true } : {}), ...(typeof a.dirty === 'number' && a.dirty > 0 ? { dirty: Math.round(a.dirty) } : {}),
       ...(waves.length ? { waves, ...(a.auto === true || (then && !a.waves) ? { auto: true } : {}) } : {}), tasks });
   }
@@ -664,7 +684,8 @@ function readAttackPlan(r) {
   const now = sorted(x), was = now && x.was && typeof x.was === 'object' ? sorted(x.was) : null;
   const agents = Object.fromEntries(Object.entries(x.agents && typeof x.agents === 'object' ? x.agents : {}).slice(0, 400).map(([k, v]) => [k.slice(0, 80), agent(v)]).filter(([, v]) => v));
   const q = x.asked && typeof x.asked === 'object' && num(x.asked.at) ? { at: x.asked.at, n: Math.round(num(x.asked.n)), thread: threadSlug(x.asked.thread), env: threadSlug(x.asked.env), ...(num(x.asked.began) ? { began: x.asked.began } : {}),
-    ...(Array.isArray(x.asked.tasks) && x.asked.tasks.length ? { tasks: x.asked.tasks.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 400) } : {}) } : null;
+    ...(Array.isArray(x.asked.tasks) && x.asked.tasks.length ? { tasks: x.asked.tasks.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 400) } : {}),
+    ...(x.asked.one && ATTACK_ID.test(x.asked.one.id) && ONE_KINDS.includes(x.asked.one.kind) ? { one: { id: x.asked.one.id, kind: x.asked.one.kind } } : {}) } : null;       // its leader reads them for an attack of its own
   const merge = agent(x.merge), reviewer = agent(x.reviewer);
   const out = { ...(now || {}), ...(was ? { was } : {}), ...(Object.keys(agents).length ? { agents } : {}), ...(merge ? { merge } : {}), ...(x.auto === true ? { auto: true } : {}), ...(q ? { asked: q } : {}), ...(threadSlug(x.off) ? { off: threadSlug(x.off) } : {}),
     ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}), ...(x.readFirst === true ? { readFirst: true } : {}) };

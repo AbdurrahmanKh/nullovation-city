@@ -68,14 +68,14 @@ const NEWS_TYPE_ORDER = Object.keys(NEWS_TYPES);
 /* A moment's type: a wait for a question or a form is your answer, any other wait an approval. */
 function newsType(moment, v = {}) {
   if (moment === 'failed' || moment === 't3closed') return 'critical';
-  if (moment === 'asks') return 'approval';
+  if (moment === 'asks' || moment === 'back') return 'approval';
   if (moment === 'waiting') return v && (v.wait === 'question' || v.wait === 'form' || v.asking) ? 'answer' : 'approval';
   if (moment === 'round' || moment === 'answers') return 'wizard';
-  if (/^(behind|due)/.test(moment)) return 'headsup';
+  if (/^(behind|due)/.test(moment) || moment === 'back_none' || moment === 'nothing') return 'headsup';
   if (moment === 'added' || moment === 'review') return 'attach';
   return 'news';
 }
-const NEWS_OPENS = new Set(['behind', 'behind_more', 'behind_day', 'due', 'due_many', 'round', 'waiting', 'asks', 'failed', 't3closed']);
+const NEWS_OPENS = new Set(['behind', 'behind_more', 'behind_day', 'due', 'due_many', 'round', 'waiting', 'asks', 'failed', 't3closed', 'back', 'back_none', 'nothing']);
 const NEWS_CLAUDE = new Set(['waiting', 'failed', 'finished', 'asks']);
 /* What a card showing a message does with it (0.3.32, Messages Stay, Round 1): the week's is read, as before (W1,
    "Once I've seen it"); every other message is only marked seen and shown, so it stays in News until you act on it or
@@ -300,6 +300,14 @@ const News = (() => {
     }
     if (it.moment === 'one_left') return oneLeft(p, it.ref.mid) != null;
     if (it.moment === 'review') return !!reviewedAttack(p, it);  // while the attack it is about is kept (1.0.24)
+    /* a branch that came back asks until you keep it or throw it away, saying what is on it now; nothing to take, until an
+       attack runs there after all (Take it from here, 75-oneclick.js) */
+    if (it.moment === 'back') {
+      const a = reviewedAttack(p, it), what = a && !a.end ? OneClick.backWords(a) : '';
+      if (what && what !== it.v.what) { it.v = { ...it.v, what }; c.moved = true; }
+      return !!what;
+    }
+    if (it.moment === 'nothing') return !Attack.runningOn(p);
     /* waves for an attack that newer ones replaced, or that were let go of, with nothing else on their page (1.0.23) */
     if (it.moment === 'added') { const rs = addRepsOf(it); return !rs.length || !rs.every(r => r.add && r.add.groups && !addLive(p, r.add)); }
     if (it.moment === 'week' || it.moment === 'week_quiet') {
@@ -492,6 +500,8 @@ const News = (() => {
      is done (claude), so what it asks is read by then. */
   function report(p, { task = '', named = false, thread = '', summary = '', undo = null, entry = '', written = 0, commits = [] } = {}) {
     if (!p) return null;
+    /* a rushed attack says nothing while it is left to its leader: what one of its tasks sends, its round too, is only there */
+    if (!entry && task && typeof Attack !== 'undefined' && Attack.hushed(p, taskNamed(p, task))) return null;
     const th = threadSlug(thread);
     const upd = undo && Array.isArray(undo.updated) ? undo.updated : [];
     const add = undo && (undo.todos.length || undo.notes.length || undo.links.length || upd.length || undo.groups) ? { todos: [...undo.todos], notes: [...undo.notes], links: [...undo.links], updated: upd.map(w => w.id),
@@ -1247,6 +1257,16 @@ const News = (() => {
     readIds(also.map(x => x.id));
     for (const x of also) dropHeld(p.id, x.id);
   }
+  /* A round open again, its answers cleared with the attack that gave them (Throw it away, 75-oneclick.js): it waits in News,
+     and opens no bubble for a press of yours. */
+  function reopenRound(p, t) {
+    edit(() => {
+      delete st.rdone[rdKey(t)];
+      const it = raise(p, 'round', { task: t.text, round: t.round.title, size: roundSize(roundState(t)) }, { tid: t.id }, 'round:back:' + t.id);
+      if (it) it.seen = it.popped = true;
+    });
+    after();
+  }
   /* The thread a round's word goes to from outside News (1.0.0): the task's own, the latest it keeps, else the one News
      would find. */
   function roundThread(p, t) {
@@ -1460,7 +1480,7 @@ const News = (() => {
   /* ---------- pages (0.1.96, One Leader Card): one message each, its type, the task it is about, who says it ---------- */
   /* A page is known by keys: its item's, and for Claude's conversation its session's, so its x, its dot and reading
      hold wherever it shows. What asks (what needs your OK, your answer, T3 closed) keeps waiting on the leader card. */
-  const ASK_MOMENTS = new Set(['asks', 'waiting', 't3closed']);
+  const ASK_MOMENTS = new Set(['asks', 'waiting', 't3closed', 'back']);
   const isHidden = key => !!key && st.hidden[key] != null;
   /* Hidden once its x took every key it had (0.2.13): a part that joins the page since brings it back. */
   const hiddenPg = pg => pg.keys.length > 0 && pg.keys.every(isHidden);
@@ -1806,6 +1826,13 @@ const News = (() => {
     /* the report of an attack's reviews (1.0.24), which reading settles */
     if (it.moment === 'review' && reviewedAttack(p, it)) {
       out.push(act(p, pg, where, 'Read the review', 'btn-quiet ld-read', 'What it tried, what it had fixed, and what is left for you, to turn into tasks', () => Attack.openReview(p, reviewedAttack(p, it))));
+    }
+    /* an attack its leader made by itself came back (The One-Click Attack, Round 2, part 6): its report, and the attack. The
+       bubble makes way, and the message stays until its branch is decided on. */
+    if ((it.moment === 'back' || it.moment === 'back_none') && reviewedAttack(p, it)) {
+      const to = (label, cls, title, go) => h('button', { class: 'btn btn-small ' + cls, type: 'button', title, onclick: e => { e.stopPropagation(); hold(); if (where === 'say') hide(); go(); } }, label);
+      out.push(to('Read the report', 'btn-quiet ld-read', 'What it decided, what it did, and what waits for you', () => AttackReport.open(p, reviewedAttack(p, it))));
+      if (it.moment === 'back') out.push(to('Open the attack', 'btn-quiet ld-attack', 'Opens the Attack panel, to try its branch, keep it or throw it away', () => Attack.openOn(p)));
     }
     return out.filter(Boolean);
   }
@@ -2171,7 +2198,7 @@ const News = (() => {
     pagesFor: p => cardList(p, 'view'), kindOf, isClaudes, partsOf, linesOf, greeting, leftIn, addedTiles: (p, add) => addedTiles(p, add, null, 'view'), unseenPg, sawPg, workOn, sureThread, sessOf,
     close: (p, pg) => xOut(p, pg, 'view'),
     isLater, leaveRound, backRound, canLeave, tendLater, laterPart,        // a round left for later (Stuck Rounds)
-    roundDone, doneAnswering, withoutAnswers, leftOf, closeRound,          // a round on its task's row in the Attack panel
+    roundDone, doneAnswering, withoutAnswers, leftOf, closeRound, reopenRound,          // a round on its task's row in the Attack panel
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,
     showing: id => !!bub && bub.list.some(e => { const pg = resolve(e); return !!pg && pg.items.some(it => it.id === id); }),
     _test: { flat: v => { flat = !!v; }, whole: v => { whole = !!v; }, sayMs: ms => { sayMs = ms; }, typeMs: ms => { typeMs = ms; }, talk: () => T.state(), state: () => JSON.parse(JSON.stringify(st)), bubble: () => bub && { ids: bub.list.map(e => e.ids[0] || e.id), gks: bub.list.map(e => e.gk), i: bub.i, auto: bub.auto },

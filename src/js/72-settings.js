@@ -60,6 +60,8 @@ const Settings = (() => {
     t3Task: { tab: 't3', get: () => T3.look().task, def: () => T3.LOOK_DEF.task, set: v => T3.setLook('task', v) },
     t3Drones: { tab: 't3', get: () => T3.look().drones, def: () => T3.LOOK_DEF.drones, set: v => T3.setLook('drones', v) },
     t3Now: { tab: 't3', get: () => T3.look().now, def: () => T3.LOOK_DEF.now, set: v => T3.setLook('now', v) },
+    /* the most tasks a building's leader takes by itself (75-oneclick.js): it travels with the city, as the tasks do */
+    oneMost: { tab: 't3', get: () => DB.city.oneMost, def: () => ONE_MOST.def, set: v => { DB.city.oneMost = v; persistSoon(); } },
   };
   const changedFromDefault = k => !same(DEFS[k].get(), DEFS[k].def());
   function setCity(k, v) {
@@ -182,6 +184,7 @@ const Settings = (() => {
     ['While Claude works on a task in T3', 'A task Claude works on in T3 moves, as below.'],
     ["Two of Claude's drones", 'Claude\u2019s drones round the T3 mark.'],
     ['A Working now group', 'A Working now group at the top of a building\u2019s tasks.'],
+    ['When you press Take it from here', 'How many open tasks it picks by itself.'],
   ];
   const DAYS = [[6, 'Sat'], [0, 'Sun'], [1, 'Mon'], [2, 'Tue'], [3, 'Wed'], [4, 'Thu'], [5, 'Fri']];   // weeks run Saturday to Friday
   const MOTIONS = [{ value: 'full', label: 'Full' }, { value: 'saver', label: 'Saver', hint: 'Saver: smoother on battery, at most 30 frames a second' }, { value: 'still', label: 'Still', hint: 'Nothing moves' }];
@@ -279,6 +282,8 @@ const Settings = (() => {
     /* T3 */
     check('optT3Drones', 't3Drones');
     check('optT3Now', 't3Now');
+    Object.assign($('#optOneMost'), { min: ONE_MOST.min, max: ONE_MOST.max, step: 1 });
+    $('#optOneMost').addEventListener('input', e => set('oneMost', +e.target.value));
     $('#optWizard').placeholder = WIZARD_HOSTED;
     $('#optWizard').addEventListener('change', e => {
       const v = e.target.value.trim();
@@ -314,7 +319,7 @@ const Settings = (() => {
     sound: () => { for (const k of ['sound', 'often', 'volCity', 'volAlerts', 'volVoices', 'volMusic']) DEFS[k].set(DEFS[k].def()); },
     projects: () => { DEFS.rest.set([]); DEFS.away.set(''); },
     links: () => { DEFS.explorer.set(false); DEFS.wizard.set(''); DEFS.wizardOpen.set('app'); DEFS.tiles.set('both'); DEFS.t3Settle.set(true); },
-    t3: () => { for (const k of ['t3Mark', 't3Task', 't3Drones', 't3Now']) DEFS[k].set(DEFS[k].def()); },
+    t3: () => { for (const k of ['t3Mark', 't3Task', 't3Drones', 't3Now', 'oneMost']) DEFS[k].set(DEFS[k].def()); },
   };
   /* The controls guide, shown or hidden; the ? key opens Settings on it (UX inspection, F1.3: nothing on a first visit
      pointed to it, and "? all keys" by the bar now does). */
@@ -406,6 +411,7 @@ const Settings = (() => {
     choiceRow($('#optT3Task'), T3.TASK_LOOKS, L.task, v => set('t3Task', v));
     $('#optT3Drones').checked = L.drones;
     $('#optT3Now').checked = L.now;
+    $('#optOneMost').value = c.oneMost; $('#optOneMostOut').textContent = c.oneMost;
     $('#t3Sample').replaceChildren(T3.sample());
     if (!$('#cafeSetBox').contains(document.activeElement)) $('#cafeSetBox').replaceChildren(...Cafe.settingsRows());   // the cafe's talk: when Claude writes it, and on what
     /* the dots */

@@ -45,8 +45,13 @@ def prompts():
            'carry on': m.carry_prompt(run, t, 'k', r), 'try': m.try_prompt(run, t, 'k', r), 'try again': m.try_prompt(run, t, 'k', r, True), 'settle': m.settle_prompt(run, t, 'k', r),
            'review': m.review_prompt(run, t, 'k', r), 'review again': m.review_prompt(run, t, 'k', r, True), 'fix': m.fix_prompt(run, t, 'k', r), 'fix again': m.fix_prompt(run, t, 'k', r, True), 'credit': m.credit_prompt(run, 'abc123', 'k', r), 'cafe': m.cafe_prompt(ROOT),
            **{'task' + (', ' + how if how else ''): m.task_message(run, t, r, how) for how in ['', 'move', 'kept', 'from']}}
-    named = {n for n in dir(m) if n.endswith('_prompt')} | {'task_message'}
-    return out, named
+    # an attack its leader made by itself: read, and merged on a branch of its own (his task "The one-click-attack")
+    one = {**run, 'base': 'attack/one', 'home': {'folder': str(ROOT), 'base': 'main'}, 'one': {'kind': 'rushed', 'branch': 'attack/one', 'most': 6, 'models': []}}
+    read = '# Take it from here: Garden planner\nProject: Garden planner'
+    own = {'take': m.pick_message(one, read, r), 'on the branch': m.merge_prompt(one, t, 'k', r), 'tested': m.tested_prompt(one, r), 'tested again': m.tested_prompt(one, r, True), 'out': m.out_prompt(one, t, 'k', r), 'out again': m.out_prompt(one, t, 'k', r, True),
+           'keep': m.keep_prompt(one, r), 'keep again': m.keep_prompt(one, r, True), 'keep, untested': m.keep_prompt({**one, 'one': {**one['one'], 'untested': True}}, r), 'round': m.rushed_round(one, 'k', []), 'round, left': m.rushed_round(one, 'k', ['A1']), 'task': m.task_message(one, t, r)}
+    named = {n for n in dir(m) if n.endswith('_prompt')} | {'task_message', 'pick_message', 'rushed_round'}
+    return out, own, named
 SAID = {'merge': 'The attack sent a branch to merge: ' + BEDS, 'merge again': 'The attack asked Claude to go on with the merge of ' + BEDS, 'merge, read first': 'The attack sent a branch to merge: ' + BEDS,
         'finish, held': 'Every task is merged: the full tests. The push waits for you', 'push': 'You pressed Push it', 'away': 'You were away: its leader told Claude to go with what it recommends',
         'commit': 'You read the code of ' + BEDS + ': commit it', 'finish': 'Every task is merged: the full tests, then the push', 'finish again': 'The attack asked Claude to go on with its last step',
@@ -78,11 +83,15 @@ with sync_playwright() as p:
     task = lambda name: f"getProject('{gp}').todos.find(t => t.text === {json.dumps(name)})"
 
     # ---------- the lines a message of the city's folds to ----------
-    texts, named = prompts()
+    texts, own, named = prompts()
     fold = lambda text, by='sent': js("([text, by]) => { const f = Chat._test.foldOf({ text, by, from: '' }); return f && f.words ? f.words : f; }", [text, by])
     got = {k: fold(v) for k, v in texts.items()}
     ok(f'every prompt the T3 setup writes folds to a line that says what it was ({len(got)})', got == SAID, {k: (got.get(k), SAID.get(k)) for k in {*got, *SAID} if got.get(k) != SAID.get(k)})
-    ok(f'and none of its prompts is left out here ({len(named)})', named == {'merge_prompt', 'commit_prompt', 'finish_prompt', 'back_prompt', 'carry_prompt', 'try_prompt', 'settle_prompt', 'review_prompt', 'fix_prompt', 'credit_prompt', 'cafe_prompt', 'push_prompt', 'leave_prompt', 'task_message'}, named)
+    ones = {k: fold(v) for k, v in own.items()}; first = lambda k: ones[k.split(' again')[0].split(',')[0]]
+    ok(f'so do those of an attack its leader made by itself, each step by a line of its own ({len(ones)})', all(isinstance(v, str) for v in ones.values()) and len({ones[k] for k in ('take', 'tested', 'out', 'keep', 'round')} - set(SAID.values())) == 5
+       and ones['on the branch'] == got['merge'] and ones['task'] == got['task'], ones)
+    ok('asked again, or with more to do, a step folds to a line too, never to his own words', all(ones[k] == first(k) or 'again' in k for k in ones), ones)
+    ok(f'and none of its prompts is left out here ({len(named)})', named == {'pick_message', 'rushed_round', 'tested_prompt', 'out_prompt', 'keep_prompt', 'merge_prompt', 'commit_prompt', 'finish_prompt', 'back_prompt', 'carry_prompt', 'try_prompt', 'settle_prompt', 'review_prompt', 'fix_prompt', 'credit_prompt', 'cafe_prompt', 'push_prompt', 'leave_prompt', 'task_message'}, named)
     copies = js(f"""() => {{ const p = getProject('{gp}'), t = {task(BEDS)}, at = Date.now(), f = (text, by = 'sent') => (Chat._test.foldOf({{ text, by, from: '' }}) || {{}}).words || null;
       return [f(taskForClaude(p, t)), f(taskForClaude(p, t, at, {{ ask: true }})), f(taskForClaude(p, t, at, {{ ask: 'brainstorm' }})), f(projectStatusForClaude(p)), f('done'), f(T3.leftText('Beds, Round 1', 2, 'questions')),
         f(T3.commitText([{{ summary: 'Beds (0.4.2)', description: '- One', files: ['a.js'] }}])), f('Which one?'), f('done', 'you')]; }}""")

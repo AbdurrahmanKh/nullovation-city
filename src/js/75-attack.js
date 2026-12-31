@@ -63,7 +63,11 @@
    attack shows as its list or as a wall of cards, three in a row, a switch in the leader's box going between them. A card
    has the last picture its task's Claude looked at while checking its own work, so one that goes the wrong way is seen
    while there is time to say so; pressed it is large, with the ones before it. With none yet, its round, or what Claude
-   said last. */
+   said last.
+   The One-Click Attack, Rounds 1 and 2 (his task "The one-click-attack"): an attack a building's leader makes by itself, on a
+   branch of its own that comes back to you. What is its own, and what its rows and its leader say, is in 75-oneclick.js; here
+   it is sent and kept as the others are (one on its record: normal or rushed). Every attack that is over has a report
+   (75-report.js). */
 const Attack = (() => {
   let clock = 0;
   /* the building picked, the tasks picked in it, No folder ready opened, listed by milestone (true), by waves (false) or
@@ -116,7 +120,7 @@ const Attack = (() => {
   const leftAt = new Map();                                  // run id -> { on, at }: told here a moment ago
   const awayOf = a => { const v = a && !a.end ? watchedRun(runId(a)) : null; return (v && v.away) || null; };
   function toldTo(a) {
-    if (!a || a.end || between(a)) return false;
+    if (!a || a.end || between(a) || OneClick.waits(a)) return false;
     const mine = leftAt.get(runId(a)), w = awayOf(a);
     if (mine && Date.now() - mine.at < MOVE_MS) return mine.on;
     return !!w && w.at > (w.back || 0);
@@ -144,15 +148,16 @@ const Attack = (() => {
      this PC stopped. Only for an attack this PC runs: one that runs on another is no matter of its T3. */
   function stalled(a) {
     if (!a || a.end || between(a) || T3.why() || !T3.attacksSaid().some(x => x.id === runId(a))) return '';
-    return T3.closed() ? 'closed' : T3.stopped() ? 'stopped' : '';
+    return restsNow();
   }
+  const restsNow = () => (T3.closed() ? 'closed' : T3.stopped() ? 'stopped' : '');
   /* A record's tasks as they show: one let go of and taken up again in the same attack is there once, as it is now. */
   const rowsOf = a => a.tasks.filter(x => !(x.let && a.tasks.some(y => y !== x && y.id === x.id && (!y.let || y.let > x.let))));
   const inIt = a => a.tasks.filter(x => !x.let);                                    // those not let go of (1.0.21)
   const nowIn = a => inIt(a).filter(x => !a.waves || x.w === runId(a));             // of the wave at work, or all of them with no waves
   /* the tasks of a wave to come that are still open, and how many tasks the attack has, those to come too (A2: 2/11) */
   const waveTasks = (p, w) => w.tasks.map(x => taskOf(p, x)).filter(t => t && isOpenTask(t));
-  const sizeOf = ({ p, a }) => inIt(a).length + laterOf(a).reduce((n, w) => n + waveTasks(p, w).length, 0);
+  const sizeOf = ({ p, a }) => (a.one ? OneClick.count(a) : inIt(a).length) + laterOf(a).reduce((n, w) => n + waveTasks(p, w).length, 0);
   /* a task a running attack still works on */
   const has = t => !!t && live().some(r => r.a.tasks.some(x => x.id === t.id && !x.merged && !x.let));
   /* A round this attack waits on for the task: not closed with Done Answering, and not one answered before the task
@@ -181,6 +186,7 @@ const Attack = (() => {
   function fromWatch() {
     const fresh = [];
     let leftNow = fromBranches(), over = false;
+    takeRuns();
     for (const r of live()) {
       const got = keepUp(r);
       if (got.left) leftNow = true;
@@ -201,13 +207,54 @@ const Attack = (() => {
       for (const { r, x } of seen) { const row = $('[data-key="r-' + CSS.escape(x.id) + '"]', view()); if (row) Celebrate.burstAt(r.p, row.closest('li').getBoundingClientRect()); }
     }
     paintButton();
+    AttackReport.tend();
     if (over && live().length) fromWatch();                      // the next wave started by itself: read at once, since a city opened late finds several
+  }
+  /* The attacks a building's leader made by itself (Take it from here, 75-oneclick.js). While it reads, the building is locked
+     as for an analysis and the attack is on no record; once the watcher starts the tasks it took, it is one like the others.
+     With nothing to take, or cancelled, nothing is left of it but why. One whose building lost track of it, as after a backup
+     brought back, is found by its folder. */
+  const buildingOf = id => DB.projects.find(p => recordsOf(p).some(a => attackRun(a, id)) || ((planOf(p).asked || {}).one || {}).id === id) || null;
+  function takeRuns() {
+    for (const v of T3.attacksSaid()) {
+      if (!v.one || !ONE_KINDS.includes(v.one.kind) || DB.projects.some(p => recordsOf(p).some(a => a.id === v.id))) continue;
+      const p = buildingOf(v.id) || (v.state === 'finished' ? null : DB.projects.find(y => y.name === v.project && !runningOn(y) && pathKey(OpenInClaude.folderFor(y)) === pathKey(v.folder))), at = v.started || Date.now();
+      if (!p) continue;
+      const q = planOf(p).asked, mine = !!q && !!q.one && q.one.id === v.id, seen = inView(p.id);
+      if (v.state === 'reading') {
+        if (!mine && !sending.has(p.id) && planOf(p).off !== v.id) setPlan(p, x => { const ids = OneClick.reads(p, v.one.kind); x.asked = { at, began: at, n: ids.length, tasks: ids, thread: (v.merge || {}).thread || '', env: v.env || '', one: { id: v.id, kind: v.one.kind } }; });
+        continue;
+      }
+      if (mine) setPlan(p, x => { delete x.asked; });
+      if (seen) { if (v.tasks.length) Analyzing.drop(); else Analyzing.over('lift'); showed = ''; }
+      if (!v.tasks.length) {
+        if (v.none) { News.add(p, 'nothing', { why: endStop(v.none) }, { ref: { attack: v.id }, key: 'nothing:' + v.id }); sayAfter(p, 'Nothing starts. ' + endStop(v.none)); }
+        continue;
+      }
+      const byKey = new Map(p.todos.map(t => [keyOf(t, new Set()), t]));
+      const tasks = v.tasks.map(y => { const t = byKey.get(y.key); return { id: t ? t.id : y.key, key: y.key, title: (t ? t.text : String(y.title || 'A task')).slice(0, 200), branch: String(y.branch || '').slice(0, 80), ...(t ? joinedAs(t, at) : {}), soon: true }; });
+      p.attacks = [...recordsOf(p), { id: v.id, at, folder: v.folder, base: String(v.base || 'main').slice(0, 80), one: v.one.kind, branch: String(v.one.branch || '').slice(0, 80), tasks }].slice(-ATTACKS_MAX);
+      if (seen) { cur = lastAt = v.id; picking = false; st.folds.clear(); st.picked.clear(); st.agent = ''; kept.delete('new'); }
+      else if (v.state === 'running') toast('I took ' + (tasks.length === 1 ? 'one task. It\u2019s' : countWord(tasks.length) + ' tasks. They\u2019re') + ' at work now.', '', [{ label: 'Open the attack', run: () => open(p) }], { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(p) : null });
+      changed(p, { touch: false });
+    }
+    for (const p of DB.projects) if ((planOf(p).asked || {}).one && reading(p).over) {       // the watcher has no such attack: nothing came of it
+      if (inView(p.id)) { sayAfter(p, 'Claude stopped without an answer. Nothing here changed.'); Analyzing.over('lift'); showed = ''; }
+      setPlan(p, x => { delete x.asked; });
+    }
+  }
+  /* A task that landed in the building's own branch: nothing of it waits on a branch, and no wave to come has it. */
+  function landed(p, x) {
+    const t = taskOf(p, x), had = !!(t && t.left);
+    if (had) delete t.left;
+    unplan(p, x.id);
+    return had;
   }
   /* One attack's record, by the watcher's last word on it: a task merged keeps its version, an attack finished its end. An
      attack the watcher no longer knows, asked of the helper long ago, ended without a word: it ends here too. */
   function keepUp(r) {
     const v = viewOf(r.a), fresh = [];
-    let moved = false, left = false, next = '';
+    let moved = false, left = false, next = '', came = false;
     if (v) {
       if (v.state === 'running' && !!v.then !== !!r.a.auto && laterOf(r.a).some(w => waveTasks(r.p, w).length) && Date.now() - Math.max(autoAt.get(v.id) || 0, waveNow(r.a).at) > MOVE_MS) { if (v.then) r.a.auto = true; else delete r.a.auto; moved = true; }        // turned on or off in another tab
       saidModels(r, v);
@@ -227,7 +274,9 @@ const Attack = (() => {
           had.forEach((y, i) => { if (y.task && x.review.rest[i]) x.review.rest[i].task = y.task; });
           moved = left = true;
         }
+        if (x && vt.report && JSON.stringify(readReport(vt).report) !== JSON.stringify(x.report)) { Object.assign(x, readReport(vt)); moved = true; }       // what its Claude says of it, for the report
         const led = x && v.away && (v.away.said || []).find(e => e.kind === 'round' && e.key === vt.key), lt = led && taskOf(r.p, x);       // its leader answered its round for him: its own hat, and it closes
+        if (led && safeRoundFile(led.round) && x.led !== led.round) { x.led = led.round; moved = true; }
         if (lt && lt.round && lt.round.file === led.round && !lt.round.led && (lt.round.at || 0) < led.at && !roundState(lt).answered && vt.state !== 'round') { Rounds.mark(r.p, lt, true, true, true); News.closeRound(r.p, lt); moved = true; }
         const mine = x && !led && vt.state === 'round' && taskOf(r.p, x);        // Claude said it is his after all: it waits for him again
         if (mine && mine.round && mine.round.led && mine.round.file === vt.round) { Rounds.unmark(r.p, mine.round); moved = true; }
@@ -238,10 +287,19 @@ const Attack = (() => {
         }
         if (x && vt.state === 'merged' && !x.merged) {
           x.merged = vt.mergedAt || Date.now(); if (vt.version) x.version = String(vt.version).slice(0, 30); moved = true; fresh.push(x);
-          const t = taskOf(r.p, x); if (t && t.left) { delete t.left; left = true; }                       // nothing waits on a branch any more
-          unplan(r.p, x.id);                                     // it is built: no wave to come has it
+          if (!r.a.one && landed(r.p, x)) left = true;
         }
-        if (x && vt.state === 'let' && !x.let) { x.let = vt.letAt || Date.now(); keepLeft(r, v, x, vt); moved = left = true; }
+        if (x && vt.state === 'let' && !x.let) {
+          x.let = vt.letAt || Date.now();
+          if (vt.out) { x.out = true; delete x.merged; }          // taken off the branch of an attack that came back
+          else if (vt.stays) x.stays = { as: String(vt.stays).slice(0, 20), ...(vt.why ? { why: String(vt.why).slice(0, 300) } : {}) };
+          keepLeft(r, v, x, vt); moved = left = true;
+        }
+      }
+      if (r.a.one && v.state === 'back') {
+        const one = v.one || {};
+        if (!r.a.back) { r.a.back = one.backAt || Date.now(); if (v.stopped) r.a.stopped = true; moved = came = true; }
+        if (!!one.untested !== !!r.a.untested) { if (one.untested) r.a.untested = true; else delete r.a.untested; moved = true; }
       }
       if (v.state === 'finished' && !starting.has(v.id)) {       // not while tasks are being added to it: they open it again (1.0.25)
         const w = waveNow(r.a);
@@ -250,10 +308,13 @@ const Attack = (() => {
         if (v.dirty > 0) r.a.dirty = v.dirty;
         next = v.stopped ? null : nextWave(r, v);
         if (!next) endIt(r, v.ended || Date.now(), v);
+        if (r.a.one) { if (r.a.kept) for (const x of OneClick.inOf(r.a)) if (landed(r.p, x)) left = true; OneClick.settle(r.p, r.a, v); }
         moved = true;
       }
     } else if (!between(r.a) && T3.attacking() && !starting.has(runId(r.a)) && Date.now() - (waveNow(r.a) || r.a).at > 5 * 60e3) { endIt(r, Date.now()); moved = true; }
     if (moved) changed(r.p, { touch: false });
+    if (came) { News.add(r.p, 'back', { what: OneClick.backWords(r.a) }, { ref: { attack: r.a.id }, key: 'back:' + r.a.id }); LeaderVoice.call('done', r.p); }
+    if (r.a.one && v && v.state === 'back') OneClick.tend(r, v);
     if (next || (moved && r.a.end)) {
       /* pushed: its building's rocket, with the newest version its tasks or its last commit name */
       const id = v ? v.id : r.a.id, w = (r.a.waves || []).find(y => y.id === id);
@@ -277,6 +338,7 @@ const Attack = (() => {
   function endIt({ p, a }, at, v = null) {
     a.end = at;
     if (v && v.stopped) a.stopped = true;
+    if (a.one && v) { if (v.kept) a.kept = true; else if (v.thrown) a.thrown = true; }
     if (a.waves ? a.tasks.some(x => x.merged) && !unpushed(a).length : v && v.pushed) a.pushed = true;
     loosen(p, a);
     if (laterOf(a).length) { backToPlan(p, laterOf(a)); a.waves = a.waves.filter(w => w.at); }
@@ -295,10 +357,11 @@ const Attack = (() => {
      finished milestone's, the reports' holder saying it (L3, party; Round 2, M1: none with nothing merged); none for one
      he stopped. */
   function ended(r) {
-    toast(overWords(r.p, r.a), '', [], { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(r.p) : null });
+    toast(overWords(r.p, r.a), '', AttackReport.has(r.a) ? { label: 'Read the report', run: () => AttackReport.open(r.p, r.a) } : [], { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(r.p) : null });
     const seen = reviewsOf(r.a);
     if (seen.length && typeof News !== 'undefined') News.add(r.p, 'review', { what: reviewWords(seen) }, { ref: { attack: r.a.id }, key: 'review:' + r.a.id });
-    if (typeof Celebrate !== 'undefined' && !r.a.stopped) Celebrate.attackParty(r.p, r.a);
+    if (r.a.one && !r.a.kept && !r.a.thrown) News.add(r.p, 'back_none', { what: OneClick.noneSaid(r.a) }, { ref: { attack: r.a.id }, key: 'back:' + r.a.id });
+    if (typeof Celebrate !== 'undefined' && (r.a.one ? r.a.kept : !r.a.stopped)) Celebrate.attackParty(r.p, r.a);
   }
 
   /* A wave is done, merged, tested and pushed as an attack is, and there is another: with Auto start waves the watcher
@@ -359,6 +422,7 @@ const Attack = (() => {
   }
   /* An attack over, in words: his Stop pushes nothing, so it says where the work is. */
   function overWords(p, a) {
+    if (a.one) return OneClick.overWords(p, a);
     const rows = rowsOf(a), n = rows.filter(x => x.merged).length, k = rows.filter(x => x.let).length, here = unpushed(a).length, many = (a.waves || []).length;
     const kept = k ? ' ' + plural(k, 'task keeps its branch.', 'tasks keep their branches.') : '';
     const dirty = a.dirty ? ' Your folder still holds ' + plural(a.dirty, 'change', 'changes') + ' of the merge it stopped in.' : '';
@@ -402,6 +466,7 @@ const Attack = (() => {
   function waitsOf(r, v) {
     if (!r) return [];
     if (between(r.a)) return [{ title: '', s: { tone: 'ask' } }];                 // the next wave waits for you to start it
+    if (v && OneClick.waits(r.a)) { const s = OneClick.lastStep(r, v).s; return ['ask', 'fail'].includes(s.tone) ? [{ title: '', s }] : []; }       // its branch came back
     const still = stalled(r.a);
     if (still) return still === 'closed' ? [] : [{ title: '', s: { tone: 'ask' } }];
     if (v && v.state === 'stopping') { const m = v.merge || {}; return m.state === 'asks' && !ownWait(m.thread) ? [{ title: '', s: asksState(m.thread, m.why) }] : []; }
@@ -411,6 +476,7 @@ const Attack = (() => {
   }
   const asks = (r, v) => waitsOf(r, v).length > 0;
   function doing(r, v) {
+    if (v && OneClick.waits(r.a)) return { back: 'its branch is ready to try', try: 'you are trying its branch', out: 'taking a task out', keep: 'bringing its work in' }[OneClick.stage(r.a, v)];
     const still = stalled(r.a);
     if (still) return still === 'closed' ? 'T3 is closed' : 'the T3 watcher stopped';
     if (v && v.state === 'stopping') return 'stopping';
@@ -420,9 +486,11 @@ const Attack = (() => {
   }
   /* On the button: the attacks added together (Several Attacks at Once, Round 1, M1: "3/15 means 3 merged out of 15 tasks in
      all. The red dot means any of them needs you, and pointing at it lists each attack"). */
-  const mergedOf = a => inIt(a).filter(x => x.merged).length;
+  const mergedOf = a => (a.thrown ? 0 : inIt(a).filter(x => x.merged).length);
   /* how far a building's attack is, as its tile says it, or null with none, for the leader's commands */
-  const tally = p => { const r = runOf(p); return r ? { merged: mergedOf(r.a), of: sizeOf(r) } : null; };
+  const tally = p => { const r = runOf(p); return r ? { merged: mergedOf(r.a), of: sizeOf(r), words: farWords(r) } : null; };
+  const farWords = r => mergedOf(r.a) + ' of ' + sizeOf(r) + (r.a.one ? ' on its branch' : ' merged');
+  const overSaid = a => (a.one ? OneClick.cameTo(a) : mergedOf(a) + ' merged' + (a.pushed ? ' and pushed' : ''));
   const needing = () => live().reduce((n, r) => n + waitsOf(r, viewOf(r.a)).length, 0);
   function paintButton() {
     const b = $('#btnAttack');
@@ -438,12 +506,12 @@ const Attack = (() => {
       b.replaceChildren(...[h('span', { id: 'attackIcon', 'aria-hidden': 'true', html: iconSvg(over.length ? 'tick' : 'attack', 16) }), 'Attack',
         recs.length ? h('span', { class: 'atk-btn-count' }, m + '/' + n) : null, waits ? h('span', { class: 'atk-btn-dot', 'aria-hidden': 'true' }) : null].filter(Boolean));
     }
-    const state = r => r.p.name + ': ' + doing(r, viewOf(r.a)) + ', ' + mergedOf(r.a) + ' of ' + sizeOf(r) + ' merged';
+    const state = r => r.p.name + ': ' + doing(r, viewOf(r.a)) + ', ' + farWords(r);
     const one = all[0], e = over[0];
     b.title = all.length > 1 ? all.length + ' attacks running.\n' + all.map(state).join('\n')
-      : one ? 'Attack on ' + one.p.name + ': ' + doing(one, viewOf(one.a)) + ', ' + took(Date.now() - one.a.at) + ' so far. ' + m + ' of ' + n + ' merged.'
-        : over.length > 1 ? over.length + ' attacks are over. Open it to see.\n' + over.map(x => x.p.name + ': ' + mergedOf(x.a) + ' merged' + (x.a.pushed ? ' and pushed' : '')).join('\n')
-          : e ? 'The attack on ' + e.p.name + ' is ' + (e.a.stopped ? 'stopped' : 'over') + ': ' + m + ' merged' + (e.a.pushed ? ' and pushed' : '') + '. Open it to see.' : TITLE;
+      : one ? 'Attack on ' + one.p.name + ': ' + doing(one, viewOf(one.a)) + ', ' + took((one.a.back || Date.now()) - one.a.at) + (one.a.back ? '. ' : ' so far. ') + farWords(one) + '.'
+        : over.length > 1 ? over.length + ' attacks are over. Open it to see.\n' + over.map(x => x.p.name + ': ' + overSaid(x.a)).join('\n')
+          : e ? 'The attack on ' + e.p.name + ' is ' + (e.a.stopped && !e.a.one ? 'stopped' : 'over') + ': ' + overSaid(e.a) + '. Open it to see.' : TITLE;
   }
   /* The status card of a building under attack opens the panel on its attack, any building's alike (his task "The Attack
      under in the preview of Nullovation City is not what I want": "when The Attack is running and it is not a special case
@@ -479,6 +547,7 @@ const Attack = (() => {
      lines, for him to change after. */
   const cap1 = x => x.charAt(0).toUpperCase() + x.slice(1);
   function overLine(a) {
+    if (a.one) return OneClick.overLine(a);
     const n = a.tasks.filter(x => x.merged).length;
     const here = unpushed(a).length;
     if (a.stopped) return n ? 'Stopped: ' + countWord(n) + ' merged' + (!here ? ' and pushed.' : here < n ? ', ' + countWord(here) + ' of them on this PC for you to push.' : ', on this PC for you to push.') : 'Stopped, with nothing merged.';
@@ -520,26 +589,29 @@ const Attack = (() => {
       return open ? 'Pick what we take on. ' + cap1(countWord(open)) + (open === 1 ? ' task is' : ' tasks are') + ' open here.' : 'Nothing open here to take on.';
     }
     const { a } = r, all = nowIn(a), merged = all.filter(x => x.merged).length, left = all.length - merged, w = waveNow(a), nx = laterOf(a)[0], still = stalled(a);
+    if (v && OneClick.waits(a)) return OneClick.line(r, v);
     if (still) return still === 'closed' ? 'T3 is closed, so nothing moves until it is open.' : 'The T3 watcher on this PC has stopped, so nothing moves. The T3 setup starts it again.';
     if (between(a)) return 'Wave ' + w.n + ' is in' + (w.pushed ? ' and pushed' : '') + '. Start wave ' + nx.n + ' when you are ready.';
-    const every = 'Every task ' + (w ? 'of wave ' + w.n + ' ' : '') + 'is in';
-    if (v && v.state === 'stopping' && !waitsOf(r, v).length) return 'Stopping. ' + (merged ? 'What\u2019s merged stays on this PC.' : 'Every branch stays.');
+    const every = 'Every task ' + (w ? 'of wave ' + w.n + ' ' : '') + (a.one ? 'is on the branch' : 'is in');
+    if (v && v.state === 'stopping' && !waitsOf(r, v).length) return 'Stopping. ' + (merged && !a.one ? 'What\u2019s merged stays on this PC.' : 'Every branch stays.');
+    if (a.one && v && v.stopped && v.state === 'running' && !waitsOf(r, v).length) return 'Stopping. What\u2019s on the branch gets its full tests, then it comes back to you.';
     const title = key => { const x = a.tasks.find(y => y.key === key); return x ? named(key, x.title) : 'a task'; };
     const waits = waitsOf(r, v), qs = waits.reduce((n, o) => n + (o.s.questions || 0), 0);
     const led = awayLine(r, v, waits);
     if (led) return led;
     if (waits.length > 1) return 'We need you on ' + countWord(waits.length) + ' tasks' + (qs ? ', ' + plural(qs, 'question', 'questions') + ' in all.' : '.');
-    if (waits.length) return waits[0].title ? 'We need you: ' + named(waits[0].key, waits[0].title) + ' ' + waits[0].s.say : v && v.state === 'stopping' ? 'We need you before we can stop.' : every + ', and we need you before the push.';
-    if (v && v.state === 'finishing' && finishState(v).tone !== 'out') return every + '. Claude runs the full tests, then pushes.';
+    if (waits.length) return waits[0].title ? 'We need you: ' + named(waits[0].key, waits[0].title) + ' ' + waits[0].s.say : v && v.state === 'stopping' ? 'We need you before we can stop.' : every + ', and we need you before ' + (a.one ? 'it comes back.' : 'the push.');
+    if (v && v.state === 'finishing' && finishState(v).tone !== 'out') return every + '. Claude runs the full tests, then ' + (a.one ? 'it comes back to you.' : 'pushes.');
     const out = v && [...v.tasks, v.merge || {}, v.finish || {}].filter(x => x.state === 'stopped' && x.back > Date.now()).sort((x, y) => y.back - x.back)[0];
     if (out) return 'We\u2019re out of usage' + (v.resumes ? '. Everyone carries on ' + Usage.dayAt(out.back) + '.' : ' until ' + Usage.dayAt(out.back).replace(/^at /, '') + '.');
-    const togo = left ? countWord(left) + ' to go' : 'none to go';
+    const togo = cap1(countWord(merged)) + (a.one ? (merged === 1 ? ' is' : ' are') + ' on the branch, ' : ' merged, ') + (left ? countWord(left) + ' to go.' : 'none to go.');
     const mg = v && v.tasks.find(t => t.state === 'merging');
-    if (mg) return 'Merging ' + title(mg.key) + ' now. ' + (merged ? cap1(countWord(merged)) + ' merged, ' + togo + '.' : 'The first to go in.');
+    if (mg) return 'Merging ' + title(mg.key) + ' now. ' + (merged ? togo : a.one ? 'The first to go on the branch.' : 'The first to go in.');
     if (left && all.every(x => x.merged || stateOf(p, a, x, v).word === 'Starting')) return cap1(countWord(left)) + (left === 1 ? ' is starting, in its own copy.' : ' are starting, each in its own copy.');
-    if (!merged) return left === 1 ? 'One at work. It goes in once it is done.' : cap1(countWord(left)) + ' at work. The first to finish goes in first.';
+    if (!merged) return a.one ? 'I took ' + (left === 1 ? 'one task. It goes on the branch once it is done.' : countWord(left) + ' tasks. The first to finish goes on the branch first.')
+      : left === 1 ? 'One at work. It goes in once it is done.' : cap1(countWord(left)) + ' at work. The first to finish goes in first.';
     const next = v && v.line && v.line[0];
-    return cap1(countWord(merged)) + ' merged, ' + togo + '.' + (next ? ' Next in line: ' + title(next) + '.' : '');
+    return togo + (next ? ' Next in line: ' + title(next) + '.' : '');
   }
   /* What its leader says of an attack left to it (the lines of the mock, written in the leaders' voice for him to change
      after): that it has it, what is yours to decide all the same, and once you are back what Claude asked. '' where the
@@ -553,7 +625,7 @@ const Attack = (() => {
     if (!told) {
       if (held) return 'Welcome back. ' + went + pushes;
       if (waits.length || !w.back) return '';
-      if (n && w.waits) return 'Welcome back. ' + went + ' Nothing is pushed until you say so, once everything is in.';
+      if (n && w.waits && !a.one) return 'Welcome back. ' + went + ' Nothing is pushed until you say so, once everything is in.';
       return !n && Date.now() - w.back < 5 * 60e3 ? 'Welcome back. Nothing came up while you were gone.' : '';
     }
     if (held) return went + pushes;
@@ -612,7 +684,7 @@ const Attack = (() => {
   function leadBox(r, p, v, over = null) {
     if (!p || typeof News === 'undefined') return null;
     const sp = News.speakerOf(p), l = sp.l || WORKER, line = over ? overLine(over) : lineOf(r, p, v), lock = r || over ? null : lockOf(p);
-    const ask = asks(r, v) || !!(lock && lock.asks), thought = r ? thoughtOf(p) : lock && lock.thread && !lock.asks ? thoughtOf(p, lock.thread) : '', still = r ? stalled(r.a) : '';
+    const ask = asks(r, v) || !!(lock && (lock.asks || (lock.halt && lock.halt.act))), thought = r ? thoughtOf(p) : lock && lock.thread && !lock.asks ? thoughtOf(p, lock.thread) : '', still = r ? stalled(r.a) : lock && lock.one ? restsNow() : '';
     const who = h('p', { class: 'atk-lead-who' }, h('b', { dir: 'auto' }, sp.name), sp.role ? h('span', { class: 'atk-lead-role', dir: 'auto' }, sp.role) : null);
     const el = h('section', { class: 'atk-lead' + (lock ? ' beside' : '') + (r && toldTo(r.a) ? ' led' : ''), 'aria-label': sp.name + (sp.role ? ', ' + sp.role : '') },
       h('span', { class: 'atk-lead-face', id: 'atkLeadFace' }, Leaders.face(l, 64),
@@ -620,7 +692,8 @@ const Attack = (() => {
       h('div', { class: 'atk-lead-body' },
         r ? h('div', { class: 'atk-lead-top' }, who, leadSide(r, v)) : who,
         h('div', { class: 'atk-lead-said' }, h('p', { class: 'atk-lead-line', id: 'atkLeadLine', dir: 'auto' }, lineEls(line)), r ? tellEl(r, sp, v) : null, r || over ? seeEl(r ? r.a : over) : null),
-        r ? saidEl(r) : null,
+        r && r.a.one !== 'rushed' ? saidEl(r) : null,          // a rushed one tells it in its report (The One-Click Attack, Round 2, part 10)
+        r || over ? AttackReport.button(p, r ? r.a : over) : null,
         still ? h('button', { class: 'btn btn-small atk-lead-do', type: 'button', 'data-key': 'still', title: still === 'closed' ? 'Opens T3 on this PC. The attack goes on from where it is' : 'Saves the setup. Run it on this PC once, and the attack goes on from where it is',
           onclick: () => (still === 'closed' ? T3.follow(T3.T3_WINDOW) : Setups.get('t3')) }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('t3', 13) }), still === 'closed' ? 'Open T3' : 'Get the setup') : null,
         thought ? h('p', { class: 'news-thought atk-lead-thought', dir: 'auto', title: 'Claude thinks: ' + thought }, h('span', null, thought)) : null));
@@ -632,12 +705,13 @@ const Attack = (() => {
   /* At the right of its name while the attack runs (Attack UX: Methodical, Round 1, 4: "all three sit in the leader's box,
      where there is room"): how long it has run, with how it goes behind the ?, Auto start waves, and Stop. */
   function leadSide(r, v) {
-    const { p, a } = r, stops = stopping(v), rest = between(a), ends = rest || (v && !stops && ['running', 'finishing'].includes(v.state));
+    const { p, a } = r, stops = stopping(v), rest = between(a), ends = rest || (v && !stops && !(a.one && v.stopped) && ['running', 'finishing'].includes(v.state));
+    if (a.back) return h('div', { class: 'atk-lead-side' }, h('span', { class: 'atk-lead-time' }, h('span', { class: 'atk-since', title: 'From ' + fmtStamp(a.at) + ' to ' + fmtStamp(a.back) }, 'It took ' + howLong(a.back - a.at)), moreBtn('about', '?', 'How this attack goes, and its folder')));
     return h('div', { class: 'atk-lead-side' },
       h('span', { class: 'atk-lead-time' }, h('span', { class: 'atk-since', title: 'Started ' + fmtStamp(a.at) }, howLong(Date.now() - a.at) + ' so far'), moreBtn('about', '?', 'How this attack goes, and its folder')),
       laterOf(a).length && !stops ? autoEl('r-auto', !!a.auto, (rest || a.auto ? tuning() : waving()) ? '' : OLD_T3, on => setAuto(r, on)) : null,
       ends && sure !== 'stop' ? h('button', { class: 'btn btn-small btn-quiet atk-stop', type: 'button', 'data-key': 'stop',
-        title: rest ? 'Ends the attack here: what is pushed stays, and the waves not started go back to its waves' : 'Ends the whole attack: what is merged stays, not pushed, and the rest keep their branches', onclick: () => ask('stop') }, rest ? 'End the attack' : 'Stop the attack') : null);
+        title: rest ? 'Ends the attack here: what is pushed stays, and the waves not started go back to its waves' : a.one ? 'Ends it here: what is on its branch comes back to you, and the rest keep branches of their own' : 'Ends the whole attack: what is merged stays, not pushed, and the rest keep their branches', onclick: () => ask('stop') }, rest ? 'End the attack' : 'Stop the attack') : null);
   }
   /* the leader's small figure paces on the rows' top line, and stops to wave when a task merges (L3, pace): its spot, for Walkers */
   function pacing() {
@@ -650,7 +724,7 @@ const Attack = (() => {
      a loop for 15 seconds after it ends */
   function crewMood(p) {
     const r = runOf(p);
-    if (r) return between(r.a) ? 'ask' : 'work';
+    if (r) return between(r.a) || ['back', 'try'].includes(OneClick.stage(r.a)) ? 'ask' : 'work';
     let end = 0;
     for (const a of recordsOf(p)) if (a.end > end) end = a.end;
     return end && Date.now() - end < 15000 ? 'done' : null;
@@ -729,7 +803,7 @@ const Attack = (() => {
     changed(p, { touch: false });                              // a pick is not work: Updated and urgency stay
   }
   /* Built since the waves came: ticked off, gone, or merged by an attack and not ticked yet. */
-  const isBuilt = (p, id) => { const t = p.todos.find(x => x.id === id); return !t || t.done || recordsOf(p).some(a => a.tasks.some(x => x.id === id && x.merged > (planOf(p).at || 0))); };
+  const isBuilt = (p, id) => { const t = p.todos.find(x => x.id === id); return !t || t.done || recordsOf(p).some(a => !(a.one && !a.kept) && a.tasks.some(x => x.id === id && x.merged > (planOf(p).at || 0))); };
   /* The building's waves as they show, in the order to build: those with a task still open, and an empty one, which waits
      for some. i: its place in the plan; n: its number here, which it goes by with no name of its own. */
   const waveName = (w, n = w.n) => w.name || 'Wave ' + n;
@@ -1061,11 +1135,21 @@ const Attack = (() => {
   function reading(p) {
     const q = planOf(p).asked, w = q ? T3.watchedThread(q.thread) : null, now = Date.now();
     if (!q) return { busy: false };
+    if (q.one) return readingOne(q);
     if (w && (w.status === 'waiting' || AT_IT.includes(w.status))) { endSeen.delete(q.thread); workSeen.set(q.thread, now); return { busy: true, asks: w.status === 'waiting' }; }
     if (!w && now - q.at < 90e3) return { busy: true };
     if (!w) return T3.watched() ? { busy: false, over: true } : { busy: true, away: true };
     if (!endSeen.has(q.thread)) { endSeen.set(q.thread, now); setTimeout(refresh, LATE_MS + 50); }
     return now - endSeen.get(q.thread) < LATE_MS && now - (w.updated || 0) < 60e3 ? { busy: true } : { busy: false, over: true };
+  }
+  /* A building's leader reading for an attack of its own (Take it from here), as the watcher says it: at it, asking you
+     something, or its turn over before it said what it takes, with a button to carry on (halt). Over once the watcher has
+     no such attack; one that started, or came to nothing, is taken in by takeRuns. */
+  function readingOne(q) {
+    const v = watchedRun(q.one.id), k = (v && v.one && v.one.pick) || {};
+    if (!v) return Date.now() - q.at < 90e3 ? { busy: true } : T3.watched() ? { busy: false, over: true } : { busy: true, away: true };
+    const on = movingNow(v.id, 'pick', k);
+    return { busy: true, asks: k.state === 'asks', src: k, halt: on ? null : k.state === 'stuck' ? { word: 'Waiting on you', tone: 'ask', why: k.why, act: CARRY } : k.state === 'stopped' ? stoppedState(k, v, CARRY) : null };
   }
   function analyze() {
     const p = getProject(st.pid);
@@ -1097,6 +1181,36 @@ const Attack = (() => {
     } }).then(sent => { if (!sent) lost(); return sent; });
   }
 
+  /* Take it from here, sent (75-oneclick.js): the click carries what the leader reads and a copy of every task it may take,
+     so nothing in the Claude folder can start one by itself. The building is locked from here, its tasks on the case board,
+     until the watcher says which of them it took (takeRuns). Its own branches end with the attack's name, so a second one on
+     the same day never meets those of the first. */
+  async function sendTake(p, { kind, tasks, read }) {
+    const pid = p.id, folder = OpenInClaude.folderFor(p), id = newRun(), tail = '-' + id.slice(-4), agent = T3.agentOf(p), effort = agent.provider ? T3.effortOf(p) : null;
+    if (!tasks.length || lockOf(p) || runningOn(p)) return false;
+    const s = { at: Date.now(), ids: tasks.map(t => t.id), one: { id, kind } }, merge = ownAgent(p, 'merge');
+    const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, ...(effort ? { effort: effort.id } : {}) } : {}), ...(merge ? { merge: agentDoc(merge) } : {}),
+      tasks: asker(p, folder, tasks, new Set())(tasks).map(x => ({ ...docOf(x), branch: x.fresh + tail })),
+      one: { kind, branch: 'attack/' + dayOf() + '-' + slug(p.name) + tail, read, most: DB.city.oneMost, models: models().filter(a => !tooLight(a)).map(a => ({ provider: a.provider, model: a.id, efforts: effortsFrom(a).map(e => e.id) })) } };
+    if (st.pid === pid) { ticks.set(pid, [...st.picked]); st.agent = ''; }
+    sending.set(pid, s); after.delete(pid); switched = Date.now();
+    if (inView(pid)) { Analyzing.begin(); draw(); } else refresh();
+    /* the list is back, as it was; what was wrong is said by whoever knows it */
+    const lost = () => { if (sending.get(pid) !== s) return; if (inView(pid)) Analyzing.over('lift'); sending.delete(pid); refresh(); };
+    const answer = got => {
+      const q = getProject(pid), late = !!(got && got.late);
+      if (s.off) { if (q && ((got && got.ok) || late)) T3.letGo(id); return; }          // cancelled before T3 had it: it ends as it starts
+      if (!q || !((got && got.ok) || late)) { lost(); toast(String((got && got.error) || 'T3 did not start it.'), 'error'); return; }
+      if (sending.get(pid) === s) sending.delete(pid);
+      if (!recordsOf(q).some(a => a.id === id)) setPlan(q, x => { x.asked = { at: Date.now(), began: s.at, n: s.ids.length, tasks: s.ids, thread: String(got.thread || ''), env: String(got.env || ''), one: s.one }; delete x.off; });
+      if (late) toast(String(got.error || 'No word from T3 yet.'), 'error');
+      refresh();
+    };
+    if (!await T3.attack(doc, answer)) { lost(); return false; }
+    if (!inView(pid)) toast('I\u2019m reading the open tasks. Then I start.', '', [{ label: 'Open the attack', run: () => open(getProject(pid)) }], { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(p) : null });
+    return true;
+  }
+
   /* ---------- locked while Claude reads (his task "Analyze Lock state while analysing": "I need to lock the panel when
      analyzing ... you cannot do anything, but you can cancel the analysis and the T3 thread will stop and settle if you
      do"; Analyze Lock, Round 1) ----------
@@ -1115,14 +1229,24 @@ const Attack = (() => {
   function lockOf(p) {
     if (!p) return null;
     const s = sending.get(p.id), q = planOf(p).asked;
-    if (s) return { at: s.at, ids: s.ids, n: s.ids.length, asks: false };
+    if (s) return { at: s.at, ids: s.ids, n: s.ids.length, asks: false, one: !!s.one };
     const r = q ? reading(p) : null;
     if (!r || !r.busy || (r.away && Date.now() - (workSeen.get(q.thread) || 0) > AWAY_MS)) return null;
     const ids = q.tasks || p.todos.filter(pickable).map(t => t.id);
-    return { at: q.began || q.at, ids, n: q.n || ids.length, thread: q.thread, env: q.env, asks: !!r.asks };
+    return { at: q.began || q.at, ids, n: q.n || ids.length, thread: q.thread, env: q.env, asks: !!r.asks, one: !!q.one, halt: r.halt || null, src: r.src };
+  }
+  /* The same while its leader reads for an attack of its own: what it does next is start (The One-Click Attack, Round 2,
+     part 3), and one that stopped says so beside its button. */
+  function takeLine(lock) {
+    const still = restsNow(), { halt } = lock;
+    if (still) return still === 'closed' ? 'T3 is closed, so nothing moves until it is open.' : 'The T3 watcher on this PC has stopped, so nothing moves. The T3 setup starts it again.';
+    if (lock.asks) return 'Claude has a question for us before it can pick.';
+    if (halt) return halt.tone === 'out' ? 'We\u2019re out of usage. ' + endStop(halt.sub) : 'Claude stopped before it picked anything.';
+    return 'Claude is reading ' + (lock.n === 1 ? 'the one open task' : lock.n === 2 ? 'both' : 'all ' + countWord(lock.n)) + '. Then we start.';
   }
   /* What its leader says while it is locked, and for a while after, until you pick something (M1, row 7). */
   function lockLine(p, lock) {
+    if (lock && lock.one) return takeLine(lock);
     if (lock) return lock.asks ? 'Claude has a question for us before it can sort these.' : Date.now() - lock.at > 60e3 ? 'Still reading. Good things take a minute.'
       : 'Hands off, everyone. Claude is reading ' + (lock.n === 2 ? 'both.' : 'all ' + countWord(lock.n) + '.');
     const a = after.get(p.id);
@@ -1135,11 +1259,34 @@ const Attack = (() => {
   function cancelRead(p) {
     const lock = lockOf(p), s = sending.get(p.id);
     if (!lock) return;
+    if (lock.one) { cancelTake(p, s); return; }
     sayAfter(p, 'Stopped, and its conversation is settled. Everything is as you left it.');
     Analyzing.over('lift');
     showed = ''; switched = Date.now();
     if (s) { s.off = true; sending.delete(p.id); } else stopRead(p, lock.thread);
     draw(true);                                                  // passive: what it ends with may be playing already
+  }
+  /* One whose leader reads for an attack of its own is ended by the watcher, and nothing of it is left: locked until it is
+     asked, which T3 closed does not allow. */
+  async function cancelTake(p, s) {
+    const q = planOf(p).asked;
+    if (s) { s.off = true; sending.delete(p.id); } else {
+      if (!await T3.letGo(q.one.id)) return;
+      cut.set(q.thread, Date.now() + 60e3);
+      setPlan(p, x => { delete x.asked; x.off = q.one.id; });
+    }
+    sayAfter(p, 'Stopped, and its conversation is settled. Everything is as you left it.');
+    if (inView(p.id)) Analyzing.over('lift');
+    showed = ''; switched = Date.now();
+    if (typeof ClaudeWork !== 'undefined') ClaudeWork.replace();
+    draw(true);
+  }
+  /* Carry on, on a reading that stopped: asked of the watcher, and said at once until it moves. */
+  async function readOn(p, lock) {
+    const q = planOf(p).asked, id = q && q.one && q.one.id;
+    if (!id || moving.has(inOne(id, 'pick')) || !await T3.goOn(id, 'pick')) return;
+    moving.set(inOne(id, 'pick'), { at: Date.now(), sig: sigOf(lock.src || {}) });
+    refresh();
   }
   /* Whatever it was at: waves it had sent already are not taken (off), and its turn's end is not told. */
   function stopRead(p, thread, soon = 0) {
@@ -1163,13 +1310,15 @@ const Attack = (() => {
   }
   let clockT = 0;
   function lockedCol(p, lock) {
-    const time = h('span', { class: 'atk-lock-time', 'aria-hidden': 'true' }, clockOf(lock.at));
+    const time = h('span', { class: 'atk-lock-time', 'aria-hidden': 'true' }, clockOf(lock.at)), halt = lock.asks ? null : lock.halt;
     clearInterval(clockT); clockT = setInterval(() => { if (time.isConnected) time.textContent = clockOf(lock.at); else clearInterval(clockT); }, 1000);
     return h('div', { class: 'atk-col atk-tasks' }, h('div', { class: 'atk-h-row' }, h('h3', { class: 'atk-h' }, 'Tasks', h('span', { class: 'atk-h-of', dir: 'auto' }, p.name)),
-      h('span', { class: 'atk-lock' + (lock.asks ? ' asks' : '') }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }),
-        h('span', { role: 'status' }, lock.asks ? 'Claude asks you something' : 'Claude is reading ' + plural(lock.n, 'task', 'tasks')), time,
+      h('span', { class: 'atk-lock' + (lock.asks || halt ? ' asks' : '') }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }),
+        h('span', { role: 'status', title: halt && halt.why ? halt.why : null }, lock.asks ? 'Claude asks you something' : halt ? halt.word : 'Claude is reading ' + plural(lock.n, 'task', 'tasks')), time,
+        halt && halt.act ? h('button', { class: 'btn btn-small atk-act', type: 'button', 'data-key': 'read-on', title: 'Claude goes on reading, in the same conversation', onclick: () => readOn(p, lock) }, halt.act.label) : null,
         lock.asks ? h('button', { class: 'btn btn-small atk-answer', type: 'button', 'data-key': 'answer', title: 'Opens its conversation, to answer it', onclick: () => talk(p, lock.env, lock.thread) }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('t3', 13) }), 'Answer it')
           : openIn(p, lock.env, lock.thread))),
+      halt && halt.why ? h('p', { class: 'atk-state-why atk-lock-why', dir: 'auto' }, halt.why) : null,
       Analyzing.board(p.id + ':' + lock.at));
   }
   /* Who watches, on the foot's top line, for Walkers: the leader's small figure, and the longer it takes, the more come by
@@ -1454,9 +1603,9 @@ const Attack = (() => {
   const helperName = id => String(id).replace(/[^A-Za-z0-9_-]/g, '').slice(-40) || 'task';     // as the T3 helper takes a name
   const keyOf = (t, used) => { let k = helperName(t.id); while (used.has(k)) k = ('x' + k).slice(-40); used.add(k); return k; };
   const slug = s => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'task';
+  const dayOf = (d = new Date()) => d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
   function branchOf(t, key) {
-    const d = new Date(), day = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
-    return 'attack/' + day + '-' + slug(t.text) + '-' + (key.toLowerCase().replace(/[^a-z0-9]/g, '').slice(-4) || 'x');
+    return 'attack/' + dayOf() + '-' + slug(t.text) + '-' + (key.toLowerCase().replace(/[^a-z0-9]/g, '').slice(-4) || 'x');
   }
   /* The conversation each task goes on in: its own, or with a branch an attack left, the one whose copy of the folder it
      is (1.0.21). None for a new one of its own: with no conversation that worked on it, and always when another task of
@@ -1693,7 +1842,7 @@ const Attack = (() => {
   /* Since when a row stands as it does, for its tile (Attack UX: Methodical, Round 1, 5: "every tile says how long"): as the
      watcher says it of the task, the merge or the last step, whichever the row speaks of. Its tests since they began. Not on
      a round's tile, which says how many are answered, nor where nothing is timed: in line, merged, let go of, out of usage. */
-  const UNTIMED = /^(Going on|Letting go$|Stopping|Did not start)/;
+  const UNTIMED = /^(Going on|Letting go$|Stopping|Did not start|Taking it out)/;
   function sinceWhen(s, src) {
     const at = s.at || (src && (s.word === TESTING && src.runsAt ? src.runsAt : src.stateAt));
     return at && !s.round && ['work', 'ask', 'fail'].includes(s.tone) && !UNTIMED.test(s.word) ? { ...s, at } : s;
@@ -1710,9 +1859,22 @@ const Attack = (() => {
      want opposite things"): that turn's finish shows no tick on the building, chimes nothing and is no news. The task's
      own finish came before doneAt; a try that waits on you or stopped is told as any hand-back. The same for the fix of what
      its review found. */
-  const quietTry = s => wasCut(s) || s.state === 'done' && !!s.thread && T3.attacksSaid().some(a => a.tasks.some(t => t.thread === s.thread && t.doneAt && s.at > t.doneAt
+  const quietTry = s => wasCut(s) || quietOne(s) || s.state === 'done' && !!s.thread && T3.attacksSaid().some(a => a.tasks.some(t => t.thread === s.thread && t.doneAt && s.at > t.doneAt
     && (t.state === 'trying' || t.state === 'fixing' || s.at <= Math.max(t.triedAt || 0, (t.review && t.review.fixedAt) || 0) + 5000)
     || t.review && t.review.thread === s.thread && !(t.step === 'review' && ['stopped', 'waiting'].includes(t.state))));     // and a review's, which its row says (1.0.24)
+  /* The same for an attack its leader made by itself: its own conversation, the reading and the merges, is told by the leader
+     once the branch is back. A rushed one says nothing at all while it is left to its leader (The One-Click Attack, Round 1,
+     G1: "Tell the user nothing while a rushed attack runs"), but an OK, which only T3's own window gives. */
+  const ledRun = v => v.one && v.one.kind === 'rushed' && !!v.away && v.away.at > (v.away.back || 0);
+  function quietOne(s) {
+    const v = s.thread && ['done', 'failed', 'waiting'].includes(s.state) ? T3.attacksSaid().find(a => a.one && ((a.merge || {}).thread === s.thread || a.tasks.some(t => t.thread === s.thread))) : null;
+    return !!v && ((s.state === 'done' && (v.merge || {}).thread === s.thread) || (ledRun(v) && s.wait !== 'approval' && s.at <= (v.one.backAt || v.ended || Infinity) + 5000));
+  }
+  /* and what one of its tasks sends the city meanwhile, such as its round, is there with nothing said of it. */
+  function hushed(p, t) {
+    const r = runOf(p), v = r && r.a.one === 'rushed' && !r.a.back ? viewOf(r.a) : null;
+    return !!v && ledRun(v) && !!t && inIt(r.a).some(x => x.id === t.id);
+  }
   /* Pressed a moment ago: it says so until the watcher moves it, or gives it back after a while. */
   const sigOf = s => [s.state, s.why, s.back].join('|');
   function movingNow(id, key, s) {
@@ -1756,7 +1918,8 @@ const Attack = (() => {
     return s.tone === 'work' || s.word === 'Starting' ? { word: t3 ? 'Waits for T3' : 'Waits for the watcher', tone: 'wait', icon: 'clock', thread: s.thread } : s;
   }
   function standing(p, a, x, v) {
-    const vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x), thread = vt ? vt.thread : '', rvThread = (vt && vt.review && vt.review.thread) || '';
+    const vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x), thread = vt ? vt.thread : '', rvThread = (vt && vt.review && vt.review.thread) || '', own = OneClick.standing(a, x, v, thread);
+    if (own) return own;
     if (x.merged) return { word: 'Merged' + (x.version ? ', ' + x.version : ''), tone: 'merged', icon: 'tick', thread };
     if (x.let) return { word: 'Let go', sub: t && t.left && t.left.branch === x.branch && t.left.work ? 'Its branch keeps the work' : '', tone: 'let', icon: 'branch', thread };
     if (!vt) return { word: starting.has(runId(a)) ? 'Starting' : 'Waiting for the T3 watcher', tone: 'wait', icon: 'clock' };
@@ -1894,8 +2057,9 @@ const Attack = (() => {
   /* Let go of a task (his word in the brainstorm: only "when I say so"): beside the model, on the row pointed at
      or with the keyboard on it. Not on one going into the folder at that moment, which is in
      within minutes. Pressed, the row asks first, saying what comes of it. */
-  function letBtn(x, s, v, vt) {
-    const m = (v && v.merge) || {};
+  function letBtn(a, x, s, v, vt) {
+    const m = (v && v.merge) || {}, out = OneClick.outButton(a, x, v, sure);       // on one that is on the branch of an attack that came back: Take it out
+    if (out !== undefined) return out;
     if (!v || v.state !== 'running' || stopping(v) || !vt || x.let || x.merged || vt.state === 'let' || vt.state === 'letting' || moving.has(inOne(v.id, x.key)) || (m.current === x.key && m.state === 'merging') || sure === x.key) return null;
     return h('button', { class: 'btn btn-small btn-quiet atk-let', type: 'button', 'data-key': 'let-' + x.key, 'aria-label': 'Let go of ' + x.title, title: 'Takes this task out of the attack, so the rest go on without it. Its branch keeps the work',
       onclick: () => ask(x.key) }, 'Let go');
@@ -1910,11 +2074,13 @@ const Attack = (() => {
   }
   function letWords(a, x, s, v) {
     const m = (v && v.merge) || {}, rest = nowIn(a).filter(y => y !== x && !y.merged).length;
-    return (m.current === x.key ? 'Claude takes its merge back out of your folder, and its branch keeps the work. ' : s.tone === 'work' ? 'Claude stops where it is, and its branch keeps the work. ' : 'Its branch keeps the work. ')
+    return (m.current === x.key ? (a.one ? 'Claude takes its merge off the attack\u2019s branch again, and its own branch keeps the work. ' : 'Claude takes its merge back out of your folder, and its branch keeps the work. ') : s.tone === 'work' ? 'Claude stops where it is, and its branch keeps the work. ' : 'Its branch keeps the work. ')
       + (rest ? (rest === 1 ? 'The other task goes on without it.' : 'The other ' + countWord(rest) + ' go on without it.')
-        : nowIn(a).some(y => y.merged) ? 'Everything else is merged, so Claude runs the full tests and pushes next.' : 'It is the last one here, so the ' + (laterOf(a).length ? 'wave' : 'attack') + ' ends with nothing to push.');
+        : nowIn(a).some(y => y.merged) ? (a.one ? 'Everything else is on the branch, so Claude runs the full tests and it comes back to you next.' : 'Everything else is merged, so Claude runs the full tests and pushes next.')
+          : 'It is the last one here, so the ' + (laterOf(a).length ? 'wave' : 'attack') + ' ends with nothing ' + (a.one ? 'on its branch.' : 'to push.'));
   }
   function stopWords(a) {
+    if (a.one) return OneClick.stopWords(a);
     const n = nowIn(a).filter(x => x.merged).length, k = nowIn(a).length - n, more = laterOf(a).length;
     return 'Claude stops everywhere, and nothing is pushed.' + (n ? (n === 1 ? ' The merged task stays as a commit' : ' The ' + countWord(n) + ' merged tasks stay as commits') + ' on this PC, to test and push when you like.' : '')
       + (k ? (k === 1 ? (n ? ' The other one keeps its branch' : ' The task keeps its branch') : (n ? ' The other ' : ' All ') + countWord(k) + ' keep their branches') + ', with the work on ' + (k === 1 ? 'it.' : 'them.') : '') + (more ? ' ' + backWords(more) : '');
@@ -2023,7 +2189,7 @@ const Attack = (() => {
     (again || view()).focus({ preventScroll: true });
     return true;
   }
-  const refresh = () => { if (shown()) draw(true); paintButton(); };
+  const refresh = () => { if (shown()) draw(true); paintButton(); AttackReport.tend(); };
   function openTask(p, t) { MapView.light(null); FullView.openTask(p.id, t.id); }   // the project view over the panel, the task open (his note: "like the normal task view")
   /* drawn again in place, the focus kept on what had it (by its id, or its data-key), and the panel and each box that
      scrolls kept where they were (by its data-scroll; 1.0.2, his "each time I change the folder from here the
@@ -2062,7 +2228,7 @@ const Attack = (() => {
     drawing = false;
     for (const [f, im] of shots) if (!im.isConnected) shots.delete(f);        // only what is on the wall is kept
     countDown();
-    Analyzing.drawn(lock && { p: lp, ids: lock.ids, asks: lock.asks });
+    Analyzing.drawn(lock && { p: lp, ids: lock.ids, asks: lock.asks || !!lock.halt });      // the drones wait too while its reading does
   }
 
   /* ---------- the tiles (Several Attacks at Once, Round 1, A1 and A2) ---------- */
@@ -2072,6 +2238,8 @@ const Attack = (() => {
     return told && (b.tone === 'work' || (b.tone === 'wait' && !stalled(r.a))) ? { ...b, words: leadName(News.speakerOf(r.p)) + ' has it', led: true } : told ? { ...b, led: true } : b;      // left to its leader: its tile says so, unless it needs you all the same
   }
   function briefOf({ p, a }) {
+    const own = a.one ? OneClick.brief({ p, a }, viewOf(a)) : null;
+    if (own) return own;
     if (a.end) return { tone: 'over', words: (a.stopped ? 'Stopped, ' : 'Over, ') + mergedOf(a) + ' merged' };
     if (between(a)) return { tone: 'ask', words: 'Start wave ' + laterOf(a)[0].n };
     const v = viewOf(a), waits = waitsOf({ p, a }, v), n = waits.length, still = stalled(a);
@@ -2100,7 +2268,7 @@ const Attack = (() => {
     const tile = (id, cls, label, kids) => h('button', { class: 'atk-t ' + cls + (cur === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(cur === id), 'data-key': 'tile-' + id, 'aria-label': label, onclick: () => show(id) }, kids);
     const box = h('div', { class: 'atk-tiles', role: 'tablist', 'aria-label': 'Attacks' }, all.map(r => {
       const b = brief(r), n = sizeOf(r), m = mergedOf(r.a), sp = b.led ? News.speakerOf(r.p) : null;
-      const el = tile(r.a.id, 't-' + b.tone + (sp ? ' t-led' : ''), r.p.name + ': ' + b.words + (r.a.end ? '' : ', ' + m + ' of ' + n + ' merged') + (sp ? '. Left to ' + leadName(sp) : ''), [tilePic(r.p),
+      const el = tile(r.a.id, 't-' + b.tone + (sp ? ' t-led' : ''), r.p.name + ': ' + b.words + (r.a.end ? '' : ', ' + farWords(r)) + (sp ? '. Left to ' + leadName(sp) : ''), [tilePic(r.p),
         h('span', { class: 'atk-t-text' }, h('span', { class: 'atk-t-name', dir: 'auto' }, r.p.name),
           h('span', { class: 'atk-t-sub' }, h('span', { class: 'atk-t-say' }, r.a.end ? iconEl('tick', 10) : null, b.words), r.a.end ? null : h('span', { class: 'atk-t-n' }, m + '/' + n))),
         sp ? h('span', { class: 'atk-t-face', 'aria-hidden': 'true' }, Leaders.face(sp.l || WORKER, 30)) : null,          // its leader sits on the tile of an attack left to it
@@ -2113,9 +2281,10 @@ const Attack = (() => {
   }
   /* An attack that is over, until you go on to another: what its leader says, what it came to, and its rows, as they were
      while it ran (Attack UX: Methodical, Round 1, 8). */
-  const overView = ({ p, a }) => [leadBox(null, p, null, a), h('div', { class: 'atk-over' }, h('p', { class: 'atk-since' }, 'Started ' + fmtStamp(a.at) + ', took ' + took(a.end - a.at) + '. ' + cameTo(a) + '.'), overParts(p, a))];
+  const overView = ({ p, a }) => [leadBox(null, p, null, a), h('div', { class: 'atk-over' }, h('p', { class: 'atk-since' }, 'Started ' + fmtStamp(a.at) + ', took ' + took((a.back || a.end) - a.at) + '. ' + cameTo(a) + '.'), overParts(p, a))];
   /* What it came to: 7 merged and pushed, or 6 of 7 merged, not pushed. */
   function cameTo(a) {
+    if (a.one) return cap1(OneClick.cameTo(a));
     const all = rowsOf(a).length, n = rowsOf(a).filter(x => x.merged).length, here = unpushed(a).length;
     const words = !n ? 'nothing merged' : (n < all ? n + ' of ' + all : n) + ' merged' + (!here ? ' and pushed' : here < n ? ', ' + here + ' not pushed' : ', not pushed');
     return cap1(a.stopped ? 'stopped, ' + words : words);
@@ -2379,7 +2548,7 @@ const Attack = (() => {
     /* what is worth knowing with nothing in the way: when each wave starts, and what a watcher from before leaves out */
     const also = why || lock ? '' : noReview ? 'Run the T3 setup again, in Settings, Links: until then nothing is reviewed.' : noFirst ? 'Run the T3 setup again, in Settings, Links: until then each task is committed without waiting for you.' : owns ? 'Run the T3 setup again, in Settings, Links: until then every task runs on the attack\u2019s agent.' : '';
     const order = why || lock || sets.length < 2 ? '' : 'Wave ' + sets[0].n + ' starts now, with ' + plural(sets[0].todos.length, 'task', 'tasks') + '. ' + (planOf(p).auto && tuning() ? 'Wave ' + sets[1].n + ' starts by itself once it is done.' : 'Wave ' + sets[1].n + ' waits for you to start it.');
-    const read = adding ? null : lock ? h('button', { id: 'atkAnalyze', class: 'btn atk-analyze atk-cancel', type: 'button', 'aria-label': 'Cancel the analysis', title: 'Stops Claude and settles its conversation in T3. Your ticks stay', onclick: () => { if (!twice()) cancelRead(p); } },
+    const read = adding ? null : lock ? h('button', { id: 'atkAnalyze', class: 'btn atk-analyze atk-cancel', type: 'button', 'aria-label': lock.one ? 'Cancel it' : 'Cancel the analysis', title: lock.one ? 'Stops Claude, and nothing starts. Your ticks stay' : 'Stops Claude and settles its conversation in T3. Your ticks stay', onclick: () => { if (!twice()) cancelRead(p); } },
       h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('close', 13) }), 'Cancel')
       : h('button', { id: 'atkAnalyze', class: 'btn atk-analyze', type: 'button', 'aria-disabled': String(!!cantRead),
         title: cantRead ? cantRead + '.' : 'Claude reads ' + (n ? 'the ' + nRead + ' picked tasks' : 'all ' + nRead + ' open tasks') + ' together, in T3, and says which should wait for others. It starts nothing and changes nothing',
@@ -2390,13 +2559,13 @@ const Attack = (() => {
           onclick: () => { if (!why) go(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('attack', 16, '#FFFFFF') }),
           nums(adding ? (n ? 'Add ' + plural(n, 'task', 'tasks') : 'Add') + (here().a.waves ? ' to wave ' + waveNow(here().a).n : n ? '' : ' to the attack')
             : sets.length > 1 ? 'Attack in ' + sets.length + ' waves' : sets.length ? 'Attack wave ' + sets[0].n : n ? 'Attack with ' + plural(n, 'task', 'tasks') : 'Attack')),
-        reviewBox(p, adding ? here() : null), readBox(p, adding ? here() : null),
+        ...(adding && here().a.one ? [] : [reviewBox(p, adding ? here() : null), readBox(p, adding ? here() : null)]),
         adding ? null : h('span', { class: 'atk-analyzes' }, read,
           h('span', { class: 'atk-least' }, 'may pick'), agentChip('least', { label: leastWords() + ' and up', title: 'The lightest model and lowest effort Claude may pick when it analyzes. What you pick yourself can be anything. Click to change it' }, 'the least Claude may pick')),
-        h('p', { id: 'atkWhy', class: 'note atk-why', role: 'status' }, why || [order, also].filter(Boolean).join(' '))), extraSays(),
+        h('p', { id: 'atkWhy', class: 'note atk-why', role: 'status' }, why || [order, also].filter(Boolean).join(' '))), adding && here().a.one ? null : extraSays(),
       /* waves of his own: a warning first (B2, his note) */
       !adding && sure === 'read' && !cantRead ? sureEl('read', 'Claude sorts them all again, and its waves take the place of yours. You can bring yours back.', 'Analyze', () => { sure = ''; analyze(); draw(); focusIn('#atkAnalyze'); }, '#atkAnalyze') : null,
-      reviewList(p, adding ? here() : null), !adding && st.agent === 'least' ? leastList() : null);
+      adding && here().a.one ? null : reviewList(p, adding ? here() : null), !adding && st.agent === 'least' ? leastList() : null);
     if (lock) for (const e of $$(':scope > *, .atk-go-row > *, .atk-analyzes > *', el)) if (!e.contains(read)) e.inert = true;
     return el;
   }
@@ -2431,7 +2600,7 @@ const Attack = (() => {
   function rowEl(r, { x, s, t }, v, env = v && v.env) {
     const { p, a } = r, vt = v && v.tasks.find(y => y.key === x.key), src = v && (v.merge || {}).current === x.key ? v.merge : vt;
     const canTune = tuning() && !!vt && !x.merged && !x.let && !['merged', 'let', 'letting', 'failed', 'merging'].includes(vt.state) && !stopping(v);
-    const acts = [actBtn(x.key, s, src), s.notes ? notesBtn(p, a, x, v) : null, skipBtn(a, x.key, s, src)].filter(Boolean), lets = letBtn(x, s, v, vt), chip = canTune ? runChip(x.key, vt, x.title) : null;
+    const acts = [actBtn(x.key, s, src), s.notes ? notesBtn(p, a, x, v) : null, skipBtn(a, x.key, s, src)].filter(Boolean), lets = letBtn(a, x, s, v, vt), chip = canTune ? runChip(x.key, vt, x.title) : null;
     const waits = s.round && t && t.round, ticked = s.tone === 'merged' && !!t && t.done;
     if (looking && t && looking === t.id && !waits) looking = '';
     return h('li', { class: 'atk-row t-' + s.tone + (ticked ? ' ticked' : ''), 'data-row': x.key },
@@ -2441,7 +2610,8 @@ const Attack = (() => {
           : h('span', { class: 'atk-row-title', dir: 'auto', title: 'Its branch: ' + x.branch }, x.title), lets || chip ? h('span', { class: 'atk-row-side' }, lets, chip) : null),
         chip ? runList(p, r, x.key, vt, x.title) : null, nowEl(s),
         s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, s.then ? h('span', { class: 'atk-state-why atk-state-then', dir: 'auto' }, s.then) : null, reviewLine(p, a, x), acts.length ? h('span', { class: 'atk-acts' }, acts) : null,
-        sure === x.key && vt && !x.let && !x.merged ? sureEl(x.key, letWords(a, x, s, v), 'Let it go', () => letGo(x.key, src), '[data-key="let-' + CSS.escape(x.key) + '"]') : null),
+        sure === x.key && vt && !x.let && !x.merged ? sureEl(x.key, letWords(a, x, s, v), 'Let it go', () => letGo(x.key, src), '[data-key="let-' + CSS.escape(x.key) + '"]')
+          : sure === x.key && v && a.one && x.merged && !x.out ? sureEl(x.key, OneClick.outWords(a), 'Take it out', () => { sure = ''; OneClick.press(r, 'out', x.key); draw(); view().focus({ preventScroll: true }); }, '[data-key="let-' + CSS.escape(x.key) + '"]') : null),
       waits ? roundTile(p, x, t, s, env) : tileOf(p, x, s, env, t), waits && looking === t.id && !roundState(t).done ? warnEl(p, t) : null);
   }
   /* ---------- the same attack as tracks (his task "Show an attack as tracks, to see where its hours went"; Attack UX:
@@ -2474,7 +2644,7 @@ const Attack = (() => {
      watcher's word while it runs, for what each row's end says and opens. */
   function tracksEl({ p, a }, ids, v = null) {
     const over = !v, runs = ids.map(id => ({ id, w: (a.waves || []).find(y => y.id === id), said: watchedRun(id) }));
-    const endOf = o => (o.w || a).end || a.end || 0, now = over ? Math.max(...runs.map(endOf)) || Date.now() : stalled(a) === 'stopped' ? T3.heardAt() : Date.now();
+    const endOf = o => a.back || (o.w || a).end || a.end || 0, now = over || a.back ? Math.max(...runs.map(endOf)) || Date.now() : stalled(a) === 'stopped' ? T3.heardAt() : Date.now();
     const rows = runs.flatMap(o => runRows(a, o.id).map(x => {
       const out = x.merged || x.let || (over ? endOf(o) : 0) || now, s = v ? stateOf(p, a, x, v) : null;
       return { x, t: taskOf(p, x), key: x.key, title: x.title, version: x.version || '', in: x.merged || 0, out: x.merged ? 0 : x.let || 0, segs: Tracks.stretches(trackOf(x, o.id), Math.min(out, now)), end: s && trackEnd(p, x, s, v.env) };
@@ -2482,9 +2652,9 @@ const Attack = (() => {
     const fin = v && v.state === 'finishing' && !stopping(v) ? atRest(a, finishState(v)) : null;
     const at = r => r.in || r.out, last = r => (r.segs[r.segs.length - 1] || [])[0], rank = r => (at(r) ? 2 : last(r) === 'h' ? 0 : 1);
     const order = held('tracks:' + ids[0] + (over ? ':over' : ''), rows.map((r, i) => ({ r, i })).sort((x, y) => rank(x.r) - rank(y.r) || at(y.r) - at(x.r) || x.i - y.i).map(y => y.r));
-    return Tracks.el({ rows: order, now, over, from: Math.min(...runs.map(o => (o.w || a).at || a.at)), base: a.base || (runs[0].said || {}).base || 'main',
+    return Tracks.el({ rows: order, now, over: over || !!a.back, from: Math.min(...runs.map(o => (o.w || a).at || a.at)), base: a.one ? 'Its branch' : a.base || (runs[0].said || {}).base || 'main',       // one its leader made goes on a branch of its own, and its hours end as it comes back
       finish: runs.flatMap(o => Tracks.stretches(readTrack(o.w || a).track || readTrack((o.said || {}).finish).track, endOf(o) || now)),
-      pushed: runs.filter(o => (o.w ? o.w.pushed : a.pushed) && endOf(o)).map(endOf),
+      pushed: a.one ? [] : runs.filter(o => (o.w ? o.w.pushed : a.pushed) && endOf(o)).map(endOf),
       mainEnd: fin && ['ask', 'fail'].includes(fin.tone) ? trackEnd(p, { key: 'finish' }, { ...fin, thread: (v.merge || {}).thread }, v.env) : null, open: r => openTask(p, r.t) });
   }
   /* What a row's end says while it runs: its tile's state in a word, opening the same, or its round's hat and count, which
@@ -2539,12 +2709,13 @@ const Attack = (() => {
     const { p, a } = r, m = (v && v.merge) || {}, f = (v && v.finish) || {}, env = v && v.env;
     const rowsIn = (list, v, id) => inOrder(id, list.map(x => ({ x, s: stateOf(p, a, x, v), t: taskOf(p, x) }))).map(o => rowEl(r, o, v));     // v: the watcher's word on its wave, one that is done too
     const stops = stopping(v), rest = between(a), many = a.waves && a.waves.length > 1, still = stalled(a);
-    const into = (v && v.base ? (a.review ? 'A second Claude reviews each finished task, then it is tried with what is merged and merged into ' : 'Each finished task is tried with what is merged, then merged into ') + v.base + ', one at a time.' + (a.readFirst ? ' Each waits in your folder, not committed, until you have read it.' : '') + ' ' : '')
+    const into = a.one ? OneClick.about(v) : (v && v.base ? (a.review ? 'A second Claude reviews each finished task, then it is tried with what is merged and merged into ' : 'Each finished task is tried with what is merged, then merged into ') + v.base + ', one at a time.' + (a.readFirst ? ' Each waits in your folder, not committed, until you have read it.' : '') + ' ' : '')
       + 'Once every task ' + (many ? 'of a wave ' : '') + 'is merged, Claude runs the full tests, then pushes.';
     /* The last step, the list's last row from the start (M1, 4): the full tests and the push, how many commits wait for it,
        and once it is at it what it runs and what it needs, in its place. The merge conversation opens from its tile. */
     const lastEl = () => {
       if (!v || stops) return null;
+      if (a.one) return OneClick.lastRow(r, v, sure, () => { sure = ''; });
       const fs = v.state === 'finishing' ? finishState(v) : null, n = unpushed(a).length, tune = tuning();
       const s = { ...atRest(a, fs || { word: many ? 'After its last task' : 'After the last task', tone: 'wait', icon: 'clock' }), thread: m.thread };
       return h('li', { class: 'atk-row atk-last t-' + s.tone, 'data-row': 'finish' }, h('span', { class: 'atk-dot', 'aria-hidden': 'true' }),
@@ -2557,8 +2728,8 @@ const Attack = (() => {
     /* a part's tasks as the switch says, the last step under them where it belongs */
     const onWall = sees === 'pictures';
     const tasksIn = (list, v, id, ends) => {
-      if (asTracks(a, id)) return [tracksEl(r, [id], ends ? v : null)];
       const end = ends ? lastEl() : null;
+      if (asTracks(a, id)) return [tracksEl(r, [id], ends ? v : null), end && OneClick.waits(a) ? h('ol', { class: 'atk-rows' }, end) : null];      // a branch that came back is yours to decide on, however it shows
       return onWall ? [wallEl(r, v, list, id), end ? h('ol', { class: 'atk-rows' }, end) : null] : [h('ol', { class: 'atk-rows' }, rowsIn(list, v, id), end)];
     };
     const warn = blocked() && !still && !rest ? h('p', { class: 'atk-blocked', role: 'status' }, blocked() + '.') : null;      // the leader says it, or the wave that waits to start
@@ -2570,14 +2741,14 @@ const Attack = (() => {
         : sure === 'stop' && v && !stops ? sureEl('stop', stopWords(a), 'Stop it', () => letGo('stop', { state: v.state }), '[data-key="stop"]') : null,
       onWall && !T3.able('pictures') && T3.watched() ? h('p', { class: 'note atk-old' }, 'To see what each task looks like, run the T3 setup again, in Settings, Links.') : null,
       ...(a.waves ? wavesRun(r, tasksIn, stops) : tasksIn(rowsOf(a), v, a.id, true)));
-    const finishing = stops || (v && v.state === 'finishing'), adds = !finishing && opened.has('add');
+    const finishing = stops || (v && v.state === 'finishing') || (a.one && ((v && v.stopped) || OneClick.waits(a))), adds = !finishing && opened.has('add');
     return [a.waves && !stops ? stripEl(p) : null, warn, h('div', { class: 'atk-run' }, main), h('p', { id: 'atkMoved', class: 'sr-only', role: 'status' }),
       ...(finishing ? [] : adds ? [h('div', { class: 'atk-add' }, moreCol(r)), rest ? null : footer(p, true)] : [runFoot(r, rest)])];
   }
   /* its foot while nothing is being added: where Claude's session stands, the button for more, and the attack's two boxes. A
      task of a wave to come dropped here leaves the attack. */
   function runFoot(r, rest) {
-    const { p, a } = r, foot = h('div', { class: 'atk-foot' }, Usage.attackLine(), h('div', { class: 'atk-go-row' }, addBtn(), rest ? null : reviewBox(p, r), rest ? null : readBox(p, r)), rest ? null : extraSays(), rest ? null : reviewList(p, r));
+    const { p, a } = r, foot = h('div', { class: 'atk-foot' }, Usage.attackLine(), h('div', { class: 'atk-go-row' }, addBtn(), ...(rest || a.one ? [] : [reviewBox(p, r), readBox(p, r)])), ...(rest || a.one ? [] : [extraSays(), reviewList(p, r)]));       // both stay off for one its leader made: its branch waits for you anyway
     return a.waves && canSort(a) ? dropZone(foot, p, 'none') : foot;
   }
   /* All its waves, in order (A2): one that is done folded, with a tick; the one at work with how many of its tasks are merged
@@ -2657,8 +2828,8 @@ const Attack = (() => {
     const key = 'past:' + a.id, on = opened.has(key);
     return h('li', { class: 'atk-past-item' }, h('button', { class: 'atk-past-head', type: 'button', 'data-key': key, 'aria-expanded': String(on), title: on ? 'Fold it' : 'Show its tasks', onclick: () => { if (flip(key)) revealPart(key); } },
       h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg(on ? 'caretD' : 'caretR', 10) }), h('span', { class: 'atk-bld-pic', 'aria-hidden': 'true' }, MapView.thumb(p)), h('b', { dir: 'auto' }, p.name),
-      h('span', { class: 'atk-past-when' }, fmtStamp(a.at) + ', ' + took(a.end - a.at).replace(/ minutes?$/, ' min')), h('span', { class: 'atk-past-say' }, cameTo(a))),
-      on ? [seeEl(a), overParts(p, a)] : null);
+      h('span', { class: 'atk-past-when' }, fmtStamp(a.at) + ', ' + took((a.back || a.end) - a.at).replace(/ minutes?$/, ' min')), h('span', { class: 'atk-past-say' }, cameTo(a))),
+      on ? [AttackReport.button(p, a, 'arep-past'), seeEl(a), overParts(p, a)] : null);
   }
 
   /* The side bar's button (Attack System, Round 1, C2: at the side bar's top, after + New project and + Task): it opens
@@ -2679,6 +2850,9 @@ const Attack = (() => {
 
   return { init, open, openOn, close, toggle, isOpen, building: () => { const r = here(); return r ? r.p.id : st.pid; }, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, tally, cardButton,
     /* I'm leaving and I'm back, for the leader's commands inside a building: whether it can be told there, whether it was, and telling it */
-    leaving: p => { const r = runOf(p); return r && canTell(r, viewOf(r.a)) ? { on: toldTo(r.a), name: leadName(News.speakerOf(p)) } : null; }, tell: (p, on) => { const r = runOf(p); return r ? tell(r, on) : null; }, has, waitsOn, holdRound, sendRead, takeWaves, undoWaves, quietTry, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
+    leaving: p => { const r = runOf(p); return r && canTell(r, viewOf(r.a)) ? { on: toldTo(r.a), name: leadName(News.speakerOf(p)) } : null; }, tell: (p, on) => { const r = runOf(p); return r ? tell(r, on) : null; }, has, waitsOn, holdRound, sendRead, takeWaves, undoWaves, quietTry, hushed, leadName, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
+    /* what an attack a leader made by itself shares with the rest of the panel (75-oneclick.js) */
+    kit: { runOf, lockOf, blocked, folderNo: p => { const no = whyNot(p); return no === CHECKING ? '' : no; }, askChecks, sendTake, ownAgent, viewOf, rowsOf, refresh, ask, movingNow, asksState, stoppedState, finishState, atRest, nowEl, sureEl, actBtn, tileOf,
+      talkBtn, overLine, saidTo, inView: a => shown() && cur === a.id },
     _test: { lock: p => lockOf(p), picked: () => [...st.picked], told: p => analysisText(p, toRead(p)), starting: () => starting.size, shows: () => cur, show, pick: (pid, ids) => { const at = runOf(getProject(pid)); turnTo(at ? at.a.id : 'new'); st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();

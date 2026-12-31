@@ -210,7 +210,7 @@ const Cafe = (() => {
     const gus = typeof Gus !== 'undefined' ? Gus.report(now) : { overdue: 0, tasks: 0 };
     const building = p => {
       const done = p.todos.filter(t => t.done && (t.doneAt || 0) >= since), next = nextTask(p);
-      const ended = (p.attacks || []).filter(a => a.end && a.end >= since);
+      const ended = (p.attacks || []).filter(a => a.end && a.end >= since && !a.thrown && a.tasks.some(x => x.merged));
       const lastDone = Math.max(0, ...p.todos.map(t => t.doneAt || 0));
       return { name: p.name, about: cutWord(p.description || '', 200),
         ...(fin.some(m => m.p === p) ? { milestonesFinished: fin.filter(m => m.p === p).map(m => m.m.name) } : {}),

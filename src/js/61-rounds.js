@@ -112,7 +112,7 @@ const Rounds = (() => {
     if (w.round) {
       if (r && r.title === roundTitleOf(w.round)) {
         r.q = w.round;
-        if (answersFit(w.answers, w.round)) r.a = w.answers;
+        if (answersFit(w.answers, w.round)) { r.a = w.answers; if (w.answers.meta.by === 'claude') r.by = 'claude'; else yours(r); }
         return 'updated';
       }
       giveRound(t, makeRound(w, file));                       // a new round answers Needs a round (0.3.25)
@@ -122,6 +122,7 @@ const Rounds = (() => {
     if (!r) return '!Those are answers to ' + (named || 'a round') + ', and this task has no round. Drop the round\'s own file first.';
     if (!answersFit(w.answers, r.q)) return '!Those answers are for ' + named + ', not ' + r.title + '.';
     r.a = w.answers;
+    if (w.answers.meta.by === 'claude') r.by = 'claude'; else yours(r);
     return 'answers';
   }
   /* A file dropped on the task's panel. With the Claude folder, its round goes into wizard-rounds too, so Claude and the
@@ -189,17 +190,29 @@ const Rounds = (() => {
         if (JSON.stringify(w.answers) === JSON.stringify(r.a || null)) continue;
         /* the wizard saving the round again with the same answers (its time in the file's meta) is taken quietly
            (0.3.33): until 0.3.32 it was said as answers coming in, and a message closed came back */
-        const fresh = JSON.stringify(w.answers.answers) !== JSON.stringify((r.a && r.a.answers) || null);
+        const fresh = JSON.stringify(w.answers.answers) !== JSON.stringify((r.a && r.a.answers) || null), claudes = w.answers.meta.by === 'claude';
         r.a = w.answers;
         if (w.round) r.q = w.round;
+        /* Claude's own, in a rushed attack: its hat says so, and the round's message closes with nothing said of it. One you
+           change is yours; the wizard saving them again as they were changes nothing. */
+        if (claudes) { r.by = 'claude'; News.closeRound(p, t); } else if (fresh) yours(r);
         changed(p, { touch: false });
         moved = true;
-        if (fresh) announce(p, t);
+        if (fresh && !claudes) announce(p, t);
       }
     } catch (e) { /* the folder went: the Claude folder's own state says so */ }
     busy = false;
     if (moved) refresh();
     return moved;
+  }
+  /* A round whose answers are yours from here on, whoever gave the first ones: its hat is teal again. */
+  function yours(r) { delete r.by; delete r.led; }
+  /* You keep what came of a round Claude answered (The One-Click Attack, Round 1, D1): its answers are yours, with what it
+     went with written in where it only said so. */
+  function keep(t) {
+    const r = t && t.round; if (!r) return;
+    if (r.led && !roundState(t).answered) { const picks = pickEdits(r); if (picks.length) r.a = answerRound(r, picks); }
+    yours(r);
   }
   /* quiet: answered here, in the round's conversation (answer): its line in Activity, and no news of it */
   function announce(p, t, quiet = false) {
@@ -234,6 +247,7 @@ const Rounds = (() => {
     const r = t && t.round, dir = typeof ClaudeWork !== 'undefined' ? ClaudeWork.folder() : null;
     if (!r || !edits.length || !dir || isBrainstorm(r)) return Promise.resolve(false);
     r.a = answerRound(r, edits);
+    yours(r);
     pend.set(t.id, [...(pend.get(t.id) || []), ...edits]);
     News.backRound(p, t);                                      // an answer to a round left for later brings it back
     changed(p, { touch: false });
@@ -275,7 +289,15 @@ const Rounds = (() => {
     if (quiet) return;
     toast('Marked answered: ' + (st.brainstorm ? plural(st.skipped, 'card', 'cards') : plural(st.skipped, 'question', 'questions')) + ' skipped.', '', { label: 'Undo', run: () => unmark(p, r) });
   }
-  function unmark(p, r) { r.marked = false; delete r.went; delete r.led; changed(p, { touch: false }); refresh(p); }
+  function unmark(p, r) { r.marked = false; delete r.went; yours(r); changed(p, { touch: false }); refresh(p); }
+  /* A round open again, with no answer in it: the attack whose Claude answered it was thrown away (The One-Click Attack,
+     Round 1, D2). Its file says so already, by the T3 watcher's hand. */
+  function clear(p, t) {
+    const r = t && t.round; if (!r) return;
+    r.a = null; r.marked = false; r.at = Date.now(); delete r.went; yours(r);
+    stamps.delete(t.id);
+    changed(p, { touch: false });
+  }
   function remove(p, t) {
     if (!t.round) return;
     const was = { round: t.round, need: t.needRound === true };
@@ -289,7 +311,7 @@ const Rounds = (() => {
   function refresh() { if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshRounds(); }
 
   /* ---------- what shows it ---------- */
-  const hatTitle = st => (st.led ? 'Answered for you while you were away, with what Claude recommends. Click to open it in your wizard' : st.done && !st.answered ? 'Claude went on without your answers. Click to open it in your wizard' : st.brainstorm ? (st.done ? 'Brainstorm answered. Click to open it in your wizard' : 'Brainstorm: ' + st.answered + ' of ' + st.total + ' cards seen. Click to answer it in your wizard')
+  const hatTitle = st => (st.led ? AUTO_ANSWERED + ' with what Claude recommends. Click to open it in your wizard' : st.done && !st.answered ? 'Claude went on without your answers. Click to open it in your wizard' : st.brainstorm ? (st.done ? 'Brainstorm answered. Click to open it in your wizard' : 'Brainstorm: ' + st.answered + ' of ' + st.total + ' cards seen. Click to answer it in your wizard')
     : st.done ? 'Wizard round answered. Click to open it in your wizard' : 'Wizard round: ' + st.answered + ' of ' + st.total + ' answered. Click to answer it in your wizard');
   const kindOf = st => (st.brainstorm ? 'Brainstorm' : 'Wizard round');
   /* The hat on a task's row: gray until the round is answered, teal after (A2, H1); a click is Wizard it (X1). A task
@@ -314,7 +336,7 @@ const Rounds = (() => {
     if (kind === 'need') return h('span', { id: 'pvNextRound', class: 'round-chip need', title: NEED_TITLE }, hatSpan('need', 12), NEED_TITLE);
     const st = roundState(t);
     return h('button', { id: 'pvNextRound', class: 'round-chip', type: 'button', title: hatTitle(st), onclick: () => wizard(p, t) },
-      hatSpan(kind, 12), st.done ? (st.answered ? 'Answered' : 'Skipped') : st.answered + ' of ' + st.total);
+      hatSpan(kind, 12), st.led ? AUTO_ANSWERED : st.done ? (st.answered ? 'Answered' : 'Skipped') : st.answered + ' of ' + st.total);
   }
   /* The card in the task panel, under Pin and Star (P1): the state, the title, the file, Wizard it, Mark answered,
      Remove, and Show the answers, which opens the round in its popup since 0.1.69 (it unfolded them in place until
@@ -324,7 +346,7 @@ const Rounds = (() => {
     if (!r) return null;
     const st = roundState(t), hasAnswers = !!r.a || st.marked;
     const label = st.brainstorm ? 'Brainstorm, round ' + st.brainstorm : 'Wizard round';
-    const el = h('section', { class: 'pv-round' + (st.done ? ' done' : '') + (st.brainstorm ? ' brainstorm' : ''), 'aria-label': label });
+    const el = h('section', { class: 'pv-round' + (st.done ? ' done' : '') + (st.led ? ' led' : '') + (st.brainstorm ? ' brainstorm' : ''), 'aria-label': label });
     /* the popup from the start, Show the questions until answers come (F8.2), with no caret, which read as a fold that
        opens in place (F8.10) */
     const fold = h('button', { class: 'pv-round-fold', type: 'button', 'aria-haspopup': 'dialog', title: hasAnswers ? 'Read the round with its answers' : 'Read what the round asks',
@@ -381,6 +403,6 @@ const Rounds = (() => {
   /* The round's file for Cowork, when its full path is known. */
   const files = t => (t && t.round && roundPath(t.round) ? [roundPath(t.round)] : []);
 
-  return { wizard, openFile, openWizard, openLink, appLink, take, dropFile, poll, fromChange, mark, unmark, remove, hatButton, chip, card, view, answersList, answer, dropLine, files, fileText, writeFile, readFile,
+  return { wizard, openFile, openWizard, openLink, appLink, take, dropFile, poll, fromChange, mark, unmark, keep, clear, remove, hatButton, chip, card, view, answersList, answer, dropLine, files, fileText, writeFile, readFile,
     answersLine, ANNOUNCE_MS };
 })();

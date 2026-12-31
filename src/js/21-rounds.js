@@ -59,7 +59,7 @@ const roundFileName = title => ymd() + '-' + slug(title) + '.json';
 function makeRound(w, file = '') {
   const c = w.round.config;
   return { title: roundTitleOf(w.round), file: safeRoundFile(file) || roundFileName(c.title), folder: typeof c.folder === 'string' ? c.folder.trim().slice(0, 400) : '',
-    q: w.round, a: answersFit(w.answers, w.round) ? w.answers : null, marked: false, at: Date.now() };
+    q: w.round, a: answersFit(w.answers, w.round) ? w.answers : null, marked: false, ...(answersFit(w.answers, w.round) && w.answers.meta.by === 'claude' ? { by: 'claude' } : {}), at: Date.now() };
 }
 /* Answers belong to a round when the wizard named it, or named nothing. */
 function answersFit(a, q) {
@@ -74,7 +74,7 @@ function readRound(t) {
   const q = readWizardFile(r.q), a = r.a ? readWizardFile(r.a) : null;
   if (!q || !q.round) return {};
   const out = { title: roundTitleOf(q.round), file: safeRoundFile(r.file) || roundFileName(q.round.config.title), folder: typeof r.folder === 'string' ? r.folder.slice(0, 400) : '',
-    q: q.round, a: a && a.answers ? a.answers : null, marked: r.marked === true, ...(r.went === true ? { went: true } : {}), ...(r.led === true ? { led: true } : {}), at: typeof r.at === 'number' ? r.at : Date.now() };
+    q: q.round, a: a && a.answers ? a.answers : null, marked: r.marked === true, ...(r.went === true ? { went: true } : {}), ...(r.led === true ? { led: true } : {}), ...(r.by === 'claude' ? { by: 'claude' } : {}), at: typeof r.at === 'number' ? r.at : Date.now() };
   try { if (JSON.stringify(out).length > ROUND_MAX) return {}; } catch (e) { return {}; }
   return { round: out };
 }
@@ -85,7 +85,8 @@ const isAnswered = a => !!a && (['picked', 'custom', 'ranked'].includes(a.status
 /* How many questions, how many answered, how many open, and whether it counts as answered: nothing open (A1), or
    marked answered with the rest skipped on purpose (S1). went: Claude went on without any answer (Go on without my
    answers, in an attack, 1.0.20), so it waits for none either. led: its building's leader answered it for you while you
-   were away, with what Claude recommends; an answer of your own makes it yours again. */
+   were away, with what Claude recommends, or its answers are Claude's own (by), as in a rushed attack, whose rounds Claude
+   answers in their files; an answer of your own makes it yours again, and so does keeping what came of them. */
 function roundState(t) {
   const r = t && t.round;
   if (!r) return null;
@@ -99,7 +100,7 @@ function roundState(t) {
   answered = clamp(answered, 0, total);
   const open = total - answered;
   const done = (open === 0 && total > 0) || (r.marked && (answered > 0 || !!r.went));
-  return { total, answered, open, done, marked: r.marked && open > 0, skipped: r.marked ? open : 0, led: !!r.led && done && !answered };
+  return { total, answered, open, done, marked: r.marked && open > 0, skipped: r.marked ? open : 0, led: done && ((!!r.led && !answered) || r.by === 'claude') };
 }
 /* A brainstorm's progress: its cards seen, of the cards the wizard counts (or those it holds, before any answers); it
    counts as answered once its last card, Blue's recap or the order, is seen, or when marked answered. */
@@ -118,10 +119,13 @@ function brainstormState(r) {
   return { total, answered, open, done, marked: r.marked && !last && open > 0, skipped: r.marked && !last ? open : 0, brainstorm: brainstormRound(r) };
 }
 /* In the card: "Waiting: 3 of 8 answered", "Answered: 8 of 8", "Answered: 6 of 8, 2 skipped"; for a brainstorm, cards
-   seen: "Waiting: 5 of 17 cards seen", "Answered: 17 of 17 cards seen". */
+   seen: "Waiting: 5 of 17 cards seen", "Answered: 17 of 17 cards seen"; "Auto-answered" when Claude gave the answers (The
+   One-Click Attack, Round 2, part 12, his words: "too long text, just : auto-answered"). */
+const AUTO_ANSWERED = 'Auto-answered';
 function roundStateText(st) {
   const of = st.answered + ' of ' + st.total + (st.brainstorm ? ' cards seen' : '');
-  if (st.done && !st.answered) return st.led ? 'Answered for you: Claude went with what it recommends' : 'Skipped: Claude went on without your answers';
+  if (st.led) return AUTO_ANSWERED;
+  if (st.done && !st.answered) return 'Skipped: Claude went on without your answers';
   if (!st.done) return 'Waiting: ' + of + (st.brainstorm ? '' : ' answered');
   return 'Answered: ' + of + (st.skipped ? ', ' + st.skipped + ' skipped' : '');
 }
@@ -218,14 +222,19 @@ function roundAnswerLines(r) {
    what you answered, opens it. */
 function pickWords(q, a) {
   if (q.type === 'batch') {
-    const had = new Set(((a && a.items) || []).filter(x => x && String(x.answer || '').trim()).map(x => x.id)), by = new Map();
-    for (const it of q.items || []) if (!had.has(it.id)) by.set(it.recommend || '', (by.get(it.recommend || '') || 0) + 1);
-    if (!by.size || (by.size === 1 && by.has(''))) return '';
-    if (by.size === 1) { const [k, n] = [...by][0]; return k + (n > 1 ? ' (all ' + n + ')' : ''); }
-    return [...by].sort((x, y) => (x[0] ? 0 : 1) - (y[0] ? 0 : 1) || y[1] - x[1]).map(([k, n]) => (k || 'its own pick') + ' (' + n + ')').join(', ');
+    const had = new Set(((a && a.items) || []).filter(x => x && String(x.answer || '').trim()).map(x => x.id)), rows = (q.items || []).filter(it => !had.has(it.id)).map(it => it.recommend || '');
+    return rows.some(Boolean) ? talliedWords(rows, 'its own pick') : '';
   }
   if (q.recommend == null) return '';
   return Array.isArray(q.recommend) ? 'In this order: ' + q.recommend.join(', ') : q.recommend + (typeof q.recommend === 'number' && q.unit ? ' ' + q.unit : '');
+}
+/* A table's rows added up by their answer: "Yes (all 3)", or "On the map (5), Later (1), its own pick (1)", none for a row
+   with nothing. */
+function talliedWords(list, none) {
+  const by = new Map();
+  for (const k of list) by.set(k, (by.get(k) || 0) + 1);
+  if (by.size === 1) { const [k, n] = [...by][0]; return (k || none) + (n > 1 ? ' (all ' + n + ')' : ''); }
+  return [...by].sort((x, y) => (x[0] ? 0 : 1) - (y[0] ? 0 : 1) || y[1] - x[1]).map(([k, n]) => (k || none) + ' (' + n + ')').join(', ');
 }
 function roundPicks(t) {
   const r = t && t.round;
@@ -238,6 +247,21 @@ function roundPicks(t) {
       put(q, a);
       for (const f of subs) if (q.recommend != null && (!Array.isArray(f.when) || f.when.includes(q.recommend))) put(f);
     } else for (const x of Array.isArray(a.followups) ? a.followups : []) { const f = x && x.status === 'open' && subs.find(y => y.id === x.id); if (f) put(f, x); }
+  }
+  return out;
+}
+
+/* What each question of a round was answered with, in a few words, for an attack's report (The One-Click Attack, Round 2,
+   part 10): each by its title, a table's rows added up, and a follow-up that was asked under its own. Where Claude only
+   went on with what it recommends, that; '' is its own call. */
+function roundGiven(r) {
+  if (!r || isBrainstorm(r)) return [];
+  if (!roundState({ round: r }).answered) return roundPicks({ round: { ...r, a: null } }).map(x => ({ q: x.q, a: x.pick }));
+  const out = [], title = q => String(q.title || q.question || q.id || '').trim();
+  for (const q of r.q.questions) {
+    const a = answerOf(r, q.id), rows = a && a.status === 'batch' && Array.isArray(a.items) ? a.items.map(x => String((x && x.answer) || '').trim()) : null;
+    out.push({ q: title(q), a: rows && rows.length ? talliedWords(rows, 'open') : answerWords(a, false) });
+    for (const f of followsOf(q)) { const x = ((a && a.followups) || []).find(y => y && y.id === f.id); if (isAnswered(x)) out.push({ q: title(f), a: answerWords(x, false) }); }
   }
   return out;
 }
@@ -337,8 +361,9 @@ function roundForClaude(t, { inline = false } = {}) {
 
 /* ---------- the hat ---------- */
 /* The Decision Wizard's own hat, flat and in one color (H1): gray while the round waits for answers, teal once it is
-   answered, and violet when its leader answered it for you while you were away (his words: "A round answered for me gets
-   a hat of its own color, not my green"). */
+   answered, and violet when Claude answered it, as its leader does while you are away and in a rushed attack (his words: "A
+   round answered for me gets a hat of its own color, not my green"), as bright as the teal (The One-Click Attack, Round 2,
+   part 12: "pick a brighter color as bright as the green"). */
 const HAT_PATHS = '<path d="M5.2 17.2 10.4 4.1c.4-1 1.4-1.6 2.4-1.3 1.4.4 2.9 1.6 4.6 3.9.3.4-.2.9-.6.6-1.1-.8-2.2-1.2-3.2-1.1l3.3 11z"/><path d="M1.8 18.6c0-1.4 4.5-2.6 10.2-2.6s10.2 1.2 10.2 2.6S17.7 21 12 21 1.8 20 1.8 18.6z"/>';
 const hatSvg = size => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" aria-hidden="true" focusable="false">${HAT_PATHS}</svg>`;
 const HAT_CLASS = { open: 'hat-open', done: 'hat-done', need: 'hat-need', led: 'hat-led' };

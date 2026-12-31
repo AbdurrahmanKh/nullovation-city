@@ -61,21 +61,21 @@ with sync_playwright() as p:
     open_cmds()
     ls = lines()
     WAIT = 'Connect the Claude folder first'
-    ok('with no Claude folder every line of Claude\'s is greyed and says why; archiving is not', ls == [['Start an attack', WAIT, True], ['Archive done tasks', 'All 3 of them', False], ['Start the next task', WAIT, True], ['Check what is done', WAIT, True], ['Suggest new tasks', WAIT, True]], ls)
+    ok('with no Claude folder every line of Claude\'s is greyed and says why; archiving is not', ls == [['Start an attack', WAIT, True], ['Take it from here', WAIT, True], ['Archive done tasks', 'All 3 of them', False], ['Start the next task', WAIT, True], ['Check what is done', WAIT, True], ['Suggest new tasks', WAIT, True]], ls)
     pg.click('#chCmd-mid-check', force=True); pg.wait_for_timeout(150)
-    ok('a greyed line does nothing', len(lines()) == 5 and not sends())
+    ok('a greyed line does nothing', len(lines()) == 6 and not sends())
     pg.keyboard.press('Escape'); pg.wait_for_timeout(120)
     ok('Esc closes the list, the focus back on Commands, the building still open', lines() == [] and focus() == 'chCmd-mid' and js("() => FullView.isOpen()"), focus())
     js("() => FullView.close()")
     open_settings(pg, 'links'); pg.click('#btnClaudeConnect'); pg.wait_for_timeout(400); close_settings(pg)
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(500); open_cmds()
-    ok('with no folder link, it says T3 needs one', [l[1] for l in lines() if l[2]] == [SOME] * 4, lines())
+    ok('with no folder link, it says T3 needs one', [l[1] for l in lines() if l[2]] == [SOME] * 5, lines())
     pg.keyboard.press('Escape'); js("() => FullView.close()")
     js(f"() => {{ const p = {P}; p.links.push({{ id: uid('l'), label: '', url: {json.dumps(GARDEN)}, icon: 'folder', shortcut: true }}); const l = blankLeader({{ name: 'Rosa Field', role: 'Head Gardener', color: '#7FD6B5' }}); DB.leaders.push(l); p.leader = l.id; persistNow(); }}")
 
     # ---------- the list ----------
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(500); open_cmds()
-    want = [['Start an attack', '5 open tasks', False], ['Archive done tasks', 'All 3 of them', False], ['Start the next task', 'Add plant icons', False], ['Check what is done', 'Goes through the 5 open tasks', False], ['Suggest new tasks', 'As a wizard round', False]]
+    want = [['Start an attack', '5 open tasks', False], ['Take it from here', SOME, True], ['Archive done tasks', 'All 3 of them', False], ['Start the next task', 'Add plant icons', False], ['Check what is done', 'Goes through the 5 open tasks', False], ['Suggest new tasks', 'As a wizard round', False]]
     ok('each line says what it would do here now', lines() == want, lines())
     ok('the next task steps over an errand and one with a conversation of its own', js(f"() => Commands._test.next({P}).id") == 'a3')
     r = js("() => { const l = document.querySelector('#pvLeader .ch-cmd-list'), r = l.getBoundingClientRect(), hit = [...l.querySelectorAll('.ch-cmd-row')].every(b => { const q = b.getBoundingClientRect(), e = document.elementFromPoint(q.left + 60, q.top + q.height / 2); return b.contains(e); }); return { hit, foot: r.bottom <= innerHeight, wide: r.width, over: [...l.querySelectorAll('b')].every(b => b.scrollWidth <= b.clientWidth + 1) }; }")
@@ -83,7 +83,7 @@ with sync_playwright() as p:
     pg.screenshot(path=str(SH / '1440-commands-quiet.png'), clip={'x': 300, 'y': 0, 'width': 1100, 'height': 1000})
     seen = [focus()]
     for _ in range(5): pg.keyboard.press('ArrowDown'); seen.append(focus())
-    ok('the arrow keys go through it, round at the end or staying there', [s.split('-')[-1] for s in seen[:5]] == ['attack', 'archive', 'next', 'check', 'suggest'], seen)
+    ok('the arrow keys go through it, round at the end or staying there', [s.split('-')[-1] for s in seen[:6]] == ['attack', 'take', 'archive', 'next', 'check', 'suggest'], seen)
     pg.mouse.click(1420, 980); pg.wait_for_timeout(150)
     ok('a click elsewhere closes it', lines() == [])
     nx = lambda: js(f"() => (Commands._test.next({P}) || {{}}).id || ''")
@@ -104,7 +104,7 @@ with sync_playwright() as p:
     ok('it archives every done task at once, a milestone with nothing else going too', st == [['d1', 'd2', 'd3'], ['First release', 'Launch']], st)
     ok('its leader says so, with Undo, and the focus stays on Commands', 'Rosa Field' in toast() and 'Undo' in toast() and focus() == 'chCmd-mid', (toast(), focus()))
     open_cmds()
-    ok('then there is none to archive', lines()[1] == ['Archive done tasks', SOME, True], lines())
+    ok('then there is none to archive', lines()[2] == ['Archive done tasks', SOME, True], lines())
     pg.keyboard.press('Escape')
     js("() => [...document.querySelectorAll('#toast button')].find(b => b.textContent === 'Undo').click()"); pg.wait_for_timeout(200)
     ok('Undo puts them all back', js(f"() => {P}.todos.filter(t => t.archived).length") == 0 and js("() => document.querySelectorAll('#pv .task.done').length") == 3)
@@ -168,7 +168,7 @@ with sync_playwright() as p:
     js(f"() => {{ const p = {P}, now = Date.now(); p.attacks = [{{ id: 'atk1', at: now, end: 0, folder: {json.dumps(GARDEN)}, pushed: false, tasks: [{{ id: 'a3', key: 'k3', title: 'Add plant icons', branch: 'attack/x', ra: '', merged: now, version: '1.0.1' }}, {{ id: 'a4', key: 'k4', title: 'Save a plan as a file', branch: 'attack/y', ra: '', merged: 0, version: '' }}, {{ id: 'a5', key: 'k5', title: 'Print a plan', branch: 'attack/z', ra: '', merged: 0, version: '', let: now }}] }}]; FullView.open('{gp}'); }}")
     pg.wait_for_timeout(500); open_cmds()
     ok('while an attack runs here the line opens it, one let go of not counted', lines()[0] == [SOME, '1 of 2 merged', False], lines())
-    ok('and a task of it is not offered as the next, one let go of is', lines()[2][1] == 'Print a plan', lines())
+    ok('and a task of it is not offered as the next, one let go of is', lines()[3][1] == 'Print a plan', lines())
     pg.click('#chCmd-mid-attack'); pg.wait_for_timeout(400)
     ok('it opens the attack', js("() => Attack.isOpen()") and js("() => Attack.building()") == gp)
     js("() => Attack.close()")
@@ -176,7 +176,7 @@ with sync_playwright() as p:
     # ---------- a building with no leader, and one with nothing open ----------
     js(f"() => {{ getProject('{other}').links.push({{ id: uid('l'), label: '', url: {json.dumps(GARDEN + '2')}, icon: 'folder', shortcut: true }}); getProject('{other}').todos = []; FullView.open('{other}'); }}"); pg.wait_for_timeout(500); open_cmds()
     ls = lines()
-    ok('a building with no leader has the button too; with nothing open its lines say so', [l[1:] for l in ls] == [[SOME, True], [SOME, True], [SOME, True], [SOME, True], ['As a wizard round', False]], ls)
+    ok('a building with no leader has the button too; with nothing open its lines say so', [l[1:] for l in ls] == [[SOME, True]] * 5 + [['As a wizard round', False]], ls)
     pg.keyboard.press('Escape')
     js("() => { T3.setTiles('claude'); FullView.render(); }"); pg.wait_for_timeout(300); open_cmds()
     ok('with T3 kept out of the city, Archive done tasks is alone', [l[0] for l in lines()] == ['Archive done tasks'], lines())

@@ -2,6 +2,8 @@
 
 An attack works on many tasks of one building at once (Nullovation City 1.0.0; the plan is `docs/attack-plan.md` in the city's repository). It may go in waves, one after another: to you each wave is an attack of its own, merged, tested and pushed before the next one starts. The city starts every task in its own T3 thread, each in its own copy of the building's folder (a git worktree T3 made) on its own branch. With Extra review ticked, a second Claude reviews each finished task first (`references/review.md`). The T3 watcher has each finished task tried with what is merged already, in the task's own copy, then puts it in line, in the order the tasks finish, and sends one merge at a time into the attack's merge thread, which works in the building's folder itself. With I read the code first ticked, each merge waits in that folder, not committed, until the user has read it. Once every task is merged, it asks the merge thread to finish: the full tests, then the push.
 
+A building's leader can make an attack by itself too, when the user presses Take it from here. All of that one goes on a branch of its own, which comes back to the user instead of being pushed. Its messages name `references/one-click.md`: read that file with this one.
+
 Your message says which part you are:
 - **An attack task:** your copy of a task, then a `## Attack` section naming your branch, what it is based on, and your result file.
 - **The merge thread:** a message headed `# Attack merge: <building>`, naming one branch to merge, or asking you to finish the attack.
@@ -13,15 +15,16 @@ In an attack Claude commits and pushes by itself, by the rules in `references/co
 The watcher never takes your word alone: it reads your result file only once your turn has ended, and checks it against git. Write the file last, after your final commit, at the exact path your message gives, as JSON:
 
 ```json
-{ "result": "done", "summary": "Beds drawn on a grid", "changes": ["Beds: drawn on a grid of 4 by 6, each bed its own box"] }
+{ "result": "done", "summary": "Beds drawn on a grid", "changes": ["Beds: drawn on a grid of 4 by 6, each bed its own box"],
+  "report": { "text": "Beds snap to a grid, and one bed can take several squares.", "decisions": [ { "what": "A square is 30 cm.", "why": "Seed packets give their spacing in tens of centimetres." } ] } }
 ```
 
-- `done`: the task is built and committed on your branch.
+- `done`: the task is built and committed on your branch, with your part of the report, below.
 - `round`: you attached a wizard round and wait for the user's answers. Name its file in `wizard-rounds/` with it, `{ "result": "round", "round": "<its file name>" }`: the watcher reads the answers there as they come.
 - `waiting`, with `why`: you stopped to ask something only the user can decide. Ask it in your reply too.
 - `fixed`: what a review found is fixed, below.
 - `fits`, or `clash`: a finished task tried with what is merged, below.
-- `merged`, `ready`, `stuck`, `tested`, `pushed`, `committed`, `back`: the merge thread's, below.
+- `merged`, `ready`, `stuck`, `tested`, `pushed`, `committed`, `back`: the merge thread's, below; `picked`, `none` and `out` too, in an attack a leader made (`references/one-click.md`).
 
 ## When the user is away
 
@@ -29,7 +32,7 @@ The user can tell an attack's leader "I'm leaving": that attack then goes on wit
 
 1. **Go with what you recommended:** for each question still open, of a round or of your own, take the choice you recommended, and where you recommended nothing decide it yourself by what the task asks for. Go on with the work, say in your reply what you went with, and do not ask about it again.
 2. **Three things still wait for the user,** and only these: how something looks (a mock, or drawings to choose from), something only they know, and anything outside the project's folder. When what you asked is one of those, decide nothing: end your turn with your result file as you would write it to wait for them (`round`, `waiting` or `stuck`, with its why), and `"yours": true` in it. It then waits until they are back.
-3. **Never answer a wizard round's file yourself:** its answers are the user's. You only build on what you recommended.
+3. **Never answer a wizard round's file yourself:** its answers are the user's. You only build on what you recommended. The one exception is a rushed attack, whose message gives you the command for it (`references/one-click.md`).
 
 ## An attack task
 
@@ -43,7 +46,16 @@ The user can tell an attack's leader "I'm leaving": that attack then goes on wit
    - **Only the tests for what you changed** (in Nullovation City, `python tests/run_tests.py --changed`). The full set runs once, after every merge.
    - **Never push**, and never commit outside your branch.
    - **Do not send the city `done` or a `commit` for your task:** the merge thread commits it and sends `done` once it is merged. Other updates go as usual: a round, a note, tasks left.
-6. **Handing back.** Write your result file with `done`, its `summary` (one line, what the task changed, as a commit's Summary) and its `changes` (one line per change, each saying what it is and what it does), then end your reply with a short word on what you built. No commit message for the user: the merge thread commits.
+6. **Handing back.** Write your result file with `done`, its `summary` (one line, what the task changed, as a commit's Summary), its `changes` (one line per change, each saying what it is and what it does) and its `report`, then end your reply with a short word on what you built. No commit message for the user: the merge thread commits.
+
+### Your part of the report
+
+Once an attack is over, the user reads one report on it in the city, made of what each task says of itself under `report`:
+
+- `text`: one or two sentences on what changed for the user, as someone using the project would say it.
+- `decisions`: what you decided on your own that they may want to change, each `what` it is and `why`, in one sentence each. At most two, the one they are most likely to change first, with `"hard": true` on one that is hard to undo. None is fine, and better than one that nobody would change.
+- What a wizard round answered is not told twice: the city shows the round itself.
+- No file, function, branch or test names. They read it to know what happened, not how.
 
 ### Reading notes
 
@@ -120,6 +132,7 @@ Each prompt names one branch. Merge it, and only it:
    - **A file on both:** stop before you merge, and ask in your reply what to do with it. Write `stuck` with why, naming the files, and the same files under `files`, so the merge goes on by itself once they are committed or put back: `{ "result": "stuck", "why": "Config.json is changed in your folder, and this task changes it too.", "files": ["Config.json"] }`.
    - Never discard, stash, overwrite or commit a change that is not yours unless the user tells you to, not even to get a test to pass. When a test fails only because of what they left there, say so in `stuck`.
 2. **Merge it as one change:** `git merge --squash <branch>`. The branch was tried with what is merged, so it should go in clean; fix any clash that is left, keeping both tasks' work. When two tasks want opposite things, stop: write `stuck`, its why saying in plain words what the two disagree about and whether you can settle it.
+   - **A file another program has open there,** as Unity or an editor does, is one git cannot replace: it stops halfway, or goes on and leaves that one as it was. What `git status` then shows and your list does not have is git's doing, not the user's: put exactly that back (`git restore --staged --worktree -- <files>`, and delete the new ones), and write `stuck` with why, naming the file to close, with no `files`.
 3. **Its words:** the task's result file, `task-<key>.json` beside yours, holds its summary and changes.
 4. **The bookkeeping, for this one task,** as the project's CLAUDE.md says: in Nullovation City, the next patch in `src/VERSION`, its entry in `CHANGELOG.md`, `python build.py`, the knowledge file kept true, and `python tests/run_tests.py --changed`; in another project, its version as `references/commit.md` raises it (rule 9). Fix what fails before you commit.
 5. **One commit for the task, written by the rules in `references/commit.md`:** a Summary, one line saying what the task changed, with the version after it the way the repository's history has it ("Beds on a grid (1.0.1)"), and a Description of bullet points, one per change, each saying what it is and what it does, with no test counts: `git add -- <files>` for those of the merge's files not staged yet, then `git commit -m "<Summary>" -m "<Description>" -- <the merge's files>`, naming only the files this merge changed, so nothing of the user's goes in with it.

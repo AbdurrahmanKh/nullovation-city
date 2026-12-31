@@ -159,6 +159,22 @@ A wave that starts by itself still starts, from what is merged on this PC.
 
 A conversation's file also says which other Claudes its Claude has at work (helpers), as T3's own data on this PC has them.
 
+Take it from here, on a building, is an attack its leader makes by itself (The One-Click Attack, Rounds 1 and 2): the click
+carries the building's open tasks and their copies as any attack does, the leader reads them in a conversation and a copy
+of the folder of its own, on a branch of its own, and says in pick.json which it takes. The watcher starts those, a
+conversation each, and the leader merges them on that branch, never on the building's own. Once they are in, the full tests
+run there and the branch waits for you: nothing is pushed. Trying it in the folder, going back, taking a task out, keeping
+it (joined with what changed since, tested and pushed) and throwing it away are asks (t3/one-<id>.json) that name the
+attack and nothing to say. A normal one asks you as any attack does; a rushed one is left to the leader from its start: it
+answers its own rounds,
+
+    python nullovation-t3-links.py answer <round file> --for <attack>/<task> [--set <question>=<answer>]
+
+which writes what the round recommends into the round's own file, as the wizard writes an answer, and says that Claude
+gave it. It works in a rushed attack only, and never on a round you began. How something looks, what only you know and
+anything outside the project's folder still wait for you, and what is waiting stays off the branch. Every task of an
+attack says for the report what changed and what you may want to change, once it is done.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -170,7 +186,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 15                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 16                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -1106,6 +1122,8 @@ def track_kind(run, x, now):
 def finish_kind(run, now):
     """The same for an attack's last step: f the full tests, then the push."""
     f = run.get('finish') or {}
+    if run.get('state') == 'back':                # its branch came back: tested again only while a task is taken out
+        return 'f' if (run['one'].get('act') or {}).get('state') == 'working' else ''
     if run.get('state') == 'finished' or f.get('state') in ('pushed', 'committed'):
         return ''
     if not f.get('sent'):
@@ -1177,6 +1195,16 @@ LEAVE_MOST = 6                                # times one task, or one merge, is
 LEAVE_LABEL = 'Nullovation City leader'       # the agent signed in to answer a question for you
 RECOMMENDED = re.compile(r'\s*\(recommended\)\s*$', re.I)        # how Claude marks the choice it recommends
 MOCK_READY = re.compile(r'^\s*The mock is ready\b', re.I)         # a look to say yes to: yours, always
+ONE_DOES = ('try', 'home', 'out', 'keep', 'throw')   # what the city asks of an attack whose branch came back (t3/one-<id>.json)
+ONE_POOL = 120                                # the most open tasks a leader picks from
+ONE_MOST = 6                                  # and takes, unless the city names another number
+PICK_FILE = 'pick.json'                       # what the leader took, in the attack's results folder
+PICK_KEY = 'pick'                             # its reading, as an ask to carry on names it
+RUSH_MOST = 3                                 # times a rushed attack has what stopped carry on by itself, before it comes back without it
+RUSH_REST = 60000                             # ms something stands still before that
+DROP_EVERY = 60000                            # ms between two tries to take away a copy a program still holds
+DROP_FOR = 3600000                            # and for how long
+REPORT_ROWS = 2                               # the most decisions one task puts in the report
 LIMIT_LEFT = re.compile(r'\bresets? in\s+(?:(\d+)\s*d\w*\s*)?(?:(\d+)\s*h\w*\s*)?(?:(\d+)\s*m\w*)?', re.I)
 
 
@@ -1265,9 +1293,15 @@ def take_in(run, other):
             run.pop(k, None)
 
 
+def home_of(run):
+    """The building's own folder and the branch it is on. A one-click attack merges in a copy of its own, on a branch of
+    its own (run's folder and base), and keeps where the building is as its home; any other attack merges right there."""
+    return run.get('home') or run
+
+
 def running_in(runs, folder):
     """The attack that works in a folder now, or None: two there would merge into each other (1.0.25)."""
-    return next((r for r in runs.values() if r.get('state') != 'finished' and same_path(r.get('folder'), folder)), None)
+    return next((r for r in runs.values() if r.get('state') != 'finished' and same_path(home_of(r).get('folder'), folder)), None)
 
 
 def git_command():
@@ -1304,7 +1338,7 @@ def last_of(run, pushed):
     at the finish included. Its own field: a run's head is where the attack started."""
     if not pushed:
         return {}
-    code, summary, _ = git(run['folder'], 'log', '-1', '--format=%s', run['base'])
+    code, summary, _ = git(home_of(run)['folder'], 'log', '-1', '--format=%s', home_of(run)['base'])
     return {'last': summary[:200]} if code == 0 and summary else {}
 
 
@@ -1342,6 +1376,39 @@ def uncommitted(folder):
         code, out, _ = git(folder, *args)
         names |= {x for x in out.split('\0') if x} if code == 0 else set()
     return names
+
+
+HELD_MOST = 200                                # the most files looked at after a switch, for ones another program held
+
+
+def switch_whole(folder, to, back, words):
+    """The user's own folder from the branch it is on (back) to another one, all of it or none. A file another program has
+    open, as Unity or an editor does, is one git cannot replace: it switches all the same, says that went well, and leaves
+    that file as it was, which from then on looks like a change of the user's. Such a switch is taken back. Nothing is ever
+    thrown away: a file left behind is told by holding exactly what it held before, and is not touched. Returns why the
+    folder did not go, for the user, or ''; words is what the two branches are to them, (to, back)."""
+    some = lambda names: ', '.join(names[:2]) + (' and ' + str(len(names) - 2) + ' more' if len(names) > 2 else '')
+    had = uncommitted(folder)
+    code, _, err = git(folder, 'switch', to, timeout=600)
+    if code != 0 and git(folder, 'symbolic-ref', '--short', '-q', 'HEAD')[1] != to:
+        own = [x for x in sorted(had)[:HELD_MOST] if git(folder, 'rev-parse', '-q', '--verify', to + ':' + x)[0] == 0]
+        if own:                                   # a new file of theirs, by the name of one there
+            return ('A new file in your folder has the name of one' if len(own) == 1 else str(len(own)) + ' new files in your folder have the names of some') + ' on ' + words[0] + ': ' + some(own) \
+                + '. Move ' + ('it' if len(own) == 1 else 'them') + ' away, then press again.'
+        return 'git would not switch your folder: ' + (plain(err, 240) or 'it gave no reason.')
+
+    def as_it_was(name):
+        now = git(folder, 'hash-object', '--', name)[1]
+        return bool(now) and now == git(folder, 'rev-parse', '-q', '--verify', back + ':' + name)[1]
+    held = [x for x in sorted(uncommitted(folder) - had)[:HELD_MOST] if as_it_was(x)]
+    if not held:
+        return ''
+    for i in range(0, len(held), 50):             # told that they are as on the other branch, git leaves them be on the way back
+        git(folder, 'add', '-f', '--', *held[i:i + 50])
+    git(folder, 'switch', back, timeout=600)
+    n = len(held)
+    return (('1 file in your folder is' if n == 1 else str(n) + ' files in your folder are') + ' open in another program, so your folder stayed on ' + words[1] + ': ' + some(held)
+            + '. Close ' + ('it' if n == 1 else 'them') + ' there, then press again.')
 
 
 def branch_files(folder, base, branch):
@@ -1396,7 +1463,7 @@ def read_agent(d, whose):
     return {'provider': str(provider), 'model': str(model), 'effort': effort, **({'ultracode': True} if provider and d.get('ultracode') is True else {})}, None
 
 
-def read_attack_tasks(raw, branches):
+def read_attack_tasks(raw, branches, most=ATTACK_TASKS):
     """An attack's tasks as the city wrote them, checked: (tasks, None) or (None, why). branches: those named already."""
     tasks, keys = [], set()
     for t in raw if isinstance(raw, list) else []:
@@ -1425,9 +1492,25 @@ def read_attack_tasks(raw, branches):
         tasks.append({'key': key, 'branch': branch, 'thread': thread, 'left': left, 'message': message, 'title': title, 'kind': 'think' if t.get('kind') == 'think' else 'build',
                       **({'id': ident} if isinstance(ident, str) and TASK_KEY.match(ident) else {}), **({'after': after} if after else {}),
                       **({'agent': agent} if agent['provider'] else {})})
-    if not tasks or len(tasks) > ATTACK_TASKS:
-        return None, 'The attack has no task in it.' if not tasks else 'An attack starts at most ' + str(ATTACK_TASKS) + ' tasks at once.'
+    if not tasks or len(tasks) > most:
+        return None, 'The attack has no task in it.' if not tasks else 'An attack starts at most ' + str(most) + ' tasks at once.'
     return tasks, None
+
+
+def read_one(d):
+    """Take it from here, as the city wrote it (his task "The one-click-attack"): which kind, the branch all of it goes on,
+    the most tasks it takes, what its leader reads, and the models it may pick. (None, None) for any other attack."""
+    o = d.get('one')
+    if not isinstance(o, dict):
+        return None, None
+    if o.get('kind') not in ('normal', 'rushed') or not (isinstance(o.get('branch'), str) and BRANCH.match(o['branch'])):
+        return None, 'The attack names no kind, or a branch git would not take.'
+    if not isinstance(o.get('read'), str) or not o['read'].strip() or len(o['read']) > 120000:
+        return None, 'The attack has nothing in it for its leader to read.'
+    models = [{'provider': m['provider'], 'model': m['model'], 'efforts': [e for e in m['efforts'] if e in EFFORTS] if isinstance(m.get('efforts'), list) else []}
+              for m in (o['models'] if isinstance(o.get('models'), list) else []) if isinstance(m, dict) and all(isinstance(m.get(k), str) and SLUG.match(m[k]) for k in ('provider', 'model'))]
+    most = o['most'] if isinstance(o.get('most'), int) and not isinstance(o.get('most'), bool) else ONE_MOST
+    return {'kind': o['kind'], 'branch': o['branch'], 'read': o['read'], 'most': min(max(most, 1), ATTACK_TASKS), 'models': models[:30]}, None
 
 
 def read_attack_ask(d, ident):
@@ -1448,10 +1531,13 @@ def read_attack_ask(d, ident):
     reviewer, rwhy = read_agent(d['reviewer'] if isinstance(d.get('reviewer'), dict) else {}, 'The attack\'s review')
     if why or mwhy or rwhy:
         return None, why or mwhy or rwhy
-    branches, tasks = set(), []
     waves = d.get('do') == 'waves'                # only the waves to come of one that runs: it starts nothing
-    if not waves:
-        tasks, why = read_attack_tasks(d.get('tasks'), branches)
+    one, why = read_one(d)
+    if why:
+        return None, why
+    branches, tasks = {one['branch']} if one else set(), []
+    if not waves:                                 # for a leader who picks, every task it may take
+        tasks, why = read_attack_tasks(d.get('tasks'), branches, ONE_POOL if one else ATTACK_TASKS)
         if why:
             return None, why
     then, names = [], {attack}                    # the waves that start by themselves after it (1.0.23)
@@ -1466,7 +1552,7 @@ def read_attack_ask(d, ident):
         then.append({'attack': name, 'tasks': after})
     project = re.sub(r'\s+', ' ', d.get('project') if isinstance(d.get('project'), str) else '').strip()[:120] or 'its building'
     return {'attack': attack, 'at': int(at), 'do': 'waves' if waves else 'start', 'folder': where, **agent, 'project': project, 'tasks': tasks, 'merge': merge if merge['provider'] else None, 'then': then,
-            'review': d.get('review') is True, 'reviewer': reviewer if reviewer['provider'] else None, 'readFirst': d.get('readFirst') is True}, None
+            'review': d.get('review') is True, 'reviewer': reviewer if reviewer['provider'] else None, 'readFirst': d.get('readFirst') is True, 'one': one}, None
 
 
 def results_dir(claude, attack):
@@ -1543,6 +1629,58 @@ def copied_at(t, run, results):
             'changed since. How it stands now is in ' + str(results.parents[1] / 'city' / 'summary.json') + ', under ' + run['project'] + ', by its title, which may have changed too.')
 
 
+# What every task says for the report the user reads once the attack is over (The One-Click Attack, Round 2, R1, "What goes in
+# the report"; on every attack since his note there: "is there any reason not to have the final attack report like this for
+# normal attacks?").
+REPORT_LINE = (
+    '- The user reads a short report once the attack is over. Add "report" to your result for it: { "text": "<one or two sentences on what changed for them>", "decisions": '
+    '[ { "what": "<something you decided on your own that they may want to change>", "why": "<why, in one sentence>", "hard": true } ] }. At most ' + str(REPORT_ROWS) + ' decisions, the '
+    'one they are most likely to change first, "hard" only on one that is hard to undo, and none is fine. Plain words, no file names, and nothing a wizard round answered.')
+
+
+def answer_line(run, key):
+    """The command Claude answers a round with, on this PC."""
+    python, script = pathlib.Path(sys.executable).with_name('python.exe'), installed_path()
+    return ('"' + str(python if python.exists() else sys.executable) + '" "' + str(script if script.exists() else os.path.abspath(__file__)) + '" answer "<the round\'s file, in '
+            + ROUNDS + '>" --for ' + run['id'] + '/' + key)
+
+
+def rushed_lines(run, t):
+    """What a task of a rushed attack is told besides, whatever its copy says of waiting (The One-Click Attack, Round 1, B1
+    and B2, and Round 2, R1): enough for a skill from before."""
+    return ['- This attack is rushed: the user is away and asked it to go on without them. Never stop for a wizard round, whatever the copy above says about waiting for its answers. '
+            'When the copy asks for one, write it and attach it as always. Then answer it yourself, or the one above that still waits, in its own file, with this command:',
+            '  ' + answer_line(run, t['key']),
+            '  It fills every open question with what you recommended there, and says which have no recommendation: give those with --set <question>=<answer> (a table\'s row is '
+            '<question>.<row>). Then build with the answers.',
+            '- Three things still wait for the user, and only these: how something looks (a mock, or drawings to choose from), something only they know, and anything outside the '
+            'project\'s folder. Stop there, commit what you have, and write { "result": "waiting", "why": "<what waits, in a few words>", "yours": true }. Decide everything else '
+            'yourself, what is hard to undo too, and say it in your report.']
+
+
+def pick_message(run, read, results):
+    """What the building's leader is sent on Take it from here: the open tasks as the city wrote them, then its rules, word for
+    word as approved (The One-Click Attack, Round 1, G1, and Round 2, R1)."""
+    one = run['one']
+    models = '; '.join(m['model'] + (' (' + ', '.join(m['efforts']) + ')' if m['efforts'] else '') for m in one['models'])
+    return '\n'.join([
+        read.rstrip(), '', '## What to do',
+        'The user pressed Take it from here: this building is yours to lead now, and you pick what gets done. Follow the nullovation-city skill\'s references/one-click.md, its part '
+        'for the reading.', '',
+        '1. Read first. Read every open task of the building, with its notes and answered rounds, and the project\'s own documents. Change nothing while you read.',
+        '2. Take what you can finish. Take only tasks you can bring to an end here: built, mocked, or with a round written. Leave out one that needs an account, a purchase or '
+        'another person.',
+        '3. No waves. Take tasks that can be built side by side. One that needs another\'s work first stays for a later attack.',
+        '4. Only what is open. Take at most ' + str(one['most']) + ', and only ones listed above under You may take. Never add one. When none can be finished, say why in one line and '
+        'start nothing.',
+        *(['5. Pick a model and an effort for each task, and for the merges, from these: ' + models + '. The strongest for the heavy builds and the merges.'] if models else []), '',
+        'Ask the user nothing, and send the city nothing: each task you take starts by itself, in a conversation of its own. This conversation then merges them, one prompt per task, '
+        'into ' + one['branch'] + ', the branch you are on, in this copy of the folder. The user\'s own folder, ' + run['home']['folder'] + ', stays as it is.', '',
+        '- Your result file: ' + str(results / PICK_FILE), '',
+        'Write it last, as JSON, then end your turn: { "result": "picked", "tasks": [ { "task": "<its title, exactly>", "model": "<model>", "effort": "<effort>" } ], "merge": { "model": '
+        '"<model>", "effort": "<effort>" } }, or { "result": "none", "why": "<one line the user reads>" }.'])
+
+
 def task_message(run, t, results, how='', had=None):
     """A task's copy as the city wrote it, with what the attack needs said after it. how: move, a thread that has to move
     into its own copy first; kept, a thread that goes on in the copy an earlier attack left it in; from, a new thread
@@ -1550,12 +1688,16 @@ def task_message(run, t, results, how='', had=None):
     lines = [t['message'].rstrip(), '', '## Attack',
              'This task is part of an attack on ' + run['project'] + ': several of its tasks are worked on at once, each in its own copy of the '
              'folder on its own branch, and merged into ' + run['base'] + ' one by one once done. Follow the nullovation-city skill\'s '
-             'references/attack.md, its part for an attack task.',
+             'references/attack.md, its part for an attack task.' + (' The user did not pick these tasks: they left the building to its leader with one click, Take it from here, '
+                                                                     'and try the attack\'s own branch once it comes back.' if run.get('one') else ''),
              '- Your branch: ' + t['branch'],
-             '- Based on: ' + run['base'] + ', in ' + run['folder'],
+             '- Based on: ' + run['base'] + ', in ' + home_of(run)['folder'],
              '- Your result file: ' + str(results / ('task-' + t['key'] + '.json')),
              '- With a wizard round, your result names its file in wizard-rounds, so its answers are seen as they come: '
-             '{ "result": "round", "round": "<its file name>" }. "done" can come by itself, a minute after the last question is answered.']
+             '{ "result": "round", "round": "<its file name>" }. "done" can come by itself, a minute after the last question is answered.',
+             REPORT_LINE]
+    if run.get('one', {}).get('kind') == 'rushed':
+        lines += rushed_lines(run, t)
     if t.get('asOf'):                             # its wave started by itself (Attack UX: Methodical, Round 1, 11)
         lines.append('- ' + copied_at(t, run, results) + ' Read that before anything else, and go by it in place of the copy: its description, its notes and its round. An '
                      'answered round is settled: read its file and build with the answers. Write a wizard round first only when needsRound is true there, and make a mock first '
@@ -1604,7 +1746,7 @@ def start_one(run, t, results, now):
     agent = own if own.get('provider') else run
 
     def fresh(how='', base=run['base'], had=None):
-        return start_thread({'folder': run['folder'], 'message': task_message(run, t, results, how, had), 'title': t['title'][:80], 'provider': agent.get('provider', ''),
+        return start_thread({'folder': home_of(run)['folder'], 'message': task_message(run, t, results, how, had), 'title': t['title'][:80], 'provider': agent.get('provider', ''),
                              'model': agent.get('model', ''), 'effort': agent.get('effort', ''), 'ultracode': agent.get('ultracode'), 'worktree': base, 'branch': t['branch']})
 
     def on_in(task, how):                         # on in its own conversation, which takes the model picked for it first
@@ -1641,8 +1783,10 @@ def start_attack(claude, a):
         return {'ok': False, 'error': 'That attack is over: start a new one.'}
     if run and run.get('state') in ('finishing', 'stopping'):
         return {'ok': False, 'error': 'The attack is ' + run['state'] + ': start a new one once it is done.'}
-    if run and not same_path(run.get('folder'), a['folder']):
+    if run and not same_path(home_of(run).get('folder'), a['folder']):
         return {'ok': False, 'error': 'The attack runs in another folder.'}
+    if run and run.get('state') in ('reading', 'back'):
+        return {'ok': False, 'error': 'Its leader is still reading the tasks.' if run['state'] == 'reading' else 'Its branch waits for you: keep it or throw it away first.'}
     new = not run
     if new:
         busy = running_in(runs, a['folder'])
@@ -1685,6 +1829,34 @@ def start_attack(claude, a):
     return {'ok': True, 'attack': run['id'], 'env': environment_id(), 'base': run['base'], 'tasks': out}
 
 
+def start_one_click(claude, a):
+    """Take it from here: starts the conversation of the building's leader, in a copy of the folder of its own on the
+    attack's own branch, where it reads the open tasks now and merges them later. The tasks themselves start by the
+    watcher, from the copies this click brought, once the leader has said which: what it writes only names them. Returns
+    the answer for the city."""
+    runs, now, one = read_attacks(), int(time.time() * 1000), a['one']
+    if a['attack'] in runs:
+        return {'ok': False, 'error': 'That attack has started already.'}
+    busy = running_in(runs, a['folder'])
+    if busy:
+        return {'ok': False, 'error': 'An attack works in this folder already, the one on ' + str(busy.get('project') or 'another building') + '.'}
+    fs = folder_state(a['folder'])
+    if not fs.get('ok'):
+        return {'ok': False, 'error': fs.get('why') or 'Its folder cannot be attacked.'}
+    run = new_run(a, fs, now)
+    run.update({'state': 'reading', 'base': one['branch'], 'home': {'folder': a['folder'], 'base': fs['branch']}, 'one': {k: one[k] for k in ('kind', 'branch', 'most', 'models')},
+                'pool': a['tasks'], 'pick': {'state': 'reading', 'at': now, 'sent': now}, **({'away': {'at': now, 'rushed': True}} if one['kind'] == 'rushed' else {})})
+    results = results_dir(claude, run['id'])
+    results.mkdir(parents=True, exist_ok=True)
+    got = start_thread({'folder': a['folder'], 'message': pick_message(run, one['read'], results), 'title': ('Take it from here: ' + a['project'])[:80], 'provider': a['provider'], 'model': a['model'],
+                        'effort': a['effort'], 'ultracode': a.get('ultracode'), 'worktree': fs['branch'], 'branch': one['branch']})
+    if not got.get('ok'):
+        return {'ok': False, 'error': str(got.get('error') or 'T3 did not take it.')[:300], **({'down': True} if got.get('down') else {})}
+    run['merge'] = {'thread': got.get('thread', '')}
+    keep_attacks(lambda kept: kept.update({run['id']: run}))
+    return {'ok': True, 'attack': run['id'], 'env': environment_id(), 'base': fs['branch'], 'reading': True, 'thread': got.get('thread', ''), 'tasks': []}
+
+
 def change_waves(a):
     """The waves to come of a running attack as the city has them now (his task "Turn the attack's groups into waves I can
     create and change"; Attack Waves, Round 1, A3): in the place of those it carried, until the next one starts. They
@@ -1693,7 +1865,7 @@ def change_waves(a):
 
     def put(kept):
         run = kept.get(a['attack'])
-        if run and run.get('state') in ('running', 'finishing') and same_path(run.get('folder'), a['folder']):
+        if run and run.get('state') in ('running', 'finishing') and not run.get('one') and same_path(run.get('folder'), a['folder']):
             run.pop('then', None)
             run.update({'thenAt': a['at'], **({'then': a['then']} if a['then'] else {})})
             said.clear()
@@ -1723,10 +1895,10 @@ def open_attack(claude, ident):
         write_answer(claude, ident, {'ok': False, 'error': why})
         note('Refused attack ' + ident + ': ' + why)
         return 1
-    answer = change_waves(a) if a['do'] == 'waves' else start_attack(claude, a)
+    answer = change_waves(a) if a['do'] == 'waves' else start_one_click(claude, a) if a['one'] else start_attack(claude, a)
     write_answer(claude, ident, answer)
     note(('Attack ' if answer.get('ok') else 'No attack ') + a['attack'] + ' on ' + a['project'] + ': '
-         + (', '.join(x['key'] + (' ' + x['thread'] if x['ok'] else ' failed') for x in answer.get('tasks', [])) or answer.get('error', '')))
+         + (', '.join(x['key'] + (' ' + x['thread'] if x['ok'] else ' failed') for x in answer.get('tasks', [])) or answer.get('error') or 'its leader reads'))
     return 0 if answer.get('ok') else 1
 
 
@@ -1734,13 +1906,15 @@ def merge_prompt(run, t, key, results, again=False):
     """One branch to merge; again: the same merge once more, after it got stuck or stopped (1.0.20)."""
     return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
                       'This thread merges the attack\'s branches into ' + run['base'] + ', one branch per prompt, in ' + run['folder'] + '. Follow the '
-                      'nullovation-city skill\'s references/attack.md, its part for the merge thread.', '',
+                      'nullovation-city skill\'s references/attack.md, its part for the merge thread' + (', with what references/one-click.md changes: this is your own copy of the folder, '
+                      'on the attack\'s own branch. Never touch the user\'s own, ' + run['home']['folder'] + ', push nothing, and send the city nothing: the work is not theirs yet'
+                      if run.get('home') else '') + '.', '',
                       *(['Go on with this merge: it did not end. Look at the folder as it is now first. What an earlier try of yours left there is yours to go on '
                          'from, and a branch that is merged already only needs its result written.', ''] if again else []),
                       '- Merge this branch now: ' + t['branch'],
                       '- Its task: ' + t['title'],
                       '- Your result file: ' + str(results / ('merge-' + key + '.json')),
-                      '', LEFT_THERE,
+                      *(['', LEFT_THERE] if not run.get('home') else []),
                       *(['', *READ_FIRST] if run.get('readFirst') else [])])
 
 
@@ -1887,6 +2061,48 @@ def finish_prompt(run, results, again=False, hold=False):
                       '- Your result file: ' + str(results / 'finish.json')])
 
 
+def tested_prompt(run, results, again=False):
+    """The last step of an attack on a branch of its own: the full tests there, and then it comes back to the user."""
+    some = any(t.get('state') == 'let' for t in run['tasks'].values())
+    return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
+                      ('Go on with finishing the attack from where it is now: ' if again else 'Every task ' + ('still in' if some else 'of') + ' the attack is on ' + run['base'] + '. Finish it, ')
+                      + 'as the nullovation-city skill\'s references/one-click.md says: the full tests here, a fix for what fails as one more commit, and the check that no commit of this branch '
+                      'credits Claude. Push nothing, and leave ' + run['home']['base'] + ' and the user\'s own folder alone: the branch goes back to them, to try it first. Once the tests pass and '
+                      'everything is committed, write { "result": "tested" } and end your turn.', '',
+                      '- Your result file: ' + str(results / 'finish.json')])
+
+
+def out_prompt(run, t, key, results, again=False):
+    """One task taken off the attack's branch again (The One-Click Attack, Round 1, C2: "Take it out")."""
+    return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
+                      *(['Go on with this from where it is now: your last turn ended before it was done.', ''] if again else []),
+                      'The user tried this branch and takes one task out of it. As the nullovation-city skill\'s references/one-click.md says under Taking a task out: drop its commit from ' + run['base']
+                      + ' (nothing of this branch was ever pushed), settle what the other tasks\' work needs so all of it stays, keep their versions and Summaries as they are, run the full '
+                      'tests again, fix what fails as one more commit, and leave everything committed.', '',
+                      '- The task to take out: ' + t['title'],
+                      '- Its commit: ' + str(t.get('commit') or ''),
+                      '- Its own branch keeps its work: ' + t['branch'] + '. Never touch it.',
+                      '- Your result file: ' + str(results / ('out-' + key + '.json')), '',
+                      'Then write { "result": "out" }, or { "result": "stuck", "why": "<why>" } when only the user can decide something.'])
+
+
+def keep_prompt(run, results, again=False):
+    """Keep it: the attack's branch into the building's own branch, and pushed (Round 2, part 12)."""
+    home, branch = run['home'], run['base']
+    return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
+                      *(['Go on with this from where it is now: your last turn ended before it was done.', ''] if again else []),
+                      'The user keeps the work of this branch. Bring it in, as the nullovation-city skill\'s references/one-click.md says under Keeping it:', '',
+                      *(['0. The attack was stopped before its full tests were done: run them here first, and fix what fails as one more commit.'] if run['one'].get('untested') else []),
+                      '1. When ' + home['base'] + ' has commits this branch does not (git log ' + branch + '..' + home['base'] + '), merge ' + home['base'] + ' into ' + branch + ' here first, settle what clashes so the '
+                      'work of both stays, run the full tests again and commit.',
+                      '2. Then, in the user\'s own folder, ' + home['folder'] + ', which is on ' + home['base'] + ': git merge --ff-only ' + branch + '. Do nothing else there. Files the user left uncommitted '
+                      'stay exactly as they are: when git refuses because of one, stop, with the result { "result": "stuck", "why": "<why, naming them>", "files": [ "<path from the folder>" ] }. A file another '
+                      'program has open there makes git stop halfway or leave that one as it was: put back what only git left, never a file of the user\'s, and write stuck, naming the file to close.',
+                      '3. Check that no commit the push would send credits Claude, then push ' + home['base'] + ' by references/commit.md.', '',
+                      '- Your result file: ' + str(results / 'keep.json'), '',
+                      'Then write { "result": "pushed" }, or { "result": "committed" } when there is no remote.'])
+
+
 def push_prompt(run, results):
     """Push it: the user is back, has seen what was answered for them, and asks for the push that waited."""
     return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
@@ -1919,6 +2135,214 @@ LEAVE_SAYS = {'ask': 'For what you just asked, go with what you recommended.',
               'round': 'For each question of your wizard round, go with what you recommended, then go on with the task.',
               'merge': 'For what this merge got stuck on, go with what you recommended, then finish the merge as before.',
               'finish': 'For what finishing the attack got stuck on, go with what you recommended, then finish it as before.'}
+
+
+def rushed_round(run, key, left):
+    """What Claude is told when it stopped for its round in a rushed attack: its answers are in the round's file by now, but
+    those it recommended nothing for."""
+    return ('The open questions of your wizard round are answered in its own file now, with what you recommended. Go on with the task by them.'
+            + (' These have no recommendation: ' + ', '.join(left) + '. Decide them yourself and put them in with ' + answer_line(run, key) + ' --set <question>=<answer>.' if left else ''))
+
+
+# ---------- a wizard round answered by Claude, in the round's own file ----------
+# In a rushed attack Claude answers its own rounds with what it recommends (The One-Click Attack, Round 2, R1, "Go with what
+# you recommend"), so nothing waits and the round's JSON is whole. The file is written as the wizard writes its own, so the
+# wizard takes the answers in as another device's, and its meta says "by": "claude", which is how the city gives the round
+# its own hat. The same as answerRound and pickEdits in the city (src/js/21-rounds.js).
+
+def kind_of(q):
+    return 'batch' if q.get('type') == 'batch' and isinstance(q.get('items'), list) else q['type'] if q.get('type') in ('number', 'rank', 'bracket') else 'one'
+
+
+def follows_of(q):
+    return [f for f in q['followups'] if isinstance(f, dict) and isinstance(f.get('id'), str)] if kind_of(q) == 'one' and isinstance(q.get('followups'), list) else []
+
+
+def is_answered(a):
+    return bool(a) and (a.get('status') in ('picked', 'custom', 'ranked') or (a.get('status') == 'batch' and (a.get('total_items') or 0) > 0 and (a.get('answered_items') or 0) >= a['total_items']))
+
+
+def opens(f, a):
+    return is_answered(a) and (not f.get('when') or (a.get('status') == 'picked' and a.get('answer') in f['when']))
+
+
+def entry(q, had, v):
+    """A question's answer once v is given for it; None leaves it open. A note already there stays."""
+    e, kind = {'id': q.get('id')}, kind_of(q)
+    if 'section' in q:
+        e['section'] = q['section']
+    e['issue'] = q.get('title')
+    if q.get('question'):
+        e['question'] = q['question']
+    labels = [o.get('label') if isinstance(o, dict) else o for o in q.get('options') or []]
+    e['status'] = 'open' if v is None else 'ranked' if kind == 'rank' else 'picked' if kind == 'number' or v in labels else 'custom'
+    e['answer'] = '' if v is None else v
+    if v is not None and kind == 'number' and q.get('unit'):
+        e['unit'] = q['unit']
+    if had and str(had.get('comment') or '').strip():
+        e['comment'] = had['comment']
+    return e
+
+
+def given(q, text):
+    """An answer as it was typed after --set, read by the question's kind: a number, or an order with | between."""
+    kind = kind_of(q)
+    if kind == 'rank':
+        return [x.strip() for x in text.split('|') if x.strip()]
+    if kind == 'number':
+        try:
+            n = float(text)
+            return int(n) if n == int(n) else n
+        except ValueError:
+            return None
+    return text
+
+
+def round_of(d):
+    """(the round, its answers so far) of a wizard's file, as Claude wrote it or as the wizard saved it; (None, None) for a
+    brainstorm, which is thought through, never filled in, and for anything else."""
+    if not isinstance(d, dict):
+        return None, None
+    saved = isinstance(d.get('meta'), dict) and d['meta'].get('tool') == 'decision-wizard'
+    rd = d.get('round') if saved else d
+    if not isinstance(rd, dict) or not isinstance(rd.get('config'), dict) or rd['config'].get('kind') == 'brainstorm' or not isinstance(rd.get('questions'), list) \
+            or not rd['questions'] or not all(isinstance(q, dict) and isinstance(q.get('id'), str) for q in rd['questions']):
+        return None, None
+    return rd, {a['id']: a for a in (d.get('answers') or []) if isinstance(a, dict) and a.get('id')} if saved else {}
+
+
+def filled(rd, had, sets, off=False):
+    """Every question of a round answered: what it has already, else what --set gives, else what it recommends. off: none of
+    them, every question open again. (the answers, the ids still without one)."""
+    out, left = [], []
+    text = lambda q, ident, rec: given(q, sets[ident]) if ident in sets else rec
+    for q in rd['questions']:
+        was, ident = had.get(q['id']) or {}, q['id']
+        if kind_of(q) == 'batch':
+            rows, items = {x.get('id'): x for x in was.get('items') or [] if isinstance(x, dict)}, []
+            for it in q['items']:
+                old, name = rows.get(it.get('id')) or {}, ident + '.' + str(it.get('id'))
+                v = '' if off else old.get('answer') or sets.get(name) or it.get('recommend') or ''
+                if not v:
+                    left.append(name)
+                items.append({'id': it.get('id'), 'label': it.get('label'), 'answer': v, 'comment': str(old.get('comment') or '').strip()})
+            n = sum(1 for x in items if x['answer'])
+            out.append({'id': ident, 'section': q.get('section'), 'issue': q.get('title'), **({'question': q['question']} if q.get('question') else {}), 'status': 'batch',
+                        'answered_items': n, 'total_items': len(items), 'items': items})
+            continue
+        a = entry(q, was, None) if off else was if is_answered(was) else entry(q, was, text(q, ident, q.get('recommend')))
+        a = dict(a)
+        if not is_answered(a):
+            left.append(ident)
+        fs, subs = follows_of(q), {x.get('id'): x for x in was.get('followups') or [] if isinstance(x, dict)}
+        if fs:
+            a['followups'] = []
+            for f in fs:
+                old = subs.get(f['id'])
+                if off or not is_answered(a):
+                    a['followups'].append(entry(f, old, None))
+                elif not opens(f, a):
+                    a['followups'].append({**entry(f, None, None), 'status': 'not_needed'})
+                else:
+                    e = old if is_answered(old) else entry(f, old, text(f, f['id'], f.get('recommend')))
+                    if not is_answered(e):
+                        left.append(f['id'])
+                    a['followups'].append(e)
+        out.append(a)
+    return out, left
+
+
+def picks_of(answers):
+    """The answers alone, by question, row and follow-up: what tells one set of them from another."""
+    out = {}
+    for a in answers or []:
+        if a.get('status') == 'batch':
+            out.update({str(a.get('id')) + '.' + str(x.get('id')): x['answer'] for x in a.get('items') or [] if isinstance(x, dict) and x.get('answer')})
+        elif is_answered(a):
+            out[str(a.get('id'))] = a.get('answer')
+        out.update({str(f.get('id')): f.get('answer') for f in a.get('followups') or [] if isinstance(f, dict) and is_answered(f)})
+    return out
+
+
+def save_round(path, was, rd, answers, by):
+    """A round's file with its answers, as the wizard saves one; by says who gave them."""
+    whole = lambda q, a: is_answered(a) and all(not opens(f, a) or is_answered(next((x for x in a.get('followups') or [] if x.get('id') == f['id']), None)) for f in follows_of(q))
+    done, now = sum(1 for q, a in zip(rd['questions'], answers) if whole(q, a)), time.time()
+    meta = {**{k: v for k, v in ((was or {}).get('meta') or {}).items() if k != 'by'}, 'tool': 'decision-wizard', 'wizard_title': str(rd['config'].get('title') or ''),
+            'exported_at': time.strftime('%Y-%m-%dT%H:%M:%S', time.gmtime(now)) + '.%03dZ' % int(now % 1 * 1000), 'total': len(answers), 'answered': done, 'open': len(answers) - done,
+            **({'by': by} if by else {})}
+    tmp = path.with_suffix('.tmp')
+    tmp.write_text(json.dumps({'meta': meta, 'answers': answers, 'round': rd}, ensure_ascii=False, indent=2), encoding='utf-8')
+    os.replace(tmp, path)
+
+
+def answer_file(path, sets=None):
+    """A round's open questions answered with what it recommends. {'left': [...]} names those that recommend nothing, and
+    nothing is written while there are some; {'why'} says what is wrong with the file; else {'total', 'picks'}."""
+    d = load_json(path)
+    rd, had = round_of(d)
+    if not rd:
+        return {'why': 'That file holds no wizard round with questions in it.'}
+    answers, left = filled(rd, had, sets or {})
+    if left:
+        return {'left': left}
+    save_round(path, d, rd, answers, 'claude')
+    return {'total': len(answers), 'picks': picks_of(answers)}
+
+
+def clear_file(path, picks):
+    """A round Claude answered, open again as if it never had (Round 1, D2: "clear the round for later"), unless its answers
+    changed since: then they are the user's. The wizard takes an open question from the file as another device's too."""
+    d = load_json(path)
+    rd, had = round_of(d)
+    if not rd or not had or picks_of(had.values()) != picks:
+        return False
+    save_round(path, d, rd, filled(rd, had, {}, True)[0], '')
+    return True
+
+
+def said_answered(claude, attack, key):
+    """The rounds Claude answered itself in one task of a rushed attack: [{ file, at, picks }]."""
+    d = load_json(results_dir(claude, attack) / ('answered-' + key + '.json')) or {}
+    return [x for x in d.get('rounds') or [] if isinstance(x, dict) and ROUND_FILE.match(str(x.get('file') or '')) and isinstance(x.get('at'), int) and isinstance(x.get('picks'), dict)]
+
+
+def say_answered(claude, attack, key, name, picks):
+    out, rows = results_dir(claude, attack) / ('answered-' + key + '.json'), [x for x in said_answered(claude, attack, key) if x['file'] != name]
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_suffix('.tmp')
+    tmp.write_text(json.dumps({'rounds': rows + [{'file': name, 'at': int(time.time() * 1000), 'picks': picks}]}, ensure_ascii=False), encoding='utf-8')
+    os.replace(tmp, out)
+
+
+def answer_command(argv):
+    """answer <round file> --for <attack>/<key> [--set <question>=<answer>]: Claude's own way to answer a round in a rushed
+    attack. Only there: any other round waits for its user."""
+    folder, name, whose, sets, rest = claude_folder(), '', '', {}, list(argv)
+    while rest:
+        x = rest.pop(0)
+        if x == '--for' and rest:
+            whose = rest.pop(0)
+        elif x == '--set' and rest and '=' in rest[0]:
+            k, v = rest.pop(0).split('=', 1)
+            sets[k.strip()] = v.strip()
+        elif not name:
+            name = pathlib.PureWindowsPath(x).name
+    attack, _, key = whose.partition('/')
+    run = read_attacks().get(attack) or {}
+    if not folder or not ROUND_FILE.match(name) or (run.get('one') or {}).get('kind') != 'rushed' or key not in run.get('tasks', {}):
+        print('NOT DONE: only a task of a rushed attack answers its own round: name the round\'s file, and --for as your message has it.')
+        return 1
+    if (run.get('away') or {}).get('back', 0) > (run.get('away') or {}).get('at', 0):
+        print('NOT DONE: the user is back, so this round waits for them: write your result file with round, naming its file, and end your turn.')
+        return 1
+    got = answer_file(folder / ROUNDS / name, sets)
+    if got.get('why') or got.get('left'):
+        print('NOT DONE: ' + (got.get('why') or 'these have no recommendation: ' + ', '.join(got['left']) + '. Decide them yourself, and run it again with --set <question>=<answer> for each.'))
+        return 1
+    say_answered(folder, attack, key, name, got['picks'])
+    print('ANSWERED: all ' + str(got['total']) + ' questions, in ' + str(folder / ROUNDS / name) + '. Build with them.')
+    return 0
 
 
 def round_stands(folder, name):
@@ -1966,7 +2390,7 @@ def away_view(run):
     a = run.get('away') or {}
     if not a.get('at'):
         return {}
-    return {'away': {**{k: a[k] for k in ('at', 'back', 'ok') if a.get(k)}, 'said': list(a.get('said') or [])[-80:], **({'waits': True} if answered_for(run) else {})}}
+    return {'away': {**{k: a[k] for k in ('at', 'back', 'ok', 'rushed') if a.get(k)}, 'said': list(a.get('said') or [])[-80:], **({'waits': True} if answered_for(run) and not run.get('one') else {})}}
 
 
 def back_prompt(run, t, key, results):
@@ -2079,6 +2503,15 @@ def read_review(d, picture):
             'read': rows('read', 'place', 'why', 200, 300), **({'picture': picture.name} if seen else {})}
 
 
+def read_report(d):
+    """What a finished task says for the user's report: a sentence or two on what changed, else its summary, and what it
+    decided on its own that they may want to change, one hard to undo first."""
+    x = d.get('report') if isinstance(d.get('report'), dict) else {}
+    rows = [{'what': plain(y.get('what'), 240), **({'why': plain(y.get('why'), 400)} if plain(y.get('why'), 400) else {}), **({'hard': True} if y.get('hard') is True else {})}
+            for y in (x['decisions'] if isinstance(x.get('decisions'), list) else []) if isinstance(y, dict) and plain(y.get('what'), 240)][:REPORT_ROWS]
+    return {'text': plain(x.get('text'), 500) or plain(d.get('summary'), 300), **({'decisions': sorted(rows, key=lambda y: not y.get('hard'))} if rows else {})}
+
+
 def answers_of(folder, name):
     """What tells a round's answers apart, picks and notes both, once none of its questions is open; '' until then. The
     wizard writes them into the round's own file as they are given. A brainstorm is never answered whole that way."""
@@ -2140,6 +2573,13 @@ def take_tunes(folder):
                      or d.get('do') == 'agent' and named(d, 'attack', 'key') and bool(d.get('model')) and not read_agent(d, '')[1])
 
 
+def take_ones(folder):
+    """The asks about an attack whose branch came back (t3/one-<id>.json): try it, back to where the folder was, take a task
+    out, keep it, or throw it away: (the attack, what, the task's key or None)."""
+    return [(d['attack'], d['do'], d.get('key')) for d in take_asks(folder, 'one', 't3-attack-one',
+            lambda d: d.get('do') in ONE_DOES and named(d, 'attack') and (d['do'] != 'out' or named(d, 'key')))]
+
+
 def credit_prompt(run, sha, key, results):
     return '\n'.join(['Project: ' + run['project'], '',
                       'The commit ' + sha + ' credits Claude, in its author, its committer or its message. No commit may: amend it so it does not, '
@@ -2183,16 +2623,23 @@ def drop_review(run, t, now):
         settle_later(rv['thread'], now)
 
 
-def drop_copies(folder, branches):
+def drop_copies(folder, branches, keep=False):
+    """Each branch's copy of the folder goes, and the branch with it; keep: the copies alone. Returns the branches that are
+    still there, as one whose copy a program still holds."""
+    left = []
     for branch in branches:
         path = copy_of(folder, branch)
         if path:
             c, _, err = git(folder, 'worktree', 'remove', '--force', path, timeout=120)
             if c != 0:
                 watch_log('Could not remove the copy ' + path + ': ' + err[:200])
+        if keep:
+            continue
         c, _, err = git(folder, 'branch', '-D', branch)
-        if c != 0:
+        if c != 0 and git(folder, 'rev-parse', '--verify', '-q', 'refs/heads/' + branch)[0] == 0:
+            left.append(branch)
             watch_log('Could not delete the branch ' + branch + ': ' + err[:200])
+    return left
 
 
 MODELS_EVERY = 60.0                           # seconds between reads of T3's models (1.0.13)
@@ -3160,6 +3607,7 @@ class Watcher:
         self.stops = {}                           # why a thread stopped, by thread, as last read (1.0.20)
         self.lost = (set(), 0)                    # the attacks' threads T3 did not list, and when they were last looked for (1.0.25)
         self.cleaned = {}                         # attack -> when its stuck merge's folder was last looked at (1.0.20)
+        self.homed = {}                           # and when the folder of a branch on trial was last looked at
         self.project_defaults = {}                # a project's folder -> its own default model, when it has one (1.0.13)
         self.models, self.modeled = None, 0       # Claude's models as T3 last listed them, and when (1.0.13)
         self.tracked = None                       # when the attacks' tracks were last noted, by this watcher or the one before it
@@ -3768,6 +4216,7 @@ class Watcher:
                     code, n, _ = git(run['folder'], 'rev-list', '--count', run['base'] + '..' + t['branch'])
                     if code == 0 and n.isdigit() and int(n) > 0:
                         t['doneAt'] = now
+                        t['report'] = read_report(r)
                         t.pop('why', None)
                         if not (run.get('review') and self.review_it(run, key, now)):
                             self.place(run, key, now)
@@ -3953,6 +4402,8 @@ class Watcher:
         what reaches the building's folder has been tried, and a clash holds up its own task, never the line."""
         t, folder, base = run['tasks'][key], run['folder'], run['base']
         head = git(folder, 'rev-parse', '--verify', '-q', 'refs/heads/' + base)[1]
+        if run.get('home') and not t.get('own'):  # its work alone, before any other's comes into it by a try: what its branch goes back to when the rest is thrown away
+            t['own'] = git(folder, 'rev-parse', '--verify', '-q', 'refs/heads/' + t['branch'])[1]
         run['line'] = [k for k in run['line'] if k != key]
         fits = not head or holds(folder, t['branch'], head) or (t.get('tried') and not clashes(folder, base, t['branch']))
         if not fits and self.try_it(run, key, now, head):
@@ -4114,7 +4565,11 @@ class Watcher:
         m, t = run['merge'], run['tasks'][key]
         t.update({'state': 'merged', 'mergedAt': now, 'commit': str(r.get('commit') or '')[:40], 'version': str(r.get('version') or '')[:30]})
         t.pop('ask', None)
-        drop_branch(run, t)
+        if run.get('home'):                       # its branch stays until the user keeps the work: one taken out goes on from it
+            t['sum'] = git(run['folder'], 'log', '-1', '--format=%s', t['commit'])[1][:300]
+            drop_copies(home_of(run)['folder'], [t['branch']], keep=True)
+        else:
+            drop_branch(run, t)
         drop_review(run, t, now)
         self.free(m)
 
@@ -4139,6 +4594,8 @@ class Watcher:
         began, a brainstorm, code they read first, a merge stuck on files they changed, or one that stopped."""
         m, f, out = run.get('merge') or {}, run.get('finish') or {}, []
         asked = lambda tid: bool(tid) and self.status(tid) == 'waiting' and any(q.get('questions') for q in (self.rows.get(tid) or {}).get('asks') or [])
+        if run.get('state') == 'reading' and run['pick'].get('state') == 'asks' and asked(m.get('thread')):
+            out.append((run['pick'], PICK_KEY, 'ask', m['thread'], 'ask', None))
         for key in run['order']:
             t = run['tasks'][key]
             tid = (t.get('review') or {}).get('thread') if t.get('step') == 'review' else t.get('thread')
@@ -4176,16 +4633,16 @@ class Watcher:
         unchanged, waits for him. What was answered is kept, for the city to show, and holds the push. leaderAt says, on
         each record, when its leader answers it."""
         m, f = run.setdefault('merge', {}), run.setdefault('finish', {})
-        things = self.leader_things(run) if self.left(run) and run.get('state') in ('running', 'finishing') else []
+        things = self.leader_things(run) if self.left(run) and run.get('state') in ('running', 'finishing', 'reading') else []
         theirs = {id(x) for x, *_ in things}
-        for x in [*run['tasks'].values(), m, f]:
+        for x in [*run['tasks'].values(), m, f, run.get('pick') or {}]:
             if id(x) not in theirs:
                 x.pop('leaderAt', None)
         a, results = run.get('away') or {}, results_dir(self.folder, run['id'])
         for x, key, kind, tid, sig, r in things:
             t = run['tasks'].get(key)
             title = t['title'] if t else ''
-            more = ' ' + NO_PUSH if x is f and not f.get('holds') else ''      # answered for him in the last step: it ends before the push
+            more = ' ' + NO_PUSH if x is f and not f.get('holds') and not run.get('home') else ''      # answered for him in the last step: it ends before the push
             if kind == 'ask':
                 reqs = [q for q in self.rows[tid]['asks'] if q.get('questions') and q.get('request') not in (x.get('toldReqs') or [])]
                 if not reqs or x.get('toldN', 0) >= LEAVE_MOST or (more and not all(y.get('custom') for q in reqs for y in q['questions'])):
@@ -4197,7 +4654,7 @@ class Watcher:
                 x['mine'] = sig                   # Claude says it is the user's own, or came back with the same: it waits for him
                 x.pop('leaderAt', None)
                 continue
-            due = max(max(a['at'], x.get('stateAt') or now) + LEAVE_WAIT, x.get('leaderTry', 0))
+            due = max(max(a['at'], x.get('stateAt') or now) + (0 if a.get('rushed') else LEAVE_WAIT), x.get('leaderTry', 0))      # a rushed one was meant to go on: no slip to wait for
             x['leaderAt'] = due
             if now < due:
                 continue
@@ -4221,6 +4678,11 @@ class Watcher:
             else:
                 name = 'finish.json' if kind == 'finish' else ('merge-' if kind == 'merge' else 'try-' if t.get('trying') else 'task-') + key + '.json'
                 text = leave_prompt(LEAVE_SAYS[kind] + more, results / name)
+                if kind == 'round' and a.get('rushed'):      # it stopped for its round after all: the file gets its answers here
+                    got = answer_file(self.folder / ROUNDS / t['round'])
+                    if got.get('picks') is not None:
+                        say_answered(self.folder, run['id'], key, t['round'], got['picks'])
+                    text = rushed_round(run, key, got.get('left') or [])
                 if kind == 'waiting' and t.get('trying'):
                     ok = self.try_it(run, key, now, t.get('against'), text)
                 else:
@@ -4278,6 +4740,8 @@ class Watcher:
 
     def stop(self, run, now):
         """The city asked to stop the whole attack: nothing more is merged, finished or pushed."""
+        if run.get('home') and self.stop_one(run, now):
+            return
         if run.get('state') in ('running', 'finishing'):
             run.update({'stop': {'at': now, 'was': run['state']}, 'state': 'stopping', 'line': []})
             for k in ('queue', 'then'):           # nothing more starts, now or by itself later (1.0.23)
@@ -4422,6 +4886,8 @@ class Watcher:
         up = git(run['folder'], 'rev-parse', '--abbrev-ref', run['base'] + '@{upstream}')
         pushed = s.get('was') == 'finishing' and up[0] == 0 and git(run['folder'], 'rev-parse', run['base'])[1] == git(run['folder'], 'rev-parse', up[1])[1]
         run.update({'state': 'finished', 'ended': now, 'pushed': pushed, 'stopped': True, 'finish': {k: f[k] for k in ('track',) if f.get(k)}, **({'dirty': dirty} if dirty else {}), **last_of(run, pushed)})
+        if run.get('home'):                       # nothing was on its branch yet
+            self.drop_one(run, [], now)
 
     def just_cleaned(self, run, m, r, now):
         """A stuck merge goes on by itself once what held it is out of the way (his task "Move a running attack along from
@@ -4468,10 +4934,16 @@ class Watcher:
         again, or a task that stopped told to carry on, each in its own conversation. One that moved since is left."""
         m, f, t = run.setdefault('merge', {}), run.setdefault('finish', {}), run['tasks'].get(key)
         results = results_dir(self.folder, run['id'])
-        if key == FINISH_KEY and run.get('state') == 'finishing' and f.get('state') == 'held':
+        act = (run.get('one') or {}).get('act') or {}
+        if key == PICK_KEY and run.get('state') == 'reading' and run['pick'].get('state') in ('stuck', 'stopped'):
+            self.read_on(run, now)
+        elif key == FINISH_KEY and run.get('state') == 'back' and act.get('state') in ('stuck', 'stopped'):
+            self.ask_one(run, act['do'], act.get('key'), now, True)
+        elif key == FINISH_KEY and run.get('state') == 'finishing' and f.get('state') == 'held':
             self.push_it(run, now)                # the push that waited for him
         elif key == FINISH_KEY and run.get('state') == 'finishing' and f.get('state') in ('stuck', 'stopped'):
-            got = self.prompt(run, m.get('thread'), push_prompt(run, results) if f.get('pushing') else finish_prompt(run, results, True, bool(f.get('holds'))), 'Attack merge: ' + run['project'])
+            got = self.prompt(run, m.get('thread'), push_prompt(run, results) if f.get('pushing') else tested_prompt(run, results, True) if run.get('home') else finish_prompt(run, results, True, bool(f.get('holds'))),
+                              'Attack merge: ' + run['project'])
             if got.get('ok'):
                 f.update({'sent': now, 'state': 'working'})
                 for k in ('why', 'back'):
@@ -4511,11 +4983,15 @@ class Watcher:
         if m.get('current') or run['line'] or not all(run['tasks'][k]['state'] in ENDED for k in run['order']):
             return
         if not any(run['tasks'][k]['state'] == 'merged' for k in run['order']):
+            if run.get('home'):                   # nothing came of it: its branch has nothing in it
+                self.over_one(run, now, empty=True)
+                return
             run['state'], run['ended'] = 'finished', now          # nothing started, or nothing to merge
             return
         if not f.get('sent'):
             yours, hold = sorted(uncommitted(run['folder'])), answered_for(run) > 0       # answered for him while he was away: the push is his
-            got = self.prompt(run, m.get('thread'), finish_prompt(run, results_dir(self.folder, run['id']), hold=hold), 'Attack merge: ' + run['project'])
+            results = results_dir(self.folder, run['id'])
+            got = self.prompt(run, m.get('thread'), tested_prompt(run, results) if run.get('home') else finish_prompt(run, results, hold=hold), 'Attack merge: ' + run['project'])
             if got.get('ok'):
                 m['thread'] = got.get('thread') or m.get('thread')
                 f.update({'sent': now, 'at': now, 'state': 'working', 'yours': yours, **({'holds': True} if hold else {})})
@@ -4525,7 +5001,15 @@ class Watcher:
                 f['state'], f['why'] = 'stopped', str(got.get('error') or 'T3 did not take it.')[:300]
             return
         st, r = self.status(m.get('thread')), self.result(run, 'finish.json', f.get('sent'))
-        if st not in ACTIVE and r and r['result'] == 'tested' and not f.get('pushing'):
+        if run.get('home') and st not in ACTIVE and r and r['result'] in ('tested', 'committed', 'pushed'):
+            n = folder_state(run['folder']).get('dirty')
+            if n:
+                f['state'], f['why'] = 'stuck', 'It says tested, but ' + ('1 file in its copy is' if n == 1 else str(n) + ' files in its copy are') + ' not committed.'
+                return
+            f['state'] = 'tested'                 # it comes back: from here on it is the user's to try, keep or throw away
+            f.pop('why', None)
+            run.update({'state': 'back', 'backAt': now})
+        elif st not in ACTIVE and r and r['result'] == 'tested' and not f.get('pushing'):
             if not answered_for(run):             # nothing was answered for him after all
                 self.push_it(run, now)
             elif run.get('then'):                 # the waves that start by themselves still start, from what is merged on this PC
@@ -4557,6 +5041,353 @@ class Watcher:
                 f.pop('back', None)
                 f['why'] = str(r.get('why') or '')[:300] if r and r['result'] == 'stuck' else 'The merge thread handed back without saying pushed.'
 
+    # ---------- the one-click attack (his task "The one-click-attack"; The One-Click Attack, Rounds 1 and 2) ----------
+    # Its leader's conversation runs in a copy of the folder of its own, on the attack's own branch: it reads the open tasks
+    # there and says which it takes (step_pick), then merges each one into that branch as any merge thread does. The last step
+    # is the full tests and no push: the branch comes back (state back), and the user tries it in their own folder, takes a
+    # task out, keeps it or throws it away. A rushed one is left to its leader from the start, and comes back without what
+    # only the user can say (step_rushed).
+
+    def step_home(self, run):
+        """Where T3 made the attack's own copy, once it is there: everything of the attack happens in it."""
+        if same_path(run['folder'], run['home']['folder']):
+            path = copy_of(run['home']['folder'], run['base'])
+            if path:
+                run['folder'] = os.path.normpath(path)
+
+    def picked(self, run, r):
+        """What the leader took, out of the tasks the click brought and no more than it may: (the tasks, the merges' agent).
+        Each goes on the model the leader picked when it is one the user allows, and on one the user picked himself first."""
+        one, pool = run['one'], {plain(t['title'], 200).lower(): t for t in run['pool']}
+
+        def agent(x):
+            m = next((m for m in one['models'] if m['model'] == x.get('model')), None) if isinstance(x, dict) else None
+            return {'provider': m['provider'], 'model': m['model'], 'effort': x['effort'] if x.get('effort') in m['efforts'] else 'high' if 'high' in m['efforts'] else ''} if m else None
+        took = []
+        for x in r['tasks'] if isinstance(r.get('tasks'), list) else []:
+            t = pool.pop(plain(x.get('task') if isinstance(x, dict) else x, 200).lower(), None)
+            if t and len(took) < one['most']:
+                own = t.get('agent') or agent(x)
+                took.append({**t, **({'agent': own} if own else {})})
+        return took, agent(r.get('merge'))
+
+    def step_pick(self, run, now):
+        """The leader reading: once its turn is over, what it says it takes starts, a task a look."""
+        p, tid = run['pick'], run['merge'].get('thread')
+        st = self.status(tid)
+        if not st:
+            return                                # T3 has not listed it yet
+        if st in ACTIVE:
+            p['state'] = 'asks' if st == 'waiting' and not self.waits(tid) else 'reading'
+            for k in ('why', 'back'):
+                p.pop(k, None)
+            return
+        r = load_json(results_dir(self.folder, run['id']) / PICK_FILE) or {}
+        took, merges = self.picked(run, r) if r.get('result') == 'picked' else ([], None)
+        if took:
+            for t in took:
+                run['order'].append(t['key'])
+                run['tasks'][t['key']] = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': '', 'state': 'starting', 'since': now, **({'id': t['id']} if t.get('id') else {}),
+                                          **({'agent': t['agent']} if t.get('agent') else {})}
+            if merges and not run.get('mergeAgent') and not configure_thread(tid, merges):
+                run['mergeAgent'] = merges
+                run['merge']['on'] = runs_on(merges)
+            run.pop('pool', None)
+            run.update({'queue': took, 'state': 'running', 'pick': {'doneAt': now}})
+        elif r.get('result') in ('none', 'picked'):
+            self.over_one(run, now, none=plain(r.get('why'), 300) or 'Nothing here can be finished without you.')
+        elif now - p.get('sent', 0) <= ATTACK_GRACE:
+            return
+        elif st in FAILED:
+            p['state'] = 'stopped'
+            self.stopped_words(p, tid)
+        elif not p.get('again'):                  # its turn ended with no word: asked once more
+            p['again'] = True
+            self.read_on(run, now)
+        else:
+            p.update({'state': 'stuck', 'why': 'It ended without saying which tasks it takes.'})
+
+    def read_on(self, run, now):
+        """The leader's reading, carried on from where it stopped."""
+        p, f = run['pick'], results_dir(self.folder, run['id']) / PICK_FILE
+        got = self.prompt(run, run['merge'].get('thread'), 'Carry on from where you stopped: your last turn ended before you said which tasks you take. Do it as your first message says under '
+                          'What to do, write your result file, and end your turn.\n\n- Your result file: ' + str(f), '')
+        if got.get('ok'):
+            p.update({'sent': now, 'state': 'reading'})
+            for k in ('why', 'back'):
+                p.pop(k, None)
+        else:
+            p.update({'state': 'stopped', 'why': str(got.get('error') or 'T3 did not take it.')[:300]})
+
+    def step_rushed(self, run, now):
+        """What a rushed attack does by itself while nobody is there. The rounds Claude answered are noted for the user. What
+        stopped is told to carry on: one the usage limit stopped once the usage is back, any other a few times. And once
+        nothing is left but what only the user can say, it comes back without that."""
+        a, m, f = run.setdefault('away', {}), run.setdefault('merge', {}), run.setdefault('finish', {})
+        for key in run['order']:
+            for x in said_answered(self.folder, run['id'], key):
+                if not any(e.get('round') == x['file'] for e in a.get('said') or []):
+                    a.setdefault('said', []).append({'at': x['at'], 'key': key, 'title': run['tasks'][key]['title'], 'kind': 'round', 'round': x['file']})
+        if not self.left(run):
+            return
+        cur, rows = m.get('current'), [(t, k) for k, t in run['tasks'].items() if t['state'] in ('stopped', 'idle')]
+        rows += [(run['pick'], PICK_KEY)] if run['state'] == 'reading' else [(f, FINISH_KEY)] if run['state'] == 'finishing' else []
+        rows += [(m, cur)] if cur and run['tasks'][cur]['state'] == 'merging' else []
+        for x, key in rows:
+            if x.get('state') not in ('stopped', 'idle', 'stuck') or x.get('leaderAt') or x.get('mine'):
+                continue
+            since = x.get('stateAt') or now
+            if 'back' in x:                       # out of usage: once it is back, unless T3 goes on with it by itself
+                due = (x['back'] or since + 1800000) + (600000 if resumes_limited() else RUSH_REST)
+            elif x.get('rushN', 0) >= RUSH_MOST:
+                continue
+            else:
+                due = since + RUSH_REST
+            if now < max(due, x.get('rushAt', 0) + RUSH_REST):
+                continue
+            x['rushAt'] = now
+            if 'back' not in x:
+                x['rushN'] = x.get('rushN', 0) + 1
+            if x.get('state') == 'idle':
+                x['state'] = 'stopped'            # handed back with no word: to its leader that is the same
+            self.carry_on(run, key, now)
+        if run['state'] != 'running' or run.get('queue'):
+            return
+        if cur and m.get('state') in ('stuck', 'stopped', 'asks') and 'back' not in m and now - (m.get('stateAt') or now) >= RUSH_REST \
+                and (m.get('mine') or m.get('toldN', 0) >= LEAVE_MOST or m.get('rushN', 0) >= RUSH_MOST):
+            m.pop('rushN', None)
+            self.let_go(run, cur, now)            # this one merge holds up the rest: it is taken back, and its branch keeps the work
+            return
+        left = [k for k in run['order'] if run['tasks'][k]['state'] not in ENDED]
+        if left and not run['line'] and not cur and all(self.theirs(run['tasks'][k], now) for k in left):
+            for k in left:
+                t = run['tasks'][k]
+                why, was = str(t.get('why') or '')[:300], t['state']
+                self.let(run, k)
+                t.update({'letAt': now, 'stays': 'mock' if MOCK_READY.match(why) else was, **({'why': why} if why else {})})
+
+    def theirs(self, t, now):
+        """Whether a task of a rushed attack waits for something only the user can say, and has for a moment."""
+        if t['state'] not in HANDED or now - (t.get('stateAt') or now) < RUSH_REST or t.get('leaderAt'):
+            return False
+        if t['state'] in ('stopped', 'idle'):
+            return 'back' not in t and t.get('rushN', 0) >= RUSH_MOST
+        if t['state'] == 'round':
+            return round_stands(self.folder, t.get('round')) in ('', 'some') or t.get('toldN', 0) >= LEAVE_MOST
+        return t['state'] != 'clash' or not t.get('settle') or bool(t.get('mine'))
+
+    def stop_one(self, run, now):
+        """Stop, on a one-click attack: what is on its branch is tested and comes back now, and the rest keep branches of
+        their own. While its leader still reads, that ends and nothing is left of it. False with nothing on the branch yet:
+        it then stops as any attack does."""
+        m, tid = run.setdefault('merge', {}), (run.get('merge') or {}).get('thread')
+        if run.get('state') == 'reading':
+            self.halt(run, [tid] if self.at_it(tid) else [], now)
+            self.over_one(run, now, cancelled=True)
+            return True
+        if run.get('state') == 'finishing':
+            self.halt(run, [tid] if self.at_it(tid) else [], now)
+            run['one']['untested'] = True
+            run.update({'state': 'back', 'backAt': now, 'stopped': True})
+            return True
+        if run.get('state') != 'running' or not (m.get('current') or any(t['state'] == 'merged' for t in run['tasks'].values())):
+            return False
+        run['stopped'] = True
+        for key in run['order']:
+            self.let_go(run, key, now)
+        return True
+
+    def over_one(self, run, now, **said):
+        """A one-click attack over with nothing on its branch: nothing to take, nothing finished, or cancelled."""
+        run.pop('pool', None)
+        run.update({'state': 'finished', 'ended': now, **said})
+        self.drop_one(run, [], now)
+
+    def drop_one(self, run, branches, now):
+        """The attack's own copy and branch go, and these of its tasks. One a program still holds, as Claude's a moment after
+        its turn, is tried again for a while."""
+        run['drop'] = {'branches': [run['base']] + [b for b in branches if b], 'since': now}
+        self.step_drop(run, now)
+
+    def step_drop(self, run, now):
+        d = run.get('drop')
+        if not d or now - d.get('at', 0) < DROP_EVERY:
+            return
+        d['at'], home = now, run['home']['folder']
+        if run['base'] in d['branches'] and not same_path(run['folder'], home) and os.path.isdir(run['folder']) and not copy_of(home, run['base']):
+            git(home, 'worktree', 'remove', '--force', run['folder'], timeout=120)       # it stands on no branch
+        left = drop_copies(home, d['branches'])
+        if left and now - d['since'] < DROP_FOR:
+            d['branches'] = left
+        else:
+            run.pop('drop')
+
+    def ask_one(self, run, do, key, now, again=False):
+        """What the user asked of a branch that came back. While Claude works on it, only what comes next is taken."""
+        one, m, act = run['one'], run['merge'], run['one'].get('act') or {}
+        one['asked'] = one.get('asked', 0) + 1    # so the city knows its press was looked at, whatever came of it
+        if run.get('state') != 'back' or act.get('state') in ('working', 'asks') or (do == 'out' and (run['tasks'].get(key) or {}).get('state') != 'merged'):
+            return
+        one.pop('why', None)
+        if do == 'try':
+            self.try_branch(run, now)
+            return
+        if not self.go_home(run) or do == 'home':
+            return
+        if do == 'throw':
+            self.throw(run, now)
+            return
+        results = results_dir(self.folder, run['id'])
+        name = 'keep.json' if do == 'keep' else 'out-' + key + '.json'
+        try:
+            (results / name).unlink()             # what an earlier try said
+        except OSError:
+            pass
+        got = self.prompt(run, m.get('thread'), keep_prompt(run, results, again) if do == 'keep' else out_prompt(run, run['tasks'][key], key, results, again), '')
+        one['act'] = {'do': do, **({'key': key} if do == 'out' else {}), 'sent': now, 'state': 'working'} if got.get('ok') else \
+            {'do': do, **({'key': key} if do == 'out' else {}), 'sent': now, 'state': 'stopped', 'why': str(got.get('error') or 'T3 did not take it.')[:300]}
+
+    def try_branch(self, run, now):
+        """The user's own folder on the attack's branch (Round 1, C1: "In your folder"): the copy lets go of the branch first,
+        since git has a branch in one place at a time. Only with nothing left uncommitted there, and the whole of it."""
+        one, home = run['one'], run['home']
+        fs = folder_state(home['folder'])
+        if one.get('tryAt') or not fs.get('ok') or fs.get('dirty') or fs.get('branch') != home['base']:
+            if not one.get('tryAt'):
+                n = fs.get('dirty') or 0
+                one['why'] = str(fs.get('why') or '') or ('Your folder has ' + ('1 file' if n == 1 else str(n) + ' files') + ' not committed. Commit them or put them back, then you can try it.' if n else
+                                                          'Your folder is on ' + str(fs.get('branch')) + ', not on ' + home['base'] + '.')
+            return
+        git(run['folder'], 'switch', '--detach')
+        why = switch_whole(home['folder'], run['base'], home['base'], ('the branch', home['base']))
+        if why:
+            one['why'] = why
+        if folder_state(home['folder']).get('branch') == run['base']:
+            one['tryAt'] = now
+        else:
+            git(run['folder'], 'switch', run['base'])
+
+    def go_home(self, run):
+        """The user's folder back on the branch it was on, and the copy on the attack's. False, saying why, while files there
+        are not committed: they would come along."""
+        one, home, why = run['one'], run['home'], ''
+        if not one.get('tryAt'):
+            return True
+        fs = folder_state(home['folder'])
+        if fs.get('branch') == run['base']:
+            n = fs.get('dirty') or 0
+            why = (('1 file' if n == 1 else str(n) + ' files') + ' in your folder changed while you tried it. Commit ' + ('it or put it' if n == 1 else 'them or put them') + ' back first.') if n \
+                else switch_whole(home['folder'], home['base'], run['base'], (home['base'], 'the branch'))
+            if why:
+                one['why'] = why
+                if folder_state(home['folder']).get('branch') == run['base']:
+                    return False
+        git(run['folder'], 'switch', run['base'])
+        one.pop('tryAt', None)
+        return not why
+
+    def throw(self, run, now):
+        """Throw it away: the attack's branch and those of the tasks on it go, and the rounds Claude answered for them are open
+        again (Round 1, D2). A task that is not on it keeps its branch, with its own work alone."""
+        on = [t for t in run['tasks'].values() if t['state'] == 'merged']
+        for t in run['tasks'].values():
+            if t['state'] == 'let' and t.get('own') and any(x.get('commit') and holds(run['folder'], t['branch'], x['commit']) for x in on):
+                path = copy_of(run['home']['folder'], t['branch'])
+                if not path:
+                    git(run['home']['folder'], 'branch', '-f', t['branch'], t['own'])
+                elif not uncommitted(path):
+                    git(path, 'reset', '--hard', t['own'])
+        cleared = [x['file'] for k, t in run['tasks'].items() if t['state'] == 'merged' for x in said_answered(self.folder, run['id'], k) if clear_file(self.folder / ROUNDS / x['file'], x['picks'])]
+        for t in on:
+            if t.get('thread'):
+                settle_later(t['thread'], now)    # its copy is gone: the task gets a conversation of its own again
+        run.update({'state': 'finished', 'ended': now, 'thrown': True, **({'cleared': cleared} if cleared else {})})
+        self.drop_one(run, [t['branch'] for t in on], now)
+
+    def step_back(self, run, now):
+        """A branch that came back, while the user has it: their folder found off it again when they switched it themselves,
+        and what they asked Claude of it followed until it is done, each word checked against git."""
+        one, tid = run['one'], run['merge'].get('thread')
+        if one.get('tryAt') and now - self.homed.get(run['id'], 0) > CLEAN_EVERY:
+            self.homed[run['id']] = now
+            if folder_state(run['home']['folder']).get('branch') not in (run['base'], None):
+                self.go_home(run)
+        act = one.get('act')
+        if not act:
+            return
+        st = self.status(tid)
+        if st in ACTIVE:
+            act['state'] = 'asks' if st == 'waiting' and not self.waits(tid) else 'working'
+            for k in ('why', 'back'):
+                act.pop(k, None)
+            return
+        r = self.result(run, ('keep' if act['do'] == 'keep' else 'out-' + act['key']) + '.json', act.get('sent'))
+        said, why = r['result'] if r else '', ''
+        if act['do'] == 'out' and said == 'out':
+            why = self.taken_out(run, act['key'], now)
+        elif act['do'] == 'keep' and said in ('pushed', 'committed'):
+            why = self.kept(run, said == 'pushed', now)
+        elif now - act.get('sent', 0) <= ATTACK_GRACE:
+            return
+        elif st in FAILED and said != 'stuck':
+            act['state'] = 'stopped'
+            self.stopped_words(act, tid)
+            return
+        else:
+            why = str(r.get('why') or '')[:300] if said == 'stuck' else 'Claude handed back without saying it is done.'
+        if why:
+            act.update({'state': 'stuck', 'why': why})
+            act.pop('back', None)
+        else:
+            one.pop('act', None)
+
+    def taken_out(self, run, key, now):
+        """One task off the branch, checked: its commit is gone, the others' are there still, under the names dropping it gave
+        them. Returns what is wrong, or ''."""
+        t, folder, base = run['tasks'][key], run['folder'], run['base']
+        if t.get('commit') and holds(folder, base, t['commit']):
+            return 'It says the task is out, but its commit is still on the branch.'
+        if folder_state(folder).get('dirty'):
+            return 'It says the task is out, but files in its copy are not committed.'
+        code, out, _ = git(folder, 'log', '--format=%H%x09%s', run['home']['base'] + '..' + base)
+        by = {}
+        for line in out.splitlines() if code == 0 else []:
+            sha, _, summary = line.partition('\t')
+            by.setdefault(summary, sha)
+        for x in run['tasks'].values():
+            if x is t or x['state'] != 'merged' or not x.get('commit') or holds(folder, base, x['commit']):
+                continue
+            if x.get('sum') not in by:
+                return 'It took more than that task off: \u201c' + x['title'][:80] + '\u201d is not on the branch any more.'
+            x['commit'] = by[x['sum']]
+        t.update({'state': 'let', 'letAt': now, 'out': True, 'work': (branch_work(run['home']['folder'], t['branch'], run['home']['base']) or {}).get('work', 0)})
+        run['one'].pop('untested', None)
+        return ''
+
+    def kept(self, run, pushed, now):
+        """The branch in the building's own, and pushed when it says so, checked. Returns what is wrong, or ''."""
+        home, folder = run['home'], run['home']['folder']
+        tip = git(folder, 'rev-parse', '--verify', '-q', 'refs/heads/' + run['base'])[1]
+        if not tip or not holds(folder, home['base'], tip):
+            return 'It says kept, but ' + home['base'] + ' does not have the branch\'s work.'
+        code, up, _ = git(folder, 'rev-parse', '--abbrev-ref', home['base'] + '@{upstream}')
+        if pushed and code == 0 and up and git(folder, 'rev-parse', home['base'])[1] != git(folder, 'rev-parse', up)[1]:
+            return 'It says pushed, but ' + home['base'] + ' is not on ' + up + '.'
+        run.update({'state': 'finished', 'ended': now, 'kept': True, 'pushed': pushed, **last_of(run, pushed)})
+        self.drop_one(run, [t['branch'] for t in run['tasks'].values() if t['state'] == 'merged'], now)
+        return ''
+
+    @staticmethod
+    def one_view(run):
+        """A one-click attack's own state, for the city."""
+        one, view = run.get('one'), lambda d, keys: {k: d[k] for k in keys if d.get(k) not in (None, '', {}, [])}
+        if not one:
+            return {}
+        home = home_of(run)
+        return {'folder': home['folder'], 'base': home['base'], **view(run, ('none', 'empty', 'kept', 'thrown', 'cancelled', 'cleared')),
+                'one': {**view(one, ('kind', 'branch', 'tryAt', 'why', 'untested', 'asked')), **view(run, ('backAt',)), **({'act': view(one['act'], ('do', 'key', 'state', 'stateAt', 'why', 'back'))} if one.get('act') else {}),
+                        **({'pick': view(run['pick'], ('state', 'stateAt', 'at', 'why', 'back', 'leaderAt'))} if run.get('state') == 'reading' else {})}}
+
     @staticmethod
     def times(run, now):
         """Since when each task, the merge and the last step stand as they do (stateAt), for the city's tiles (Attack UX:
@@ -4578,6 +5409,9 @@ class Watcher:
             mark(m, m['state'] + ':' + str(m.get('current') or ''), (m.get('ready') or {}).get('at') if m['state'] == 'ready' else m.get('sent'))
         if f.get('state'):
             mark(f, f['state'], f.get('sent'))
+        for x in (run.get('pick'), (run.get('one') or {}).get('act')):
+            if x and x.get('state'):
+                mark(x, x['state'], x.get('sent'))
 
     def tracks(self, runs, now, closed):
         """What each attack is at, noted on its tracks; how long ago it was last looked at tells whether the PC was off since."""
@@ -4591,15 +5425,16 @@ class Watcher:
             if run.get('finish') is not None:
                 put_track(run['finish'], finish_kind(run, now), run['finish'].get('sent'), now, closed, away)
 
-    def attacks(self, step, goes=(), lets=(), tunes=()):
+    def attacks(self, step, goes=(), lets=(), tunes=(), ones=()):
         """Each attack moved on (while T3 is open), what the city asked first, kept in AppData, and said for watch.json."""
         runs = read_attacks()
         if not runs:
             return []
         now, was, had = int(time.time() * 1000), json.dumps(runs, sort_keys=True), set(runs)
-        going = [r for r in runs.values() if r.get('state') in ('running', 'finishing', 'stopping')]
+        at_work = ('running', 'finishing', 'stopping', 'reading', 'back')
+        going = [r for r in runs.values() if r.get('state') in at_work]
         for run in runs.values():
-            if step and run.get('state') in ('running', 'finishing', 'stopping'):
+            if step and run.get('state') in at_work:
                 for key in dict.fromkeys(k for a, k in lets if a == run.get('id')):
                     self.stop(run, now) if key is None else self.let_go(run, key, now)
                 for d in tunes:                   # before what carries on, so it goes on with the model just picked
@@ -4613,6 +5448,18 @@ class Watcher:
                 try:
                     if run['state'] == 'stopping':
                         self.step_stop(run, now)
+                        continue
+                    if run.get('home') and run['state'] in at_work:
+                        self.step_home(run)
+                        if run['state'] == 'reading':
+                            self.step_pick(run, now)
+                        for do, key in [(do, key) for a, do, key in ones if a == run.get('id')] if run['state'] == 'back' else []:
+                            self.ask_one(run, do, key, now)
+                        if run['state'] == 'back':
+                            self.step_back(run, now)
+                        if run['one']['kind'] == 'rushed' and run['state'] in ('reading', 'running', 'finishing'):
+                            self.step_rushed(run, now)
+                    if run['state'] not in ('running', 'finishing'):
                         continue
                     self.step_let(run, now)
                     self.step_start(run, now)
@@ -4631,7 +5478,9 @@ class Watcher:
             if nxt:
                 runs[nxt['id']] = nxt
         for run in runs.values() if step else []:
-            if run.get('state') in ('running', 'finishing', 'stopping'):
+            if run.get('drop'):
+                self.step_drop(run, now)
+            if run.get('state') in at_work:
                 self.times(run, now)
                 try:
                     self.step_away(run, now)      # what its leader answers while he is away
@@ -4659,6 +5508,7 @@ class Watcher:
         env, resumes = environment_id(), resumes_limited()
         view = lambda d, keys: {k: d[k] for k in keys if d.get(k) not in (None, '', {})}
         return [{**view(r, ('id', 'project', 'folder', 'base', 'started', 'ended', 'state', 'pushed', 'last', 'stopped', 'dirty', 'held')), 'env': env, 'line': list(r.get('line') or []), **view({'on': runs_on(r)}, ('on',)),
+                 **self.one_view(r),              # a one-click attack: its branch, and what the user has asked of it
                  **({'resumes': True} if resumes else {}),        # T3 goes on by itself once the usage is back (1.0.20)
                  **({'review': True} if r.get('review') else {}), 'reviewer': runs_on(r.get('reviewAgent') or r),        # Extra review, and what it runs on (1.0.24)
                  **({'readFirst': True} if r.get('readFirst') else {}),        # each merge waits to be read before its commit
@@ -4669,7 +5519,7 @@ class Watcher:
                  **({'then': [g['attack'] for g in r['then']]} if r.get('then') else {}),        # the waves that start by themselves after it (1.0.23)
                  'finish': {**view(r.get('finish') or {}, ('state', 'stateAt', 'at', 'why', 'back', 'leaderAt')), **track_words(r.get('finish') or {})},
                  **({'stop': view(r['stop'], ('at', 'why'))} if r.get('stop') else {}),
-                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'stateAt', 'runsAt', 'why', 'with', 'settle', 'back', 'went', 'round', 'goesAt', 'held', 'told', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work', 'on', 'agentWhy', 'agentAt', 'step', 'leaderAt')), **track_words(r['tasks'][k]),
+                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'stateAt', 'runsAt', 'why', 'with', 'settle', 'back', 'went', 'round', 'goesAt', 'held', 'told', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work', 'on', 'agentWhy', 'agentAt', 'step', 'leaderAt', 'report', 'stays', 'out')), **track_words(r['tasks'][k]),
                             **({'review': view(r['tasks'][k]['review'], ('thread', 'at', 'tried', 'critical', 'rest', 'read', 'picture', 'fixedAt', 'skipped'))} if r['tasks'][k].get('review') else {})}
                            for k in r.get('order') or [] if k in r['tasks']]}
                 for r in sorted(runs.values(), key=lambda r: r.get('started', 0))]
@@ -4784,6 +5634,7 @@ class Watcher:
         settles['waving'] = 1                     # and takes the waves to come of a running attack, changed
         settles['pulling'] = 1                    # and does not start a task again that joined the wave before it
         settles['leaving'] = 1                    # and answers what an attack asks while you are away, once you told its leader
+        settles['oneClick'] = 1                   # and has a building's leader pick the tasks of an attack, on a branch that comes back to you
         settles['chats'] = 1                      # and keeps whole conversations, stops a turn and changes a model when asked (The Leader's Terminal)
         try:
             usage = self.usage.now()              # how much of Claude is used (1.0.18), T3 open or closed
@@ -4828,7 +5679,7 @@ class Watcher:
             except Exception as e:
                 watch_log('Reading what the tasks look like failed: ' + str(e))
             try:
-                settles['attacks'] = self.attacks(True, take_goes(self.folder), take_lets(self.folder), take_tunes(self.folder))
+                settles['attacks'] = self.attacks(True, take_goes(self.folder), take_lets(self.folder), take_tunes(self.folder), take_ones(self.folder))
             except Exception as e:
                 watch_log('Running the attacks failed: ' + str(e))
             try:
@@ -5072,6 +5923,8 @@ def main(argv):
         return open_link(argv[1])
     if argv[:1] == ['watch']:
         return watch(once='--once' in argv)
+    if argv[:1] == ['answer']:
+        return answer_command(argv[1:])
     if '--help' in argv or '-h' in argv:
         print(__doc__)
         return 0

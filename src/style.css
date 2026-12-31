@@ -2049,9 +2049,12 @@ button.shift-mark.full:hover, button.shift-mark.full:focus-visible, button.shift
 .hat-done { color: #2DB5A9; }
 .hover-task .hat-open { color: #8A83A3; }
 .hover-task .hat-done { color: #1E9A8F; }
-/* a round its leader answered for you while you were away: a hat of its own color, not your teal */
-.hat-led { color: #B58CFF; }
-.hover-task .hat-led { color: #7A52D6; }
+/* a round Claude answered for you: a hat of its own color, not your teal, and as bright (The One-Click Attack, Round 2,
+   part 12: "pick a brighter color as bright as the green"); its card wears it too */
+.hat-led { color: #D08BFF; }
+.hover-task .hat-led { color: #9A3FE0; }
+.pv-round.done.led { box-shadow: inset 0 0 0 2px #D08BFF; }
+.pv-round.done.led .pv-round-state { color: #E6BEFF; }
 /* Needs a round (0.3.25, L1): the hat as an outline, in a round's waiting gray; a mark, not a button */
 .hat-need, .hover-task .hat-need { color: #8A83A3; }
 .hat-need svg path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
@@ -3474,6 +3477,93 @@ button.tk-tile:hover, button.tk-tile:focus-visible { background: color-mix(in sr
 .atk-past-say { margin-left: auto; font-size: 13px; color: var(--ink-soft); }
 .atk-past-item .atk-rows { margin: 6px 0 8px 12px; }
 .atk-past-item > p { margin: 6px 0 0 12px; font-size: 13px; }
+.atk-lock-why { margin: -4px 0 8px; color: #FFDF94; }
+
+/* ---------- Take it from here, the one-click attack (75-oneclick.js; The One-Click Attack, Round 2) ---------- */
+/* beside Enter on the wheel, with why under it where it cannot start (part 1) */
+.take-it { position: absolute; left: 0; top: 150px; margin: 0; padding: 7px 13px 6px 10px; box-sizing: border-box; font-size: 15px; gap: 7px; white-space: nowrap; }
+.take-it.off { color: var(--muted); cursor: default; }
+.take-it.off .ic { opacity: .5; }
+.take-no { position: absolute; left: 0; top: 190px; margin: 0; padding: 3px 8px; font-size: 12.5px; color: var(--ink-soft); background: var(--paper); box-shadow: var(--px-edge); white-space: nowrap; }
+/* the warning (part 2): its leader, the two kinds, and what holds for both */
+.modal.panel.take-panel { width: min(640px, 100%); }
+.take-lead { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 14px; align-items: center; }
+.take-lead-face { display: inline-flex; }
+.take-lead .atk-lead-who { margin: 0; }
+.take-lead .atk-lead-line { font-size: 15px; }
+.take-pick { display: grid; gap: 8px; }
+.take-kinds { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.take-kind { --kc: #FF6FA3; display: grid; align-content: start; gap: 7px; padding: 13px 14px 14px; border: 0; font: inherit; text-align: left; color: var(--ink); background: var(--field); box-shadow: var(--px-edge); cursor: pointer; }
+.take-kind.k-rushed { --kc: #D08BFF; }
+.take-kind:hover, .take-kind:focus-visible { background: var(--hover); box-shadow: 0 0 0 2px var(--kc); }
+.take-kind[aria-disabled="true"] { opacity: .55; cursor: default; }
+.take-kind-top { display: flex; align-items: center; gap: 9px; }
+.take-kind-top .ic { display: inline-flex; color: var(--kc); }
+.take-kind-top b { font-size: 16px; font-weight: 600; }
+.take-tag { margin-left: auto; padding: 2px 7px; font-size: 12px; font-weight: 600; color: #2B2542; background: #DDB4FF; }
+.take-kind-say { font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); }
+.take-status { margin: 0; font-size: 13.5px; line-height: 1.45; color: #FFDF94; }
+.take-status:empty { display: none; }
+.take-facts { list-style: none; display: grid; gap: 7px; margin: 0; padding: 0; }
+.take-facts li { display: grid; grid-template-columns: 16px minmax(0, 1fr); gap: 9px; font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); }
+.take-facts .ic { display: inline-flex; margin-top: 3px; }
+/* its last row and its report's foot: a button that waits for your folder, greyed, and why in words (part 7) */
+.take-dirty { color: #FFDF94; }
+.atk-acts .btn[aria-disabled="true"] { color: var(--muted); box-shadow: inset 0 0 0 2px #3A3352; cursor: default; }
+
+/* ---------- an attack's report (75-report.js; The One-Click Attack, Round 2, parts 9 and 10) ---------- */
+.modal.panel.arep { width: min(760px, 100%); padding-bottom: 0; }
+.arep .pv-task-ms .ic, .arep .pv-task-ms .hat { display: inline-flex; }
+.arep-wrap { display: grid; }
+.arep-read { display: inline-flex; align-items: center; gap: 7px; }
+.arep-read .ic { display: inline-flex; }
+.arep-task { justify-self: start; padding: 0; border: 0; background: none; font: 500 13px/1.45 var(--f-body); text-align: left; color: #FFD27A; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; overflow-wrap: anywhere; }
+.arep-task.gone { color: var(--ink-soft); text-decoration: none; cursor: default; }
+/* the decisions, numbered, one hard to undo first */
+.arep-decided { counter-reset: d; }
+.arep-decided li { counter-increment: d; position: relative; gap: 2px; padding-left: 40px; }
+.arep-decided li::before { content: counter(d); position: absolute; left: 13px; top: 7px; font: 600 14px/1.45 var(--f-body); color: var(--muted); }
+.arep-decided b { font-size: 14.5px; }
+/* what was answered without you: a round with each question and its answer side by side */
+.arep-round { display: grid; gap: 8px; padding: 10px 12px 12px; background: var(--field); box-shadow: var(--px-edge); }
+.arep-round + .arep-round { margin-top: 2px; }
+.arep-round-top { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: 14.5px; }
+.arep-round-top .hat { display: inline-flex; }
+.arep-round-top b { font-weight: 600; overflow-wrap: anywhere; min-width: 0; }
+.arep-round-top .btn { margin-left: auto; }
+.arep-round-top .arep-task { flex-basis: 100%; order: 5; }
+.arep-round ul { list-style: none; display: grid; gap: 5px; margin: 0; padding: 0; }
+.arep-round li { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); }
+.arep-round li > * { overflow-wrap: anywhere; }
+.arep-round li b { font-weight: 600; color: var(--ink); }
+.arep-round li .arep-task { display: block; }
+/* what got done, each with the last picture its Claude looked at; one taken out again is dimmed */
+.arep-did { list-style: none; display: grid; gap: 8px; margin: 0; padding: 0; }
+.arep-did li { display: grid; grid-template-columns: 148px minmax(0, 1fr); gap: 14px; align-items: center; padding: 8px 12px 8px 8px; background: var(--field); box-shadow: var(--px-edge); }
+.arep-did li.gone { opacity: .6; }
+.arep-did li.nopic { grid-template-columns: minmax(0, 1fr); padding: 10px 14px 11px; }
+.arep-pic { display: grid; place-items: center; width: 148px; height: 84px; padding: 0; border: 0; overflow: hidden; background: #120F1F; cursor: zoom-in; }
+.arep-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: top center; }
+.arep-pic img:not([src]) { visibility: hidden; }
+.arep-did-text { display: grid; gap: 3px; min-width: 0; font-size: 13.5px; line-height: 1.45; color: var(--ink-soft); }
+.arep-did-text .arep-task { font-size: 14.5px; font-weight: 600; color: var(--ink); text-decoration: none; }
+.arep-did-text button.arep-task:hover, .arep-did-text button.arep-task:focus-visible { text-decoration: underline; }
+.arep-waits li { grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 12px; }
+.arep-waits li > .arep-task, .arep-waits li > span { grid-column: 1; }
+.arep-waits li > .btn { grid-column: 2; grid-row: 1 / span 2; margin: 0; }
+/* while a branch waits for you its three buttons stay at the foot */
+.arep-foot { position: sticky; bottom: 0; display: grid; gap: 6px; margin: 22px -32px 0; padding: 13px 32px 18px; background: var(--paper); border-top: 2px solid var(--line); }
+.arep-foot:empty { padding: 0 0 26px; margin-top: 0; border: 0; }
+.arep-foot .atk-acts { margin-top: 0; gap: 8px; }
+.arep-foot .atk-sure { margin-top: 0; }
+.arep-foot .take-dirty, .arep-foot-say { margin: 0; font-size: 13.5px; line-height: 1.45; }
+.arep-foot-say { display: flex; align-items: center; gap: 8px; }
+.arep-foot-say .ic { display: inline-flex; }
+@media (max-width: 640px) {
+  .take-kinds { grid-template-columns: minmax(0, 1fr); }
+  .arep-did li { grid-template-columns: minmax(0, 1fr); }
+  .arep-round li { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+}
 @container (max-width: 600px) {
   .atk-row { grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 0; padding-right: 0; }
   .atk-row .atk-tile { grid-column: 1 / -1; margin-left: -10px; }
