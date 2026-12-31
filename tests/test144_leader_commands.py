@@ -150,6 +150,7 @@ with sync_playwright() as p:
     open_cmds(); pg.click('#chCmd-mid-suggest'); until(pg, lambda: len(sends()) == 4, 20000)
     doc = sends()[-1]; msg = doc.get('message', '')
     ok('Suggest new tasks asks for a wizard round, on a task it adds for it', doc.get('title') == 'Suggest new tasks', msg)
+    ok('it asks Add, Idea or No for each, and an idea becomes a note with the idea bulb', all(w in msg for w in ('Add, Idea or No', 'add-note', '"icon": "bulb"')) and 'Later' not in msg, msg)
     js("([k, v]) => window.__sub.set(k, { text: JSON.stringify(v), t: Date.now() + (window.__ct++) })", [f"t3/{doc['id']}.done.json", {'app': 'nullovation-city', 'id': doc['id'], 'ok': False, 'error': 'T3 said no.'}])
     until(pg, "() => !!document.querySelector('#pvLeader .ch-again')", 20000)
     pg.click('#pvLeader .ch-again'); until(pg, lambda: len(sends()) == 5, 20000)

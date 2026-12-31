@@ -54,6 +54,8 @@ rc, out = check([{'do': 'add-note', 'kind': 'how', 'icon': 'map', 'title': 'Beds
 ok(f'and an icon it does not know ({rc})', rc == 1 and '"icon"' in out)
 rc, out = check([{'do': 'add-note', 'title': 'Beds', 'text': 'x'}])
 ok(f'a note with no kind is warned about ({rc})', rc == 0 and 'no "kind"' in out)
+rc, out = check([{'do': 'add-note', 'icon': 'bulb', 'title': 'Beds that turn with the sun', 'text': 'x'}])
+ok(f'an idea picked to keep, the bulb and no kind, is not ({rc})', rc == 0 and 'no "kind"' not in out)
 rc, out = check([{'do': 'add-note', 'kind': 'decision', 'title': 'Beds', 'text': '\n'.join(f'line {i}' for i in range(12))}], task='Draw the beds on a grid')
 ok(f'and a long one ({rc})', rc == 0 and 'over 8 lines' in out)
 OLD = 'Draw the beds.\nWhy: in your words, from Beds, Round 2 (row 3): "a grid" (K1, P2).\nWhere: src\\beds.js'
@@ -171,6 +173,7 @@ with sync_playwright() as p:
     send([{'do': 'add-note', 'kind': 'how', 'title': 'Where the plan file is', 'text': 'In the app folder, under plans.'}], task=T1)
     send([{'do': 'add-note', 'kind': 'status', 'title': 'The app overall', 'text': '1. Beds done'}, {'do': 'add-note', 'title': 'Loose thought', 'text': 'x'}])
     send([{'do': 'add-note', 'kind': 'decision', 'title': 'Idea: raised beds', 'text': 'Later.'}])
+    send([{'do': 'add-note', 'icon': 'bulb', 'title': 'Beds that turn', 'text': 'With the sun.'}], task=T1)
     send([{'do': 'add-note', 'kind': 'decision', 'title': 'Idea: raised beds', 'text': 'Later, in spring.'},
           {'do': 'add-note', 'kind': 'mocks', 'title': 'Mocks', 'text': '1. beds-mock-round1.html'},
           {'do': 'add-note', 'kind': 'attachments', 'task': 'No such task', 'title': 'Important attachments', 'text': '1. soil.pdf'}])
@@ -179,6 +182,7 @@ with sync_playwright() as p:
        and [x for x in pn if x['kind'] == 'how'][0]['icon'] == 'book' and [x for x in pn if x['kind'] == 'how'][0]['up'])
     ok('a status naming no task goes with your notes (T1), and a note of no kind too, with the sticky note', any(x['title'] == 'The app overall' and x['kind'] == 'status' for x in pn)
        and any(x['title'] == 'Loose thought' and x['kind'] is None and x['icon'] == 'sticky' for x in pn))
+    ok('an idea picked to keep goes with your notes too, with the bulb, whatever the update is for', any(x['title'] == 'Beds that turn' and x['kind'] is None and x['icon'] == 'bulb' for x in pn))
     ok(f'a decision, mocks and attachments naming no task here are left out, never with your notes (0.3.24) ({[x["title"] for x in pn]})',
        not any(x['kind'] in ('decision', 'mocks', 'attachments') for x in pn) and len([x for x in tnotes(T1) if x['kind'] == 'attachments']) == 1)
     close_say()

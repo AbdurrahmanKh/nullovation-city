@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.31 (2027-01-01)
+
+Suggest new tasks asks Add, Idea or No (his task "Suggest new tasks asks Add or No and Idea").
+- **Suggest new tasks:** the round Claude comes back with asks Add, Idea or No for each suggestion, in place of Now, Later or No.
+- **Add** becomes a task with its description. **Idea** becomes a note of its own in the building's Notes, with the idea bulb. **No** is left out.
+- **An idea already in the notes** is not suggested again.
+- **The city's skill** (0.1.28) sends an idea you picked to keep as a note with the idea bulb.
+
 ## 1.1.30 (2027-01-01)
 
 The cafe's conversations flip a page at a time, and its settings have a button of their own (his task "Show the history in a better way").

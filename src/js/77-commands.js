@@ -7,7 +7,9 @@
      says why (B1, 1).
    - Start an attack opens the Attack panel with the building picked, or the attack that runs there (2). Archive done
      tasks puts all of them away at once, with no question first and an Undo after (4). Start the next task sends the next
-     one Claude can do (C1, 5); Check what is done and Suggest new tasks are each a talk of their own (6, 7).
+     one Claude can do (C1, 5); Check what is done and Suggest new tasks are each a talk of their own (6, 7). Its round asks
+     Add, Idea or No: a task, a note with the idea bulb, or nothing (his task "Suggest new tasks asks Add or No and Idea":
+     "a task can wait in the city as long as I want").
    - Take it from here, the one-click attack (3), joins the list once that is built, by its own task.
    - I'm leaving, and I'm back once told, only while an attack runs in the building (his task "Tell an attack's leader I'm
      leaving, so it goes on without me": "with no attack, there is no such command").
@@ -63,9 +65,9 @@ const Commands = (() => {
   }
   const suggestText = () => ['# Command: Suggest new tasks', '', 'Study this project and suggest what to add to it next, as a decision wizard round I pick from.', '',
     '1. Look first: its description, its open and done tasks and its notes in the city\'s summary, which the nullovation-city skill finds, then the project itself in this folder: what it does today, what is half there, and what someone using it would miss.',
-    '2. Write the round with the d-wizard skill: at most 10 suggestions, the best first, in one table I answer Now, Later or No for each. Every one is a task by itself, and says how it is today, what you suggest, and why it is worth it here. Leave out what is a task already, and what was decided against.',
+    '2. Write the round with the d-wizard skill: at most 10 suggestions, the best first, in one table I answer Add, Idea or No for each. Every one is a task by itself, and says how it is today, what you suggest, and why it is worth it here. Leave out what is a task or an idea in its notes already, and what was decided against.',
     '3. Send it in one update with the nullovation-city skill: add a task named "' + CARRIER + '" and attach the round to it. When that task is open already, attach the round to it and add no other.',
-    '4. Start none of them, and end your turn. When I say done, read my answers, add each one I picked Now as a task with its description, and ask to tick off "' + CARRIER + '". The ones for later you only name in your reply.'].join('\n');
+    '4. Start none of them, and end your turn. When I say done, read my answers and send them in one update: each one I picked Add as a task with its description, each one I picked Idea as a note of its own (add-note with "icon": "bulb" and no kind, its title the idea, its text the description), nothing for a No, and ask to tick off "' + CARRIER + '".'].join('\n');
 
   /* ---------- the lines ---------- */
   /* Each is { id, icon, name, say, tip, off, rule, run(v) }; run gets what the panel lends it: talk(name, text), which
@@ -86,7 +88,7 @@ const Commands = (() => {
       archive,
       { ...line('next', 'caretR', 'Start the next task', no || (t ? '' : open ? 'None that Claude can start' : 'Nothing open here'), t && t.text, t && (thinks(t) ? 'Claude writes a wizard round on it first: ' : 'Claude starts on it in T3: ') + t.text, x => startNext(p, t, x.open)), rule: true },
       line('check', 'tick', 'Check what is done', no || (open ? '' : 'Nothing open here'), open === 1 ? 'Looks at the open task' : 'Goes through the ' + open + ' open tasks', 'Claude looks for each in the project, and asks to tick the ones that are done', x => x.talk('Check what is done', checkText(p))),
-      line('suggest', 'bulb', 'Suggest new tasks', no, 'As a wizard round', 'Claude studies the project; what you pick becomes tasks', x => x.talk('Suggest new tasks', suggestText())),
+      line('suggest', 'bulb', 'Suggest new tasks', no, 'As a wizard round', 'Claude studies the project; what you pick becomes tasks, or ideas in its notes', x => x.talk('Suggest new tasks', suggestText())),
     ];
   }
   return { lines, _test: { next, checkText, suggestText, sentNow } };

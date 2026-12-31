@@ -335,8 +335,10 @@ def check_change(data, errors, warnings):
             elif 'kind' not in c and str(c.get('title') or '').strip().lower() in [t.lower() for t in TASK_KINDS.values()]:
                 kind = next(k for k, t in TASK_KINDS.items() if t.lower() == str(c['title']).strip().lower())
                 errors.append(f'{where} (add-note) is titled {c["title"].strip()} with no "kind": the city would keep it with the user\'s notes as a new note each time. Send "kind": "{kind}" and its task.')
+            elif 'kind' not in c and c.get('icon') == 'bulb':
+                pass                                        # an idea the user picked to keep: a note of its own, with theirs
             elif 'kind' not in c:
-                warnings.append(f'{where} (add-note) names no "kind": the city keeps it with the user\'s notes as a new note. Name decision, mocks, attachments or how.')
+                warnings.append(f'{where} (add-note) names no "kind": the city keeps it with the user\'s notes as a new note. Name decision, mocks, attachments or how, or send "icon": "bulb" for an idea the user picked to keep.')
             elif c['kind'] == 'how':
                 warnings.append(f'{where} (add-note): send how something works only when the user asked for it; the city is not a knowledge base')
             elif not str(c.get('task') or data.get('task') or '').strip():

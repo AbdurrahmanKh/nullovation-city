@@ -2,7 +2,7 @@
 name: nullovation-city
 description: For Nullovation City, the user's pixel-city project tracker. Writes tasks or a whole plan as a JSON file the tool loads with Load plan or tasks, sends an update straight into the city's inbox from Claude Code, or designs a project's building as three concepts with image and animation prompts. Use it whenever the user says "create nullovation tasks", "nullovation tasks", "add this to nullovation", "update the city", or "nullovation-city"; when a copy from the city ends with "When you finish, send Nullovation City an update"; asks to build, plan, set up, or restructure a project for their city; pastes a project export (app "nullovation-city", kind "project") or a builder card; or asks for a building, block, or block art for a project, a redesign, or describes the building they want, even without naming the skill; and when a message says it is part of an attack. Not for changes to the city tool's own code, Asana tasks (create-asana-task), or to-do lists not meant for the city.
 metadata:
-  version: "0.1.27"
+  version: "0.1.28"
 compatibility: Nullovation City 0.1.36 or later for updates, 0.1.53 a task's shift, 0.1.55 wizard rounds, 0.1.68 an update's task, 0.1.71 notes in a task, 0.2.10 an update's T3 thread, 0.2.17 mocks, attachments and decisions notes, 0.3.24 those on their task, 1.0.0 attacks, 1.0.7 Commit and push, 1.0.21 letting go, 1.0.22 early tries, 1.0.23 attack waves, 1.0.24 Extra review, 1.0.32 reading its code, 1.0.35 Needs a mock, 1.0.36 the push rocket, 1.1.13 the cafe, 1.1.26 leaving an attack, 1.1.29 cafe meetings
 ---
 
@@ -140,7 +140,7 @@ Every copy from the city (a task, a note, a milestone, a project's status, the s
 
 **What to send, only what you know.** The rule above holds here too.
 - `done`: a task the work finished. Only when it is really finished; the user approves it before it counts. For the task the copy named, it is what offers the user Tick it on your finish: an update without it says work is left.
-- `add-note`: only the kinds under Notes, below, with its `kind`. Most updates send none.
+- `add-note`: only the kinds under Notes, below, with its `kind`, or an idea the user picked to keep. Most updates send none.
 - `add-tasks`: work that is left, only what the user asked for or agreed to, or what they said is still to do. Each task has a description written as above.
 - `edit-description`: only when what the task is changes, which is rare. Never to record what is done or left, decisions, or a round's answers: the task's history stays in the conversation. The user approves it first.
 - `add-link`: a document you made for the user to read, such as a plan or a design document. Never a folder, a mock (it goes in the Mocks note), or a file the user gave you.
@@ -155,6 +155,7 @@ Every copy from the city (a task, a note, a milestone, a project's status, the s
 - `mocks`, titled "Mocks": one note listing every mock made for the task, the earlier rounds too, one line each, with its file. Send it as soon as a mock is made: it takes Needs a mock off the task.
 - `attachments`, titled "Important attachments": files the user gave you that the task will need again, one line each, with where it is.
 - `how`: how something works or where something is, only when the user asks for one. It goes with the user's notes, one per topic by its title.
+- An idea the user picked to keep, as when a round offers Idea beside Add and No: a note of its own with the user's notes, `"icon": "bulb"` and no `kind`, its title the idea and its text what it is about. Never an idea they did not pick.
 
 A decision, mocks and attachments go only in the task they are about (the note's `task`, else the update's), never with the user's notes: with no task in the summary to name, send none, and the city leaves out one naming a task it does not have. A task keeps one of each, never a second: to add a decision or a mock, send the note again with its title and kind, and the city brings it up to date. So send the whole note, every line it held and what is new; an open task's notes are in the summary, under the task. One note of a kind per task in an update.
 
