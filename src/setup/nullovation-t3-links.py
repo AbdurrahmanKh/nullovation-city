@@ -90,11 +90,12 @@ Since 1.0.23 each task of an attack runs on a model and effort of its own, and s
 analysis or by hand: a task that has a conversation already has it changed there first (t3 thread configure). In a
 running attack the city changes one with t3/tune-<id>.json. An attack goes in waves: each is a run of its own here, with
 its own merges, full tests and push. With the city's Auto start waves on, the click that starts one carries the waves
-after it: the watcher starts the next by itself once the one before is merged whole and pushed, one task a look. A task
-let go of or not started, a stop, or a folder that is not ready, and it waits for you, the city saying why. Until a wave
-starts the city can change it: it sends the waves to come again, by a link as the click did, and they take the place of
-those before. Each task of a wave that starts by itself is told when its copy was made, and to read how it stands now in
-the city's summary (city/summary.json) before anything else; one ticked off since is not started.
+after it: the watcher starts the next by itself once the one before is merged and pushed, but for what you let go of, one
+task a look. A task not started, one in the next wave that waits for a task you let go of, a stop, or a folder that is not
+ready, and it waits for you, the city saying why. Until a wave starts the city can change it: it sends the waves to come
+again, by a link as the click did, and they take the place of those before. Each task of a wave that starts by itself is
+told when its copy was made, and to read how it stands now in the city's summary (city/summary.json) before anything
+else; one ticked off since is not started.
 
 The watcher also says since when each task of an attack, its merge and its last step stand as they do (stateAt), and a
 command of Claude's since it runs (runsAt), so the city's tiles say for how long.
@@ -154,7 +155,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 9                                          # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 10                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -1330,10 +1331,13 @@ def read_attack_tasks(raw, branches):
         agent, why = read_agent(t, 'A task in the attack')
         if why:
             return None, why
+        ident = t.get('id')                       # the city's own name for the task, and the tasks it waits for
+        after = [x for x in t['after'] if isinstance(x, str) and TASK_KEY.match(x)][:10] if isinstance(t.get('after'), list) else []
         keys.add(key)
         branches.add(branch)
         title = re.sub(r'\s+', ' ', t.get('title') if isinstance(t.get('title'), str) else '').strip()[:200] or 'A task'
         tasks.append({'key': key, 'branch': branch, 'thread': thread, 'left': left, 'message': message, 'title': title, 'kind': 'think' if t.get('kind') == 'think' else 'build',
+                      **({'id': ident} if isinstance(ident, str) and TASK_KEY.match(ident) else {}), **({'after': after} if after else {}),
                       **({'agent': agent} if agent['provider'] else {})})
     if not tasks or len(tasks) > ATTACK_TASKS:
         return None, 'The attack has no task in it.' if not tasks else 'An attack starts at most ' + str(ATTACK_TASKS) + ' tasks at once.'
@@ -1421,6 +1425,15 @@ def branch_work(folder, branch, base):
     else:
         path = None
     return {'there': True, 'work': (int(n) if code == 0 and n.isdigit() else 0) + changes, 'changes': changes, 'path': path}
+
+
+def left_behind(run, ticked):
+    """The tasks an attack has let go of, in this wave and the ones before it, that are still to be built, {id: title}: not
+    one merged after all, nor one ticked off since. A record from before tasks had an id goes by its key."""
+    rows = [(t.get('id') or k, t) for k, t in run['tasks'].items()]
+    left = {**(run.get('left') or {}), **{i: t['title'] for i, t in rows if t['state'] == 'let'}}
+    built = {i for i, t in rows if t['state'] == 'merged'}
+    return {i: title for i, title in left.items() if i not in built and title not in ticked}
 
 
 def city_says(claude, project):
@@ -1526,7 +1539,7 @@ def start_one(run, t, results, now):
     else:
         res = fresh()
     ok, on = bool(res.get('ok')), runs_on(agent) if new or (own.get('provider') and not kept) else {}
-    rec = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': res.get('thread', '') if ok else '', **({'from': came} if came else {}),
+    rec = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': res.get('thread', '') if ok else '', **({'from': came} if came else {}), **({'id': t['id']} if t.get('id') else {}),
            **({'ask': t['message'] + ('\n\n' + copied_at(t, run, results) if t.get('asOf') else '')} if ok else {}),       # what the task asked, for the one who reviews it (1.0.24)
            **({'agent': own} if own.get('provider') else {}), **({'on': on} if on else {}), **({'agentWhy': kept, 'agentAt': now} if ok and kept else {}),
            'state': 'working' if ok else 'failed', 'since': now, **({} if ok else {'why': str(res.get('error') or '')[:300]})}
@@ -3402,18 +3415,28 @@ class Watcher:
             run.pop('queue')
 
     def follow_on(self, run, runs, now):
-        """The wave after a finished one, started by itself (his tick in the Attack panel, off until he turns it on): only
-        when the one before is merged whole and over in order, and its folder is ready, whatever the attacks on other
-        buildings are doing. Anything less, and it waits for him, the city saying why (held): what comes after would be
-        built on it. Its tasks are as the city last told them, so one ticked off since is left out, and a wave with no other;
-        the rest are told to read how they stand now (asOf; Attack UX: Methodical, Round 1, 11)."""
+        """The wave after a finished one, started by itself (his tick in the Attack panel, off until he turns it on): once
+        the one before is over with every task merged but the ones he let go of (his task "Auto start waves should not stop
+        because I let go of a task"), and its folder is ready, whatever the attacks on other buildings are doing. It waits for
+        him, the city saying why (held), when a task he did not let go of is not merged, when something in the next wave waits
+        for one he did, or when the folder is not ready: what comes after would be built on it. One he put back in a wave to
+        come is no longer let go of. Its tasks are as the city last told them, so one ticked off since is left out, and a wave
+        with no other; the rest are told to read how they stand now (asOf; Attack UX: Methodical, Round 1, 11)."""
         then, (still, gone) = run.pop('then'), city_says(self.folder, run['project'])
         while then and all(t['title'] in gone for t in then[0]['tasks']):
             then = then[1:]
         if run.get('stopped') or not then or then[0]['attack'] in runs:
             return None
-        if not all(t['state'] == 'merged' for t in run['tasks'].values()):
+        if not all(t['state'] in ('merged', 'let') for t in run['tasks'].values()):
             run['held'] = 'A task of the wave before it is not merged.'
+            return None
+        left = left_behind(run, gone)
+        coming = {t.get('id') or t['key'] for w in then for t in w['tasks']}
+        wait = next(((t['title'], left[i]) for t in then[0]['tasks'] if t['title'] not in gone for i in t.get('after') or [] if i in left and i not in coming), None)
+        if wait:
+            cut = lambda s: s if len(s) <= 60 else s[:57].rstrip() + '...'
+            run['held'] = '\u201c' + cut(wait[0]) + '\u201d waits for \u201c' + cut(wait[1]) + '\u201d, which you let go of.'
+            watch_log('The next wave on ' + str(run.get('project')) + ' waits: ' + run['held'])
             return None
         fs = folder_state(run['folder'])
         if running_in(runs, run['folder']) or not fs.get('ok') or fs.get('branch') != run['base']:
@@ -3423,11 +3446,14 @@ class Watcher:
         g = then[0]
         nxt = new_run({'attack': g['attack'], 'project': run['project'], 'folder': run['folder'], 'provider': run.get('provider', ''), 'model': run.get('model', ''), 'effort': run.get('effort', ''),
                        'merge': run.get('mergeAgent'), 'then': then[1:], 'review': run.get('review'), 'reviewer': run.get('reviewAgent'), 'readFirst': run.get('readFirst')}, fs, now)
+        if left:
+            nxt['left'] = left                    # still let go of: a wave after this one may wait for one of them
         asked = run.get('thenAt') or run.get('started') or now
         nxt['queue'] = [{**t, 'asOf': asked, **({'kind': 'think' if still[t['title']].get('needsRound') is True else 'build'} if t['title'] in still else {})} for t in g['tasks'] if t['title'] not in gone]
         for t in nxt['queue']:
             nxt['order'].append(t['key'])
-            nxt['tasks'][t['key']] = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': '', 'state': 'starting', 'since': now, **({'agent': t['agent']} if t.get('agent') else {})}
+            nxt['tasks'][t['key']] = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': '', 'state': 'starting', 'since': now, **({'id': t['id']} if t.get('id') else {}),
+                                      **({'agent': t['agent']} if t.get('agent') else {})}
         return nxt
 
     def step_tasks(self, run, now):

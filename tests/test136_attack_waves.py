@@ -228,6 +228,8 @@ with sync_playwright() as p:
     c = asks()[-1]
     ok('ticked, the watcher is given the waves to come, with what Claude is told of each task, by a link as the click that starts an attack is', len(asks()) == n + 1 and c['do'] == 'waves' and c['attack'] == a2['attack'] and 'tasks' not in c
        and [[t['title'] for t in g['tasks']] for g in c['then']] == [[T3t], [T5]] and c['then'][0]['tasks'][0]['message'].startswith('# Task: ') and opened() == 'nullovation-t3:attack/' + c['id'], c)
+    waits = c['then'][0]['tasks'][0]
+    ok('each task goes with the city\'s name for it, and with what it waits for, so none starts past one let go of', (waits['id'], waits.get('after'), 'after' in c['then'][1]['tasks'][0], a2['tasks'][0]['id']) == (ids[T3t], [ids[T2]], False, ids[T2]), (waits, a2['tasks'][0]))
     answers('attack', c, ok=True, attack=a2['attack'], then=[g['attack'] for g in c['then']])
     ok('and each says it starts by itself', [w['say'] for w in rn()][2:] == [SOME, SOME], rn())
     watch([over, w2('working', then=[g['attack'] for g in c['then']])])

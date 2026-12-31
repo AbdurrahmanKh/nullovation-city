@@ -198,7 +198,38 @@ try:
     (copy('b1x') / 'b1x.txt').write_text('x', encoding='utf-8'); commit(copy('b1x'), 'x'); done('b2', 'b1x', th); status[view('b2')['merge']['thread']] = 'running'
     write('let', 't3-attack-let', {'attack': 'b2', 'do': 'let', 'key': 'b2x'}); status[th['b2x']] = 'idle'; look(2)
     merged('b2', 'b1x', '2.0.2'); result('b2', 'finish.json', {'result': 'committed'}); status[view('b2')['merge']['thread']] = 'idle'; look(2)
-    ok('a task let go of, and the wave after it waits for you, the city told why', view('b2')['state'] == 'finished' and 'b3' not in views() and 'then' not in view('b2'), view('b2'))
+    ok('a task let go of, which nothing in the next wave waits for, holds nothing: the next starts by itself (his task "Auto start waves should not stop because I let go of a task")',
+       view('b2')['state'] == 'finished' and 'held' not in view('b2') and view('b3')['state'] == 'running', view('b2'))
+    write('let', 't3-attack-let', {'attack': 'b3', 'do': 'stop'}); look(3)
+
+    # ---------- a task let go of, and what waits for it ----------
+    W = lambda key, title, after=(): {**T(key, title), 'id': 'id-' + key, **({'after': ['id-' + a for a in after]} if after else {})}
+    def let_go_wave(aid, nxt, first=None, third=None):       # a wave of two: one merged, one let go of
+        a, b, s = aid + 'a', aid + 'b', aid + 's'
+        then = [{'attack': nxt, 'tasks': first or [W(s + 'n', 'Snow paths', [b])]}, *([{'attack': nxt + '3', 'tasks': third}] if third else [])]
+        t = attack(aid, [W(a, 'Kept ' + aid), W(b, 'The snow ' + aid)], then=then); status.update({x: 'running' for x in t.values()}); look()
+        (copy(a) / (a + '.txt')).write_text(a, encoding='utf-8'); commit(copy(a), a); done(aid, a, t); status[view(aid)['merge']['thread']] = 'running'
+        write('let', 't3-attack-let', {'attack': aid, 'do': 'let', 'key': b}); status[t[b]] = 'idle'; look(2)
+        return a
+    def end_wave(aid, a, version):
+        merged(aid, a, version); result(aid, 'finish.json', {'result': 'committed'}); status[view(aid)['merge']['thread']] = 'idle'; look(2)
+    a = let_go_wave('w1', 'x1'); end_wave('w1', a, '2.0.20')
+    ok('something in the next wave waits for the task let go of: it does not start, and says which waits for which',
+       'x1' not in views() and view('w1')['state'] == 'finished' and 'Snow paths' in view('w1').get('held', '') and 'The snow w1' in view('w1').get('held', ''), view('w1'))
+    a = let_go_wave('w2', 'x2', first=[W('other', 'Something else')], third=[W('later', 'Waits later', ['w2b'])]); end_wave('w2', a, '2.0.21')
+    ok('one two waves on that waits for it holds nothing yet', view('x2')['state'] == 'running' and 'held' not in view('w2'), view('w2'))
+    look(); th = {t['key']: t['thread'] for t in view('x2')['tasks']}; status.update({x: 'running' for x in th.values()}); look()
+    whole('x2', 'other', th, '2.0.22'); look(2)
+    ok('and does when its own wave is next: the attack still knows what was let go of', 'x23' not in views() and 'Waits later' in view('x2').get('held', ''), view('x2'))
+    a = let_go_wave('w3', 'x3', first=[{**W('w3z', 'The snow again'), 'id': 'id-w3b'}, W('paths3', 'Snow paths', ['w3b'])]); end_wave('w3', a, '2.0.23')
+    ok('put back into the next wave it is no longer let go of', view('x3')['state'] == 'running' and 'held' not in view('w3'), view('w3'))
+    write('let', 't3-attack-let', {'attack': 'x3', 'do': 'stop'}); look(3)
+    (claude / 'city').mkdir(exist_ok=True)
+    (claude / 'city' / 'summary.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 'city-summary', 'projects': [{'name': 'Garden planner', 'milestones': [{'name': 'x', 'open': [], 'done': ['The snow w4']}]}]}), encoding='utf-8')
+    a = let_go_wave('w4', 'x4'); end_wave('w4', a, '2.0.24')
+    ok('one ticked off since is built, so nothing waits for it', 'held' not in view('w4') and view('x4')['state'] == 'running', view('w4'))
+    write('let', 't3-attack-let', {'attack': 'x4', 'do': 'stop'}); look(3)
+    (claude / 'city' / 'summary.json').unlink()
 
     # ---------- when it does not ----------
     n = 0
@@ -240,7 +271,7 @@ try:
 
     # ---------- a wave that starts by itself has its tasks as they are then (Attack UX: Methodical, Round 1, 11) ----------
     write('let', 't3-attack-let', {'attack': 'e2', 'do': 'stop'}); look(3); ok('(that one is stopped)', view('e2')['state'] == 'finished', view('e2')['state'])
-    (claude / 'city').mkdir()
+    (claude / 'city').mkdir(exist_ok=True)
     city = lambda text: (claude / 'city' / 'summary.json').write_text(text, encoding='utf-8')
     city(json.dumps({'app': 'nullovation-city', 'kind': 'city-summary', 'projects': [{'name': 'Recipe box', 'milestones': [{'name': 'x', 'open': [], 'done': ['F changed since']}]}, {'name': 'Garden planner', 'milestones': [
         {'name': 'The plan', 'open': [{'task': 'F changed since', 'needsRound': True}], 'done': ['F ticked off', 'F changed since'], 'waiting': [{'task': 'F comes back', 'back': '2027-01-04'}]}]}]}))

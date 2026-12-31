@@ -1324,7 +1324,8 @@ const Attack = (() => {
   }
 
   /* ---------- starting it ---------- */
-  const keyOf = (t, used) => { let k = (String(t.id).replace(/[^A-Za-z0-9_-]/g, '') || 'task').slice(-40); while (used.has(k)) k = ('x' + k).slice(-40); used.add(k); return k; };
+  const helperName = id => String(id).replace(/[^A-Za-z0-9_-]/g, '').slice(-40) || 'task';     // as the T3 helper takes a name
+  const keyOf = (t, used) => { let k = helperName(t.id); while (used.has(k)) k = ('x' + k).slice(-40); used.add(k); return k; };
   const slug = s => String(s).toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'task';
   function branchOf(t, key) {
     const d = new Date(), day = d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0');
@@ -1390,11 +1391,12 @@ const Attack = (() => {
       const key = keyOf(t, used), think = needsRound(t), left = leftIn(t, folder);
       const th = talkOf(t), on = !!th;
       const fresh = branchOf(t, key) + (left ? '-' + Date.now().toString(36).slice(-4) : '');   // never the branch it starts from; the helper takes it too, should that conversation be gone from T3
-      return { t, key, kind: think ? 'think' : 'build', branch: left && on ? left.branch : fresh, fresh, left: left ? left.branch : '', thread: on ? th.id : '', own: ownAgent(p, t.id),
+      const waits = waitsFor(p, t.id);        // so a wave never starts by itself past a task you let go of that it needs
+      return { t, key, kind: think ? 'think' : 'build', branch: left && on ? left.branch : fresh, fresh, left: left ? left.branch : '', thread: on ? th.id : '', own: ownAgent(p, t.id), after: waits ? waits.left.map(y => helperName(y.id)) : [],
         message: taskForClaude(p, t, Date.now(), { ask: think }) };
     });
   }
-  const docOf = x => ({ key: x.key, title: x.t.text, kind: x.kind, branch: x.fresh, ...(x.left ? { left: x.left } : {}), thread: x.thread, ...agentDoc(x.own), message: x.message });
+  const docOf = x => ({ key: x.key, id: helperName(x.t.id), ...(x.after.length ? { after: x.after } : {}), title: x.t.text, kind: x.kind, branch: x.fresh, ...(x.left ? { left: x.left } : {}), thread: x.thread, ...agentDoc(x.own), message: x.message });
   const recOf = x => ({ id: x.t.id, key: x.key, title: x.t.text.slice(0, 200), branch: x.branch, ...joinedAs(x.t) });
   /* The waves that start by themselves go with a click, each with its tasks' copies: the watcher starts each once the one
      before is pushed, the city open or closed, so nothing in the Claude folder can start Claude by itself. */
@@ -2090,7 +2092,7 @@ const Attack = (() => {
   }
   /* Over the waves: whose they are, the tick (C1, his words: "auto start waves"), off until he turns it on, a way back to
      his own after Claude's took their place (B2), and an x that lets them go. */
-  const AUTO_TIP = 'Each wave starts by itself once the one before is merged whole, tested and pushed. When a task stops, or you let go of one, the next wave waits for you. Off, every wave waits for you to start it';
+  const AUTO_TIP = 'Each wave starts by itself once the one before is merged, tested and pushed, without what you let go of. It waits for you when a task did not start, or when something in it waits for a task you let go of. Off, every wave waits for you to start it';
   const autoEl = (key, on, off, set) => h('label', { class: 'atk-auto', title: off || AUTO_TIP }, h('input', { type: 'checkbox', class: 'cb', checked: on, disabled: !!off && !on, 'data-key': key, onchange: e => set(e.target.checked) }), h('span', null, 'Auto start waves'));
   const OLD_T3 = 'Run the T3 setup again first, in Settings, Links';
   function sortedEl(p, ws) {

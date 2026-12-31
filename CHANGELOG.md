@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.20 (2026-12-31)
+
+Auto start waves goes on past a task you let go of (his task "Auto start waves should not stop because I let go of a task").
+- **A task let go of** no longer holds the next wave back: it starts by itself once every other task is merged, tested and pushed.
+- **Unless something waits for it:** when a task in the next wave waits for the one you let go of, in this wave or an earlier one, the wave waits for you and says which waits for which.
+- **As before,** it waits for you, saying why, when a task you did not let go of is not merged, or when the folder is not ready.
+- **The tick's tooltip** says so.
+- **The T3 watcher** needs the T3 setup run again, in Settings, Links; until then a task let go of still holds the next wave.
+
 ## 1.1.19 (2026-12-31)
 
 A running attack shows as a wall of pictures too, one for each task (his task "Show an attack as a wall of pictures, one for each task", from Attack UX: Creative, Round 1).
