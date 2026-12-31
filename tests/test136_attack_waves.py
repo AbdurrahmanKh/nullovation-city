@@ -183,7 +183,7 @@ with sync_playwright() as p:
 
     # ---------- a wave can be changed until it starts (A3) ----------
     n = len(asks())
-    lift(T5); ok('the waves not started stand at the top while a task of theirs is dragged', strip() == ['2A plan you can keep', '3Wave 3', '+ New wave'], strip()); drop('.atk-strip-box', 0)
+    lift(T5); ok('the waves not started stand at the top while a task of theirs is dragged, after the one at work', [b[:1] for b in strip()] == ['1', '2', '3', '+'], strip()); drop('.atk-strip-box:not(.now)', 0)
     ok('a task goes from one to another, and nothing is asked of T3', [w['rows'] for w in rn()] == [[T4, T1, LAST], [T2, T5], [T3t]] and len(asks()) == n, rn())
     pg.click('[data-key="add"]'); pg.wait_for_timeout(100); lift(T5); drop('.atk-add .atk-tasks')
     ok('and out of the attack, among the rest of its tasks', [w['rows'] for w in rn()] == [[T4, T1, LAST], [T2], [T3t]] and texts('.atk-add .atk-task-text') == [T5] and btn()[0] == 'Attack1/4', (rn(), texts('.atk-add .atk-task-text')))
@@ -233,7 +233,7 @@ with sync_playwright() as p:
     answers('attack', c, ok=True, attack=a2['attack'], then=[g['attack'] for g in c['then']])
     ok('and each says it starts by itself', [w['say'] for w in rn()][2:] == [SOME, SOME], rn())
     watch([over, w2('working', then=[g['attack'] for g in c['then']])])
-    lift(T5); drop('.atk-strip-box', 0); c = asks()[-1]
+    lift(T5); drop('.atk-strip-box:not(.now)', 0); c = asks()[-1]
     ok('a change then is told too', c['do'] == 'waves' and [[t['title'] for t in g['tasks']] for g in c['then']] == [[T3t, T5]] and [w['rows'] for w in rn()][2:] == [[T3t, T5], []], (c, rn()))
     quiet(); answers('attack', c, ok=False, error='That wave is over already.')
     ok('one T3 does not take is put back, and said', [w['rows'] for w in rn()][2:] == [[T3t], [T5]], (rn(), toast()))
@@ -288,6 +288,57 @@ with sync_playwright() as p:
     pg.click('#toast button:has-text("Undo")'); pg.wait_for_timeout(150); ok('with Undo', heads() == ['All of it', 'The rest'] and has('.atk-was'), heads())
     ok('the one in no wave is folded away', not has('.atk-none .atk-task'), text('.atk-none')); pg.click('[data-key="loose"]'); pg.wait_for_timeout(400)
     lift(T5); drop('.atk-wave', 1); ok('Claude\'s, changed by him, say so', plan()['hand'] == 'changed', text('.atk-sorted .note'))
+    # ---------- the wave at work takes a task (his task "I want to be able to add to working wave") ----------
+    pg.set_viewport_size({'width': 1440, 'height': 1000})
+    ev(f"""() => {{ const p = getProject('{gp}'); p.attacks = []; for (const t of p.todos) {{ delete t.threads; delete t.left; }} p.attackPlan = {{ waves: [{{ name: '', tasks: [{{ id: '{ids[T1]}' }}] }}, {{ name: '', tasks: [{{ id: '{ids[T2]}' }}, {{ id: '{ids[T3t]}' }}] }}], at: Date.now(), hand: 'made' }}; changed(p); Attack._test.show('new'); Attack._test.pick('{gp}', ['{ids[T1]}', '{ids[T2]}', '{ids[T3t]}']); }}"""); pg.wait_for_timeout(150)
+    watch(); quiet(); pg.click('#atkGo'); pg.wait_for_timeout(400); a = asks()[-1]
+    started = lambda x, **kw: answers('attack', x, ok=True, attack=x['attack'], env='env-1', base='main', tasks=[{'key': t['key'], 'ok': True, 'thread': 'mcp:w-' + t['key'], 'branch': t['branch']} for t in x['tasks']], **kw)
+    started(a); watch([run(a, 'working')])
+    work = lambda: [w['rows'] for w in rn() if w['at'] == 'work'][0]
+    later = lambda: [w['rows'] for w in rn() if w['at'] == 'later']
+    asked = lambda: text('.s-work .atk-sure p')
+    n = len(asks()); lift(T2)
+    ok('while a task of a wave to come is dragged, the wave at work stands first at the top', len(strip()) == 3 and has('.atk-strip-box.now') and strip()[0].startswith('1'), strip())
+    drop('.atk-strip-box.now')
+    ok('dropped on it, it asks in that wave first, and nothing is sent or moved', T2 in (asked() or '') and len(asks()) == n and later() == [[T2, T3t]] and focus().startswith('sure-join:'), (asked(), later(), focus()))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(120)
+    ok('Esc leaves it where it was', not has('.atk-sure') and later() == [[T2, T3t]] and focus() == 't-' + ids[T2], (later(), focus()))
+    lift(T2); drop('.atk-rwave.s-work'); pg.screenshot(path=str(SHOTS / 'test136_join.png'))
+    ok('its section takes it as well', T2 in (asked() or ''), asked())
+    quiet(); pg.click('.atk-sure-yes'); pg.wait_for_timeout(400); x = asks()[-1]
+    ok('Start it sends it into the wave at work, and it leaves the wave it waited in', len(asks()) == n + 1 and x['attack'] == a['attack'] and [t['title'] for t in x['tasks']] == [T2] and work()[:-1] == [T1, T2] and later() == [[T3t]], (x.get('tasks'), rn()))
+    answers('attack', x, ok=False, error='T3 did not take it.')
+    ok('one T3 does not start goes back to its wave', work()[:-1] == [T1] and later() == [[T2, T3t]], (rn(), toast()))
+    key('ArrowUp', T2)
+    ok('Alt and the up arrow from the first wave to come ask the same', T2 in (asked() or ''), asked())
+    pg.click('[data-key^="not-join:"]'); pg.wait_for_timeout(120)
+    pg.click('[data-key="add"]'); pg.wait_for_timeout(200); lift(T4); drop('.atk-rwave.s-work')
+    ok('one from Add more can be dropped on it too', T4 in (asked() or ''), asked())
+    quiet(); pg.click('.atk-sure-yes'); pg.wait_for_timeout(400); x = asks()[-1]; started(x)
+    ok('and joins it', [t['title'] for t in x['tasks']] == [T4] and T4 in work(), rn())
+    pg.click('[data-key^="see-pictures-"]'); pg.wait_for_timeout(200); lift(T2); drop('.atk-rwave.s-work')
+    ok('the wave at work takes one while it shows as pictures too', T2 in (asked() or '') and has('.s-work .atk-wall .atk-card'), asked())
+    pg.screenshot(path=str(SHOTS / 'test136_join_wall.png'))
+    pg.click('[data-key^="not-join:"]'); pg.wait_for_timeout(120)
+    now = int(ev('() => Date.now()'))
+    traced = run(a, 'working'); traced['tasks'][0]['track'] = {'at': now - 60000, 's': 'w1'}
+    watch([traced], tracks=1); pg.click('[data-key^="see-tracks-"]'); pg.wait_for_timeout(200); lift(T2); drop('.atk-rwave.s-work')
+    ok('and while it shows as tracks', T2 in (asked() or '') and has('.s-work .tk'), asked())
+    pg.screenshot(path=str(SHOTS / 'test136_join_tracks.png'))
+    pg.click('[data-key^="not-join:"]'); pg.wait_for_timeout(120); pg.click('[data-key^="see-list-"]'); pg.wait_for_timeout(200)
+    watch([run(a, 'working', then=[w['id'] for w in rec()['waves'][1:]])])
+    ev(f"() => {{ const p = getProject('{gp}'); p.attacks.slice(-1)[0].auto = true; changed(p, {{ touch: false }}); Attack.refresh(); }}"); pg.wait_for_timeout(150)
+    lift(T2); drop('.atk-rwave.s-work')
+    ok('with waves that start by themselves and a T3 setup from before, it cannot start, and says why', ev("() => document.querySelector('.atk-sure-yes').getAttribute('aria-disabled')") == 'true', asked())
+    n = len(asks()); pg.click('.atk-sure-yes', force=True); pg.wait_for_timeout(200)
+    ok('(and nothing is sent)', len(asks()) == n)
+    watch([run(a, 'working', then=[w['id'] for w in rec()['waves'][1:]])], pulling=1); ev("() => Attack.refresh()"); pg.wait_for_timeout(100)
+    ok('with the new one it can', not ev("() => document.querySelector('.atk-sure-yes').getAttribute('aria-disabled')"), asked())
+    pg.click('[data-key^="not-join:"]'); pg.wait_for_timeout(120)
+    watch([run(a, 'merged', state='finishing', finish={'state': 'working'})], pulling=1)
+    lift(T2); got = strip(); pg.mouse.up(); pg.wait_for_timeout(150)
+    ok('while the wave is at its last step it takes no task', got is not None and not any('1' == b[:1] for b in got) and not has('.atk-sure'), got)
+
     # how an older city kept them
     old = ev("""() => sanitizeProjects([{ id: 'x', name: 'X', todos: [], attackPlan: { groups: [{ name: 'G', needs: 'n', test: 't', tasks: [{ id: 'a' }] }], at: 5, auto: true },
       attacks: [{ id: 'a1', at: 9, folder: 'C:\\\\x', tasks: [{ id: 'a', key: 'a', title: 'A', branch: 'attack/a' }], then: [{ id: 'a2', name: 'Next', tasks: [{ id: 'b', key: 'b', title: 'B', branch: 'attack/b', ra: '' }] }] }] }])[0].p""")

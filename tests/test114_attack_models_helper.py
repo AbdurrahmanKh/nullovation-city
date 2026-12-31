@@ -298,6 +298,24 @@ try:
     said = (ROOT / '.claude' / 'skills' / 'nullovation-city' / 'references' / 'attack.md').read_text(encoding='utf-8').split('### A copy from before', 1)[-1].split('\n### ', 1)[0]
     ok('the skill\'s attack file says how a copy from before is read', all(x in said for x in ('`needsRound`', '`needsMock`', '`waiting`')), said[:300])
     ok('a summary that cannot be read stops nothing', view('h2')['state'] == 'running' and starts()[-1]['message'].startswith('# Task: H two'), list(views()))
+    # ---------- one dragged into the wave at work is not built again (his task "I want to be able to add to working wave") ----------
+    write('let', 't3-attack-let', {'attack': 'h2', 'do': 'stop'}); look(3)
+    th = attack('i1', [T('i1x', 'I one')], then=[{'attack': 'i2', 'tasks': [T('i2x', 'I two')]}, {'attack': 'i3', 'tasks': [T('i3x', 'I three'), T('i4x', 'I four')]}]); status[th['i1x']] = 'running'; look()
+    th.update(attack('i1', [T('i2x', 'I two'), T('i3x', 'I three')])); status.update({x: 'running' for x in th.values()}); look()
+    ok('tasks of the waves to come join the wave at work', [t['title'] for t in view('i1')['tasks']] == ['I one', 'I two', 'I three'] and say()['pulling'] == 1, view('i1')['tasks'])
+    for i, k in enumerate(('i1x', 'i2x', 'i3x')):
+        git(copy(k), 'merge', '-q', '--no-edit', 'main'); (copy(k) / (k + '.txt')).write_text(k, encoding='utf-8'); commit(copy(k), k); done('i1', k, th)
+        status[view('i1')['merge']['thread']] = 'running'; merged('i1', k, '2.3.' + str(i))
+    result('i1', 'finish.json', {'result': 'committed'}); status[view('i1')['merge']['thread']] = 'idle'; look(3)
+    ok('the next wave does not start them again: a wave with none left is passed over', 'i2' not in views() and view('i3')['state'] == 'running' and [t['title'] for t in view('i3')['tasks']] == ['I four'], (list(views()), views().get('i3')))
+    write('let', 't3-attack-let', {'attack': 'i3', 'do': 'stop'}); look(3)
+    th = attack('j1', [T('j1x', 'J one')], then=[{'attack': 'j2', 'tasks': [T('j2x', 'J two'), T('j3x', 'J three')]}]); status[th['j1x']] = 'running'; look()
+    th.update(attack('j1', [T('j2x', 'J two')])); status.update({x: 'running' for x in th.values()}); look()
+    write('let', 't3-attack-let', {'attack': 'j1', 'do': 'let', 'key': 'j2x'}); status[th['j2x']] = 'idle'; look(2)
+    git(copy('j1x'), 'merge', '-q', '--no-edit', 'main'); (copy('j1x') / 'j.txt').write_text('j', encoding='utf-8'); commit(copy('j1x'), 'j'); done('j1', 'j1x', th)
+    status[view('j1')['merge']['thread']] = 'running'; merged('j1', 'j1x', '2.3.9')
+    result('j1', 'finish.json', {'result': 'committed'}); status[view('j1')['merge']['thread']] = 'idle'; look(3)
+    ok('one that joined and was let go of since is not started again by the wave it waited in', 'j2' in views() and [t['title'] for t in view('j2')['tasks']] == ['J three'], (list(views()), views().get('j2')))
     import importlib.util
     spec = importlib.util.spec_from_file_location('helper', SETUP); H2 = importlib.util.module_from_spec(spec); spec.loader.exec_module(H2)
     was, now = {'id': 'x', 'tasks': {}, 'order': [], 'then': ['old'], 'thenAt': 5}, {'id': 'x', 'tasks': {}, 'order': [], 'then': ['new'], 'thenAt': 9}

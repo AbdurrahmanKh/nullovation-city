@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.23 (2026-12-31)
+
+The wave at work takes a task too, dragged onto it (his task "I want to be able to add to working wave").
+- **Dropped on it,** from a wave to come or from Add more, onto its section or onto Wave 1, now, first among the boxes at the panel's top. Alt and the up arrow from the first wave to come does the same.
+- **It asks first,** since Claude starts there and then: it names the task and the wave it leaves, and says what the task waits for when that is not built yet. A task T3 does not start goes back where it was.
+- **In every view:** the wave takes one while it shows as a list, as pictures or as tracks, but not at its full tests.
+- **With Auto start waves on,** a task taken into the wave at work is not started again when its old wave starts. This needs the T3 setup run again, in Settings, Links; until then Start it is off for such a task and says so.
+
 ## 1.1.22 (2026-12-31)
 
 A leader talks inside its building again (his task "Leader has no voice anymore", Leader Voices, Round 1).

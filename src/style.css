@@ -3127,9 +3127,10 @@ h4.atk-none-h { margin: 0; font: 400 14px/1.2 var(--f-pixel); font-variant-ligat
 .atk-view > .atk-strip { margin-bottom: -12px; }                /* no gap of its own */
 .atk-strip-in { position: absolute; inset: -5px -4px auto; display: flex; flex-wrap: wrap; gap: 8px; padding: 13px 4px 10px; background: #241D3A; box-shadow: 0 4px 0 rgba(10, 8, 18, .5); }
 .atk-strip-box { flex: 1 1 120px; min-width: 0; display: flex; align-items: center; gap: 7px; padding: 9px 10px; font-size: 13px; color: var(--ink); background: var(--field); border: 2px dashed #8A7FB0; }
+.atk-strip-box.now { border-color: #FF8B6B; }                    /* the wave at work: a drop there starts the task, once you say so */
 .atk-strip-box.over { border-color: #FFD27A; background: rgba(255, 210, 122, .16); }
 .atk-strip-box.new { justify-content: center; color: var(--ink-soft); }
-.dragging-wave .atk-strip-box.new { display: none; }
+.dragging-wave .atk-strip-box.new, .dragging-wave .atk-strip-box.now { display: none; }
 .atk-strip-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 /* and a running attack's, all of them (A2) */
 .atk-rwave { position: relative; margin: 0 0 14px; }          /* the leader paces on the rows' top line of the one at work */

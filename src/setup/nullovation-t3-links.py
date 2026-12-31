@@ -159,7 +159,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 11                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 12                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -3492,8 +3492,11 @@ class Watcher:
         him, the city saying why (held), when a task he did not let go of is not merged, when something in the next wave waits
         for one he did, or when the folder is not ready: what comes after would be built on it. One he put back in a wave to
         come is no longer let go of. Its tasks are as the city last told them, so one ticked off since is left out, and a wave
-        with no other; the rest are told to read how they stand now (asOf; Attack UX: Methodical, Round 1, 11)."""
+        with no other; the rest are told to read how they stand now (asOf; Attack UX: Methodical, Round 1, 11). One he dragged into
+        the wave at work since, which T3 started there, is not started again, whether it is at work there or let go of since."""
         then, (still, gone) = run.pop('then'), city_says(self.folder, run['project'])
+        joined = {k for k, t in run['tasks'].items() if t.get('state') != 'failed'}      # in this wave already, so in none to come
+        then = [{**g, 'tasks': [t for t in g['tasks'] if t['key'] not in joined]} for g in then]
         while then and all(t['title'] in gone for t in then[0]['tasks']):
             then = then[1:]
         if run.get('stopped') or not then or then[0]['attack'] in runs:
@@ -4431,6 +4434,7 @@ class Watcher:
         settles['docs'] = 1                       # and brings a document or a picture a conversation names, for the city to open
         settles['tracks'] = 1                     # and keeps what each task of an attack was at, over its hours
         settles['waving'] = 1                     # and takes the waves to come of a running attack, changed
+        settles['pulling'] = 1                    # and does not start a task again that joined the wave before it
         settles['chats'] = 1                      # and keeps whole conversations, stops a turn and changes a model when asked (The Leader's Terminal)
         try:
             usage = self.usage.now()              # how much of Claude is used (1.0.18), T3 open or closed

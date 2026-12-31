@@ -37,6 +37,8 @@
    runs, and never starts them all at once: one attack goes through them in order, each merged, tested and pushed as an
    attack is, and after each it waits for Start wave 2 (A1), unless Auto start waves is ticked (C1). It shows all its waves
    (A2), and one can be changed until it starts (A3).
+   Since his task "I want to be able to add to working wave" the wave at work takes a task too: one dragged onto it, from a
+   wave to come or from Add more, asks first and then starts in it.
    Since 1.0.24 (his task "Add Extra review to an attack") Extra review, a box beside Attack for the whole attack, has a
    second Claude that never saw the work review each finished task and try it out while the others still build. What is
    critical is fixed before the task merges, once; the rest is a report, on the task's row, in its panel and in Past
@@ -724,6 +726,33 @@ const Attack = (() => {
      which has them as they were. */
   const canSort = a => !!a && !!a.waves && (!a.auto || between(a) || waving());
   const waving = () => T3.able('waving');
+  /* The wave at work takes a task too (his task "I want to be able to add to working wave"): dragged onto it from a wave
+     to come or from Add more. It starts Claude there and then, so it asks first, in that wave. One of a wave that would
+     start by itself needs a watcher that leaves it out there (pulling), or it would be built twice. */
+  const joinable = r => { if (!r || !r.a.waves || between(r.a)) return false; const v = viewOf(r.a); return !v || v.state === 'running'; };
+  const laterWith = (a, id) => laterOf(a).find(w => w.tasks.some(y => y.id === id));
+  const whyNotJoin = (a, id) => blocked('start it') || (a.auto && laterWith(a, id) && !T3.able('pulling') ? OLD_T3 : '');
+  /* it leaves the wave it waited in; where it was, for one T3 did not start */
+  function pull(a, id) {
+    const w = laterWith(a, id);
+    if (!w) return null;
+    const i = w.tasks.findIndex(y => y.id === id);
+    return { w: w.id, i, row: w.tasks.splice(i, 1)[0] };
+  }
+  function joinEl(r, id) {
+    const { p, a } = r, t = p.todos.find(x => x.id === id);
+    if (!joinable(r) || !t || !pickable(t) || inIt(a).some(x => x.id === id)) { sure = ''; return null; }
+    const from = laterWith(a, id), wait = waitsFor(p, id), no = whyNotJoin(a, id);
+    const words = 'Start \u201c' + lineTitle(t.text) + '\u201d now, in wave ' + waveNow(a).n + '?' + (from ? ' It leaves wave ' + from.n + '.' : '')
+      + (wait ? ' It waits for ' + wait.left.map(x => '\u201c' + lineTitle(x.text) + '\u201d').join(' and ') + ', not built yet.' : '') + (no ? ' ' + no + '.' : '');
+    return sureEl('join:' + id, words, 'Start it', () => join(id), '[data-key="t-' + CSS.escape(id) + '"]', no);
+  }
+  function join(id) {
+    const r = here(), t = r && r.p.todos.find(x => x.id === id);
+    if (!joinable(r) || !t || !pickable(t) || inIt(r.a).some(x => x.id === id) || whyNotJoin(r.a, id)) return;
+    sure = st.agent = ''; st.picked.delete(id);
+    start(r.p, r.a, [t], true);
+  }
   const waveState = a => ({ waves: JSON.parse(JSON.stringify(laterOf(a))), auto: !!a.auto });
   /* to: a wave's place, new, or none. A task put in a wave that is ticked, or empty, is ticked with it: it joins the attack. */
   function toWave(p, ids, to) {
@@ -748,6 +777,7 @@ const Attack = (() => {
   /* Alt and an arrow: up or down the waves, the ones in no wave under the last, and between the two a wave of its own. */
   function stepWave(p, t, down) {
     const { waves } = board(p), at = waves.findIndex(w => w.todos.includes(t)), last = waves.length - 1;
+    if (at === 0 && !down && joinable(runOf(p))) { ask('join:' + t.id); return; }
     const to = at < 0 ? (down && last >= 0 ? null : last < 0 ? 'new' : waves[last].i) : !down ? (at ? waves[at - 1].i : null) : at < last ? waves[at + 1].i : waves[at].todos.length > 1 ? 'new' : 'none';
     if (to == null || !toWave(p, [t.id], to)) return;
     if (to === 'none') opened.add(runOf(p) ? 'add' : 'loose');   // where it went, the keyboard still on it, or on the milestone folded over it
@@ -776,6 +806,7 @@ const Attack = (() => {
       e.preventDefault(); e.stopPropagation();
       const d = drag;
       drag = null; undrawn = false; view().classList.remove('dragging', 'dragging-wave');
+      if (to === 'now') { ask('join:' + d.ids[0]); return; }
       if (d.wave != null) moveWave(p, d.wave, to); else toWave(p, d.ids, to);
       draw();
     });
@@ -793,8 +824,12 @@ const Attack = (() => {
   }
   /* The boxes at the panel's top while something is dragged, so a drop is never far. They lie over the list, which stays
      where it was under the pointer. */
-  const stripEl = p => h('div', { class: 'atk-strip', 'aria-hidden': 'true' }, h('div', { class: 'atk-strip-in' }, board(p).waves.map(w => dropZone(h('span', { class: 'atk-strip-box' }, h('span', { class: 'atk-g-n' }, String(w.n)), h('span', { class: 'atk-strip-name', dir: 'auto' }, w.name)), p, w.i)),
-    dropZone(h('span', { class: 'atk-strip-box new' }, '+ New wave'), p, 'new')));
+  function stripEl(p) {
+    const r = runOf(p), now = joinable(r) ? waveNow(r.a) : null;
+    const box = (n, name, to, cls = '') => dropZone(h('span', { class: 'atk-strip-box' + cls }, h('span', { class: 'atk-g-n' }, String(n)), h('span', { class: 'atk-strip-name', dir: 'auto' }, name)), p, to);
+    return h('div', { class: 'atk-strip', 'aria-hidden': 'true' }, h('div', { class: 'atk-strip-in' }, now ? box(now.n, waveName(now) + ', now', 'now', ' now') : null,
+      board(p).waves.map(w => box(w.n, w.name, w.i)), dropZone(h('span', { class: 'atk-strip-box new' }, '+ New wave'), p, 'new')));
+  }
 
   /* What an attack runs besides its tasks, each on a model of its own: its merges, and its reviews (1.0.24). at: where the
      plan keeps it. */
@@ -1408,6 +1443,7 @@ const Attack = (() => {
     const next = !adding && a.auto && tuning() ? laterOf(a).filter(w => waveTasks(p, w).some(pickable)) : [];
     const ask = asker(p, folder, [...tasks, ...next.flatMap(w => waveTasks(p, w))], new Set(a.tasks.map(x => x.key)));
     const asked = ask(tasks), then = carried(p, next, ask);
+    if (adding && a.waves) for (const x of asked) x.from = pull(a, x.t.id);     // one dragged in from a wave to come leaves it
     const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, ...(effort ? { effort: effort.id } : {}) } : {}),
       ...(!adding && ownAgent(p, 'merge') ? { merge: agentDoc(ownAgent(p, 'merge')) } : {}),
       ...(!adding && ownAgent(p, 'review') ? { reviewer: agentDoc(ownAgent(p, 'review')) } : {}), ...(!adding && a.review ? { review: true } : {}), ...(!adding && a.readFirst ? { readFirst: true } : {}), tasks: asked.map(docOf),
@@ -1445,6 +1481,7 @@ const Attack = (() => {
     rec.tasks = rec.tasks.filter(x => !keys.has(x.key));
     if (!adding && w && id !== aid) { delete w.at; w.tasks = asked.map(x => ({ id: x.t.id, title: x.t.text.slice(0, 200) })); }
     else if (!adding && !rec.tasks.length) p.attacks = recordsOf(p).filter(a => a !== rec);
+    for (const x of asked) if (x.from) { const back = laterOf(rec).find(y => y.id === x.from.w); if (back && !back.tasks.some(y => y.id === x.from.row.id)) back.tasks.splice(x.from.i, 0, x.from.row); }
     changed(p, { touch: false });
     paintButton();
   }
@@ -1768,11 +1805,11 @@ const Attack = (() => {
       onclick: () => ask(x.key) }, 'Let go');
   }
   function ask(key) { sure = key; draw(); focusIn('[data-key="sure-' + CSS.escape(key) + '"]'); reveal('.atk-sure'); }
-  function sureEl(key, words, label, yes, from) {              // from: the button that asked, where the focus goes back
+  function sureEl(key, words, label, yes, from, off = '') {    // from: the button that asked, where the focus goes back
     const back = () => { sure = ''; draw(); focusIn(from); };
     return h('div', { class: 'atk-sure', role: 'group', 'aria-label': label, onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); back(); } } },
       h('p', null, words), h('span', { class: 'atk-acts' },
-        h('button', { class: 'btn btn-small atk-sure-yes', type: 'button', 'data-key': 'sure-' + key, onclick: yes }, label),
+        h('button', { class: 'btn btn-small atk-sure-yes', type: 'button', 'data-key': 'sure-' + key, 'aria-disabled': off ? 'true' : null, title: off ? off + '.' : null, onclick: () => { if (!off) yes(); } }, label),
         h('button', { class: 'btn btn-small btn-quiet', type: 'button', 'data-key': 'not-' + key, onclick: back }, 'Not yet')));
   }
   function letWords(a, x, s, v) {
@@ -2078,7 +2115,7 @@ const Attack = (() => {
     const { p, a } = r, taken = new Set([...inIt(a), ...laterOf(a).flatMap(w => w.tasks)].map(x => x.id)), sorts = canSort(a);          // one let go of can be taken up again
     const groups = byMilestone(p, t => isOpenTask(t) && !taken.has(t.id)), rest = between(a);
     const col = h('div', { class: 'atk-col atk-tasks' }, h('div', { class: 'atk-h-row' }, addBtn()),
-      a.waves && sorts && groups.length ? h('p', { class: 'note atk-more-say' }, (rest ? 'Drag' : 'Ticked, they join wave ' + waveNow(a).n + ' now. Or drag') + ' them to a wave that has not started.') : null,
+      a.waves && sorts && groups.length ? h('p', { class: 'note atk-more-say' }, (rest ? 'Drag them to a wave that has not started.' : 'Ticked, they join wave ' + waveNow(a).n + ' now. Or drag them onto a wave.')) : null,
       groups.length ? h('div', { class: 'atk-groups' }, groups.map(g => msGroup(p, g, groups.length, [], { rest, sorts: !!a.waves && sorts }))) : h('p', { class: 'note' }, 'Every unfinished task of it is in the attack.'));
     return a.waves && sorts ? dropZone(col, p, 'none') : col;
   }
@@ -2444,7 +2481,7 @@ const Attack = (() => {
      (Attack UX: Methodical, Round 1, 6), its rows, cards or tracks, and its last step (tasksIn); and those to come, dimmed, the next with its
      button once the one before is done (A1), each saying why it comes after the one before it. Those can be changed until they start (A3). */
   function wavesRun(r, tasksIn, stops) {
-    const { p, a } = r, now = waveNow(a), rest = between(a), later = laterOf(a), sorts = canSort(a) && !stops, still = stalled(a), places = placesOf(p);
+    const { p, a } = r, now = waveNow(a), rest = between(a), later = laterOf(a), sorts = canSort(a) && !stops, still = stalled(a), joins = !stops && joinable(r), places = placesOf(p);
     const said = w => { const n = inIt(a).filter(x => x.w === w.id && x.merged).length; return n ? n + ' merged' + (w.pushed ? ' and pushed' : '') : 'nothing merged'; };
     const all = nowIn(a), far = stops ? 'Stopping' : still === 'closed' ? 'Waits for T3' : still ? 'Waits for the watcher' : all.length ? all.filter(x => x.merged).length + ' of ' + all.length + ' merged' : 'At work';
     return a.waves.map((w, i) => {
@@ -2461,7 +2498,9 @@ const Attack = (() => {
         at === 'ready' && (no || w.why) ? h('p', { class: 'atk-wave-say atk-held', dir: 'auto' }, no ? no + '.' : 'It did not start by itself: ' + w.why.charAt(0).toLowerCase() + w.why.slice(1).replace(/\.?$/, '.')) : null,
         at === 'ready' && !no && leftThere(a.folder) ? h('p', { class: 'atk-wave-say' }, leftThere(a.folder)) : null,
         at === 'done' || folded ? null : needEl(needOf(p, i, w.needs, w.at ? rowsOf(a).filter(x => x.w === w.id).map(x => x.id) : todos.map(t => t.id), places, k => a.waves[k].n)),
+        at === 'work' && sure.startsWith('join:') ? joinEl(r, sure.slice(5)) : null,
         folded ? null : rows);
+      if (at === 'work' && joins) return dropZone(el, p, 'now');
       return w.at || !sorts ? el : dropZone(el, p, i);
     });
   }
