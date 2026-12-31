@@ -72,11 +72,11 @@ with sync_playwright() as p:
     ev(f"() => Attack.open(getProject('{gp}'))"); pg.wait_for_timeout(200)
 
     # ---------- the switch, and the wall ----------
-    ok('a running attack opens on its list, the switch beside the leader\'s line', there('.atk-lead .atk-views') and ev("() => document.querySelector('[data-key=as-list]').getAttribute('aria-pressed')") == 'true' and there('.atk-row[data-row="k1"]') and not there('.atk-wall'))
-    pg.click('[data-key="as-pictures"]')
+    ok('a running attack opens on its list, the switch beside the leader\'s line', there('.atk-lead .atk-see') and ev("() => document.querySelector('[data-key^=see-list]').getAttribute('aria-pressed')") == 'true' and there('.atk-row[data-row="k1"]') and not there('.atk-wall'))
+    pg.click('[data-key^="see-pictures"]')
     until(pg, lambda: (card('k1') or {}).get('pic') and card('k3')['pic'])
     C = {c['key']: c for c in cards()}
-    ok('Pictures shows a card for each task, the focus staying on the switch', sorted(C) == sorted(keys.values()) and not there('.atk-row[data-row="k1"]') and ev("() => document.activeElement.dataset.key") == 'as-pictures', list(C))
+    ok('Pictures shows a card for each task, the focus staying on the switch', sorted(C) == sorted(keys.values()) and not there('.atk-row[data-row="k1"]') and ev("() => document.activeElement.dataset.key") == 'see-pictures-aX', list(C))
     ok('in the list\'s order, what waits for you first', cards()[0]['key'] == 'k2', [c['key'] for c in cards()])
     box = ev("() => [...document.querySelectorAll('.atk-card')].map(c => { const r = c.getBoundingClientRect(); return [Math.round(r.left), Math.round(r.top)]; })")
     ok('three in a row', len({y for _, y in box[:3]}) == 1 and len({x for x, _ in box}) == 3 and box[3][1] > box[0][1], box)
@@ -129,12 +129,12 @@ with sync_playwright() as p:
     pg.click('.atk-card[data-row="k2"] .atk-done'); pg.wait_for_timeout(200)
     ok('Done on a round asks on its card, as on its row', there('.atk-card[data-row="k2"] .atk-warn'))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(120)
-    pg.click('[data-key="as-list"]'); pg.wait_for_timeout(120)
+    pg.click('[data-key^="see-list"]'); pg.wait_for_timeout(120)
     ok('List brings the rows back', there('.atk-row[data-row="k1"]') and not there('.atk-wall'))
 
     # ---------- a watcher from before, and waves ----------
     ok('a watcher that keeps pictures asks for nothing', not there('.atk-run-main .atk-old'))
-    pg.click('[data-key="as-pictures"]'); watch([view(STATES, EXTRA)], TH, pictures=None)
+    pg.click('[data-key^="see-pictures"]'); watch([view(STATES, EXTRA)], TH, pictures=None)
     ok('one from before says to run its setup again', there('.atk-run-main .atk-old'))
     ev(f"""() => {{ const p = getProject('{gp}'), a = p.attacks[0], id = t => p.todos.find(x => x.text === t).id; a.waves = [{{ id: 'aX', n: 1, name: 'Beds', at: a.at, end: a.at + 1000, pushed: true }}, {{ id: 'aY', n: 2, name: 'Files', at: a.at + 2000 }}, {{ id: 'aZ', n: 3, name: 'Later', tasks: [{{ id: id('Publish the app'), title: 'Publish the app' }}] }}];
       a.tasks = a.tasks.slice(0, 4); a.tasks.forEach((x, i) => {{ x.w = i < 2 ? 'aX' : 'aY'; if (i < 2) x.merged = a.at + 900; }}); changed(p, {{ touch: false }}); }}""")

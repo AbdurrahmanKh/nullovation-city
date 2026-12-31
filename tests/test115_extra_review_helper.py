@@ -187,6 +187,7 @@ try:
     bg.clear(); status[th['beds']] = 'idle'; result('at1', 'fix-beds.json', {'result': 'fixed'}); later('at1', 'beds'); look()
     ok('its word is checked: fixed with nothing committed is not fixed', tv('at1', 'beds')['state'] == 'stopped' and bool(tv('at1', 'beds')['why']), tv('at1', 'beds'))
     go('at1', 'beds'); look()
+    ok('its track says it was reviewed, then at work on the fix, its tests apart', ''.join(c for c in tv('at1', 'beds')['track']['s'] if c.isalpha()).startswith('wrhrwt'), tv('at1', 'beds')['track'])
     ok('Carry on goes on with the fix', helper.made_by(to(th['beds'])[-1]) == 'fix_prompt' and helper.again(to(th['beds'])[-1]) and tv('at1', 'beds')['state'] == 'fixing' and len(to(th['beds'])) == 2, to(th['beds'])[-1])
     (copy('beds') / 'beds.txt').write_text('a grid, and nothing falls off\n', encoding='utf-8'); commit(copy('beds'), 'Fix')
     n = len(starts()); result('at1', 'fix-beds.json', {'result': 'fixed', 'left': [{'title': 'the grid hides the paths', 'why': 'The paths are drawn over it.'}]}); look()

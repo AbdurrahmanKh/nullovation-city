@@ -564,6 +564,16 @@ const leftMark = (t, { full = true, cls = '' } = {}) => (leftWork(t) ? h('span',
 /* What a copy for Claude says of it, whoever takes the task up. */
 const leftForClaude = t => 'Work so far: on the branch ' + t.left.branch + ' of ' + t.left.folder + ', in its own copy of the folder, left there by an attack on ' + fmtDate(t.left.at)
   + '. It is not merged' + (t.left.base ? ' into ' + t.left.base : '') + '.';
+/* What a task of an attack was at over its hours, as the T3 watcher kept it, for the attack's tracks (75-tracks.js): when it
+   began (at), and its stretches, each a letter and its seconds, "w1860 t780 m1680"; the one it is at now has none. On the
+   record once its run is over, and the last step's on the attack, or on its wave. */
+const TRACK_MAX = 6000;
+function readTrack(y) {
+  const x = y && y.track;
+  if (!x || typeof x !== 'object' || typeof x.at !== 'number' || !isFinite(x.at) || typeof x.s !== 'string') return {};
+  const s = x.s.length > TRACK_MAX ? x.s.slice(0, x.s.lastIndexOf(' ', TRACK_MAX)) : x.s;
+  return /^[a-z-]\d{0,8}(?: [a-z-]\d{0,8})*$/.test(s) ? { track: { at: x.at, s } } : {};
+}
 /* A building's attacks (1.0.0, The New Attack System; docs/attack-plan.md), kept with the city so Past attacks travel
    with it: each its id, when it started and ended, the folder it ran in, whether it was pushed, and its tasks, each with
    its key for the T3 helper, its title and branch, the title of the round it had answered as it joined (ra, '' with
@@ -607,15 +617,15 @@ function readAttacks(r) {
       if (!w || !ATTACK_ID.test(w.id) || ids.has(w.id) || waves.length >= WAVES_MAX) continue;
       ids.add(w.id);
       const at = !waves.length ? a.at : num(w.at) ? w.at : 0;
-      waves.push({ id: w.id, n: num(w.n) ? Math.round(w.n) : waves.length + 1, name: str(w.name, 120), ...(str(w.needs, 400) ? { needs: str(w.needs, 400) } : {}), ...(at ? { at } : {}), ...(at && num(w.end) ? { end: w.end } : {}), ...(at && w.pushed === true ? { pushed: true } : {}),
+      waves.push({ id: w.id, n: num(w.n) ? Math.round(w.n) : waves.length + 1, name: str(w.name, 120), ...(str(w.needs, 400) ? { needs: str(w.needs, 400) } : {}), ...(at ? { at } : {}), ...(at && num(w.end) ? { end: w.end } : {}), ...(at && w.pushed === true ? { pushed: true } : {}), ...(at ? readTrack(w) : {}),
         ...(at ? {} : { ...(str(w.why, 300) ? { why: str(w.why, 300) } : {}), tasks: (Array.isArray(w.tasks) ? w.tasks : []).filter(t => t && typeof t.id === 'string' && t.id).slice(0, 40)
           .map(t => ({ ...named(t), ...(ATTACK_ID.test(t.key) ? { key: t.key, branch: str(t.branch, 80), ra: str(t.ra, 200) } : {}) })) }) });
     }
     const tasks = (Array.isArray(a.tasks) ? a.tasks : []).filter(t => t && typeof t.id === 'string' && ATTACK_ID.test(t.key) && !keys.has(t.key) && keys.add(t.key)).slice(0, 200)
       .map(t => ({ ...named(t), key: t.key, branch: str(t.branch, 80), ...(typeof t.ra === 'string' ? { ra: str(t.ra, 200) } : {}), ...(waves.length ? { w: ids.has(t.w) ? t.w : a.id } : {}),
         ...(typeof t.merged === 'number' && isFinite(t.merged) ? { merged: t.merged } : {}), ...(str(t.version, 30) ? { version: str(t.version, 30) } : {}),
-        ...(typeof t.let === 'number' && isFinite(t.let) ? { let: t.let } : {}), ...(t.soon === true ? { soon: true } : {}), ...readReview(t) }));
-    out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}),
+        ...(typeof t.let === 'number' && isFinite(t.let) ? { let: t.let } : {}), ...(t.soon === true ? { soon: true } : {}), ...readTrack(t), ...readReview(t) }));
+    out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}), ...(str(a.base, 80) ? { base: str(a.base, 80) } : {}), ...readTrack(a),
       ...(a.stopped === true ? { stopped: true } : {}), ...(a.review === true ? { review: true } : {}), ...(a.readFirst === true ? { readFirst: true } : {}), ...(typeof a.dirty === 'number' && a.dirty > 0 ? { dirty: Math.round(a.dirty) } : {}),
       ...(waves.length ? { waves, ...(a.auto === true || (then && !a.waves) ? { auto: true } : {}) } : {}), tasks });
   }

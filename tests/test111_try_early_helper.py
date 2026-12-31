@@ -205,6 +205,10 @@ try:
     ok('no merge ever met a clash in your folder: both sides\' work is there', (repo / 'app.txt').read_text(encoding='utf-8') == 'one, a grid of any size\ntwo\nthree\nfour\nfive, painted, with a plant\nsix\nseven\neight\nnine, watered\n', (repo / 'app.txt').read_text(encoding='utf-8'))
     result('at1', 'finish.json', {'result': 'committed'}); look()
     ok('and it is over', view('at1')['state'] == 'finished')
+    letters = lambda t: ''.join(c for c in t['track']['s'] if not c.isdigit() and c != ' ')
+    got = {k: letters(tv('at1', k)) for k in ('beds', 'icons', 'water', 'gate', 'size')}
+    ok('on its track a try is one stretch until it fits, its tests and its waits for the usage apart, then its turn and its merge', got == {'beds': 'wm', 'icons': 'wlylm', 'water': 'wlyhym', 'gate': 'wylyhyhum', 'size': 'wyhyhym'}, got)
+    ok('and the last step has its own', letters(view('at1')['finish']) == 'f', view('at1')['finish'])
 
     # ---------- where only you can say, a try T3 does not take, and letting go of one ----------
     status.clear(); th = attack('at2', [T('a', 'Compost'), T('b', 'Seeds'), T('c', 'Hoses'), T('d', 'Trellis')]); status.update({v: 'running' for v in th.values()}); look()

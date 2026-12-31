@@ -100,6 +100,10 @@ else; one ticked off since is not started.
 The watcher also says since when each task of an attack, its merge and its last step stand as they do (stateAt), and a
 command of Claude's since it runs (runsAt), so the city's tiles say for how long.
 
+And it keeps what each task of an attack was at, stretch after stretch, with the last step's (track), so the city can show
+the whole attack over its hours, as tracks. It notes it at each look; nothing asks Claude for it. An attack that ran before
+this was so has none.
+
 Since 1.0.24, with Extra review ticked for an attack, a second Claude that never saw the work reviews each finished task
 once, in a conversation and a copy of the folder of its own, while the other tasks still build. It uses what was built,
 and saves a picture of it. What is critical goes back to the task's own conversation to be fixed before its merge; the
@@ -155,7 +159,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 10                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 11                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -1066,6 +1070,72 @@ STOP_WAIT = 60000                             # ms T3 is given to stop a task's 
 COMMIT_LOG = 200                              # the most new commits looked at for a commit message
 LEFT_EVERY = 20.0                             # seconds between two looks at the same branch left behind
 ENDED = ('merged', 'failed', 'let')           # the states of a task the attack no longer waits for
+TESTS = re.compile(r'\b(tests?|testing|passes)\b', re.I)   # a command of Claude's that is its tests, by its words for it, as the city's tiles tell it
+AWAY = 5 * 60000                              # ms between two looks past which the PC, or this watcher, was off: nothing is known of what ran
+TRACK_MOST = 400                              # the most stretches kept of one task: past that, those under a minute go
+
+
+def track_kind(run, x, now):
+    """What a task is at, for its track: w Claude at work, t its tests, h waiting for you, l waiting its turn, y tried with what
+    is merged, its tests and all, r reviewed by a second Claude, m merging, u out of usage. '' once it is over, and None where
+    its track stays as it is."""
+    state, m = x['state'], run.get('merge') or {}
+    held = lambda y: 'u' if (y.get('back') or 0) > now else 'h'
+    if state in ENDED:
+        return ''
+    if state == 'merging':
+        return {'asks': 'h', 'stuck': 'h', 'ready': 'h', 'stopped': held(m)}.get(m.get('state'), 'm')
+    if state in ('background', 'fixing'):
+        return 't' if TESTS.search(str(x.get('why') or '')) else 'w'
+    if state == 'stopped':
+        return held(x)
+    return {'working': 'w', 'done': 'l', 'trying': 'y', 'reviewing': 'r', 'round': 'h', 'waiting': 'h', 'idle': 'h', 'clash': 'h'}.get(state)
+
+
+def finish_kind(run, now):
+    """The same for an attack's last step: f the full tests, then the push."""
+    f = run.get('finish') or {}
+    if run.get('state') == 'finished' or f.get('state') in ('pushed', 'committed'):
+        return ''
+    if not f.get('sent'):
+        return None
+    return {'asks': 'h', 'stuck': 'h', 'stopped': 'u' if (f.get('back') or 0) > now else 'h'}.get(f.get('state'), 'f')
+
+
+def put_track(x, kind, since, now, closed, away):
+    """One look's word on a track, kept as [kind, from] for each stretch. While T3 is closed nothing runs ('-'), and nothing is
+    known of the time the PC was off (away: when it was last looked at); what waits for you waits all the same."""
+    had = x.get('track')
+    if kind is None or (not had and (not kind or closed)):
+        return
+    if not had:
+        x['track'] = [[kind, since if since and now - since <= AWAY else now]]
+        return
+    last = had[-1]
+    if away and last[0] not in ('h', '-', '') and away >= last[1]:
+        had.append(['-', away])
+    if closed and kind:
+        kind = 'h' if last[0] == 'h' else '-'
+    if had[-1][0] != kind:
+        had.append([kind, now])
+    if len(had) > TRACK_MOST:
+        x['track'] = [e for i, e in enumerate(had) if i in (0, len(had) - 1) or had[i + 1][1] - e[1] >= 60000]
+
+
+def track_words(x):
+    """A track as the city reads and keeps it: when it began, and its stretches, each its letter and its seconds ("w1860 t780
+    m1680"). The one it is at has none, so nothing is written anew while it lasts."""
+    had = x.get('track')
+    if not had:
+        return {}
+    at, out = had[0][1], []
+    secs = lambda t: round((t - at) / 1000)
+    for i, (kind, since) in enumerate(had):
+        if i < len(had) - 1:
+            out.append((kind or '-') + str(secs(had[i + 1][1]) - secs(since)))
+        elif kind:
+            out.append(kind)
+    return {'track': {'at': at, 's': ' '.join(out)}}
 
 
 def awaited(t):
@@ -2920,6 +2990,7 @@ class Watcher:
         self.cleaned = {}                         # attack -> when its stuck merge's folder was last looked at (1.0.20)
         self.project_defaults = {}                # a project's folder -> its own default model, when it has one (1.0.13)
         self.models, self.modeled = None, 0       # Claude's models as T3 last listed them, and when (1.0.13)
+        self.tracked = None                       # when the attacks' tracks were last noted, by this watcher or the one before it
 
     def connect(self, rt):
         self.mcp = Mcp(rt['origin'], watch_token())
@@ -4015,7 +4086,7 @@ class Watcher:
             self.let(run, key)
         up = git(run['folder'], 'rev-parse', '--abbrev-ref', run['base'] + '@{upstream}')
         pushed = s.get('was') == 'finishing' and up[0] == 0 and git(run['folder'], 'rev-parse', run['base'])[1] == git(run['folder'], 'rev-parse', up[1])[1]
-        run.update({'state': 'finished', 'ended': now, 'pushed': pushed, 'stopped': True, 'finish': {}, **({'dirty': dirty} if dirty else {}), **last_of(run, pushed)})
+        run.update({'state': 'finished', 'ended': now, 'pushed': pushed, 'stopped': True, 'finish': {k: f[k] for k in ('track',) if f.get(k)}, **({'dirty': dirty} if dirty else {}), **last_of(run, pushed)})
 
     def just_cleaned(self, run, m, r, now):
         """A stuck merge goes on by itself once what held it is out of the way (his task "Move a running attack along from
@@ -4162,12 +4233,25 @@ class Watcher:
         if f.get('state'):
             mark(f, f['state'], f.get('sent'))
 
+    def tracks(self, runs, now, closed):
+        """What each attack is at, noted on its tracks; how long ago it was last looked at tells whether the PC was off since."""
+        if self.tracked is None:                  # watch.json is written every half minute at least, so it says when the last watcher left
+            self.tracked = (load_json(self.folder / SUB / WATCH_FILE) or {}).get('at') or 0
+        away = self.tracked if self.tracked and now - self.tracked > AWAY else 0
+        self.tracked = now
+        for run in runs:
+            for x in run['tasks'].values():
+                put_track(x, track_kind(run, x, now), x.get('since'), now, closed, away)
+            if run.get('finish') is not None:
+                put_track(run['finish'], finish_kind(run, now), run['finish'].get('sent'), now, closed, away)
+
     def attacks(self, step, goes=(), lets=(), tunes=()):
         """Each attack moved on (while T3 is open), what the city asked first, kept in AppData, and said for watch.json."""
         runs = read_attacks()
         if not runs:
             return []
         now, was, had = int(time.time() * 1000), json.dumps(runs, sort_keys=True), set(runs)
+        going = [r for r in runs.values() if r.get('state') in ('running', 'finishing', 'stopping')]
         for run in runs.values():
             if step and run.get('state') in ('running', 'finishing', 'stopping'):
                 for key in dict.fromkeys(k for a, k in lets if a == run.get('id')):
@@ -4203,6 +4287,7 @@ class Watcher:
         for run in runs.values() if step else []:
             if run.get('state') in ('running', 'finishing', 'stopping'):
                 self.times(run, now)
+        self.tracks(going, now, not step)
         for run in runs.values() if step else []:   # an attack that is over is done with its merge conversation, once
             tid = (run.get('merge') or {}).get('thread')
             if run.get('state') == 'finished' and tid and not run.get('tidied'):
@@ -4231,9 +4316,9 @@ class Watcher:
                            **({'ready': view(r['merge']['ready'], ('at', 'version', 'size', 'order', 'doubts', 'try'))} if (r.get('merge') or {}).get('ready') else {})},
                  **({'pictured': self.looked.at(r['id'])} if self.looked.at(r['id']) else {}),        # when its pictures last changed
                  **({'then': [g['attack'] for g in r['then']]} if r.get('then') else {}),        # the waves that start by themselves after it (1.0.23)
-                 'finish': view(r.get('finish') or {}, ('state', 'stateAt', 'at', 'why', 'back')),
+                 'finish': {**view(r.get('finish') or {}, ('state', 'stateAt', 'at', 'why', 'back')), **track_words(r.get('finish') or {})},
                  **({'stop': view(r['stop'], ('at', 'why'))} if r.get('stop') else {}),
-                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'stateAt', 'runsAt', 'why', 'with', 'settle', 'back', 'went', 'round', 'goesAt', 'held', 'told', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work', 'on', 'agentWhy', 'agentAt', 'step')),
+                 'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'stateAt', 'runsAt', 'why', 'with', 'settle', 'back', 'went', 'round', 'goesAt', 'held', 'told', 'version', 'commit', 'doneAt', 'triedAt', 'mergedAt', 'letAt', 'work', 'on', 'agentWhy', 'agentAt', 'step')), **track_words(r['tasks'][k]),
                             **({'review': view(r['tasks'][k]['review'], ('thread', 'at', 'tried', 'critical', 'rest', 'read', 'picture', 'fixedAt', 'skipped'))} if r['tasks'][k].get('review') else {})}
                            for k in r.get('order') or [] if k in r['tasks']]}
                 for r in sorted(runs.values(), key=lambda r: r.get('started', 0))]
@@ -4344,6 +4429,7 @@ class Watcher:
         settles['files'] = 1                      # a message takes pictures and other files, and those of a conversation are kept to show
         settles['pictures'] = 1                   # and keeps the last pictures each task's Claude looked at, in an attack
         settles['docs'] = 1                       # and brings a document or a picture a conversation names, for the city to open
+        settles['tracks'] = 1                     # and keeps what each task of an attack was at, over its hours
         settles['waving'] = 1                     # and takes the waves to come of a running attack, changed
         settles['chats'] = 1                      # and keeps whole conversations, stops a turn and changes a model when asked (The Leader's Terminal)
         try:

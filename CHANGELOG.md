@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.21 (2026-12-31)
+
+An attack shows as tracks too, to see where its hours went (his task "Show an attack as tracks, to see where its hours went", from Attack UX: Creative, Round 1).
+- **Tracks,** on the switch with List and Pictures, while an attack runs, once it is over and in Past attacks: a line for each task over the hours, in colors: at work, its tests, waiting for you, waiting its turn, tried with what is merged, reviewed, merging, out of usage.
+- **The branch:** a merged task drops into it with its version; the full tests stand on its line, and the rocket where it was pushed.
+- **Totals:** over the lines, how long each thing took in all.
+- **Kept with the attack** once it is over, so Past attacks still shows them later.
+- **The T3 watcher** keeps what each task was at, so the T3 setup runs again, in Settings, Links. Attacks from before that have no tracks and show their list.
+
 ## 1.1.20 (2026-12-31)
 
 Auto start waves goes on past a task you let go of (his task "Auto start waves should not stop because I let go of a task").
