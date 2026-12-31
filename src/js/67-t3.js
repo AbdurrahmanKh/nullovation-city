@@ -414,11 +414,11 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.setup]]);
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.setup]]);
         moved = !watched || watched.sig !== sig;
         watched = { at: d.at, setup: d.setup, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, files: d.files === 1, docs: d.docs === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
+          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, files: d.files === 1, pictures: d.pictures === 1, docs: d.docs === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof ClaudeInbox !== 'undefined' && Array.isArray(d.commits)) ClaudeInbox.madeByHand(d.commits);   // a commit you made yourself leaves the card
         watched.cafe = d.cafe === 1;                                         // it writes the cafe's talks
@@ -481,6 +481,26 @@ const T3 = (() => {
     if (typeof Settings !== 'undefined' && Settings.isOpen()) Settings.refresh();
     if (typeof Setups !== 'undefined') Setups.check();                 // an old T3 setup, or one just run
     if (typeof Attack !== 'undefined') Attack.fromWatch();              // an attack's record, and its popup (1.0.0)
+  }
+  /* ---------- what an attack's tasks look like (Attack UX: Creative, Round 1, A3) ---------- */
+  /* The watcher copies the last pictures each task's Claude looked at while checking its own work into t3/files, and lists
+     them in t3/attack-<run>/pictures.json, a task's oldest first; its word on the attack says when they last changed. Read
+     when the panel's wall is drawn with newer ones to be had, which is then drawn again. */
+  const looked = new Map();                          // a run: { at, tasks: { key: [{ file, at }] }, busy }
+  function picturesOf(run) {
+    const a = ((watched && watched.attacks) || []).find(x => x.id === run), at = (a && a.pictured) || 0;
+    if (!looked.has(run)) looked.set(run, { at: 0, tasks: {}, busy: false });
+    const had = looked.get(run);
+    if (at && at !== had.at && !had.busy) { had.busy = true; readPictures(run, had, at).then(got => { had.busy = false; if (got) Attack.refresh(); }); }
+    return had.tasks;
+  }
+  async function readPictures(run, had, at) {
+    let d = null;
+    try { d = JSON.parse(await ClaudeWork.read(SUB + '/attack-' + run + '/pictures.json')); } catch (e) { return false; }      // being swapped: at the next drawing
+    if (!d || d.app !== 'nullovation-city' || d.kind !== 't3-attack-pictures' || !d.tasks || typeof d.tasks !== 'object') return false;
+    had.tasks = Object.fromEntries(Object.entries(d.tasks).map(([k, v]) => [k, (Array.isArray(v) ? v : []).filter(x => x && typeof x.file === 'string' && /^w-[a-z0-9]{8,64}\.(png|jpg|webp|gif)$/.test(x.file) && typeof x.at === 'number').map(x => ({ file: x.file, at: x.at }))]));
+    had.at = at;
+    return true;
   }
   /* ---------- whole conversations (The Leader's Terminal, Rounds 1 and 2) ---------- */
   /* The watcher keeps each conversation whole in the Claude folder, t3/chats/<thread>.json: your messages and Claude's
@@ -1448,7 +1468,7 @@ const T3 = (() => {
     attack, checkFolders, folderState, keepThread, follow, goOn, letGo, tune, resolve, agentCols, agentFor, askWatcher,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
     talkOf, settleThread, stopThread, agentEls,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), several: () => !!(watchLive() && watched.several),      // it runs several attacks at once (1.0.25)
-    watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [], able: what => !!(watched && watched[what]),   // its last word on them, and what it can do, the watcher away or not
+    watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [], picturesOf, able: what => !!(watched && watched[what]),   // its last word on them, and what it can do, the watcher away or not
     MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, waitsOnYou, dressRow, sample,   // T3 at work (0.2.9)
     _crew: () => ({ legs, drones: crewNow() }),                              // Claude's drones round the mark, for the tests (0.2.18)
     _test: { times: (take, run, bring = 12000) => { TAKE_MS = take; RUN_MS = run; BRING_MS = bring; }, warned: v => { orgWarned = !!v; }, readChats } };

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.1.19 (2026-12-31)
+
+A running attack shows as a wall of pictures too, one for each task (his task "Show an attack as a wall of pictures, one for each task", from Attack UX: Creative, Round 1).
+- **List or Pictures:** a switch in the leader's box shows a running attack as its rows or as a wall of cards, three in a row.
+- **A card:** the last picture its task's Claude looked at while checking its own work, with the task's title and its tile, and its button when it waits for one.
+- **Large:** a picture opens over everything with when it was, and the arrows go through the ones before it, 12 at most.
+- **No picture yet:** the card shows the task's round, or what Claude said last.
+- **The T3 watcher** finds those pictures in Claude's own record on this PC and keeps a copy of the newest. It needs the T3 setup run again, in Settings, Links.
+
 ## 1.1.18 (2026-12-31)
 
 Each wave of an attack says why it needs the one before it (his task "Say why each wave needs the one before it, instead of what to test").

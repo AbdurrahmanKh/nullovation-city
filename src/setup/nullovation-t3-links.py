@@ -138,6 +138,11 @@ message and an answer to a question carry where it is saved instead, which Claud
 of a conversation again, those you pasted in T3 itself and those Claude shows you, and keeps a copy of each in t3/files
 for the city to show. T3's tools never say a message held one, so that is read from T3's own data on this PC, read only.
 
+The Attack panel shows an attack as a wall of pictures too, one card for each task: the last pictures its Claude looked at
+while checking its own work. Claude Code keeps every picture Claude looks at in the conversation's transcript on this PC, so
+the watcher copies the newest of them from there into t3/files, and lists them in t3/attack-<id>/pictures.json. Claude does
+nothing for it, and what it only read to know, a picture older than its work or one you gave it, is left out.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -149,7 +154,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 8                                          # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 9                                          # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -2717,9 +2722,175 @@ class CafeRuns:
         return out()
 
 
+# ---------- what each task of an attack looks like so far (Attack UX: Creative, Round 1, A3) ----------
+# "A wall of cards", each with the last picture its Claude looked at while checking its own work. Claude Code writes every
+# picture Claude looks at whole into the conversation's transcript, as it was at that moment, so they are read from there:
+# the file itself may have been drawn over since, or be gone with the task's copy of the folder.
+LOOKED_FILE = 'pictures.json'                 # in the attack's results folder: each task's pictures, the oldest first
+LOOKED_MOST = 12                              # the newest kept of a task
+LOOKED_READ = 0.4                             # seconds one look spends on transcripts, so an attack never waits for them
+LOOKED_FIND = 20.0                            # seconds before a conversation's transcripts are looked for again
+STAMP = re.compile(rb'"timestamp":\s?"(\d{4}-\d\d-\d\dT[\d:.]+Z)"')
+
+
+class Looked:
+    def __init__(self, folder, budget=LOOKED_READ):
+        self.folder, self.budget = folder, budget
+        self.found, self.runs, self.hooked, self.said = {}, {}, (0.0, {}), ''
+
+    def sessions(self, tid):
+        """The Claude sessions of a conversation: as T3's own data has them, else as Claude's hooks named their thread."""
+        ids = set()
+        try:
+            db = sqlite3.connect('file:' + urllib.parse.quote((t3_home() / 'userdata' / 'statev2.sqlite').as_posix()) + '?mode=ro', uri=True, timeout=2)
+            try:
+                for (raw,) in db.execute('select payload_json from orchestration_v2_projection_provider_threads where thread_id = ?', (tid,)):
+                    ids.add(str(((json.loads(raw) or {}).get('nativeThreadRef') or {}).get('nativeId') or ''))
+            finally:
+                db.close()
+        except Exception as e:
+            if str(e) != self.said:               # said once, not at every look
+                self.said = str(e)
+                watch_log("Reading T3's sessions: " + str(e))
+        ids = {i for i in ids if SLUG.match(i)}
+        if not ids:
+            if time.monotonic() - self.hooked[0] > LOOKED_FIND or not self.hooked[0]:
+                by = {}
+                for f in self.folder.glob('*.json'):
+                    d = load_json(f) or {}
+                    if d.get('kind') == 'claude-session' and isinstance(d.get('thread'), str) and SLUG.match(str(d.get('session') or '')):
+                        by.setdefault(d['thread'], set()).add(d['session'])
+                self.hooked = (time.monotonic(), by)
+            ids = self.hooked[1].get(tid, set())
+        return ids
+
+    def transcripts(self, tid):
+        had = self.found.get(tid)
+        if not had or time.monotonic() - had[0] > LOOKED_FIND:
+            root = home() / '.claude' / 'projects'
+            had = self.found[tid] = (time.monotonic(), sorted(str(f) for i in self.sessions(tid) for f in root.glob('*/' + i + '.jsonl')))
+        return had[1]
+
+    def of_run(self, run):
+        """What is kept of an attack: when its pictures last changed, and each task's, as its file has them."""
+        st = self.runs.get(run)
+        if not st:
+            d = load_json(results_dir(self.folder, run) / LOOKED_FILE) or {}
+            kept = d.get('tasks') if isinstance(d.get('tasks'), dict) else {}
+            st = self.runs[run] = {'at': d.get('at') if isinstance(d.get('at'), int) else 0, 'tasks': {
+                k: {'list': [x for x in v if isinstance(x, dict) and FILE_NAME.match(str(x.get('file') or '')) and isinstance(x.get('at'), int)]} for k, v in kept.items() if isinstance(v, list)}}
+        return st
+
+    def at(self, run):
+        return self.of_run(run)['at']
+
+    def line(self, st, line, started):
+        """One line of a transcript: a file Claude reads, or what it saw."""
+        if not st.get('from'):                    # its work begins with the first line after the attack did
+            m = STAMP.search(line)
+            if not m or iso_ms(m.group(1).decode()) < started:
+                return
+            st['from'] = iso_ms(m.group(1).decode())
+        reads, saw = b'"tool_use"' in line and b'"Read"' in line, b'"tool_result"' in line and b'"image"' in line
+        if not reads and not saw:
+            return
+        try:
+            d = json.loads(line)
+        except ValueError:
+            return
+        content = (d.get('message') or {}).get('content') if isinstance(d, dict) and d.get('type') in ('user', 'assistant') and isinstance(d.get('message'), dict) else None
+        at = iso_ms(d.get('timestamp')) if content else 0
+        for b in content if isinstance(content, list) else []:
+            if not isinstance(b, dict):
+                continue
+            if b.get('type') == 'tool_use' and isinstance(b.get('input'), dict):
+                st['paths'][b.get('id')] = str(b['input'].get('file_path') or '')
+            elif b.get('type') == 'tool_result' and isinstance(b.get('content'), list) and at >= started:
+                path = st['paths'].pop(b.get('tool_use_id'), '')
+                for i in b['content']:
+                    src = i.get('source') if isinstance(i, dict) and i.get('type') == 'image' else None
+                    if isinstance(src, dict) and src.get('type') == 'base64' and src.get('media_type') in IMAGE_EXT and isinstance(src.get('data'), str) and self.its_own(path, st['from']):
+                        st['new'].append({'at': at, 'name': re.split(r'[\\/]', path)[-1][:120], 'data': src['data'], 'ext': IMAGE_EXT[src['media_type']]})
+                        del st['new'][:-LOOKED_MOST]
+
+    def its_own(self, path, since):
+        """Whether a picture is of its work: not one you gave it, nor one from before it began, such as the art it starts
+        from or a mock. One whose file is gone since was."""
+        if not path:
+            return True                           # a screenshot, from a tool
+        try:
+            p = pathlib.Path(path)
+            if any(p.is_relative_to(d) for d in (t3_home() / 'userdata' / 'attachments', self.folder / SUB / FILES)):
+                return False
+            return p.stat().st_mtime * 1000 >= since
+        except (OSError, ValueError):
+            return True
+
+    def step(self, runs):
+        """The pictures of every attack at work brought up to date, for as long as a look may take."""
+        end = time.monotonic() + self.budget
+        for run in runs.values():
+            if run.get('state') not in ('running', 'finishing', 'stopping'):
+                continue
+            st, moved = self.of_run(run['id']), False
+            for key, t in run['tasks'].items():
+                if t.get('thread') and time.monotonic() < end and self.read(run, key, st['tasks'].setdefault(key, {'list': []}), t['thread'], end):
+                    moved = True
+            if moved:
+                self.keep(run['id'], st)
+
+    def read(self, run, key, st, tid, end):
+        for k, v in (('read', {}), ('paths', {}), ('new', [])):
+            st.setdefault(k, v)
+        for path in self.transcripts(tid):
+            while True:
+                at = st['read'].get(path, 0)
+                try:
+                    if os.path.getsize(path) <= at:
+                        break
+                    lines, to = whole_lines(path, at, USAGE_CHUNK)
+                except OSError:
+                    break
+                for line in lines:
+                    self.line(st, line, run.get('started') or 0)
+                st['read'][path] = to
+                if to == at:                      # a line still being written
+                    break
+                if time.monotonic() > end:
+                    return False                  # more of it at the next look: nothing is shown half read
+        if not st['new']:
+            return False
+        names, was = {}, st['list']
+        for x in was:
+            names[x['file']] = x
+        for x in st['new']:                       # the same picture looked at again is one, the later
+            file = 'w-' + hashlib.sha1((run['id'] + '|' + key + '|' + x['data']).encode('ascii', 'ignore')).hexdigest()[:24] + '.' + x['ext']
+            out = self.folder / SUB / FILES / file
+            if not out.exists():
+                out.parent.mkdir(parents=True, exist_ok=True)
+                tmp = out.with_suffix('.tmp')
+                tmp.write_bytes(base64.b64decode(x['data']))
+                os.replace(tmp, out)
+            names[file] = {'file': file, 'at': max(x['at'], (names.get(file) or {}).get('at', 0)), 'name': x['name']}
+        st['new'] = []
+        st['list'] = sorted(names.values(), key=lambda x: x['at'])[-LOOKED_MOST:]
+        for file in set(names) - {x['file'] for x in st['list']}:
+            (self.folder / SUB / FILES / file).unlink(missing_ok=True)
+        return st['list'] != was
+
+    def keep(self, run, st):
+        st['at'] = max(int(time.time() * 1000), st['at'] + 1)
+        out = results_dir(self.folder, run) / LOOKED_FILE
+        out.parent.mkdir(parents=True, exist_ok=True)
+        tmp = out.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'app': APP, 'kind': 't3-attack-pictures', 'version': 1, 'at': st['at'], 'tasks': {k: t['list'] for k, t in st['tasks'].items() if t['list']}}), encoding='utf-8')
+        os.replace(tmp, out)
+
+
 class Watcher:
     def __init__(self, folder, once=False):
         self.chats = Chats(folder)
+        self.looked = Looked(folder, 1e9 if once else LOOKED_READ)       # what each task of an attack looks like
         self.cafe = CafeRuns(folder)             # the Nullovation Cafe's talks, started by the clock or when the city asks
         self.once = once
         self.usage = Usage(1e9 if once else USAGE_READ)
@@ -4032,6 +4203,7 @@ class Watcher:
                  **({'readFirst': True} if r.get('readFirst') else {}),        # each merge waits to be read before its commit
                  'merge': {**view({'on': runs_on(r.get('mergeAgent') or r)}, ('on',)), **view(r.get('merge') or {}, ('thread', 'state', 'stateAt', 'current', 'at', 'why', 'back', 'dirty', 'on', 'agentWhy', 'agentAt', 'committing')),
                            **({'ready': view(r['merge']['ready'], ('at', 'version', 'size', 'order', 'doubts', 'try'))} if (r.get('merge') or {}).get('ready') else {})},
+                 **({'pictured': self.looked.at(r['id'])} if self.looked.at(r['id']) else {}),        # when its pictures last changed
                  **({'then': [g['attack'] for g in r['then']]} if r.get('then') else {}),        # the waves that start by themselves after it (1.0.23)
                  'finish': view(r.get('finish') or {}, ('state', 'stateAt', 'at', 'why', 'back')),
                  **({'stop': view(r['stop'], ('at', 'why'))} if r.get('stop') else {}),
@@ -4144,6 +4316,7 @@ class Watcher:
         settles['stopping'] = 1                   # and stops the thread of an analysis you cancel, then settles it
         settles['answering'] = 1                  # and has a task go on by itself a minute after its round is answered
         settles['files'] = 1                      # a message takes pictures and other files, and those of a conversation are kept to show
+        settles['pictures'] = 1                   # and keeps the last pictures each task's Claude looked at, in an attack
         settles['docs'] = 1                       # and brings a document or a picture a conversation names, for the city to open
         settles['waving'] = 1                     # and takes the waves to come of a running attack, changed
         settles['chats'] = 1                      # and keeps whole conversations, stops a turn and changes a model when asked (The Leader's Terminal)
@@ -4185,6 +4358,10 @@ class Watcher:
                 settles['organizeError'] = self.organize_error
             else:
                 settles.pop('organizeError', None)
+            try:
+                self.looked.step(read_attacks())
+            except Exception as e:
+                watch_log('Reading what the tasks look like failed: ' + str(e))
             try:
                 settles['attacks'] = self.attacks(True, take_goes(self.folder), take_lets(self.folder), take_tunes(self.folder))
             except Exception as e:

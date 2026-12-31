@@ -207,13 +207,14 @@ const ChatFiles = (() => {
 
   /* ---------- one, large, over everything ---------- */
   let pop = null, back = null;
-  function view(files, i) {
+  /* about: whose they are and when each was, for the pictures of an attack's task (the panel's wall): { title, say(i) } */
+  function view(files, i, about = null) {
     close();
     const im = h('img', { alt: '', onclick: e => e.stopPropagation() }), nEl = h('span', { class: 'cf-v-n' }), sEl = h('span', { class: 'cf-v-s' }), many = files.length > 1;
     const show = async () => {
       const at = i, x = ready(files[i]) || await look(files[i]);
       if (!pop || at !== i) return;
-      nEl.textContent = many ? (i + 1) + ' of ' + files.length : '';
+      nEl.textContent = [about ? about.say(i) : '', many ? (i + 1) + ' of ' + files.length : ''].filter(Boolean).join(', ');
       sEl.textContent = x ? '' : 'This picture is no longer kept';
       im.hidden = !x;
       if (!x) return;
@@ -224,8 +225,8 @@ const ChatFiles = (() => {
     const go = d => { i = (i + d + files.length) % files.length; show(); };
     const arrow = (d, icon, name) => (many ? h('button', { class: 'icon-btn cf-v-go', type: 'button', 'aria-label': name, title: name, html: iconSvg(icon, 18), onclick: e => { e.stopPropagation(); go(d); } }) : null);
     back = placeOf();
-    pop = h('div', { class: 'cf-view', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'The picture, large', tabindex: '-1', onclick: close },
-      h('div', { class: 'cf-v-top' }, nEl, sEl, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', title: 'Close (Esc)', html: iconSvg('close', 16) })),
+    pop = h('div', { class: 'cf-view', role: 'dialog', 'aria-modal': 'true', 'aria-label': about ? 'The pictures of ' + about.title : 'The picture, large', tabindex: '-1', onclick: close },
+      h('div', { class: 'cf-v-top' }, about ? h('b', { class: 'cf-v-t', dir: 'auto' }, about.title) : null, nEl, sEl, h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close', title: 'Close (Esc)', html: iconSvg('close', 16) })),
       h('div', { class: 'cf-v-mid' }, arrow(-1, 'pgPrev', 'The one before'), im, arrow(1, 'pgNext', 'The next one')));
     pop._go = many ? go : null;
     trapTab(pop);
@@ -273,6 +274,6 @@ const ChatFiles = (() => {
   /* A file let go just beside the panel would open in the city's place: there it does nothing. */
   document.addEventListener('dragover', e => { if (!e.defaultPrevented && hasFiles(e.dataTransfer) && document.querySelector('.ch')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
 
-  return { over: o => { words = o; }, add, count, strip, hint, saving, claim, giveBack, move, wire, refAt, inked, refs, keep, held, readList, readPics, say, shots, line, claudes, clicked, view, close, isOpen: () => !!pop, pasted, dropOn,
+  return { look, over: o => { words = o; }, add, count, strip, hint, saving, claim, giveBack, move, wire, refAt, inked, refs, keep, held, readList, readPics, say, shots, line, claudes, clicked, view, close, isOpen: () => !!pop, pasted, dropOn,
     _test: { box: key => of(key).map(x => ({ file: x.file, name: x.name, img: x.img, size: x.size, w: x.w, h: x.h, waits: !!x.wait })), keys: () => [...box.keys()], clear: () => { box.clear(); kept.clear(); pics.clear(); }, kept: () => Object.fromEntries(kept) } };
 })();

@@ -3305,6 +3305,37 @@ button.atk-rt-head:hover .atk-rt-name, button.atk-rt-head:focus-visible .atk-rt-
 .atk-look .q { color: var(--muted); }
 .atk-look .a { color: var(--ink); overflow-wrap: anywhere; }
 .atk-look .a.own { color: var(--ink-soft); font-style: italic; }
+/* the wall of pictures (Attack UX: Creative, Round 1, A3): three cards to a row, each its task's last picture, its title
+   and its tile; the switch to it is at the right of the leader's line */
+.atk-lead-said { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 16px; margin-top: 6px; }
+.atk-lead-said .atk-lead-line { flex: 1 1 260px; min-width: 0; margin: 0; align-self: flex-start; }
+.atk-wall { list-style: none; margin: 0 0 12px; padding: 3px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+.atk-rwave .atk-wall:last-child { margin-bottom: 0; }
+.atk-card { --t: #8A83A3; min-width: 0; display: flex; flex-direction: column; background: var(--field); box-shadow: var(--px-edge); }
+.atk-card.t-work { --t: #FF8B6B; }
+.atk-card.t-ask { --t: #F2B53A; }
+.atk-card.t-done, .atk-card.t-merged { --t: #2DB5A9; }
+.atk-card.t-fail { --t: #FF6FA3; }
+.atk-card.t-let { --t: #8EC8FF; }
+.atk-card.found { box-shadow: 0 0 0 2px #FFD27A; }
+.atk-pic { position: relative; display: block; width: 100%; height: 156px; padding: 0; border: 0; overflow: hidden; background: #0D0A15; cursor: zoom-in; }
+.atk-pic img { display: block; width: 100%; height: 100%; object-fit: cover; object-position: 50% 0; }
+.atk-pic img.small { object-fit: scale-down; object-position: center; }
+.atk-pic img.off { visibility: hidden; }
+.atk-pic:not(.none):hover img, .atk-pic:not(.none):focus-visible img { filter: brightness(1.12); }
+.atk-pic.none { cursor: default; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 0 16px; box-sizing: border-box; background: #1B1628; }
+.atk-pic-said { font-size: 13px; line-height: 1.4; color: var(--ink-soft); text-align: center; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 5; overflow: hidden; }
+.atk-pic-dots { position: absolute; right: 7px; bottom: 7px; display: flex; gap: 3px; padding: 3px 4px; background: rgba(13, 10, 21, .72); }
+.atk-pic-dots i { width: 5px; height: 5px; background: #8A83A3; }
+.atk-pic-dots i.on { background: #FFFFFF; }
+.atk-card-text { flex: 1; min-height: 38px; display: flex; flex-direction: column; justify-content: center; align-items: flex-start; box-sizing: border-box; padding: 8px 10px 7px; }
+.atk-card .atk-row-title { font-weight: 600; font-size: 13.5px; line-height: 1.35; }
+.atk-card.ticked .atk-row-title { color: var(--ink-soft); }
+.atk-card .atk-tile { flex: none; min-height: 44px; box-sizing: border-box; }
+.atk-card .atk-rt { min-height: 66px; }
+.atk-card .atk-rt-name { -webkit-line-clamp: 1; }
+.atk-card .atk-warn { margin: 0; }
+.cf-v-t { color: #FFFFFF; }
 /* Past attacks, newest first */
 .atk-past { margin: 0 0 28px; padding-top: 14px; border-top: 2px solid var(--line); }
 .atk-past-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; }
@@ -3321,6 +3352,7 @@ button.atk-rt-head:hover .atk-rt-name, button.atk-rt-head:focus-visible .atk-rt-
 @container (max-width: 600px) {
   .atk-row { grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 0; padding-right: 0; }
   .atk-row .atk-tile { grid-column: 1 / -1; margin-left: -10px; }
+  .atk-wall { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .atk-buildings { position: static; }
 }
 

@@ -56,7 +56,12 @@
    has run, Auto start waves and Stop; every tile says for how long its task has stood so, Claude's latest words one
    pointing away; the wave at work says how many of its tasks are merged; with T3 closed the leader says nothing moves, and
    the rows what they wait for. One that is over keeps its rows, and a past one is a line that opens to them. A folder with
-   files not committed can be attacked: they stay as they are. */
+   files not committed can be attacked: they stay as they are.
+   Attack UX: Creative, Round 1, A3 (his task "Show an attack as a wall of pictures, one for each task"): while it runs the
+   attack shows as its list or as a wall of cards, three in a row, a switch in the leader's box going between them. A card
+   has the last picture its task's Claude looked at while checking its own work, so one that goes the wrong way is seen
+   while there is time to say so; pressed it is large, with the ones before it. With none yet, its round, or what Claude
+   said last. */
 const Attack = (() => {
   let clock = 0;
   /* the building picked, the tasks picked in it, No folder ready opened, listed by milestone (true), by waves (false) or
@@ -71,6 +76,7 @@ const Attack = (() => {
   let looking = '';                                        // the task whose Done was pressed with questions open: its leader asks whether that is ok
   const opened = new Set();                                // what is open in the panel: about (its ?), extra (the i on Extra review), add (more of its tasks), loose (In no wave), past:<id> (a past attack)
   let sure = '';                                           // the task's key, or stop, that asks whether you mean it (1.0.21)
+  let showAs = 'list';                                     // a running attack shows as its list or as pictures, the wall (VIEWS)
   const inOne = (id, key) => id + '/' + key;               // a row's key, in its run: finish, stop, merge and review are in every one (1.0.25)
   const moving = new Map();                                // inOne(attack, task key, finish or stop) -> { at, sig, let }: pressed, until the watcher moves it
   const starting = new Map();                             // attack id -> when the helper was asked, until it answers
@@ -442,7 +448,7 @@ const Attack = (() => {
   });
   /* its row in view, lit for a moment, the keyboard on its title; a wave folded over it opens */
   function toRow(key) {
-    const r = here(), x = r && r.a.tasks.find(y => y.key === key), find = () => $('.atk-row[data-row="' + CSS.escape(key) + '"]', view());
+    const r = here(), x = r && r.a.tasks.find(y => y.key === key), find = () => $('[data-row="' + CSS.escape(key) + '"]', view());
     if (!find() && x && x.w) { const id = 'rw' + x.w; if (st.folds.has(id)) st.folds.delete(id); else st.folds.add(id); draw(); }
     const row = find(), b = row && $('.atk-row-title', row);
     if (!row) return;
@@ -515,7 +521,8 @@ const Attack = (() => {
         ask ? h('span', { class: 'atk-lead-alert', title: lock ? 'Claude asks you something' : 'The attack waits on you', 'aria-label': lock ? 'Claude asks you something' : 'The attack waits on you' }, '!') : null),
       h('div', { class: 'atk-lead-body' },
         r ? h('div', { class: 'atk-lead-top' }, who, leadSide(r, v)) : who,
-        h('p', { class: 'atk-lead-line', id: 'atkLeadLine', dir: 'auto' }, lineEls(line)),
+        r ? h('div', { class: 'atk-lead-said' }, h('p', { class: 'atk-lead-line', id: 'atkLeadLine', dir: 'auto' }, lineEls(line)), viewsEl())
+          : h('p', { class: 'atk-lead-line', id: 'atkLeadLine', dir: 'auto' }, lineEls(line)),
         still ? h('button', { class: 'btn btn-small atk-lead-do', type: 'button', 'data-key': 'still', title: still === 'closed' ? 'Opens T3 on this PC. The attack goes on from where it is' : 'Saves the setup. Run it on this PC once, and the attack goes on from where it is',
           onclick: () => (still === 'closed' ? T3.follow(T3.T3_WINDOW) : Setups.get('t3')) }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('t3', 13) }), still === 'closed' ? 'Open T3' : 'Get the setup') : null,
         thought ? h('p', { class: 'news-thought atk-lead-thought', dir: 'auto', title: 'Claude thinks: ' + thought }, h('span', null, thought)) : null));
@@ -524,6 +531,10 @@ const Attack = (() => {
     queueMicrotask(() => sayLine(part, line, sp.k));
     return el;
   }
+  /* How a running attack shows, at the right of the leader's line (Attack UX: Creative, Round 1, A3, as drawn). */
+  const VIEWS = [['list', 'List'], ['pictures', 'Pictures']];
+  const viewsEl = () => h('span', { class: 'atk-by atk-views', role: 'group', 'aria-label': 'Show the attack as' }, VIEWS.map(([k, name]) => h('button', { class: 'atk-by-opt' + (showAs === k ? ' on' : ''), type: 'button', 'aria-pressed': String(showAs === k), 'data-key': 'as-' + k,
+    onclick: () => { showAs = k; sure = looking = ''; draw(); } }, name)));
   /* At the right of its name while the attack runs (Attack UX: Methodical, Round 1, 4: "all three sit in the leader's box,
      where there is room"): how long it has run, with how it goes behind the ?, Auto start waves, and Stop. */
   function leadSide(r, v) {
@@ -536,10 +547,10 @@ const Attack = (() => {
   }
   /* the leader's small figure paces on the rows' top line, and stops to wave when a task merges (L3, pace): its spot, for Walkers */
   function pacing() {
-    const r = here(), rows = r && shown() ? $('.s-work .atk-rows', view()) || $('.atk-rows', view()) : null;
+    const r = here(), rows = r && shown() ? $('.s-work .atk-rows, .s-work .atk-card', view()) || $('.atk-rows, .atk-card', view()) : null;      // on the wall, on its first card
     if (!rows) return null;
     const sp = News.speakerOf(r.p);
-    return { key: (sp.l || WORKER).id, host: rows.parentElement, rows, color: sp.color };
+    return { key: (sp.l || WORKER).id, host: rows.closest('.atk-rwave, .atk-run-main'), rows, color: sp.color };
   }
   /* the attack's crew on the map (D1, D2): at work while it runs, asking between two waves, which wait for you, and home in
      a loop for 15 seconds after it ends */
@@ -1850,6 +1861,7 @@ const Attack = (() => {
     if (fresh) { askChecks(); clearInterval(clock); clock = setInterval(() => { askChecks(); if (shown()) draw(true); }, 20000); }
     draw();
     if (fresh || on) v.scrollTop = 0;
+    if (fresh) missing.clear();
     v.focus({ preventScroll: true });
     return true;
   }
@@ -1912,6 +1924,7 @@ const Attack = (() => {
     drawing = true;                                              // the focus put back scrolls nothing
     if (again) again.focus({ preventScroll: true }); else if (had && !m.contains(document.activeElement)) m.focus({ preventScroll: true });
     drawing = false;
+    for (const [f, im] of shots) if (!im.isConnected) shots.delete(f);        // only what is on the wall is kept
     countDown();
     Analyzing.drawn(lock && { p: lp, ids: lock.ids, asks: lock.asks });
   }
@@ -2284,6 +2297,42 @@ const Attack = (() => {
         sure === x.key && vt && !x.let && !x.merged ? sureEl(x.key, letWords(a, x, s, v), 'Let it go', () => letGo(x.key, src), '[data-key="let-' + CSS.escape(x.key) + '"]') : null),
       waits ? roundTile(p, x, t, s, env) : tileOf(p, x, s, env, t), waits && looking === t.id && !roundState(t).done ? warnEl(p, t) : null);
   }
+  /* ---------- the wall of pictures (Attack UX: Creative, Round 1, A3: "A wall of cards", three in a row) ---------- */
+  /* A picture's element is kept while it is on the wall, so a wall drawn again, as it is at each word of the watcher's, never
+     blinks. One smaller than a card shows at its own size. */
+  const shots = new Map(), missing = new Set();                  // a picture's file -> its element; those no longer kept
+  function shotEl(file) {
+    if (!shots.has(file)) {
+      const im = h('img', { alt: '', draggable: 'false', class: 'off' });
+      shots.set(file, im);
+      Promise.resolve(ChatFiles.look(file)).then(x => {
+        if (x) { im.src = x.url; im.classList.toggle('small', x.w < 280); im.classList.remove('off'); } else { shots.delete(file); missing.add(file); refresh(); }
+      });
+    }
+    return shots.get(file);
+  }
+  const fmtAt = at => (new Date(at).toDateString() === new Date().toDateString() ? fmtTime(at) : fmtStamp(at));
+  function wallEl(r, v, list, id) {
+    const pics = v ? T3.picturesOf(v.id) : {};
+    return h('ul', { class: 'atk-wall' }, inOrder(id, list.map(x => ({ x, s: stateOf(r.p, r.a, x, v), t: taskOf(r.p, x) }))).map(o => cardEl(r, o, v, (pics[o.x.key] || []).filter(y => !missing.has(y.file)))));
+  }
+  /* A task's card: its last picture, its title, and its tile, a round's with its hat and Done, as in the list. What waits for
+     a press keeps its reason and its button here too. */
+  function cardEl(r, { x, s, t }, v, pics) {
+    const { p, a } = r, vt = v && v.tasks.find(y => y.key === x.key), src = v && (v.merge || {}).current === x.key ? v.merge : vt, waits = s.round && t && t.round, last = pics[pics.length - 1], env = v && v.env;
+    const acts = [actBtn(x.key, s, src), s.notes ? notesBtn(p, a, x, v) : null, skipBtn(a, x.key, s, src)].filter(Boolean), said = last || waits || !s.thread ? '' : lastWords(s.thread);
+    const large = () => ChatFiles.view(pics.map(y => y.file), pics.length - 1, { title: x.title, say: i => fmtAt(pics[i].at) });
+    return h('li', { class: 'atk-card t-' + s.tone + (s.tone === 'merged' && t && t.done ? ' ticked' : ''), 'data-row': x.key },
+      last ? h('button', { class: 'atk-pic', type: 'button', 'data-key': 'pic-' + x.key, title: fmtAt(last.at) + '. See it large' + (pics.length > 1 ? ', and the ones before it' : ''),
+        'aria-label': 'What ' + x.title + ' looked like at ' + fmtAt(last.at) + ', see it large' + (pics.length > 1 ? ', with ' + (pics.length - 1) + ' before it' : ''), onclick: large }, shotEl(last.file),
+        pics.length > 1 ? h('span', { class: 'atk-pic-dots', 'aria-hidden': 'true' }, pics.map(y => h('i', { class: y === last ? 'on' : null }))) : null)
+        : h('div', { class: 'atk-pic none' }, waits ? h('span', { class: 'hat ' + (roundState(t).done ? 'hat-done' : 'hat-open'), 'aria-hidden': 'true', html: hatSvg(46) }) : null,
+          h('span', { class: 'atk-pic-said', dir: 'auto' }, waits ? 'It asks before it builds: ' + t.round.title : said ? '\u201C' + said + '\u201D' : ['merged', 'let'].includes(s.tone) ? 'No picture' : 'No picture yet')),
+      h('div', { class: 'atk-card-text' }, t ? h('button', { class: 'atk-row-title', type: 'button', dir: 'auto', 'data-key': 'r-' + t.id, title: 'Open this task. Its branch: ' + x.branch, onclick: () => openTask(p, t) }, x.title)
+        : h('span', { class: 'atk-row-title', dir: 'auto', title: 'Its branch: ' + x.branch }, x.title),
+        acts.length && s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, acts.length ? h('span', { class: 'atk-acts' }, acts) : null),
+      waits ? roundTile(p, x, t, s, env) : tileOf(p, x, s, env, t), waits && looking === t.id && !roundState(t).done ? warnEl(p, t) : null);
+  }
   /* the running attack: a row per task, then the last step. In waves, a part for each of them (A2 of Attack Waves) */
   function runView(r, v) {
     const { p, a } = r, m = (v && v.merge) || {}, f = (v && v.finish) || {}, env = v && v.env;
@@ -2304,6 +2353,12 @@ const Attack = (() => {
           nowEl(s), s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, s.why) : null, s.act ? h('span', { class: 'atk-acts' }, actBtn('finish', s, f)) : null),
         tileOf(p, { key: 'finish', title: 'the merges' }, s, env));
     };
+    /* a part's tasks as the switch says, the last step under them where it belongs */
+    const onWall = showAs === 'pictures';
+    const tasksIn = (list, v, id, ends) => {
+      const end = ends ? lastEl() : null;
+      return onWall ? [wallEl(r, v, list, id), end ? h('ol', { class: 'atk-rows' }, end) : null] : [h('ol', { class: 'atk-rows' }, rowsIn(list, v, id), end)];
+    };
     const warn = blocked() && !still && !rest ? h('p', { class: 'atk-blocked', role: 'status' }, blocked() + '.') : null;      // the leader says it, or the wave that waits to start
     const folderLine = a.folder ? h('p', { class: 'atk-line atk-run-folder' }, h('b', null, 'Folder:'), ' ', folderEl(p, a.folder)) : null;
     const main = h('div', { class: 'atk-run-main' }, opened.has('about') ? h('div', { class: 'atk-says' }, h('p', null, into), folderLine) : null,       // behind the ? in the leader's box (M2, 11)
@@ -2311,7 +2366,8 @@ const Attack = (() => {
       a.auto && laterOf(a).length && !stops && !canSort(a) ? h('p', { class: 'note atk-old' }, 'To change waves that start by themselves, run the T3 setup again, in Settings, Links.') : null,
       sure === 'stop' && rest ? sureEl('stop', 'What is merged stays. ' + backWords(laterOf(a).length), 'End it', () => endNow(r), '[data-key="stop"]')
         : sure === 'stop' && v && !stops ? sureEl('stop', stopWords(a), 'Stop it', () => letGo('stop', { state: v.state }), '[data-key="stop"]') : null,
-      ...(a.waves ? wavesRun(r, rowsIn, lastEl, stops) : [h('ol', { class: 'atk-rows' }, rowsIn(rowsOf(a), v, a.id), lastEl())]));
+      onWall && !T3.able('pictures') && T3.watched() ? h('p', { class: 'note atk-old' }, 'To see what each task looks like, run the T3 setup again, in Settings, Links.') : null,
+      ...(a.waves ? wavesRun(r, tasksIn, stops) : tasksIn(rowsOf(a), v, a.id, true)));
     const finishing = stops || (v && v.state === 'finishing'), adds = !finishing && opened.has('add');
     return [a.waves && !stops ? stripEl(p) : null, warn, h('div', { class: 'atk-run' }, main), h('p', { id: 'atkMoved', class: 'sr-only', role: 'status' }),
       ...(finishing ? [] : adds ? [h('div', { class: 'atk-add' }, moreCol(r)), rest ? null : footer(p, true)] : [runFoot(r, rest)])];
@@ -2323,9 +2379,9 @@ const Attack = (() => {
     return a.waves && canSort(a) ? dropZone(foot, p, 'none') : foot;
   }
   /* All its waves, in order (A2): one that is done folded, with a tick; the one at work with how many of its tasks are merged
-     (Attack UX: Methodical, Round 1, 6), its rows and its last step (lastEl); and those to come, dimmed, the next with its
+     (Attack UX: Methodical, Round 1, 6), its rows, or cards, and its last step (tasksIn); and those to come, dimmed, the next with its
      button once the one before is done (A1), each saying why it comes after the one before it. Those can be changed until they start (A3). */
-  function wavesRun(r, rowsIn, lastEl, stops) {
+  function wavesRun(r, tasksIn, stops) {
     const { p, a } = r, now = waveNow(a), rest = between(a), later = laterOf(a), sorts = canSort(a) && !stops, still = stalled(a), places = placesOf(p);
     const said = w => { const n = inIt(a).filter(x => x.w === w.id && x.merged).length; return n ? n + ' merged' + (w.pushed ? ' and pushed' : '') : 'nothing merged'; };
     const all = nowIn(a), far = stops ? 'Stopping' : still === 'closed' ? 'Waits for T3' : still ? 'Waits for the watcher' : all.length ? all.filter(x => x.merged).length + ' of ' + all.length + ' merged' : 'At work';
@@ -2333,7 +2389,7 @@ const Attack = (() => {
       const at = w === now && !rest ? 'work' : w.at ? 'done' : rest && w === later[0] ? 'ready' : 'later', id = 'rw' + w.id, folded = st.folds.has(id) !== (at === 'done'), was = a.waves[i - 1];
       const words = { work: far, done: 'Done, ' + (w.at ? said(w) : ''), ready: 'Ready to start', later: a.auto ? 'Starts by itself after wave ' + (was || {}).n : 'Waits for wave ' + (was || {}).n }[at];
       const no = at === 'ready' ? whyNotNext(r) : '', todos = w.at ? [] : waveTasks(p, w);
-      const rows = w.at ? h('ol', { class: 'atk-rows' }, rowsIn(rowsOf(a).filter(x => x.w === w.id), w === now && !rest ? viewOf(a) : watchedRun(w.id), w.id), at === 'work' ? lastEl() : null)
+      const rows = folded ? null : w.at ? tasksIn(rowsOf(a).filter(x => x.w === w.id), w === now && !rest ? viewOf(a) : watchedRun(w.id), w.id, at === 'work')
         : todos.length ? h('ol', { class: 'atk-rows' }, todos.map(t => laterRow(p, t, sorts))) : h('p', { class: 'atk-wave-empty' }, 'Drop tasks here');
       const el = h('section', { class: 'atk-rwave s-' + at, 'aria-label': 'Wave ' + w.n + (w.name ? ', ' + w.name : '') + ': ' + words },
         h('div', { class: 'atk-rwave-head' }, h('button', { class: 'atk-ms', type: 'button', 'data-key': id, 'aria-expanded': String(!folded), title: (folded ? 'Expand ' : 'Collapse ') + waveName(w), onclick: () => { if (st.folds.has(id)) st.folds.delete(id); else st.folds.add(id); draw(); if (folded) revealPart(id); } },
@@ -2411,7 +2467,7 @@ const Attack = (() => {
     if (!readSeen()) keepSeen({ upTo: Math.max(0, ...overs().map(x => x.a.end)), ids: [] });      // attacks over before this computer kept any are not news
     paintButton();
     b.addEventListener('click', () => toggle());
-    view().addEventListener('pointerover', e => overRows(!!e.target.closest('.atk-rows')));
+    view().addEventListener('pointerover', e => overRows(!!e.target.closest('.atk-rows, .atk-wall')));
     view().addEventListener('pointerleave', () => overRows(false));
     view().addEventListener('focusin', e => { if (!drawing && e.target !== view() && e.target.matches(':focus-visible') && !e.target.closest('.atk-foot')) reveal(e.target); });     // Tab never ends under the foot (Attack UX: Methodical, Round 1, 12)
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
