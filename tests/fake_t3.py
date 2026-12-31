@@ -33,7 +33,7 @@ class FakeT3:
         self.projects, self.page = [{'id': 'p-g', 'workspaceRoot': str(self.garden)}], 50
         self.uploads = {}                                                         # what T3 was handed: id -> its name, type, size and bytes, once they came
         self.data = self.t3home / 'userdata' / 'statev2.sqlite'
-        db = sqlite3.connect(self.data); db.execute('create table orchestration_v2_projection_messages (message_id text, thread_id text, payload_json text)'); db.commit(); db.close()
+        db = sqlite3.connect(self.data); db.execute('create table orchestration_v2_projection_messages (message_id text, thread_id text, payload_json text)'); db.execute('create table orchestration_v2_projection_subagents (subagent_id text primary key, thread_id text, child_thread_id text, started_at text, completed_at text, payload_json text)'); db.commit(); db.close()
         self.lock = threading.RLock()
         fake = self
         class H(http.server.BaseHTTPRequestHandler):
@@ -106,6 +106,13 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
         d = {'id': mid, 'attachments': [{k: v for k, v in self.uploads[a].items() if k != 'data'} for a in files], 'context': {'records': [{'contextId': c, 'attachmentId': a, 'kind': 'image'} for c, a in refs]}}
         db = sqlite3.connect(self.data)
         db.execute('insert into orchestration_v2_projection_messages values (?, ?, ?)', (mid, tid, json.dumps(d, separators=(',', ':')))); db.commit(); db.close()
+
+    def helper(self, tid, sid, title, prompt='Look it up.', done=False):
+        """Another Claude that thread's Claude sent off, in a thread of its own (sub:<sid>), as T3's own data has it; done: it ended."""
+        db = sqlite3.connect(self.data)
+        if done: db.execute('update orchestration_v2_projection_subagents set completed_at = ? where subagent_id = ?', (self.now(), sid))
+        else: db.execute('insert into orchestration_v2_projection_subagents values (?, ?, ?, ?, null, ?)', (sid, tid, 'sub:' + sid, self.now(), json.dumps({'id': sid, 'title': title, 'prompt': prompt})))
+        db.commit(); db.close()
 
     def say(self, tid, who, text, read=True, say=False, sender=None, steps=3, files=(), refs=()):
         """One message, some steps of Claude's before it. who: user (typed in T3), mcp, claude or notice."""

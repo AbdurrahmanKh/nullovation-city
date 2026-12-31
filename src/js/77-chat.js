@@ -112,6 +112,7 @@ const Chat = (() => {
     const req = c.w && c.w.status === 'waiting' && c.w.asks && c.w.asks[0] && Array.isArray(c.w.asks[0].questions) && c.w.asks[0].questions.length ? c.w.asks[0] : null;
     c.ask = req && !answered(req.request) ? req : null;
     c.approval = !!c.w && c.w.status === 'waiting' && !!c.w.approval;
+    c.helpers = c.w && c.doc ? c.doc.helpers : [];           // none while T3 is closed: its file only says who was at work then
     c.bg = c.w ? st === 'working' && !!c.w.bgWait : hook === 'working' && !!c.s.bg;
     const busy = c.w ? st === 'working' || !!req || (hook === 'working' && c.s.since > (c.w.updated || 0)) : hook === 'working';
     /* what T3 took from you a moment ago, with no word from it since: Claude starts on it before the watcher's next look */
@@ -157,6 +158,19 @@ const Chat = (() => {
     if (t) for (const a of [...(p.attacks || [])].reverse()) { const x = a.tasks.find(y => y.id === t.id && y.merged); if (x) return x; }
     return null;
   }
+  /* Claude's helpers at work: how many, then a line for each, the agents of a workflow under its words; past HELPERS, how many more. */
+  const HELPERS = 8;
+  function helpersEl(all) {
+    const list = [];
+    let of = '';
+    for (const x of all.slice(0, HELPERS)) {
+      if (x.of !== of && x.of) list.push(h('li', { class: 'ch-help-of', dir: 'auto' }, x.of));
+      of = x.of;
+      list.push(h('li', { class: 'ch-help-one', title: x.what }, h('span', { class: 'ch-help-ic', 'aria-hidden': 'true', html: iconSvg('claude', 12) }), h('span', { dir: 'auto' }, x.what || 'Something small'), x.at ? h('time', null, forMin(x.at)) : null));
+    }
+    if (all.length > HELPERS) list.push(h('li', { class: 'ch-help-more' }, 'and ' + (all.length - HELPERS) + ' more'));
+    return h('div', { class: 'ch-help' }, h('p', null, plural(all.length, 'helper', 'helpers') + ' at work'), h('ul', null, ...list));
+  }
   const subs = c => c.pages.flatMap(pg => pg.ord || [pg]);
   const atTests = c => !!(c.w && Array.isArray(c.w.waits) && c.w.waits.some(x => /\b(tests?|passes|test run|suite)\b/i.test(x)));
   /* A row's few words, the line under the name, its icon and color. */
@@ -165,7 +179,7 @@ const Chat = (() => {
     if (c.news) { const ty = NEWS_TYPES[c.news.type]; return S(ty.name, cap(ago), ty.icon, ty.color); }
     if (c.talk0) return c.talk0.st === 'bad' ? S('Not sent', 'Not sent', 'tCritical', K.you) : S('On its way', 'On its way to T3', 't3', K.work);
     const m = mergedOf(p, c.task), t3 = !c.s || !c.s.entry || c.s.entry === 't3-code';
-    const work = c.run ? 'Working, started ' + relAgo(c.since) : c.bg ? (atTests(c) ? 'Running its tests' : 'Waiting for a command it runs') + ', started ' + relAgo(c.since) : '';
+    const work = c.run ? 'Working, started ' + relAgo(c.since) : c.bg ? (atTests(c) ? 'Running its tests' : c.helpers.length ? 'Waiting for its helpers' : 'Waiting for a command it runs') + ', started ' + relAgo(c.since) : '';
     const back = work || (c.lone ? (subs(c).some(x => x.reps.length) ? 'Sent ' + ago : cap(ago)) : m ? 'Merged' + (m.version ? ' as ' + m.version : '') + ', ' + relAgo(m.merged) : (c.talk ? 'Answered you, ' : 'Handed back to you, ') + ago);
     if (c.ask || (c.hookAsks && c.conv.type === 'answer')) return S('Asks you something', 'Asks you something, ' + ago, 'tAnswer', K.you);
     if (c.approval || c.hookAsks) { const words = 'Needs your OK' + (t3 ? ' in T3' : ''); return S(words, words + ', ' + ago, 'tApproval', K.you); }
@@ -354,10 +368,12 @@ const Chat = (() => {
           : h('p', { class: 'ch-fold-b' }, h('span', { dir: 'auto' }, words), h('time', null, time)),
         on ? h('div', { class: 'ch-fold-body' }, ...body()) : null));
     }
+    /* the other Claudes it has at work: how many, and what each is on (his task "Show Claude's helpers while they work") */
+    if (c.helpers.length) el('helpers', helpersEl(c.helpers));
     /* at work: its latest thought, with the three dots of someone who writes; at its tests, what it runs */
     if (c.run || c.bg) {
       const heard = all.length && ['mine', 'sent', 'reply'].includes(all[all.length - 1].t);
-      const t = c.bg ? (c.w && c.w.waits && c.w.waits.length ? 'Now: ' + c.w.waits.join(', ') : 'Waiting for a command it runs.') : heard ? 'Reading what you wrote.' : (c.s && c.s.thought) || 'Working on it.';
+      const t = c.bg ? (c.w && c.w.waits && c.w.waits.length ? 'Now: ' + c.w.waits.join(', ') : c.helpers.length ? 'Waiting for its helpers.' : 'Waiting for a command it runs.') : heard ? 'Reading what you wrote.' : (c.s && c.s.thought) || 'Working on it.';
       put('typing', t, () => h('div', { class: 'ch-row theirs typing' }, faceEl(sp), h('p', { class: 'news-thought ch-thought', dir: 'auto', title: t }, h('span', null, t), h('i', { class: 'ch-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')))),
         had => { const q = had.querySelector('.ch-thought'); q.title = t; q.firstChild.textContent = t; });
     }

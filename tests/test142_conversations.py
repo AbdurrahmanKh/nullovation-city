@@ -64,6 +64,21 @@ ok('a long conversation is read back to its first word, a page at a time', len(d
 ok('and a message longer than one read gives is read on, whole', d['items'][-1]['text'] == 'The whole of it: ' + 'abcdefghij' * 4500 and 'more' not in d['items'][-1], len(d['items'][-1]['text']))
 ok('over, its turn is none', d['turn'] == 0 and d['status'] == 'completed', d['turn'])
 
+# ---------- the other Claudes it has at work ----------
+helps = lambda tid: [(x['what'], x.get('of', '')) for x in chat(tid).get('helpers', [])]
+t3.helper('mcp:one', 'h1', 'Read the soil pages'); t3.helper('mcp:one', 'h2', 'Count the seed packets'); t3.helper('cli:long', 'h3', 'Elsewhere'); w.look()
+ok('its helpers at work, each by what it was sent to do and since when, on its own conversation alone', helps('mcp:one') == [('Read the soil pages', ''), ('Count the seed packets', '')] and helps('cli:long') == [('Elsewhere', '')]
+   and abs(chat('mcp:one')['helpers'][0]['at'] - time.time() * 1000) < 60000, chat('mcp:one').get('helpers'))
+t3.helper('mcp:one', 'h1', '', done=True); t3.helper('mcp:one', 'flow', 'Three views on the paths', "export const meta = { name: 'views' }"); w.look()
+ok('one that ended is gone, and a workflow is no helper itself', helps('mcp:one') == [('Count the seed packets', '')], helps('mcp:one'))
+t3.helper('sub:flow', 'f1', 'the walker'); t3.helper('sub:flow', 'f2', 'the gardener'); t3.helper('sub:h2', 'n1', 'Weigh one packet'); view('mcp:one'); w.follow()
+ok('its agents are, under its words, and so is one a helper sent; the one in view follows them between two looks', helps('mcp:one') == [('Count the seed packets', ''), ('Weigh one packet', ''), ('the walker', 'Three views on the paths'), ('the gardener', 'Three views on the paths')], helps('mcp:one'))
+for s in ('n1', 'h2', 'f1', 'f2', 'flow', 'h3'): t3.helper('', s, '', done=True)
+w.look(); (SUB / 'chat-open.json').unlink()
+ok('all over, none is said', 'helpers' not in chat('mcp:one') and 'helpers' not in chat('cli:long'), helps('mcp:one'))
+data = t3.data.read_bytes(); t3.data.write_bytes(b'not T3 any more'); w.look(); w.look()
+ok('T3 keeping them another way: the conversations go on, and it is noted once', len(chat('mcp:one')['items']) == 6 and log().count("Reading T3's helpers") == 1, log()); t3.data.write_bytes(data); w.look()
+
 # ---------- the next looks read only what is new ----------
 t3.calls.clear(); at = (SUB / 'chats' / 'mcp_one.json').stat().st_mtime_ns
 w.look()

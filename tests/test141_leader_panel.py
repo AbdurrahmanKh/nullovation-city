@@ -157,6 +157,7 @@ with sync_playwright() as p:
         if (c.contains('ch-day')) return ['day', T(e)];
         if (c.contains('ch-fold')) return ['fold', T(e.querySelector('.ch-fold-b span[dir]')), c.contains('on')];
         if (c.contains('typing')) return ['typing', e.querySelector('.ch-thought > span').textContent];
+        if (c.contains('ch-help')) return ['help', T(e.querySelector('p')), [...e.querySelectorAll('li')].map(l => [l.className, T(l.querySelector('[dir]') || l)])];
         if (c.contains('ch-why') || c.contains('ch-stopped')) return ['says', T(e)];
         if (c.contains('ch-did')) return ['did', T(e)];
         if (c.contains('lc-part')) return ['part', e.dataset.t, [...e.querySelector('.lc-part-text').childNodes].filter(n => !(n.classList && n.classList.contains('sr-only'))).map(n => n.textContent).join('').trim(), [...e.querySelectorAll('button')].map(T)];
@@ -348,6 +349,21 @@ with sync_playwright() as p:
     pick('t:mcp:beds'); until(pg, "() => /Now: Run the tests/.test(document.querySelector('#pvLeader').textContent)", 4000)
     r = dict((x[0], x[2]) for x in rows())['t:mcp:beds']
     ok(f'at its tests it says what it runs, and he can write ({r})', flow()[-1] == ['typing', 'Now: Run the tests for what changed'] and btn()[0] == 'send' and not js("() => document.querySelector('#chText-mid').disabled"), [flow()[-1], r])
+
+    # ---------- the other Claudes it has at work (his task "Show Claude's helpers while they work") ----------
+    now = js('() => Date.now()'); two = [{'what': 'Read the soil pages', 'at': now - 3 * M}, {'what': 'Count the seed packets, and say which of the shelves they are on and how many of each are left', 'at': now}]
+    chat('mcp:beds', BEDS, beds3, 'running', 2, bgWait=True, helpers=two); watch(threads(beds={'status': 'running', 'bgWait': True}, ask={'status': 'running', 'asks': [], 'ago': 0})); until(pg, "() => document.querySelector('#pvLeader .ch-help')", 4000); f = flow()
+    ok('how many helpers work and what each is on, over Claude, who waits for them', f[-2][0] == 'help' and '2' in f[-2][1] and f[-2][2] == [['ch-help-one', x['what']] for x in two] and f[-1] == ['typing', SOME], f[-2:])
+    ok('and for how long', js("() => [...document.querySelectorAll('#pvLeader .ch-help time')].map(e => e.textContent)")[0] == '3 min')
+    pg.locator('#pvLeader').screenshot(path=str(SH / '1416-helpers.png'))
+    many = [two[0]] + [{'what': 'walker %d' % i, 'at': now, 'of': 'Views on the paths'} for i in range(10)]
+    chat('mcp:beds', BEDS, beds3, 'running', 2, helpers=many); until(pg, "() => document.querySelector('#pvLeader .ch-help-of')", 4000); g = flow()[-2]
+    ok('a workflow\'s under its words, 8 at most and how many more', '11' in g[1] and [x[0] for x in g[2]] == ['ch-help-one', 'ch-help-of'] + ['ch-help-one'] * 7 + ['ch-help-more'] and g[2][1][1] == 'Views on the paths' and '3' in g[2][-1][1], g)
+    ok('nothing past the panel\'s edge', js("() => { const f = document.querySelector('#pvLeader .ch-flow'); return f.scrollWidth <= f.clientWidth; }"))
+    pg.locator('#pvLeader').screenshot(path=str(SH / '1417-helpers-many.png'))
+    watch([], running=False); until(pg, "() => !document.querySelector('#pvLeader .ch-help')", 3000)
+    ok('T3 closed, none is said to work', not [x for x in flow() if x[0] == 'help'], flow()[-2:])
+    chat('mcp:beds', BEDS, beds3, 'running', 2, bgWait=True, waits=['Run the tests for what changed']); watch(threads(beds={'status': 'running', 'bgWait': True, 'background': 1, 'waits': ['Run the tests for what changed']}, ask={'status': 'running', 'asks': [], 'ago': 0})); until(pg, "() => /Now: Run the tests/.test(document.querySelector('#pvLeader').textContent)", 4000)
 
     # ---------- the x on a row (C1, 9 and 11) ----------
     clear(); js("() => document.querySelector('#pvLeader .ch-x[data-x=\"t:mcp:talk\"]').click()"); until(pg, "() => [...window.__sub.keys()].some(k => k.startsWith('t3/organize-'))", 3000); d = sends('organize')

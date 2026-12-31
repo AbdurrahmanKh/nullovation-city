@@ -148,6 +148,8 @@ while checking its own work. Claude Code keeps every picture Claude looks at in 
 the watcher copies the newest of them from there into t3/files, and lists them in t3/attack-<id>/pictures.json. Claude does
 nothing for it, and what it only read to know, a picture older than its work or one you gave it, is left out.
 
+A conversation's file also says which other Claudes its Claude has at work (helpers), as T3's own data on this PC has them.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -159,7 +161,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 12                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 13                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -2408,6 +2410,7 @@ CHAT_PAGES = 80                               # the most pages one conversation 
 CHAT_BUDGET = 1.5                             # seconds one look spends on conversations, so an attack never waits for them
 CHAT_KEEP = 21 * 86400                        # seconds a conversation's file stays after its last change
 FOLLOW_EVERY = 0.5                            # seconds between two looks at the one in view
+HELPER_WORDS = 160                            # characters of what a helper is on
 AGENT_EVERY = 5.0                             # seconds before the model of the one in view is read again
 BRING_PATH = re.compile(r'^[A-Za-z]:\\[^\x00-\x1f<>"|?*]{1,400}\.(?:md|markdown|png|jpe?g|webp|gif)$', re.I)       # what a click in a conversation may ask to see
 DOC_NAME, DOC_MOST = re.compile(r'\.(?:md|markdown)$', re.I), 2 * 1024 * 1024
@@ -2538,6 +2541,48 @@ class Shown:
                 f.unlink()
 
 
+class Helpers:
+    """The other Claudes a conversation's Claude has at work right now (his task "Show Claude's helpers while they work": "how
+    many are working and on what"). T3's tools do not say, so it comes from T3's own data, opened read only: a row for each,
+    with the few words Claude sent it off with, and done once it ends. A workflow is a row too, but no Claude: its agents
+    are rows of its own thread."""
+
+    def __init__(self):
+        self.said = ''
+
+    def now(self):
+        """A conversation -> its helpers at work, the first sent first: { what, at }, with the workflow's words as 'of'."""
+        rows, out = {}, {}
+        try:
+            db = sqlite3.connect('file:' + urllib.parse.quote((t3_home() / 'userdata' / 'statev2.sqlite').as_posix()) + '?mode=ro', uri=True, timeout=2)
+            try:
+                for tid, child, at, raw in db.execute('select thread_id, child_thread_id, started_at, payload_json from orchestration_v2_projection_subagents where completed_at is null order by started_at, subagent_id'):
+                    rows.setdefault(tid, []).append((child, iso_ms(at), json.loads(raw)))
+            finally:
+                db.close()
+            self.said = ''
+        except Exception as e:
+            if str(e) != self.said:               # said once, not at every look
+                self.said = str(e)
+                watch_log("Reading T3's helpers: " + str(e))
+            return {}
+        def under(tid, of, deep):
+            got = []
+            for child, at, d in rows.get(tid, []):
+                what = ' '.join(str(d.get('title') or d.get('prompt') or '').split())[:HELPER_WORDS]
+                flow = str(d.get('prompt') or '').lstrip().startswith('export const meta')
+                if not flow:
+                    got.append({'what': what, 'at': at, **({'of': of} if of else {})})
+                if child and deep:
+                    got += under(child, what if flow else of, deep - 1)
+            return got
+        for tid in rows:
+            got = under(tid, '', 4)
+            if got:
+                out[tid] = got
+        return out
+
+
 class Chats:
     def __init__(self, folder):
         self.dir, self.ask, self.kept, self.swept = folder / SUB / CHATS, folder / SUB / CHAT_OPEN, {}, 0.0
@@ -2578,7 +2623,7 @@ class Chats:
             d = load_json(self.path(tid)) or {}
             good = d.get('app') == APP and d.get('kind') == 't3-chat' and d.get('version') == 1 and d.get('id') == tid and d.get('files') == 1      # one from before pictures showed is read whole again
             c = self.kept[tid] = {'items': [i for i in d.get('items') or [] if isinstance(i, dict) and isinstance(i.get('n'), int)] if good else [],
-                                  'long': {}, 'queue': [], 'stamp': '', 'body': '', 'agent': d.get('agent') if good else None, 'agentAt': 0.0}
+                                  'long': {}, 'queue': [], 'helpers': [], 'stamp': '', 'body': '', 'agent': d.get('agent') if good else None, 'agentAt': 0.0}
         return c
 
     def item(self, mcp, tid, r, long, was):
@@ -2972,7 +3017,7 @@ class Looked:
 
 class Watcher:
     def __init__(self, folder, once=False):
-        self.chats = Chats(folder)
+        self.chats, self.helpers = Chats(folder), Helpers()
         self.looked = Looked(folder, 1e9 if once else LOOKED_READ)       # what each task of an attack looks like
         self.cafe = CafeRuns(folder)             # the Nullovation Cafe's talks, started by the clock or when the city asks
         self.once = once
@@ -3231,6 +3276,8 @@ class Watcher:
         self.queue_of(tid, c)
         if c['queue']:
             out['queued'] = c['queue']
+        if c['helpers']:
+            out['helpers'] = c['helpers']
         if not c['agent'] or time.monotonic() - c['agentAt'] > AGENT_EVERY:
             self.agent_of(tid, c)
         if c['agent']:
@@ -3278,10 +3325,10 @@ class Watcher:
     def conversations(self, rows):
         """Each thread of this look whose conversation changed since it was kept, the attacks' and the latest first, while there
         is time: the rest at the next looks."""
-        until = time.monotonic() + (1e9 if self.once else CHAT_BUDGET)
+        until, helping = time.monotonic() + (1e9 if self.once else CHAT_BUDGET), self.helpers.now()
         for r in rows:
             t = self.all.get(r['id']) or {}
-            if self.chats.held(r['id'])['stamp'] == self.stamp(t):
+            if not self.helped(r['id'], helping) and self.chats.held(r['id'])['stamp'] == self.stamp(t):
                 continue
             try:
                 self.converse(r['id'], r)
@@ -3291,14 +3338,24 @@ class Watcher:
                 break
         self.chats.sweep()
 
+    def helped(self, tid, helping):
+        """Whether a conversation's helpers are others than its file says: T3 does not call it changed for an agent of a workflow."""
+        c, now = self.chats.held(tid), helping.get(tid, [])
+        if c['helpers'] == now:
+            return False
+        c['helpers'] = now
+        return True
+
     def follow(self):
-        """The conversation in view in the city, between two looks: read again when T3 says it changed, or while a message of
-        yours waits for Claude to read it."""
-        for tid in self.chats.open_now():
+        """The conversation in view in the city, between two looks: read again when T3 says it changed, when a helper of Claude's
+        there starts or ends, or while a message of yours waits for Claude to read it."""
+        ids = self.chats.open_now()
+        helping = self.helpers.now() if ids else {}
+        for tid in ids:
             c = self.chats.held(tid)
             got = self.mcp.tool('t3_thread_read', {'threadId': tid, 'view': 'messages', 'limit': 1, 'runLimit': 1, 'maxCharsPerItem': 1})
             th = (got.get('thread') if isinstance(got, dict) else None) or {}
-            if self.stamp(th) != c['stamp'] or c['queue'] or any(i['by'] != 'claude' and not i.get('read') for i in c['items'][-CHAT_TAIL:]) \
+            if self.helped(tid, helping) or self.stamp(th) != c['stamp'] or c['queue'] or any(i['by'] != 'claude' and not i.get('read') for i in c['items'][-CHAT_TAIL:]) \
                     or time.monotonic() - c['agentAt'] > AGENT_EVERY:
                 self.converse(tid)
 

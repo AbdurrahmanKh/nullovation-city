@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.25 (2026-12-31)
+
+Claude's helpers show in the conversation while they work (his task "Show Claude's helpers while they work").
+- **In a leader's conversation,** over Claude's thought: how many other Claudes it has at work, then a line for each with what it was sent to do and for how long. Each goes as it ends.
+- **A workflow's agents** stand under its words, 8 lines at most, then how many more.
+- **Claude waiting on nothing but them** says it waits for its helpers.
+- **The T3 watcher** reads them from T3's own data on this PC, twice a second for the conversation in view. This needs the T3 setup run again, in Settings, Links; until then none are said.
+
 ## 1.1.24 (2026-12-31)
 
 Code blocks and messages copy with one button (his task "the blocks of text should be copyiable").

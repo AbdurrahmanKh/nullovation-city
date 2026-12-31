@@ -529,6 +529,7 @@ const T3 = (() => {
     const st = d.stopped && typeof d.stopped === 'object' ? d.stopped : null;
     return { id, at: d.at || 0, env: str(d.env, 200), title: str(d.title, 200), folder: str(d.folder, 500), status: str(d.status, 40), updated: d.updated || 0, turn: typeof d.turn === 'number' ? d.turn : 0, items,
       bgWait: d.bgWait === true, waits: Array.isArray(d.waits) ? d.waits.filter(x => typeof x === 'string') : [], asks: Array.isArray(d.asks) ? d.asks : [], approval: d.approval === true,
+      helpers: (Array.isArray(d.helpers) ? d.helpers : []).filter(x => x && typeof x.what === 'string').map(x => ({ what: str(x.what, 200), at: typeof x.at === 'number' ? x.at : 0, of: str(x.of, 200) })),      // the other Claudes at work for it
       stopped: st ? { why: str(st.why, 400), back: typeof st.back === 'number' ? st.back : null } : null,
       queued: (Array.isArray(d.queued) ? d.queued : []).filter(q => q && typeof q.text === 'string').map(q => ({ run: str(q.run, 200), text: q.text, files: ChatFiles.readList(q.files) })),
       agent: readSel(d.agent) ? { ...readSel(d.agent), ultracode: d.agent.ultracode === true } : null, asked: d.asked && typeof d.asked === 'object' ? d.asked : null };
