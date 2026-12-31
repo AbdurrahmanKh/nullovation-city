@@ -13,6 +13,8 @@
    lines again from the start. Break, in its wheel and on its card, asks Claude for a new talk now: Claude's spark turns
    over the cafe in a mug until it is in. Conversations opens the past ones in a panel.
    With the street off, on Still or in the old art style there are no leaders on the map: Coffee then opens the panel.
+   A meeting (Meetings at the Cafe, Round 1; 46-meeting.js) is a talk you call: it plays here too, whole and once, before
+   any break, with a bubble of its own.
    How much of Claude the cafe took this week is counted on its own (the watcher runs it in a folder of its own), and
    said in its panel. What was heard is kept in this browser (nullovation-city:cafe). */
 const Cafe = (() => {
@@ -29,21 +31,26 @@ const Cafe = (() => {
   let st = (() => { try { const r = JSON.parse(localStorage.getItem(KEY)); return r && typeof r === 'object' ? r : {}; } catch (e) { return {}; } })();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* this visit only */ } };
   const talks = () => (DB.city && DB.city.cafeTalks) || [];
-  const cur = () => talks()[talks().length - 1] || null;
+  /* the newest talk of theirs, and the first meeting of yours not heard yet, which goes before any break (M1, 5) */
+  const cur = () => talks().filter(t => !t.meeting).pop() || null, meetNow = () => talks().find(t => t.meeting && !t.heard) || null;
+  let act = null, turn = 0;                                     // the talk its leaders gather for or play now
   let phase = 'idle', ex = 0, hurry = false, gatherAt = 0, lastTick = 0, lineT = 0, gapMs = GAP_MS.slice(), firstMs = FIRST_MS, holdK = 1;
   const rnd = (a, b) => a + Math.random() * (b - a);
   function sync() {
     const t = cur();
-    if (t && st.talk !== t.id) { stopPlay(); st = { ...st, talk: t.id, heard: 0, wait: firstMs }; phase = 'idle'; save(); }
+    if (t && st.talk !== t.id) {
+      if (!act || !act.meeting) { stopPlay(); phase = 'idle'; act = null; }     // a meeting plays on: the new talk waits for its end
+      st = { ...st, talk: t.id, heard: 0, wait: firstMs }; save();
+    }
     return t;
   }
   const speakers = (t, k) => [...new Set(((t.exchanges[k] || {}).lines || []).map(l => l.by))].filter(id => getLeader(id));
-  const calls = id => { const t = cur(); return !!t && (phase === 'gather' || phase === 'play') && speakers(t, ex).includes(id); };
+  const calls = id => { return !!act && (phase === 'gather' || phase === 'play') && speakers(act, ex).includes(id); };
   /* the last thing a leader said at the cafe, of what was heard here */
   function lastLine(id) {
     const all = talks();
     for (let k = all.length - 1; k >= 0; k--) {
-      const t = all[k], n = t.id === st.talk ? st.heard || 0 : t.exchanges.length;
+      const t = all[k], n = t.meeting ? (t.heard ? 1 : 0) : t.id === st.talk ? st.heard || 0 : t.exchanges.length;
       for (let e = n - 1; e >= 0; e--) for (let i = t.exchanges[e].lines.length - 1; i >= 0; i--) if (t.exchanges[e].lines[i].by === id) return t.exchanges[e].lines[i].text;
     }
     return '';
@@ -61,19 +68,23 @@ const Cafe = (() => {
     const t = sync();
     const dt = lastTick ? Math.min(5000, now - lastTick) : 0;
     lastTick = now;
-    if (!t || !built()) return;
-    if (phase === 'idle' && (st.heard || 0) < t.exchanges.length && !document.hidden) {
+    if (!built()) return;
+    const m = meetNow();
+    if (phase === 'gather' && act && (act.meeting ? !m || m.id !== act.id : m && !hurry)) { phase = 'idle'; act = null; changedHere(); }   // a break waits for a meeting; one heard on another device is over
+    if (phase === 'idle' && m && !document.hidden) gather(m, 0, now);
+    else if (phase === 'idle' && t && (st.heard || 0) < t.exchanges.length && !document.hidden) {
       st.wait = (st.wait == null ? firstMs : st.wait) - dt;
-      if (st.wait <= 0) { phase = 'gather'; ex = st.heard || 0; hurry = false; gatherAt = now; nearSince = 0; replaying = false; changedHere(); }
+      if (st.wait <= 0) gather(t, st.heard || 0, now);
       else if (Math.floor(st.wait / 15000) !== Math.floor((st.wait + dt) / 15000)) save();
     }
     if (phase === 'gather') {
       if (!Locals.showing()) return;                            // no leaders on the map: the bubble waits, Coffee opens the panel
-      const ids = speakers(t, ex), close = near();
+      const ids = speakers(act, ex), close = near();
       if (close || hurry) { if (!nearSince) nearSince = now; hurry = true; } else nearSince = 0;
-      if (hurry && close && (Locals.seated(ids) || now - nearSince > 4500)) { Locals.summon(ids); play(t); }
+      if (hurry && close && (Locals.seated(ids) || now - nearSince > 4500)) { Locals.summon(ids); play(act); }
     }
   }
+  function gather(t, k, now = performance.now(), rush = false) { act = t; phase = 'gather'; ex = k; hurry = rush; gatherAt = now; nearSince = 0; replaying = false; changedHere(); }
   /* the exchange, a line at a time: typed over its speaker's head in its voice, then held long enough to read */
   function play(t) {
     phase = 'play'; changedHere();
@@ -81,37 +92,46 @@ const Cafe = (() => {
     let k = 0;
     const next = () => {
       if (phase !== 'play' || ex !== mine) return;
+      if (t.meeting && k < lines.length && !near()) { lineT = setTimeout(next, 600); return; }     // you went elsewhere: it waits for you
       if (k >= lines.length) { lineT = setTimeout(() => done(t), 700 * holdK); return; }
-      const l = lines[k++], typed = Locals.say(l.by, l.text, t.id + ':' + mine + ':' + k);
+      const l = lines[k++], typed = Locals.say(l.by, l.text, t.id + ':' + mine + ':' + k + ':' + (++turn));
+      if (t.meeting) Meeting.line(k);
       lineT = setTimeout(next, (typed + clamp(900 + l.text.length * 42, 1600, 5200)) * holdK);
     };
+    /* the strip under a meeting: another line, or a pause (M1, 6) */
+    if (t.meeting) Meeting.playing(t, lines.length, { go: n => { clearTimeout(lineT); k = clamp(n, 0, lines.length); next(); }, hold: () => clearTimeout(lineT) });
     lineT = setTimeout(next, 500 * holdK);
   }
   function done(t) {
     const ids = speakers(t, ex);
     Locals.hush(); Locals.release(ids);
-    if (replaying) {
+    if (t.meeting) { heardIt(t.id); st.wait = Math.max(st.wait || 0, 30000 * holdK); save(); Meeting.over(t); }
+    else if (replaying) {
       if (ex + 1 < replayTo) { ex++; phase = 'gather'; hurry = true; nearSince = 0; changedHere(); return; }
       replaying = false;
     } else { st.heard = Math.max(st.heard || 0, ex + 1); st.wait = rnd(gapMs[0], gapMs[1]); save(); }
-    phase = 'idle'; hurry = false;
+    phase = 'idle'; hurry = false; act = null;
     changedHere();
   }
-  function stopPlay() { clearTimeout(lineT); if (typeof Locals !== 'undefined') Locals.hush(); }
+  function heardIt(id) { const t = talks().find(x => x.id === id); if (t && !t.heard) { t.heard = true; persistNow(); } }
+  function stopPlay() { clearTimeout(lineT); if (act && act.meeting) Meeting.hide(); if (typeof Locals !== 'undefined') Locals.hush(); }
   function changedHere() { MapView.invalidate(); MapView.kick(); if (Bubble.openId() === 'cafe') Bubble.refresh(); if (panelOpen()) drawPanel(); }
   /* Go for a coffee: the camera comes close, and what is there to hear plays. */
   function coffee() {
     if (!built()) return;
     const t = sync();
     if (Bubble.openId() === 'cafe') MapView.deselect();
+    const m = meetNow();
+    if (!Locals.showing() && m) { heardIt(m.id); phase = 'idle'; act = null; changedHere(); Meeting.open(m.id); return; }
     if (!Locals.showing()) { if (t) { st.heard = t.exchanges.length; st.wait = 0; phase = 'idle'; save(); } openPanel(); changedHere(); return; }
     MapView.zoomOn('cafe', 4);
-    if (!t) { toast(emptyWords()); return; }
-    const heard = st.heard || 0;
     if (phase === 'play') return;
     if (phase === 'gather') { hurry = true; return; }
-    if (!heard) { phase = 'gather'; ex = 0; hurry = true; nearSince = 0; replaying = false; changedHere(); return; }   // the day's first, a little early
-    replaying = true; replayTo = heard; ex = 0; phase = 'gather'; hurry = true; nearSince = 0;                       // what was said so far, again
+    if (m) { gather(m, 0, performance.now(), true); return; }
+    if (!t) { toast(emptyWords()); return; }
+    const heard = st.heard || 0;
+    if (!heard) { gather(t, 0, performance.now(), true); return; }   // the day's first, a little early
+    act = t; replaying = true; replayTo = heard; ex = 0; phase = 'gather'; hurry = true; nearSince = 0;                       // what was said so far, again
     changedHere();
   }
 
@@ -127,6 +147,7 @@ const Cafe = (() => {
       toast('Claude did not write a new break: ' + (typeof last.error === 'string' && last.error ? last.error : 'its turn ended with nothing sent') + '.', 'error');
     }
     if (was !== brewing()) changedHere();
+    Meeting.fromWatch();
     tellWatcher();
   }
   /* the hour and the model, for the watcher: t3/cafe.json, written when either changes and once a visit */
@@ -178,12 +199,12 @@ const Cafe = (() => {
     return true;
   }
   /* a session of the watcher's run is the cafe's own: no building claims it, and nothing is said of it */
-  const owns = s => /^#\s*Cafe talk/i.test((s && s.ask) || '') || (!!watch && !!watch.folder && !!s && ClaudeWork.pathKey(s.cwd) === ClaudeWork.pathKey(watch.folder));
+  const owns = s => /^#\s*Cafe (talk|meeting)/i.test((s && s.ask) || '') || (!!watch && !!watch.folder && !!s && ClaudeWork.pathKey(s.cwd) === ClaudeWork.pathKey(watch.folder));
 
   /* What Claude reads before it writes: the leaders and how each talks, what is going on in their buildings, and life in
      the city, all of it true. city/cafe.json, written with the city's summary. */
   function context(now = Date.now()) {
-    const all = talks(), since = all.length ? all[all.length - 1].at : now - 36 * 3600e3, day = 24 * 3600e3;
+    const all = talks().filter(t => !t.meeting), since = all.length ? all[all.length - 1].at : now - 36 * 3600e3, day = 24 * 3600e3;
     const fin = milestonesFinished().filter(m => m.at >= since);
     const inLast = new Set(all.slice(-3).flatMap(t => t.exchanges.flatMap(e => e.lines.map(l => l.by))));
     const gus = typeof Gus !== 'undefined' ? Gus.report(now) : { overdue: 0, tasks: 0 };
@@ -227,8 +248,8 @@ const Cafe = (() => {
   /* its bubbles: a cup while a break waits for you, Claude's spark in a mug while Claude writes one */
   function marks(t) {
     const out = [];
-    if (brewing()) { const frame = Motion.still() ? 0 : Math.floor(t / 320) % 2; out.push({ kind: 'brew', color: 'claude', count: 0, icon: MUG[frame], text: '', frame }); }
-    if (phase === 'gather' && !replaying && cur()) out.push({ kind: 'cafe', color: 'cafe', count: 1, icon: CUP, text: '' });
+    if (brewing() || Meeting.writing()) { const frame = Motion.still() ? 0 : Math.floor(t / 320) % 2; out.push({ kind: 'brew', color: 'claude', count: 0, icon: MUG[frame], text: '', frame }); }
+    if (phase === 'gather' && !replaying && act) out.push(act.meeting ? { kind: 'meeting', color: 'cafe', count: 1, icon: Meeting.BUBBLE, text: '' } : { kind: 'cafe', color: 'cafe', count: 1, icon: CUP, text: '' });
     return out;
   }
   /* a piece of the cafe as it is lit now, through its shape: a table or a flower box, drawn again over whoever sits behind it */
@@ -277,7 +298,7 @@ const Cafe = (() => {
   function takeDown() {
     if (!built()) return;
     const was = DB.city.cafe;
-    Panel.close(); stopPlay(); phase = 'idle';
+    Panel.close(); stopPlay(); phase = 'idle'; act = null;
     if (App.selectedId === 'cafe') MapView.deselect();
     DB.city.cafe = null;
     persistNow(); MapView.invalidate(); tellWatcher(true);
@@ -325,12 +346,16 @@ const Cafe = (() => {
   /* ---------- its card, where a building has its status card ---------- */
   const hourWords = hm => { const [hh, m] = hm.split(':').map(Number), h12 = hh % 12 || 12; return h12 + (m ? ':' + String(m).padStart(2, '0') : '') + (hh < 12 ? ' AM' : ' PM'); };
   const emptyWords = () => 'Nobody has said anything yet. Claude writes every morning at ' + hourWords(DB.city.cafeHour) + ', or ask for a break now.';
-  const namesOf = ids => { const a = ids.map(id => leaderName(getLeader(id)).split(' ')[0]); return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
+  /* a first name, or the whole one when it starts with a title (Mr. Clockwork, General Cassius Bell) */
+  const shortName = l => { const n = leaderName(l), w = n.split(' ')[0]; return /^(Mr|Mrs|Ms|Dr|General|Uncle|Aunt|Professor|Dame|Sir)\.?$/i.test(w) ? n : w; };
+  const namesOf = ids => { const a = ids.filter(id => getLeader(id)).map(id => shortName(getLeader(id))); return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; };
   function stateWords() {
     const t = cur(), heard = st.heard || 0;
+    if (act && act.meeting) return phase === 'play' ? 'Your meeting is on.' : 'Your meeting is ready: ' + namesOf(speakers(act, 0)) + ' are sitting down.';
+    if (Meeting.writing()) return Meeting.writingWords();
     if (brewing()) return 'Claude is writing a new break.';
     if (!t) return emptyWords();
-    if (phase === 'gather' && !replaying) { const ids = speakers(t, ex); return 'A break is on: ' + namesOf(ids) + (ids.length === 1 ? ' has' : ' have') + ' something to say.'; }
+    if (phase === 'gather' && !replaying && act) { const ids = speakers(act, ex); return 'A break is on: ' + namesOf(ids) + (ids.length === 1 ? ' has' : ' have') + ' something to say.'; }
     if (phase === 'play' || replaying) return 'They are talking now.';
     if (heard < t.exchanges.length) return 'Quiet for now. The next break comes in a while.';
     return 'You heard today\u2019s talk. Coffee plays it again.';
@@ -346,6 +371,7 @@ const Cafe = (() => {
       h('p', { class: 'b-cafe-say', id: 'cafeState' }, stateWords()),
       h('div', { class: 'b-actions b-cafe-acts' },
         actionBtn('cafeBreak', 'claude', 'Break', 'Ask Claude for a new break now', () => askBreak()),
+        actionBtn('cafeMeet', 'leader', 'Meeting', 'Call a meeting: you pick the topic and who comes', () => Meeting.form()),
         actionBtn('cafeTalks', 'chat', 'Conversations', 'What they said, today and before', () => openPanel())),
       tail);
     return tail;
@@ -354,12 +380,14 @@ const Cafe = (() => {
   const actions = () => [
     { icon: 'cup', name: 'Coffee', title: 'Go for a coffee: zoom in and listen', run: coffee },
     { icon: 'claude', name: 'Break', title: 'Ask Claude for a new break now', run: () => askBreak() },
+    { icon: 'leader', name: 'Meeting', title: 'Call a meeting: you pick the topic and who comes', run: () => Meeting.form() },
     { icon: 'chat', name: 'Conversations', title: 'What they said, today and before', run: () => openPanel() }];
 
   /* ---------- Conversations: what they said, the newest first ---------- */
-  const panelOpen = () => !!$('.cafe-panel');
+  const panelOpen = () => !!$('#cafePanel');
   const dayWords = at => { const d = new Date(at), today = new Date(); const same = d.toDateString() === today.toDateString(); return (same ? 'Today' : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '')) + ', ' + fmtTime(at); };
   function talkEl(t, newest) {
+    if (t.meeting) return Meeting.el(t);
     const whole = !newest || !Locals.showing(), n = whole ? t.exchanges.length : Math.min(st.heard || 0, t.exchanges.length), left = t.exchanges.length - n;
     const sec = h('section', { class: 'cafe-talk', 'data-id': t.id }, h('h3', { class: 'cafe-day' }, dayWords(t.at), t.asked ? h('span', { class: 'cafe-asked' }, 'a break you asked for') : null));
     t.exchanges.slice(0, n).forEach((e, k) => {
@@ -383,7 +411,7 @@ const Cafe = (() => {
     const all = talks().slice().reverse(), a = agent(), use = usageWords();
     return [
       h('p', { class: 'recap-range', id: 'cafePanelState' }, stateWords()),
-      all.length ? h('div', { class: 'cafe-talks' }, ...all.map((t, k) => talkEl(t, k === 0))) : null,
+      all.length ? h('div', { class: 'cafe-talks' }, ...all.map(t => talkEl(t, t === cur()))) : null,
       h('div', { class: 'cafe-foot' },
         h('p', { class: 'cafe-writes' }, 'Claude writes at ' + hourWords(DB.city.cafeHour) + ' on ' + a.label + ', ' + T3.effortName(a.effort) + '. Change it in Settings, T3.'),
         use ? h('p', { class: 'cafe-usage', id: 'cafeUsage' }, use) : null,
@@ -425,12 +453,12 @@ const Cafe = (() => {
   }
 
   return {
-    init, built, scene, name, calls, hurried: () => hurry, lastLine, tick, coffee, askBreak, take, owns, fromWatch, context, writeContext, tellWatcher,
+    init, built, scene, name, calls, heardIt, dayWords, namesOf, folder: () => (watch && watch.running ? watch.folder : ''), hurried: () => hurry, lastLine, tick, coffee, askBreak, take, owns, fromWatch, context, writeContext, tellWatcher,
     marks, items, planted, intro, openList, pickerFold, card, actions, openPanel, settingsRows, brewing, agent,
-    state: () => ({ phase, ex, heard: st.heard || 0, wait: st.wait, talk: st.talk || null, replaying, brewing: brewing(), near: near() }),
+    state: () => ({ phase, meeting: act && act.meeting ? act.id : null, ex, heard: st.heard || 0, wait: st.wait, talk: st.talk || null, replaying, brewing: brewing(), near: near() }),
     _test: {
       times: (first, gapMin, gapMax, hold = 1) => { firstMs = first; gapMs = [gapMin, gapMax]; holdK = hold; if (st.wait > first) st.wait = first; },
-      reset: () => { stopPlay(); st = {}; brew = null; phase = 'idle'; save(); },
+      reset: () => { stopPlay(); st = {}; brew = null; phase = 'idle'; act = null; save(); },
       wait: ms => { st.wait = ms; }, watch: d => { watch = d; },
     },
   };

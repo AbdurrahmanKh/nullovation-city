@@ -1027,6 +1027,7 @@ const FullView = (() => {
       h('div', { class: 'pv-t3-slot' }, T3.taskList(p, t)),                     // its T3 threads, each saying where it lands (0.1.90)
       h('div', { class: 'pv-task-foot' },
         OpenInClaude.button({ id: 'pvTaskClaude', ...taskClaude(p, t), project: p, label: 'Claude', cls: 'btn-accent', accent: '#FFFFFF' }),
+        Meeting.taskButton(p, t),                                             // Hold a meeting about this (Meetings at the Cafe, Round 1, E1)
         h('button', { id: 'pvTaskToNote', class: 'btn btn-small btn-plain', type: 'button', title: 'Keep it as an idea in Notes: its title and description stay; its date, repeat and shift go',
           onclick: () => turnIntoNote(p, t.id) }, iconEl('doc', 14), 'Turn into a note'),
         deleteTaskBtn(p, t)),

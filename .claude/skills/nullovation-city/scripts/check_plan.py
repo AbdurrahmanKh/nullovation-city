@@ -108,8 +108,8 @@ def main(path, sending=False):
         if sending:
             print(NOT_SENT)
         return 1
-    if sending and not (isinstance(data, dict) and data.get('kind') in ('change', 'cafe-talk', 'leader-talks')):
-        print('ERROR: only an update (kind "change"), a cafe talk or how the leaders talk goes to the inbox; a tasks file or a plan is loaded in the city')
+    if sending and not (isinstance(data, dict) and data.get('kind') in ('change', 'cafe-talk', 'cafe-meeting', 'leader-talks')):
+        print('ERROR: only an update (kind "change"), a cafe talk or meeting, or how the leaders talk goes to the inbox; a tasks file or a plan is loaded in the city')
         print(NOT_SENT)
         return 1
     rc = check(data)
@@ -143,6 +143,8 @@ def check(data):
         return check_change(data, errors, warnings)
     if data.get('kind') == 'cafe-talk':
         return check_cafe(data, errors, warnings)
+    if data.get('kind') == 'cafe-meeting':
+        return check_meeting(data, errors, warnings)
     if data.get('kind') == 'leader-talks':
         return check_talks(data, errors, warnings)
     if data.get('app') != 'nullovation-city' or data.get('kind') != 'plan' or data.get('version') != 1:
@@ -549,7 +551,7 @@ def leader_names():
         return None
 
 
-CAFE = {'lines': 16, 'exchange': (2, 4), 'text': 280, 'talks': 700}
+CAFE = {'meeting': 20, 'who': 6, 'came': 4, 'lines': 16, 'exchange': (2, 4), 'text': 280, 'talks': 700}
 
 
 def check_cafe(data, errors, warnings):
@@ -589,6 +591,46 @@ def check_cafe(data, errors, warnings):
     if ex and len(who) < 2 and not errors:
         warnings.append('only one leader talks: a talk is among leaders')
     return report(errors, warnings, f'A cafe talk: {len(ex)} exchanges, {n} lines, {len(who)} leaders.')
+
+
+def check_meeting(data, errors, warnings):
+    """A meeting the user called at the cafe (references/cafe.md, A meeting): 20 lines at most, each by a leader of the
+    city, and what came of it."""
+    if data.get('app') != 'nullovation-city' or data.get('version') != 1:
+        errors.append('the top level needs "app": "nullovation-city", "kind": "cafe-meeting", "version": 1')
+    for k in ('id', 'topic'):
+        if not isinstance(data.get(k), str) or not data[k].strip():
+            errors.append(f'it needs "{k}"' + (', exactly as the message gives it' if k == 'id' else ', what it is about'))
+    lines = data.get('lines')
+    if not isinstance(lines, list) or len(lines) < 2:
+        errors.append('a meeting needs a "lines" list, two at least')
+        lines = lines if isinstance(lines, list) else []
+    known, who = leader_names(), set()
+    for j, l in enumerate(lines):
+        by, text = (l.get('by'), l.get('text')) if isinstance(l, dict) else (None, None)
+        if not isinstance(by, str) or not by.strip():
+            errors.append(f'line {j + 1} needs "by", a leader\'s name')
+        elif known is not None and by.strip().lower() not in known:
+            errors.append(f'line {j + 1} is by "{by}", who is not a leader in the city: use a name exactly as the cafe\'s context gives it')
+        else:
+            who.add(by.strip().lower())
+        if not isinstance(text, str) or not text.strip():
+            errors.append(f'line {j + 1} needs "text"')
+        elif len(text) > CAFE['text']:
+            errors.append(f'line {j + 1} is {len(text)} characters: {CAFE["text"]} at most, and shorter reads better over a head')
+    if len(lines) > CAFE['meeting']:
+        errors.append(f'{len(lines)} lines: a meeting is {CAFE["meeting"]} at most')
+    if len(who) > CAFE['who']:
+        errors.append(f'{len(who)} leaders talk: {CAFE["who"]} at most')
+    for k in ('agree', 'not', 'next'):
+        v = data.get(k)
+        if not isinstance(v, list) or any(not isinstance(x, str) or not x.strip() for x in v):
+            errors.append(f'it needs "{k}", a list of plain sentences, empty when there is nothing')
+        elif len(v) > CAFE['came']:
+            errors.append(f'"{k}" has {len(v)}: {CAFE["came"]} at most')
+    if not isinstance(data.get('project', ''), str):
+        errors.append('"project" is a project\'s name, or empty')
+    return report(errors, warnings, f'A cafe meeting: {len(lines)} lines, {len(who)} leaders.')
 
 
 def check_talks(data, errors, warnings):

@@ -120,16 +120,28 @@ function readCafe(raw) {
 }
 /* The cafe's talks, the newest last: what Claude wrote for the leaders, cut into exchanges of a few lines, each said by
    a leader (its id). The last 30 are kept, for Past conversations. */
-const TALK_MAX = { talks: 30, exchanges: 8, lines: 16, text: 280 };
+/* A meeting you called (Meetings at the Cafe, Round 1) is one talk more: all its lines in one exchange, 20 at most (B2),
+   with what it was about, who came, the task it came from, and what came of it (A1); heard once it has played. */
+const TALK_MAX = { talks: 30, exchanges: 8, lines: 16, text: 280, meeting: 20, who: 6, topic: 400 };
+function readMeeting(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const id = v => (typeof v === 'string' ? v.slice(0, 80) : ''), words = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
+  const list = v => (Array.isArray(v) ? v : []).slice(0, 6), came = raw.came && typeof raw.came === 'object' ? raw.came : {};
+  const topic = words(raw.topic, TALK_MAX.topic);
+  if (!topic) return null;
+  return { topic, who: [...new Set((Array.isArray(raw.who) ? raw.who : []).filter(x => typeof x === 'string' && x).map(id))].slice(0, TALK_MAX.who), project: id(raw.project), task: id(raw.task),
+    came: { agree: list(came.agree).map(x => words(x, 300)).filter(Boolean), not: list(came.not).map(x => words(x, 300)).filter(Boolean),
+      next: list(came.next).map(x => ({ text: words(x && x.text, 200), ...(x && id(x.task) ? { project: id(x.project), task: id(x.task) } : {}) })).filter(x => x.text) } };
+}
 function readTalks(raw) {
   const out = [], seen = new Set();
   for (const r of Array.isArray(raw) ? raw : []) {
     if (!r || typeof r !== 'object' || typeof r.id !== 'string' || !/^[\w.:-]{1,80}$/.test(r.id) || seen.has(r.id)) continue;
-    const exchanges = []; let n = 0;
-    for (const e of Array.isArray(r.exchanges) ? r.exchanges.slice(0, TALK_MAX.exchanges) : []) {
+    const exchanges = [], meeting = readMeeting(r.meeting), most = meeting ? TALK_MAX.meeting : TALK_MAX.lines; let n = 0;
+    for (const e of Array.isArray(r.exchanges) ? r.exchanges.slice(0, meeting ? 1 : TALK_MAX.exchanges) : []) {
       const lines = [];
       for (const l of e && Array.isArray(e.lines) ? e.lines : []) {
-        if (n >= TALK_MAX.lines) break;
+        if (n >= most) break;
         if (!l || typeof l.by !== 'string' || !l.by || typeof l.text !== 'string' || !l.text.trim()) continue;
         lines.push({ by: l.by.slice(0, 60), text: l.text.replace(/\s+/g, ' ').trim().slice(0, TALK_MAX.text) }); n++;
       }
@@ -137,7 +149,7 @@ function readTalks(raw) {
     }
     if (!exchanges.length) continue;
     seen.add(r.id);
-    out.push({ id: r.id, at: typeof r.at === 'number' ? r.at : Date.now(), exchanges, ...(r.asked === true ? { asked: true } : {}) });
+    out.push({ id: r.id, at: typeof r.at === 'number' ? r.at : Date.now(), exchanges, ...(r.asked === true ? { asked: true } : {}), ...(meeting ? { meeting, heard: r.heard === true } : {}) });
   }
   return out.sort((a, b) => a.at - b.at).slice(-TALK_MAX.talks);
 }

@@ -3596,6 +3596,43 @@ button.tk-tile:hover, button.tk-tile:focus-visible { background: color-mix(in sr
 .cafe-foot-acts { display: flex; gap: 8px; justify-content: space-between; }
 .cafe-set-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 14px; }
 .cafe-set-row select, .cafe-set-row input { font: inherit; padding: 4px 6px; background: var(--field); color: var(--ink); border: 2px solid var(--line); }
+/* a meeting (Meetings at the Cafe, Round 1): its form, the strip while they talk, and what came of it */
+.modal.panel.mt-pop { width: min(660px, 100%); }
+.mt-form { display: grid; gap: 10px; padding: 2px 20px 18px; max-height: calc(100vh - 150px); overflow: auto; scrollbar-width: thin; }
+.mt-h { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 4px 0 -2px; font: 600 16px/1.3 var(--f-pixel); }
+.mt-small { margin: 0; font: 400 12.5px/1.4 var(--f-body); color: var(--ink-soft); }
+textarea.field.mt-topic { min-height: 58px; background: var(--field); border-color: var(--edge); }
+.mt-who { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+.mt-who .ld-tile { gap: 4px; padding: 7px 2px 5px; }
+.mt-who .ld-tile:disabled { opacity: .45; cursor: default; }
+.mt-who .ld-tile-name { font-size: 11.5px; }
+.mt-agent { display: grid; gap: 6px; padding: 2px 6px; }
+.mt-agent .oc-folder { font-size: 14px; }
+.mt-foot { display: flex; align-items: center; gap: 14px; }
+.mt-foot .btn { flex: none; margin: 0; }
+.mt-foot .btn:disabled { opacity: .5; }
+.mt-strip { position: absolute; left: 50%; bottom: 66px; z-index: 7; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; width: min(560px, calc(100% - 24px));
+  padding: 7px 8px 7px 14px; background: var(--paper); box-shadow: var(--px-edge), 4px 6px 0 0 rgba(0, 0, 0, .35); }
+.mt-strip[hidden] { display: none; }
+.mt-strip .btn { flex: none; margin: 0; }
+.mt-at { flex: 1; min-width: 0; display: grid; gap: 5px; }
+.mt-at b { font: 600 14px/1.25 var(--f-body); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mt-bar { display: block; height: 4px; background: var(--line); }
+.mt-bar i { display: block; height: 100%; background: var(--soon); }
+.mt-n { margin: 0 4px 0 8px; font-size: 12.5px; color: var(--ink-soft); white-space: nowrap; }
+.mt-key:hover { background: var(--hover); }
+.mt-key:disabled { opacity: .35; }
+.mt-topic-said { margin: 0 0 8px; font: 500 17px/1.4 var(--f-body); overflow-wrap: anywhere; }
+.mt-faces { display: flex; gap: 5px; margin: 0 0 12px; }
+.mt-came { margin: 0 0 12px; padding: 12px 14px; background: var(--field); border: 2px solid var(--soon); }
+.mt-came h3 { margin: 0 0 8px; font: 600 16px/1.2 var(--f-pixel); color: var(--soon); }
+.mt-came h4 { margin: 10px 0 4px; font: 600 13.5px/1.3 var(--f-body); color: var(--ink-soft); }
+.mt-came ul { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.mt-came li { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-left: 12px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
+.mt-came li::before { content: ''; position: absolute; left: 0; top: 8px; width: 4px; height: 4px; background: var(--soon); }
+.mt-task { flex: none; margin: 0; }
+.cafe-panel.mt-read { max-height: 74vh; }
+@media (max-width: 640px) { .mt-who { grid-template-columns: repeat(4, minmax(0, 1fr)); } .mt-foot { flex-wrap: wrap; } }
 /* How it talks, in a leader's editor */
 .ld-talks-text { width: 100%; min-height: 96px; resize: vertical; font: 400 14px/1.45 var(--f-body); padding: 8px 10px; background: var(--field); color: var(--ink); border: 2px solid var(--line); }
 .ld-talks-note { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-soft); }

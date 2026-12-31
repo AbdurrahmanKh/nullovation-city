@@ -94,7 +94,7 @@ with sync_playwright() as p:
     ok('a building\'s card says Enter again', text('#enterBtn') == 'Enter' and ev("() => document.querySelector('#doorIcon svg').dataset.ic") == 'door')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
     click_cafe('right')
-    ok('a right-click opens its wheel of special actions: Break and Conversations, and Coffee under them', ev("() => [...document.querySelectorAll('.wheel .wheel-item')].map(e => e.textContent)") == ['Break', 'Conversations'] and text('.wheel .wheel-enter') == 'Coffee' and has('.wheel .wheel-cup'))
+    ok('a right-click opens its wheel of special actions: Break, Meeting and Conversations, and Coffee under them', ev("() => [...document.querySelectorAll('.wheel .wheel-item')].map(e => e.textContent)") == ['Break', 'Meeting', 'Conversations'] and text('.wheel .wheel-enter') == 'Coffee' and has('.wheel .wheel-cup'))
     pg.screenshot(path=str(SHOTS / 'test148_wheel.png'))
     pg.click('.wheel .wheel-item[data-act="Conversations"]'); pg.wait_for_timeout(400)
     ok('Conversations opens its panel: nothing said yet, when Claude writes, its sign, and Take it down', has('#cafePanel') and has('#cafePanel #pvSignOn'), text('.cafe-writes'))

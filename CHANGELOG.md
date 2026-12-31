@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.1.29 (2026-12-31)
+
+You can call a meeting of your leaders at the Nullovation Cafe (his task "The Cafe: Start a meeting").
+- **Meeting:** on the cafe's card and in its wheel. You write what it is about, a feature, an idea or something in the news, pick up to 6 leaders or nobody, and the model and effort; Claude writes it.
+- **What Claude reads:** what goes on in the city, the project's folder for what is already built, changing nothing there, and the web for news.
+- **Hearing it:** a speech bubble waits over the cafe, before any break, and Coffee plays it whole, once, 20 lines at most. A strip at the map's foot pauses it, goes back or on a line, or ends it.
+- **What came of it:** what they agree on, what they don't, and what they would do next, each with Make it a task. It stays among Conversations.
+- **Hold a meeting about this:** in a task's panel, with the task as the topic and its building's leader picked.
+- **When it did not come:** the city says why, with Call it again.
+- **The city's skill** (0.1.27) says how a meeting is written, and its checker takes a cafe-meeting file.
+
 ## 1.1.28 (2026-12-31)
 
 The speaker's face shows beside its words at the cafe (his task "Show the pictures on the text when someone is talking").

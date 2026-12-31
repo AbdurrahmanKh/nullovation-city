@@ -2,7 +2,7 @@
 
 The city has a cafe where its leaders drop by. Once it is built, the leaders live in the city: they stroll, they think, they sit down for a coffee and talk with each other. You write what they say. The city cuts it into breaks: a few leaders gather, a coffee bubble sits over the cafe, and when the user goes for a coffee the exchange plays once, over their heads and in their voices.
 
-Read this file only when a message begins `# Cafe talk`, or the user asks for a talk or a break at the cafe, or for how a leader talks.
+Read this file only when a message begins `# Cafe talk` or `# Cafe meeting`, or the user asks for a talk, a break or a meeting at the cafe, or for how a leader talks. A meeting has its own part below: a break muses, a meeting gets somewhere.
 
 A `# Cafe talk` message comes from the T3 watcher, each morning or when the user pressed Break. Nobody waits on that conversation: ask nothing, send the talk, and reply in one short line. Send no update, no task and no note with it.
 
@@ -69,6 +69,39 @@ python3 scripts/check_plan.py --send <the-file>
 ```
 
 It says SENT, or NOT SENT with what to fix. The city takes the talk within a few seconds and the next break starts by itself.
+
+## A meeting
+
+A message that begins `# Cafe meeting` is one the user called: they say what it is about, who comes (or leave that to you), and listen to it once at the cafe. Ask nothing, send the meeting and nothing else, and reply in one short line.
+
+1. **Read first.** `city/cafe.json` for the leaders and how each talks, and `city/summary.json` for the projects, their tasks and their folders.
+   - **About one of the projects:** look in its folder for what is already built, so the leaders know what they talk about. Search for the parts the topic touches; never read long files whole. Change nothing there.
+   - **About news, or a fact that may have changed:** search the web. Every fact a leader says is true, and nothing is said as known when you could not find it.
+2. **Who speaks:** everyone the message names, and nobody else. When it names nobody, pick 3 to 5 with something to say on it, by their role and buildings.
+3. **How they talk:** as themselves, from `howItTalks`, jokes and all, but each line brings a point. They answer each other, disagree where there is a reason to, and get somewhere. Never a report read aloud, and never everyone agreeing out of politeness.
+4. **Its length:** 20 lines at most, each one or two short sentences under 200 characters. Stop when there is no more to say.
+5. **What came of it,** which the user reads after: `agree`, what they agree on; `not`, what they don't and who says what; `next`, what they would do next, each worded as a task's title, since the user can turn it into one with a press. At most 4 of each, one plain sentence each; an empty list where there is nothing. Only what was said in the meeting.
+6. **The file:** `id` exactly as the message gives it, and `project` the project it is about, by its name in the summary (its tasks go there), or empty.
+
+```json
+{
+  "app": "nullovation-city",
+  "kind": "cafe-meeting",
+  "version": 1,
+  "id": "mt1a2b3c",
+  "topic": "Should the beds be on a grid?",
+  "project": "Garden planner",
+  "lines": [
+    { "by": "Hana Harrow", "text": "Seeds like a line. A grid is only many lines that get along." },
+    { "by": "Gus Grimsby", "text": "Easier to sweep, too. And harder to walk through with a barrow." }
+  ],
+  "agree": ["The beds sit on a grid."],
+  "not": ["How wide the paths are. Gus Grimsby wants room for a barrow."],
+  "next": ["Try the grid on one bed first"]
+}
+```
+
+Name it `<YYYY-MM-DD-HHMM>-meeting.json` and send it with the checker, as a talk.
 
 ## How a leader talks
 

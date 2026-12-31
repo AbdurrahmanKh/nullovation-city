@@ -99,6 +99,12 @@ const ClaudeInbox = (() => {
       if (!ok) toast(typeof Cafe !== 'undefined' && !Cafe.built() ? 'Claude wrote a talk for the cafe, but the cafe is not built.' : 'Claude wrote a talk for the cafe the city could not read: ' + name + '.', 'error');
       return;
     }
+    if (data && data.app === 'nullovation-city' && data.kind === 'cafe-meeting') {   // a meeting you called (Meetings at the Cafe, Round 1)
+      const ok = typeof Meeting !== 'undefined' && Cafe.built() && Meeting.take(data);
+      await move(inbox, name, await sub(dir, ok ? 'inbox/done' : 'inbox/rejected'), text);
+      if (!ok) toast(typeof Cafe !== 'undefined' && !Cafe.built() ? 'Claude wrote your meeting, but the cafe is not built.' : 'Claude wrote a meeting the city could not read: ' + name + '.', 'error');
+      return;
+    }
     if (data && data.app === 'nullovation-city' && data.kind === 'leader-talks') {   // how each leader talks, drafted by Claude and approved: into their editors
       const got = (Array.isArray(data.leaders) ? data.leaders : []).map(x => ({ l: DB.leaders.find(l => leaderName(l).trim().toLowerCase() === str(x && x.name, 80).trim().toLowerCase()), talks: readTalksLike(x && x.talks) })).filter(x => x.l && x.talks);
       await move(inbox, name, await sub(dir, got.length ? 'inbox/done' : 'inbox/rejected'), text);
