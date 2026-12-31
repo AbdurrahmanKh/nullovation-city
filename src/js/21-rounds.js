@@ -74,7 +74,7 @@ function readRound(t) {
   const q = readWizardFile(r.q), a = r.a ? readWizardFile(r.a) : null;
   if (!q || !q.round) return {};
   const out = { title: roundTitleOf(q.round), file: safeRoundFile(r.file) || roundFileName(q.round.config.title), folder: typeof r.folder === 'string' ? r.folder.slice(0, 400) : '',
-    q: q.round, a: a && a.answers ? a.answers : null, marked: r.marked === true, ...(r.went === true ? { went: true } : {}), at: typeof r.at === 'number' ? r.at : Date.now() };
+    q: q.round, a: a && a.answers ? a.answers : null, marked: r.marked === true, ...(r.went === true ? { went: true } : {}), ...(r.led === true ? { led: true } : {}), at: typeof r.at === 'number' ? r.at : Date.now() };
   try { if (JSON.stringify(out).length > ROUND_MAX) return {}; } catch (e) { return {}; }
   return { round: out };
 }
@@ -84,7 +84,8 @@ const isBatchDone = a => a.status === 'batch' && a.total_items > 0 && a.answered
 const isAnswered = a => !!a && (['picked', 'custom', 'ranked'].includes(a.status) || isBatchDone(a));
 /* How many questions, how many answered, how many open, and whether it counts as answered: nothing open (A1), or
    marked answered with the rest skipped on purpose (S1). went: Claude went on without any answer (Go on without my
-   answers, in an attack, 1.0.20), so it waits for none either. */
+   answers, in an attack, 1.0.20), so it waits for none either. led: its building's leader answered it for you while you
+   were away, with what Claude recommends; an answer of your own makes it yours again. */
 function roundState(t) {
   const r = t && t.round;
   if (!r) return null;
@@ -98,7 +99,7 @@ function roundState(t) {
   answered = clamp(answered, 0, total);
   const open = total - answered;
   const done = (open === 0 && total > 0) || (r.marked && (answered > 0 || !!r.went));
-  return { total, answered, open, done, marked: r.marked && open > 0, skipped: r.marked ? open : 0 };
+  return { total, answered, open, done, marked: r.marked && open > 0, skipped: r.marked ? open : 0, led: !!r.led && done && !answered };
 }
 /* A brainstorm's progress: its cards seen, of the cards the wizard counts (or those it holds, before any answers); it
    counts as answered once its last card, Blue's recap or the order, is seen, or when marked answered. */
@@ -120,7 +121,7 @@ function brainstormState(r) {
    seen: "Waiting: 5 of 17 cards seen", "Answered: 17 of 17 cards seen". */
 function roundStateText(st) {
   const of = st.answered + ' of ' + st.total + (st.brainstorm ? ' cards seen' : '');
-  if (st.done && !st.answered) return 'Skipped: Claude went on without your answers';
+  if (st.done && !st.answered) return st.led ? 'Answered for you: Claude went with what it recommends' : 'Skipped: Claude went on without your answers';
   if (!st.done) return 'Waiting: ' + of + (st.brainstorm ? '' : ' answered');
   return 'Answered: ' + of + (st.skipped ? ', ' + st.skipped + ' skipped' : '');
 }
@@ -336,15 +337,17 @@ function roundForClaude(t, { inline = false } = {}) {
 
 /* ---------- the hat ---------- */
 /* The Decision Wizard's own hat, flat and in one color (H1): gray while the round waits for answers, teal once it is
-   answered. */
+   answered, and violet when its leader answered it for you while you were away (his words: "A round answered for me gets
+   a hat of its own color, not my green"). */
 const HAT_PATHS = '<path d="M5.2 17.2 10.4 4.1c.4-1 1.4-1.6 2.4-1.3 1.4.4 2.9 1.6 4.6 3.9.3.4-.2.9-.6.6-1.1-.8-2.2-1.2-3.2-1.1l3.3 11z"/><path d="M1.8 18.6c0-1.4 4.5-2.6 10.2-2.6s10.2 1.2 10.2 2.6S17.7 21 12 21 1.8 20 1.8 18.6z"/>';
 const hatSvg = size => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="${size}" height="${size}" fill="currentColor" aria-hidden="true" focusable="false">${HAT_PATHS}</svg>`;
-const HAT_CLASS = { open: 'hat-open', done: 'hat-done', need: 'hat-need' };
+const HAT_CLASS = { open: 'hat-open', done: 'hat-done', need: 'hat-need', led: 'hat-led' };
+const hatKind = t => { const st = roundState(t); return st.done ? (st.led ? 'led' : 'done') : 'open'; };       // of a task with a round
 const hatSpan = (kind, size = 14) => h('span', { class: 'hat ' + HAT_CLASS[kind], 'aria-hidden': 'true', html: hatSvg(size) });
 /* The round's own hat, as its card and popup show it, whatever the task's mark. */
 function hatEl(t, size = 14) {
   const st = roundState(t);
-  return st ? hatSpan(st.done ? 'done' : 'open', size) : null;
+  return st ? hatSpan(hatKind(t), size) : null;
 }
 
 /* ---------- Needs a round (0.3.25) ---------- */
@@ -393,5 +396,5 @@ function needWords(t, mock = true) {
 function hatOf(t) {
   if (!t || !isOpenTask(t)) return '';
   if (needsRound(t)) return 'need';
-  return t.round ? (roundState(t).done ? 'done' : 'open') : '';
+  return t.round ? hatKind(t) : '';
 }

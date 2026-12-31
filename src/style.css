@@ -2049,6 +2049,9 @@ button.shift-mark.full:hover, button.shift-mark.full:focus-visible, button.shift
 .hat-done { color: #2DB5A9; }
 .hover-task .hat-open { color: #8A83A3; }
 .hover-task .hat-done { color: #1E9A8F; }
+/* a round its leader answered for you while you were away: a hat of its own color, not your teal */
+.hat-led { color: #B58CFF; }
+.hover-task .hat-led { color: #7A52D6; }
 /* Needs a round (0.3.25, L1): the hat as an outline, in a round's waiting gray; a mark, not a button */
 .hat-need, .hover-task .hat-need { color: #8A83A3; }
 .hat-need svg path { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linejoin: round; }
@@ -3341,6 +3344,29 @@ button.atk-rt-head:hover .atk-rt-name, button.atk-rt-head:focus-visible .atk-rt-
    and its tile; the switch to it is at the right of the leader's line */
 .atk-lead-said { display: flex; align-items: flex-end; flex-wrap: wrap; gap: 8px 16px; margin-top: 6px; }
 .atk-lead-said .atk-lead-line { flex: 1 1 260px; min-width: 0; margin: 0; align-self: flex-start; }
+/* I'm leaving, told to one attack's own leader (Attack UX: Creative, Round 1, as redrawn): what you can say back sits beside
+   its line, as your own bubble from the leader's chat; told, its box wears its color and its face sits on the attack's tile;
+   under its line, what was asked and answered while you were away */
+.atk-tell { flex: none; display: inline-flex; align-items: center; gap: 10px; margin: 1px 10px 4px 0; }
+.atk-tell-to { font-size: 13px; color: var(--muted); white-space: nowrap; }
+.atk-say { --b: #5B3A86; position: relative; padding: 5px 11px 6px; border: 0; font: 600 14px/1.3 var(--f-body); color: #fff; white-space: nowrap; cursor: pointer; background: var(--b);
+  box-shadow: 0 -2px 0 0 var(--b), 0 2px 0 0 var(--b), -2px 0 0 0 var(--b), 2px 0 0 0 var(--b); }
+.atk-say::after { content: ''; position: absolute; right: -10px; bottom: -2px; width: 8px; height: 10px; background: var(--b); clip-path: polygon(0 0, 25% 0, 25% 20%, 50% 20%, 50% 40%, 75% 40%, 75% 60%, 100% 60%, 100% 100%, 0 100%); }
+.atk-say:hover, .atk-say:focus-visible { --b: #7549AB; }
+.atk-lead.led { box-shadow: 0 0 0 2px var(--ld); }
+.atk-said { display: grid; gap: 10px; margin: 11px 0 0; padding: 10px 12px 11px; max-height: min(320px, 42vh); overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--edge) transparent; background: var(--field); box-shadow: inset 3px 0 0 #9B7BD8; }
+.atk-said-task { margin: 0 0 6px; }
+.atk-said-task .atk-row-title, .atk-said-task b { font-weight: 600; }
+.atk-said ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.atk-said li { display: grid; grid-template-columns: 62px minmax(0, 1fr) minmax(0, 210px); gap: 2px 12px; align-items: baseline; font-size: 13.5px; line-height: 1.4; }
+.atk-said-when { font-size: 12.5px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.atk-said-q { color: var(--ink-soft); overflow-wrap: anywhere; }
+.atk-said-a { font-weight: 600; color: #D9C8FF; overflow-wrap: anywhere; }
+.atk-said-a.own { font-weight: 400; font-style: italic; }
+.atk-t .atk-t-face { position: absolute; left: 5px; bottom: 5px; width: 30px; height: 30px; box-shadow: 0 0 0 2px var(--ld), 0 0 0 4px #120F1F; background: var(--ld); }
+.atk-t .atk-t-face .ld-face, .atk-t .atk-t-face > * { width: 30px; height: 30px; }
+.atk-t.t-led:not(.t-ask) .atk-t-say { color: color-mix(in srgb, var(--ld) 70%, #fff); }
+@container (max-width: 600px) { .atk-tell { margin-left: auto; } .atk-said li { grid-template-columns: 62px minmax(0, 1fr); } .atk-said-a { grid-column: 2; } }
 .atk-wall { list-style: none; margin: 0 0 12px; padding: 3px; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 .atk-rwave .atk-wall:last-child { margin-bottom: 0; }
 .atk-card { --t: #8A83A3; min-width: 0; display: flex; flex-direction: column; background: var(--field); box-shadow: var(--px-edge); }

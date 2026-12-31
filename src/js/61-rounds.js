@@ -265,16 +265,17 @@ const Rounds = (() => {
 
   /* ---------- marking and removing ---------- */
   /* quiet: Done Answering marks it so (0.2.16, Received Round, Round 1, A2a) and says it in its own toast */
-  function mark(p, t, quiet = false, went = false) {
+  function mark(p, t, quiet = false, went = false, led = false) {
     const r = t.round; if (!r) return;
     r.marked = true;
     if (went) r.went = true;                                    // Claude goes on without your answers (1.0.20): none is waited for
+    if (led) r.led = true;                                      // its leader answered it for you while you were away: its own hat
     changed(p, { touch: false }); refresh(p);
     const st = roundState(t);
     if (quiet) return;
     toast('Marked answered: ' + (st.brainstorm ? plural(st.skipped, 'card', 'cards') : plural(st.skipped, 'question', 'questions')) + ' skipped.', '', { label: 'Undo', run: () => unmark(p, r) });
   }
-  function unmark(p, r) { r.marked = false; delete r.went; changed(p, { touch: false }); refresh(p); }
+  function unmark(p, r) { r.marked = false; delete r.went; delete r.led; changed(p, { touch: false }); refresh(p); }
   function remove(p, t) {
     if (!t.round) return;
     const was = { round: t.round, need: t.needRound === true };
@@ -288,7 +289,7 @@ const Rounds = (() => {
   function refresh() { if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshRounds(); }
 
   /* ---------- what shows it ---------- */
-  const hatTitle = st => (st.done && !st.answered ? 'Claude went on without your answers. Click to open it in your wizard' : st.brainstorm ? (st.done ? 'Brainstorm answered. Click to open it in your wizard' : 'Brainstorm: ' + st.answered + ' of ' + st.total + ' cards seen. Click to answer it in your wizard')
+  const hatTitle = st => (st.led ? 'Answered for you while you were away, with what Claude recommends. Click to open it in your wizard' : st.done && !st.answered ? 'Claude went on without your answers. Click to open it in your wizard' : st.brainstorm ? (st.done ? 'Brainstorm answered. Click to open it in your wizard' : 'Brainstorm: ' + st.answered + ' of ' + st.total + ' cards seen. Click to answer it in your wizard')
     : st.done ? 'Wizard round answered. Click to open it in your wizard' : 'Wizard round: ' + st.answered + ' of ' + st.total + ' answered. Click to answer it in your wizard');
   const kindOf = st => (st.brainstorm ? 'Brainstorm' : 'Wizard round');
   /* The hat on a task's row: gray until the round is answered, teal after (A2, H1); a click is Wizard it (X1). A task

@@ -414,11 +414,11 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.tracks, d.setup]]);
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.tracks, d.leaving, d.setup]]);
         moved = !watched || watched.sig !== sig;
         watched = { at: d.at, setup: d.setup, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, pulling: d.pulling === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, files: d.files === 1, pictures: d.pictures === 1, docs: d.docs === 1, tracks: d.tracks === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
+          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, pulling: d.pulling === 1, leaving: d.leaving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, files: d.files === 1, pictures: d.pictures === 1, docs: d.docs === 1, tracks: d.tracks === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof ClaudeInbox !== 'undefined' && Array.isArray(d.commits)) ClaudeInbox.madeByHand(d.commits);   // a commit you made yourself leaves the card
         watched.cafe = d.cafe === 1;                                         // it writes the cafe's talks
@@ -1251,10 +1251,12 @@ const T3 = (() => {
   /* The model and effort of a task in a running attack, or of its merges, changed from its row, and the waves that would
      start by themselves let be (1.0.23), asked the same way with t3/tune-<id>.json; since 1.0.24 Extra review too, on or
      off, and one task on without its review; I read the code first, on or off for the merges still to come; and Wait, on a task
-     that would go on a minute after its round was answered (do hold). */
+     that would go on a minute after its round was answered (do hold); and I'm leaving and I'm back, told to an attack's
+     leader (do leave, do back). */
   const tune = (attack, doc) => (doc.do === 'review' || doc.do === 'skip' ? askWatcher('tune', { attack, ...doc }, 'reviewing', 'so a second Claude can review its tasks')
     : doc.do === 'readFirst' ? askWatcher('tune', { attack, ...doc }, 'readFirst', 'so each task\u2019s code can wait for you to read it')
     : doc.do === 'hold' ? askWatcher('tune', { attack, ...doc }, 'answering', 'so an answered round can wait for you')
+    : doc.do === 'leave' || doc.do === 'back' ? askWatcher('tune', { attack, ...doc }, 'leaving', 'so an attack can go on without you')
     : askWatcher('tune', { attack, ...doc }, 'tuning', 'so a running attack can change a task\u2019s model'));
   async function askWatcher(name, doc, knows, so, kind = 't3-attack-' + name) {
     const no = why() || (!watchLive() ? 'The T3 watcher is not running. The T3 setup starts it, in Settings, Links' : !watched.running ? 'T3 is closed: open it, then try again'

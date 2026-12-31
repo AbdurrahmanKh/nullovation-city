@@ -41,13 +41,14 @@ def prompts():
     t = {'key': 'k', 'title': BEDS, 'branch': 'attack/x', 'left': 'attack/old', 'message': '# Task: ' + BEDS + '\nProject: Garden planner', 'ask': 'Draw them.', 'state': 'working', 'review': {'critical': [{'title': 'a'}]}}
     run = {'id': 'a1', 'project': 'Garden planner', 'folder': str(ROOT), 'base': 'main', 'tasks': {'k': t}, 'order': ['k'], 'state': 'running'}
     out = {'merge': m.merge_prompt(run, t, 'k', r), 'merge again': m.merge_prompt(run, t, 'k', r, True), 'merge, read first': m.merge_prompt({**run, 'readFirst': True}, t, 'k', r), 'commit': m.commit_prompt(run, t, 'k', r),
-           'finish': m.finish_prompt(run, r), 'finish again': m.finish_prompt(run, r, True), 'let go': m.back_prompt(run, t, 'k', r), 'stopped': m.back_prompt({**run, 'state': 'stopping'}, None, 'finish', r),
+           'finish': m.finish_prompt(run, r), 'finish again': m.finish_prompt(run, r, True), 'finish, held': m.finish_prompt(run, r, hold=True), 'push': m.push_prompt(run, r), 'away': m.leave_prompt(m.LEAVE_SAYS['round'], r / 'task-k.json'), 'let go': m.back_prompt(run, t, 'k', r), 'stopped': m.back_prompt({**run, 'state': 'stopping'}, None, 'finish', r),
            'carry on': m.carry_prompt(run, t, 'k', r), 'try': m.try_prompt(run, t, 'k', r), 'try again': m.try_prompt(run, t, 'k', r, True), 'settle': m.settle_prompt(run, t, 'k', r),
            'review': m.review_prompt(run, t, 'k', r), 'review again': m.review_prompt(run, t, 'k', r, True), 'fix': m.fix_prompt(run, t, 'k', r), 'fix again': m.fix_prompt(run, t, 'k', r, True), 'credit': m.credit_prompt(run, 'abc123', 'k', r), 'cafe': m.cafe_prompt(ROOT),
            **{'task' + (', ' + how if how else ''): m.task_message(run, t, r, how) for how in ['', 'move', 'kept', 'from']}}
     named = {n for n in dir(m) if n.endswith('_prompt')} | {'task_message'}
     return out, named
 SAID = {'merge': 'The attack sent a branch to merge: ' + BEDS, 'merge again': 'The attack asked Claude to go on with the merge of ' + BEDS, 'merge, read first': 'The attack sent a branch to merge: ' + BEDS,
+        'finish, held': 'Every task is merged: the full tests. The push waits for you', 'push': 'You pressed Push it', 'away': 'You were away: its leader told Claude to go with what it recommends',
         'commit': 'You read the code of ' + BEDS + ': commit it', 'finish': 'Every task is merged: the full tests, then the push', 'finish again': 'The attack asked Claude to go on with its last step',
         'let go': 'You let go of ' + BEDS + ': take back what was begun', 'stopped': 'You stopped the attack: take back what was begun', 'carry on': 'You pressed Carry on',
         'try': 'The attack asked Claude to try it with what is merged', 'try again': 'The attack asked Claude to try it with what is merged', 'settle': 'You said yes: Claude settles the clash its way',
@@ -81,7 +82,7 @@ with sync_playwright() as p:
     fold = lambda text, by='sent': js("([text, by]) => { const f = Chat._test.foldOf({ text, by, from: '' }); return f && f.words ? f.words : f; }", [text, by])
     got = {k: fold(v) for k, v in texts.items()}
     ok(f'every prompt the T3 setup writes folds to a line that says what it was ({len(got)})', got == SAID, {k: (got.get(k), SAID.get(k)) for k in {*got, *SAID} if got.get(k) != SAID.get(k)})
-    ok(f'and none of its prompts is left out here ({len(named)})', named == {'merge_prompt', 'commit_prompt', 'finish_prompt', 'back_prompt', 'carry_prompt', 'try_prompt', 'settle_prompt', 'review_prompt', 'fix_prompt', 'credit_prompt', 'cafe_prompt', 'task_message'}, named)
+    ok(f'and none of its prompts is left out here ({len(named)})', named == {'merge_prompt', 'commit_prompt', 'finish_prompt', 'back_prompt', 'carry_prompt', 'try_prompt', 'settle_prompt', 'review_prompt', 'fix_prompt', 'credit_prompt', 'cafe_prompt', 'push_prompt', 'leave_prompt', 'task_message'}, named)
     copies = js(f"""() => {{ const p = getProject('{gp}'), t = {task(BEDS)}, at = Date.now(), f = (text, by = 'sent') => (Chat._test.foldOf({{ text, by, from: '' }}) || {{}}).words || null;
       return [f(taskForClaude(p, t)), f(taskForClaude(p, t, at, {{ ask: true }})), f(taskForClaude(p, t, at, {{ ask: 'brainstorm' }})), f(projectStatusForClaude(p)), f('done'), f(T3.leftText('Beds, Round 1', 2, 'questions')),
         f(T3.commitText([{{ summary: 'Beds (0.4.2)', description: '- One', files: ['a.js'] }}])), f('Which one?'), f('done', 'you')]; }}""")

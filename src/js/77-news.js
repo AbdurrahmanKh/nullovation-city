@@ -1278,7 +1278,7 @@ const News = (() => {
     if (!rs) return null;
     return h('button', { class: 'btn btn-small ld-wizard', type: 'button', title: rs.done ? 'Opens it in your wizard' : 'Answers it in your wizard',
       onclick: e => { e.stopPropagation(); hold(); Rounds.wizard(getProject(p.id), t); } },
-      h('span', { class: 'hat ' + (rs.done ? 'hat-done' : 'hat-open'), 'aria-hidden': 'true', html: hatSvg(12) }), rs.done ? 'Open in wizard' : 'Wizard it');
+      h('span', { class: 'hat ' + HAT_CLASS[hatKind(t)], 'aria-hidden': 'true', html: hatSvg(12) }), rs.done ? 'Open in wizard' : 'Wizard it');
   }
   /* A round waits on you while its Done is still to press (Leaders Main Box, Round 4): attached, not Done yet, on a task
      still open, with a T3 thread for Done to go to. Since 0.2.16 from the moment it arrives, before Done Answering

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.1.26 (2026-12-31)
+
+An attack can be left to its leader, who answers for you while you are away (his task "Tell an attack's leader I'm leaving, so it goes on without me").
+- **I'm leaving,** told to one attack's leader: a bubble beside its line in the Attack panel, and a line in its Commands inside the building, only while an attack runs there. Told, its face sits on that attack's tile, and what you can say is I'm back.
+- **While you are away** the T3 watcher answers with what Claude recommends, the city closed too: Claude's questions, a round you have not begun, what Claude stopped to ask, a merge stuck on a decision, and two tasks that disagree.
+- **Nothing goes in the first minute** after you left, nor in a question's first minute. A row its leader will answer shows the seconds, with no red mark.
+- **What is yours still waits:** how something looks, what only you know, anything outside the project's folder, a round you began, code you read first and an OK.
+- **When you are back,** the leader shows what was asked and what was answered, by task.
+- **The push waits:** once something was answered for you, nothing is pushed until you press Push it. Waves that start by themselves still start.
+- **A round answered for you** wears a violet hat of its own, and is yours again once you answer in it.
+- **The city skill** (0.1.26) says what Claude does while you are away. This needs the T3 setup run again, in Settings, Links; until then I'm leaving says so.
+
 ## 1.1.25 (2026-12-31)
 
 Claude's helpers show in the conversation while they work (his task "Show Claude's helpers while they work").

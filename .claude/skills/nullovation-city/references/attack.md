@@ -21,7 +21,15 @@ The watcher never takes your word alone: it reads your result file only once you
 - `waiting`, with `why`: you stopped to ask something only the user can decide. Ask it in your reply too.
 - `fixed`: what a review found is fixed, below.
 - `fits`, or `clash`: a finished task tried with what is merged, below.
-- `merged`, `ready`, `stuck`, `pushed`, `committed`, `back`: the merge thread's, below.
+- `merged`, `ready`, `stuck`, `tested`, `pushed`, `committed`, `back`: the merge thread's, below.
+
+## When the user is away
+
+The user can tell an attack's leader "I'm leaving": that attack then goes on without them, and the watcher answers in their place. Its message, or its answer to a question you asked, begins "The user is away, and left this attack to its leader". Then:
+
+1. **Go with what you recommended:** for each question still open, of a round or of your own, take the choice you recommended, and where you recommended nothing decide it yourself by what the task asks for. Go on with the work, say in your reply what you went with, and do not ask about it again.
+2. **Three things still wait for the user,** and only these: how something looks (a mock, or drawings to choose from), something only they know, and anything outside the project's folder. When what you asked is one of those, decide nothing: end your turn with your result file as you would write it to wait for them (`round`, `waiting` or `stuck`, with its why), and `"yours": true` in it. It then waits until they are back.
+3. **Never answer a wizard round's file yourself:** its answers are the user's. You only build on what you recommended.
 
 ## An attack task
 
@@ -158,3 +166,4 @@ When the prompt asks you to finish the attack:
 2. Check every commit the push would send (`git log @{upstream}..HEAD --format=%an%n%ae%n%cn%n%ce%n%B`): none may credit Claude. If one does, fix it, or stop: write `stuck` with why and push nothing.
 3. Push the branch the attack merged into (`git push`). A repository with no remote is not pushed.
 4. Write the result: `{ "result": "pushed" }`, or `{ "result": "committed" }` when there is no remote, or `stuck` with why. The watcher checks the push before it ends the attack.
+5. **When the prompt says to push nothing,** something was answered for the user while they were away, so the push is theirs to ask for: do steps 1 and 2, then write `{ "result": "tested" }` and end your turn. A later prompt says they are back and ask for the push: then steps 2 to 4, with the full tests again first only if something was committed since they passed.

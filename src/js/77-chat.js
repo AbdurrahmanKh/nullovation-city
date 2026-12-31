@@ -238,7 +238,8 @@ const Chat = (() => {
       if (m(/^The user stopped the attack: take back/m)) return F('You stopped the attack: take back what was begun');
       if (m(/^The user took this task out of the attack: take back/m)) return F('You let go of ' + task + ': take back what was begun');
       if (m(/^Go on with finishing the attack/m)) return F('The attack asked Claude to go on with its last step');
-      if (m(/Finish the attack, /)) return F('Every task is merged: the full tests, then the push');
+      if (m(/^The user is back and asks for the push that waited/m)) return F('You pressed Push it');
+      if (m(/Finish the attack, /)) return F(m(/Push nothing: /) ? 'Every task is merged: the full tests. The push waits for you' : 'Every task is merged: the full tests, then the push');
       return F(m(/^- Merge this branch now:/m) ? 'The attack sent a branch to merge: ' + task : 'The attack wrote to Claude');
     }
     if (m(/^(?:Project: .*\n(?:Leader: .*\n)?\n)?# Command: /)) return F('You pressed ' + (name(/^# Command: (.+)$/m) || 'a command'));
@@ -252,6 +253,7 @@ const Chat = (() => {
     if (m(/^The user agrees: settle the clash/)) return F('You said yes: Claude settles the clash its way');
     if (m(/^A second Claude that never saw this task's work reviewed it/) || m(/^Go on fixing what the review/)) return F('The attack sent what the review found');
     if (m(/^Carry on with this task from where you stopped/)) return F('You pressed Carry on');
+    if (m(/^The user is away, and left this attack to its leader/)) return F('You were away: its leader told Claude to go with what it recommends');
     if (m(/^Project: .*\n\nThe commit \S+ credits Claude/)) return F('The attack sent a commit back: it credits Claude');
     if (m(/^# Note: /)) return F('You sent Claude a note' + named(/^# Note: (.+)$/m));
     if (m(/^# Milestone: /)) return F('You sent Claude a milestone' + named(/^# Milestone: (.+)$/m));

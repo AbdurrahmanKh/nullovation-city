@@ -9,6 +9,8 @@
      tasks puts all of them away at once, with no question first and an Undo after (4). Start the next task sends the next
      one Claude can do (C1, 5); Check what is done and Suggest new tasks are each a talk of their own (6, 7).
    - Take it from here, the one-click attack (3), joins the list once that is built, by its own task.
+   - I'm leaving, and I'm back once told, only while an attack runs in the building (his task "Tell an attack's leader I'm
+     leaving, so it goes on without me": "with no attack, there is no such command").
    - Where Claude does not run, on a phone or with T3 kept out of the city, Archive done tasks is there alone.
    - Later, his word: Commit the changes, commands of his own ("should be per project"), typing / ("I might add /btw or
      other T3 commands"), the same list on the wheel. */
@@ -75,9 +77,12 @@ const Commands = (() => {
     if (!claudeRuns()) return [archive];
     const no = cannot(p), why = no ? T3.why() || 'T3 works in the building’s folder: add a link to a folder on this computer' : '', open = openTasks(p).length, run = Attack.tally(p), t = no ? null : next(p);
     const line = (id, icon, name, off, say, tip, go) => ({ id, icon, name, off: !!off, say: off || say, tip: off ? (off === no ? why : '') : tip, run: go });
+    const away = run ? Attack.leaving(p) : null;               // told to its leader, under Open the attack
     return [
       run ? line('attack', 'attack', 'Open the attack', '', run.merged + ' of ' + run.of + ' merged', 'Opens the attack that runs here', x => { x.leave(); Attack.openOn(p); })
         : line('attack', 'attack', 'Start an attack', no || (open ? '' : 'Nothing open here'), plural(open, 'open task', 'open tasks'), 'Opens the Attack panel with this building picked', x => { x.leave(); Attack.openOn(p); }),
+      ...(away ? [away.on ? line('leave', 'sun', 'I\u2019m back', '', 'What it asks waits for you again', 'What comes up in this attack waits for you again', () => Attack.tell(p, false))
+        : line('leave', 'moon', 'I\u2019m leaving', '', away.name + ' goes on with the attack', 'What Claude asks in this attack gets what it recommends, from a minute on, until you\u2019re back. How something looks and what only you know still wait for you', () => Attack.tell(p, true))] : []),
       archive,
       { ...line('next', 'caretR', 'Start the next task', no || (t ? '' : open ? 'None that Claude can start' : 'Nothing open here'), t && t.text, t && (thinks(t) ? 'Claude writes a wizard round on it first: ' : 'Claude starts on it in T3: ') + t.text, x => startNext(p, t, x.open)), rule: true },
       line('check', 'tick', 'Check what is done', no || (open ? '' : 'Nothing open here'), open === 1 ? 'Looks at the open task' : 'Goes through the ' + open + ' open tasks', 'Claude looks for each in the project, and asks to tick the ones that are done', x => x.talk('Check what is done', checkText(p))),

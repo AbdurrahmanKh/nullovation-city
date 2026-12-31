@@ -106,6 +106,40 @@ const Attack = (() => {
   const watchedRun = id => T3.attacksSaid().find(x => x.id === id) || null;         // its last word, the watcher away or not: stalled() says when nothing moves
   const viewOf = a => (a && !between(a) ? watchedRun(runId(a)) : null);
   const taskOf = (p, x) => (p && x ? p.todos.find(t => t.id === x.id) || null : null);
+  /* ---------- I'm leaving, told to one attack's own leader (his task "Tell an attack's leader I'm leaving, so it goes on
+     without me"; Attack UX: Creative, Round 1, as redrawn: "I am leaving is something you tell the leader, so you can leave
+     one attack and leave the other") ----------
+     The T3 watcher keeps it on the run at work and carries it to the waves that start by themselves (away: { at, back, said,
+     waits }), so it works with the city closed: while you are away it answers what Claude asks there with what Claude
+     recommends, a minute after you left and a minute after it came (leaderAt on what it will answer), and what it answered
+     holds the push until Push it. Pressed here, it is said at once until the watcher's next word. */
+  const leftAt = new Map();                                  // run id -> { on, at }: told here a moment ago
+  const awayOf = a => { const v = a && !a.end ? watchedRun(runId(a)) : null; return (v && v.away) || null; };
+  function toldTo(a) {
+    if (!a || a.end || between(a)) return false;
+    const mine = leftAt.get(runId(a)), w = awayOf(a);
+    if (mine && Date.now() - mine.at < MOVE_MS) return mine.on;
+    return !!w && w.at > (w.back || 0);
+  }
+  /* what was answered for you in an attack, its waves that are done too, the oldest first */
+  const saidTo = a => (a.waves ? a.waves.filter(w => w.at).map(w => w.id) : [a.id]).flatMap(id => ((watchedRun(id) || {}).away || {}).said || []).filter(e => e && typeof e.at === 'number').sort((x, y) => x.at - y.at);
+  /* A leader in a sentence: its first name, or its title with its last (Ahmed, General Bell). */
+  const leadName = sp => { const w = String(sp.name).split(' '); return w.length > 1 && /^(General|Chef|Professor|Dame|Sir|Captain|Doctor|Ambassador)$/.test(w[0]) ? w[0] + ' ' + w[w.length - 1] : w[0]; };
+  const canTell = (r, v) => !!r && !r.a.end && !between(r.a) && !stalled(r.a) && !!v && ['running', 'finishing'].includes(v.state) && !stopping(v);
+  async function tell(r, on) {
+    const id = runId(r.a), sp = News.speakerOf(r.p);
+    if (!r || !(await T3.tune(id, { do: on ? 'leave' : 'back' }))) return;
+    leftAt.set(id, { on, at: Date.now() });
+    refresh();
+    if (shown() && cur === r.a.id) focusIn('[data-key="tell"]');
+    else toast(on ? leadName(sp) + ' has the attack on ' + r.p.name + ' from here: what Claude asks there gets what it recommends, until you\u2019re back.' : 'The attack on ' + r.p.name + ' waits for you again.', '', [],
+      { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(r.p) : null });
+  }
+  /* What its leader answers for you in a moment, by the watcher's word: it asks nothing of you, and says when it goes on. */
+  function ledBy(r, s, src) {
+    if (!src || !src.leaderAt || s.tone !== 'ask' || !toldTo(r.a)) return s;
+    return { word: leadName(News.speakerOf(r.p)) + ' answers it', goesAt: src.leaderAt, tone: 'work', icon: s.icon, why: s.why, thread: s.thread };
+  }
   /* Why nothing of a running attack moves, or '' (Attack UX: Methodical, Round 1, 7): T3 is closed, or the T3 watcher on
      this PC stopped. Only for an attack this PC runs: one that runs on another is no matter of its T3. */
   function stalled(a) {
@@ -193,6 +227,10 @@ const Attack = (() => {
           had.forEach((y, i) => { if (y.task && x.review.rest[i]) x.review.rest[i].task = y.task; });
           moved = left = true;
         }
+        const led = x && v.away && (v.away.said || []).find(e => e.kind === 'round' && e.key === vt.key), lt = led && taskOf(r.p, x);       // its leader answered its round for him: its own hat, and it closes
+        if (lt && lt.round && lt.round.file === led.round && !lt.round.led && (lt.round.at || 0) < led.at && !roundState(lt).answered && vt.state !== 'round') { Rounds.mark(r.p, lt, true, true, true); News.closeRound(r.p, lt); moved = true; }
+        const mine = x && !led && vt.state === 'round' && taskOf(r.p, x);        // Claude said it is his after all: it waits for him again
+        if (mine && mine.round && mine.round.led && mine.round.file === vt.round) { Rounds.unmark(r.p, mine.round); moved = true; }
         const rt = x && vt.told && taskOf(r.p, x);               // a minute after his last answer the watcher told Claude: the round closes here too (A1)
         if (rt && rt.round && rt.round.file === vt.round && (rt.round.at || 0) < vt.told && !News.roundDone(rt)) {
           News.closeRound(r.p, rt);
@@ -207,7 +245,7 @@ const Attack = (() => {
       }
       if (v.state === 'finished' && !starting.has(v.id)) {       // not while tasks are being added to it: they open it again (1.0.25)
         const w = waveNow(r.a);
-        if (w) { w.end = v.ended || Date.now(); if (v.pushed) w.pushed = true; }
+        if (w) { w.end = v.ended || Date.now(); if (v.pushed) for (const y of r.a.waves) if (y === w || y.end) y.pushed = true; }       // a push takes the waves before it along: one whose push waited for him
         keepTracks(r.a, v);
         if (v.dirty > 0) r.a.dirty = v.dirty;
         next = v.stopped ? null : nextWave(r, v);
@@ -488,6 +526,8 @@ const Attack = (() => {
     if (v && v.state === 'stopping' && !waitsOf(r, v).length) return 'Stopping. ' + (merged ? 'What\u2019s merged stays on this PC.' : 'Every branch stays.');
     const title = key => { const x = a.tasks.find(y => y.key === key); return x ? named(key, x.title) : 'a task'; };
     const waits = waitsOf(r, v), qs = waits.reduce((n, o) => n + (o.s.questions || 0), 0);
+    const led = awayLine(r, v, waits);
+    if (led) return led;
     if (waits.length > 1) return 'We need you on ' + countWord(waits.length) + ' tasks' + (qs ? ', ' + plural(qs, 'question', 'questions') + ' in all.' : '.');
     if (waits.length) return waits[0].title ? 'We need you: ' + named(waits[0].key, waits[0].title) + ' ' + waits[0].s.say : v && v.state === 'stopping' ? 'We need you before we can stop.' : every + ', and we need you before the push.';
     if (v && v.state === 'finishing' && finishState(v).tone !== 'out') return every + '. Claude runs the full tests, then pushes.';
@@ -500,6 +540,56 @@ const Attack = (() => {
     if (!merged) return left === 1 ? 'One at work. It goes in once it is done.' : cap1(countWord(left)) + ' at work. The first to finish goes in first.';
     const next = v && v.line && v.line[0];
     return cap1(countWord(merged)) + ' merged, ' + togo + '.' + (next ? ' Next in line: ' + title(next) + '.' : '');
+  }
+  /* What its leader says of an attack left to it (the lines of the mock, written in the leaders' voice for him to change
+     after): that it has it, what is yours to decide all the same, and once you are back what Claude asked. '' where the
+     usual line says it. */
+  const GO = 'Go, I\u2019ve got this one. When Claude asks something, I go with what it recommends. How something looks, and what only you know, still wait for you.';
+  function awayLine(r, v, waits) {
+    const { p, a } = r, w = awayOf(a), told = toldTo(a), n = saidTo(a).length, held = !!v && (v.finish || {}).state === 'held';
+    if (!told && !w) return '';
+    const went = n ? 'Claude asked ' + (n === 1 ? 'one thing' : countWord(n) + ' things') + (told && !held ? ' so far' : '') + ', and I went with what it recommends' + (n === 1 ? '.' : ' each time.') : '';
+    const pushes = ' Everything is in, and the push waits for you.';
+    if (!told) {
+      if (held) return 'Welcome back. ' + went + pushes;
+      if (waits.length || !w.back) return '';
+      if (n && w.waits) return 'Welcome back. ' + went + ' Nothing is pushed until you say so, once everything is in.';
+      return !n && Date.now() - w.back < 5 * 60e3 ? 'Welcome back. Nothing came up while you were gone.' : '';
+    }
+    if (held) return went + pushes;
+    const mine = waits.filter(o => o.title), one = mine[0], name = one && named(one.key, one.title);
+    if (!mine.length) return waits.length ? '' : n ? 'I\u2019ve got this one. ' + went : GO;
+    const rest = mine.length > 1 ? cap1(countWord(mine.length)) + ' tasks still wait for you.' : name + ' still waits for you.';
+    if (nowIn(a).some(x => !x.merged && stateOf(p, a, x, v).tone === 'work')) return (n ? 'I\u2019ve got this one. ' + went : 'Go, I\u2019ve got this one.') + ' ' + rest;       // the rest goes on
+    if (mine.length > 1) return 'Go. But what\u2019s left here is yours to decide: ' + rest.charAt(0).toLowerCase() + rest.slice(1);
+    const s = one.s;                                             // all that is left is his: it says so (the mock: "Leaving it then changes nothing")
+    return 'Go. But ' + (/mock/i.test(s.sub || '') ? 'what\u2019s left here is a mock, and how it looks is yours to say: ' : /^Ready to read/.test(s.word) ? 'you read the code here first, so '
+      : s.round ? 'you began its round, so ' : 'what\u2019s left here is yours to decide: ') + rest;
+  }
+  /* What you can tell its leader, as your own bubble beside its line, from the leader's chat. */
+  function tellEl(r, sp, v) {
+    if (!canTell(r, v)) return null;
+    const on = toldTo(r.a), n = leadName(sp);
+    return h('span', { class: 'atk-tell' }, h('span', { class: 'atk-tell-to' }, 'Tell ' + n), h('button', { class: 'atk-say', type: 'button', 'data-key': 'tell',
+      title: on ? 'What comes up in this attack waits for you again' : 'Until you tell ' + n + ' you\u2019re back, what Claude asks in this attack gets what it recommends, from a minute on. How something looks, what only you know, anything outside the project\u2019s folder, a round you began and code you read first still wait for you. Your other attacks wait for you as always',
+      onclick: () => tell(r, !on) }, on ? 'I\u2019m back' : 'I\u2019m leaving'));
+  }
+  /* What was asked and what was answered while you were away, by task, under its leader's line (his words: "When I am back,
+     the leader shows what was asked and what was answered"). A round shows each question with what Claude went with. */
+  function saidEl(r) {
+    const { p, a } = r, said = saidTo(a), groups = new Map();
+    if (!said.length) return null;
+    for (const e of said) groups.set(e.key || '', [...(groups.get(e.key || '') || []), e]);
+    const rows = (e, t) => {
+      if (e.kind !== 'round') return [{ at: e.at, q: e.q || 'What it stopped to ask', a: e.a || (e.a === '' ? 'Claude\u2019s own call' : 'What Claude recommended'), own: !e.a }];
+      const picks = t && t.round && t.round.file === e.round ? roundPicks({ round: { ...t.round, a: null } }) : [];
+      return picks.length ? picks.map(y => ({ at: e.at, q: y.q, a: y.pick || 'Claude\u2019s own call', own: !y.pick })) : [{ at: e.at, q: 'Its wizard round', a: 'What Claude recommended', own: true }];
+    };
+    return h('div', { class: 'atk-said', role: 'group', 'aria-label': 'What was answered for you', 'data-scroll': 'said' }, [...groups].map(([key, list]) => {
+      const x = a.tasks.find(y => y.key === key), t = x && taskOf(p, x), name = x ? x.title : key === 'finish' ? 'The full tests, then the push' : list[0].title || 'A task';
+      return h('section', null, h('p', { class: 'atk-said-task' }, t ? h('button', { class: 'atk-row-title', type: 'button', dir: 'auto', 'data-key': 's-' + key, title: 'Open this task', onclick: () => openTask(p, t) }, name) : h('b', { dir: 'auto' }, name)),
+        h('ul', null, list.flatMap(e => rows(e, t)).map(o => h('li', null, h('span', { class: 'atk-said-when' }, fmtTime(o.at)), h('span', { class: 'atk-said-q', dir: 'auto' }, o.q), h('b', { class: 'atk-said-a' + (o.own ? ' own' : ''), dir: 'auto' }, o.a)))));
+    }));
   }
   function thoughtOf(p, thread = '') {                           // the newest thought among the threads at work on the building, or one thread's own
     if (typeof ClaudeWork === 'undefined') return '';
@@ -524,12 +614,13 @@ const Attack = (() => {
     const sp = News.speakerOf(p), l = sp.l || WORKER, line = over ? overLine(over) : lineOf(r, p, v), lock = r || over ? null : lockOf(p);
     const ask = asks(r, v) || !!(lock && lock.asks), thought = r ? thoughtOf(p) : lock && lock.thread && !lock.asks ? thoughtOf(p, lock.thread) : '', still = r ? stalled(r.a) : '';
     const who = h('p', { class: 'atk-lead-who' }, h('b', { dir: 'auto' }, sp.name), sp.role ? h('span', { class: 'atk-lead-role', dir: 'auto' }, sp.role) : null);
-    const el = h('section', { class: 'atk-lead' + (lock ? ' beside' : ''), 'aria-label': sp.name + (sp.role ? ', ' + sp.role : '') },
+    const el = h('section', { class: 'atk-lead' + (lock ? ' beside' : '') + (r && toldTo(r.a) ? ' led' : ''), 'aria-label': sp.name + (sp.role ? ', ' + sp.role : '') },
       h('span', { class: 'atk-lead-face', id: 'atkLeadFace' }, Leaders.face(l, 64),
         ask ? h('span', { class: 'atk-lead-alert', title: lock ? 'Claude asks you something' : 'The attack waits on you', 'aria-label': lock ? 'Claude asks you something' : 'The attack waits on you' }, '!') : null),
       h('div', { class: 'atk-lead-body' },
         r ? h('div', { class: 'atk-lead-top' }, who, leadSide(r, v)) : who,
-        h('div', { class: 'atk-lead-said' }, h('p', { class: 'atk-lead-line', id: 'atkLeadLine', dir: 'auto' }, lineEls(line)), r || over ? seeEl(r ? r.a : over) : null),
+        h('div', { class: 'atk-lead-said' }, h('p', { class: 'atk-lead-line', id: 'atkLeadLine', dir: 'auto' }, lineEls(line)), r ? tellEl(r, sp, v) : null, r || over ? seeEl(r ? r.a : over) : null),
+        r ? saidEl(r) : null,
         still ? h('button', { class: 'btn btn-small atk-lead-do', type: 'button', 'data-key': 'still', title: still === 'closed' ? 'Opens T3 on this PC. The attack goes on from where it is' : 'Saves the setup. Run it on this PC once, and the attack goes on from where it is',
           onclick: () => (still === 'closed' ? T3.follow(T3.T3_WINDOW) : Setups.get('t3')) }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('t3', 13) }), still === 'closed' ? 'Open T3' : 'Get the setup') : null,
         thought ? h('p', { class: 'news-thought atk-lead-thought', dir: 'auto', title: 'Claude thinks: ' + thought }, h('span', null, thought)) : null));
@@ -1587,9 +1678,13 @@ const Attack = (() => {
     if (m.ready) return m.committing ? { word: 'Committing', sub: 'You read it', ...WORK } : { word: 'Changing it', sub: 'As you asked in its conversation', ...WORK };
     return { word: 'Merging', at: m.at, now: nowAt(m.thread), ...WORK };      // for how long, and what it runs (M1, 7)
   }
-  function finishState(v) {
+  const PUSH = { label: 'Push it', title: 'Claude pushes what is merged, in the merge conversation' };
+  const finishState = v => { const r = live().find(x => runId(x.a) === v.id), s = finishStand(v, r); return r ? ledBy(r, s, v.finish) : s; };
+  function finishStand(v, r) {
     const f = v.finish || {}, th = v.merge && v.merge.thread;
     if (movingNow(v.id, 'finish', f)) return { word: 'Going on', ...WORK };
+    /* merged and tested, and something was answered for him while he was away: the push is his (his words: "nothing is pushed until I press Push it") */
+    if (f.state === 'held') return sinceWhen({ word: 'The push waits', sub: 'for you', tone: 'ask', icon: 'tHeadsup', why: 'Merged and tested. ' + (r ? leadName(News.speakerOf(r.p)) : 'Its leader') + ' answered for you here, so the push is yours.', act: PUSH, push: true }, f);
     if (f.state === 'asks' && !ownWait(th)) return sinceWhen(asksState(th, f.why), f);
     if (f.state === 'stuck') return sinceWhen({ word: 'Waiting on you', tone: 'ask', icon: 'tHeadsup', why: f.why, act: CARRY }, f);
     if (f.state === 'stopped') return sinceWhen(stoppedState(f, v, CARRY), f);
@@ -1651,8 +1746,8 @@ const Attack = (() => {
   /* Where a row stands, and since when; with T3 closed, or its watcher stopped, what was at work says what it waits for, and
      a round that counted its minute goes on after (Attack UX: Methodical, Round 1, 5 and 7). */
   function stateOf(p, a, x, v) {
-    const m = (v && v.merge) || {}, vt = v && v.tasks.find(y => y.key === x.key);
-    return atRest(a, sinceWhen(standing(p, a, x, v), m.current === x.key ? m : vt));
+    const m = (v && v.merge) || {}, vt = v && v.tasks.find(y => y.key === x.key), src = m.current === x.key ? m : vt;
+    return atRest(a, ledBy({ p, a }, sinceWhen(standing(p, a, x, v), src), src));
   }
   function atRest(a, s) {
     const still = stalled(a), t3 = still === 'closed';
@@ -1725,7 +1820,8 @@ const Attack = (() => {
   function tileOf(p, x, s, env, t = null) {
     const long = s.at ? howLong(Date.now() - s.at) : '', word = s.word + (long ? ', ' + long : ''), last = s.thread ? lastWords(s.thread) : '';
     const kids = [h('span', { class: 'ic atk-tile-ic', 'aria-hidden': 'true', html: iconSvg(s.icon, 16) }),
-      h('span', { class: 'atk-tile-words' }, h('span', { class: 'atk-state' }, s.word, long ? [', ', h('span', { class: 'atk-for' }, long)] : null), s.sub ? h('span', { class: 'atk-tile-sub', dir: 'auto' }, s.sub) : null)];
+      h('span', { class: 'atk-tile-words' }, h('span', { class: 'atk-state' }, s.word, long ? [', ', h('span', { class: 'atk-for' }, long)] : null),
+        s.goesAt ? h('span', { class: 'atk-tile-sub', 'data-goes': String(s.goesAt) }, goesIn(s.goesAt)) : s.sub ? h('span', { class: 'atk-tile-sub', dir: 'auto' }, s.sub) : null)];
     if (!env || !s.thread) return h('span', { class: 'atk-tile', title: s.tip || null }, kids);
     return h('button', { class: 'atk-tile', type: 'button', 'data-key': 'k-' + x.key, title: (last ? '\u201C' + last + '\u201D. ' : '') + (s.tip ? endStop(s.tip) + ' ' : '') + 'Opens its conversation', 'aria-label': word + (s.sub ? ', ' + s.sub : '') + '. Open the conversation of ' + x.title,
       onclick: () => talk(p, env, s.thread, t) }, kids, h('span', { class: 'ic atk-tile-t3', 'aria-hidden': 'true', html: iconSvg('t3', 12) }));
@@ -1748,7 +1844,7 @@ const Attack = (() => {
       s.goesAt ? h('span', { class: 'atk-rt-say', 'data-goes': String(s.goesAt) }, s.word) : s.sub ? h('span', { class: 'atk-rt-say' }, s.sub) : null,
       h('span', { class: 'atk-rt-acts' },
         h('button', { class: 'btn btn-small atk-rt-hat', type: 'button', 'data-key': 'w-' + t.id, title: rs.done ? 'Opens the round in your wizard' : 'Answers the round in your wizard', 'aria-label': (rs.done ? 'Open in wizard: ' : 'Wizard it: ') + t.round.title,
-          onclick: () => Rounds.wizard(p, t) }, h('span', { class: 'hat ' + (rs.done ? 'hat-done' : 'hat-open'), 'aria-hidden': 'true', html: hatSvg(14) })),
+          onclick: () => Rounds.wizard(p, t) }, h('span', { class: 'hat ' + HAT_CLASS[hatKind(t)], 'aria-hidden': 'true', html: hatSvg(14) })),
         link ? h('button', { class: 'btn btn-small atk-done', type: 'button', 'data-key': 'd-' + t.id, 'aria-label': 'Done answering ' + t.round.title, title: 'Tells Claude to go on with your answers' + (rs.done ? ', now' : ''), onclick: done }, 'Done') : null,
         s.goesAt ? h('button', { class: 'btn btn-small btn-quiet', type: 'button', 'data-key': 'h-' + t.id, title: 'It waits until you press Done. A changed answer or note starts the minute again', onclick: () => hold(x.key, t) }, 'Wait') : null));
   }
@@ -1971,12 +2067,16 @@ const Attack = (() => {
 
   /* ---------- the tiles (Several Attacks at Once, Round 1, A1 and A2) ---------- */
   /* What one attack's tile says: how many of its tasks need you, else what it is at. */
-  function brief({ p, a }) {
+  function brief(r) {
+    const b = briefOf(r), told = toldTo(r.a);
+    return told && (b.tone === 'work' || (b.tone === 'wait' && !stalled(r.a))) ? { ...b, words: leadName(News.speakerOf(r.p)) + ' has it', led: true } : told ? { ...b, led: true } : b;      // left to its leader: its tile says so, unless it needs you all the same
+  }
+  function briefOf({ p, a }) {
     if (a.end) return { tone: 'over', words: (a.stopped ? 'Stopped, ' : 'Over, ') + mergedOf(a) + ' merged' };
     if (between(a)) return { tone: 'ask', words: 'Start wave ' + laterOf(a)[0].n };
     const v = viewOf(a), waits = waitsOf({ p, a }, v), n = waits.length, still = stalled(a);
     if (still) return still === 'closed' ? { tone: 'wait', words: 'T3 is closed' } : { tone: 'ask', words: 'T3 watcher stopped' };
-    if (n) return { tone: 'ask', words: n === 1 && !waits[0].title ? 'It needs you' : needSay(n) };
+    if (n) return { tone: 'ask', words: n === 1 && waits[0].s.push ? 'The push waits' : n === 1 && !waits[0].title ? 'It needs you' : needSay(n) };
     if (!v) return { tone: 'wait', words: starting.has(runId(a)) ? 'Starting' : 'Waiting for T3' };
     if (stopping(v)) return { tone: 'work', words: 'Stopping' };
     const tones = nowIn(a).filter(x => !x.merged).map(x => stateOf(p, a, x, v)), k = tones.filter(s => s.tone === 'work' && !/^Merging/.test(s.word)).length;
@@ -1999,11 +2099,14 @@ const Attack = (() => {
   function tilesEl(all) {
     const tile = (id, cls, label, kids) => h('button', { class: 'atk-t ' + cls + (cur === id ? ' on' : ''), type: 'button', role: 'tab', 'aria-selected': String(cur === id), 'data-key': 'tile-' + id, 'aria-label': label, onclick: () => show(id) }, kids);
     const box = h('div', { class: 'atk-tiles', role: 'tablist', 'aria-label': 'Attacks' }, all.map(r => {
-      const b = brief(r), n = sizeOf(r), m = mergedOf(r.a);
-      return tile(r.a.id, 't-' + b.tone, r.p.name + ': ' + b.words + (r.a.end ? '' : ', ' + m + ' of ' + n + ' merged'), [tilePic(r.p),
+      const b = brief(r), n = sizeOf(r), m = mergedOf(r.a), sp = b.led ? News.speakerOf(r.p) : null;
+      const el = tile(r.a.id, 't-' + b.tone + (sp ? ' t-led' : ''), r.p.name + ': ' + b.words + (r.a.end ? '' : ', ' + m + ' of ' + n + ' merged') + (sp ? '. Left to ' + leadName(sp) : ''), [tilePic(r.p),
         h('span', { class: 'atk-t-text' }, h('span', { class: 'atk-t-name', dir: 'auto' }, r.p.name),
           h('span', { class: 'atk-t-sub' }, h('span', { class: 'atk-t-say' }, r.a.end ? iconEl('tick', 10) : null, b.words), r.a.end ? null : h('span', { class: 'atk-t-n' }, m + '/' + n))),
+        sp ? h('span', { class: 'atk-t-face', 'aria-hidden': 'true' }, Leaders.face(sp.l || WORKER, 30)) : null,          // its leader sits on the tile of an attack left to it
         b.tone === 'ask' ? h('span', { class: 'atk-t-dot', 'aria-hidden': 'true' }) : null]);
+      if (sp) el.style.setProperty('--ld', sp.color);
+      return el;
     }), tile('new', 't-new', 'New attack', [h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('plus', 14) }), h('span', { class: 'atk-t-name' }, 'New attack')]));
     arrowKeys(box, '.atk-t');
     return box;
@@ -2391,7 +2494,7 @@ const Attack = (() => {
     if (['merged', 'let'].includes(s.tone)) return null;
     const t = taskOf(p, x), rs = s.round && t && t.round ? roundState(t) : null;
     if (rs) return h('button', { class: 'tk-tile t-' + s.tone, type: 'button', 'data-key': 'tw-' + x.key, title: (rs.done ? 'Opens ' : 'Answers ') + t.round.title + ' in your wizard', onclick: () => Rounds.wizard(p, t) },
-      h('span', { class: 'hat ' + (rs.done ? 'hat-done' : 'hat-open'), 'aria-hidden': 'true', html: hatSvg(14) }), rs.answered + '/' + rs.total);
+      h('span', { class: 'hat ' + HAT_CLASS[hatKind(t)], 'aria-hidden': 'true', html: hatSvg(14) }), rs.answered + '/' + rs.total);
     const word = s.tone === 'ask' ? 'Needs you' : (SHORT.find(([re]) => re.test(s.word)) || [0, s.word])[1], cls = 'tk-tile t-' + (/^(Merging|Committing)/.test(s.word) ? 'done' : s.tone), tip = s.word + (s.sub ? ', ' + s.sub : '') + '.';
     return env && s.thread ? h('button', { class: cls, type: 'button', 'data-key': 'tk-' + x.key, title: tip + ' Opens its conversation', onclick: () => talk(p, env, s.thread, t) }, word) : h('span', { class: cls, title: tip }, word);
   }
@@ -2424,7 +2527,7 @@ const Attack = (() => {
       last ? h('button', { class: 'atk-pic', type: 'button', 'data-key': 'pic-' + x.key, title: fmtAt(last.at) + '. See it large' + (pics.length > 1 ? ', and the ones before it' : ''),
         'aria-label': 'What ' + x.title + ' looked like at ' + fmtAt(last.at) + ', see it large' + (pics.length > 1 ? ', with ' + (pics.length - 1) + ' before it' : ''), onclick: large }, shotEl(last.file),
         pics.length > 1 ? h('span', { class: 'atk-pic-dots', 'aria-hidden': 'true' }, pics.map(y => h('i', { class: y === last ? 'on' : null }))) : null)
-        : h('div', { class: 'atk-pic none' }, waits ? h('span', { class: 'hat ' + (roundState(t).done ? 'hat-done' : 'hat-open'), 'aria-hidden': 'true', html: hatSvg(46) }) : null,
+        : h('div', { class: 'atk-pic none' }, waits ? h('span', { class: 'hat ' + HAT_CLASS[hatKind(t)], 'aria-hidden': 'true', html: hatSvg(46) }) : null,
           h('span', { class: 'atk-pic-said', dir: 'auto' }, waits ? 'It asks before it builds: ' + t.round.title : said ? '\u201C' + said + '\u201D' : ['merged', 'let'].includes(s.tone) ? 'No picture' : 'No picture yet')),
       h('div', { class: 'atk-card-text' }, t ? h('button', { class: 'atk-row-title', type: 'button', dir: 'auto', 'data-key': 'r-' + t.id, title: 'Open this task. Its branch: ' + x.branch, onclick: () => openTask(p, t) }, x.title)
         : h('span', { class: 'atk-row-title', dir: 'auto', title: 'Its branch: ' + x.branch }, x.title),
@@ -2574,6 +2677,8 @@ const Attack = (() => {
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
-  return { init, open, openOn, close, toggle, isOpen, building: () => { const r = here(); return r ? r.p.id : st.pid; }, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, tally, cardButton, has, waitsOn, holdRound, sendRead, takeWaves, undoWaves, quietTry, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
+  return { init, open, openOn, close, toggle, isOpen, building: () => { const r = here(); return r ? r.p.id : st.pid; }, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, tally, cardButton,
+    /* I'm leaving and I'm back, for the leader's commands inside a building: whether it can be told there, whether it was, and telling it */
+    leaving: p => { const r = runOf(p); return r && canTell(r, viewOf(r.a)) ? { on: toldTo(r.a), name: leadName(News.speakerOf(p)) } : null; }, tell: (p, on) => { const r = runOf(p); return r ? tell(r, on) : null; }, has, waitsOn, holdRound, sendRead, takeWaves, undoWaves, quietTry, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
     _test: { lock: p => lockOf(p), picked: () => [...st.picked], told: p => analysisText(p, toRead(p)), starting: () => starting.size, shows: () => cur, show, pick: (pid, ids) => { const at = runOf(getProject(pid)); turnTo(at ? at.a.id : 'new'); st.pid = pid; st.picked = new Set(ids); if (shown()) draw(); } } };
 })();
