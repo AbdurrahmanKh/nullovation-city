@@ -34,9 +34,14 @@
       </div>
 
       <div class="find">
-        <label class="sr-only" for="search">Search the city: buildings, tasks, milestones, notes and links</label>
-        <input id="search" class="field" type="search" dir="auto" placeholder="Search the city" autocomplete="off">
+        <label class="sr-only" for="search">Search the city: buildings, milestones, tasks, notes, links and rounds</label>
+        <input id="search" class="field" type="search" dir="auto" placeholder="Search the city" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="searchRows" title="Search the city (/)">
         <p id="count" class="count" aria-live="polite"></p>
+      </div>
+      <div id="searchList" class="sr" hidden>
+        <div id="searchKinds" class="sr-tabs" role="group" aria-label="Show only"></div>
+        <div id="searchRows" role="listbox" aria-label="Matches"></div>
+        <div id="searchMore" class="sr-more"></div>
       </div>
 
       <section id="sbStar" class="sb-sec" aria-label="Starred task" hidden>
@@ -80,6 +85,7 @@
           <dt>Shortcuts</dt><dd>Right-click a building, or F with one selected</dd>
           <dt>Step inside</dt><dd>Double-click a building, or F then Enter</dd>
           <dt>Add a task</dt><dd>+ Task, Enter on the map, or T, anywhere; /project names the building</dd>
+          <dt>Search</dt><dd>/ goes to the field; the arrows pick a match and Enter opens it</dd>
           <dt>All tasks</dt><dd>L opens and closes the list</dd>
           <dt>Leaders</dt><dd>The key left of 1 opens a building&rsquo;s conversations large, and closes them</dd>
           <dt>Reports</dt><dd>R opens and closes them</dd>

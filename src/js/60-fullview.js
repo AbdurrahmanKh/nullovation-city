@@ -1086,12 +1086,12 @@ const FullView = (() => {
   /* A task's notes (0.1.71, Claude's Notes): under its description, newest first, each with its icon, its title, two
      lines of it, and when; Claude's with its spark. A click opens one in the note panel, with Back to the task; Add a
      note writes one of yours (Y1). An archived task's are to read: a click shows one whole. */
+  const showNote = n => Panel.open(noteHead(n), h('div', { class: 'cr-body' }, h('p', { class: 'cr-text was' }, noteWhen(n)),
+    noteBody(n) ? h('div', { class: 'md lc-read', dir: 'auto' }, Markdown.dom(noteBody(n), { readOnly: true })) : h('p', { class: 'cr-text' }, 'Nothing written in it.')), 'cr');
   function taskNotes(p, t, { readOnly = false } = {}) {
     const ns = [...(t.notes || [])].sort((a, b) => (b.updatedAt || b.at) - (a.updatedAt || a.at));
     if (readOnly && !ns.length) return null;
-    const open = n => (readOnly ? Panel.open(noteHead(n), h('div', { class: 'cr-body' }, h('p', { class: 'cr-text was' }, noteWhen(n)),
-        noteBody(n) ? h('div', { class: 'md lc-read', dir: 'auto' }, Markdown.dom(noteBody(n), { readOnly: true })) : h('p', { class: 'cr-text' }, 'Nothing written in it.')), 'cr')
-      : openNote(p, n.id, t.id));
+    const open = n => (readOnly ? showNote(n) : openNote(p, n.id, t.id));
     return h('section', { class: 'pv-tnotes', 'aria-label': 'Notes on this task' },
       h('div', { class: 'pv-tnotes-head' }, h('span', { class: 'lbl' }, 'Notes'),
         readOnly ? null : h('button', { id: 'pvTaskAddNote', class: 'btn btn-quiet btn-small', type: 'button', title: 'A note of yours, kept in this task', onclick: () => openNote(p, null, t.id) }, iconEl('plus', 12), 'Add a note')),
@@ -2164,7 +2164,15 @@ const FullView = (() => {
     /* a task's panel open beside All tasks, with no view (All Tasks, Round 4, C1); live, the view or that panel */
     openBeside, closeBeside, beside: () => beside && !!side, besideTask: () => (beside && side && sideMode === 'task' ? sideTask : null), live: () => !!root || !!side,
     openTask: (pid, tid, o) => { open(pid); const p = getProject(pid); if (p) openTask(p, tid, o); },   // from the bubble: the view, with the task open beside it
-    openNote: (pid, nid) => { open(pid); const p = getProject(pid); if (p) openNote(p, nid); },   // from a report (0.1.83): the view, with the note open beside it
+    /* from a report (0.1.83) or a search: the view, with the note open beside it, a task's one too; an archived task's is to read, over its task */
+    openNote: (pid, nid, tid) => {
+      open(pid); const p = getProject(pid), t = p && tid ? p.todos.find(x => x.id === tid) : null;
+      if (t && t.archived) { openTask(p, tid); const n = (t.notes || []).find(x => x.id === nid); if (n) showNote(n); } else if (p) openNote(p, nid, tid);
+    },
+    openMilestone: (pid, mid) => {                                 // from a search; one in the archive opens there
+      open(pid); const p = getProject(pid), m = p && p.milestones.find(x => x.id === mid);
+      if (m) (milestoneArchived(p, m) ? openArchive : openMilestone)(p, mid);
+    },
     archiveDone, popoverOpen: () => !!pop, closePopover, refreshRounds, refreshThreads,
     /* Pick a leader closes when its Edit or New leader opens the editor (UX inspection, F10.3) */
     closeLeaderPick: () => { if (side && sideMode === 'leader') { closeSide(); render(); } },

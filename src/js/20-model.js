@@ -195,14 +195,7 @@ function progressOf(p) {
 function openTodos(p, n = BUBBLE_TODOS) { return openTasks(p).slice(0, n); }
 
 function filterActive() { return !!App.filter.q; }
-function matchesFilter(p) {
-  const f = App.filter;
-  if (!f.q) return true;
-  const gname = p.generic && typeof GENERICS !== 'undefined' ? (GENERICS.find(g => g.id === p.generic) || {}).name : '';
-  const hay = norm([p.name, p.description, gname, ...p.todos.map(t => t.text + ' ' + (t.description || '')), ...p.links.map(l => l.label + ' ' + l.url),
-    ...p.milestones.map(m => m.name), ...allNotes(p).map(n => (n.title || '') + ' ' + n.text)].join(' \n '));
-  return hay.includes(f.q);
-}
+const matchesFilter = p => !filterActive() || Search.finds(p.id);   // a building with a match in it, while a search lasts
 
 /* The particles a building's ticks set off (Celebrations, Round 1, T2): the four Abdurrahman named, gold 0 and 1 for
    keys, and the suggestions he kept. Every building starts on stars until he picks (T3). */

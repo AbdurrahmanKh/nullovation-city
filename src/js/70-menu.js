@@ -9,16 +9,7 @@ const Menu = (() => {
     $('#zoomOut').innerHTML = iconSvg('minus', 16);
     countEl = $('#count'); saveEl = $('#saveStatus');
 
-    $('#search').addEventListener('input', e => { App.filter.q = norm(e.target.value); MapView.invalidate(); refresh(); });
-    /* Enter goes to the first match and opens its card, Enter again to the next, Shift+Enter back, as Q and E do; the
-       focus stays in the field (UX inspection, F2.1). On a phone the menu closes so the match shows. */
-    $('#search').addEventListener('keydown', e => {
-      if (e.key !== 'Enter' || e.isComposing || !filterActive()) return;
-      e.preventDefault();
-      if (!DB.projects.some(matchesFilter)) return;
-      if ($('#menu').classList.contains('open')) closeDrawer();
-      MapView.hop(e.shiftKey ? -1 : 1);
-    });
+    Search.init();
 
     const btnNew = $('#btnNew'), wrap = $('#newWrap'), inp = $('#newName');
     /* The line under the name: what to do, or what is wrong with Next (UX inspection, F3.8 and F3.9). */
@@ -148,7 +139,7 @@ const Menu = (() => {
   }
   function refresh() {
     if (!countEl) return;
-    renderStar(); renderDue(); renderWeek();
+    Search.render(); renderStar(); renderDue(); renderWeek();
     if (typeof Leaders !== 'undefined') Leaders.renderSection();
     if (typeof News !== 'undefined') { News.check(); News.renderSection(); }   // the leaders' news and Gus, in place of Urgent (0.1.59)
     if (typeof Gus !== 'undefined') Gus.render();
@@ -160,10 +151,8 @@ const Menu = (() => {
     const total = DB.projects.length;
     countEl.replaceChildren();
     if (!total) { countEl.append('No projects yet. Use New project to put up the first building.'); return; }
-    if (filterActive()) {
-      const shown = DB.projects.filter(matchesFilter).length;
-      countEl.append('Showing ', h('b', null, String(shown)), ' of ', h('b', null, String(total)), total === 1 ? ' project' : ' projects');
-    } else {
+    if (filterActive()) countEl.append(...Search.count());
+    else {
       countEl.append(h('b', null, String(total)), total === 1 ? ' project' : ' projects');
       const urg = DB.projects.map(p => urgencyOf(p).color), red = urg.filter(c => c === 'red').length, yel = urg.filter(c => c === 'yellow').length;
       if (red || yel) countEl.append(h('span', { class: 'urg-count' }, red ? h('span', { class: 'urg-red' }, red + ' red') : null, red && yel ? ', ' : null, yel ? h('span', { class: 'urg-yel' }, yel + ' yellow') : null));

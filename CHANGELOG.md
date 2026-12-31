@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.32 (2027-01-01)
+
+Search lists its matches under the field (his task "Search that finds the task, not only its building").
+- **The list:** the best matches first, each with its building: tasks, done and archived ones too, notes, links, rounds, buildings and milestones. This week, News and Due and overdue step aside while a search lasts.
+- **A row** shows the words in gold and where the match stands, and the piece of the text when the words are inside a description, a note or an address.
+- **Several words** can be in any order, and one can be the building's name. A round is found by its title only.
+- **Tasks, Notes, Links and Rounds** over the list show one kind alone, each with its count.
+- **A click** opens the match where it lives, and the list stays for the next one, on the phone too.
+- **The keyboard:** / goes to the field, the arrows pick a match, Enter opens it (it went from building to building before; Q and E still do), and Esc empties the field first.
+
 ## 1.1.31 (2027-01-01)
 
 Suggest new tasks asks Add, Idea or No (his task "Suggest new tasks asks Add or No and Idea").

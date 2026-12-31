@@ -85,7 +85,7 @@ with sync_playwright() as p:
     # search filter dims non-matching buildings (Arabic search ignores hamza forms)
     page.keyboard.press('Escape'); page.wait_for_timeout(200)
     page.fill('#search', 'البلوت'); page.wait_for_timeout(300)
-    ok('count line shows 1 of 3', '1 of 3' in page.text_content('#count'))
+    ok('one building matches, and stays lit', page.evaluate("() => DB.projects.filter(matchesFilter).length") == 1 and page.locator('#searchRows .sr-row').count() == 1)
     page.screenshot(path=str(SHOTS / '15-search.png'))
     page.fill('#search', ''); page.wait_for_timeout(100)
     ok('no stage filters or fields remain', page.locator('.chip').count() == 0 and page.evaluate("() => DB.projects.every(p => !('stage' in p))"))

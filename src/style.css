@@ -3647,3 +3647,29 @@ textarea.field.mt-topic { min-height: 58px; background: var(--field); border-col
 /* How it talks, in a leader's editor */
 .ld-talks-text { width: 100%; min-height: 96px; resize: vertical; font: 400 14px/1.45 var(--f-body); padding: 8px 10px; background: var(--field); color: var(--ink); border: 2px solid var(--line); }
 .ld-talks-note { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-soft); }
+
+/* Search the city's matches, under the field (Search That Finds the Task, Round 1); the other lists step aside for them */
+#sbLists.searching > .sb-sec { display: none; }
+.sr { margin-top: -2px; } .sr[hidden] { display: none; }
+.sr-tabs { display: flex; flex-wrap: wrap; gap: 8px 10px; margin: 2px 2px 8px; }
+.sr-tab { display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 7px; background: var(--field); color: var(--ink); border: 0; box-shadow: var(--px-edge); font: 500 12px/1 var(--f-body); cursor: pointer; }
+.sr-tab .n { color: var(--ink-soft); font-size: 11.5px; }
+.sr-tab:hover { background: var(--hover); }
+.sr-tab[aria-pressed="true"] { background: #3A2766; box-shadow: 0 0 0 2px #FFD23F; }
+.sr-row { display: flex; gap: 8px; box-sizing: border-box; width: calc(100% + 12px); margin: 0 -6px 1px; padding: 6px; background: none; border: 0; color: var(--ink); font: inherit; text-align: left; text-decoration: none; cursor: pointer; }
+.sr-row:hover, .sr-row.on { background: var(--hover); }
+.sr-row.on { box-shadow: inset 2px 0 0 var(--accent); }
+.sr-row:focus-visible { outline-offset: -2px; }
+.sr-ic { flex: none; display: grid; justify-items: center; align-content: start; width: 18px; padding-top: 2px; color: var(--muted); }
+.sr-ic .thumb { width: 20px; height: 20px; object-fit: contain; }
+.sr-box { width: 14px; height: 14px; box-shadow: inset 0 0 0 2px var(--edge); }
+.sr-in { flex: 1; display: grid; gap: 1px; min-width: 0; }
+.sr-t, .sr-x { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; line-height: 1.35; }
+.sr-t { font-size: 13.5px; } .sr-x { font-size: 12.5px; color: var(--ink-soft); }
+.sr-row.past .sr-t { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--edge); }
+.sr-row mark { background: none; color: #FFD27A; font-weight: 600; }
+.sr-meta { display: flex; flex-wrap: wrap; gap: 0 10px; min-width: 0; font-size: 12px; color: var(--muted); }
+.sr-meta > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sr-s { color: var(--ink-soft); } .sr-s.late { color: var(--late); }
+.sr-more { margin: 4px 0 2px 20px; font-size: 12.5px; color: var(--muted); }
+@media (pointer: coarse) { .sr-tab { height: 30px; } .sr-row { padding: 9px 6px; } }

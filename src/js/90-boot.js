@@ -155,6 +155,11 @@
       if ((t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || Confirm.isOpen() || Panel.isOpen()) return;
       e.preventDefault(); Settings.openHelp(); return;
     }
+    if (e.key === '/' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.repeat) {   // search, from anywhere
+      const t = e.target;
+      if ((t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) || Confirm.isOpen() || Panel.isOpen()) return;
+      e.preventDefault(); Search.focus(); return;
+    }
     if (e.key !== ',' || e.ctrlKey || e.metaKey || e.altKey || e.repeat) return;
     const t = e.target;
     if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))) return;

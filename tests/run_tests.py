@@ -50,7 +50,7 @@ PASSES = ['test02_map', 'test04_seed_data', 'test05_bubble_art', 'test06_generic
           'test146_pictures', 'test147_files_helper', 'test148_cafe', 'test149_cafe_helper', 'test150_chat_links',
           'test151_attack_tracks', 'test152_tracks_helper', 'test153_attack_wall', 'test154_wall_helper', 'test155_leader_voice', 'test156_copy_blocks',
           'test158_leaving', 'test159_leaving_helper', 'test160_attack_section',
-          'test161_cafe_meeting']
+          'test161_cafe_meeting', 'test163_search']
 # Passes that cannot share the machine, run alone after the rest. None at 0.2.12: test13 (cars against seconds) and
 # test49 (sounds in windows of seconds), which measure time as it passes, held up beside eight others.
 SOLO = []
@@ -80,6 +80,7 @@ COVERS = [
     ('src/js/42-lamps.js', (123,)),                                     # the street lamps, drawn by every map pass
     ('src/js/46-parade.js', (126, 13)),                                  # Saturday's parade, down the traffic's front avenue
     ('src/js/41-marquee.js', (6, 7, 64, 92)),                           # the signs: drawn on the map, in the Building panel, at night
+    ('src/js/70-search.js', (2, 23, 72, 163)),                          # search, its matches under the field
     ('src/js/69-setups.js', (139, 62)),                                  # an old setup: under the logo, and Proxima's word
     ('src/js/69-inbox.js', (24, 37, 43, 44, 45, 60, 61, 62, 65, 67, 68, 99, 113, 129)),   # they write change files into the inbox
     ('src/VERSION', (14, 15, 16, 17)),                                   # the version under the logo, the changelog

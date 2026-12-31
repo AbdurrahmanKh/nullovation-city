@@ -1,6 +1,6 @@
 """Finding a project's building (0.3.0, from the city's UX inspection, journey J02, answered in City UX Inspection,
-Round 2): Enter in Search the city goes to the first match and opens its card, Enter again to the next, Shift+Enter
-back (F2.1); a search hides the bubbles and ghosts of the buildings it leaves out (F2.2)."""
+Round 2): Q and E go through the matches of a search; a search hides the bubbles and ghosts of the buildings it leaves
+out (F2.2)."""
 from playwright.sync_api import sync_playwright
 from testkit import FILE, SHOTS, TEST_CITY, until, ready
 
@@ -20,27 +20,20 @@ with sync_playwright() as p:
     nc = ev("() => DB.projects.find(p => p.name === 'Nullovation City').id")
     sel = lambda: ev("() => [App.selectedId, !document.querySelector('#bubble').hidden, document.activeElement && document.activeElement.id]")
 
-    # ---------- F2.1: Enter goes through the matches ----------
-    pg.fill('#search', 'small'); pg.wait_for_timeout(200)
+    # ---------- Q and E go from match to match (Enter opens a match since Search That Finds the Task, test163) ----------
+    pg.fill('#search', 'small'); pg.wait_for_timeout(200); ev("() => document.activeElement.blur()")
     ok('"small" matches both buildings', ev("() => DB.projects.filter(matchesFilter).length") == 2)
-    pg.press('#search', 'Enter'); pg.wait_for_timeout(500)
-    ok(f'Enter goes to the first match in map order and opens its card, the focus staying in the field ({sel()})', sel() == [gp, True, 'search'])
-    pg.screenshot(path=str(SHOTS / '720-search-enter.png'))
-    pg.press('#search', 'Enter'); pg.wait_for_timeout(500)
-    ok(f'Enter again goes to the next match ({sel()})', sel() == [nc, True, 'search'])
-    pg.press('#search', 'Enter'); pg.wait_for_timeout(500)
-    ok('and round to the first after the last', sel()[0] == gp)
-    pg.press('#search', 'Shift+Enter'); pg.wait_for_timeout(500)
-    ok('Shift+Enter goes back', sel()[0] == nc)
-    pg.fill('#search', 'Garden'); pg.wait_for_timeout(200)
-    pg.press('#search', 'Enter'); pg.wait_for_timeout(500)
-    ok('one match: Enter goes to it', sel()[0] == gp)
+    pg.keyboard.press('e'); pg.wait_for_timeout(500)
+    ok(f'E goes to the first match in map order and opens its card ({sel()})', sel()[:2] == [gp, True])
+    pg.screenshot(path=str(SHOTS / '720-search-hop.png'))
+    pg.keyboard.press('e'); pg.wait_for_timeout(500); ok('and again to the next', sel()[0] == nc)
+    pg.keyboard.press('e'); pg.wait_for_timeout(500); ok('and round to the first', sel()[0] == gp)
+    pg.keyboard.press('q'); pg.wait_for_timeout(500); ok('Q goes back', sel()[0] == nc)
     ev("() => MapView.deselect()")
-    pg.fill('#search', 'nothing matches this'); pg.wait_for_timeout(200)
-    pg.press('#search', 'Enter'); pg.wait_for_timeout(300)
-    ok('no match: Enter selects nothing', sel()[:2] == [None, False])
-    pg.fill('#search', ''); pg.press('#search', 'Enter'); pg.wait_for_timeout(300)
-    ok('an empty search: Enter selects nothing either', sel()[:2] == [None, False])
+    pg.fill('#search', 'nothing matches this'); pg.wait_for_timeout(200); ev("() => document.activeElement.blur()")
+    pg.keyboard.press('e'); pg.wait_for_timeout(300)
+    ok('no match: E selects nothing', sel()[:2] == [None, False])
+    pg.fill('#search', ''); pg.wait_for_timeout(200)
 
     # ---------- F2.2: the buildings a search leaves out lose their bubbles and ghosts ----------
     ev(f"""() => {{ const p = getProject('{nc}'), t = p.todos.find(t => !t.done); t.due = ymd(new Date(Date.now() - 4 * 86400000)); changed(p); Ghosts._test.scan(); }}""")
@@ -55,21 +48,5 @@ with sync_playwright() as p:
     pg.fill('#search', ''); pg.wait_for_timeout(300)
     back = [ev(f"() => MapView._bubblesOf('{nc}').length"), ev("() => Ghosts.items().length")]
     ok(f'cleared, they are back ({back})', back == before)
-    ctx.close()
-
-    # ---------- F2.1 on a phone: Enter closes the menu and shows the match ----------
-    ctx = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=3, is_mobile=True, has_touch=True)
-    ctx.add_init_script(TEST_CITY)
-    pg = ctx.new_page()
-    pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
-    pg.goto(FILE); ready(pg)
-    ev = pg.evaluate
-    pg.tap('#menuToggle'); pg.wait_for_timeout(400)
-    ok('the menu is open, with the search', ev("() => document.querySelector('#menu').classList.contains('open')") and pg.is_visible('#search'))
-    pg.fill('#search', 'Garden'); pg.press('#search', 'Enter'); pg.wait_for_timeout(800)
-    st = ev("""() => { const c = document.querySelector('#bubble').getBoundingClientRect();
-      return [App.selectedId === DB.projects.find(p => p.name === 'Garden planner').id, document.querySelector('#menu').classList.contains('open'), !document.querySelector('#bubble').hidden, c.left >= 0 && c.right <= innerWidth]; }""")
-    ok(f'Enter on a phone closes the menu, goes to the match and opens its card, in the screen ({st})', st == [True, False, True, True])
-    pg.screenshot(path=str(SHOTS / '722-search-phone.png'))
     b.close()
 print(errors or 'no console errors')
