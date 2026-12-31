@@ -102,6 +102,20 @@ async function copyText(text) {
     const ok = document.execCommand('copy'); ta.remove(); return ok;
   } catch (e) { return false; }
 }
+/* A small button that copies what it sits by, as it is written: text() gives it at the click. Its icon is a tick for a
+   moment once it is copied. */
+function copyBtn(cls, words, text) {
+  const say = s => { b.title = s; b.setAttribute('aria-label', s); };
+  const show = done => { b.classList.toggle('done', done); b.innerHTML = iconSvg(done ? 'tick' : 'copy', 13); say(done ? 'Copied' : words); };
+  let back = 0;
+  const b = h('button', { class: 'icon-btn ' + cls, type: 'button', onclick: async e => {
+    e.stopPropagation();
+    if (!await copyText(text())) { toast('The browser blocked copying. Try again.', 'error'); return; }
+    clearTimeout(back); show(true); back = setTimeout(() => show(false), 1600);
+  } });
+  show(false);
+  return b;
+}
 async function copyProjectStatus(p) {
   if (await copyText(projectStatusForClaude(p))) toast('Status copied. Paste it into Claude.');
   else toast('The browser blocked copying. Try again.', 'error');

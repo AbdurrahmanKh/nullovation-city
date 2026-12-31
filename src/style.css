@@ -936,6 +936,14 @@ div.pv-desc:focus-visible { outline: 2px solid var(--accent); outline-offset: 0;
 .md code { padding: 1px 5px; background: #2A2340; font: 13.5px/1.4 Consolas, "Cascadia Mono", monospace; }
 .md pre { padding: 8px 10px; background: #2A2340; overflow-x: auto; white-space: pre; box-shadow: 0 -2px 0 0 var(--line), 0 2px 0 0 var(--line), -2px 0 0 0 var(--line), 2px 0 0 0 var(--line); }
 .md pre code { padding: 0; background: none; }
+/* a block's copy button, in its corner; the block's words end before it once scrolled */
+.md-code { position: relative; min-width: 0; }
+.md-code > pre { padding-right: 38px; }
+.md-copy { position: absolute; top: 5px; right: 5px; width: 26px; height: 26px; color: var(--ink-soft); background: #3A3256; cursor: pointer; }
+.md-copy:hover { color: var(--ink); background: #4A4070; }
+.md-copy.done, .ch-copy.done { color: #6FE3D6; }
+.ch-small .md-copy { display: none; }              /* on the map a message is cut: it is copied from the conversation */
+.ch-small .md-code > pre { padding-right: 10px; }
 .md blockquote { padding: 1px 0 1px 12px; border-left: 3px solid var(--edge); color: var(--ink-soft); }
 .md hr { height: 0; border: 0; border-top: 2px solid var(--edge); margin: 12px 0; }
 .md table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; font-size: 14px; }
@@ -2605,6 +2613,12 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .ch-all { display: block; margin: 2px 0 12px; padding: 0; font: 400 13px/1.3 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: #C9B8E8; background: none; border: 0; text-decoration: underline; text-decoration-color: #8A74B4; text-underline-offset: 3px; }
 .ch-all:hover { color: #FFFFFF; }
 .ch-qh, .ch-text .ch-qh { margin: 0; font: 400 12.5px/1.4 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: color-mix(in srgb, var(--ld) 60%, #FFFFFF); }
+/* a whole message's copy button, beside its foot while it is pointed at */
+.ch-copy { position: absolute; bottom: -2px; left: calc(100% + 6px); width: 26px; height: 26px; color: var(--ink-soft); background: #2A2440; opacity: 0; }
+.ch-row.mine .ch-copy { left: auto; right: calc(100% + 6px); }
+.ch-copy::before { content: ''; position: absolute; inset: 0 -8px; }      /* no gap on the way to it */
+.ch-row:hover .ch-copy, .ch-copy:focus-visible, .ch-copy.done { opacity: 1; }
+@media (hover: none) { .ch-copy { opacity: .7; } }
 .ch-text .ch-cutoff { font-size: 12.5px; font-style: italic; color: var(--muted); }
 /* what is folded to a line, and what only says something happened */
 .ch-fold { max-width: 88%; min-width: 0; }

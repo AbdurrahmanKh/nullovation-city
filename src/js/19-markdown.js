@@ -307,6 +307,11 @@ const Markdown = (() => {
       const u = c.textContent;
       if (!c.closest('pre, a') && bareUrl(u, 0) === u) { const a = aim(h('a', { class: 'md-a' }), u); c.replaceWith(a); a.append(c); }
     }
+    for (const pre of frag.querySelectorAll('pre')) {                        // a code block has its copy button, beside it so it stays put as the block scrolls
+      const box = h('div', { class: 'md-code' });
+      pre.replaceWith(box);
+      box.append(pre, copyBtn('md-copy', 'Copy this block', () => pre.textContent));
+    }
     return frag;
   }
 

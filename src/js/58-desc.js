@@ -213,7 +213,7 @@ const Desc = (() => {
   /* the foot fades while more is below, as you read */
   const fade = st => st.el.classList.toggle('more', !st.view && st.place === 'side' && st.el.scrollHeight - st.el.scrollTop - st.el.clientHeight > 2);
   function clicked(st, e) {
-    if (st.view || st.readOnly || e.target.closest('a.md-a, input.cb')) return;
+    if (st.view || st.readOnly || e.target.closest('a.md-a, input.cb, .md-copy')) return;
     const sel = getSelection();
     if (sel && !sel.isCollapsed && st.el.contains(sel.anchorNode)) return;    // text being picked out to copy
     start(st, { x: e.clientX, y: e.clientY });

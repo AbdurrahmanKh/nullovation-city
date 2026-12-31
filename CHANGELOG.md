@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.24 (2026-12-31)
+
+Code blocks and messages copy with one button (his task "the blocks of text should be copyiable").
+- **A code block** has a copy button in its corner, giving the block alone: in a leader's conversation, a description, a note and a document. It stays put while a long line scrolls, and never starts writing in a description.
+- **A message** in a leader's conversation, yours or Claude's, has one beside it while it is pointed at, always in view on a touch screen, giving the whole message as it was written.
+- **The icon** turns into a tick for a moment once it is copied.
+- **On the map's card,** where a message is cut, there is none.
+
 ## 1.1.23 (2026-12-31)
 
 The wave at work takes a task too, dragged onto it (his task "I want to be able to add to working wave").

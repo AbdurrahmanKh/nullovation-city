@@ -48,7 +48,7 @@ PASSES = ['test02_map', 'test04_seed_data', 'test05_bubble_art', 'test06_generic
           'test134_analyze_lock', 'test136_attack_waves', 'test137_attack_intention', 'test139_setups', 'test140_working_card',
           'test141_leader_panel', 'test142_conversations', 'test143_attack_methodical', 'test144_leader_commands', 'test145_later_round',
           'test146_pictures', 'test147_files_helper', 'test148_cafe', 'test149_cafe_helper', 'test150_chat_links',
-          'test151_attack_tracks', 'test152_tracks_helper', 'test153_attack_wall', 'test154_wall_helper', 'test155_leader_voice']
+          'test151_attack_tracks', 'test152_tracks_helper', 'test153_attack_wall', 'test154_wall_helper', 'test155_leader_voice', 'test156_copy_blocks']
 # Passes that cannot share the machine, run alone after the rest. None at 0.2.12: test13 (cars against seconds) and
 # test49 (sounds in windows of seconds), which measure time as it passes, held up beside eight others.
 SOLO = []

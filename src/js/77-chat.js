@@ -262,13 +262,13 @@ const Chat = (() => {
   /* ---------- a message as it shows ---------- */
   const MARK = { clock: ['mClock', 11, 'On its way'], one: ['mOne', 11, 'T3 has it'], two: ['mTwo', 15, 'Claude read it'], bad: ['mBad', 11, 'Not sent'] };
   const markEl = k => h('span', { class: 'ch-mark ' + k, title: MARK[k][2], role: 'img', 'aria-label': MARK[k][2], html: iconSvg(MARK[k][0], MARK[k][1]) });
-  function bubbleEl({ mine = false, kids, text = '', time = 0, mark = '', tail = true, face = null, queued = false, cls = '', long = null, foot = null }) {
+  function bubbleEl({ mine = false, kids, text = '', time = 0, mark = '', tail = true, face = null, queued = false, cls = '', long = null, foot = null, copy = false }) {
     const body = h('div', { class: 'md ch-text', dir: 'auto' }, ...kids), end = body.lastElementChild;
     const meta = time || queued ? h('span', { class: 'ch-meta' }, queued ? h('span', { class: 'ch-q' }, 'goes next') : null, time ? h('time', { title: fmtStamp(time) }, fmtTime(time)) : null, mark ? markEl(mark) : null) : null;
     /* room for the time at the last line's end, or under it: after a list or code, and for words read from the right */
     if (meta) { if (end && end.tagName === 'P' && !rtl(end.textContent || text)) end.append(h('i', { class: 'ch-gap' + (mine ? ' wide' : '') + (queued ? ' next' : '') })); else body.append(h('p', { class: 'ch-gapline' })); }
     return h('div', { class: 'ch-row ' + (mine ? 'mine' : 'theirs') + (tail ? ' ch-tail' : '') + (cls ? ' ' + cls : '') }, face, h('div', { class: 'ch-b' + (long === false ? ' ch-long' : '') }, body,
-      long === null ? null : h('button', { class: 'ch-all', type: 'button', 'aria-expanded': String(long) }, long ? 'Show less' : 'Show it all'), meta), foot);
+      long === null ? null : h('button', { class: 'ch-all', type: 'button', 'aria-expanded': String(long) }, long ? 'Show less' : 'Show it all'), meta, copy && text.trim() ? copyBtn('ch-copy', 'Copy this message', () => text) : null), foot);
   }
   const wordsOf = (text, files = []) => [ChatFiles.shots(files, text), ...(String(text).trim() || !files.length ? String(text).split('\n').map(x => h('p', { dir: 'auto' }, ...ChatFiles.line(x, files))) : [])].filter(Boolean);
   const isLong = text => text.length > 1400 || text.split('\n').length > 18;
@@ -331,7 +331,7 @@ const Chat = (() => {
       }
       if (r.t === 'answer' || r.t === 'note') {
         const last1 = !(nx && nx.t === 'answer' && same);
-        put(r.k, [r.i.text.length, Object.keys(r.i.pics || {}).length, r.at, last1, r.i.more].join(), () => bubbleEl({ kids: [md(r.i.text, r.i.pics), r.i.more ? h('p', { class: 'ch-cutoff' }, 'T3 has more of it.') : null], text: r.i.text, time: r.at, tail: last1, face: faceEl(sp, last1) }), null, 'says');
+        put(r.k, [r.i.text.length, Object.keys(r.i.pics || {}).length, r.at, last1, r.i.more].join(), () => bubbleEl({ kids: [md(r.i.text, r.i.pics), r.i.more ? h('p', { class: 'ch-cutoff' }, 'T3 has more of it.') : null], text: r.i.text, copy: true, time: r.at, tail: last1, face: faceEl(sp, last1) }), null, 'says');
       } else if (r.t === 'added') el(r.k, addedEl(p, sp, r));
       else if (r.t === 'commit') el(r.k, h('div', { class: 'ch-did' }, ...r.els()));
       else if (r.t === 'reply') {
@@ -342,7 +342,7 @@ const Chat = (() => {
     }
     function mineBlock(k, r, tail) {
       const long = isLong(r.text) ? isOpen(k) : null, e = r.e || null, time = r.untimed ? 0 : r.at, files = r.files || [];
-      put(k, [r.text.length, files.map(f => f.file + f.name).join(), time, r.mark, tail, long, r.queued, e ? e.why : ''].join(), () => bubbleEl({ mine: true, kids: wordsOf(r.text, files), text: r.text, time, mark: r.mark, tail, queued: r.queued, long, cls: e ? 'pending' : '',
+      put(k, [r.text.length, files.map(f => f.file + f.name).join(), time, r.mark, tail, long, r.queued, e ? e.why : ''].join(), () => bubbleEl({ mine: true, kids: wordsOf(r.text, files), text: r.text, copy: true, time, mark: r.mark, tail, queued: r.queued, long, cls: e ? 'pending' : '',
         foot: r.mark === 'bad' ? h('div', { class: 'ch-bad' }, h('span', null, /^(No word|The city was)/.test(e.why || '') ? e.why : 'Not sent: ' + (e.why || 'T3 did not take it.')),
           h('button', { class: 'btn btn-small ch-again', type: 'button', 'data-sent': e.id }, 'Send it'),
           h('button', { class: 'icon-btn ch-forget', type: 'button', 'data-sent': e.id, 'aria-label': 'Take it back', title: 'Take it back: it is not sent', html: iconSvg('close', 10) })) : null }), null, r.mark === 'two' ? 'read' : 'mine');
