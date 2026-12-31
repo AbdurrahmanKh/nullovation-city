@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.28 (2026-12-31)
+
+The speaker's face shows beside its words at the cafe (his task "Show the pictures on the text when someone is talking").
+- **Who is talking:** when a leader says a line at the Nullovation Cafe, its portrait shows beside the words over its head, with its name, bobbing while it talks.
+- **The bubble** is a little wider, so the words keep the room they had.
+
 ## 1.1.27 (2026-12-31)
 
 An attack has its own section in the leader's panel (his task "Attack news are their own section").

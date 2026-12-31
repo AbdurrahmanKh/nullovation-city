@@ -180,13 +180,21 @@ with sync_playwright() as p:
     until(pg, lambda: ev("() => MapView.camState().z") >= 4, 3000)
     c = ev("() => MapView.camState()")
     ok('Coffee zooms in on the cafe, and its card steps aside', c['z'] / c['dpr'] >= 4 and state()['near'] is True and ev("() => App.selectedId") is None, c)
-    said = []
+    said, faces, bobbed, shown = [], {}, set(), False
     for _ in range(60):
+        f = ev('''() => { const s = Locals._test.saying(), e = document.querySelector('#loSay'), f = e && e.querySelectorAll('.ld-face'); if (!s || !e || e.hidden || !f.length) return null;
+          const a = f[0].getBoundingClientRect(), t = document.querySelector('#loSayText').getBoundingClientRect(), b = e.getBoundingClientRect();
+          return { id: s.id, n: f.length, own: f[0].dataset.breath === Leaders.face(getLeader(s.id), 48).dataset.breath, w: a.width, beside: a.right < t.left && a.left > b.left && a.bottom < b.bottom && t.right < b.right, talking: f[0].classList.contains('talking') }; }''')
+        if f:
+            faces[f['id']] = f
+            if f['talking']: bobbed.add(f['id'])
+            if f['id'] == 'gus' and not shown: shown = True; pg.wait_for_timeout(700); pg.screenshot(path=str(SHOTS / 'test148_talking.png'))
         x = ev("() => { const s = Locals._test.saying(), e = document.querySelector('#loSay'); return s && e && !e.hidden ? [s.id, document.querySelector('#loSayWho').textContent, document.querySelector('#loSayText').textContent] : null; }")
         if x and (not said or said[-1] != x): said.append(x)
         if state()['phase'] != 'play': break
         pg.wait_for_timeout(150)
     ok('each line shows over its speaker\'s head, with its name, in order', [x[0] for x in said] == ['ld_hana', 'gus', 'proxima'] and said[0][1:] == ['Hana Harrow', 'The beds are on a grid now. I counted them twice.'], said)
+    ok('and its face beside the words, the speaker\'s own, bobbing while it talks', list(faces) == ['ld_hana', 'gus', 'proxima'] and all(f['n'] == 1 and f['own'] and f['w'] == 48 and f['beside'] for f in faces.values()) and bobbed == set(faces), (faces, bobbed))
     pg.screenshot(path=str(SHOTS / 'test148_break.png'))
     until(pg, lambda: state()['phase'] == 'idle', 6000)
     s = state()

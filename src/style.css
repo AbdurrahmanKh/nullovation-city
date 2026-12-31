@@ -3546,7 +3546,9 @@ button.tk-tile:hover, button.tk-tile:focus-visible { background: color-mix(in sr
 .lo-say, .lo-think { position: absolute; left: 0; top: 0; z-index: 6; max-width: 250px; padding: 6px 9px 6px; background: var(--paper); color: var(--ink);
   border: 2px solid var(--edge); font: 400 13.5px/1.35 var(--f-body); pointer-events: none; box-shadow: 3px 3px 0 rgba(0, 0, 0, .35); }
 .lo-say[hidden], .lo-think[hidden] { display: none; }
-.lo-say { border-color: var(--ld, var(--edge)); }
+.lo-say { border-color: var(--ld, var(--edge)); display: flex; align-items: flex-start; gap: 9px; max-width: 307px; width: max-content; }
+.lo-face { flex: none; display: flex; margin: 3px 0 3px 2px; }   /* room for the face's ring */
+.lo-words { min-width: 0; }
 .lo-say::after { content: ''; position: absolute; left: calc(var(--tail, 50%) - 5px); top: 100%; border: 5px solid transparent; border-top-color: var(--ld, var(--edge)); }
 .lo-who { display: block; font: 600 13px/1.2 var(--f-pixel); margin-bottom: 2px; }
 .lo-say .lo-text.typing .ty { opacity: 0; }

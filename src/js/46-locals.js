@@ -9,7 +9,7 @@
      stops or it is called for a coffee (Round 2, B1).
    - When a break kicks in at the cafe (Cafe.calls), the leaders in it walk over and sit down.
    - Out on a sidewalk, a leader now and then thinks of its building's next task, "I should <task>", in a think bubble
-     (Round 2, B2). At the cafe, what it says shows over its head (Locals.say), typed out in its voice.
+     (Round 2, B2). At the cafe, what it says shows over its head (Locals.say) beside its face, typed out in its voice.
    - Pointing at one says who it is and what it last said; a click opens a small card like a ghost's, with its buildings
      to open (Round 1, E2).
    They walk the sidewalks and cross at the zebras, as the city's people do, taking a plain crossing only where no zebra
@@ -345,24 +345,26 @@ const Locals = (() => {
 
   /* ---------- what one says or thinks, over its head ---------- */
   let sayEl = null, thinkEl = null, saying = null, typer = null;
+  const SAY_FACE = 48;                                         // as on the status card
   function els() {
     if (sayEl) return;
-    sayEl = h('div', { id: 'loSay', class: 'lo-say', role: 'status', hidden: true }, h('b', { class: 'lo-who', id: 'loSayWho' }), h('span', { class: 'lo-text', id: 'loSayText', dir: 'auto' }));
+    sayEl = h('div', { id: 'loSay', class: 'lo-say', role: 'status', hidden: true }, h('span', { class: 'lo-face', id: 'loSayFace' }), h('div', { class: 'lo-words' }, h('b', { class: 'lo-who', id: 'loSayWho', dir: 'auto' }), h('span', { class: 'lo-text', id: 'loSayText', dir: 'auto' })));
     thinkEl = h('div', { id: 'loThink', class: 'lo-think', 'aria-hidden': 'true', hidden: true }, h('span', { class: 'lo-text', dir: 'auto' }), h('i', { class: 'lo-dot d1' }), h('i', { class: 'lo-dot d2' }));
     $('#overlay').append(sayEl, thinkEl);
   }
-  /* One says a line at the cafe: typed out over its head in its voice. Returns how long the words take to land. */
+  /* One says a line at the cafe: its face beside the words, bobbing while they type out over its head in its voice. Returns how long the words take to land. */
   function say(id, text, key) {
     els();
     const L = all.get(id), l = getLeader(id);
     for (const q of all.values()) q.talking = false;
     if (!L || !l) { saying = null; sayEl.hidden = true; return 0; }
     L.talking = true; saying = { id, key };
+    $('#loSayFace').replaceChildren(Leaders.face(l, SAY_FACE));
     $('#loSayWho').textContent = leaderName(l); $('#loSayWho').style.color = l.color;
     $('#loSayText').textContent = text;
     sayEl.hidden = false; sayEl.style.setProperty('--ld', l.color);
     place();
-    if (!typer) typer = News.typer('#loSayText', null);
+    if (!typer) typer = News.typer('#loSayText', '#loSayFace .ld-face');
     typer.speak('cafe:' + key, 'ld:' + id);
     const speed = typeof Sound !== 'undefined' && Sound.voices ? Sound.voices.speed('ld:' + id) : 1;
     return Motion.still() ? 0 : Math.min(3000, text.length * 26 / speed);
