@@ -42,7 +42,7 @@
   Gus.init();                                              // the Garbage Man, and his first word of the day
   Proxima.init();                                          // the Productivity Inspector: a weekly or monthly report, after Gus
   Usage.init();                                            // how much of Claude is used: the gauge, and what Proxima says of it (1.0.18)
-  News.init();                                             // the leaders' news, after Gus and Proxima (0.1.59)
+  News.init();                                             // the leaders' news, after Gus and Proxima (0.1.59); it starts below
   QuillScreen.init();                                      // Rounds, beside Status brief: the rounds that wait for you
   Walkers.init();                                          // the walkers on the panels (1.0.11)
   Menu.refresh();                                          // the side bar's tiny buildings need the map's ground art
@@ -53,7 +53,7 @@
   else MapView.frameAll();
 
   for (const p of DB.projects) if (p.art.has) Art.load(p.id);
-  Leaders.loadAll();                                       // the leaders' portraits, from the art store
+  const portraits = Leaders.loadAll();                     // the leaders' portraits, from the art store
   // the generic buildings and the lot scenes, decoded once, a few at a time so the page stays responsive
   (async () => {
     const jobs = [...GENERICS.map(g => ['g:' + g.id, g.url]), ...SPECIALS.map(g => ['g:' + g.id, g.url]), ...LOTS.map(l => ['lot:' + l.id, l.url]),
@@ -71,6 +71,9 @@
   Attack.init();                                           // Attack, at the side bar's top (1.0.0)
   Analyzing.init();                                        // the case board while Claude reads an attack's tasks
   Sync.init();                                             // the shared copy on GitHub, and the other tabs following (0.1.73)
+  /* The leaders' news starts once, with all it goes by: the Claude folder read, and the leaders' portraits. Started
+     before, it took what was not read yet for gone. */
+  Promise.all([ClaudeWork.firstWord, portraits.catch(() => {})]).then(News.start);
 
   /* Esc backs out of one layer at a time: a leader's editor, the project view, the Attack panel, All tasks, then the
      side bar's panels.

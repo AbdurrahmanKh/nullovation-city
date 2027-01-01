@@ -390,16 +390,17 @@ const T3 = (() => {
      and what it asks while it waits. The city reads it every 3 seconds, as it reads Claude's hooks. It is live while
      written in the last 90 seconds (the watcher writes at least every 30). */
   const WATCH_EVERY = 3000, WATCH_STALE = 90e3;
-  let watched = null, watchT = 0, watchBusy = false;
+  let watched = null, watchT = 0, watchRead = null;
   /* The watcher stopped: its file has gone unwritten for WATCH_STALE, and the city has seen it so for STOPPED_MS, so a
      long look of its own, or a PC just awake, is not taken for one. */
   const STOPPED_MS = 60e3;
   let staleAt = 0, heardAs = '';
   const stopped = () => !!watched && !watchLive() && !!staleAt && Date.now() - staleAt > STOPPED_MS;
-  async function readWatch() {
+  /* One read at a time: whoever asks while one is under way waits for that one. */
+  const readWatch = () => watchRead || (watchRead = watchOnce().finally(() => { watchRead = null; }));
+  async function watchOnce() {
     clearTimeout(watchT);
-    if (!watchBusy && typeof ClaudeWork !== 'undefined' && ClaudeWork.folder() && !document.hidden) {
-      watchBusy = true;
+    if (typeof ClaudeWork !== 'undefined' && ClaudeWork.folder() && !document.hidden) {
       let d = null, moved = false;
       try { d = JSON.parse(await ClaudeWork.read(SUB + '/watch.json')); } catch (e) { d = null; }
       if (d && d.app === 'nullovation-city' && d.kind === 't3-watch' && typeof d.at === 'number') {
@@ -435,7 +436,6 @@ const T3 = (() => {
       staleAt = watchLive() ? 0 : staleAt || Date.now();
       const as = watchLive() ? 'live' : stopped() ? 'stopped' : 'stale';     // gone quiet, or heard again with nothing new: what it says shows otherwise
       if (moved || (watched && as !== heardAs)) { heardAs = as; watchMoved(); }
-      watchBusy = false;
     }
     watchT = setTimeout(readWatch, WATCH_EVERY);
   }

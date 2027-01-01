@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.23 (2027-01-01)
+
+News opens with the faces that stay (his word: "when I refresh or as soon as I open the page, I see quill for a short while here, then he goes away").
+- **One start:** News waits until the Claude folder was read, what T3 says with it, and the leaders' portraits are in, then draws once. It used to draw from what it remembered and correct itself: Quill as a silhouette, Quill with his picture, then the building's leader.
+- **Its room is kept** meanwhile, as tall as it was when you left, so nothing under it moves.
+- **Nothing is lost on a refresh:** the news that Claude waits for your answer, or that a change asks first, was thrown away for good when the page opened before the folder was read. It stays now, also while the folder is paused or cannot be found.
+
 ## 1.2.22 (2027-01-01)
 
 Tasks Claude adds stand under their milestone (his task "Show the milestone of a task Claude adds in a conversation", Milestone of an Added Task, Round 1).

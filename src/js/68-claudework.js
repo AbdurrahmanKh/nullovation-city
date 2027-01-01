@@ -26,13 +26,23 @@ const ClaudeWork = (() => {
   let byProject = new Map(), unplaced = [], lastHeard = 0, marked = true;   // marked: the setup's README is in the folder
   let seen = (() => { try { const v = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } })();
 
+  /* The folder's first word: kept once it was read whole, with Claude's updates, the rounds' answers and the T3 watcher's
+     word, or once there is none to read. The leaders' news waits for it (News.start). */
+  let heardFirst = null;
+  const firstWord = new Promise(r => { heardFirst = r; });
+  /* A folder that is there and was not read: not yet, paused until you allow it, or gone from its place. What is missing
+     is only not known, so nothing it said before is over. */
+  let known = false;
+  const blind = () => !!dir && !known;
+
   async function init() {
-    if (!supported) { render(); return; }
+    if (!supported) { render(); heardFirst(); return; }
     dir = await Store.getHandle(HANDLE);
-    if (!dir) { state = 'off'; render(); return; }
+    if (!dir) { state = 'off'; render(); heardFirst(); return; }
     try { state = (await dir.queryPermission({ mode: 'read' })) === 'granted' ? 'on' : 'paused'; } catch (e) { state = 'paused'; }
     await checkWrite();
     render();
+    if (state !== 'on') heardFirst();
     schedule(0);
   }
   async function checkWrite() {
@@ -45,7 +55,7 @@ const ClaudeWork = (() => {
       if (e && e.name === 'AbortError') return;
       toast('That folder could not be used. Pick a different folder.', 'error'); return;
     }
-    dir = d; state = 'on'; files.clear(); summaryAt = 0; primed = false; lastState.clear();
+    dir = d; state = 'on'; known = false; files.clear(); summaryAt = 0; primed = false; lastState.clear();
     const stays = await Store.putHandle(d, HANDLE);
     await checkWrite();
     await poll();
@@ -107,19 +117,24 @@ const ClaudeWork = (() => {
     } catch (e) {
       const n = e && e.name;
       state = n === 'NotAllowedError' || n === 'SecurityError' ? 'paused' : 'failed';
-      files.clear(); moved = true;
+      files.clear(); known = false; moved = true;
     }
     busy = false;
     heard();
-    if (away) { owed = moved; if (state === 'on') schedule(); return; }
+    if (away) { owed = moved; if (state === 'on') schedule(); else heardFirst(); return; }
     const writer = typeof DataFile === 'undefined' || DataFile.isWriter();
     if (canWrite && !summaryAt) writeSummary();
     let placed = place();                              // the sessions as they are now, so an update finds the session it came from (0.1.68)
     if (canWrite && typeof ClaudeInbox !== 'undefined' && await ClaudeInbox.poll(dir, writer)) moved = true;
     if (state === 'on' && typeof Rounds !== 'undefined') await Rounds.poll(dir, writer);   // a round's answers, as the wizard saves them (0.1.55)
+    if (state === 'on' && !known) {
+      if (typeof T3 !== 'undefined') await T3.readWatch();   // the watcher's word with the first read, not seconds after it
+      known = state === 'on';
+    }
     placed = place() || placed;
     if (placed || moved) redraw();
     else if (shown()) render();                        // keeps "last heard" true while Settings shows it
+    heardFirst();
     if (state === 'on') schedule();
   }
   /* A read now, after the one under way when there is one, rather than at the next tick: the test passes call it in
@@ -543,7 +558,7 @@ const ClaudeWork = (() => {
   /* The sessions placed again, when the T3 watcher says something new (0.2.13): a thread that stopped ends its work. */
   const replace = () => { if (place()) redraw(); };
   return { init, poll, pollNow, render, redraw, replace, setupHere, folderName: () => (state === 'on' && dir ? dir.name : ''), statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, folderIndex, folderOwner: (cwd, index = folderIndex()) => owner({ cwd, thread: '', project: '' }, index), taskOf, onTask, isOn, what, cityChanged, citySummary, writeSummary, waitingCount,
-    canWrite: () => canWrite, folder: () => (state === 'on' && canWrite ? dir : null), state: () => state,
+    firstWord, blind, canWrite: () => canWrite, folder: () => (state === 'on' && canWrite ? dir : null), state: () => state,
     read: readFile, file: fileAt, write: writeIn, remove: removeFile,
     sessions: () => [...files.values()].map(f => f.s).filter(Boolean), unplaced: () => unplaced, LASTS };
 })();

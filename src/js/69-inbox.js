@@ -23,7 +23,7 @@ const ClaudeInbox = (() => {
   const AT_ONCE = new Set(['add-tasks', 'add-note', 'add-link', 'add-round', 'attack-groups']);
   const ASK = new Set(['done', 'edit-description', 'replace-plan', 'commit']);
   const KEEP_DAYS = 14;                       // done and rejected files are cleared after two weeks
-  let pending = [], pendingSig = '', busy = false, prunedDay = '';
+  let pending = [], known = false, pendingSig = '', busy = false, prunedDay = '';   // known: what asks first was read
   let gen = 0;                                // a change applied or dismissed since a read began: that read is stale (0.1.95)
   const str = (x, n) => (typeof x === 'string' ? x.trim().slice(0, n) : '');
   const keyOf = s => String(s || '').trim().toLowerCase();
@@ -94,6 +94,7 @@ const ClaudeInbox = (() => {
         const sig = left.map(x => x.name).join('|');
         if (sig !== pendingSig) { pendingSig = sig; moved = true; }
         pending = left;
+        known = true;
       }
       if (take && typeof T3 !== 'undefined') await T3.checkCommits(waiting());
     } catch (e) { /* no write access, or the folder went: the Claude folder's own state says so */ }
@@ -540,5 +541,5 @@ const ClaudeInbox = (() => {
     return changeWords(p, c) + (t && t.repeat ? ', on to its next date' : '');
   }
   return { poll, gist, readable, openIdx, askIdx, taskNamed, titleOf, planSize: plan => plural(plan.milestones.length, 'milestone', 'milestones') + ' and ' + plural(plan.milestones.reduce((n, m) => n + m.tasks.length, 0), 'task', 'tasks'),
-    apply, dismiss, commit, madeByHand, ticked, readCommits, undo: undoNow, unmock, count: p => forProject(p).filter(e => askIdx(e).length).length, total: () => pending.filter(e => askIdx(e).length).length, pending: () => pending, AT_ONCE, ASK };
+    apply, dismiss, commit, madeByHand, ticked, readCommits, undo: undoNow, unmock, count: p => forProject(p).filter(e => askIdx(e).length).length, total: () => pending.filter(e => askIdx(e).length).length, pending: () => pending, known: () => known, AT_ONCE, ASK };
 })();

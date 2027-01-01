@@ -94,7 +94,7 @@ const BEHIND_MOMENT = { 1: 'behind', 2: 'behind_more', 3: 'behind_day' };
 const newsTask = p => nextTask(p) || openTasks(p)[0] || null;
 
 const News = (() => {
-  const KEY = 'nullovation-city:news', SAY_MS = 14000, KEEP_RAISED = 21 * 86400e3;
+  const KEY = 'nullovation-city:news', ROOM_KEY = 'nullovation-city:news-room', SAY_MS = 14000, KEEP_RAISED = 21 * 86400e3;
   /* A report no message holds lasts as long as a finish shows on the status card (12 hours); one a message holds, or
      whose change still asks first, stays with it (0.3.32, Messages Stay: nothing goes on a clock). An update finds the
      finish of its task within 10 minutes, and one that names no task the one finish of the last 2 minutes. */
@@ -212,10 +212,13 @@ const News = (() => {
   /* Claude's reports kept (0.3.32, Messages Stay): one a message holds, one whose change still asks first, and one
      whose session still works on it stay, however old; the rest go once their finish's 12 hours are over. Until
      0.3.31 every report went after 13 hours, taking "Claude added ..." and Claude's summary with it, read or not. */
+  /* What asks first is not known while there is a folder and Claude's changes in it were not read: not yet, or the city is
+     not let to. None of it is over then. */
+  const asksBlind = () => typeof ClaudeWork !== 'undefined' && typeof ClaudeInbox !== 'undefined' && !['off', 'unsupported'].includes(ClaudeWork.state()) && !ClaudeInbox.known();
   function keepReports(now) {
     const kept = new Set(st.items.flatMap(it => (it.ref ? [it.ref.report, ...(it.ref.reports || [])] : []).filter(Boolean)));
     const asks = new Set(typeof ClaudeInbox !== 'undefined' ? ClaudeInbox.pending().map(e => e.name) : []);
-    st.reports = st.reports.filter(r => getProject(r.pid) && (kept.has(r.id) || (r.entry && asks.has(r.entry)) || (r.sid && !r.fin && !r.alone) || now - r.at < REPORT_KEEP));
+    st.reports = st.reports.filter(r => getProject(r.pid) && (kept.has(r.id) || (r.entry && (asks.has(r.entry) || asksBlind())) || (r.sid && !r.fin && !r.alone) || now - r.at < REPORT_KEEP));
   }
   /* ---------- the moments the city sees for itself: behind, due today, the week, and stale news ---------- */
   function check(now = Date.now()) {
@@ -364,6 +367,7 @@ const News = (() => {
   /* ---------- Claude's moments: its sessions, and the changes that ask first ---------- */
   function claude() {
     if (!started || typeof ClaudeWork === 'undefined') return;
+    if (ClaudeWork.blind()) { renderSection(); return; }     // the folder was not read: nothing it said is over
     let moved = flush;
     flush = false;
     const had = st.items.map(it => [it.id, it.pid]);
@@ -420,7 +424,7 @@ const News = (() => {
           raise(p, 'asks', { change: ClaudeInbox.gist(p, e) }, { entry: e.name }, key);
           moved = true;
         }
-        st.items = st.items.filter(it => it.moment !== 'asks' || entriesOf(it).some(n => names.has(n)));
+        if (!asksBlind()) st.items = st.items.filter(it => it.moment !== 'asks' || entriesOf(it).some(n => names.has(n)));
       }
       if (st.items.length !== n0) moved = true;
     });
@@ -692,9 +696,16 @@ const News = (() => {
     box.hidden = !els.length;
     return els.length;
   }
+  /* Quiet (0.1.91): the switch in the section's head. */
+  function drawQuiet() {
+    const q = typeof Hold !== 'undefined' && Hold.quiet(), qb = $('#newsQuiet');
+    if (qb) { qb.setAttribute('aria-pressed', String(q)); qb.title = q ? 'Quiet is on: news waits here. Turn it off to hear it' : 'Quiet: every bubble waits here, until you turn it off'; }
+    $('#sbNews').classList.toggle('quiet', q);
+    return q;
+  }
   function renderSection() {
     const sec = $('#sbNews'), box = $('#newsList');
-    if (!sec) return;
+    if (!sec || !started) return;
     const working = renderWork();
     const a = document.activeElement, focus = a && box.contains(a) ? [a.closest('.news-tile') && a.closest('.news-tile').dataset.k, a.classList.contains('news-dismiss')] : null;
     const tiles = [];
@@ -717,11 +728,8 @@ const News = (() => {
           : who + ': ' + plural(n, 'piece of news', 'pieces of news') + '. Hear it.',
         open: () => { Menu.closeDrawer(); if (garbage) Gus.open(); else if (reports) Proxima.open(); else openFace(f.k); }, dismiss: canDismiss ? () => dismiss(f.k) : null }));
     }
-    /* Quiet (0.1.91): the switch in the section's head, the section kept in view while it is on */
-    const q = typeof Hold !== 'undefined' && Hold.quiet(), qb = $('#newsQuiet');
-    if (qb) { qb.setAttribute('aria-pressed', String(q)); qb.title = q ? 'Quiet is on: news waits here. Turn it off to hear it' : 'Quiet: every bubble waits here, until you turn it off'; }
-    sec.hidden = !tiles.length && !q && !working;
-    sec.classList.toggle('quiet', q);
+    const q = drawQuiet();
+    sec.hidden = !tiles.length && !q && !working;            // kept in view while Quiet is on
     if (q && !tiles.length && !working) tiles.push(h('p', { class: 'news-quiet-note' }, 'Quiet: news waits here.'));
     box.replaceChildren(...tiles.filter(Boolean));
     if (focus && focus[0]) {
@@ -2245,8 +2253,9 @@ const News = (() => {
     return f;
   }
 
+  /* What listens, as the city opens; the news itself starts once what it goes by was read (start). Until then its section
+     keeps the room it had when the page was last left, so nothing under it moves. */
   function init() {
-    started = true;
     const b = box();
     b.addEventListener('keydown', e => { if (e.key === 'Escape' && bub) { e.stopPropagation(); e.preventDefault(); minimize(); } });   // Esc minimizes (X2)
     b.addEventListener('pointerdown', () => hold());
@@ -2260,6 +2269,20 @@ const News = (() => {
       toast(q ? 'Quiet: bubbles wait in News until you turn it off.' : 'Quiet is off: bubbles open again.');
       if (!q) pumpSoon();
     });
+    const sec = $('#sbNews');
+    let room = 0;
+    try { room = +localStorage.getItem(ROOM_KEY) || 0; } catch (e) { /* none known */ }
+    sec.hidden = !drawQuiet() && !room;
+    sec.style.minHeight = room ? room + 'px' : '';
+    window.addEventListener('pagehide', () => {
+      const tall = sec.hidden ? 0 : Math.round(sec.getBoundingClientRect().height);
+      if (started && (tall || sec.hidden)) try { localStorage.setItem(ROOM_KEY, tall); } catch (e) { /* no room next time */ }      // none while another panel covers it
+    });
+  }
+  function start() {
+    if (started) return;
+    started = true;
+    $('#sbNews').style.minHeight = '';
     edit(() => { st.items = st.items.filter(it => !roundOver(it)); });   // no Undo is left for them
     check();
     claude();
@@ -2279,7 +2302,7 @@ const News = (() => {
       [...add.notes, ...add.updated].forEach(id => newer.add(id)); return { id: r.id, at: r.at, add }; };
     return { said, added: mine.filter(r => r.add).reverse().map(once).reverse().filter(x => addLive(p, x.add)), committed: mine.filter(r => r.commits && r.commits.length).map(r => ({ id: r.id, at: r.at, els: () => committedEls([r]) })) };
   }
-  return { init, check, claude, ticked, add, report, sentRound, madeByHand, stillAt, commitsSince, renderSection, take, release, card, cardPages, openFace, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, speakerOf, speakerFor, faceOf,
+  return { init, start, check, claude, ticked, add, report, sentRound, madeByHand, stillAt, commitsSince, renderSection, take, release, card, cardPages, openFace, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, speakerOf, speakerFor, faceOf,
     /* for the leader's panel: a building's pages, what waits on each, its own news, and a page's x */
     pagesFor: p => cardList(p, 'view'), kindOf, isClaudes, partsOf, linesOf, greeting, leftIn, addedTiles: (p, add) => addedTiles(p, add, null, 'view'), unseenPg, sawPg, workOn, sureThread, sessOf,
     close: (p, pg) => xOut(p, pg, 'view'),

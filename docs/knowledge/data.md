@@ -48,6 +48,7 @@ Where the city is kept, the data model, storage keys, the data file, backups.
 | `nullovation-city:gus` | The days Gus last spoke: the day's first open and each alarm |
 | `nullovation-city:gusMin` | Gus shrunk to his face in the side bar (0.1.33 to 0.1.58); removed since 0.1.59 |
 | `nullovation-city:news` | The leaders' news (0.1.59; since 1.1.11 with the rounds left for later): what waits unread, what was said, how far behind each building was, the day due today was said, and the week; since 0.1.68 Claude's reports |
+| `nullovation-city:news-room` | How tall News was when the page was last left, the room it keeps until it starts (1.2.23) |
 | `nullovation-city:celebrate` | The day each milestone last threw its party (0.1.46) |
 | `nullovation-city:cafe` | The Nullovation Cafe: the talk last heard of, how many of its breaks were heard, how long until the next one, and a break asked for and not in yet (1.1.13) |
 | `nullovation-city:cafeMeeting` | The meeting Claude is writing, until it is in, and the model and effort used last |
