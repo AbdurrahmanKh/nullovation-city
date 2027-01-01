@@ -163,12 +163,12 @@ const Sync = (() => {
       }
       return out.sort((a, b) => a.at - b.at).slice(-ACTIVITY_MAX);
     }
-    const LISTS = ['todos', 'milestones', 'notes', 'links', 'attacks'];       // a building's attacks, one by one (1.0.0)
+    const LISTS = ['todos', 'milestones', 'notes', 'links', 'attacks', 'commands'];       // a building's attacks (1.0.0) and its own commands, one by one
     function project(b, l, r) {
       b = b || {};
       const o = {};
       for (const k of new Set([...Object.keys(l), ...Object.keys(r)])) {
-        if (LISTS.includes(k)) o[k] = list(b[k], l[k], r[k]);
+        if (LISTS.includes(k)) { o[k] = list(b[k], l[k], r[k]); if (k === 'commands' && !o[k].length) delete o[k]; }       // with none the field goes, as it is saved
         else if (k === 'activity') o[k] = activity(b[k], l[k], r[k]);
         else if (k === 'updatedAt' || k === 'createdAt') o[k] = Math.max(l[k] || 0, r[k] || 0) || l[k] || r[k];
         else if (k === 'urgency' && l[k] && r[k]) {

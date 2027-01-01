@@ -286,9 +286,9 @@ const Chat = (() => {
       if (m(/Finish the attack, /)) return F(m(/Push nothing: /) ? 'Every task is merged: the full tests. The push waits for you' : 'Every task is merged: the full tests, then the push');
       return F(m(/^- Merge this branch now:/m) ? 'The attack sent a branch to merge: ' + task : 'The attack wrote to Claude');
     }
-    if (m(/^(?:Project: .*\n(?:Leader: .*\n)?\n)?# Command: /)) return F('You pressed ' + (name(/^# Command: (.+)$/m) || 'a command'));
+    if (m(/^(?:Project: .*\n(?:Leader: .*\n)?\n)?# Command: /)) return { ...F('You pressed ' + (name(/^# Command: (.+)$/m) || 'a command')), cmd: true };
     if (m(/^# Attack analysis:/)) return F('You asked Claude to read the tasks together');
-    if (m(/^# Take it from here:/)) return F('You pressed Take it from here');
+    if (m(/^# Take it from here:/)) return { ...F('You pressed Take it from here'), cmd: true };
     if (m(/^# Cafe talk/)) return F('The cafe asked Claude for a new talk');
     if (m(/^# Attack review: /)) return F((m(/^Go on with this review/m) ? 'The attack asked Claude to go on with the review of ' : 'The attack asked for a review of ') + (name(/^# Attack review: (.+)$/m) || 'a task'));
     if (m(/^This task goes on in this thread/)) return F('The attack goes on with this task');
@@ -333,6 +333,15 @@ const Chat = (() => {
     return h('div', { class: 'ch-row ' + (mine ? 'mine' : 'theirs') + (tail ? ' ch-tail' : '') + (cls ? ' ' + cls : '') }, face, h('div', { class: 'ch-b' + (long === false ? ' ch-long' : '') }, body,
       long === null ? null : h('button', { class: 'ch-all', type: 'button', 'aria-expanded': String(long) }, long ? 'Show less' : 'Show it all'), meta, copy && text.trim() ? copyBtn('ch-copy', 'Copy this message', () => text) : null), foot);
   }
+  /* A command you pressed, yours or the city's (Your Own Commands, Round 1, A1, and his pick of six looks: the fourth): a
+     bubble of its own color, its sign in a square at its front. A click opens it to what Claude got; with no key, on the
+     map, it does not open. */
+  function commandEl(cm, { time = 0, mark = '', on = false, key = '', foot = null, cls = '' }) {
+    const head = [h('span', { class: 'ch-ran-ic', 'aria-hidden': 'true', html: iconSvg(cm.icon, 20) }), h('b', { dir: 'auto' }, cm.name), h('span', { class: 'ch-meta' }, time ? h('time', { title: fmtStamp(time) }, fmtTime(time)) : null, mark ? markEl(mark) : null)];
+    return h('div', { class: 'ch-row mine ch-tail ch-ran' + (on ? ' on' : '') + (cls ? ' ' + cls : '') }, h('div', { class: 'ch-ran-b' },
+      key ? h('button', { class: 'ch-ran-h', type: 'button', 'aria-expanded': String(on), 'data-fold': key, title: on ? null : 'See what Claude got' }, ...head) : h('div', { class: 'ch-ran-h' }, ...head),
+      on ? h('div', { class: 'ch-ran-body' + (cm.plain ? ' plain' : ''), dir: 'auto' }, ...(cm.plain ? wordsOf(cm.words) : [h('div', { class: 'md', dir: 'auto' }, md(cm.words))])) : null), foot);
+  }
   const wordsOf = (text, files = []) => [ChatFiles.shots(files, text), ...(String(text).trim() || !files.length ? String(text).split('\n').map(x => h('p', { dir: 'auto' }, ...ChatFiles.line(x, files))) : [])].filter(Boolean);
   const isLong = text => text.length > 1400 || text.split('\n').length > 18;
   const faceEl = (sp, on = true) => h('span', { class: 'ch-face' }, on ? News.faceOf(sp, 34) : null);
@@ -352,7 +361,7 @@ const Chat = (() => {
       const k = 'm' + i.n;
       if (i.by === 'claude') { rows.push({ k, at: i.at, t: answers.get(i.run) === i.n ? 'answer' : 'note', i }); continue; }
       const f = foldOf(i);
-      if (f !== 'skip') rows.push(f ? { k, at: i.at, t: 'fold', i, f } : { k, at: i.at, t: 'mine', text: ownWords(i), files: ChatFiles.held(i), mark: i.read ? 'two' : 'one', late: SendLater.lateOf(id, i, !rows.some(x => x.t === 'mine')) });
+      if (f !== 'skip') rows.push(f ? { k, at: i.at, t: f.cmd ? 'cmd' : 'fold', i, f } : { k, at: i.at, t: 'mine', text: ownWords(i), files: ChatFiles.held(i), mark: i.read ? 'two' : 'one', late: SendLater.lateOf(id, i, !rows.some(x => x.t === 'mine')) });
     }
     /* what the city knows happened there: what Claude added and committed, your answers, and what you just wrote */
     const left = News.leftIn(p, c.lone ? { pages: c.pages } : { thread: id, session: c.s ? c.s.session : '' });
@@ -380,9 +389,10 @@ const Chat = (() => {
       const r = all[i], dk = ymd(r.at), nx = all[i + 1], same = nx && nx.t === r.t && ymd(nx.at) === dk;
       if (dk !== day) { day = dk; const name = dayName(r.at); put('d' + dk, name, () => h('div', { class: 'ch-day' }, h('span', null, name))); }
       i++;
+      if (r.t === 'cmd') { commandBlock(r.k, Commands.readBack(p, r.i.text), r.at, r.i.read ? 'two' : 'one'); continue; }
       if (r.t === 'fold') { foldLine(r.k, r.f.words, fmtTime(r.at), r.f.body ? () => [h('div', { class: 'md', dir: 'auto' }, md(r.i.text))] : null, 'mid'); continue; }
       /* what Claude says first after your words is its reply to them, so it shows as one; the rest of its notes fold */
-      const first = r.t === 'note' && i > 1 && ['mine', 'sent', 'reply'].includes(all[i - 2].t);
+      const first = r.t === 'note' && i > 1 && ['mine', 'cmd', 'sent', 'reply'].includes(all[i - 2].t);
       if (r.t === 'note' && !first) {
         const run = [r];
         while (i < all.length && all[i].t === 'note' && ymd(all[i].at) === dk) run.push(all[i++]);
@@ -403,12 +413,19 @@ const Chat = (() => {
         mineBlock(r.k, { text: e.qs.map(q => q.a).join('\n'), files: e.files, at: r.at, mark: e.st === 'one' ? 'two' : e.st, e }, true);
       } else mineBlock(r.k, r.t === 'sent' ? { text: r.e.text, files: r.e.files, at: r.at, mark: r.e.st, queued: r.e.queued && r.e.st === 'one', e: r.e } : r, !(same && r.t === 'mine'));
     }
+    function badFoot(e, mark) { return mark === 'bad' ? h('div', { class: 'ch-bad' }, h('span', null, /^(No word|The city was)/.test(e.why || '') ? e.why : 'Not sent: ' + (e.why || 'T3 did not take it.')),
+      h('button', { class: 'btn btn-small ch-again', type: 'button', 'data-sent': e.id }, 'Send it'),
+      h('button', { class: 'icon-btn ch-forget', type: 'button', 'data-sent': e.id, 'aria-label': 'Take it back', title: 'Take it back: it is not sent', html: iconSvg('close', 10) })) : null; }
+    function commandBlock(k, cm, time, mark, e = null) {
+      const on = isOpen(k);
+      put(k, [cm.name, cm.icon, time, mark, on, e ? e.why : ''].join('|'), () => commandEl(cm, { time, mark, on, key: c.key + k, cls: e ? 'pending' : '', foot: badFoot(e, mark) }), null, mark === 'two' ? 'read' : 'mine');
+    }
     function mineBlock(k, r, tail) {
+      const cm = r.e && r.e.body ? Commands.readBack(p, r.e.body) : null;
+      if (cm) { commandBlock(k, cm, r.at, r.mark, r.e); return; }
       const long = isLong(r.text) ? isOpen(k) : null, e = r.e || null, time = r.untimed ? 0 : r.at, files = r.files || [];
       put(k, [r.text.length, files.map(f => f.file + f.name).join(), time, r.mark, tail, long, r.queued, e ? e.why : '', r.late].join(), () => bubbleEl({ mine: true, kids: wordsOf(r.text, files), text: r.text, copy: true, time, mark: r.mark, tail, queued: r.queued, long, cls: e ? 'pending' : '',
-        foot: r.mark === 'bad' ? h('div', { class: 'ch-bad' }, h('span', null, /^(No word|The city was)/.test(e.why || '') ? e.why : 'Not sent: ' + (e.why || 'T3 did not take it.')),
-          h('button', { class: 'btn btn-small ch-again', type: 'button', 'data-sent': e.id }, 'Send it'),
-          h('button', { class: 'icon-btn ch-forget', type: 'button', 'data-sent': e.id, 'aria-label': 'Take it back', title: 'Take it back: it is not sent', html: iconSvg('close', 10) })) : r.late ? h('p', { class: 'sl-late' }, r.late) : null }), null, r.mark === 'two' ? 'read' : 'mine');
+        foot: r.mark === 'bad' ? badFoot(e, r.mark) : r.late ? h('p', { class: 'sl-late' }, r.late) : null }), null, r.mark === 'two' ? 'read' : 'mine');
     }
     function foldLine(k, words, time, body, cls, sig = '') {
       const on = !!body && isOpen(k);
@@ -421,7 +438,7 @@ const Chat = (() => {
     if (c.helpers.length) el('helpers', helpersEl(c.helpers));
     /* at work: its latest thought, with the three dots of someone who writes; at its tests, what it runs */
     if (c.run || c.bg) {
-      const heard = all.length && ['mine', 'sent', 'reply'].includes(all[all.length - 1].t);
+      const heard = all.length && ['mine', 'cmd', 'sent', 'reply'].includes(all[all.length - 1].t);
       const t = c.bg ? (c.w && c.w.waits && c.w.waits.length ? 'Now: ' + c.w.waits.join(', ') : c.helpers.length ? 'Waiting for its helpers.' : 'Waiting for a command it runs.') : heard ? 'Reading what you wrote.' : (c.s && c.s.thought) || 'Working on it.';
       put('typing', t, () => h('div', { class: 'ch-row theirs typing' }, faceEl(sp), h('p', { class: 'news-thought ch-thought', dir: 'auto', title: t }, h('span', null, t), h('i', { class: 'ch-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')))),
         had => { const q = had.querySelector('.ch-thought'); q.title = t; q.firstChild.textContent = t; });
@@ -644,7 +661,7 @@ const Chat = (() => {
 
   /* ---------- the panel, drawn once and kept: each part again only when what it shows changed ---------- */
   function makeView(size) {
-    const v = { size, pid: '', key: null, sig: {}, blocks: new Map(), stick: true, top: 0, listTop: 0, listLeft: 0, menu: false, agents: false, cmds: false, later: false, c: null, first: false, onPick: null };
+    const v = { size, pid: '', key: null, sig: {}, blocks: new Map(), stick: true, top: 0, listTop: 0, listLeft: 0, menu: false, agents: false, cmds: false, form: null, later: false, c: null, first: false, onPick: null };
     const id = s => s + '-' + size;
     v.who = h('div', { class: 'ch-who' });
     v.bar = h('div', { class: 'ch-bar' });
@@ -677,7 +694,7 @@ const Chat = (() => {
     v.root.addEventListener('keydown', e => viewKey(v, e));
     v.root.addEventListener('animationend', e => { const r = e.target.closest('.fresh'); if (r) r.classList.remove('fresh'); });
     arrowKeys(v.under, '.oc-folders .oc-folder-opt');
-    arrowKeys(v.cmd, '.ch-cmd-row');
+    arrowKeys(v.cmd, '.ch-cmd-row, .ch-own-pen');
     arrowKeys(v.more, '.ch-menu button');
     v.cmd.addEventListener('focusout', e => { if (v.cmds && e.relatedTarget && !v.cmd.contains(e.relatedTarget)) { v.cmds = false; drawCmds(v, getProject(v.pid)); } });
     return v;
@@ -800,18 +817,28 @@ const Chat = (() => {
   /* Commands, and its list while it is open: what each would do in this building now (77-commands.js). */
   function drawCmds(v, p) {
     if (!p) return;
-    const ls = v.cmds ? Commands.lines(p) : null, id = 'chCmd-' + v.size;
-    fill(v, 'cmd', JSON.stringify([p.id, ls && ls.map(l => [l.id, l.name, l.say, l.off, l.tip])]), () => [
-      h('button', { id, class: 'ch-new ch-cmd' + (ls ? ' on' : ''), type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': String(!!ls), title: 'What ' + News.speakerOf(p).name + ' can do for this building', onclick: () => showCmds(v, !v.cmds) }, 'Commands', h('span', { class: 'ch-cmd-car', 'aria-hidden': 'true', html: iconSvg('caretD', 10) })),
-      ls ? h('div', { class: 'ch-menu ch-cmd-list', role: 'menu', 'aria-labelledby': id }, ls.flatMap(l => [l.rule ? h('div', { class: 'ch-cmd-rule', role: 'separator' }) : null,
-        h('button', { id: id + '-' + l.id, class: 'ch-cmd-row' + (l.off ? ' off' : ''), type: 'button', role: 'menuitem', 'aria-disabled': l.off ? 'true' : null, title: l.tip || null, onclick: () => { if (!l.off) runCmd(v, p, l); } },
-          h('span', { class: 'ch-cmd-ic', 'aria-hidden': 'true', html: iconSvg(l.icon, 16) }), h('span', { class: 'ch-cmd-w' }, h('b', null, l.name), h('span', { dir: 'auto' }, l.say)))])) : null]);
+    const writes = v.cmds && v.form != null, ls = v.cmds && !writes ? Commands.lines(p) : null, id = 'chCmd-' + v.size;
+    fill(v, 'cmd', JSON.stringify([p.id, writes ? v.form : null, ls && ls.map(l => [l.id, l.icon, l.name, l.say, l.off, l.tip])]), () => [
+      h('button', { id, class: 'ch-new ch-cmd' + (v.cmds ? ' on' : ''), type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': String(v.cmds), title: 'What ' + News.speakerOf(p).name + ' can do for this building', onclick: () => showCmds(v, !v.cmds) }, 'Commands', h('span', { class: 'ch-cmd-car', 'aria-hidden': 'true', html: iconSvg('caretD', 10) })),
+      writes ? Commands.form(p, v.form, id, to => { v.form = null; draw(v); toCmd(v, document.getElementById(id + '-' + to)); }) : ls ? h('div', { class: 'ch-menu ch-cmd-list', role: 'menu', 'aria-labelledby': id }, ls.flatMap(l => [l.rule ? h('div', { class: 'ch-cmd-rule', role: 'separator' }) : null,
+        withPen(v, p, l, h('button', { id: id + '-' + l.id, class: 'ch-cmd-row' + (l.off ? ' off' : ''), type: 'button', role: 'menuitem', 'aria-disabled': l.off ? 'true' : null, title: l.tip || null, onclick: () => { if (l.form != null) writeCmd(v, l.form); else if (!l.off) runCmd(v, p, l); } },
+          h('span', { class: 'ch-cmd-ic', 'aria-hidden': 'true', html: iconSvg(l.icon, 16) }), h('span', { class: 'ch-cmd-w' }, h('b', { dir: 'auto' }, l.name), h('span', { dir: 'auto' }, l.say))))])) : null]);
+  }
+  /* One of your own has a pencil at its end, which opens its form. */
+  const withPen = (v, p, l, row) => (!l.own ? row : h('div', { class: 'ch-own-row', role: 'none' }, row,
+    h('button', { id: 'chCmd-' + v.size + '-pen-' + l.own, class: 'icon-btn ch-own-pen', type: 'button', role: 'menuitem', 'aria-label': 'Change ' + l.name, title: 'Change or delete it', html: iconSvg('pencil', 14), onclick: () => writeCmd(v, l.own) })));
+  function writeCmd(v, id) { v.form = id; draw(v); toCmd(v, v.cmd.querySelector('.ch-own .field')); }
+  function toCmd(v, el) {
+    const list = v.cmd.querySelector('.ch-cmd-list');
+    if (list) list.scrollIntoView({ block: 'nearest' });
+    if (el) { el.focus({ preventScroll: true }); if (el.classList.contains('ch-cmd-row')) el.scrollIntoView({ block: 'nearest' }); }
   }
   function showCmds(v, on) {
     v.cmds = on;
     if (on) v.menu = v.agents = false;
+    if (v.form != null && !Commands.touched(getProject(v.pid), v.form)) v.form = null;       // half written it is still there, until Save or Cancel
     draw(v);
-    const list = v.cmd.querySelector('.ch-cmd-list'), to = list ? list.querySelector('.ch-cmd-row:not(.off)') || list.querySelector('.ch-cmd-row') : v.cmd.querySelector('.ch-cmd');
+    const list = v.cmd.querySelector('.ch-cmd-list'), to = list && v.form != null ? list.querySelector('.field') : list ? list.querySelector('.ch-cmd-row:not(.off)') || list.querySelector('.ch-cmd-row') : v.cmd.querySelector('.ch-cmd');
     if (list) list.scrollIntoView({ block: 'nearest' });
     if (to) to.focus({ preventScroll: true });
   }
@@ -960,7 +987,7 @@ const Chat = (() => {
       let had = v.blocks.get(b.k);
       if (!had || had.sig !== b.sig) {
         if (had && b.upd) { b.upd(had.el); had.sig = b.sig; } else {
-          const e = b.make(), was = had && had.el.querySelector('.ch-fold-body'), now = e.querySelector('.ch-fold-body');
+          const e = b.make(), was = had && had.el.querySelector('.ch-fold-body, .ch-ran-body'), now = e.querySelector('.ch-fold-body, .ch-ran-body');
           if (!had && !whole && e.classList.contains('pending')) e.classList.add('fresh');       // your words come in from the box
           if (had) had.el.replaceWith(e);
           if (was && now) now.scrollTop = was.scrollTop;
@@ -1128,6 +1155,7 @@ const Chat = (() => {
   /* The box a picture pasted or dropped now goes to: this one's, while it takes what you write. */
   const takes = v => (inView(v) && !v.box.hidden && !v.ta.disabled ? draftKey(v) : '');
   function pasteIn(v, e) {
+    if (v.cmd.contains(e.target)) return;                    // a command's form takes words alone
     const files = ChatFiles.pasted(e), key = files.length ? takes(v) : '';
     if (!key) return;
     e.preventDefault(); e.stopPropagation();
@@ -1206,8 +1234,8 @@ const Chat = (() => {
   function card(p, onPick) {
     if (!mid) mid = makeView('mid');
     const a = document.activeElement;
-    mid.had = mid.root.contains(a) ? { el: a, sel: a === mid.ta ? [a.selectionStart, a.selectionEnd] : null } : null;
-    if (mid.pid !== p.id) { mid.pid = p.id; mid.key = null; mid.sig = {}; mid.menu = mid.agents = mid.cmds = mid.later = false; mid.stick = true; mid.top = mid.listTop = mid.listLeft = 0; }
+    mid.had = mid.root.contains(a) ? { el: a, sel: a.matches('textarea, input[type=text]') ? [a.selectionStart, a.selectionEnd] : null } : null;
+    if (mid.pid !== p.id) { mid.pid = p.id; mid.key = null; mid.sig = {}; mid.menu = mid.agents = mid.cmds = mid.later = false; mid.form = null; mid.stick = true; mid.top = mid.listTop = mid.listLeft = 0; }
     mid.onPick = onPick;
     mid.first = !mid.root.isConnected; draw(mid); mid.first = false;
     mid.place = [mid.stick, mid.top, mid.listTop, mid.listLeft];                // its scrolling, which the page takes away with it
@@ -1225,7 +1253,7 @@ const Chat = (() => {
     showTile(mid);
     mid.had = null;
     speakUp(mid);
-    if (g && g.el.isConnected && !mid.root.contains(document.activeElement)) { g.el.focus({ preventScroll: true }); if (g.sel) try { mid.ta.setSelectionRange(...g.sel); } catch (e) { /* its words changed */ } }
+    if (g && g.el.isConnected && !mid.root.contains(document.activeElement)) { g.el.focus({ preventScroll: true }); if (g.sel) try { g.el.setSelectionRange(...g.sel); } catch (e) { /* its words changed */ } }
     seeing();
   }
   /* Large, over the city (2): Esc, its x, a click outside or the key left of 1 closes it, what is typed kept. */
@@ -1234,7 +1262,7 @@ const Chat = (() => {
     talkedTo(p.id);
     if (!full) full = makeView('full');
     if (pop && full.pid !== p.id) FullView.undock();          // another building's note or task does not stay beside it
-    if (full.pid !== p.id || !pop) { full.pid = p.id; full.key = null; full.sig = {}; full.menu = full.agents = full.cmds = full.later = false; full.stick = true; full.listTop = full.listLeft = 0; }
+    if (full.pid !== p.id || !pop) { full.pid = p.id; full.key = null; full.sig = {}; full.menu = full.agents = full.cmds = full.later = false; full.form = null; full.stick = true; full.listTop = full.listLeft = 0; }
     if (!pop) {
       back = placeOf();
       const m = h('div', { class: 'modal panel ch-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'The conversations of ' + p.name }, h('div', { class: 'ch-col' }, full.root));
@@ -1343,15 +1371,17 @@ const Chat = (() => {
     const p = getProject(c.pid), items = c.doc ? c.doc.items : [], said = [...items].reverse().find(i => i.by === 'claude');
     const seen = c.w && T3.lastOf(c.w) ? { text: T3.lastOf(c.w), at: (c.w.last && c.w.last.at) || 0 } : null;
     const got = said && (!seen || said.at >= seen.at) ? said : seen || (c.s && c.s.reply ? { text: c.s.reply, at: c.s.at } : null);
-    const own = [...items.filter(i => i.by !== 'claude' && foldOf(i) === null).map(i => ({ text: ownWords(i) || ChatFiles.say(ChatFiles.held(i)), at: i.at, mark: i.read ? 'two' : 'one' })),
-      ...mineIn(c).map(e => ({ text: (e.kind === 'answer' ? e.qs.map(q => q.a).join(', ') : e.text) || ChatFiles.say(e.files || []), at: e.at, mark: e.kind === 'answer' && e.st === 'one' ? 'two' : e.st, id: e.id }))].sort((a, b) => a.at - b.at).pop();
+    const own = [...items.filter(i => i.by !== 'claude' && (foldOf(i) === null || foldOf(i).cmd)).map(i => ({ cm: Commands.readBack(p, i.text), text: ownWords(i) || ChatFiles.say(ChatFiles.held(i)), at: i.at, mark: i.read ? 'two' : 'one' })),
+      ...mineIn(c).map(e => ({ cm: e.body ? Commands.readBack(p, e.body) : null, text: (e.kind === 'answer' ? e.qs.map(q => q.a).join(', ') : e.text) || ChatFiles.say(e.files || []), at: e.at, mark: e.kind === 'answer' && e.st === 'one' ? 'two' : e.st, id: e.id }))].sort((a, b) => a.at - b.at).pop();
     const mine = own && (!got || own.at > got.at) ? own : null;
     if (!got && !mine) return null;
     const open = e => { if (e.target.closest('a, button') || (e.type === 'keydown' && e.key !== 'Enter')) return; e.preventDefault(); e.stopPropagation(); if (where === 'say') News.hide(); openPage(p, c.pages[0].gk); };
     const cut = b => { const x = b.querySelector('.ch-b'), t = b.querySelector('.ch-text'); x.classList.add('ch-cut'); requestAnimationFrame(() => x.classList.toggle('more', t.scrollHeight > t.clientHeight + 3)); if (can()) { x.setAttribute('role', 'button'); x.tabIndex = 0; x.title = 'Open the conversation'; x.addEventListener('click', open); x.addEventListener('keydown', open); } return b; };
+    const notSent = mine => (mine.mark === 'bad' ? h('div', { class: 'ch-bad' }, h('span', null, 'Not sent.'), h('button', { class: 'btn btn-small', type: 'button', onclick: e => { e.stopPropagation(); again(mine.id); } }, 'Send it')) : null);
     const id = c.th ? c.th.id : '';
     return h('div', { class: 'ch-small', onclick: e => ChatLinks.clicked(e, p, id), onpointerover: e => ChatLinks.pointed(e, id) }, got ? cut(bubbleEl({ kids: [md(got.text)], text: got.text, time: got.at, cls: 'noface' })) : null,
-      mine ? bubbleEl({ mine: true, kids: wordsOf(cutWord(mine.text, 240)), text: mine.text, time: mine.at, mark: mine.mark, cls: 'noface', foot: mine.mark === 'bad' ? h('div', { class: 'ch-bad' }, h('span', null, 'Not sent.'), h('button', { class: 'btn btn-small', type: 'button', onclick: e => { e.stopPropagation(); again(mine.id); } }, 'Send it')) : null }) : null);
+      mine ? (mine.cm ? commandEl(mine.cm, { time: mine.at, mark: mine.mark, cls: 'noface', foot: notSent(mine) })
+        : bubbleEl({ mine: true, kids: wordsOf(cutWord(mine.text, 240)), text: mine.text, time: mine.at, mark: mine.mark, cls: 'noface', foot: notSent(mine) })) : null);
   }
   function boxEl(c, where) {
     if (!c.th || !c.th.env || c.approval || c.hookAsks || touchScreen() || !can()) return null;

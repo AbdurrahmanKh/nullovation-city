@@ -716,6 +716,19 @@ function readAttackPlan(r) {
     ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}), ...(x.readFirst === true ? { readFirst: true } : {}) };
   return Object.keys(out).length ? { attackPlan: out } : {};
 }
+/* A building's own commands, in its leader's Commands list (Your Own Commands, Round 1; 77-commands.js): a name, what
+   Claude gets, and the sign picked for it. Only the user writes them: no update of Claude's reaches them. */
+const COMMAND_SIGNS = ['chat', 'terminal', 'doc', 'web', 'star', 'flag', 'disk', 'repeat', 'chart', 'book'];
+function readCommands(r) {
+  const seen = new Set(), out = [];
+  for (const c of Array.isArray(r.commands) ? r.commands : []) {
+    if (!c || typeof c.name !== 'string' || !c.name.trim() || typeof c.text !== 'string' || !c.text.trim()) continue;
+    const id = typeof c.id === 'string' && c.id && !seen.has(c.id) ? c.id : uid('cm');
+    seen.add(id);
+    out.push({ id, name: c.name.replace(/\s+/g, ' ').trim().slice(0, 60), text: c.text.slice(0, 8000), icon: COMMAND_SIGNS.includes(c.icon) ? c.icon : COMMAND_SIGNS[0] });
+  }
+  return out.length ? { commands: out } : {};
+}
 /* Makes any loaded or imported data safe to use: fills gaps, fixes types, resolves plot clashes. */
 function sanitizeProjects(raw) {
   const out = [];
@@ -755,6 +768,7 @@ function sanitizeProjects(raw) {
       particles: PARTICLE_IDS.includes(r.particles) ? r.particles : 'stars',
       ...(typeof Marquee !== 'undefined' && Marquee.read(r.sign) ? { sign: Marquee.read(r.sign) } : {}),   // its marquee sign, what differs from a new one (0.3.27)
       ...readAttacks(r),                                                       // its attacks (1.0.0)
+      ...readCommands(r),                                                      // the commands its user wrote for it
       ...readAttackPlan(r),                                                    // and what goes together in them (1.0.23)
       leader: typeof r.leader === 'string' ? r.leader.slice(0, 60) : '',      // a leader's id (0.1.51); tidyLeaders lets go of one not in the city
       urgency: (() => {

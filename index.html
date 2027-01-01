@@ -2538,6 +2538,31 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .ch-cmd-list .ch-cmd-row.off { cursor: default; }
 .ch-cmd-row.off > * { opacity: .55; }
 .ch-cmd-row.off:hover { background: none; }
+.ch-cmd-list { max-height: min(640px, calc(100vh - 210px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5B5278 transparent; }
+/* a building's own commands (Your Own Commands, Round 1): a pencil at a line's end, and the form in the list's place */
+.ch-own-row { position: relative; }
+.ch-own-row:hover, .ch-own-row:focus-within { background: var(--hover); }
+.ch-own-row:hover .ch-cmd-w, .ch-own-row:focus-within .ch-cmd-w { padding-inline-end: 30px; }
+.ch-menu .ch-own-pen { position: absolute; top: 50%; right: 8px; translate: 0 -50%; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; opacity: 0; }
+.ch-own-row:hover .ch-own-pen, .ch-menu .ch-own-pen:focus-visible { opacity: 1; }
+@media (hover: none) { .ch-menu .ch-own-pen { opacity: .8; } .ch-own-row .ch-cmd-w { padding-inline-end: 30px; } }
+.ch-menu.ch-own { display: grid; gap: 6px; box-sizing: border-box; width: min(340px, calc(100vw - 44px)); padding: 10px 12px 12px; }
+.ch-menu.ch-own button { width: auto; }
+.ch-own label, .ch-own .ch-own-l { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-soft); }
+.ch-own .field { box-sizing: border-box; width: 100%; padding: 7px 9px; font-size: 14px; }
+.ch-own textarea { resize: none; line-height: 1.45; scrollbar-width: thin; }
+.ch-own-h { display: flex; align-items: center; gap: 6px; margin: -2px 0 0 -6px; }
+.ch-own-h b { font-size: 14.5px; font-weight: 600; }
+.ch-menu.ch-own .ch-own-h .icon-btn { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; }
+.ch-own-h svg { transform: scaleX(-1); }
+.ch-own-signs { display: flex; flex-wrap: wrap; gap: 4px; }
+.ch-menu.ch-own .ch-own-sign { display: grid; place-items: center; width: 27px; height: 30px; padding: 0; }
+.ch-own .ch-own-sign[aria-pressed="true"] { background: #4B3D7A; box-shadow: 0 0 0 1px #B9A4F2; }
+.ch-own-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.ch-own-foot .btn { display: inline-flex; padding: 6px 13px; }
+.ch-own-foot .btn-accent, .ch-own-foot .btn-accent:is(:hover, :focus-visible) { background: var(--accent-btn); }
+.ch-own-foot .btn-accent:disabled { background: #3A3354; color: var(--muted); }
+.ch-menu.ch-own .ch-own-del { display: grid; place-items: center; width: 32px; height: 32px; margin-inline-start: auto; padding: 0; }
 .ch-cmd-rule { height: 1px; margin: 5px 10px; background: #5B5278; }
 .ch-new:hover, .ch-new.on { background: var(--hover); color: var(--ink); }
 .ch-new.on { box-shadow: 0 -2px 0 0 var(--ld), 0 2px 0 0 var(--ld), -2px 0 0 0 var(--ld), 2px 0 0 0 var(--ld); }
@@ -2655,6 +2680,22 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .ch-row:hover .ch-copy, .ch-copy:focus-visible, .ch-copy.done { opacity: 1; }
 @media (hover: none) { .ch-copy { opacity: .7; } }
 .ch-text .ch-cutoff { font-size: 12.5px; font-style: italic; color: var(--muted); }
+/* a command you pressed: a bubble of its own color, its sign in a square at its front */
+.ch-ran-b { --b: #1F5B63; position: relative; min-width: 0; margin: 2px 2px 2px 28px; background: var(--b); box-shadow: 0 -2px 0 0 var(--b), 0 2px 0 0 var(--b), -2px 0 0 0 var(--b), 2px 0 0 0 var(--b); }
+.ch-ran-h { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; min-height: 36px; box-sizing: border-box; padding: 6px 11px 6px 26px; font: inherit; text-align: start; color: #FFFFFF; background: none; border: 0; }
+button.ch-ran-h:hover { background: #2A6C75; }
+.ch-ran-h b { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.ch-full .ch-ran-h b { font-size: 15px; }
+.ch-ran-ic { position: absolute; left: -20px; top: 0; display: grid; place-items: center; width: 36px; height: 36px; background: #16121F; box-shadow: 0 -2px 0 0 #5CC9C4, 0 2px 0 0 #5CC9C4, -2px 0 0 0 #5CC9C4, 2px 0 0 0 #5CC9C4; }
+.ch-ran-ic svg { display: block; }
+.ch-ran-h .ch-meta { position: static; flex: none; align-self: flex-end; margin-inline-start: 7px; padding-bottom: 1px; color: #B4E0DE; }
+.ch-ran .ch-mark:not(.two, .bad) { color: #B4E0DE; }
+.ch-ran-body { margin: 0 11px 0 26px; padding: 7px 0 9px; max-height: 240px; overflow-y: auto; scrollbar-width: thin; font-size: 14px; line-height: 1.5; color: #E3F4F2; border-top: 1px solid rgba(255, 255, 255, .2); overflow-wrap: anywhere; }
+.ch-ran-body.plain p { min-height: 1em; margin: 0; white-space: pre-wrap; }
+.ch-ran-body .md { --gap: 8px; font-size: 13.5px; white-space: normal; }
+.ch-ran-body .md :is(.md-h1, .md-h2, .md-h3, .md-h4) { font-size: 15px; }
+.ch-ran-body .md code { background: #17464D; }
+.ch-ran-body .md li::marker { color: #B4E0DE; }
 /* what is folded to a line, and what only says something happened */
 .ch-fold { max-width: 88%; min-width: 0; }
 .ch-fold.mid { align-self: center; max-width: 94%; margin: 3px 0; }
@@ -3876,7 +3917,7 @@ textarea.field.mt-topic { min-height: 58px; background: var(--field); border-col
   <aside id="menu" aria-label="Projects menu">
     <header class="brand">
       <span class="brand-mark" id="brandMark" aria-hidden="true"></span>
-      <div class="brand-text"><h1 class="brand-name">Nullovation City</h1><span class="app-version" id="appVersion" title="Nullovation City version">v1.2.20</span></div>
+      <div class="brand-text"><h1 class="brand-name">Nullovation City</h1><span class="app-version" id="appVersion" title="Nullovation City version">v1.2.21</span></div>
       <button id="menuClose" class="icon-btn menu-close" type="button" aria-label="Close menu"></button>
     </header>
 
@@ -5471,12 +5512,12 @@ const Sync = (() => {
       }
       return out.sort((a, b) => a.at - b.at).slice(-ACTIVITY_MAX);
     }
-    const LISTS = ['todos', 'milestones', 'notes', 'links', 'attacks'];       // a building's attacks, one by one (1.0.0)
+    const LISTS = ['todos', 'milestones', 'notes', 'links', 'attacks', 'commands'];       // a building's attacks (1.0.0) and its own commands, one by one
     function project(b, l, r) {
       b = b || {};
       const o = {};
       for (const k of new Set([...Object.keys(l), ...Object.keys(r)])) {
-        if (LISTS.includes(k)) o[k] = list(b[k], l[k], r[k]);
+        if (LISTS.includes(k)) { o[k] = list(b[k], l[k], r[k]); if (k === 'commands' && !o[k].length) delete o[k]; }       // with none the field goes, as it is saved
         else if (k === 'activity') o[k] = activity(b[k], l[k], r[k]);
         else if (k === 'updatedAt' || k === 'createdAt') o[k] = Math.max(l[k] || 0, r[k] || 0) || l[k] || r[k];
         else if (k === 'urgency' && l[k] && r[k]) {
@@ -7217,6 +7258,19 @@ function readAttackPlan(r) {
     ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}), ...(x.readFirst === true ? { readFirst: true } : {}) };
   return Object.keys(out).length ? { attackPlan: out } : {};
 }
+/* A building's own commands, in its leader's Commands list (Your Own Commands, Round 1; 77-commands.js): a name, what
+   Claude gets, and the sign picked for it. Only the user writes them: no update of Claude's reaches them. */
+const COMMAND_SIGNS = ['chat', 'terminal', 'doc', 'web', 'star', 'flag', 'disk', 'repeat', 'chart', 'book'];
+function readCommands(r) {
+  const seen = new Set(), out = [];
+  for (const c of Array.isArray(r.commands) ? r.commands : []) {
+    if (!c || typeof c.name !== 'string' || !c.name.trim() || typeof c.text !== 'string' || !c.text.trim()) continue;
+    const id = typeof c.id === 'string' && c.id && !seen.has(c.id) ? c.id : uid('cm');
+    seen.add(id);
+    out.push({ id, name: c.name.replace(/\s+/g, ' ').trim().slice(0, 60), text: c.text.slice(0, 8000), icon: COMMAND_SIGNS.includes(c.icon) ? c.icon : COMMAND_SIGNS[0] });
+  }
+  return out.length ? { commands: out } : {};
+}
 /* Makes any loaded or imported data safe to use: fills gaps, fixes types, resolves plot clashes. */
 function sanitizeProjects(raw) {
   const out = [];
@@ -7256,6 +7310,7 @@ function sanitizeProjects(raw) {
       particles: PARTICLE_IDS.includes(r.particles) ? r.particles : 'stars',
       ...(typeof Marquee !== 'undefined' && Marquee.read(r.sign) ? { sign: Marquee.read(r.sign) } : {}),   // its marquee sign, what differs from a new one (0.3.27)
       ...readAttacks(r),                                                       // its attacks (1.0.0)
+      ...readCommands(r),                                                      // the commands its user wrote for it
       ...readAttackPlan(r),                                                    // and what goes together in them (1.0.23)
       leader: typeof r.leader === 'string' ? r.leader.slice(0, 60) : '',      // a leader's id (0.1.51); tidyLeaders lets go of one not in the city
       urgency: (() => {
@@ -8824,7 +8879,7 @@ const SPECIALS = [
 ];
 
 /* Generated by build.py from src/setup and src/VERSION. */
-const APP_VERSION = "1.2.20";
+const APP_VERSION = "1.2.21";
 const SKILL_VERSION = "0.1.33";
 const FOLDER_SETUP_PS1 = "<#\nNullovation City: folder links that open in File Explorer.\n\nBrowsers do not let a web page open File Explorer, so this teaches Windows one new\nkind of link, nullovation-folder:, and a small helper that opens it. Run it once on\nthis PC: right-click this file and choose Run with PowerShell. No admin rights needed;\nit only touches your own user account.\n\nWhat the helper accepts: a folder or a file on a drive or a network share, nothing\nelse. A folder opens in File Explorer; a file opens its folder with the file selected; a\nweb page on a drive of this PC (.html, .htm) opens in your browser, as a double-click on it\nwould. It never runs or opens any other file, so a link from any other website can do no\nmore than open a folder window or a web page you already have.\n\nOr run it from a normal PowerShell window (no admin needed), in the folder where you saved it:\n  powershell -ExecutionPolicy Bypass -File .\\nullovation-folder-links.ps1\n\nTo undo it: run this file again with -Uninstall, for example:\n  powershell -ExecutionPolicy Bypass -File .\\nullovation-folder-links.ps1 -Uninstall\n\nIt waits for Enter before closing, so the result stays on screen; add -NoPause to skip that.\n#>\nparam([switch]$Uninstall, [switch]$NoPause)\n$ErrorActionPreference = 'Stop'\n\nfunction Finish([string]$message, [int]$code = 0) {\n    if ($code -eq 0) { Write-Host $message -ForegroundColor Green } else { Write-Host $message -ForegroundColor Red }\n    if (-not $NoPause) { Read-Host 'Press Enter to close' | Out-Null }\n    exit $code\n}\n\ntry {\n\n$scheme  = 'nullovation-folder'\n$key     = \"HKCU:\\Software\\Classes\\$scheme\"\n$dir     = Join-Path $env:LOCALAPPDATA 'Nullovation City'\n$handler = Join-Path $dir 'open-folder.ps1'\n\nif ($Uninstall) {\n    if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force }\n    if (Test-Path -LiteralPath $handler) { Remove-Item -LiteralPath $handler -Force }\n    Finish 'Removed. Folder links open in the browser again.'\n}\n\nNew-Item -ItemType Directory -Path $dir -Force | Out-Null\n@'\nparam([string]$Link)\n# Opens a Nullovation City folder link in File Explorer. Only paths on a drive (C:\\...) or a\n# network share (\\\\server\\share\\...) are accepted. A folder opens; a file opens its folder with\n# the file selected, and a web page (.html, .htm) on a drive opens in the browser. Nothing else is ever opened or run. Each click is noted in last-link.txt beside this file.\n$log = Join-Path $PSScriptRoot 'last-link.txt'\nfunction Note([string]$t) { try { Set-Content -LiteralPath $log -Value ((Get-Date -Format s) + \"`r`n\" + $t + \"`r`nReceived: \" + $Link) -Encoding UTF8 } catch { } }\nfunction Say([string]$t) { try { (New-Object -ComObject WScript.Shell).Popup($t, 10, 'Nullovation City', 48) | Out-Null } catch { } }\n$path = $Link -replace '^nullovation-folder:(//)?', ''\nfor ($k = 0; $k -lt 3 -and $path -match '%[0-9A-Fa-f]{2}'; $k++) {           # decoded until plain, even if the browser encoded it twice\n    try { $path = [System.Uri]::UnescapeDataString($path) } catch { break }\n}\n$path = $path.Trim().Trim('\"').Replace('/', '\\')\nif ($path.Length -gt 3) { $path = $path.TrimEnd('\\') }\nif ($path -notmatch '^(?:[A-Za-z]:\\\\|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)') {\n    Note ('Could not read it as a folder path: ' + $path)\n    Say ('Nullovation City could not read this folder link as a path:' + \"`n`n\" + $path)\n    exit 1\n}\n$explorer = Join-Path $env:SystemRoot 'explorer.exe'\n# The browser Windows opens web links with, asked by name: .html files may belong to an editor.\nfunction Get-Browser {\n    try {\n        $id = (Get-ItemProperty -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice').ProgId\n        $cmd = (Get-Item -LiteralPath \"Registry::HKEY_CLASSES_ROOT\\$id\\shell\\open\\command\").GetValue('')\n        if ($cmd -match '^\\s*(?:\"([^\"]+\\.exe)\"|(\\S+\\.exe))') { $exe = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }; if (Test-Path -LiteralPath $exe) { return $exe } }\n    } catch { }\n    return $null\n}\nif ($path -match '^[A-Za-z]:\\\\.*\\.html?$' -and (Test-Path -LiteralPath $path -PathType Leaf)) {\n    $browser = Get-Browser\n    if ($browser) {\n        Note ('Opened in the browser: ' + $path)\n        Start-Process -FilePath $browser -ArgumentList ('\"{0}\"' -f ([System.Uri]$path).AbsoluteUri)\n        exit 0\n    }\n}\nif (Test-Path -LiteralPath $path -PathType Container) {\n    Note ('Opened: ' + $path)\n    Start-Process -FilePath $explorer -ArgumentList ('\"{0}\"' -f $path)\n} elseif (Test-Path -LiteralPath $path -PathType Leaf) {\n    Note ('Opened its folder, with the file selected: ' + $path)\n    Start-Process -FilePath $explorer -ArgumentList ('/select,\"{0}\"' -f $path)\n} else {\n    Note ('Not found: ' + $path)\n    Say ('This folder was not found:' + \"`n`n\" + $path)\n    exit 1\n}\nStart-Sleep -Milliseconds 700                                                   # bring the new window to the front\ntry { (New-Object -ComObject WScript.Shell).AppActivate((Split-Path $path -Leaf)) | Out-Null } catch { }\n'@ | Set-Content -LiteralPath $handler -Encoding UTF8\n\n$ps = Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe'\nNew-Item -Path \"$key\\shell\\open\\command\" -Force | Out-Null\nSet-ItemProperty -Path $key -Name '(default)' -Value 'URL:Nullovation City folder link'\nNew-ItemProperty -Path $key -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null\n$command = '\"{0}\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{1}\" \"%1\"' -f $ps, $handler\nSet-ItemProperty -Path \"$key\\shell\\open\\command\" -Name '(default)' -Value $command\n\nWrite-Host 'The first time you click a folder link, your browser asks to open Windows PowerShell: that is this helper. Allow it.'\nFinish 'Done. In Nullovation City, open Tools in the side bar and turn on Folder links open in File Explorer.'\n} catch {\n    Finish ('The setup did not finish: ' + $_.Exception.Message) 1\n}\n";
 const CLAUDE_SETUP_PY = "\"\"\"Nullovation City: Claude Code at work.\n\nLets the city show a bubble over a building while Claude Code works in one of its folders, and when it needs you or\nhas finished. Claude Code runs this script from hooks in your user settings (~/.claude/settings.json), which apply in\nthe terminal, in VS Code and JetBrains, and in the Code tab of the Claude desktop app. Each hook writes one small\nJSON file per session into a folder; the city reads that folder, once you connect it in Settings, Links.\n\n    double-click it                                               ask which folder, then add the hooks\n    python nullovation-claude-status.py --install --folder PATH   add the hooks, writing to that folder\n    python nullovation-claude-status.py --install                 the same, keeping the folder already set\n    python nullovation-claude-status.py --install --update        the same, only where the hooks are set up already\n    python nullovation-claude-status.py --uninstall               take the hooks out again\n    python nullovation-claude-status.py --status                  list what the folder holds now\n\nThe notes for whoever works on this script are left out of this copy. They are in the source, in src/setup.\n\"\"\"\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nimport datetime, json, os, pathlib, re, shutil, sys, time\n\nAPP = 'nullovation-city'\nSETUP = 2\nNAME = 'nullovation-city-status.py'\nSTALE_DAYS = 3\n\n\nHOOKS = {\n    'SessionStart': [(None, 'start')],\n    'UserPromptSubmit': [(None, 'working')],\n    'PreToolUse': [('AskUserQuestion', 'waiting')],\n    'PostToolUse': [(None, 'working')],\n    'PermissionRequest': [(None, 'waiting')],\n    'Notification': [('permission_prompt|elicitation_dialog', 'waiting'), ('idle_prompt', 'idle')],\n    'Stop': [(None, 'done')],\n    'StopFailure': [(None, 'failed')],\n    'SessionEnd': [(None, 'ended')],\n}\nSTATES = {'start', 'working', 'waiting', 'done', 'failed', 'idle', 'ended'}\nMARK = 'README-nullovation-city.txt'\n\n\ndef home():\n    return pathlib.Path(os.path.expanduser('~'))\n\n\ndef default_folder():\n    return home() / 'Nullovation City' / 'Claude'\n\n\ndef settings_path():\n    return home() / '.claude' / 'settings.json'\n\n\ndef installed_path():\n    return home() / '.claude' / 'hooks' / NAME\n\n\ndef config_path():\n\n\n    return home() / '.claude' / 'nullovation-city.json'\n\n\ndef current_folder():\n\n    try:\n        hooks = load_settings(settings_path()).get('hooks') or {}\n        for groups in hooks.values():\n            for g in groups if isinstance(groups, list) else []:\n                for h in (g.get('hooks') or []) if isinstance(g, dict) else []:\n                    if ours(h) and len(h.get('args') or []) >= 4:\n                        return pathlib.Path(h['args'][3])\n    except Exception:\n        pass\n    return None\n\n\ndef ask_folder(start):\n\n\n    print('Which folder should Claude Code write its session notes to?')\n    print('Pick the folder Nullovation City watches (Settings, Links, Claude Code at work), or a new one.')\n    if not os.environ.get('NULLOVATION_NO_GUI'):\n        try:\n            import tkinter\n            from tkinter import filedialog\n            root = tkinter.Tk()\n            root.withdraw()\n            root.attributes('-topmost', True)\n            got = filedialog.askdirectory(parent=root, initialdir=str(start), mustexist=False,\n                                          title='Nullovation City: the folder for Claude Code\\'s session notes')\n            root.destroy()\n            return pathlib.Path(got) if got else None\n        except Exception:\n            pass\n    try:\n        typed = input('Paste the folder\\'s path, or press Enter for ' + str(start) + ': ').strip().strip('\"')\n    except (EOFError, KeyboardInterrupt):\n        return None\n    return pathlib.Path(typed) if typed else pathlib.Path(start)\n\n\ndef now_ms():\n    return int(time.time() * 1000)\n\n\ndef one_line(text, n):\n    for line in str(text or '').splitlines():\n        line = ' '.join(line.split())\n        if line:\n            return line if len(line) <= n else line[:n - 3].rstrip() + '...'\n    return ''\n\n\ndef read_copy(prompt):\n\n\n    lines = str(prompt or '').splitlines()[:12]\n    task = project = ident = head_of = ''\n    for line in lines:\n        s = line.strip()\n        for head in ('# Task:', '# Note:', '# Milestone:'):\n            if not task and s.startswith(head):\n                task, head_of = one_line(s[len(head):], 160), head\n        if not project and s.startswith('Project:'):\n            project = one_line(s[len('Project:'):], 160)\n        if not ident and head_of == '# Task:' and s.startswith('Task id:') and re.match(r'^[A-Za-z0-9_-]{1,60}$', s[len('Task id:'):].strip()):\n            ident = s[len('Task id:'):].strip()\n    return project, task, ident\n\n\nCOPY_MARKS = ('# Task:', '# Note:', '# Milestone:')\n\n\ndef ask_line(prompt):\n\n\n\n    lines = str(prompt or '').splitlines()\n    i = 0\n    while i < len(lines) and (not lines[i].strip() or re.match(r'\\s*((Project|Leader):|\\[T3 Code: )', lines[i])):\n        i += 1\n    return one_line('\\n'.join(lines[i:]), 160) or one_line(prompt, 160)\n\n\ndef copy_in(transcript):\n\n\n\n\n    path = pathlib.Path(str(transcript or ''))\n    if not transcript or not path.is_file():\n        return '', '', ''\n    project = task = ident = ''\n    with open(path, encoding='utf-8', errors='replace') as f:\n        for line in f:\n            if not any(m in line for m in COPY_MARKS):\n                continue\n            try:\n                e = json.loads(line)\n            except Exception:\n                continue\n            if not isinstance(e, dict) or e.get('type') != 'user' or e.get('isMeta') or e.get('isCompactSummary'):\n                continue\n            c = (e.get('message') or {}).get('content')\n            if isinstance(c, list):\n                c = next((b.get('text') for b in c if isinstance(b, dict) and b.get('type') == 'text'), None)\n            if not isinstance(c, str) or re.match(r'\\s*<[a-zA-Z][\\w-]*[\\s>]', c):\n                continue\n            p, t, i = read_copy(c)\n            if t:\n                project, task, ident = p, t, i\n    return project, task, ident\n\n\n\n\n\n\n\n\n\n\n\n\n\nBG_DEFAULT_MS = 30 * 60 * 1000\nBG_MAX_MS = 2 * 3600 * 1000\nBG_MARGIN_MS = 2 * 60 * 1000\nBG_MARKS = ('backgroundTaskId', '\"taskId\"', 'run_in_background', '\"Monitor\"', 'task-notification', 'TaskStop', 'KillShell', 'async_launched')\n\n\nBG_TYPES = {'shell': BG_DEFAULT_MS, 'monitor': BG_DEFAULT_MS, 'MCP task': BG_DEFAULT_MS, 'subagent': BG_MAX_MS, 'workflow': BG_MAX_MS}\n\n\ndef stamp_ms(text):\n    try:\n        return int(datetime.datetime.fromisoformat(str(text).replace('Z', '+00:00')).timestamp() * 1000)\n    except Exception:\n        return 0\n\n\ndef notice_text(e):\n\n\n    kind, s = e.get('type'), None\n    if kind == 'queue-operation':\n        s = e.get('content')\n    elif kind == 'attachment':\n        a = e.get('attachment')\n        s = a.get('prompt') if isinstance(a, dict) and a.get('type') == 'queued_command' else None\n    elif kind == 'user':\n        c = (e.get('message') or {}).get('content')\n        if isinstance(c, list):\n            c = next((b.get('text') for b in c if isinstance(b, dict) and b.get('type') == 'text'), None)\n        s = c\n    return s if isinstance(s, str) and s.lstrip().startswith('<task-notification>') else ''\n\n\ndef still_running(transcript, now):\n\n    path = pathlib.Path(str(transcript or ''))\n    if not transcript or not path.is_file():\n        return {}\n    uses, deadline, ended = {}, {}, set()\n    with open(path, encoding='utf-8', errors='replace') as f:\n        for line in f:\n            if not any(m in line for m in BG_MARKS):\n                continue\n            try:\n                e = json.loads(line)\n            except Exception:\n                continue\n            if not isinstance(e, dict) or e.get('isSidechain'):\n                continue\n            text = notice_text(e)\n            if text:\n                m = re.search(r'<task-id>\\s*([\\w-]+)\\s*</task-id>', text)\n                if m and '<status>' in text:\n                    ended.add(m.group(1))\n                continue\n            c = (e.get('message') or {}).get('content')\n            for b in c if isinstance(c, list) else []:\n                if not isinstance(b, dict):\n                    continue\n                if b.get('type') == 'tool_use':\n                    i = b.get('input') if isinstance(b.get('input'), dict) else {}\n                    name = str(b.get('name') or '')\n                    if name in ('TaskStop', 'KillShell'):\n                        ended.update(v for k, v in i.items() if k in ('task_id', 'shell_id', 'id') and isinstance(v, str))\n                    elif i.get('run_in_background') is True or name == 'Monitor':\n                        uses[b.get('id')] = (name, i)\n                elif b.get('type') == 'tool_result' and not b.get('is_error'):\n                    r = e.get('toolUseResult')\n                    if not isinstance(r, dict):\n                        continue\n                    name, i = uses.get(b.get('tool_use_id')) or ('', {})\n                    if r.get('status') == 'async_launched':\n                        task, wait = r.get('taskId') or r.get('agentId'), BG_MAX_MS\n                    else:\n                        task = r.get('backgroundTaskId') or (r.get('taskId') if name == 'Monitor' else None)\n                        wait = BG_MAX_MS if r.get('persistent') else r.get('timeoutMs') if name == 'Monitor' else i.get('timeout')\n                    if not isinstance(task, str) or not task:\n                        continue\n                    if not isinstance(wait, (int, float)) or isinstance(wait, bool) or wait <= 0:\n                        wait = BG_DEFAULT_MS\n                    deadline[task] = (stamp_ms(e.get('timestamp')) or now) + min(wait, BG_MAX_MS) + BG_MARGIN_MS\n    return {t: d for t, d in deadline.items() if t not in ended}\n\n\ndef left_running(event, now):\n\n\n    known, listed = still_running(event.get('transcript_path'), now), event.get('background_tasks')\n    if isinstance(listed, list):\n        out = []\n        for t in listed:\n            limit = BG_TYPES.get(t.get('type')) if isinstance(t, dict) else None\n            if limit == BG_MAX_MS:\n                out.append(now + limit + BG_MARGIN_MS)\n            elif limit:\n                out.append(known.get(t.get('id')) or now + limit + BG_MARGIN_MS)\n    else:\n        out = list(known.values())\n    return sorted(d for d in out if d > now)\n\n\n\n\ndef log_error(folder, message):\n    try:\n        path = pathlib.Path(folder) / 'hook-errors.log'\n        if path.exists() and path.stat().st_size > 64 * 1024:\n            path.unlink()\n        with open(path, 'a', encoding='utf-8') as f:\n            f.write(time.strftime('%Y-%m-%d %H:%M:%S') + ' ' + message + '\\n')\n    except Exception:\n        pass\n\n\ndef write_atomic(path, data):\n    tmp = path.with_name(path.name + '.' + str(os.getpid()) + '.tmp')\n    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')\n    for attempt in range(8):\n        try:\n            os.replace(str(tmp), str(path))\n            return\n        except PermissionError:\n            time.sleep(0.05 * (attempt + 1))\n    try:\n        tmp.unlink()\n    except Exception:\n        pass\n    raise PermissionError('could not replace ' + path.name)\n\n\ndef prune(folder):\n    cutoff = time.time() - STALE_DAYS * 86400\n    for f in pathlib.Path(folder).iterdir():\n        try:\n            if f.suffix == '.json' and f.stat().st_mtime < cutoff:\n                f.unlink()\n            elif f.name.endswith('.tmp') and f.stat().st_mtime < time.time() - 3600:\n                f.unlink()\n        except Exception:\n            pass\n\n\nTHOUGHT_MAX = 240\nTHOUGHT_TAIL = 512 * 1024\n\n\n\ndef gist(text):\n    t = ' '.join(str(text).split())\n    if len(t) <= THOUGHT_MAX:\n        return t\n    tail = t[-THOUGHT_MAX:]\n    m = re.search(r'(?<=[.!?])\\s+', tail)\n    return chr(0x2026) + (tail[m.end():] if m and m.end() < len(tail) - 40 else tail.lstrip())\n\n\n\n\ndef latest_thought(path):\n    if not path:\n        return ''\n    p = pathlib.Path(path)\n    size = p.stat().st_size\n    with open(p, 'rb') as f:\n        f.seek(max(0, size - THOUGHT_TAIL))\n        lines = f.read().decode('utf-8', 'replace').splitlines()\n    if size > THOUGHT_TAIL:\n        lines = lines[1:]\n    for line in reversed(lines):\n        if '\"thinking\"' not in line:\n            continue\n        try:\n            d = json.loads(line)\n        except Exception:\n            continue\n        if not isinstance(d, dict) or d.get('type') != 'assistant' or d.get('isSidechain'):\n            continue\n        content = d['message'].get('content') if isinstance(d.get('message'), dict) else None\n        for c in reversed(content if isinstance(content, list) else []):\n            if isinstance(c, dict) and c.get('type') == 'thinking' and str(c.get('thinking') or '').strip():\n                return gist(c['thinking'])\n    return ''\n\n\ndef hook(state, folder):\n    at = now_ms()\n    folder = pathlib.Path(folder)\n    try:\n        raw = sys.stdin.buffer.read().decode('utf-8', 'replace')\n        event = json.loads(raw) if raw.strip() else {}\n        session = str(event.get('session_id') or '').strip()\n        if not session or any(c in session for c in '/\\\\:*?\"<>|') or state not in STATES:\n            log_error(folder, 'skipped an event without a usable session id: ' + one_line(raw, 200))\n            return\n        folder.mkdir(parents=True, exist_ok=True)\n        if state == 'start':\n            prune(folder)\n        running = []\n        if state == 'done':\n            try:\n                running = left_running(event, at)\n            except Exception as e:\n                log_error(folder, 'reading the transcript: ' + type(e).__name__ + ': ' + str(e))\n            if running:\n                state = 'background'\n        path = folder / (session + '.json')\n        old = {}\n        if path.exists():\n            try:\n                old = json.loads(path.read_text(encoding='utf-8'))\n            except Exception:\n                old = {}\n        if isinstance(old.get('at'), (int, float)) and old['at'] > at:\n            return\n        was = old.get('state')\n\n\n\n        agent, asker = str(event.get('agent_id') or ''), old.get('asker') if was == 'waiting' else None\n        if agent:\n            if state not in ('working', 'waiting') or was in ('done', 'failed', 'ended') and state == 'working':\n                return\n            if was == 'waiting' and asker is not None and asker != agent:\n                return\n            if state == 'working' and was in ('background', 'idle'):\n                state = 'background'\n        if state == 'start':\n            state = was if was in ('working', 'waiting', 'background') else 'idle'\n        elif state == 'idle' and was not in ('working', 'waiting'):\n            state = was or 'idle'\n        data = dict(old)\n        data.update({'v': 1, 'setup': SETUP, 'app': APP, 'kind': 'claude-session', 'session': session, 'state': state,\n                     'event': str(event.get('hook_event_name') or ''), 'at': at})\n        data.setdefault('started', at)\n        if (state != was and not {state, was} <= {'working', 'background'}) or 'since' not in data:\n            data['since'] = at\n        if state == 'background' and running:\n            data['until'] = running[-1]\n        elif state == 'background' and agent:\n            data['until'] = max(old.get('until') or 0, at + BG_DEFAULT_MS + BG_MARGIN_MS)\n        elif state != 'background':\n            data.pop('until', None)\n        name = str(event.get('hook_event_name') or '')\n        if state == 'working' and name == 'PostToolUse':\n            try:\n                thought = latest_thought(event.get('transcript_path'))\n            except Exception as e:\n                thought = ''\n                log_error(folder, 'reading a thought: ' + type(e).__name__ + ': ' + str(e))\n            if thought:\n                data['thought'], data['thoughtAt'] = thought, at\n        if state not in ('working', 'background') or name == 'UserPromptSubmit':\n            data.pop('thought', None)\n            data.pop('thoughtAt', None)\n        if state == 'waiting':\n            name, kind = str(event.get('hook_event_name') or ''), str(event.get('notification_type') or '')\n            data['wait'] = ('question' if name == 'PreToolUse' else 'form' if kind == 'elicitation_dialog'\n                            else 'approval' if name == 'PermissionRequest' or kind == 'permission_prompt' else data.get('wait') or 'approval')\n\n            data['asker'] = asker if name == 'Notification' else agent\n        else:\n            data.pop('wait', None)\n            data.pop('asker', None)\n        if event.get('cwd') and not (agent and old.get('cwd')):\n            data['cwd'] = str(event['cwd'])\n        entry = os.environ.get('CLAUDE_CODE_ENTRYPOINT')\n        if entry:\n            data['entry'] = entry\n        thread = os.environ.get('T3CODE_THREAD_ID') or ''\n        if re.match(r'^[A-Za-z0-9._:-]{1,80}$', thread):\n            data['thread'] = thread\n        prompt = event.get('prompt') if name == 'UserPromptSubmit' and not agent else None\n        if prompt and re.match(r'\\s*<[a-zA-Z][\\w-]*[\\s>]', prompt):\n            prompt = None\n        if prompt:\n            project, task, ident = read_copy(prompt)\n            if project:\n                data['project'] = project\n            if task:\n                data['task'] = task\n                data.pop('taskId', None)\n                if ident:\n                    data['taskId'] = ident\n            data['ask'] = ask_line(prompt)\n            data.pop('reply', None)\n        if not old and not data.get('task'):\n            try:\n                project, task, ident = copy_in(event.get('transcript_path'))\n            except Exception as e:\n                project = task = ident = ''\n                log_error(folder, 'reading the copy: ' + type(e).__name__ + ': ' + str(e))\n            if task:\n                data['task'] = task\n                if ident:\n                    data['taskId'] = ident\n                if project and not data.get('project'):\n                    data['project'] = project\n        if state in ('done', 'background') and event.get('last_assistant_message'):\n            data['reply'] = one_line(event['last_assistant_message'], 240)\n        write_atomic(path, data)\n    except Exception as e:\n        log_error(folder, state + ': ' + type(e).__name__ + ': ' + str(e))\n\n\n\n\ndef ours(handler):\n    if not isinstance(handler, dict):\n        return False\n    parts = [str(handler.get('command') or '')] + [str(a) for a in (handler.get('args') or [])]\n    return any(p.replace('\\\\', '/').endswith('/' + NAME) or p == NAME for p in parts)\n\n\ndef strip_ours(hooks):\n\n    out = {}\n    for event, groups in hooks.items():\n        if not isinstance(groups, list):\n            out[event] = groups\n            continue\n        kept = []\n        for g in groups:\n            if isinstance(g, dict) and isinstance(g.get('hooks'), list):\n                hs = [h for h in g['hooks'] if not ours(h)]\n                if hs:\n                    kept.append(dict(g, hooks=hs))\n                elif not g['hooks']:\n                    kept.append(g)\n            else:\n                kept.append(g)\n        if kept:\n            out[event] = kept\n    return out\n\n\ndef load_settings(path):\n    if not path.exists():\n        return {}\n    text = path.read_text(encoding='utf-8-sig')\n    if not text.strip():\n        return {}\n    data = json.loads(text)\n    if not isinstance(data, dict):\n        raise ValueError('it does not hold a JSON object')\n    return data\n\n\ndef save_settings(path, data):\n    path.parent.mkdir(parents=True, exist_ok=True)\n    tmp = path.with_name(path.name + '.nullovation-tmp')\n    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')\n    os.replace(str(tmp), str(path))\n\n\ndef handler(state, script, folder):\n    return {'type': 'command', 'command': sys.executable, 'args': [str(script), 'hook', state, str(folder)],\n            'async': True, 'timeout': 10}\n\n\ndef install(folder, quiet=False):\n    folder = pathlib.Path(folder).expanduser().resolve()\n    path = settings_path()\n    try:\n        settings = load_settings(path)\n    except Exception as e:\n        print('Your Claude Code settings file could not be read, so nothing changed:')\n        print('  ' + str(path))\n        print('  ' + type(e).__name__ + ': ' + str(e))\n        print('Fix the file (it must be valid JSON), then run this again.')\n        return 1\n    if path.exists():\n        shutil.copy2(str(path), str(path.with_name(path.name + '.nullovation-backup')))\n    script = installed_path()\n    script.parent.mkdir(parents=True, exist_ok=True)\n    if pathlib.Path(__file__).resolve() != script.resolve():\n        shutil.copyfile(__file__, str(script))\n    folder.mkdir(parents=True, exist_ok=True)\n    try:\n        (folder / MARK).write_text(\n            'Claude Code writes here for Nullovation City: one small file per session, from the hooks the setup\\n'\n            'added to ' + str(path) + '.\\n\\n'\n            'In Nullovation City, Settings, Links, Claude Code at work watches this folder.\\n'\n            'To write somewhere else, double-click the setup again and pick another folder.\\n'\n            'To take the hooks out: python \"' + str(script) + '\" --uninstall\\n', encoding='utf-8')\n    except Exception:\n        pass\n    try:\n        save_settings(config_path(), {'app': APP, 'kind': 'claude-folder', 'folder': str(folder),\n                                      'summary': str(folder / 'city' / 'summary.json'), 'inbox': str(folder / 'inbox')})\n    except Exception:\n        pass\n    try:\n        write_atomic(folder / 'claude-setup.json', {'app': APP, 'kind': 'claude-setup', 'setup': SETUP, 'at': now_ms()})\n    except Exception:\n        pass\n    hooks = settings.get('hooks') if isinstance(settings.get('hooks'), dict) else {}\n    hooks = strip_ours(hooks)\n    for event, pairs in HOOKS.items():\n        groups = hooks.setdefault(event, [])\n        for matcher, state in pairs:\n            g = {'hooks': [handler(state, script, folder)]}\n            if matcher:\n                g = {'matcher': matcher, **g}\n            groups.append(g)\n    settings['hooks'] = hooks\n    save_settings(path, settings)\n    print('Claude Code at work is set up.')\n    print('  Hooks added to ' + str(path) + ' (the old file is beside it as settings.json.nullovation-backup).')\n    print('  The hooks run ' + str(script))\n    print('  Sessions are written to this folder:')\n    print('    ' + str(folder))\n    print('In Nullovation City, Settings, Links, Claude Code at work must watch that same folder.')\n    if os.name == 'nt' and not quiet:\n        try:\n            import subprocess\n            subprocess.run(['clip'], input=str(folder).encode('utf-16-le'), check=True)\n            print('The folder\\'s path is on your clipboard: paste it into the picker\\'s address bar.')\n        except Exception:\n            pass\n    print('Claude Code picks the hooks up by itself; sessions already open may need a restart.')\n    return 0\n\n\ndef uninstall():\n    path = settings_path()\n    try:\n        settings = load_settings(path)\n    except Exception as e:\n        print('Your Claude Code settings file could not be read, so nothing changed: ' + type(e).__name__ + ': ' + str(e))\n        return 1\n    hooks = settings.get('hooks')\n    if isinstance(hooks, dict):\n        hooks = strip_ours(hooks)\n        if hooks:\n            settings['hooks'] = hooks\n        else:\n            settings.pop('hooks', None)\n        save_settings(path, settings)\n    script = installed_path()\n    if script.exists() and pathlib.Path(__file__).resolve() != script.resolve():\n        script.unlink()\n    if config_path().exists():\n        config_path().unlink()\n    print('Took the Nullovation City hooks out of ' + str(path) + '. Every other setting is as it was.')\n    print('The folder of session files stays; delete it if you like.')\n    return 0\n\n\ndef status(folder):\n    folder = pathlib.Path(folder).expanduser()\n    files = sorted(folder.glob('*.json')) if folder.is_dir() else []\n    if not files:\n        print('No sessions in ' + str(folder) + ' yet.')\n        return 0\n    for f in files:\n        try:\n            d = json.loads(f.read_text(encoding='utf-8'))\n        except Exception:\n            continue\n        ago = max(0, (now_ms() - int(d.get('at') or 0)) // 60000)\n        print('%-8s %4d min ago  %s  %s' % (d.get('state'), ago, d.get('cwd', ''), d.get('task') or d.get('ask') or ''))\n    return 0\n\n\ndef main(argv):\n    if argv[:1] == ['hook']:\n        if len(argv) >= 3:\n            hook(argv[1], argv[2])\n        return 0\n    folder = current_folder() or default_folder()\n    if '--folder' in argv:\n        i = argv.index('--folder')\n        if i + 1 >= len(argv):\n            print('--folder needs a path.')\n            return 2\n        folder = pathlib.Path(argv[i + 1])\n    if '--help' in argv or '-h' in argv:\n        print('\\n\\n'.join(part for part in __doc__.strip().split('\\n\\n') if 'nullovation-claude-status.py' in part))\n        return 0\n    if '--uninstall' in argv:\n        code = uninstall()\n    elif '--status' in argv:\n        code = status(folder)\n    elif '--update' in argv and current_folder() is None:\n        print('Claude Code at work is not set up on this PC, so there is nothing to update.')\n        code = 1\n    else:\n        asking = '--ask' in argv or (not argv and sys.stdin is not None and sys.stdin.isatty())\n        picked = ask_folder(folder) if asking else folder\n        if picked is None:\n            print('Nothing changed.')\n            code = 0\n        else:\n            code = install(picked, quiet='--update' in argv)\n    if '--no-pause' not in argv and sys.stdin is not None and sys.stdin.isatty():\n        try:\n            input('\\nPress Enter to close.')\n        except (EOFError, KeyboardInterrupt):\n            pass\n    return code\n\n\nif __name__ == '__main__':\n    sys.exit(main(sys.argv[1:]))\n";
@@ -34225,9 +34280,9 @@ const Chat = (() => {
       if (m(/Finish the attack, /)) return F(m(/Push nothing: /) ? 'Every task is merged: the full tests. The push waits for you' : 'Every task is merged: the full tests, then the push');
       return F(m(/^- Merge this branch now:/m) ? 'The attack sent a branch to merge: ' + task : 'The attack wrote to Claude');
     }
-    if (m(/^(?:Project: .*\n(?:Leader: .*\n)?\n)?# Command: /)) return F('You pressed ' + (name(/^# Command: (.+)$/m) || 'a command'));
+    if (m(/^(?:Project: .*\n(?:Leader: .*\n)?\n)?# Command: /)) return { ...F('You pressed ' + (name(/^# Command: (.+)$/m) || 'a command')), cmd: true };
     if (m(/^# Attack analysis:/)) return F('You asked Claude to read the tasks together');
-    if (m(/^# Take it from here:/)) return F('You pressed Take it from here');
+    if (m(/^# Take it from here:/)) return { ...F('You pressed Take it from here'), cmd: true };
     if (m(/^# Cafe talk/)) return F('The cafe asked Claude for a new talk');
     if (m(/^# Attack review: /)) return F((m(/^Go on with this review/m) ? 'The attack asked Claude to go on with the review of ' : 'The attack asked for a review of ') + (name(/^# Attack review: (.+)$/m) || 'a task'));
     if (m(/^This task goes on in this thread/)) return F('The attack goes on with this task');
@@ -34272,6 +34327,15 @@ const Chat = (() => {
     return h('div', { class: 'ch-row ' + (mine ? 'mine' : 'theirs') + (tail ? ' ch-tail' : '') + (cls ? ' ' + cls : '') }, face, h('div', { class: 'ch-b' + (long === false ? ' ch-long' : '') }, body,
       long === null ? null : h('button', { class: 'ch-all', type: 'button', 'aria-expanded': String(long) }, long ? 'Show less' : 'Show it all'), meta, copy && text.trim() ? copyBtn('ch-copy', 'Copy this message', () => text) : null), foot);
   }
+  /* A command you pressed, yours or the city's (Your Own Commands, Round 1, A1, and his pick of six looks: the fourth): a
+     bubble of its own color, its sign in a square at its front. A click opens it to what Claude got; with no key, on the
+     map, it does not open. */
+  function commandEl(cm, { time = 0, mark = '', on = false, key = '', foot = null, cls = '' }) {
+    const head = [h('span', { class: 'ch-ran-ic', 'aria-hidden': 'true', html: iconSvg(cm.icon, 20) }), h('b', { dir: 'auto' }, cm.name), h('span', { class: 'ch-meta' }, time ? h('time', { title: fmtStamp(time) }, fmtTime(time)) : null, mark ? markEl(mark) : null)];
+    return h('div', { class: 'ch-row mine ch-tail ch-ran' + (on ? ' on' : '') + (cls ? ' ' + cls : '') }, h('div', { class: 'ch-ran-b' },
+      key ? h('button', { class: 'ch-ran-h', type: 'button', 'aria-expanded': String(on), 'data-fold': key, title: on ? null : 'See what Claude got' }, ...head) : h('div', { class: 'ch-ran-h' }, ...head),
+      on ? h('div', { class: 'ch-ran-body' + (cm.plain ? ' plain' : ''), dir: 'auto' }, ...(cm.plain ? wordsOf(cm.words) : [h('div', { class: 'md', dir: 'auto' }, md(cm.words))])) : null), foot);
+  }
   const wordsOf = (text, files = []) => [ChatFiles.shots(files, text), ...(String(text).trim() || !files.length ? String(text).split('\n').map(x => h('p', { dir: 'auto' }, ...ChatFiles.line(x, files))) : [])].filter(Boolean);
   const isLong = text => text.length > 1400 || text.split('\n').length > 18;
   const faceEl = (sp, on = true) => h('span', { class: 'ch-face' }, on ? News.faceOf(sp, 34) : null);
@@ -34291,7 +34355,7 @@ const Chat = (() => {
       const k = 'm' + i.n;
       if (i.by === 'claude') { rows.push({ k, at: i.at, t: answers.get(i.run) === i.n ? 'answer' : 'note', i }); continue; }
       const f = foldOf(i);
-      if (f !== 'skip') rows.push(f ? { k, at: i.at, t: 'fold', i, f } : { k, at: i.at, t: 'mine', text: ownWords(i), files: ChatFiles.held(i), mark: i.read ? 'two' : 'one', late: SendLater.lateOf(id, i, !rows.some(x => x.t === 'mine')) });
+      if (f !== 'skip') rows.push(f ? { k, at: i.at, t: f.cmd ? 'cmd' : 'fold', i, f } : { k, at: i.at, t: 'mine', text: ownWords(i), files: ChatFiles.held(i), mark: i.read ? 'two' : 'one', late: SendLater.lateOf(id, i, !rows.some(x => x.t === 'mine')) });
     }
     /* what the city knows happened there: what Claude added and committed, your answers, and what you just wrote */
     const left = News.leftIn(p, c.lone ? { pages: c.pages } : { thread: id, session: c.s ? c.s.session : '' });
@@ -34319,9 +34383,10 @@ const Chat = (() => {
       const r = all[i], dk = ymd(r.at), nx = all[i + 1], same = nx && nx.t === r.t && ymd(nx.at) === dk;
       if (dk !== day) { day = dk; const name = dayName(r.at); put('d' + dk, name, () => h('div', { class: 'ch-day' }, h('span', null, name))); }
       i++;
+      if (r.t === 'cmd') { commandBlock(r.k, Commands.readBack(p, r.i.text), r.at, r.i.read ? 'two' : 'one'); continue; }
       if (r.t === 'fold') { foldLine(r.k, r.f.words, fmtTime(r.at), r.f.body ? () => [h('div', { class: 'md', dir: 'auto' }, md(r.i.text))] : null, 'mid'); continue; }
       /* what Claude says first after your words is its reply to them, so it shows as one; the rest of its notes fold */
-      const first = r.t === 'note' && i > 1 && ['mine', 'sent', 'reply'].includes(all[i - 2].t);
+      const first = r.t === 'note' && i > 1 && ['mine', 'cmd', 'sent', 'reply'].includes(all[i - 2].t);
       if (r.t === 'note' && !first) {
         const run = [r];
         while (i < all.length && all[i].t === 'note' && ymd(all[i].at) === dk) run.push(all[i++]);
@@ -34342,12 +34407,19 @@ const Chat = (() => {
         mineBlock(r.k, { text: e.qs.map(q => q.a).join('\n'), files: e.files, at: r.at, mark: e.st === 'one' ? 'two' : e.st, e }, true);
       } else mineBlock(r.k, r.t === 'sent' ? { text: r.e.text, files: r.e.files, at: r.at, mark: r.e.st, queued: r.e.queued && r.e.st === 'one', e: r.e } : r, !(same && r.t === 'mine'));
     }
+    function badFoot(e, mark) { return mark === 'bad' ? h('div', { class: 'ch-bad' }, h('span', null, /^(No word|The city was)/.test(e.why || '') ? e.why : 'Not sent: ' + (e.why || 'T3 did not take it.')),
+      h('button', { class: 'btn btn-small ch-again', type: 'button', 'data-sent': e.id }, 'Send it'),
+      h('button', { class: 'icon-btn ch-forget', type: 'button', 'data-sent': e.id, 'aria-label': 'Take it back', title: 'Take it back: it is not sent', html: iconSvg('close', 10) })) : null; }
+    function commandBlock(k, cm, time, mark, e = null) {
+      const on = isOpen(k);
+      put(k, [cm.name, cm.icon, time, mark, on, e ? e.why : ''].join('|'), () => commandEl(cm, { time, mark, on, key: c.key + k, cls: e ? 'pending' : '', foot: badFoot(e, mark) }), null, mark === 'two' ? 'read' : 'mine');
+    }
     function mineBlock(k, r, tail) {
+      const cm = r.e && r.e.body ? Commands.readBack(p, r.e.body) : null;
+      if (cm) { commandBlock(k, cm, r.at, r.mark, r.e); return; }
       const long = isLong(r.text) ? isOpen(k) : null, e = r.e || null, time = r.untimed ? 0 : r.at, files = r.files || [];
       put(k, [r.text.length, files.map(f => f.file + f.name).join(), time, r.mark, tail, long, r.queued, e ? e.why : '', r.late].join(), () => bubbleEl({ mine: true, kids: wordsOf(r.text, files), text: r.text, copy: true, time, mark: r.mark, tail, queued: r.queued, long, cls: e ? 'pending' : '',
-        foot: r.mark === 'bad' ? h('div', { class: 'ch-bad' }, h('span', null, /^(No word|The city was)/.test(e.why || '') ? e.why : 'Not sent: ' + (e.why || 'T3 did not take it.')),
-          h('button', { class: 'btn btn-small ch-again', type: 'button', 'data-sent': e.id }, 'Send it'),
-          h('button', { class: 'icon-btn ch-forget', type: 'button', 'data-sent': e.id, 'aria-label': 'Take it back', title: 'Take it back: it is not sent', html: iconSvg('close', 10) })) : r.late ? h('p', { class: 'sl-late' }, r.late) : null }), null, r.mark === 'two' ? 'read' : 'mine');
+        foot: r.mark === 'bad' ? badFoot(e, r.mark) : r.late ? h('p', { class: 'sl-late' }, r.late) : null }), null, r.mark === 'two' ? 'read' : 'mine');
     }
     function foldLine(k, words, time, body, cls, sig = '') {
       const on = !!body && isOpen(k);
@@ -34360,7 +34432,7 @@ const Chat = (() => {
     if (c.helpers.length) el('helpers', helpersEl(c.helpers));
     /* at work: its latest thought, with the three dots of someone who writes; at its tests, what it runs */
     if (c.run || c.bg) {
-      const heard = all.length && ['mine', 'sent', 'reply'].includes(all[all.length - 1].t);
+      const heard = all.length && ['mine', 'cmd', 'sent', 'reply'].includes(all[all.length - 1].t);
       const t = c.bg ? (c.w && c.w.waits && c.w.waits.length ? 'Now: ' + c.w.waits.join(', ') : c.helpers.length ? 'Waiting for its helpers.' : 'Waiting for a command it runs.') : heard ? 'Reading what you wrote.' : (c.s && c.s.thought) || 'Working on it.';
       put('typing', t, () => h('div', { class: 'ch-row theirs typing' }, faceEl(sp), h('p', { class: 'news-thought ch-thought', dir: 'auto', title: t }, h('span', null, t), h('i', { class: 'ch-dots', 'aria-hidden': 'true' }, h('i'), h('i'), h('i')))),
         had => { const q = had.querySelector('.ch-thought'); q.title = t; q.firstChild.textContent = t; });
@@ -34583,7 +34655,7 @@ const Chat = (() => {
 
   /* ---------- the panel, drawn once and kept: each part again only when what it shows changed ---------- */
   function makeView(size) {
-    const v = { size, pid: '', key: null, sig: {}, blocks: new Map(), stick: true, top: 0, listTop: 0, listLeft: 0, menu: false, agents: false, cmds: false, later: false, c: null, first: false, onPick: null };
+    const v = { size, pid: '', key: null, sig: {}, blocks: new Map(), stick: true, top: 0, listTop: 0, listLeft: 0, menu: false, agents: false, cmds: false, form: null, later: false, c: null, first: false, onPick: null };
     const id = s => s + '-' + size;
     v.who = h('div', { class: 'ch-who' });
     v.bar = h('div', { class: 'ch-bar' });
@@ -34616,7 +34688,7 @@ const Chat = (() => {
     v.root.addEventListener('keydown', e => viewKey(v, e));
     v.root.addEventListener('animationend', e => { const r = e.target.closest('.fresh'); if (r) r.classList.remove('fresh'); });
     arrowKeys(v.under, '.oc-folders .oc-folder-opt');
-    arrowKeys(v.cmd, '.ch-cmd-row');
+    arrowKeys(v.cmd, '.ch-cmd-row, .ch-own-pen');
     arrowKeys(v.more, '.ch-menu button');
     v.cmd.addEventListener('focusout', e => { if (v.cmds && e.relatedTarget && !v.cmd.contains(e.relatedTarget)) { v.cmds = false; drawCmds(v, getProject(v.pid)); } });
     return v;
@@ -34739,18 +34811,28 @@ const Chat = (() => {
   /* Commands, and its list while it is open: what each would do in this building now (77-commands.js). */
   function drawCmds(v, p) {
     if (!p) return;
-    const ls = v.cmds ? Commands.lines(p) : null, id = 'chCmd-' + v.size;
-    fill(v, 'cmd', JSON.stringify([p.id, ls && ls.map(l => [l.id, l.name, l.say, l.off, l.tip])]), () => [
-      h('button', { id, class: 'ch-new ch-cmd' + (ls ? ' on' : ''), type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': String(!!ls), title: 'What ' + News.speakerOf(p).name + ' can do for this building', onclick: () => showCmds(v, !v.cmds) }, 'Commands', h('span', { class: 'ch-cmd-car', 'aria-hidden': 'true', html: iconSvg('caretD', 10) })),
-      ls ? h('div', { class: 'ch-menu ch-cmd-list', role: 'menu', 'aria-labelledby': id }, ls.flatMap(l => [l.rule ? h('div', { class: 'ch-cmd-rule', role: 'separator' }) : null,
-        h('button', { id: id + '-' + l.id, class: 'ch-cmd-row' + (l.off ? ' off' : ''), type: 'button', role: 'menuitem', 'aria-disabled': l.off ? 'true' : null, title: l.tip || null, onclick: () => { if (!l.off) runCmd(v, p, l); } },
-          h('span', { class: 'ch-cmd-ic', 'aria-hidden': 'true', html: iconSvg(l.icon, 16) }), h('span', { class: 'ch-cmd-w' }, h('b', null, l.name), h('span', { dir: 'auto' }, l.say)))])) : null]);
+    const writes = v.cmds && v.form != null, ls = v.cmds && !writes ? Commands.lines(p) : null, id = 'chCmd-' + v.size;
+    fill(v, 'cmd', JSON.stringify([p.id, writes ? v.form : null, ls && ls.map(l => [l.id, l.icon, l.name, l.say, l.off, l.tip])]), () => [
+      h('button', { id, class: 'ch-new ch-cmd' + (v.cmds ? ' on' : ''), type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': String(v.cmds), title: 'What ' + News.speakerOf(p).name + ' can do for this building', onclick: () => showCmds(v, !v.cmds) }, 'Commands', h('span', { class: 'ch-cmd-car', 'aria-hidden': 'true', html: iconSvg('caretD', 10) })),
+      writes ? Commands.form(p, v.form, id, to => { v.form = null; draw(v); toCmd(v, document.getElementById(id + '-' + to)); }) : ls ? h('div', { class: 'ch-menu ch-cmd-list', role: 'menu', 'aria-labelledby': id }, ls.flatMap(l => [l.rule ? h('div', { class: 'ch-cmd-rule', role: 'separator' }) : null,
+        withPen(v, p, l, h('button', { id: id + '-' + l.id, class: 'ch-cmd-row' + (l.off ? ' off' : ''), type: 'button', role: 'menuitem', 'aria-disabled': l.off ? 'true' : null, title: l.tip || null, onclick: () => { if (l.form != null) writeCmd(v, l.form); else if (!l.off) runCmd(v, p, l); } },
+          h('span', { class: 'ch-cmd-ic', 'aria-hidden': 'true', html: iconSvg(l.icon, 16) }), h('span', { class: 'ch-cmd-w' }, h('b', { dir: 'auto' }, l.name), h('span', { dir: 'auto' }, l.say))))])) : null]);
+  }
+  /* One of your own has a pencil at its end, which opens its form. */
+  const withPen = (v, p, l, row) => (!l.own ? row : h('div', { class: 'ch-own-row', role: 'none' }, row,
+    h('button', { id: 'chCmd-' + v.size + '-pen-' + l.own, class: 'icon-btn ch-own-pen', type: 'button', role: 'menuitem', 'aria-label': 'Change ' + l.name, title: 'Change or delete it', html: iconSvg('pencil', 14), onclick: () => writeCmd(v, l.own) })));
+  function writeCmd(v, id) { v.form = id; draw(v); toCmd(v, v.cmd.querySelector('.ch-own .field')); }
+  function toCmd(v, el) {
+    const list = v.cmd.querySelector('.ch-cmd-list');
+    if (list) list.scrollIntoView({ block: 'nearest' });
+    if (el) { el.focus({ preventScroll: true }); if (el.classList.contains('ch-cmd-row')) el.scrollIntoView({ block: 'nearest' }); }
   }
   function showCmds(v, on) {
     v.cmds = on;
     if (on) v.menu = v.agents = false;
+    if (v.form != null && !Commands.touched(getProject(v.pid), v.form)) v.form = null;       // half written it is still there, until Save or Cancel
     draw(v);
-    const list = v.cmd.querySelector('.ch-cmd-list'), to = list ? list.querySelector('.ch-cmd-row:not(.off)') || list.querySelector('.ch-cmd-row') : v.cmd.querySelector('.ch-cmd');
+    const list = v.cmd.querySelector('.ch-cmd-list'), to = list && v.form != null ? list.querySelector('.field') : list ? list.querySelector('.ch-cmd-row:not(.off)') || list.querySelector('.ch-cmd-row') : v.cmd.querySelector('.ch-cmd');
     if (list) list.scrollIntoView({ block: 'nearest' });
     if (to) to.focus({ preventScroll: true });
   }
@@ -34899,7 +34981,7 @@ const Chat = (() => {
       let had = v.blocks.get(b.k);
       if (!had || had.sig !== b.sig) {
         if (had && b.upd) { b.upd(had.el); had.sig = b.sig; } else {
-          const e = b.make(), was = had && had.el.querySelector('.ch-fold-body'), now = e.querySelector('.ch-fold-body');
+          const e = b.make(), was = had && had.el.querySelector('.ch-fold-body, .ch-ran-body'), now = e.querySelector('.ch-fold-body, .ch-ran-body');
           if (!had && !whole && e.classList.contains('pending')) e.classList.add('fresh');       // your words come in from the box
           if (had) had.el.replaceWith(e);
           if (was && now) now.scrollTop = was.scrollTop;
@@ -35067,6 +35149,7 @@ const Chat = (() => {
   /* The box a picture pasted or dropped now goes to: this one's, while it takes what you write. */
   const takes = v => (inView(v) && !v.box.hidden && !v.ta.disabled ? draftKey(v) : '');
   function pasteIn(v, e) {
+    if (v.cmd.contains(e.target)) return;                    // a command's form takes words alone
     const files = ChatFiles.pasted(e), key = files.length ? takes(v) : '';
     if (!key) return;
     e.preventDefault(); e.stopPropagation();
@@ -35145,8 +35228,8 @@ const Chat = (() => {
   function card(p, onPick) {
     if (!mid) mid = makeView('mid');
     const a = document.activeElement;
-    mid.had = mid.root.contains(a) ? { el: a, sel: a === mid.ta ? [a.selectionStart, a.selectionEnd] : null } : null;
-    if (mid.pid !== p.id) { mid.pid = p.id; mid.key = null; mid.sig = {}; mid.menu = mid.agents = mid.cmds = mid.later = false; mid.stick = true; mid.top = mid.listTop = mid.listLeft = 0; }
+    mid.had = mid.root.contains(a) ? { el: a, sel: a.matches('textarea, input[type=text]') ? [a.selectionStart, a.selectionEnd] : null } : null;
+    if (mid.pid !== p.id) { mid.pid = p.id; mid.key = null; mid.sig = {}; mid.menu = mid.agents = mid.cmds = mid.later = false; mid.form = null; mid.stick = true; mid.top = mid.listTop = mid.listLeft = 0; }
     mid.onPick = onPick;
     mid.first = !mid.root.isConnected; draw(mid); mid.first = false;
     mid.place = [mid.stick, mid.top, mid.listTop, mid.listLeft];                // its scrolling, which the page takes away with it
@@ -35164,7 +35247,7 @@ const Chat = (() => {
     showTile(mid);
     mid.had = null;
     speakUp(mid);
-    if (g && g.el.isConnected && !mid.root.contains(document.activeElement)) { g.el.focus({ preventScroll: true }); if (g.sel) try { mid.ta.setSelectionRange(...g.sel); } catch (e) { /* its words changed */ } }
+    if (g && g.el.isConnected && !mid.root.contains(document.activeElement)) { g.el.focus({ preventScroll: true }); if (g.sel) try { g.el.setSelectionRange(...g.sel); } catch (e) { /* its words changed */ } }
     seeing();
   }
   /* Large, over the city (2): Esc, its x, a click outside or the key left of 1 closes it, what is typed kept. */
@@ -35173,7 +35256,7 @@ const Chat = (() => {
     talkedTo(p.id);
     if (!full) full = makeView('full');
     if (pop && full.pid !== p.id) FullView.undock();          // another building's note or task does not stay beside it
-    if (full.pid !== p.id || !pop) { full.pid = p.id; full.key = null; full.sig = {}; full.menu = full.agents = full.cmds = full.later = false; full.stick = true; full.listTop = full.listLeft = 0; }
+    if (full.pid !== p.id || !pop) { full.pid = p.id; full.key = null; full.sig = {}; full.menu = full.agents = full.cmds = full.later = false; full.form = null; full.stick = true; full.listTop = full.listLeft = 0; }
     if (!pop) {
       back = placeOf();
       const m = h('div', { class: 'modal panel ch-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'The conversations of ' + p.name }, h('div', { class: 'ch-col' }, full.root));
@@ -35282,15 +35365,17 @@ const Chat = (() => {
     const p = getProject(c.pid), items = c.doc ? c.doc.items : [], said = [...items].reverse().find(i => i.by === 'claude');
     const seen = c.w && T3.lastOf(c.w) ? { text: T3.lastOf(c.w), at: (c.w.last && c.w.last.at) || 0 } : null;
     const got = said && (!seen || said.at >= seen.at) ? said : seen || (c.s && c.s.reply ? { text: c.s.reply, at: c.s.at } : null);
-    const own = [...items.filter(i => i.by !== 'claude' && foldOf(i) === null).map(i => ({ text: ownWords(i) || ChatFiles.say(ChatFiles.held(i)), at: i.at, mark: i.read ? 'two' : 'one' })),
-      ...mineIn(c).map(e => ({ text: (e.kind === 'answer' ? e.qs.map(q => q.a).join(', ') : e.text) || ChatFiles.say(e.files || []), at: e.at, mark: e.kind === 'answer' && e.st === 'one' ? 'two' : e.st, id: e.id }))].sort((a, b) => a.at - b.at).pop();
+    const own = [...items.filter(i => i.by !== 'claude' && (foldOf(i) === null || foldOf(i).cmd)).map(i => ({ cm: Commands.readBack(p, i.text), text: ownWords(i) || ChatFiles.say(ChatFiles.held(i)), at: i.at, mark: i.read ? 'two' : 'one' })),
+      ...mineIn(c).map(e => ({ cm: e.body ? Commands.readBack(p, e.body) : null, text: (e.kind === 'answer' ? e.qs.map(q => q.a).join(', ') : e.text) || ChatFiles.say(e.files || []), at: e.at, mark: e.kind === 'answer' && e.st === 'one' ? 'two' : e.st, id: e.id }))].sort((a, b) => a.at - b.at).pop();
     const mine = own && (!got || own.at > got.at) ? own : null;
     if (!got && !mine) return null;
     const open = e => { if (e.target.closest('a, button') || (e.type === 'keydown' && e.key !== 'Enter')) return; e.preventDefault(); e.stopPropagation(); if (where === 'say') News.hide(); openPage(p, c.pages[0].gk); };
     const cut = b => { const x = b.querySelector('.ch-b'), t = b.querySelector('.ch-text'); x.classList.add('ch-cut'); requestAnimationFrame(() => x.classList.toggle('more', t.scrollHeight > t.clientHeight + 3)); if (can()) { x.setAttribute('role', 'button'); x.tabIndex = 0; x.title = 'Open the conversation'; x.addEventListener('click', open); x.addEventListener('keydown', open); } return b; };
+    const notSent = mine => (mine.mark === 'bad' ? h('div', { class: 'ch-bad' }, h('span', null, 'Not sent.'), h('button', { class: 'btn btn-small', type: 'button', onclick: e => { e.stopPropagation(); again(mine.id); } }, 'Send it')) : null);
     const id = c.th ? c.th.id : '';
     return h('div', { class: 'ch-small', onclick: e => ChatLinks.clicked(e, p, id), onpointerover: e => ChatLinks.pointed(e, id) }, got ? cut(bubbleEl({ kids: [md(got.text)], text: got.text, time: got.at, cls: 'noface' })) : null,
-      mine ? bubbleEl({ mine: true, kids: wordsOf(cutWord(mine.text, 240)), text: mine.text, time: mine.at, mark: mine.mark, cls: 'noface', foot: mine.mark === 'bad' ? h('div', { class: 'ch-bad' }, h('span', null, 'Not sent.'), h('button', { class: 'btn btn-small', type: 'button', onclick: e => { e.stopPropagation(); again(mine.id); } }, 'Send it')) : null }) : null);
+      mine ? (mine.cm ? commandEl(mine.cm, { time: mine.at, mark: mine.mark, cls: 'noface', foot: notSent(mine) })
+        : bubbleEl({ mine: true, kids: wordsOf(cutWord(mine.text, 240)), text: mine.text, time: mine.at, mark: mine.mark, cls: 'noface', foot: notSent(mine) })) : null);
   }
   function boxEl(c, where) {
     if (!c.th || !c.th.env || c.approval || c.hookAsks || touchScreen() || !can()) return null;
@@ -35334,11 +35419,16 @@ const Chat = (() => {
    - I'm leaving, and I'm back once told, only while an attack runs in the building (his task "Tell an attack's leader I'm
      leaving, so it goes on without me": "with no attack, there is no such command").
    - Where Claude does not run, on a phone or with T3 kept out of the city, Archive done tasks is there alone.
-   - Later, his word: Commit the changes, commands of his own ("should be per project"), typing / ("I might add /btw or
-     other T3 commands"), the same list on the wheel. */
+   - Commands of his own (Your Own Commands, Round 1), each of one building ("should be per project"), under the city's:
+     a name, what Claude gets, and a sign he picks. A press sends it at once, as a new talk. Add a command and the pencil
+     on a line turn the list into a form; what is half written there waits until Save or Cancel. Only he writes them.
+   - A pressed command stands in the conversation as one: a teal bubble, its sign in a square at its front (readBack).
+   - Later, his word: Commit the changes, typing / ("I might add /btw or other T3 commands"), the same list on the wheel. */
 const Commands = (() => {
   const TRY_AGAIN = 3 * 60e3;                                // how long a task just sent is left alone while T3 answers
   const sentNow = new Map();                                 // a task: when it was sent from here, until its thread is known
+  const CHECK = 'Check what is done', SUGGEST = 'Suggest new tasks', TAKE = 'Take it from here';
+  const CITYS = { [CHECK]: 'tick', [SUGGEST]: 'bulb', [TAKE]: 'leader' };      // the city's own that are a talk with Claude, and their signs
   const CARRIER = 'Pick what to add next';                   // the task a round of suggestions hangs on: a round needs one
 
   /* Why Claude cannot be started from this building, in a few words, or ''. */
@@ -35364,9 +35454,9 @@ const Commands = (() => {
   }
 
   /* ---------- what Claude gets ---------- */
-  /* Each begins with its name, which the panel folds it to ("You pressed Check what is done"). */
+  /* Each begins with its name, which it goes by in the conversation (readBack). */
   function checkText(p) {
-    const L = ['# Command: Check what is done', '', 'Go through this building\'s open tasks and tell me which ones are done already.', '',
+    const L = ['# Command: ' + CHECK, '', 'Go through this building\'s open tasks and tell me which ones are done already.', '',
       '1. Read what each task asks for in the city\'s summary, which the nullovation-city skill finds: its description, its notes and its round. They are listed below.',
       '2. Look for it in the project itself: its files, its history in git, what runs. Only look: change nothing, and start none of them.',
       '3. A task is done only when everything it asks for is there and you saw it. When a part is missing it is half done: say what is left. When you cannot tell from this computer, say so and do not guess.',
@@ -35383,7 +35473,7 @@ const Commands = (() => {
     }
     return L.join('\n');
   }
-  const suggestText = () => ['# Command: Suggest new tasks', '', 'Study this project and suggest what to add to it next, as a decision wizard round I pick from.', '',
+  const suggestText = () => ['# Command: ' + SUGGEST, '', 'Study this project and suggest what to add to it next, as a decision wizard round I pick from.', '',
     '1. Look first: its description, its open and done tasks and its notes in the city\'s summary, which the nullovation-city skill finds, then the project itself in this folder: what it does today, what is half there, and what someone using it would miss.',
     '2. Write the round with the d-wizard skill: at most 10 suggestions, the best first, in one table I answer Add, Idea or No for each. Every one is a task by itself, and says how it is today, what you suggest, and why it is worth it here. Leave out what is a task or an idea in its notes already, and what was decided against.',
     '3. Send it in one update with the nullovation-city skill: add a task named "' + CARRIER + '" and attach the round to it. When that task is open already, attach the round to it and add no other.',
@@ -35406,13 +35496,72 @@ const Commands = (() => {
       ...(away ? [away.on ? line('leave', 'sun', 'I\u2019m back', '', 'What it asks waits for you again', 'What comes up in this attack waits for you again', () => Attack.tell(p, false))
         : line('leave', 'moon', 'I\u2019m leaving', '', away.name + ' goes on with the attack', 'What Claude asks in this attack gets what it recommends, from a minute on, until you\u2019re back. How something looks and what only you know still wait for you', () => Attack.tell(p, true))] : []),
       OneClick.command(p),
-      archive,
       { ...line('next', 'caretR', 'Start the next task', no || (t ? '' : open ? 'None that Claude can start' : 'Nothing open here'), t && t.text, t && (thinks(t) ? 'Claude writes a wizard round on it first: ' : 'Claude starts on it in T3: ') + t.text, x => startNext(p, t, x.open)), rule: true },
-      line('check', 'tick', 'Check what is done', no || (open ? '' : 'Nothing open here'), open === 1 ? 'Looks at the open task' : 'Goes through the ' + open + ' open tasks', 'Claude looks for each in the project, and asks to tick the ones that are done', x => x.talk('Check what is done', checkText(p))),
-      line('suggest', 'bulb', 'Suggest new tasks', no, 'As a wizard round', 'Claude studies the project; what you pick becomes tasks, or ideas in its notes', x => x.talk('Suggest new tasks', suggestText())),
+      line('check', CITYS[CHECK], CHECK, no || (open ? '' : 'Nothing open here'), open === 1 ? 'Looks at the open task' : 'Goes through the ' + open + ' open tasks', 'Claude looks for each in the project, and asks to tick the ones that are done', x => x.talk(CHECK, checkText(p))),
+      line('suggest', CITYS[SUGGEST], SUGGEST, no, 'As a wizard round', 'Claude studies the project; what you pick becomes tasks, or ideas in its notes', x => x.talk(SUGGEST, suggestText())),
+      archive,
+      ...[...ownOf(p).map(c => ({ ...line('own-' + c.id, c.icon, c.name, no, oneLine(c.text), cutWord(c.text, 300), x => x.talk(c.name, '# Command: ' + c.name + '\n\n' + c.text)), own: c.id })),
+        { ...line('add', 'plus', 'Add a command', '', 'For this building only', 'A command you write yourself, in ' + p.name + ' alone'), form: '' }].map((l, i) => (i ? l : { ...l, rule: true })),
     ];
   }
-  return { lines, _test: { next, checkText, suggestText, sentNow } };
+
+  /* ---------- commands of his own ---------- */
+  const ownOf = p => p.commands || [], oneLine = s => String(s).replace(/\s+/g, ' ').trim();
+  const SIGN_NAMES = { chat: 'Speech bubble', terminal: 'Terminal', doc: 'Page', web: 'Globe', star: 'Star', flag: 'Flag', disk: 'Disk', repeat: 'Two arrows', chart: 'Chart', book: 'Book' };
+  const drafts = new Map();                                  // a building and a command, '' for a new one: what is written in its form and not saved
+  const saved = (p, id) => { const c = ownOf(p).find(x => x.id === id); return c ? { name: c.name, text: c.text, icon: c.icon } : { name: '', text: '', icon: COMMAND_SIGNS[0] }; };
+  function touched(p, id) { const d = drafts.get(p.id + '|' + id), c = saved(p, id); return !!d && (d.name !== c.name || d.text !== c.text || d.icon !== c.icon); }
+  function keep(p, list) { if (list.length) p.commands = list; else delete p.commands; changed(p, { touch: false, redraw: false }); }
+  /* The form, in the list's place. ids begins its parts' ids; back(id) shows the list again, the focus on that line. */
+  function form(p, id, ids, back) {
+    const key = p.id + '|' + id, was = ownOf(p).some(c => c.id === id), d = (touched(p, id) && drafts.get(key)) || saved(p, id), here = 'own-' + id;
+    drafts.set(key, d);
+    const ready = () => !!oneLine(d.name) && !!d.text.trim(), leave = to => { drafts.delete(key); back(to); };
+    const save = () => {
+      if (!ready()) return;
+      const c = { id: id || uid('cm'), name: oneLine(d.name), text: d.text.trim(), icon: d.icon }, l = [...ownOf(p)], i = l.findIndex(x => x.id === c.id);
+      if (i < 0) l.push(c); else l[i] = c;
+      keep(p, l);
+      leave('own-' + c.id);
+    };
+    const remove = () => {
+      const i = ownOf(p).findIndex(c => c.id === id), c = ownOf(p)[i];
+      if (!c) { leave('add'); return; }
+      keep(p, ownOf(p).filter(x => x !== c));
+      leave('add');
+      toast('Deleted the command ' + c.name + '.', '', { label: 'Undo', run: () => {
+        const q = getProject(p.id);
+        if (!q || ownOf(q).some(x => x.id === c.id)) return;
+        keep(q, [...ownOf(q).slice(0, i), c, ...ownOf(q).slice(i)]);
+        Chat.refresh();
+      } });
+    };
+    const go = h('button', { id: ids + '-save', class: 'btn btn-accent btn-small', type: 'button', onclick: save }, 'Save');
+    const fit = () => { text.style.height = 'auto'; text.style.height = clamp(text.scrollHeight + 4, 96, 280) + 'px'; };
+    const name = h('input', { id: ids + '-name', class: 'field', type: 'text', dir: 'auto', maxlength: '60', autocomplete: 'off', placeholder: 'Two or three words', oninput: () => { d.name = name.value; go.disabled = !ready(); },
+      onkeydown: e => { if (e.key === 'Enter' && !e.isComposing && !e.ctrlKey && !e.metaKey) { e.preventDefault(); text.focus(); } } });
+    const text = h('textarea', { id: ids + '-text', class: 'field', rows: '4', dir: 'auto', maxlength: '8000', placeholder: 'Write it as you would to ' + News.speakerOf(p).name, oninput: () => { d.text = text.value; go.disabled = !ready(); fit(); } });
+    name.value = d.name; text.value = d.text; go.disabled = !ready();
+    const signs = h('div', { class: 'ch-own-signs', role: 'group', 'aria-label': 'Sign' }, COMMAND_SIGNS.map(s => h('button', { class: 'ch-own-sign', type: 'button', 'data-sign': s, 'aria-pressed': String(s === d.icon), 'aria-label': SIGN_NAMES[s], title: SIGN_NAMES[s], html: iconSvg(s, 16),
+      onclick: () => { d.icon = s; for (const b of signs.children) b.setAttribute('aria-pressed', String(b.dataset.sign === s)); } })));
+    arrowKeys(signs, '.ch-own-sign');
+    requestAnimationFrame(() => { if (text.isConnected) fit(); });
+    return h('div', { class: 'ch-menu ch-cmd-list ch-own', role: 'group', 'aria-labelledby': ids + '-title', onkeydown: e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); e.stopPropagation(); save(); } } },
+      h('div', { class: 'ch-own-h' }, h('button', { id: ids + '-back', class: 'icon-btn', type: 'button', 'aria-label': 'Back to the commands', title: 'Back to the commands: what you wrote waits here', html: iconSvg('caretR', 11), onclick: () => back(was ? here : 'add') }), h('b', { id: ids + '-title' }, was ? 'Change the command' : 'Add a command')),
+      h('label', { for: ids + '-name' }, 'Name'), name, h('label', { for: ids + '-text' }, 'What Claude gets'), text, h('p', { class: 'ch-own-l' }, 'Sign'), signs,
+      h('div', { class: 'ch-own-foot' }, go, h('button', { id: ids + '-cancel', class: 'btn btn-quiet btn-small', type: 'button', onclick: () => leave(was ? here : 'add') }, 'Cancel'),
+        was ? h('button', { id: ids + '-delete', class: 'icon-btn ch-own-del', type: 'button', 'aria-label': 'Delete this command', title: 'Delete this command', html: iconSvg('bin', 16), onclick: remove }) : null));
+  }
+
+  /* A command as it stands in the conversation, read from what Claude got: its name, its sign, and its words without the
+     lines the city puts over them. plain: his own words, shown as typed. null for any other message. */
+  function readBack(p, text) {
+    const m = /^(?:Project: .*\n(?:Leader: .*\n)?\n)?# (?:Command: (.+)|(Take it from here): .*(?:\nProject: .*)?(?:\nLeader: .*)?)(?:\n+|$)/.exec(String(text).trim());
+    if (!m) return null;
+    const name = (m[1] || m[2]).trim(), c = ownOf(p).find(x => x.name === name);
+    return { name, icon: c ? c.icon : CITYS[name] || COMMAND_SIGNS[0], words: String(text).trim().slice(m[0].length).trim(), plain: !!c || !CITYS[name] };
+  }
+  return { lines, form, touched, readBack, _test: { next, checkText, suggestText, sentNow } };
 })();
 
 /* The leaders' news (Leader UX, piece 3, 0.1.59): each leader brings its own buildings' news, news nobody else gives,

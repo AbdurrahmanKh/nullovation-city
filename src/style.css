@@ -2523,6 +2523,31 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .ch-cmd-list .ch-cmd-row.off { cursor: default; }
 .ch-cmd-row.off > * { opacity: .55; }
 .ch-cmd-row.off:hover { background: none; }
+.ch-cmd-list { max-height: min(640px, calc(100vh - 210px)); overflow-y: auto; scrollbar-width: thin; scrollbar-color: #5B5278 transparent; }
+/* a building's own commands (Your Own Commands, Round 1): a pencil at a line's end, and the form in the list's place */
+.ch-own-row { position: relative; }
+.ch-own-row:hover, .ch-own-row:focus-within { background: var(--hover); }
+.ch-own-row:hover .ch-cmd-w, .ch-own-row:focus-within .ch-cmd-w { padding-inline-end: 30px; }
+.ch-menu .ch-own-pen { position: absolute; top: 50%; right: 8px; translate: 0 -50%; display: grid; place-items: center; width: 30px; height: 30px; padding: 0; opacity: 0; }
+.ch-own-row:hover .ch-own-pen, .ch-menu .ch-own-pen:focus-visible { opacity: 1; }
+@media (hover: none) { .ch-menu .ch-own-pen { opacity: .8; } .ch-own-row .ch-cmd-w { padding-inline-end: 30px; } }
+.ch-menu.ch-own { display: grid; gap: 6px; box-sizing: border-box; width: min(340px, calc(100vw - 44px)); padding: 10px 12px 12px; }
+.ch-menu.ch-own button { width: auto; }
+.ch-own label, .ch-own .ch-own-l { margin: 4px 0 0; font-size: 12.5px; color: var(--ink-soft); }
+.ch-own .field { box-sizing: border-box; width: 100%; padding: 7px 9px; font-size: 14px; }
+.ch-own textarea { resize: none; line-height: 1.45; scrollbar-width: thin; }
+.ch-own-h { display: flex; align-items: center; gap: 6px; margin: -2px 0 0 -6px; }
+.ch-own-h b { font-size: 14.5px; font-weight: 600; }
+.ch-menu.ch-own .ch-own-h .icon-btn { display: grid; place-items: center; width: 30px; height: 30px; padding: 0; }
+.ch-own-h svg { transform: scaleX(-1); }
+.ch-own-signs { display: flex; flex-wrap: wrap; gap: 4px; }
+.ch-menu.ch-own .ch-own-sign { display: grid; place-items: center; width: 27px; height: 30px; padding: 0; }
+.ch-own .ch-own-sign[aria-pressed="true"] { background: #4B3D7A; box-shadow: 0 0 0 1px #B9A4F2; }
+.ch-own-foot { display: flex; align-items: center; gap: 8px; margin-top: 8px; }
+.ch-own-foot .btn { display: inline-flex; padding: 6px 13px; }
+.ch-own-foot .btn-accent, .ch-own-foot .btn-accent:is(:hover, :focus-visible) { background: var(--accent-btn); }
+.ch-own-foot .btn-accent:disabled { background: #3A3354; color: var(--muted); }
+.ch-menu.ch-own .ch-own-del { display: grid; place-items: center; width: 32px; height: 32px; margin-inline-start: auto; padding: 0; }
 .ch-cmd-rule { height: 1px; margin: 5px 10px; background: #5B5278; }
 .ch-new:hover, .ch-new.on { background: var(--hover); color: var(--ink); }
 .ch-new.on { box-shadow: 0 -2px 0 0 var(--ld), 0 2px 0 0 var(--ld), -2px 0 0 0 var(--ld), 2px 0 0 0 var(--ld); }
@@ -2640,6 +2665,22 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .ch-row:hover .ch-copy, .ch-copy:focus-visible, .ch-copy.done { opacity: 1; }
 @media (hover: none) { .ch-copy { opacity: .7; } }
 .ch-text .ch-cutoff { font-size: 12.5px; font-style: italic; color: var(--muted); }
+/* a command you pressed: a bubble of its own color, its sign in a square at its front */
+.ch-ran-b { --b: #1F5B63; position: relative; min-width: 0; margin: 2px 2px 2px 28px; background: var(--b); box-shadow: 0 -2px 0 0 var(--b), 0 2px 0 0 var(--b), -2px 0 0 0 var(--b), 2px 0 0 0 var(--b); }
+.ch-ran-h { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; min-height: 36px; box-sizing: border-box; padding: 6px 11px 6px 26px; font: inherit; text-align: start; color: #FFFFFF; background: none; border: 0; }
+button.ch-ran-h:hover { background: #2A6C75; }
+.ch-ran-h b { flex: 1; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.ch-full .ch-ran-h b { font-size: 15px; }
+.ch-ran-ic { position: absolute; left: -20px; top: 0; display: grid; place-items: center; width: 36px; height: 36px; background: #16121F; box-shadow: 0 -2px 0 0 #5CC9C4, 0 2px 0 0 #5CC9C4, -2px 0 0 0 #5CC9C4, 2px 0 0 0 #5CC9C4; }
+.ch-ran-ic svg { display: block; }
+.ch-ran-h .ch-meta { position: static; flex: none; align-self: flex-end; margin-inline-start: 7px; padding-bottom: 1px; color: #B4E0DE; }
+.ch-ran .ch-mark:not(.two, .bad) { color: #B4E0DE; }
+.ch-ran-body { margin: 0 11px 0 26px; padding: 7px 0 9px; max-height: 240px; overflow-y: auto; scrollbar-width: thin; font-size: 14px; line-height: 1.5; color: #E3F4F2; border-top: 1px solid rgba(255, 255, 255, .2); overflow-wrap: anywhere; }
+.ch-ran-body.plain p { min-height: 1em; margin: 0; white-space: pre-wrap; }
+.ch-ran-body .md { --gap: 8px; font-size: 13.5px; white-space: normal; }
+.ch-ran-body .md :is(.md-h1, .md-h2, .md-h3, .md-h4) { font-size: 15px; }
+.ch-ran-body .md code { background: #17464D; }
+.ch-ran-body .md li::marker { color: #B4E0DE; }
 /* what is folded to a line, and what only says something happened */
 .ch-fold { max-width: 88%; min-width: 0; }
 .ch-fold.mid { align-self: center; max-width: 94%; margin: 3px 0; }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.21 (2027-01-01)
+
+Your own commands in a leader's list, and a pressed command that looks like one (his task "Add my own commands to a project's leader", Your Own Commands, Round 1).
+- **Add a command,** at the foot of a leader's Commands list, writes one for that building alone: a name, what Claude gets, and a sign picked from ten. A press sends it at once, as a new talk.
+- **Changing one:** a pencil on its line opens the form in the list's place, and the bin there deletes it, with Undo. What is half written waits while the page stays open, until Save or Cancel.
+- **Kept with the building:** the commands sync to your other PC, merged one by one, and go along with an exported project.
+- **A pressed command in the conversation** is a teal bubble with its sign in a square, in place of the small grey line, the city's own included: Check what is done, Suggest new tasks and Take it from here. A click opens it to what Claude got.
+- **The list's order:** Archive done tasks moved from the attack's group to the tasks' group.
+
 ## 1.2.20 (2027-01-01)
 
 Quill has his own screen: every round that waits for you, in one place (his task "Give Quill his own screen for the rounds that wait for me", Quill's Screen, Round 1).
