@@ -192,7 +192,10 @@ with sync_playwright() as p:
     ok('looked at: what it came to, its leader saying it', (texts('.atk-row-title'), texts('.atk-state')) == (G[:3], ['Merged, 1.0.1', 'Merged, 1.0.2', 'Merged, 1.0.3']) and not has('.atk-pick'), (texts('.atk-row-title'), texts('.atk-state'), text('#atkLeadLine')))
     pg.mouse.move(1400, 900); pg.screenshot(path=str(SHOTS / 'test118_over.png'))
     tile('New attack'); pg.wait_for_timeout(200)
-    ok('then its tile goes, and it is in Past attacks', [x['name'] for x in tiles()] == ['Home budget', 'Recipe box', 'New attack'] and 'Garden planner' in (texts('.atk-past .atk-past-item') or [''])[0], (tiles(), texts('.atk-past .atk-past-item')))
+    ok('its tile stays when you leave it, and it is not in Past attacks yet (1.3.1)', [x['name'] for x in tiles()] == ['Garden planner', 'Home budget', 'Recipe box', 'New attack'] and not texts('.atk-past .atk-past-item'), (tiles(), texts('.atk-past .atk-past-item')))
+    away = lambda name: (pg.click(f'.atk-tw:has-text("{name}") .atk-t-x'), pg.wait_for_timeout(200))
+    away('Garden planner')
+    ok('put away with its x, its tile goes, and it is in Past attacks', [x['name'] for x in tiles()] == ['Home budget', 'Recipe box', 'New attack'] and 'Garden planner' in (texts('.atk-past .atk-past-item') or [''])[0], (tiles(), texts('.atk-past .atk-past-item')))
     pg.screenshot(path=str(SHOTS / 'test118_new.png'))
 
     # ---------- the next wave goes on in it, and the last ones end ----------
@@ -206,7 +209,9 @@ with sync_playwright() as p:
     ok('opening it shows the last that ended', shown() == 'Recipe box' and text('.atk-t.on .atk-t-say') == 'Over, 1 merged', tiles())
     for x in ('bu',): ev("(id) => document.querySelector('[data-key=\"tile-' + id + '\"]').click()", x); pg.wait_for_timeout(120)
     tile('New attack'); pg.wait_for_timeout(150)
-    ok('all looked at: no tiles, no tick, all in Past attacks', not tiles() and not btn()['over'] and btn()['n'] == '' and len(texts('.atk-past .atk-past-item')) == 3 and any('Home budget' in x and '3' in x for x in texts('.atk-past .atk-past-item')), (tiles(), btn()))
+    ok('all looked at: no tick on the button, their tiles there still', not btn()['over'] and btn()['n'] == '' and [x['name'] for x in tiles()] == ['Home budget', 'Recipe box', 'New attack'], (tiles(), btn()))
+    away('Home budget'); away('Recipe box')
+    ok('all put away: no tiles, no tick, all in Past attacks', not tiles() and not btn()['over'] and btn()['n'] == '' and len(texts('.atk-past .atk-past-item')) == 3 and any('Home budget' in x and '3' in x for x in texts('.atk-past .atk-past-item')), (tiles(), btn()))
     # ---------- one that ends while a task covers the panel ----------
     T = record('gc', 'garden', 1, 3); view('gc', 'Garden planner', 'garden', {'gc1': 'working'}); watch()
     ok('one that comes from elsewhere does not take the place of New attack while you are in it', shown() == 'New attack', tiles())

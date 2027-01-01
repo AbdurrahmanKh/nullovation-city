@@ -98,7 +98,7 @@ const LEADER_LINES = {
   failed: 'Claude stopped on an error while working on {task}.',
   finished: 'Claude handed {task} back to you.',                             // whether it is done is yours to say (0.1.69)
   answers: 'Your answers are in for {round}: {n} of {total}.',
-  review: 'A second Claude reviewed the attack: {what}.',                       // Extra review's report, once, as the attack ends (1.0.24)
+  review: '{what}',                                                             // what the leader of reviews read, after each wave (Extra Review, Round 2, part 6)
   /* an attack a building's leader made by itself, Take it from here (The One-Click Attack, Round 2, part 6): its branch came
      back to try, or with nothing on it, or it found nothing it can finish */
   back: "We're back. {what}",
@@ -164,8 +164,8 @@ function linePace(n, speed = 1, ms = LINE_MS) {
    is no building's, held by one leader and given out in the City Council, from the Leaders panel (Round 2, K1, his note;
    Round 3, K1). A leader may hold several and lead buildings too (Round 1, A1; Round 2, H1). Whoever holds a position
    says its lines ("anyone in the position can say what they say", Round 1, D1a). Empty, it goes unsaid, but for wizard
-   rounds, which each building's leader then says (Round 2, W1), and the buildings with no leader, whose news the Worker
-   brings (Round 3, N1). Until 0.2.14 Gus and Proxima were the city's own characters, outside the leaders, and Quill was
+   rounds, which each building's leader then says (Round 2, W1), the buildings with no leader, whose news the Worker
+   brings (Round 3, N1), and the reviews, which each building's leader then does (Extra Review, Round 2, part 3). Until 0.2.14 Gus and Proxima were the city's own characters, outside the leaders, and Quill was
    found by his name. */
 const POSITIONS = [
   { id: 'garbage', name: 'The garbage', what: 'The word on the garbage, for every building.', empty: 'No one holds it: the garbage goes unsaid.',
@@ -178,6 +178,8 @@ const POSITIONS = [
     gone: 'The Worker brings the news of the buildings with no leader.' },
   { id: 'secretary', name: 'Your secretary', words: "the secretary's desk", what: 'Your side panel: what you tell it, and what you missed.', empty: 'No one holds it: the side panel stays closed.',
     gone: 'The side panel stays closed.' },
+  { id: 'reviews', name: 'Reviews', what: 'Extra review: reads and tries what Claude finished.', empty: 'No one holds it: each building\'s leader does its reviews.',
+    gone: 'Each building\'s leader does its reviews.' },
 ];
 const POSITION_IDS = POSITIONS.map(x => x.id);
 const positionOf = id => POSITIONS.find(x => x.id === id) || null;

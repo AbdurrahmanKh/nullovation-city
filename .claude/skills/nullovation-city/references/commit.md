@@ -32,6 +32,7 @@ When your work leaves changes for the user to commit, send the commit message in
 
 - `files` are the paths as git names them, from the repository's root.
 - The city shows it read only. To change it, the user replies in the box under it: send the whole message again, and the newer replaces the older on the card.
+- **Reviewed before the commit:** the user can have a second Claude look at it first, with Review it beside Commit and push. When that finds a real problem, a prompt brings you its review file: see each problem under `critical` happen, fix those and only those, commit nothing, and send the whole `commit` message again, with what the fix changed in it. Then write the result file the prompt names. If the user committed meanwhile, the fix is a commit of its own, with its own message and version.
 - None in an attack: its tasks and its merge thread never send `commit`, since the merge commits by itself.
 - None when there is nothing to commit, or when you already committed because he told you to.
 

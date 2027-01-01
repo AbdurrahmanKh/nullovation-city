@@ -410,6 +410,7 @@ const T3 = (() => {
         /* an attack's state and the folder checks for its popup (1.0.0), from a watcher that runs attacks */
         const attacks = Array.isArray(d.attacks) ? d.attacks.filter(x => x && typeof x.id === 'string' && Array.isArray(x.tasks)) : [];
         const folders = d.folders && typeof d.folders === 'object' ? d.folders : null;
+        const looks = Array.isArray(d.looks) ? d.looks.filter(x => x && typeof x.id === 'string' && typeof x.attack === 'string' && typeof x.key === 'string') : [];      // the reviews of everything together, and those asked for by hand
         const branches = Array.isArray(d.branches) ? d.branches.filter(x => x && typeof x.branch === 'string' && typeof x.folder === 'string') : [];   // what waits on the branches attacks left (1.0.21)
         /* T3's models and its default, from a watcher since 1.0.13: the list follows T3, and is kept for when it is away */
         const models = Array.isArray(d.models) ? d.models : null, defs = d.defaults && typeof d.defaults === 'object' ? d.defaults : null;
@@ -417,11 +418,11 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.tracks, d.leaving, d.oneClick, d.setup, d.updating, d.updated, d.updateFailed, d.skill, d.sendsLater, d.later, d.laterSent, d.secretary]]);
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, looks, folders, branches, msig, [d.looking, d.going, d.letting, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.tracks, d.leaving, d.oneClick, d.setup, d.updating, d.updated, d.updateFailed, d.skill, d.sendsLater, d.later, d.laterSent, d.secretary]]);
         moved = !watched || watched.sig !== sig;
         watched = { at: d.at, setup: d.setup, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
-          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, pulling: d.pulling === 1, leaving: d.leaving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, files: d.files === 1, pictures: d.pictures === 1, docs: d.docs === 1, tracks: d.tracks === 1, oneClick: d.oneClick === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
+          attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, reviewing: d.reviewing === 1, looking: d.looking === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, pulling: d.pulling === 1, leaving: d.leaving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, files: d.files === 1, pictures: d.pictures === 1, docs: d.docs === 1, tracks: d.tracks === 1, oneClick: d.oneClick === 1, attacks, looks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof ClaudeInbox !== 'undefined' && Array.isArray(d.commits)) ClaudeInbox.madeByHand(d.commits);   // a commit you made yourself leaves the card
         /* setups that update themselves: whether this watcher takes a newer one, which it took this week, and what stopped a try */
@@ -603,7 +604,7 @@ const T3 = (() => {
       + (watched.organizeError ? ' Settling threads failed: ' + watched.organizeError : '') + taken
       + (!watched.using ? " Run the T3 setup again, and it reads Claude's usage too." : !watched.tuning ? ' Run the T3 setup again, and in an attack each task runs on a model of its own.'
         : !watched.reviewing ? ' Run the T3 setup again, and in an attack a second Claude can review each finished task.' : !watched.several ? ' Run the T3 setup again, and several attacks can run at once.' : !watched.ultracode ? ' Run the T3 setup again, and Ultracode reaches T3.' : !watched.committing ? ' Run the T3 setup again, and a commit you make yourself leaves the leader’s card.'
-        : !watched.readFirst ? ' Run the T3 setup again, and in an attack you can read each task\u2019s code before it is committed.' : !watched.stopping ? ' Run the T3 setup again, and Cancel stops an analysis in T3.' : watched.waving ? (!watched.answering ? ' Run the T3 setup again, and in an attack a round you answered goes on by itself.' : !watched.chats ? ' Run the T3 setup again, and a leader\u2019s panel shows its conversations whole.' : Setups.isOld('t3') ? ' It is from an older setup: run the T3 setup again.' : '') : ' Run the T3 setup again, and the waves of an attack that start by themselves can be changed until they do.');
+        : !watched.readFirst ? ' Run the T3 setup again, and in an attack you can read each task\u2019s code before it is committed.' : !watched.stopping ? ' Run the T3 setup again, and Cancel stops an analysis in T3.' : watched.waving ? (!watched.answering ? ' Run the T3 setup again, and in an attack a round you answered goes on by itself.' : !watched.chats ? ' Run the T3 setup again, and a leader\u2019s panel shows its conversations whole.' : !watched.looking ? ' Run the T3 setup again, and you pick what a second Claude reviews.' : Setups.isOld('t3') ? ' It is from an older setup: run the T3 setup again.' : '') : ' Run the T3 setup again, and the waves of an attack that start by themselves can be changed until they do.');
   }
 
   /* ---------- settling a task's threads (0.1.98, "Ticking the task also closes the T3") ---------- */
@@ -1252,19 +1253,23 @@ const T3 = (() => {
      attack to the watcher; its answer goes to the Attack popup (onAnswer), which keeps the threads on their tasks. With
      do: 'waves' it starts nothing: it gives the watcher the waves to come of a running attack as they are now, their
      tasks' copies with them, so what Claude is told never comes from the folder alone. */
-  async function attack(doc, onAnswer) {
+  async function attack(doc, onAnswer, kind = 't3-attack', what = 'the attack') {
     const no = why();
     if (no) { toast(no + '.', 'error'); return false; }
     const id = newId(), file = 'attack-' + id + '.json';
-    try { await ClaudeWork.write(SUB + '/' + file, JSON.stringify({ app: 'nullovation-city', kind: 't3-attack', version: 1, id, at: Date.now(), ...doc })); } catch (e) {
-      toast('The city could not write the attack into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.', 'error');
+    try { await ClaudeWork.write(SUB + '/' + file, JSON.stringify({ app: 'nullovation-city', kind, version: 1, id, at: Date.now(), ...doc })); } catch (e) {
+      toast('The city could not write ' + what + ' into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.', 'error');
       return false;
     }
     follow('nullovation-t3:attack/' + id);
-    pending.set(id, { p: null, title: 'the attack', name: 'the attack', at: Date.now(), test: false, taken: false, attack: true, file, onAnswer });
+    pending.set(id, { p: null, title: what, name: what, at: Date.now(), test: false, taken: false, attack: true, file, onAnswer });
     watch(0);
     return true;
   }
+  /* Review it (Extra Review, Round 2, part 14): one review asked for by hand, of a merged task or of work that waits for its
+     commit, written and followed the same way, since it carries what the task asked. */
+  const lookAt = (doc, onAnswer) => (!watchLive() || !watched.looking ? (toast((why() || (!watchLive() ? 'The T3 watcher is not running. The T3 setup starts it, in Settings, Links' : LOOKS_OLD)) + '.', 'error'), Promise.resolve(false)) : attack(doc, onAnswer, 't3-look', 'the review'));
+  const LOOKS_OLD = 'Run the T3 setup again, in Settings, Links, so a second Claude can review what you pick';
   /* Carry on and Merge it now, in a running attack (Moving an Attack Along, Round 1, rows 5 and 6): the city asks the
      watcher with t3/go-<id>.json, which names the attack and the task (or finish, its last step) and nothing to say; the
      watcher takes it at its next look and sends its own words into the conversation that stopped. */
@@ -1275,9 +1280,9 @@ const T3 = (() => {
   /* The model and effort of a task in a running attack, or of its merges, changed from its row, and the waves that would
      start by themselves let be (1.0.23), asked the same way with t3/tune-<id>.json; since 1.0.24 Extra review too, on or
      off, and one task on without its review; I read the code first, on or off for the merges still to come; and Wait, on a task
-     that would go on a minute after its round was answered (do hold); and I'm leaving and I'm back, told to an attack's
+     that would go on a minute after its round was answered (do hold); which tasks are reviewed, and everything together (do look); and I'm leaving and I'm back, told to an attack's
      leader (do leave, do back). */
-  const tune = (attack, doc) => (doc.do === 'review' || doc.do === 'skip' ? askWatcher('tune', { attack, ...doc }, 'reviewing', 'so a second Claude can review its tasks')
+  const tune = (attack, doc) => (doc.do === 'look' ? askWatcher('tune', { attack, ...doc }, 'looking', 'so a second Claude can review what you pick') : doc.do === 'review' || doc.do === 'skip' ? askWatcher('tune', { attack, ...doc }, 'reviewing', 'so a second Claude can review its tasks')
     : doc.do === 'readFirst' ? askWatcher('tune', { attack, ...doc }, 'readFirst', 'so each task\u2019s code can wait for you to read it')
     : doc.do === 'hold' ? askWatcher('tune', { attack, ...doc }, 'answering', 'so an answered round can wait for you')
     : doc.do === 'leave' || doc.do === 'back' ? askWatcher('tune', { attack, ...doc }, 'leaving', 'so an attack can go on without you')
@@ -1509,7 +1514,7 @@ const T3 = (() => {
     viewChats, chatOf, keepsChats, onChat: fn => chatSubs.add(fn), stopTurn, changeAgent, bringsFiles, bringFile, T3_WINDOW,          // whole conversations, in a leader's panel
     closed: () => !!(watchLive() && !watched.running), stopped, watching: () => watchLive(), heardAt: () => (watched ? watched.at : 0),
     fromUpdate, workedOn, onlyAdded, link, unlink, keepers, addedIn, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
-    attack, checkFolders, folderState, keepThread, follow, goOn, letGo, tune, askOne, resolve, agentCols, agentFor, askWatcher,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
+    attack, lookAt, looksSaid: () => (watched && watched.looks) || [], checkFolders, folderState, keepThread, follow, goOn, letGo, tune, askOne, resolve, agentCols, agentFor, askWatcher,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
     talkOf, settleThread, stopThread, agentEls,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), several: () => !!(watchLive() && watched.several),      // it runs several attacks at once (1.0.25)
     watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [], picturesOf, able: what => !!(watched && watched[what]),   // its last word on them, and what it can do, the watcher away or not

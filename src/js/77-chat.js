@@ -177,7 +177,9 @@ const Chat = (() => {
     const id = c.th ? c.th.id : '', title = norm((c.doc && c.doc.title) || (c.w && c.w.title) || (c.th && c.th.title));
     if (p.desk) return (c.kept && c.kept.title) || title || 'A talk';
     const [part, of] = attackChat(c, title);
-    if (part) return part === 'merge' ? 'The merges of the attack' : part === 'pick' ? 'The reading and the merges of the attack' : part === 'analysis' ? 'The analysis of the attack’s tasks' : 'The review of ' + of;
+    if (part) return part === 'merge' ? 'The merges of the attack' : part === 'pick' ? 'The reading and the merges of the attack' : part === 'analysis' ? 'The analysis of the attack’s tasks' : 'The review of ' + (of === 'Everything together' ? 'everything together' : of);
+    const hand = /^(?:# )?Review: (.*)/.exec(title);           // one you asked for, of work that waits for its commit
+    if (hand) return 'The review of ' + hand[1];
     if (c.talk) return c.talk.ask ? '“' + cutWord(c.talk.ask, 140) + '”' : title || 'A talk';
     const what = c.s ? ClaudeWork.what(p, c.s) : 'a task';
     return what !== 'a task' ? what : title ? '“' + title + '”' : 'A conversation with Claude';
@@ -288,23 +290,29 @@ const Chat = (() => {
     if (i.from) return F('Another conversation of Claude’s wrote here');
     if (m(/^\[User attached /) && !ChatFiles.held(i).length) return F('You attached a file, in T3', false);
     if (m(/^# Attack merge:/)) {
+      if (m(/^A second Claude that never saw the work reviewed everything/m)) return F('The attack sent what the review of it all found');
+      if (m(/^A second Claude that never saw the work reviewed/m)) return F('You asked for a review: this is what it found');
+      if (m(/^Go on fixing what the review found/m)) return F('The attack asked Claude to go on with what the review found');
       if (m(/^Go on with this merge/m)) return F('The attack asked Claude to go on with the merge of ' + task);
       if (m(/^The user has read this task's code: commit it now/m)) return F('You read the code of ' + task + ': commit it');
       if (m(/^The user stopped the attack: take back/m)) return F('You stopped the attack: take back what was begun');
       if (m(/^The user took this task out of the attack: take back/m)) return F('You let go of ' + task + ': take back what was begun');
       if (m(/^Go on with finishing the attack/m)) return F('The attack asked Claude to go on with its last step');
       if (m(/^The user is back and asks for the push that waited/m)) return F('You pressed Push it');
+      if (m(/^The review the push waited for is done/m)) return F('The review of it all is done: the push');
       if (m(/^The user tried this branch and takes one task out of it\./m)) return F('You took a task off the branch' + named(/^- The task to take out: (.+)$/m));
       if (m(/^The user keeps the work of this branch\./m)) return F('You kept the work: Claude brings it in');
       if (m(/ is on attack\/\S+\. Finish it, /)) return F('Every task is on the branch: the full tests');
-      if (m(/Finish the attack, /)) return F(m(/Push nothing: /) ? 'Every task is merged: the full tests. The push waits for you' : 'Every task is merged: the full tests, then the push');
+      if (m(/Finish the attack, /)) return F(m(/Push nothing: /) ? 'Every task is merged: the full tests. The push waits for you' : m(/Push nothing yet: /) ? 'Every task is merged: the full tests, while all of it is reviewed' : 'Every task is merged: the full tests, then the push');
       return F(m(/^- Merge this branch now:/m) ? 'The attack sent a branch to merge: ' + task : 'The attack wrote to Claude');
     }
     if (m(/^(?:Project: .*\n(?:Leader: .*\n)?\n)?# Command: /)) return { ...F('You pressed ' + (name(/^# Command: (.+)$/m) || 'a command')), cmd: true };
     if (m(/^# Attack analysis:/)) return F('You asked Claude to read the tasks together');
     if (m(/^# Take it from here:/)) return { ...F('You pressed Take it from here'), cmd: true };
     if (m(/^# Cafe talk/)) return F('The cafe asked Claude for a new talk');
-    if (m(/^# Attack review: /)) return F((m(/^Go on with this review/m) ? 'The attack asked Claude to go on with the review of ' : 'The attack asked for a review of ') + (name(/^# Attack review: (.+)$/m) || 'a task'));
+    if (m(/^# Review: /)) return F((m(/^Go on with this review/m) ? 'You asked Claude to go on with the review of ' : 'You asked for a review of ') + (name(/^# Review: (.+)$/m) || 'this work'));
+    if (m(/^Project: .*\n\n(?:A second Claude that never saw the work reviewed|Go on fixing what the review found)/)) return F('The review found something to fix before you commit');
+    if (m(/^# Attack review: /)) return F((m(/^Go on with this review/m) ? 'The attack asked Claude to go on with the review of ' : 'The attack asked for a review of ') + (name(/^# Attack review: (.+)$/m).replace(/^Everything together$/, 'everything together') || 'a task'));
     if (m(/^This task goes on in this thread/)) return F('The attack goes on with this task');
     if (m(/^# Task: /)) return F(m(/^## Attack$/m) ? 'The attack sent Claude this task' : m(/^Plan this task further with a decision wizard round/m) ? 'You asked Claude for a wizard round on this task'
       : m(/^Explore this task with a brainstorm/m) ? 'You asked Claude for a brainstorm on this task' : 'You sent Claude this task');

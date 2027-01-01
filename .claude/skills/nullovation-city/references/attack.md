@@ -1,6 +1,6 @@
 # An attack
 
-An attack works on many tasks of one building at once (Nullovation City 1.0.0; the plan is `docs/attack-plan.md` in the city's repository). It may go in waves, one after another: to you each wave is an attack of its own, merged, tested and pushed before the next one starts. The city starts every task in its own T3 thread, each in its own copy of the building's folder (a git worktree T3 made) on its own branch. With Extra review ticked, a second Claude reviews each finished task first (`references/review.md`). The T3 watcher puts each finished task in line, in the order the tasks finish, and sends one merge at a time into the attack's merge thread, which works in the building's folder itself and joins each task there with what is merged already. With I read the code first ticked, each merge waits in that folder, not committed, until the user has read it. Once every task is merged, it asks the merge thread to finish: the full tests, then the push.
+An attack works on many tasks of one building at once (Nullovation City 1.0.0; the plan is `docs/attack-plan.md` in the city's repository). It may go in waves, one after another: to you each wave is an attack of its own, merged, tested and pushed before the next one starts. The city starts every task in its own T3 thread, each in its own copy of the building's folder (a git worktree T3 made) on its own branch. With Extra review on, a second Claude reviews the finished tasks the user picked first (`references/review.md`), and everything together before the push when that was picked too. The T3 watcher puts each finished task in line, in the order the tasks finish, and sends one merge at a time into the attack's merge thread, which works in the building's folder itself and joins each task there with what is merged already. With I read the code first ticked, each merge waits in that folder, not committed, until the user has read it. Once every task is merged, it asks the merge thread to finish: the full tests, then the push.
 
 A building's leader can make an attack by itself too, when the user presses Take it from here. All of that one goes on a branch of its own, which comes back to the user instead of being pushed. Its messages name `references/one-click.md`: read that file with this one.
 
@@ -90,7 +90,7 @@ A wave can start by itself, hours after the user set it up. Your message then sa
 
 ### Fixing what the review found
 
-With Extra review ticked for the attack, a second Claude that never saw your work tried your finished task and read its change. When it found something that has to be fixed before the merge, the watcher sends you its review file. It comes once: nobody reviews the fix.
+With Extra review on and your task picked for it, a second Claude that never saw your work tried your finished task and read its change. When it found something that has to be fixed before the merge, the watcher sends you its review file. It comes once: nobody reviews the fix.
 
 1. **Read `critical` in the review file,** and see each problem happen yourself before you change anything.
 2. **Fix those, and only those,** in your own copy: the cause, not the one case the review met. Run the tests for what you changed (in Nullovation City, `python tests/run_tests.py --changed`), leave the shared bookkeeping alone, and commit.
@@ -176,4 +176,9 @@ When the prompt asks you to finish the attack:
 2. Check every commit the push would send (`git log @{upstream}..HEAD --format=%an%n%ae%n%cn%n%ce%n%B`): none may credit Claude. If one does, fix it, or stop: write `stuck` with why and push nothing.
 3. Push the branch the attack merged into (`git push`). A repository with no remote is not pushed.
 4. Write the result: `{ "result": "pushed" }`, or `{ "result": "committed" }` when there is no remote, or `stuck` with why. The watcher checks the push before it ends the attack.
-5. **When the prompt says to push nothing,** something was answered for the user while they were away, so the push is theirs to ask for: do steps 1 and 2, then write `{ "result": "tested" }` and end your turn. A later prompt says they are back and ask for the push: then steps 2 to 4, with the full tests again first only if something was committed since they passed.
+5. **When the prompt says to push nothing,** do steps 1 and 2, then write `{ "result": "tested" }` and end your turn. Either something was answered for the user while they were away, so the push is theirs to ask for, or a second Claude looks at everything together while you run the tests, and the push waits for both. A later prompt asks for it: then steps 2 to 4, with the full tests again first only if something was committed since they passed.
+6. **What that review found comes here first,** when it has to be fixed before the push. The prompt names its review file:
+   - See each problem under `critical` happen, then fix those and only those, in the building's folder, the cause of each. `rest` and `read` are the user's.
+   - Commit it as one more commit, with its own version and changelog entry, written and checked as above, and run the full tests again.
+   - Push nothing. Write the fix's own file, `fix-whole.json` (the prompt gives its path): `{ "result": "fixed" }`, with `left` for a problem that is none, as under Fixing what the review found.
+   - The same prompt can come for one merged task the user had reviewed by hand while the attack runs: fix it the same way, before the next merge.

@@ -40,8 +40,13 @@ def prompts():
     r = pathlib.Path('results')
     t = {'key': 'k', 'title': BEDS, 'branch': 'attack/x', 'left': 'attack/old', 'message': '# Task: ' + BEDS + '\nProject: Garden planner', 'ask': 'Draw them.', 'state': 'working', 'review': {'critical': [{'title': 'a'}]}}
     run = {'id': 'a1', 'project': 'Garden planner', 'folder': str(ROOT), 'base': 'main', 'tasks': {'k': t}, 'order': ['k'], 'state': 'running'}
+    # everything together, a merged task and work that waits for its commit (Extra Review, Round 2)
+    look = lambda kind, title: {'id': 'lk1', 'kind': kind, 'of': 'final' if kind == 'whole' else kind, 'key': 'whole' if kind == 'whole' else 'k', 'title': title, 'project': 'Garden planner', 'folder': str(ROOT), 'base': 'main', 'from': 'a' * 40, 'to': 'b' * 40, 'ask': 'Draw them.', 'tasks': ['- ' + BEDS], 'review': {'critical': [{'title': 'a'}]}}
+    looks = {'whole': look('whole', 'Everything together'), 'task': look('task', BEDS), 'commit': look('commit', BEDS)}
     out = {'merge': m.merge_prompt(run, t, 'k', r), 'merge again': m.merge_prompt(run, t, 'k', r, True), 'merge, read first': m.merge_prompt({**run, 'readFirst': True}, t, 'k', r), 'commit': m.commit_prompt(run, t, 'k', r),
            'finish': m.finish_prompt(run, r), 'finish again': m.finish_prompt(run, r, True), 'finish, held': m.finish_prompt(run, r, hold=True), 'push': m.push_prompt(run, r), 'away': m.leave_prompt(m.LEAVE_SAYS['round'], r / 'task-k.json'), 'let go': m.back_prompt(run, t, 'k', r), 'stopped': m.back_prompt({**run, 'state': 'stopping'}, None, 'finish', r),
+           'push, reviewed': m.push_prompt({**run, 'finish': {'waits': True}}, r), 'finish, looked at': m.finish_prompt(run, r, waits=True),
+           **{'look, ' + k + (' again' if again else ''): m.look_prompt(v, r, again) for k, v in looks.items() for again in (False, True)}, **{'look fix, ' + k + (' again' if again else ''): m.look_fix_prompt(v, r, again) for k, v in looks.items() for again in (False, True)},
            'carry on': m.carry_prompt(run, t, 'k', r), 'merge, agreed': m.merge_prompt(run, {**t, 'agreed': True}, 'k', r),
            'review': m.review_prompt(run, t, 'k', r), 'review again': m.review_prompt(run, t, 'k', r, True), 'fix': m.fix_prompt(run, t, 'k', r), 'fix again': m.fix_prompt(run, t, 'k', r, True), 'credit': m.credit_prompt(run, 'abc123', 'k', r), 'cafe': m.cafe_prompt(ROOT),
            **{'task' + (', ' + how if how else ''): m.task_message(run, t, r, how) for how in ['', 'move', 'kept', 'from']}}
@@ -57,6 +62,12 @@ SAID = {'merge': 'The attack sent a branch to merge: ' + BEDS, 'merge again': 'T
         'commit': 'You read the code of ' + BEDS + ': commit it', 'finish': 'Every task is merged: the full tests, then the push', 'finish again': 'The attack asked Claude to go on with its last step',
         'let go': 'You let go of ' + BEDS + ': take back what was begun', 'stopped': 'You stopped the attack: take back what was begun', 'carry on': 'You pressed Carry on',
         'merge, agreed': 'The attack sent a branch to merge: ' + BEDS,
+        'push, reviewed': 'The review of it all is done: the push', 'finish, looked at': 'Every task is merged: the full tests, while all of it is reviewed',
+        'look, whole': 'The attack asked for a review of everything together', 'look, whole again': 'The attack asked Claude to go on with the review of everything together',
+        'look, task': 'The attack asked for a review of ' + BEDS, 'look, task again': 'The attack asked Claude to go on with the review of ' + BEDS,
+        'look, commit': 'You asked for a review of ' + BEDS, 'look, commit again': 'You asked Claude to go on with the review of ' + BEDS,
+        'look fix, whole': 'The attack sent what the review of it all found', 'look fix, task': 'You asked for a review: this is what it found', 'look fix, whole again': 'The attack asked Claude to go on with what the review found',
+        'look fix, task again': 'The attack asked Claude to go on with what the review found', 'look fix, commit': 'The review found something to fix before you commit', 'look fix, commit again': 'The review found something to fix before you commit',
         'review': 'The attack asked for a review of ' + BEDS, 'review again': 'The attack asked Claude to go on with the review of ' + BEDS, 'fix': 'The attack sent what the review found', 'fix again': 'The attack sent what the review found',
         'credit': 'The attack sent a commit back: it credits Claude', 'cafe': 'The cafe asked Claude for a new talk', 'task': 'The attack sent Claude this task', 'task, from': 'The attack sent Claude this task', 'task, move': 'The attack goes on with this task', 'task, kept': 'The attack goes on with this task'}
 
@@ -93,7 +104,7 @@ with sync_playwright() as p:
     ok(f'so do those of an attack its leader made by itself, each step by a line of its own ({len(ones)})', all(isinstance(v, str) for v in ones.values()) and len({ones[k] for k in ('take', 'tested', 'out', 'keep', 'round')} - set(SAID.values())) == 5
        and ones['on the branch'] == got['merge'] and ones['task'] == got['task'], ones)
     ok('asked again, or with more to do, a step folds to a line too, never to his own words', all(ones[k] == first(k) or 'again' in k for k in ones), ones)
-    ok(f'and none of its prompts is left out here ({len(named)})', named == {'pick_message', 'rushed_round', 'tested_prompt', 'out_prompt', 'keep_prompt', 'merge_prompt', 'commit_prompt', 'finish_prompt', 'back_prompt', 'carry_prompt', 'review_prompt', 'fix_prompt', 'credit_prompt', 'cafe_prompt', 'push_prompt', 'leave_prompt', 'task_message'}, named)
+    ok(f'and none of its prompts is left out here ({len(named)})', named == {'pick_message', 'rushed_round', 'tested_prompt', 'out_prompt', 'keep_prompt', 'merge_prompt', 'commit_prompt', 'finish_prompt', 'back_prompt', 'carry_prompt', 'review_prompt', 'fix_prompt', 'credit_prompt', 'cafe_prompt', 'push_prompt', 'leave_prompt', 'look_prompt', 'look_fix_prompt', 'task_message'}, named)
     copies = js(f"""() => {{ const p = getProject('{gp}'), t = {task(BEDS)}, at = Date.now(), f = (text, by = 'sent') => (Chat._test.foldOf({{ text, by, from: '' }}) || {{}}).words || null;
       return [f(taskForClaude(p, t)), f(taskForClaude(p, t, at, {{ ask: true }})), f(taskForClaude(p, t, at, {{ ask: 'brainstorm' }})), f(projectStatusForClaude(p)), f('done'), f(T3.leftText('Beds, Round 1', 2, 'questions')),
         f(T3.commitText([{{ summary: 'Beds (0.4.2)', description: '- One', files: ['a.js'] }}])), f('Which one?'), f('done', 'you')]; }}""")

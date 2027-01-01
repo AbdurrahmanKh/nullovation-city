@@ -44,8 +44,8 @@ with sync_playwright() as p:
 
     # ---------- the types and the card's words ----------
     ty = js("() => Object.fromEntries(Object.entries(NEWS_TYPES).map(([k, v]) => [k, [v.name, v.color]]))")
-    ok(f'seven types, the three that wait on you red, the wizard\'s green, an attachment violet, heads up yellow, news grey ({ty})', list(ty) == ['critical', 'approval', 'answer', 'wizard', 'headsup', 'attach', 'news']
-       and ty['critical'][1] == ty['approval'][1] == ty['answer'][1] == '#FF4D5E' and ty['wizard'][1] == '#74C997' and ty['attach'][1] == '#B58CFF' and ty['headsup'][1] == '#FFE03D' and ty['news'][0] == 'News')
+    ok(f'eight types, the three that wait on you red, the wizard\'s green, an attachment violet, heads up yellow, a review blue, news grey ({ty})', list(ty) == ['critical', 'approval', 'answer', 'wizard', 'headsup', 'attach', 'review', 'news']
+       and ty['critical'][1] == ty['approval'][1] == ty['answer'][1] == '#FF4D5E' and ty['wizard'][1] == '#74C997' and ty['attach'][1] == '#B58CFF' and ty['review'][1] == '#6CCBF5' and ty['headsup'][1] == '#FFE03D' and ty['news'][0] == 'News')
     m = js("""() => [['failed', {}], ['t3closed', {}], ['asks', {}], ['waiting', { wait: 'approval' }], ['waiting', { wait: 'question' }], ['waiting', { wait: 'form' }], ['round', {}], ['answers', {}],
       ['behind', {}], ['due_many', {}], ['added', {}], ['finished', {}], ['one_left', {}], ['week', {}], ['working', {}]].map(([m, v]) => newsType(m, v))""")
     ok(f'each trigger its type, as the approved list says ({m})', m == ['critical', 'critical', 'approval', 'approval', 'answer', 'answer', 'wizard', 'wizard', 'headsup', 'headsup', 'attach', 'news', 'news', 'news', 'news'])

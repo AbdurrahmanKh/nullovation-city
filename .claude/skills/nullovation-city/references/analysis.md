@@ -64,6 +64,15 @@ The message lists the models T3 offers, strongest first, with the efforts each t
 
 A stronger model uses more of the user's session, so do not give every task the strongest. Leave out a task the message says was picked by hand.
 
+## What is worth a second look
+
+With Extra review on, a second Claude tries a finished task and reads its change. Each costs one more conversation, so say for every task whether it is worth it, under `review`, with `why` in a few plain words the user reads:
+
+- **Yes:** a new feature, a large change, or one that could break what already works: saving, deleting, syncing, paying, who may do what.
+- **No:** a small fix, words, a color, or anything one glance settles.
+
+And once for the whole attack, under `final`: is everything together worth one more look just before the push? Yes when several tasks meet in one place or lean on each other; no when they have little to do with each other. Say it even when the review is off: the user turns it on with one press, and your picks are then lit. What the user picked by hand stays as it is.
+
 ## Sending them
 
 One update, as SKILL.md says under Sending an update straight to the city, holding only this change. Set `thread` as usual, and no `task`, since the analysis is about none of them. The change kept its first name, `attack-groups`: each of its `groups` is a wave.
@@ -72,15 +81,19 @@ One update, as SKILL.md says under Sending an update straight to the city, holdi
 { "do": "attack-groups",
   "groups": [
     { "name": "Two players in one match",
-      "tasks": [ { "task": "Build the multiplayer engine", "taskId": "t_k3v9qa1b2c3", "model": "claude-opus-5-6", "effort": "high" } ] },
+      "tasks": [ { "task": "Build the multiplayer engine", "taskId": "t_k3v9qa1b2c3", "model": "claude-opus-5-6", "effort": "high",
+          "review": { "on": true, "why": "every match runs on it" } } ] },
     { "name": "A whole turn, played together", "needs": "A turn is played over the engine, and there is none before it.",
-      "tasks": [ { "task": "Play a turn", "taskId": "t_p7m2xd4e5f6", "after": ["t_k3v9qa1b2c3"], "why": "it sends its moves through it", "model": "claude-sonnet-5-6", "effort": "medium" } ] }
+      "tasks": [ { "task": "Play a turn", "taskId": "t_p7m2xd4e5f6", "after": ["t_k3v9qa1b2c3"], "why": "it sends its moves through it", "model": "claude-sonnet-5-6", "effort": "medium",
+          "review": { "on": false, "why": "one screen, seen at a glance" } } ] }
   ],
-  "merge": { "model": "claude-opus-5-6", "effort": "high" } }
+  "merge": { "model": "claude-opus-5-6", "effort": "high" },
+  "final": { "on": true, "why": "both are played in the same match" } }
 ```
 
 - Each task by its id, `taskId`, as the message gives it under the task's title (`Task id:`) or the city's summary does, with its title in `task`; `after` lists the ids of the tasks it waits for. The city finds each by its id. A title alone works only where you were given no id.
 - `model` is an id from the message's list, and `effort` one of its efforts. Asked in the user's own words, with no list, leave both out.
+- `review` and `final` are `{ "on", "why" }`, as above. A city from before 1.3.1 leaves them out by itself.
 - The waves replace the ones before. The user's own can be brought back.
 
 Then reply in a few lines: why each later wave needs the one before it, and anything you were not sure of. Call them waves, as the city does. Do not list them again: the user sees them in the city.

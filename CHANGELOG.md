@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.3.1 (2027-01-01)
+
+Extra review is a feature of its own, no longer a check mark (his task "Make Extra report a glorious feature", Extra Review, Rounds 1 and 2).
+- **The button** beside Attack has the leader of reviews rising out of it, asleep until pressed, and says what it will look at. Who that is, is a sixth position in the City Council, Reviews; with nobody there, each building's own leader.
+- **A magnifier** on each task, each wave and the final result says what is reviewed. Claude's analysis picks what is worth it, with why, and yours win over both. They can be changed while the attack runs.
+- **Everything together:** a wave or the whole result can be looked at in one piece while the full tests run. The push waits for both, and a real problem is fixed first.
+- **Every review on one page,** New until you open it, under one line at the top of the attack. What it found is answered there: into the next wave, a task for later, or No, one by one or all at once.
+- **One message after each wave,** with how many were reviewed, fixed and are yours to answer. Once the attack is over the reviews stand under their tasks in its report.
+- **Who suggested it:** a task made of a finding has the face of the leader of reviews on its row, a card that opens the review, and their words as you tick it off.
+- **Review it,** on a task that is merged and beside Commit and push, asks for a review by hand. A real problem is fixed before you commit, and the message comes again.
+- **A finished attack's tab stays** until you close it, and Past attacks says how many findings were not answered.
+- **A review's picture** is deleted from the PC when its attack leaves the city.
+- **On a phone** the report of an attack no longer runs past the screen's edge.
+- The T3 setup is a new one for it, and so is the skill (0.1.34).
+
 ## 1.3.0 (2027-01-01)
 
 The city has a secretary: one key opens her panel beside the map (his task "Idea: a secretary for the city", The Secretary, Round 1).

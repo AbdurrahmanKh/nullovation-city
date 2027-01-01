@@ -32,11 +32,11 @@ with sync_playwright() as p:
     ok('the city remembers it seated them', ev("() => DB.city.council") is True)
     ok('their own portraits are in the art store, as any leader\'s', ev("""async () => [await Store.getArt('leader:gus') === PORTRAITS.gus, await Store.getArt('leader:proxima') === PORTRAITS.proxima,
         await Store.getArt('leader:quill') === PORTRAITS.quill].every(Boolean)"""))
-    ok('the five positions, in order, held as seated', holders() == ['gus', 'proxima', 'quill', 'proxima', 'proxima'])
-    ok('the positions are named as the mock drew them', ev("() => POSITIONS.map(x => x.name)") == ['The garbage', 'The reports', 'Wizard rounds', SOME, SOME])
+    ok('the six positions, in order, held as seated, and Reviews by nobody yet', holders() == ['gus', 'proxima', 'quill', 'proxima', 'proxima', ''])
+    ok('the positions are named as the mock drew them', ev("() => POSITIONS.map(x => x.name)") == ['The garbage', 'The reports', 'Wizard rounds', SOME, SOME, SOME])
     ok('their own voices, now as leaders', ev("() => ['gus', 'proxima', 'quill'].every(k => JSON.stringify(Sound.voices.of('ld:' + k)) === JSON.stringify(Sound.voices.of(k)))"))
     pg.reload(); ready(pg); pg.evaluate("() => News._test.whole(true)")
-    ok('a reload seats no one again', ev("() => DB.leaders.length") == 3 and holders() == ['gus', 'proxima', 'quill', 'proxima', 'proxima'])
+    ok('a reload seats no one again', ev("() => DB.leaders.length") == 3 and holders() == ['gus', 'proxima', 'quill', 'proxima', 'proxima', ''])
 
     # ---------- the Leaders panel: one row for the council (Round 3, K1, 1 and 2) and the tooltip (Round 2, K1, 5) ----------
     ev("() => { Leaders.open(); Leaders.renderSection(); }"); pg.wait_for_timeout(300)
@@ -53,12 +53,13 @@ with sync_playwright() as p:
     # ---------- the council: the positions side by side (Round 3, K1, 3) ----------
     pg.click('#ldCouncil'); pg.wait_for_timeout(300)
     seats = ev("() => [...document.querySelectorAll('.cc-seat')].map(s => [s.dataset.pos, s.querySelector('.cc-pos').textContent, s.querySelector('.cc-name').textContent, s.querySelector('.cc-what').textContent])")
-    ok(f'a popup, The City Council, with the five positions side by side ({seats})', seats == [
+    ok(f'a popup, The City Council, with the six positions side by side ({seats})', seats == [
         ['garbage', 'The garbage', 'Gus Grimsby', SOME],
         ['reports', 'The reports', 'Proxima Pace', SOME],
         ['rounds', 'Wizard rounds', 'Quill', SOME],
         ['noleader', SOME, 'Proxima Pace', 'Their news.'],
-        ['secretary', SOME, 'Proxima Pace', SOME]])
+        ['secretary', SOME, 'Proxima Pace', SOME],
+        ['reviews', SOME, SOME, SOME]])
     tops = ev("() => [...document.querySelectorAll('.cc-seat')].map(s => Math.round(s.getBoundingClientRect().top))")
     ok(f'side by side: one line of positions ({tops})', len(set(tops)) == 1)
     ok('the focus is on the first position', ev("() => document.activeElement.dataset.pos") == 'garbage')

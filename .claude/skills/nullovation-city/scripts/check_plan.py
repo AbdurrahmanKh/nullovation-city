@@ -568,6 +568,17 @@ def check_groups(c, where, errors, warnings, city):
         if effort is not None and (model is None or effort not in ('low', 'medium', 'high', 'xhigh', 'max')):
             errors.append(f'{w}: "effort" is low, medium, high, xhigh or max, and goes with a "model"')
 
+    def worth(x, w, what):
+        """Whether a second Claude looks at it, and why: what the user reads on its magnifier."""
+        if x is None:
+            return
+        if not isinstance(x, dict) or not isinstance(x.get('on'), bool):
+            errors.append(f'{w}: "{what}" is {{ "on": true or false, "why" }}')
+        elif not isinstance(x.get('why'), str) or not x['why'].strip():
+            errors.append(f'{w}: "{what}" needs "why", in a few plain words')
+        elif FILES.search(x['why']):
+            warnings.append(f'{w}: the "why" of "{what}" names a file; say it as someone using the project would')
+
     named = lambda t: isinstance(t, dict) and (isinstance(t.get('task'), str) and t['task'].strip() or isinstance(t.get('taskId'), str) and t['taskId'].strip())
     placed = {one(t.get('taskId'), t.get('task')) for g in groups if isinstance(g, dict) and isinstance(g.get('tasks'), list) for t in g['tasks'] if named(t)}
     before, seen, sizes = {}, {}, []           # before: each task placed so far, by its wave's place
@@ -619,7 +630,9 @@ def check_groups(c, where, errors, warnings, city):
             if FILES.search(str(t.get('why') or '')):
                 warnings.append(f'{tw}: "why" names a file; say it as someone using the project would')
             agent(t, tw)
+            worth(t.get('review'), tw, 'review')
         before.update((k, i) for k in here)
+    worth(c.get('final'), f'{where} (everything together)', 'final')
     if 'merge' in c:
         if not isinstance(c['merge'], dict):
             errors.append(f'{where} (attack-groups): "merge" is {{ "model", "effort" }}')

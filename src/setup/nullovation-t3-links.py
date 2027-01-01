@@ -109,6 +109,12 @@ once, in a conversation and a copy of the folder of its own, while the other tas
 and saves a picture of it. What is critical goes back to the task's own conversation to be fixed before its merge; the
 rest comes to the city as a report, with the few places in the code worth your own eyes. It is not reviewed again after
 the fix. Its copy goes once the task is merged or let go of, and its conversation is settled in T3.
+Which tasks are reviewed is picked in the city, and so is a review of everything together (Extra Review, Round 2): of a
+wave, or of the final result. That one runs beside the full tests, the push waits for both, and a real problem is fixed
+first, as one more commit. And Review it, on a task that is merged or beside Commit and push, asks for one by hand: its
+click comes as t3/attack-<id>.json does, and work not committed yet is reviewed in a commit of its own that is on no
+branch of yours, made without touching the folder. What it found goes back to the Claude that built it, or, in an attack
+that still runs, to the merge conversation; in one that is over it comes to you.
 
 Since 1.0.48 an attack that is over, finished or stopped, has its merge conversation settled too, unless a stop left
 changes in the folder.
@@ -206,10 +212,10 @@ open, or its background service). The Claude folder is the one the Claude Code a
 
 Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the task's copy itself).
 """
-import base64, contextlib, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
+import base64, contextlib, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 22                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 23                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -1381,7 +1387,7 @@ def finish_kind(run, now):
         return ''
     if not f.get('sent'):
         return None
-    return {'asks': 'h', 'stuck': 'h', 'held': 'h', 'stopped': 'u' if (f.get('back') or 0) > now else 'h'}.get(f.get('state'), 'f')
+    return {'asks': 'h', 'stuck': 'h', 'held': 'h', 'review': 'r', 'fixing': 'w', 'stopped': 'u' if (f.get('back') or 0) > now else 'h'}.get(f.get('state'), 'f')
 
 
 def put_track(x, kind, since, now, closed, away):
@@ -1437,6 +1443,7 @@ OLD_BY = 5000                                 # ms: a word this much older than 
 CLEAN_EVERY = 5000                            # ms between two looks at a stuck merge's folder
 MERGE_KEY = 'merge'                           # the attack's merges, as an ask to change a model names them (1.0.23)
 REVIEW_KEY = 'review'                         # and its reviews (1.0.24)
+WHOLE_KEY = 'whole'                           # a review of everything a wave merged, or the whole attack, together
 FOLLOWING = 20                                # the most waves one ask carries to start by themselves
 PICTURE_MAX = 12 * 1024 * 1024                # bytes: a review's picture larger than this is left out
 ROUNDS = 'wizard-rounds'                      # in the Claude folder: the rounds, each with its answers as they come
@@ -1545,6 +1552,8 @@ def take_in(run, other):
     came = [k for k in other.get('order') or [] if k in other['tasks'] and (k not in run['tasks'] or (run['tasks'][k]['state'] == 'failed' and other['tasks'][k]['state'] != 'failed'))]
     for k in came:
         run['tasks'][k] = other['tasks'][k]
+        if k in other.get('unpicked', []) and k not in run.get('unpicked', []):
+            run.setdefault('unpicked', []).append(k)
         if k not in run['order']:
             run['order'].append(k)
     if run.get('state') in ('finishing', 'finished') and not run.get('stopped') and any(run['tasks'][k]['state'] != 'failed' for k in came):
@@ -1574,15 +1583,15 @@ def git_command():
     return None
 
 
-def git(folder, *args, timeout=60):
+def git(folder, *args, timeout=60, index=''):
     """(exit code, what it printed, its errors), git run in a folder with no window; a repository's own file monitor is
-    never started, since a check runs in folders the city names."""
+    never started, since a check runs in folders the city names. index: a file git uses in place of the folder's own index."""
     exe = git_command()
     if not exe:
         return None, '', 'git was not found on this PC'
     try:
         r = subprocess.run([exe, '-C', str(folder), '-c', 'core.fsmonitor=false'] + list(args), capture_output=True, timeout=timeout,
-                           creationflags=NO_WINDOW if sys.platform == 'win32' else 0)
+                           creationflags=NO_WINDOW if sys.platform == 'win32' else 0, **({'env': {**os.environ, 'GIT_INDEX_FILE': str(index)}} if index else {}))
     except Exception as e:
         return None, '', str(e)
     return r.returncode, r.stdout.decode('utf-8', 'replace').strip(), r.stderr.decode('utf-8', 'replace').strip()
@@ -1750,6 +1759,7 @@ def read_attack_tasks(raw, branches, most=ATTACK_TASKS):
         branches.add(branch)
         title = re.sub(r'\s+', ' ', t.get('title') if isinstance(t.get('title'), str) else '').strip()[:200] or 'A task'
         tasks.append({'key': key, 'branch': branch, 'thread': thread, 'left': left, 'message': message, 'title': title, 'kind': 'think' if t.get('kind') == 'think' else 'build',
+                      **({'look': False} if t.get('look') is False else {}),        # Extra review, but not for this one
                       **({'id': ident} if isinstance(ident, str) and TASK_KEY.match(ident) else {}), **({'after': after} if after else {}),
                       **({'agent': agent} if agent['provider'] else {})})
     if not tasks or len(tasks) > most:
@@ -1771,6 +1781,9 @@ def read_one(d):
               for m in (o['models'] if isinstance(o.get('models'), list) else []) if isinstance(m, dict) and all(isinstance(m.get(k), str) and SLUG.match(m[k]) for k in ('provider', 'model'))]
     most = o['most'] if isinstance(o.get('most'), int) and not isinstance(o.get('most'), bool) else ONE_MOST
     return {'kind': o['kind'], 'branch': o['branch'], 'read': o['read'], 'most': min(max(most, 1), ATTACK_TASKS), 'models': models[:30]}, None
+
+
+WHOLES = ('wave', 'final')                     # what a review of everything together looks at: this wave, or the attack from its start
 
 
 def read_attack_ask(d, ident):
@@ -1809,10 +1822,11 @@ def read_attack_ask(d, ident):
         if why:
             return None, why
         names.add(name)
-        then.append({'attack': name, 'tasks': after})
+        then.append({'attack': name, 'tasks': after, **({'whole': g['whole']} if g.get('whole') in WHOLES else {})})
     project = re.sub(r'\s+', ' ', d.get('project') if isinstance(d.get('project'), str) else '').strip()[:120] or 'its building'
     return {'attack': attack, 'at': int(at), 'do': 'waves' if waves else 'start', 'folder': where, **agent, 'project': project, 'tasks': tasks, 'merge': merge if merge['provider'] else None, 'then': then,
-            'review': d.get('review') is True, 'reviewer': reviewer if reviewer['provider'] else None, 'readFirst': d.get('readFirst') is True, 'one': one}, None
+            'review': d.get('review') is True, 'reviewer': reviewer if reviewer['provider'] else None, 'readFirst': d.get('readFirst') is True, 'one': one,
+            **({'whole': d['whole']} if d.get('whole') in WHOLES else {}), **({'since': d['since']} if isinstance(d.get('since'), str) and TASK_KEY.match(d['since']) else {})}, None
 
 
 def results_dir(claude, attack):
@@ -2018,6 +2032,8 @@ def new_run(a, fs, now):
     return {'id': a['attack'], 'project': a['project'], 'folder': a['folder'], 'base': fs['branch'], 'head': fs['head'], 'provider': a['provider'],
             'model': a['model'], 'effort': a['effort'], **({'mergeAgent': a['merge']} if a.get('merge') else {}), **({'then': a['then']} if a.get('then') else {}),
             **({'review': True} if a.get('review') else {}), **({'reviewAgent': a['reviewer']} if a.get('reviewer') else {}),
+            **({'whole': a['whole']} if a.get('whole') else {}), 'root': a.get('root') or fs['head'],       # where the attack began, its first wave: what its final review looks at
+            **({'unpicked': [t['key'] for t in a['tasks'] if t.get('look') is False]} if any(t.get('look') is False for t in a.get('tasks') or []) else {}),
             **({'readFirst': True} if a.get('readFirst') else {}),        # each merge waits in the folder to be read, before its commit
             'started': now, 'tasks': {}, 'order': [], 'line': [], 'merge': {}, 'finish': {}, 'state': 'running'}
 
@@ -2083,7 +2099,9 @@ def start_attack(claude, a):
         fs = folder_state(a['folder'])
         if not fs.get('ok'):
             return {'ok': False, 'error': fs.get('why') or 'Its folder cannot be attacked.'}
-        run = new_run(a, fs, now)
+        was = runs.get(a.get('since') or '') or {}           # the wave before this one, which the city names: the final review looks at all of them
+        root = was.get('root') or was.get('head') if same_path(home_of(was).get('folder'), a['folder']) else ''
+        run = new_run({**a, **({'root': root} if root and git(a['folder'], 'merge-base', '--is-ancestor', root, fs['head'])[0] == 0 else {})}, fs, now)
     results = results_dir(claude, run['id'])
     results.mkdir(parents=True, exist_ok=True)
     out, down = [], None
@@ -2099,6 +2117,8 @@ def start_attack(claude, a):
             rec, res = start_one(run, t, results, now)
             down = res if not res.get('ok') and res.get('down') else None
         run['tasks'][t['key']] = rec
+        if t.get('look') is False and t['key'] not in run.get('unpicked', []):
+            run.setdefault('unpicked', []).append(t['key'])
         if t['key'] not in run['order']:
             run['order'].append(t['key'])
         out.append({'key': t['key'], 'ok': bool(res.get('ok')), 'thread': rec['thread'], 'branch': rec['branch'], **({} if res.get('ok') else {'error': rec['why']}),
@@ -2174,7 +2194,9 @@ def open_attack(claude, ident):
     except Exception:
         say('Nullovation City sent no attack for this link, or it was started already.')
         return 1
-    a, why = read_attack_ask(load_json(taken), ident)
+    d = load_json(taken)
+    look = bool(d) and d.get('kind') == 't3-look'
+    a, why = (read_look_ask if look else read_attack_ask)(d, ident)
     try:
         taken.unlink()
     except Exception:
@@ -2183,6 +2205,11 @@ def open_attack(claude, ident):
         write_answer(claude, ident, {'ok': False, 'error': why})
         note('Refused attack ' + ident + ': ' + why)
         return 1
+    if look:                                      # Review it: one review, asked for by hand
+        answer = start_look(claude, a)
+        write_answer(claude, ident, answer)
+        note(('Review ' if answer.get('ok') else 'No review ') + a['id'] + ' on ' + a['project'] + ': ' + str(answer.get('thread') or answer.get('error') or ''))
+        return 0 if answer.get('ok') else 1
     answer = change_waves(a) if a['do'] == 'waves' else start_one_click(claude, a) if a['one'] else start_attack(claude, a)
     write_answer(claude, ident, answer)
     note(('Attack ' if answer.get('ok') else 'No attack ') + a['attack'] + ' on ' + a['project'] + ': '
@@ -2369,14 +2396,19 @@ NO_PUSH = ('Push nothing: questions of this attack were answered for the user wh
            'pass, write { "result": "tested" } in your result file and end your turn.')
 
 
-def finish_prompt(run, results, again=False, hold=False):
+# The same, while a second Claude looks at everything the attack merged: the watcher asks for the push once both are done.
+NO_PUSH_YET = ('Push nothing yet: a second Claude looks at everything this attack merged at the same time, and the push waits for both. Once the tests '
+           'pass and everything is committed, write { "result": "tested" } and end your turn; a later prompt asks for the push, or brings what has to be fixed first')
+
+
+def finish_prompt(run, results, again=False, hold=False, waits=False):
     """The attack's last step. hold: something was answered for the user while they were away, so it ends before the push,
-    which waits for their Push it."""
+    which waits for their Push it. waits: it ends there too, since the push waits for a review."""
     return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
                       ('Go on with finishing the attack from where it is now: ' if again else 'Every task ' + ('still in' if any(t.get('state') == 'let' for t in run['tasks'].values()) else 'of')
                        + ' the attack is merged into ' + run['base'] + '. Finish the attack, ')
                       + 'as the nullovation-city skill\'s references/attack.md says: '
-                      'the full tests, a fix for what fails as one more commit, the check that no commit credits Claude' + ('. ' + NO_PUSH if hold else ', then the push.'), '',
+                      'the full tests, a fix for what fails as one more commit, the check that no commit credits Claude' + ('. ' + NO_PUSH if hold else '. ' + NO_PUSH_YET if waits else ', then the push.'), '',
                       '- Your result file: ' + str(results / 'finish.json')])
 
 
@@ -2423,9 +2455,11 @@ def keep_prompt(run, results, again=False):
 
 
 def push_prompt(run, results):
-    """Push it: the user is back, has seen what was answered for them, and asks for the push that waited."""
+    """The push that waited: for the user, who is back, has seen what was answered for them and asks for it, or for the
+    review of everything together, which is done."""
     return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
-                      'The user is back and asks for the push that waited: push ' + run['base'] + ' now, as the nullovation-city skill\'s references/attack.md says under '
+                      ('The review the push waited for is done, and nothing is left to fix' if (run.get('finish') or {}).get('waits') and not answered_for(run) and not (run.get('away') or {}).get('at')
+                       else 'The user is back and asks for the push that waited') + ': push ' + run['base'] + ' now, as the nullovation-city skill\'s references/attack.md says under '
                       'Finishing the attack. Run the full tests again first only if something was committed since they passed. Check that no commit the push would '
                       'send credits Claude, push, then write { "result": "pushed" }, or { "result": "committed" } when there is no remote.', '',
                       '- Your result file: ' + str(results / 'finish.json')])
@@ -2731,6 +2765,20 @@ def carry_prompt(run, t, key, results):
                       '- Your result file: ' + str(results / ('task-' + key + '.json'))])
 
 
+def review_asks(results, key, critical, before='before it merges'):
+    """What every review is asked to do and to write, whatever it looks at. critical: what becomes of what it calls critical."""
+    return ['- Use it too: open the project the way its own docs say, with no window on the user\'s screen, try each thing the task promised, and save one picture of it at work.',
+            '- Your picture: ' + str(results / ('review-' + key + '.png')),
+            '- Your result file: ' + str(results / ('review-' + key + '.json')), '',
+            'Write the result last, as JSON, in words the user reads: plain and short, with no file names outside "read".', '',
+            '{ "result": "reviewed", "tried": "<what you tried and what came of it, in one to three sentences>", "critical": [ { "title": "<what is wrong, in a few '
+            'words>", "why": "<what happens to someone using it>" } ], "rest": [ { "title": "<a task to do later, in a few words>", "text": "<what it is, in one or two sentences>" } ], '
+            '"read": [ { "place": "<path from the folder>:<line>", "why": "<why these lines deserve the user\'s own eyes>" } ] }', '',
+            '- critical: only what has to be fixed ' + before + '. It does not do what the task asked, it breaks something that worked, or it loses the user\'s work. ' + critical,
+            '- rest: what is worth doing and can wait, at most ' + str(REVIEW_ROWS['rest']) + '. Nothing you would not do yourself.',
+            '- read: the few places where a mistake would cost the most, at most ' + str(REVIEW_ROWS['read']) + '.', '']
+
+
 def review_prompt(run, t, key, results, again=False):
     """A finished task looked at by a second Claude that never saw the work (1.0.24, his task "Add Extra review to an
     attack"), in a copy of the folder of its own; again: the same review once more, after its turn ended without one."""
@@ -2742,17 +2790,7 @@ def review_prompt(run, t, key, results, again=False):
                       'nullovation-city skill\'s references/review.md says. You are in a copy of the folder of your own, which holds the finished work and is thrown away after. '
                       'Never touch ' + run['folder'] + ', and commit, merge and push nothing.', '',
                       '- What the task changed: git diff ' + base + '...HEAD',
-                      '- Use it too: open the project the way its own docs say, with no window on the user\'s screen, try each thing the task promised, and save one picture of it at work.',
-                      '- Your picture: ' + str(results / ('review-' + key + '.png')),
-                      '- Your result file: ' + str(results / ('review-' + key + '.json')), '',
-                      'Write the result last, as JSON, in words the user reads: plain and short, with no file names outside "read".', '',
-                      '{ "result": "reviewed", "tried": "<what you tried and what came of it, in one to three sentences>", "critical": [ { "title": "<what is wrong, in a few '
-                      'words>", "why": "<what happens to someone using it>" } ], "rest": [ { "title": "<a task to do later, in a few words>", "text": "<what it is, in one or two sentences>" } ], '
-                      '"read": [ { "place": "<path from the folder>:<line>", "why": "<why these lines deserve the user\'s own eyes>" } ] }', '',
-                      '- critical: only what has to be fixed before it merges. It does not do what the task asked, it breaks something that worked, or it loses the user\'s work. It goes '
-                      'back to be fixed at once, and nobody reviews it again, so be sure of each. Most tasks have none.',
-                      '- rest: what is worth doing and can wait, at most ' + str(REVIEW_ROWS['rest']) + '. Nothing you would not do yourself.',
-                      '- read: the few places where a mistake would cost the most, at most ' + str(REVIEW_ROWS['read']) + '.', '',
+                      *review_asks(results, key, 'It goes back to be fixed at once, and nobody reviews it again, so be sure of each. Most tasks have none.'),
                       'What the task asked, as the user sent it. It was not sent to you: build nothing, and send the city no update.'
                       + (' The answers to its wizard round are part of what was asked: city/summary.json, in the city\'s own folder, names the round\'s file under the task.'
                          if t.get('kind') == 'think' or 'wizard round' in asked.lower() else ''), '',
@@ -2860,6 +2898,7 @@ def take_tunes(folder):
     code first on or off for the merges still to come (do readFirst); and Wait, on a task that would go on a minute after
     its round was answered (do hold); and I'm leaving and I'm back, told to its leader (do leave, do back)."""
     return take_asks(folder, 'tune', 't3-attack-tune', lambda d: d.get('do') in ('alone', 'leave', 'back') and named(d, 'attack')
+                     or d.get('do') == 'look' and named(d, 'attack', 'key') and isinstance(d.get('on'), bool) and (d['key'] != WHOLE_KEY or not d['on'] or d.get('of') in WHOLES)
                      or d.get('do') in ('review', 'readFirst') and named(d, 'attack') and isinstance(d.get('on'), bool) or d.get('do') in ('skip', 'hold') and named(d, 'attack', 'key')
                      or d.get('do') == 'agent' and named(d, 'attack', 'key') and bool(d.get('model')) and not read_agent(d, '')[1])
 
@@ -2931,6 +2970,369 @@ def drop_copies(folder, branches, keep=False):
             left.append(branch)
             watch_log('Could not delete the branch ' + branch + ': ' + err[:200])
     return left
+
+
+# ---------- a review of everything together, and one asked for by hand (his task "Make Extra report a glorious feature") ----------
+# Extra Review, Round 2, parts 12 and 14. Besides each finished task before its merge, a second Claude looks at three more
+# things, each a conversation in a copy of the folder of its own: what a wave merged, or the whole attack, all of it together,
+# while the full tests run, and the push waits for both (whole); a task that is merged already (task); and work Claude left
+# to commit (commit), both when he presses Review it. Each comes once. What it finds has to be fixed goes back first: into
+# the merge conversation, as one more commit before the push, while the attack runs, or to the Claude that built what waits
+# to be committed. In an attack that is over nothing starts by itself: the city asks him. They are kept here apart from the
+# attacks (t3-looks.json), since a review asked for by hand may belong to none that runs.
+LOOKS_FILE = 't3-looks.json'
+LOOK_OVER = ('done', 'let')
+LOOK_KINDS = ('whole', 'task', 'commit')
+LOOK_FILES = 200                              # the most files of one commit message that are looked at
+
+
+def read_looks():
+    d = (load_json(local_dir() / LOOKS_FILE) or {}).get('looks')
+    return {k: v for k, v in d.items() if TASK_KEY.match(k) and isinstance(v, dict) and v.get('kind') in LOOK_KINDS and v.get('state')} if isinstance(d, dict) else {}
+
+
+def keep_looks(change):
+    """The reviews' file changed in one go: the helper that starts one and the watcher that moves them are two programs."""
+    with alone('t3-looks'):
+        looks = read_looks()
+        change(looks)
+        out = local_dir() / LOOKS_FILE
+        tmp = out.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'looks': looks}), encoding='utf-8')
+        os.replace(tmp, out)
+
+
+def look_branch(v):
+    return 'attack/review-' + re.sub(r'[^a-z0-9]', '', v['id'].lower())[-40:]
+
+
+def snapshot(folder, files):
+    """Work that waits to be committed, as a commit on no branch: the files the commit message names as they stand in the
+    folder, over its last commit. It is made with an index of its own, so neither the folder nor what is staged there
+    changes. (its id, None), or (None, why)."""
+    there = uncommitted(folder)
+    names = [f for f in dict.fromkeys(f.replace('\\', '/') for f in files) if f in there]
+    if not names:
+        return None, 'Nothing of that commit is left in its folder: it may be committed already.'
+    own = pathlib.Path(tempfile.mkdtemp(prefix='nc-index-'))
+    try:
+        ix = own / 'index'
+        for args in (['read-tree', 'HEAD'], ['--literal-pathspecs', 'add', '-A', '--', *names], ['write-tree']):
+            code, out, err = git(folder, *args, index=ix)
+            if code != 0:
+                return None, 'git could not read what waits there: ' + err[:200]
+        code, sha, err = git(folder, 'commit-tree', out, '-p', 'HEAD', '-m', 'What waits to be committed, for its review')
+        return (sha, None) if code == 0 and SHA.match(sha) else (None, 'git could not read what waits there: ' + err[:200])
+    finally:
+        shutil.rmtree(own, ignore_errors=True)
+
+
+def look_prompt(v, results, again=False):
+    """What a review of all of an attack's work together, of a merged task, or of work that waits to be committed is told.
+    It is headed as the review of a task is, and asked for the same; only what it looks at is its own."""
+    whole, commit = v['kind'] == 'whole', v['kind'] == 'commit'
+    asked = str(v.get('ask') or '').strip()
+    return '\n'.join([('# Review: ' if commit else '# Attack review: ') + v['title'], 'Project: ' + v['project'], '',
+                      *(['Go on with this review: your last turn ended before it was done.', ''] if again else []),
+                      *(['Every task ' + ('of this wave' if v.get('of') == 'wave' else 'of this attack') + ' was built by a Claude of its own and merged, one after another. Look at all of it together, '
+                         'before it is pushed, as the nullovation-city skill\'s references/review.md says under Everything together: what shows only once the tasks are in one place. Each was '
+                         'looked at alone or left out on purpose, so do not review them one by one again.', '', 'The tasks, each with its commit:', *v.get('tasks', []), ''] if whole else
+                        ['Another Claude built this, and ' + ('it waits for the user to commit it' if commit else 'it is merged already') + '. You never saw the work: the user asks you to review it once, as the nullovation-city skill\'s '
+                         'references/review.md says.', '']),
+                      'You are in a copy of the folder of your own, which holds the work and is thrown away after. Never touch ' + v['folder'] + ', and commit, merge and push nothing.', '',
+                      '- What changed: git diff ' + v['from'] + '..' + v['to'],
+                      *review_asks(results, v['key'], 'It goes back to be fixed, and nobody reviews it again, so be sure of each. Most work has none.',
+                                   'before it is ' + ('committed' if commit else 'pushed') if whole or commit else 'soon'),
+                      *(['What the task asked, as the user sent it. It was not sent to you: build nothing, and send the city no update.', '', *('> ' + line if line.strip() else '>' for line in asked.splitlines())]
+                        if asked else ['Build nothing, and send the city no update.'])])
+
+
+def look_fix_prompt(v, results, again=False):
+    """What such a review found has to be fixed: to the merge conversation, before the push, or to the Claude whose work
+    waits to be committed."""
+    n, commit = len((v.get('review') or {}).get('critical') or []), v['kind'] == 'commit'
+    what = 'everything this attack merged' if v['kind'] == 'whole' else 'the work you left to commit' if commit else 'the task \u201c' + v['title'] + '\u201d, which you merged'
+    return '\n'.join([*([] if commit else ['# Attack merge: ' + v['project']]), 'Project: ' + v['project'], '',
+                      ('Go on fixing what the review found: your last turn ended before that was done. Look at the folder as it is now first.' if again else
+                       'A second Claude that never saw the work reviewed ' + what + '. It found ' + (str(n) + ' problems' if n != 1 else '1 problem') + ' to fix before it is ' + ('committed' if commit else 'pushed') + '.')
+                      + ' They are under "critical" in its review file. See each one happen, then fix those and only those, the cause of each. Leave the rest of the review alone: the user decides about it.', '',
+                      *(['Fix them in ' + v['folder'] + ' and run the tests for what you changed. Commit nothing. Then send the city the whole commit message again, as the nullovation-city skill\'s references/commit.md says, '
+                         'so it says what is there now. If the user committed the work meanwhile, what you fixed is a change of its own, with a commit message of its own.'] if commit else
+                        ['Fix them in ' + v['folder'] + ', on ' + v['base'] + ', as one more commit, as the nullovation-city skill\'s references/attack.md says under Finishing the attack: its own version and '
+                         'changelog entry, never crediting Claude, and the full tests again. Files the user left uncommitted stay as they are. Push nothing: a later prompt asks for it.']), '',
+                      '- The review: ' + str(results / ('review-' + v['key'] + '.json')),
+                      '- Your result file: ' + str(results / ('fix-' + v['key'] + '.json')), '',
+                      'Then write { "result": "fixed", "left": [ { "title": "<the problem\'s title, as the review has it>", "why": "<why it is not one, in plain words>" } ] }. '
+                      'Under left goes only a problem you looked at and found is not one; leave it out otherwise. Reply in a few words.'])
+
+
+def read_look_ask(d, ident):
+    """A review asked for by hand, as the city wrote it, checked: (ask, None) or (None, why). Like an attack's start it comes
+    with a link, his click on it, since it carries what the task asked."""
+    if not d or d.get('app') != APP or d.get('kind') != 't3-look' or d.get('id') != ident:
+        return None, 'The review is not one Nullovation City wrote.'
+    at, where, kind = d.get('at'), d.get('folder'), d.get('of')
+    if not isinstance(at, (int, float)) or abs(time.time() * 1000 - at) > MAX_AGE * 1000:
+        return None, 'The review is too old to start: ask for it again in the city.'
+    if kind not in ('task', 'commit') or not named(d, 'look', 'attack', 'key'):
+        return None, 'The review has no name the helper would take.'
+    if not isinstance(where, str) or not os.path.isabs(where) or not os.path.isdir(where):
+        return None, 'The building\'s folder was not found on this PC: ' + str(where)
+    agent, why = read_agent(d, 'The review')
+    if why:
+        return None, why
+    fixer, sha = d.get('fixer') or '', d.get('commit') or ''
+    if (fixer and not (isinstance(fixer, str) and SLUG.match(fixer))) or (sha and not (isinstance(sha, str) and SHA.match(sha))):
+        return None, 'The review names a thread T3 would not know, or no commit.'
+    files = [f for f in d['files'] if isinstance(f, str) and f.strip()][:LOOK_FILES] if isinstance(d.get('files'), list) else []
+    ask = d.get('ask') if isinstance(d.get('ask'), str) and len(d['ask']) <= 120000 else ''
+    return {'id': d['look'], 'kind': kind, 'attack': d['attack'], 'key': d['key'], 'title': plain(d.get('title'), 200) or 'A task', 'project': plain(d.get('project'), 120) or 'its building', 'folder': where,
+            'ask': ask, 'fixer': fixer, 'commit': sha, 'files': files, **({'agent': agent} if agent['provider'] else {})}, None
+
+
+def start_look(claude, a):
+    """Review it: its conversation started, in a copy of the folder made from what it looks at. Returns the answer."""
+    fs, run = folder_state(a['folder']), read_attacks().get(a['attack'])
+    if not fs.get('ok'):
+        return {'ok': False, 'error': fs.get('why') or 'Its folder cannot be read.'}
+    if any(v['attack'] == a['attack'] and v['key'] == a['key'] and v['state'] not in LOOK_OVER + ('stopped',) for v in read_looks().values()):
+        return {'ok': False, 'error': 'It is being reviewed already.'}
+    v = {**{k: a[k] for k in ('id', 'kind', 'attack', 'key', 'title', 'project', 'folder', 'ask', 'fixer')}, **({'agent': a['agent']} if a.get('agent') else {}), 'base': fs['branch'], 'state': 'starting'}
+    if a['kind'] == 'commit':
+        to, why = snapshot(a['folder'], a['files'])
+        if not to:
+            return {'ok': False, 'error': why}
+        v.update({'from': fs['head'], 'to': to})
+    else:
+        sha = ((run or {}).get('tasks') or {}).get(a['key'], {}).get('commit') or a['commit']
+        to = git(a['folder'], 'rev-parse', '--verify', '-q', sha + '^{commit}')[1] if sha else ''
+        first = git(a['folder'], 'rev-parse', '--verify', '-q', to + '^')[1] if to else ''
+        if not first:
+            return {'ok': False, 'error': 'Its commit was not found in its folder.'}
+        v.update({'from': first, 'to': to})
+    began = begin_look(claude, v)
+    if v['state'] == 'starting' or not began.get('ok'):
+        return {'ok': False, 'error': began.get('error') or 'T3 did not start it.', **({'down': True} if began.get('down') else {})}
+    keep_looks(lambda looks: looks.update({v['id']: v}))
+    return {'ok': True, 'look': v['id'], 'thread': v['thread'], 'env': environment_id()}
+
+
+def begin_look(claude, v):
+    """A review's conversation, started in a copy of the folder of its own, made from a branch at what it looks at. What an
+    earlier review of the same thing left is gone first. Returns T3's answer, and says on v how it stands."""
+    results, now, branch = results_dir(claude, v['attack']), int(time.time() * 1000), look_branch(v)
+    results.mkdir(parents=True, exist_ok=True)
+    for name in ('review-' + v['key'] + '.json', 'review-' + v['key'] + '.png', 'fix-' + v['key'] + '.json'):
+        try:
+            (results / name).unlink()
+        except OSError:
+            pass
+    drop_copies(v['folder'], [b for b in (branch, branch + '-from') if git(v['folder'], 'rev-parse', '--verify', '-q', 'refs/heads/' + b)[0] == 0])
+    git(v['folder'], 'branch', branch + '-from', v['to'])
+    agent = v.get('agent') or {}
+    got = start_thread({'folder': v['folder'], 'message': look_prompt(v, results), 'title': (('Review: ' if v['kind'] == 'commit' else 'Attack review: ') + v['title'])[:80], 'provider': agent.get('provider', ''),
+                        'model': agent.get('model', ''), 'effort': agent.get('effort', ''), 'ultracode': agent.get('ultracode'), 'worktree': branch + '-from', 'branch': branch})
+    v.update({'step': 'review', 'started': v.get('started') or now, 'since': now})
+    if got.get('ok'):
+        v.update({'state': 'reviewing', 'thread': got['thread'], 'review': {}, 'asked': now, 'went': now})
+        v.pop('why', None)
+    elif got.get('down'):
+        v['state'] = 'starting'                   # T3 closed meanwhile: asked again at the next look
+    else:
+        v.update({'state': 'stopped', 'why': str(got.get('error') or 'T3 did not start it.')[:300]})
+    if not got.get('ok'):
+        drop_copies(v['folder'], [branch + '-from'])
+    return got
+
+
+class Looks:
+    def __init__(self, folder):
+        self.folder, self.items, self.had, self.was = folder, {}, set(), ''
+
+    def load(self):
+        self.items = read_looks()
+        self.had, self.was = set(self.items), json.dumps(self.items, sort_keys=True)
+
+    def keep(self, now):
+        """Kept in AppData, with what the helper started meanwhile, and said for watch.json as long as an attack is."""
+        self.items = {k: v for k, v in self.items.items() if v['state'] not in LOOK_OVER or now - v.get('ended', now) <= ATTACK_KEEP}
+        if json.dumps(self.items, sort_keys=True) != self.was:
+            def put(kept):
+                for k, v in kept.items():
+                    if k not in self.had or (k in self.items and v.get('started', 0) > self.items[k].get('started', 0)):
+                        self.items[k] = v
+                kept.clear()
+                kept.update(self.items)
+            keep_looks(put)
+        env, view = environment_id(), lambda d, keys: {k: d[k] for k in keys if d.get(k) not in (None, '', {})}
+        return [{**view(v, ('id', 'kind', 'of', 'attack', 'key', 'title', 'project', 'state', 'stateAt', 'step', 'thread', 'fixer', 'why', 'back', 'started', 'ended')), 'env': env,
+                 **({'review': view(v['review'], ('at', 'tried', 'critical', 'rest', 'read', 'picture', 'fixedAt'))} if (v.get('review') or {}).get('at') else {})}
+                for v in sorted(self.items.values(), key=lambda v: v.get('started', 0))]
+
+    def of(self, run):
+        """The reviews an attack's push waits for: those of what it merged that are not over."""
+        return [v for v in self.items.values() if v['attack'] == run['id'] and v['kind'] != 'commit' and v['state'] not in LOOK_OVER]
+
+    def fixing(self, run):
+        """Whether the merge conversation is fixing what one of them found, or is about to: no merge starts meanwhile."""
+        return any(v.get('step') == 'fix' for v in self.of(run))
+
+    def threads(self):
+        return {v.get('thread') for v in self.items.values() if v['state'] not in LOOK_OVER} | {v.get('fixer') for v in self.items.values() if v['state'] not in LOOK_OVER and v.get('step') == 'fix'}
+
+    def whole(self, w, run, now):
+        """Everything a wave merged, or the attack from its start, looked at while the full tests run."""
+        folder, head = run['folder'], git(run['folder'], 'rev-parse', run['base'])[1]
+        since = (run.get('root') if run['whole'] == 'final' else '') or run['head']
+        for v in self.of(run):
+            if v['kind'] == 'whole':              # it was at the last step before, and a task joined: looked at again, all of it
+                self.end(w, v, now, 'let')
+        v = {'id': ('w-' + run['id'])[:40], 'kind': 'whole', 'of': run['whole'], 'attack': run['id'], 'key': WHOLE_KEY, 'title': 'Everything together', 'project': run['project'], 'folder': folder, 'base': run['base'],
+             'from': since, 'to': head, 'agent': run.get('reviewAgent') or {k: run.get(k) for k in ('provider', 'model', 'effort', 'ultracode')}, 'state': 'starting', 'started': now, 'step': 'review',
+             'tasks': ['- ' + line for line in git(folder, 'log', '--reverse', '--format=%h %s', since + '..' + head)[1].splitlines()][:60]}
+        self.items[v['id']] = v
+        begin_look(self.folder, v)
+
+    def end(self, w, v, now, state='done'):
+        """Over: its copy of the folder goes, and its conversation is settled. One let go of is stopped first."""
+        if state == 'let' and v.get('thread') and w.at_it(v['thread']):
+            w.halt(v, [v['thread']], now)
+        drop_copies(v['folder'], [b for b in (look_branch(v), look_branch(v) + '-from') if git(v['folder'], 'rev-parse', '--verify', '-q', 'refs/heads/' + b)[0] == 0])
+        if v.get('thread'):
+            settle_later(v['thread'], now)
+        for k in ('why', 'back', 'asked', 'ran', 'halts', 'ask', 'agent', 'tasks'):
+            v.pop(k, None)
+        v.update({'state': state, 'ended': now})
+
+    def asked(self, w, goes, tunes, runs, now):
+        """What he pressed on one: Carry on, or Go on without it."""
+        for v in [v for v in self.items.values() if v['state'] not in LOOK_OVER]:
+            at, run = (v['attack'], v['key']), runs.get(v['attack'])
+            if any(d['do'] == 'skip' and (d['attack'], d['key']) == at for d in tunes) and v['state'] in ('stopped', 'waiting', 'starting'):
+                self.end(w, v, now, 'done' if (v.get('review') or {}).get('at') else 'let')
+            elif at in goes and v['state'] in ('stopped', 'waiting'):
+                self.again(w, v, run, now)
+
+    def again(self, w, v, run, now):
+        results = results_dir(self.folder, v['attack'])
+        if v.get('step') == 'fix':
+            self.fix(w, v, run, now, True)
+        elif not v.get('thread'):
+            begin_look(self.folder, v)
+        else:
+            got = send_to_thread({'thread': v['thread'], 'message': look_prompt(v, results, True)})
+            if got.get('ok'):
+                for k in ('why', 'back', 'ran'):
+                    v.pop(k, None)
+                v.update({'state': 'reviewing', 'asked': now, 'went': now})
+            else:
+                v['why'] = str(got.get('error') or 'T3 did not take it.')[:300]
+
+    def fixer(self, v, run):
+        """Who fixes what it found: the Claude whose work waits to be committed, or the merge conversation of an attack that is
+        not pushed yet. '' for anything else: it comes to the user."""
+        if v['kind'] == 'commit':
+            return v.get('fixer') or ''
+        f = (run or {}).get('finish') or {}
+        fine = run and not run.get('stop') and (run.get('state') == 'running' or (run.get('state') == 'finishing' and f.get('waits') and not f.get('pushing')))
+        return ((run.get('merge') or {}).get('thread') or '') if fine else ''
+
+    def fix(self, w, v, run, now, again=False):
+        """Sent once whoever fixes it has nothing else at hand: no merge half way, and the full tests done."""
+        tid = self.fixer(v, run)
+        if not tid:
+            self.end(w, v, now)                   # the attack went on without it: what it found is the user's to answer
+            return
+        m, f = (run or {}).get('merge') or {}, (run or {}).get('finish') or {}
+        if w.at_it(tid) or (v['kind'] != 'commit' and (m.get('current') or (run['state'] == 'finishing' and not f.get('tested')))):
+            return
+        results = results_dir(self.folder, v['attack'])
+        if not again:
+            v['was'] = git(v['folder'], 'rev-parse', v['base'])[1]
+        got = send_to_thread({'thread': tid, 'message': look_fix_prompt(v, results, again)})
+        for k in ('why', 'back', 'ran'):
+            v.pop(k, None)
+        v['by'] = tid
+        if got.get('ok'):
+            v.update({'state': 'fixing', 'asked': now, 'went': now})
+        else:
+            v.update({'state': 'stopped', 'why': str(got.get('error') or 'T3 did not take it.')[:300]})
+
+    def reviewed(self, w, v, run, st, again, now):
+        r = w.result({'id': v['attack']}, 'review-' + v['key'] + '.json', v.get('went'))
+        said = r['result'] if r else ''
+        if said != 'reviewed':
+            return w.not_yet(v, v.get('thread'), st, again, now, plain(r.get('why'), 300) if said == 'waiting' else None, 'Its turn ended without a review.')
+        v['review'] = {**read_review(r, results_dir(self.folder, v['attack']) / ('review-' + v['key'] + '.png')), 'at': now}
+        if v['review']['critical'] and self.fixer(v, run):
+            v['step'] = 'fix'
+            return 'fix'                          # waits for its turn there
+        self.end(w, v, now)
+        return None
+
+    def fixed(self, w, v, run, st, again, now):
+        r = w.result({'id': v['attack']}, 'fix-' + v['key'] + '.json', v.get('went'))
+        said, words = r['result'] if r else '', 'Its turn ended without saying the problems are fixed.'
+        if said == 'fixed':
+            left = {plain(x.get('title'), 160).lower(): plain(x.get('why'), 400) or 'Claude looked again and found it is none.' for x in (r.get('left') if isinstance(r.get('left'), list) else []) if isinstance(x, dict)}
+            crit = v['review']['critical']
+            stay = [c for c in crit if c['title'].lower() in left]
+            if v['kind'] == 'commit' or len(stay) == len(crit) or git(v['folder'], 'rev-parse', v['base'])[1] != v.get('was'):
+                for c in stay:
+                    c['left'] = left[c['title'].lower()]
+                v['review']['fixedAt'] = now
+                self.end(w, v, now)
+                return None
+            words = 'It says fixed, but nothing was committed since the review.'
+        return w.not_yet(v, v.get('by'), st, again, now, plain(r.get('why'), 300) if said in ('waiting', 'stuck') else None, words)
+
+    def step(self, w, goes, tunes, now):
+        """Each one moved on, while T3 is open."""
+        runs = read_attacks()
+        self.asked(w, goes, tunes, runs, now)
+        for v in [v for v in self.items.values() if v['state'] not in LOOK_OVER]:
+            try:
+                self.move(w, v, runs.get(v['attack']), now)
+            except Exception as e:
+                watch_log('The review of ' + str(v.get('title')) + ' did not move on: ' + str(e))
+
+    def move(self, w, v, run, now):
+        was = v['state']
+        if was == 'starting':
+            begin_look(self.folder, v)
+        elif was == 'fix':
+            self.fix(w, v, run, now)
+        else:
+            tid = v.get('by') if v.get('step') == 'fix' else v.get('thread')
+            st = w.status(tid)
+            if st in ACTIVE:
+                for k in ('back', 'asked'):
+                    v.pop(k, None)
+                waits = w.waits(tid)
+                v['state'] = 'waiting' if st == 'waiting' and not waits else 'fixing' if v.get('step') == 'fix' else 'reviewing'
+                v.pop('why', None)
+                if waits:
+                    v['why'] = '; '.join(waits)
+            elif st:
+                latest = str((w.all.get(tid) or {}).get('latestRunId') or '')
+                again = bool(v.get('ran')) and latest != v['ran']       # a turn began since it last stood still, and ended between two looks
+                if again and was in ('waiting', 'stopped'):
+                    v['went'] = v.get('stateAt', now) + OLD_BY
+                v['ran'] = latest
+                state = (self.fixed if v.get('step') == 'fix' else self.reviewed)(w, v, run, st, again, now)
+                if state:
+                    v['state'] = state
+        if v['state'] != was:
+            v['stateAt'] = now
+            if was in ('stopped', 'waiting') and v['state'] in ('reviewing', 'fixing'):
+                v['went'] = now                   # at it again after it stood still: an older word of its is its last turn's
+        alone = run and (w.left(run) or (run.get('one') or {}).get('kind') == 'rushed')      # left to its leader: what stands still goes on once by itself, then without a review
+        if alone and v.get('step') == 'review' and v['state'] in ('stopped', 'waiting') and not (v.get('back') or 0) > now and now - v.get('stateAt', now) > LEAVE_WAIT:
+            if v.get('tried'):
+                self.end(w, v, now, 'let')
+            else:
+                v['tried'] = True
+                self.again(w, v, run, now)
 
 
 MODELS_EVERY = 60.0                           # seconds between reads of T3's models (1.0.13)
@@ -4124,6 +4526,7 @@ class Watcher:
         self.looked = Looked(folder, 1e9 if once else LOOKED_READ)       # what each task of an attack looks like
         self.cafe = CafeRuns(folder)             # the Nullovation Cafe's talks, started by the clock or when the city asks
         self.later = Later(folder)               # the messages that wait for their hour
+        self.looks = Looks(folder)               # the reviews of everything together, and those asked for by hand
         self.call = CallKey(folder)              # the secretary's key from any window, held once the watcher runs
         self.once = once
         self.usage = Usage(1e9 if once else USAGE_READ)
@@ -4210,6 +4613,9 @@ class Watcher:
     def attack_threads():
         """The conversations of the attacks still going: each task's, its review's and the merges'."""
         out = set()
+        for v in read_looks().values():           # and a review's of everything together, or asked for by hand, with whoever fixes what it found
+            if v['state'] not in LOOK_OVER:
+                out |= {v.get('thread'), v.get('fixer'), v.get('by')}
         for r in read_attacks().values():
             if r.get('state') != 'finished':
                 out |= {x for t in r['tasks'].values() for x in (t.get('thread'), (t.get('review') or {}).get('thread'))} | {(r.get('merge') or {}).get('thread')}
@@ -4605,6 +5011,20 @@ class Watcher:
         if d['do'] == 'skip':
             self.skip_review(run, d['key'], now)
             return
+        if d['do'] == 'look':                     # which are reviewed: one task, or everything together at the end (Extra Review, Round 2, part 2)
+            if d['key'] == WHOLE_KEY:
+                began = bool((run.get('finish') or {}).get('sent'))
+                if d['on'] and not began:         # once its last step began, the push does not wait for one more
+                    run['whole'] = d['of']
+                elif not d['on']:
+                    run.pop('whole', None)
+                    for v in [v for v in self.looks.of(run) if v['kind'] == 'whole' and v.get('step') == 'review'] if began else []:
+                        self.looks.end(self, v, now, 'let')
+            else:
+                run['unpicked'] = [k for k in run.get('unpicked', []) if k != d['key']] + ([] if d['on'] else [d['key']])
+                if not d['on']:
+                    self.skip_review(run, d['key'], now)
+            return
         if d['do'] == 'hold':                     # Wait: nothing goes until an answer changes, or Done Answering is pressed
             t = run['tasks'].get(d['key'])
             if t and t.pop('goesAt', None):
@@ -4686,7 +5106,8 @@ class Watcher:
             return None
         g = then[0]
         nxt = new_run({'attack': g['attack'], 'project': run['project'], 'folder': run['folder'], 'provider': run.get('provider', ''), 'model': run.get('model', ''), 'effort': run.get('effort', ''),
-                       'merge': run.get('mergeAgent'), 'then': then[1:], 'review': run.get('review'), 'reviewer': run.get('reviewAgent'), 'readFirst': run.get('readFirst')}, fs, now)
+                       'merge': run.get('mergeAgent'), 'then': then[1:], 'review': run.get('review'), 'reviewer': run.get('reviewAgent'), 'readFirst': run.get('readFirst'),
+                       'whole': g.get('whole'), 'root': run.get('root') or run.get('head'), 'tasks': g['tasks']}, fs, now)
         if left:
             nxt['left'] = left                    # still let go of: a wave after this one may wait for one of them
         if (run.get('away') or {}).get('at'):     # left to its leader, the next wave is too; what was answered still holds the push
@@ -4746,7 +5167,7 @@ class Watcher:
                         t['doneAt'] = now
                         t['report'] = read_report(r)
                         t.pop('why', None)
-                        if not (run.get('review') and self.review_it(run, key, now)):
+                        if not (run.get('review') and key not in run.get('unpicked', []) and self.review_it(run, key, now)):
                             self.place(run, key, now)
                         continue
                     else:
@@ -5023,7 +5444,7 @@ class Watcher:
                                 'The merge thread handed back without saying merged.')
                     if not m.get('committing') and self.just_cleaned(run, m, r, now):   # what waits to be committed is the merge itself
                         self.merge_again(run, now)
-        if not cur and run['line'] and run.get('state') == 'running':
+        if not cur and run['line'] and run.get('state') == 'running' and not self.looks.fixing(run):
             key = run['line'][0]
             t = run['tasks'][key]
             head, yours = git(run['folder'], 'rev-parse', run['base'])[1], sorted(uncommitted(run['folder']))    # what you left there is not the merge's
@@ -5379,6 +5800,8 @@ class Watcher:
         m, f, s = run.setdefault('merge', {}), run.setdefault('finish', {}), run['stop']
         left = lambda: [k for k in run['order'] if run['tasks'][k]['state'] not in ENDED]
         mine = m.get('current') or f.get('sent')  # the merge thread was at something in the folder
+        for v in self.looks.of(run):              # nothing waits for its reviews any more
+            self.looks.end(self, v, now, 'let')
         tids = [x for k in left() for x in self.talks(run['tasks'][k])] + ([m.get('thread')] if mine and not m.get('taking') else [])
         why = self.halt(run, [x for x in tids if self.at_it(x)], now)
         if why:
@@ -5452,7 +5875,7 @@ class Watcher:
         elif key == FINISH_KEY and run.get('state') == 'finishing' and f.get('state') == 'held':
             self.push_it(run, now)                # the push that waited for him
         elif key == FINISH_KEY and run.get('state') == 'finishing' and f.get('state') in ('stuck', 'stopped'):
-            got = self.prompt(run, m.get('thread'), push_prompt(run, results) if f.get('pushing') else tested_prompt(run, results, True) if run.get('home') else finish_prompt(run, results, True, bool(f.get('holds'))),
+            got = self.prompt(run, m.get('thread'), push_prompt(run, results) if f.get('pushing') else tested_prompt(run, results, True) if run.get('home') else finish_prompt(run, results, True, bool(f.get('holds')), bool(f.get('waits'))),
                               'Attack merge: ' + run['project'])
             if got.get('ok'):
                 f.update({'sent': now, 'state': 'working'})
@@ -5498,18 +5921,32 @@ class Watcher:
             run['state'], run['ended'] = 'finished', now          # nothing started, or nothing to merge
             return
         if not f.get('sent'):
+            if self.looks.fixing(run):            # the merge conversation fixes what a review found first
+                return
             yours, hold = sorted(uncommitted(run['folder'])), answered_for(run) > 0       # answered for him while he was away: the push is his
-            results = results_dir(self.folder, run['id'])
-            got = self.prompt(run, m.get('thread'), tested_prompt(run, results) if run.get('home') else finish_prompt(run, results, hold=hold), 'Attack merge: ' + run['project'])
+            results, whole = results_dir(self.folder, run['id']), bool(run.get('review') and run.get('whole'))      # everything together, looked at while the tests run
+            waits = whole or bool(self.looks.of(run))
+            got = self.prompt(run, m.get('thread'), tested_prompt(run, results) if run.get('home') else finish_prompt(run, results, hold=hold, waits=waits), 'Attack merge: ' + run['project'])
             if got.get('ok'):
                 m['thread'] = got.get('thread') or m.get('thread')
-                f.update({'sent': now, 'at': now, 'state': 'working', 'yours': yours, **({'holds': True} if hold else {})})
+                f.update({'sent': now, 'at': now, 'state': 'working', 'yours': yours, **({'holds': True} if hold else {}), **({'waits': True} if waits else {})})
                 f.pop('why', None)
                 run['state'] = 'finishing'
+                if whole:
+                    self.looks.whole(self, run, now)
             else:
                 f['state'], f['why'] = 'stopped', str(got.get('error') or 'T3 did not take it.')[:300]
             return
         st, r = self.status(m.get('thread')), self.result(run, 'finish.json', f.get('sent'))
+        if f.get('waits') and not f.get('pushing'):       # the push waits for the full tests and for the review of it all
+            if st not in ACTIVE and r and r['result'] == 'tested':
+                f['tested'] = True
+            left = self.looks.of(run)
+            if f.get('tested') and left:
+                f['state'] = 'fixing' if any(v.get('step') == 'fix' for v in left) else 'review'
+                for k in ('why', 'back'):
+                    f.pop(k, None)
+                return
         if run.get('home') and st not in ACTIVE and r and r['result'] in ('tested', 'committed', 'pushed'):
             n = folder_state(run['folder']).get('dirty')
             if n:
@@ -6031,6 +6468,7 @@ class Watcher:
                  **self.one_view(r),              # a one-click attack: its branch, and what the user has asked of it
                  **({'resumes': True} if resumes else {}),        # T3 goes on by itself once the usage is back (1.0.20)
                  **({'review': True} if r.get('review') else {}), 'reviewer': runs_on(r.get('reviewAgent') or r),        # Extra review, and what it runs on (1.0.24)
+                 **view(r, ('whole', 'unpicked')),        # a review of everything together at its last step, and the tasks that get none
                  **({'readFirst': True} if r.get('readFirst') else {}),        # each merge waits to be read before its commit
                  **away_view(r),                  # left to its leader, and what was answered for him
                  'merge': {**view({'on': runs_on(r.get('mergeAgent') or r)}, ('on',)), **view(r.get('merge') or {}, ('thread', 'state', 'stateAt', 'current', 'at', 'why', 'back', 'dirty', 'on', 'agentWhy', 'agentAt', 'committing', 'leaderAt')),
@@ -6152,6 +6590,7 @@ class Watcher:
         settles['attacking'] = 1
         settles['tuning'] = 1                     # each task of an attack on a model of its own, and the next wave (1.0.23)
         settles['reviewing'] = 1                  # and has a second Claude review it first, when asked to (1.0.24)
+        settles['looking'] = 1                    # the reviews you pick, one of everything together, and Review it
         settles['going'] = 1                      # this watcher takes the city's asks to carry on (1.0.20)
         settles['several'] = 1                    # and runs several attacks at once, one to a folder (1.0.25)
         settles['ultracode'] = 1                  # and passes T3's Ultracode switch on
@@ -6190,7 +6629,9 @@ class Watcher:
             except Exception as e:
                 watch_log('The cafe failed: ' + str(e))
             try:
+                self.looks.load()
                 settles['attacks'] = self.attacks(False)
+                settles['looks'] = self.looks.keep(int(time.time() * 1000))
             except Exception as e:
                 watch_log('Reading the attacks failed: ' + str(e))
             settles.update(self.laters(False))
@@ -6219,7 +6660,11 @@ class Watcher:
             except Exception as e:
                 watch_log('Reading what the tasks look like failed: ' + str(e))
             try:
-                settles['attacks'] = self.attacks(True, take_goes(self.folder), take_lets(self.folder), take_tunes(self.folder), take_ones(self.folder))
+                goes, tunes, now = take_goes(self.folder), take_tunes(self.folder), int(time.time() * 1000)
+                self.looks.load()
+                self.looks.step(self, goes, tunes, now)
+                settles['attacks'] = self.attacks(True, goes, take_lets(self.folder), tunes, take_ones(self.folder))
+                settles['looks'] = self.looks.keep(now)
             except Exception as e:
                 watch_log('Running the attacks failed: ' + str(e))
             settles.update(self.laters(True))

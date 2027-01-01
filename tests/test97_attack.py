@@ -361,7 +361,9 @@ with sync_playwright() as p:
     ok('its rows stay, each task with its version (Attack UX: Methodical, Round 1, 8)', texts('.atk-row-title') == [T1, T2] and texts('.atk-state') == ['Merged, 1.0.2', 'Merged, 1.0.1'], (texts('.atk-row-title'), texts('.atk-state')))
     pg.screenshot(path=str(SHOTS / 'test97_over.png'))
     pg.click('.atk-t.t-new'); pg.wait_for_timeout(200)
-    ok('New attack goes back to picking: with none running its tile goes, and it is in Past attacks', ev("() => !!document.querySelector('.atk-pick') && !document.querySelector('.atk-t')") and len(texts('.atk-past .atk-past-item')) == 1, texts('.atk-t'))
+    ok('New attack goes back to picking, its tile staying with an x until you put it away (1.3.1)', ev("() => !!document.querySelector('.atk-pick') && !!document.querySelector('.atk-t.t-over') && !!document.querySelector('[data-key^=\"tx-\"]')") and not texts('.atk-past .atk-past-item'), texts('.atk-t'))
+    pg.click('[data-key^="tx-"]'); pg.wait_for_timeout(200)
+    ok('put away, with none running there is no tile, and it is in Past attacks', ev("() => !!document.querySelector('.atk-pick') && !document.querySelector('.atk-t')") and len(texts('.atk-past .atk-past-item')) == 1, texts('.atk-t'))
     past = text('.atk-past-item .atk-past-head')
     ok(f'there on one line: its building, when, how long it took and what came of it ({past})', past and past.startswith('Garden planner') and not texts('.atk-past-item .atk-row'), past)
     pg.screenshot(path=str(SHOTS / 'test97_past.png'))
@@ -369,7 +371,7 @@ with sync_playwright() as p:
     # ---------- the record travels with the city, and is read back as written ----------
     back = ev(f"() => JSON.parse(JSON.stringify(sanitizeProjects([JSON.parse(JSON.stringify(getProject('{gp}')))])[0].p.attacks))")
     ok('a building\'s attacks are read back as kept', back == proj()['attacks'], back)
-    ok('the record holds only what Past attacks needs', set(proj()['attacks'][-1]) <= {'id', 'at', 'end', 'folder', 'pushed', 'tasks'} and all(set(x) <= {'id', 'key', 'title', 'branch', 'merged', 'version', 'ra'} for x in proj()['attacks'][-1]['tasks']))
+    ok('the record holds only what Past attacks needs', set(proj()['attacks'][-1]) <= {'id', 'at', 'end', 'folder', 'pushed', 'tasks'} and all(set(x) <= {'id', 'key', 'title', 'branch', 'merged', 'version', 'commit', 'ra'} for x in proj()['attacks'][-1]['tasks']))
 
     # ---------- a round answered before its task joined: the attack never waits on it (his note: "the done answering in the
     # side round panel after an attack appeared even though it was already done") ----------

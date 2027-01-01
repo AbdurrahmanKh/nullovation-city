@@ -556,7 +556,8 @@ const FullView = (() => {
     });
     li.addEventListener('pointerdown', e => { if (e.target.closest('.cb, .task-mark, .round-hat, .mock-mark, .t3-open, .shift-mark')) return; dragTask(e, p, li); });
     const d = t.done || wait ? null : dueInfo(t);
-    li.append(...[cb, title, (t.description || '').trim() ? h('span', { class: 'task-has-desc', title: 'Has a description', html: iconSvg('doc', 12) }) : null,
+    li.append(...[cb, title, Reviews.by(p, t),                                  // whose idea it was, for one a review suggested
+      (t.description || '').trim() ? h('span', { class: 'task-has-desc', title: 'Has a description', html: iconSvg('doc', 12) }) : null,
       Rounds.hatButton(p, t, 'row-round'),                                      // its wizard round (0.1.55)
       mockMark(t),                                                              // Needs a mock
       T3.rowButton(p, t, 'row-t3'),                                             // its T3 thread, saying where it lands (0.1.90)
@@ -1022,7 +1023,7 @@ const FullView = (() => {
           'Copies itself ' + repeatText(t.repeat).toLowerCase() + '. Next copy ' + backWhen(t) + '.')
         : wait ? h('p', { class: 'pv-task-back', title: 'Esc undoes the tick; a nearer due date brings it back sooner' }, iconEl('repeat', 14), 'Ticked. ' + backText(t) + ', due that day.') : null,
       leftWork(t) ? h('p', { class: 'pv-task-left' }, leftMark(t), h('span', { class: 'pv-left-name', dir: 'ltr' }, t.left.branch)) : null,   // work an attack left on a branch (1.0.21)
-      typeof Attack !== 'undefined' ? Attack.reviewOf(p, t) : null,           // what a second Claude found in its latest attack (1.0.24)
+      Reviews.card(p, t), Reviews.inTask(p, t),                                // who suggested it, and what a second Claude found in it (1.0.24)
       h('div', { class: 'pv-fields' },
         h('span', { class: 'pv-flbl', 'aria-hidden': 'true' }, 'Due'), due,
         t.done ? null : h('span', { class: 'pv-flbl', 'aria-hidden': 'true' }, 'Repeat'), t.done ? null : repeatEditor(p, t),

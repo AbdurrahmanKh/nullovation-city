@@ -62,6 +62,7 @@ const NEWS_TYPES = {
   wizard: { name: 'Decision Wizard', color: '#74C997', icon: 'tWizard' },
   headsup: { name: 'Heads up', color: '#FFE03D', icon: 'tHeadsup' },
   attach: { name: 'Attachment', color: '#B58CFF', icon: 'tAttach' },
+  review: { name: 'Review', color: '#6CCBF5', icon: 'review' },                   // what a second Claude read (Extra Review, Round 2, part 6)
   news: { name: 'News', color: '#A39BBD', icon: 'tNews' },
 };
 const NEWS_TYPE_ORDER = Object.keys(NEWS_TYPES);
@@ -72,7 +73,8 @@ function newsType(moment, v = {}) {
   if (moment === 'waiting') return v && (v.wait === 'question' || v.wait === 'form' || v.asking) ? 'answer' : 'approval';
   if (moment === 'round' || moment === 'answers') return 'wizard';
   if (/^(behind|due)/.test(moment) || moment === 'back_none' || moment === 'nothing') return 'headsup';
-  if (moment === 'added' || moment === 'review') return 'attach';
+  if (moment === 'review') return 'review';
+  if (moment === 'added') return 'attach';
   return 'news';
 }
 const NEWS_OPENS = new Set(['behind', 'behind_more', 'behind_day', 'due', 'due_many', 'round', 'waiting', 'asks', 'failed', 't3closed', 'back', 'back_none', 'nothing']);
@@ -129,8 +131,9 @@ const News = (() => {
   }
   /* Who says an item: whoever holds wizard rounds says a round Claude attached on its own and a round's answers, for
      every building (Quill until it is given to another; 0.1.69, Leader Bubbles, Round 2, C1), and with no one in that
-     position, the building's own leader (Round 2, W1); its building's leader, or its stand-in, the rest. */
-  const speakerFor = it => { const r = it && ROUND_MOMENTS.has(it.moment) && holderOf('rounds'); return r ? voiceOf(r) : speakerOf(getProject(it.pid)); };
+     position, the building's own leader (Round 2, W1); whoever holds the reviews says what they came to (Extra Review,
+     Round 2, part 3); its building's leader, or its stand-in, the rest. */
+  const speakerFor = it => { const r = it && (ROUND_MOMENTS.has(it.moment) ? holderOf('rounds') : it.moment === 'review' && holderOf('reviews')); return r ? voiceOf(r) : speakerOf(getProject(it.pid)); };
   /* A speaker's face; the Worker's is a leader's silhouette, in its grey. */
   const faceOf = (sp, size) => Leaders.face(sp.l || WORKER, size);
   const lineOf = it => leaderSay(it.moment, it.v);
@@ -322,7 +325,7 @@ const News = (() => {
     }
     return true;
   }
-  const reviewedAttack = (p, it) => (p.attacks || []).find(a => a.id === it.ref.attack) || null;
+  const reviewedAttack = (p, it) => Reviews.recordBy(p, it.ref.attack);
   function dueToday(p, today = ymd()) {
     const pin = pinnedTask(p);
     const ts = openTasks(p).filter(t => t.due === today);
@@ -1669,7 +1672,8 @@ const News = (() => {
       const missed = typeof T3 !== 'undefined' && T3.missesCommits() && OpenInClaude.places(p).folders.length ? h('p', { class: 'lc-commit-why lc-commit-old' }, 'Committed it yourself? Run the T3 setup again, in Settings, Links, and it leaves by itself.') : null;
       const btn = th ? act(p, pg, where, 'Commit and push', 'b-claude-apply ld-commit', 'Sends it to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', to commit and push with '
         + (one ? 'this message' : 'these ' + list.length + ' commits'), () => ClaudeInbox.commit(e, i, getProject(p.id), th), true) : null;
-      return { text: [one ? 'Commit and push this:' : 'Commit and push these ' + list.length + ' commits:'], extra: [commitsEl(list), why, missed], acts: [btn, no('Leave it uncommitted')] };
+      const rv = Reviews.commitPart(p, e, th, own || its || null, list);      // Review it, and how it goes: you can commit all the while (Extra Review, Round 2, part 14)
+      return { text: [one ? 'Commit and push this:' : 'Commit and push these ' + list.length + ' commits:'], extra: [commitsEl(list), rv.line, why, missed], acts: [btn, rv.btn, no('Leave it uncommitted')] };
     }
     if (c.do === 'edit-description') {
       if (!r.ok) return { text: ['A new description for ', name(null), '. It is not in this project.'], acts: [no('Put it away: nothing changes')] };
@@ -1883,7 +1887,8 @@ const News = (() => {
   function itemPage(p, it) {
     const t = taskFor(p, it);
     const pg = mkPage(p, { keys: [it.key], it, moment: it.moment, type: newsType(it.moment, it.v), t, sp: speakerFor(it) });
-    pg.view = where => ({ nodes: sayNodes(p, it.moment, it.v, t, where, it), more: [], acts: actsOf(p, it, pg, where) });
+    const seen = () => (it.moment === 'review' ? reviewedAttack(p, it) : null);      // three numbers under what was reviewed (Extra Review, Round 2, part 6)
+    pg.view = where => ({ nodes: sayNodes(p, it.moment, it.v, t, where, it), more: seen() ? [Reviews.numbers(p, seen(), it.v)] : [], acts: actsOf(p, it, pg, where) });
     pg.line = () => ({ k: it.key, at: it.at, nodes: lineNodes(p, leaderParts(it.moment, it.v), t), acts: actsOf(p, it, pg, 'view') });
     if (it.moment === 't3closed') pg.go = () => t3GoTask(p, t);
     /* a send held while T3 was closed is left while it is held: Open T3 keeps the page, so Send it is there once T3
@@ -1918,9 +1923,10 @@ const News = (() => {
       out.push(act(p, pg, where, 'Open T3', 'ld-t3', 'Opens T3 Code, so the send can go', () => T3.openApp(it.ref.held), true));
       out.push(act(p, pg, where, 'Send it', 'ld-open', 'Sends it to T3 again, now T3 is open', () => { readIds([it.id]); T3.retry(it.ref.held); }));
     }
-    /* the report of an attack's reviews (1.0.24), which reading settles */
+    /* the reviews of a wave, or the one you asked for (1.0.24), which reading settles */
     if (it.moment === 'review' && reviewedAttack(p, it)) {
-      out.push(act(p, pg, where, 'Read the review', 'btn-quiet ld-read', 'What it tried, what it had fixed, and what is left for you, to turn into tasks', () => Attack.openReview(p, reviewedAttack(p, it))));
+      const a = reviewedAttack(p, it), one = !!it.v.key;
+      out.push(act(p, pg, where, one ? 'Read the review' : 'Read the reviews', 'ld-read', one ? 'What it tried, and what is left for you' : 'Opens them at the first you have not read', () => Reviews.open(p, a, it.v.key || '')));
     }
     /* an attack its leader made by itself came back (The One-Click Attack, Round 2, part 6): its report, and the attack. The
        bubble makes way, and the message stays until its branch is decided on. */

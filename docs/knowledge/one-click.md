@@ -48,6 +48,7 @@ From the same task: "I need something to know what happened, important decisions
 - **Each task's Claude writes its part** with its result, `report`: a sentence or two on what changed for you, and at most two things it decided on its own that you may want to change. What a round answered is not told twice. The watcher's message says enough for a skill from before.
 - **An attack from before** has none.
 - **Data:** a task of an attack's record may carry `report`, `{ text, decisions: [{ what, why, hard }] }`. The pictures are the wall's, kept three weeks.
+  - **Since 1.3.1** the report also holds the reviews of Extra review: each under its task, and everything together under Reviewed besides. Their pictures are not the wall's: they stay until the attack leaves the city (attack-checks.md, Extra review, made a feature).
 
 ## Code
 

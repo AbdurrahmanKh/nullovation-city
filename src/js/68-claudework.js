@@ -224,6 +224,8 @@ const ClaudeWork = (() => {
       const a = T3.watchedAttacks().find(x => (x.merge && x.merge.thread === s.thread) || x.tasks.some(t => t.review && t.review.thread === s.thread));   // or a review's (1.0.24)
       const p = a && DB.projects.find(x => (x.attacks || []).some(y => attackRun(y, a.id)) || (((x.attackPlan || {}).asked || {}).one || {}).id === a.id);      // or whose leader reads for one of its own
       if (p) return p;
+      const l = T3.looksSaid().find(x => x.thread === s.thread), q = l && Reviews.ownerOf(l.attack);       // or a review of it all, or one you asked for
+      if (q) return q;
     }
     const name = s.project.trim().toLowerCase();
     return name ? DB.projects.find(p => p.name.trim().toLowerCase() === name) || null : null;
@@ -369,7 +371,7 @@ const ClaudeWork = (() => {
     const was = tickTask(p, t), lead = typeof Leaders !== 'undefined' ? Leaders.toastLead(p) : null;
     window.changed(p);
     if (t.repeat) repeatToast(p, t, was, lead);
-    else toast('Ticked off: ' + t.text + '.', '', null, { lead });
+    else { const idea = Reviews.tickSaid(p, t); toast(idea ? idea.text : 'Ticked off: ' + t.text + '.', '', null, { lead: idea ? idea.lead : lead }); }      // one a review suggested, by who suggested it
   }
 
   /* What its leader says of Claude's sessions on the building, in the status card (Leader UX, B3, 0.1.59), for as long

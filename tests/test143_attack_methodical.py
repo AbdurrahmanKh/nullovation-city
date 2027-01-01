@@ -312,6 +312,7 @@ with sync_playwright() as p:
     ev(f"""() => {{ const p = getProject('{gp}'), D = 864e5, t = p.todos; p.attacks.unshift({{ id: 'a0', at: Date.now() - 9 * D, end: Date.now() - 4 * D, folder: {json.dumps(FOLDER)}, stopped: true, dirty: 2, tasks: [{{ id: t[0].id, key: 'z1', title: t[0].text, branch: 'attack/z-1', ra: '', merged: Date.now() - 5 * D, version: '0.9.1' }}, {{ id: 'gone', key: 'z2', title: 'A task deleted since', branch: 'attack/z-2', ra: '' }}] }},
       {{ id: 'a1', at: Date.now() - 3 * D, end: Date.now() - 3 * D + 33 * {MIN}, folder: {json.dumps(FOLDER)}, tasks: [] }}); changed(p, {{ touch: false }}); Attack.close();
       localStorage.setItem('nullovation-city:attackSeen', JSON.stringify({{ upTo: Date.now(), ids: [] }})); Attack.open(); }}"""); pg.wait_for_timeout(200)
+    for _ in range(ev("() => document.querySelectorAll('[data-key^=\"tx-\"]').length")): pg.click('[data-key^="tx-"]'); pg.wait_for_timeout(150)      # the tile of the one that just ended, put away
     past = lambda: texts('.atk-past-head')
     ok('a past attack is a line: its building, when, how long it took, and what it came to (9)', len(past()) == 3 and past()[1].endswith('33 minNothing merged'), past())
     ok('nothing of it is listed until it is opened', not there('.atk-past .atk-row'))

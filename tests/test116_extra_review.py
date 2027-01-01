@@ -1,10 +1,10 @@
-"""Pass 116: Extra review, as the city shows it (1.0.24, his task "Add Extra review to an attack": "A checkbox beside the
-Attack button, one for the whole attack ... The rest is a report I can turn into tasks, and it names the few places in the
-code worth reading myself."). The box and what the reviews run on, kept on the building and sent with the attack; a task
-being reviewed, being fixed, and one whose review stopped, on its row; the report on the row, in the task's panel, in Past
-attacks and once in News as the attack ends, with its picture from the Claude folder and what is left turned into tasks;
-the box in a running attack. Played with the Claude folder held in memory and the watcher's file written by hand; the
-watcher's side is test115's."""
+"""Pass 116: Extra review, as the city shows it (1.0.24, his task "Add Extra review to an attack"; made his task "Make
+Extra report a glorious feature", Extra Review, Round 2). Its button beside Attack and what the reviews run on, kept on the
+building and sent with the attack; a task being reviewed, being fixed, and one whose review stopped, on its row; the page of
+all of them, New until opened, each thing found answered there: a task, the next wave, or No; the message after the attack,
+with its three numbers; the reviews under their tasks in the report; the button in a running attack; and the pictures gone
+with their attack. What is picked to be reviewed, everything together and Review it are test182's, the watcher's side is
+test115's. Played with the Claude folder held in memory and the watcher's file written by hand."""
 import json
 from playwright.sync_api import sync_playwright
 from testkit import SOME, FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large, ready
@@ -57,7 +57,7 @@ with sync_playwright() as p:
     text = lambda sel: ev(f"() => {{ const e = document.querySelector({json.dumps(sel)}); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }}")
     has = lambda sel: ev(f"() => !!document.querySelector({json.dumps(sel)})")
     files = lambda pat: ev("(p) => [...window.__sub.keys()].filter(k => new RegExp(p).test(k)).map(k => JSON.parse(window.__sub.get(k).text))", pat)
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'chats': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'looking': 1, 'stopping': 1, 'chats': 1, 'env': 'env-1'}
     def watch(states, extra=None, merge=None, line=(), att=None, **kw):
         ts = [{'key': k, 'title': t, 'branch': 'attack/x-' + k, 'kind': 'build', 'thread': 'mcp:th-' + k, 'state': states.get(k, 'working'), **(extra or {}).get(k, {})} for t, k in KEYS.items()]
         a = {'id': 'aX', 'project': 'Garden planner', 'folder': FOLDER, 'base': 'main', 'started': 0, 'state': 'running', 'env': 'env-1', 'line': list(line), 'merge': merge or {'thread': 'mcp:merge', 'state': 'idle'}, 'finish': {}, 'tasks': ts, 'review': True, 'reviewer': {'model': 'claude-opus-5-6', 'effort': 'high'}, **(att or {})}
@@ -73,13 +73,13 @@ with sync_playwright() as p:
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': [], 'attacking': 1, **ON,
             'attacks': [], 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **kw}); ev("() => T3.readWatch()"); pg.wait_for_timeout(250)
     idle(); ev("() => { Attack.open(); }"); pg.click(f'[data-key="b-{gp}"]'); pg.wait_for_timeout(200)
-    box = lambda: ev("() => { const e = document.querySelector('#atkReview'); return e ? [e.checked, e.disabled, e.closest('label').textContent.trim(), !!e.closest('.atk-go-row')] : null; }")
+    box = lambda: ev("() => { const e = document.querySelector('#atkReview'); return e ? [e.getAttribute('aria-pressed') === 'true', e.disabled, !!e.closest('.atk-go-row'), !!e.querySelector('.rvb-pic .ld-face, .rvb-pic canvas, .rvb-pic img'), !!e.querySelector('.rvb-z')] : null; }")
     plan = lambda: ev(f"() => getProject('{gp}').attackPlan || {{}}")
-    ok('Extra review is a box beside Attack, off until ticked', box() == [False, False, 'Extra review', True] and not has('[data-key="ag-review"]'), box())
+    ok('Extra review is a button beside Attack, a leader out of it, asleep until pressed', box() == [False, False, True, True, True] and not has('[data-key="ag-review"]'), box())
     pg.click('[data-key="more-extra"]'); pg.wait_for_timeout(80)
     pg.click('[data-key="more-extra"]')
     pg.click('#atkReview'); pg.wait_for_timeout(100)
-    ok('ticked, it is kept on the building, with what the reviews run on beside the merges\'', box()[0] and plan().get('review') is True and has('[data-key="ag-review"]') and ev("() => document.activeElement.id") == 'atkReview', plan())
+    ok('pressed, it is awake and kept on the building, with what the reviews run on beside the merges\'', box()[0] and plan().get('review') is True and has('[data-key="ag-review"]') and not box()[4] and ev("() => document.activeElement.id") == 'atkReview', (box(), plan()))
     pg.click('[data-key="ag-review"]'); pg.wait_for_timeout(100)
     pg.click('.atk-foot .atk-agents [data-key^="al-"]:has-text("Claude Opus 5.6")'); pg.wait_for_timeout(100)
     ok('a model of its own picked for them, beside the merges', plan()['reviewer']['model'] == 'claude-opus-5-6' and 'merge' not in plan() and text('[data-key="ag-review"]').startswith('Opus 5.6'), plan())
@@ -93,7 +93,7 @@ with sync_playwright() as p:
     ok('and the record says the attack is reviewed', rec().get('review') is True, rec())
     ev(f"() => {{ const p = getProject('{gp}'); p.attacks = []; Attack._test.pick('{gp}', []); }}")
     pg.wait_for_timeout(100)
-    ok('the box stays as you left it for the next attack', box()[0] is True)
+    ok('it stays as you left it for the next attack', box()[0] is True)
     idle(reviewing=0)
     ev(f"() => Attack._test.pick('{gp}', getProject('{gp}').todos.filter(t => !t.done).slice(0, 2).map(t => t.id))"); pg.wait_for_timeout(100)
     n = len(files('^t3/attack-')); pg.click('#atkGo'); pg.wait_for_timeout(300)
@@ -116,7 +116,7 @@ with sync_playwright() as p:
     MERGING = {'thread': 'mcp:merge', 'state': 'merging', 'current': 'k1'}
     watch({'k1': 'merging', 'k2': 'reviewing', 'k3': 'reviewing', 'k4': 'fixing', 'k5': 'working'}, merge=MERGING, extra={'k1': {'review': R1}, 'k2': RV('k2'), 'k3': RV('k3', why='Open the garden in a browser'),
           'k4': {'step': 'fix', 'review': {'thread': 'mcp:rv-k4', 'at': T0, 'critical': [{'title': 'No sound at night'}], 'rest': [], 'read': []}}})
-    ok('the line over the rows says a second Claude reviews each', bool(pg.click('[data-key="more-about"]') or text('.atk-says')), text('.atk-says'))
+    pg.click('[data-key="more-about"]')
     ok('a task being reviewed says so on its tile, at work', row('k2') == {'tone': 't-work', 'word': 'Being reviewed', 'sub': None, 'why': None, 'then': None, 'act': None}, row('k2'))
     ok('what runs, while something does, is on its tooltip', row('k3')['sub'] is None and ev("() => document.querySelector('.atk-row[data-row=\"k3\"] .atk-tile').title").startswith('Open the garden in a browser.'), row('k3'))
     def tile(key):
@@ -126,39 +126,64 @@ with sync_playwright() as p:
     k = tile('k2'); ok('its tile opens the review\u2019s conversation, not the task\u2019s', k == 't:mcp:rv-k2', k)
     ok('one being fixed says how much, in its own conversation', (row('k4')['word'], row('k4')['sub'], row('k4')['tone']) == ('Fixing 1 problem', None, 't-work') and tile('k4') == 't:mcp:th-k4', row('k4'))
     line = lambda k: text(f'.atk-row[data-row="{k}"] .atk-reviewed')
-    ok('a review that is in says what it came to, on its row', line('k2') is None, (line('k1'), line('k4')))
+    ok('a review that is in says what it came to, on its row', line('k2') is None and '3' in line('k1') and has('.atk-row[data-row="k1"] .atk-read-it.unread'), (line('k1'), line('k4')))
+    top = lambda: ev("() => { const e = document.querySelector('.rvl'); return e ? [e.classList.contains('new'), ...[...e.querySelectorAll('p b')].map(b => +b.textContent.match(/\\d+/)[0]), ...[...e.querySelectorAll('p span')].map(b => +b.textContent.match(/\\d+/)[0])] : null; }")
+    ok('one line at the top says how many, how many not read, and how many to answer', top() == [True, 2, 2, 3], top())       # the one being fixed is in too
     ok('none of it asks anything of you: no red dot, no !', not has('.atk-btn-dot') and not has('.atk-lead-alert'))
     ok('the record keeps the report, not what is still going on', ev(f"() => {{ const a = getProject('{gp}').attacks[0]; return [a.tasks[0].review.rest.length, a.tasks[0].review.env, !!a.tasks[1].review]; }}") == [3, 'env-1', False])
     pg.mouse.move(1400, 20); pg.screenshot(path=str(SHOTS / 'test116_rows.png'))
 
-    # ---------- the report ----------
+    # ---------- the page of them ----------
+    items = lambda: ev("() => [...document.querySelectorAll('.rvi')].map(e => [e.dataset.id, e.classList.contains('on'), e.classList.contains('unread')])")
     pg.click('.atk-row[data-row="k1"] .atk-read-it'); until(pg, "() => !!document.querySelector('.rv-pic img') && document.querySelector('.rv-pic img').naturalWidth > 0")
-    secs = lambda: ev("() => [...document.querySelectorAll('.rv-body .cr-sec')].map(s => [s.querySelector('.cr-h').textContent, [...s.querySelectorAll('li')].map(l => l.textContent)])")
-    s = dict((k, v) for k, v in secs())
-    ok('it opens over the city, with its task and that a second Claude wrote it', text('#pnTitle') == 'Draw the beds on a grid', text('.modal.rv .fv-head-text'))
+    ok('it opens over the city, on that task, every review a line, new until opened', items() == [['k1', True, True], ['k4', False, True]], items())
     ok('its picture is there, read from the Claude folder, a click away from its full size', ev("() => { const i = document.querySelector('.rv-pic img'); return [i.naturalWidth, i.closest('a').target, i.closest('a').href.startsWith('blob:')]; }") == [900, '_blank', True])
-    ok('what it tried, what was fixed before the merge, and what Claude left with why', len(list(s.values())[1]) == 1 and 'A bed dragged off the grid is lost' in list(s.values())[1][0] and all(v in list(s.values())[2][0] for v in ('The grid hides the paths', 'The paths are drawn over it.')), s)
+    must = ev("() => [...document.querySelectorAll('.rvi.on .rv-must > li')].map(l => l.textContent)")
+    ok('what was fixed is on top, with what Claude left and why', len(must) == 2 and 'A bed dragged off the grid is lost' in must[0] and all(v in must[1] for v in ('The grid hides the paths', 'The paths are drawn over it.')) and not has('.rvi.on .rv-must.open'), must)
+    ok('what is to look at is under it', ev("() => { const a = document.querySelector('.rvi.on .rv-must'), b = document.querySelector('.rvi.on .rvf-list'); return !!(a.compareDocumentPosition(b) & 4); }"))
     places = ev("() => [...document.querySelectorAll('.rv-place')].map(e => [e.tagName, e.textContent, e.getAttribute('href')])")
-    ok('the places to read open in the building\u2019s folder, and one outside it is only words', list(s.values())[-1][0].startswith('src/js/beds.js:120Every plan is saved here.') and places[0][0] == 'A' and places[0][2].endswith('garden/src/js/beds.js') and places[1][:2] == ['SPAN', '../elsewhere.js'], places)
-    ok('it fits its popup', ev("() => { const m = document.querySelector('.modal.rv'); return m.scrollWidth <= m.clientWidth && m.getBoundingClientRect().width <= 720; }"))
-    pg.screenshot(path=str(SHOTS / 'test116_report.png'))
+    ok('the places to read open in the building\u2019s folder, and one outside it is only words', places[0][:2] == ['A', 'src/js/beds.js:120'] and places[0][2].endswith('garden/src/js/beds.js') and places[1][:2] == ['SPAN', '../elsewhere.js'], places)
+    ok('it fits its popup', ev("() => { const m = document.querySelector('.modal.rv'); return m.scrollWidth <= m.clientWidth; }"))
+    pg.wait_for_timeout(350); pg.screenshot(path=str(SHOTS / 'test116_report.png'))
     todos = lambda: ev(f"() => getProject('{gp}').todos.map(t => [t.text, t.description, t.milestoneId])")
+    review = lambda k='k1': ev(f"(k) => getProject('{gp}').attacks[0].tasks.find(t => t.key === k).review", k)
+    ok('opened, it is read, and that is kept', review()['seen'] > 0 and 'seen' not in review('k4'), review())
     ms = ev(f"() => getProject('{gp}').todos.find(t => t.text === 'Draw the beds on a grid').milestoneId"); n = len(todos())
-    pg.click('.rv-rest li:nth-child(1) .rv-make'); pg.wait_for_timeout(150)
+    pg.click('[data-key="t-aX-k1-r0"]'); pg.wait_for_timeout(150)
     made = [t for t in todos() if t[0] == 'Undo for moving a bed']
-    ok('pressed, it is a task beside the one reviewed, described', len(todos()) == n + 1 and made == [['Undo for moving a bed', 'A bed moved by mistake has to be dragged back by hand.', ms]], made)
-    ok('the report says so in its place, the focus kept, and cannot make it twice', ev("() => !!document.activeElement.closest('.rv-rest li:nth-child(1)')"), ev("() => document.activeElement.className"))
-    ok('said with Open and Undo', 'Task added: Undo for moving a bed.' in (text('#toasts') or text('.toast')), text('.toast'))
-    pg.click('.toast button:has-text("Undo")'); pg.wait_for_timeout(150)
-    ok('Undo takes it back, and it can be made again', len(todos()) == n, len(todos()) - n)
-    pg.click('.rv-all'); pg.wait_for_timeout(150)
-    ok('all of them at once', len(todos()) == n + 3 and ev("() => document.querySelectorAll('.rv-made').length") == 3 and not has('.rv-all'))
+    ok('Make it a task: it is beside the one reviewed, described, and in its place here to change', len(todos()) == n + 1 and made == [['Undo for moving a bed', 'A bed moved by mistake has to be dragged back by hand.', ms]] and has('.rvf.added[data-id="aX-k1-r0"] .rvf-title'), made)
+    pg.fill('.rvf.added .rvf-title', 'Undo moving a bed'); pg.fill('.rvf.added .rvf-desc', 'One step back is enough.'); pg.keyboard.press('Tab'); pg.wait_for_timeout(100)
+    ok('its title and description are changed there', ['Undo moving a bed', 'One step back is enough.', ms] in todos(), todos()[-1])
+    pg.screenshot(path=str(SHOTS / 'test116_added.png'))
+    pg.click('[data-key="b-aX-k1-r0"]'); pg.wait_for_timeout(150)
+    ok('Take it back: the task goes and it asks again', len(todos()) == n and has('[data-key="t-aX-k1-r0"]') and 'task' not in review()['rest'][0])
+    pg.click('[data-key="n-aX-k1-r1"]'); pg.wait_for_timeout(100)
+    ok('No is kept, and is undone in its place', review()['rest'][1].get('no') is True and has('.rvf.no[data-id="aX-k1-r1"]') and not pg.click('[data-key="u-aX-k1-r1"]') and 'no' not in review()['rest'][1], review()['rest'])
+    pg.click('[data-key="n-aX-k1-r1"]'); pg.wait_for_timeout(100)
+    waves = lambda: ev(f"() => (getProject('{gp}').attacks[0].waves || []).map(w => [w.n, !!w.at, (w.tasks || []).map(t => t.title)])")
+    pg.click('[data-key="w-aX-k1-r0"]'); pg.wait_for_timeout(200)
+    ok('Add to a new wave: the attack has a second one, with the task in it, what it builds now the first', waves() == [[1, True, []], [2, False, ['Undo for moving a bed']]] and ev(f"() => getProject('{gp}').attacks[0].tasks.every(t => t.w === 'aX')"), waves())
+    pg.click('[data-key="rv-all"]'); pg.wait_for_timeout(200)
+    ok('the button at the foot adds all that is not answered, and not the one you said No to', waves()[1][2] == ['Undo for moving a bed', 'Say how big a square is'] and not has('[data-key="rv-all"]'), waves())
+    pg.screenshot(path=str(SHOTS / 'test116_wave.png'))
+    for i in (2, 0): pg.click(f'[data-key="b-aX-k1-r{i}"]'); pg.wait_for_timeout(120)
+    ok('taken back, the wave made for them goes, and the attack is as it was', waves() == [] and not ev(f"() => getProject('{gp}').attacks[0].tasks.some(t => 'w' in t)"), waves())
+    for i in (0, 2): pg.click(f'[data-key="t-aX-k1-r{i}"]'); pg.wait_for_timeout(120)
     ev("() => persistNow()"); pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
     ok('Esc closes it, the focus back where it was opened', not has('.modal.rv') and ev("() => document.activeElement.dataset.key") == 'rv-aX-k1', ev("() => document.activeElement.dataset.key"))
+    ok('the row says it is read, and the line at the top counts the other', not has('.atk-row[data-row="k1"] .atk-read-it.unread') and top() == [True, 2, 1], top())
     ev("() => T3.readWatch()"); pg.wait_for_timeout(200)
-    ok('the next word from the watcher keeps what you made of it', ev(f"() => getProject('{gp}').attacks[0].tasks[0].review.rest.every(r => r.task)"))
-    ev(f"() => FullView.openTask('{gp}', getProject('{gp}').todos.find(t => t.text === 'Draw the beds on a grid').id)"); pg.wait_for_timeout(300)
+    ok('the next word from the watcher keeps what you did with it', [bool(x.get('task')) for x in review()['rest']] == [True, False, True] and review()['rest'][1].get('no') is True and review()['seen'] > 0, review()['rest'])
+    tid = review()['rest'][0]['task']
+    ev(f"() => FullView.openTask('{gp}', '{tid}')"); pg.wait_for_timeout(300)
+    ok('the task made of it says who suggested it, and opens its review', has('.rvk .rv-face') and 'Draw the beds on a grid' in text('.rvk'), text('.rvk'))
     pg.screenshot(path=str(SHOTS / 'test116_task.png'))
+    pg.click(f'[data-key="rk-{tid}"]'); pg.wait_for_timeout(200); ok('on that review', items()[0][:2] == ['k1', True], items()); pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(200)
+    ok('and its row in the building wears their face', has(f'.task[data-id="{tid}"] .rv-by'))
+    pg.screenshot(path=str(SHOTS / 'test116_list.png'))
+    ev(f"() => FullView.openTask('{gp}', getProject('{gp}').todos.find(t => t.text === 'Draw the beds on a grid').id)"); pg.wait_for_timeout(300)
+    ok('the task that was reviewed has its review in its panel', has('.pv-task-reviewed .atk-read-it') and not has('.rvk'))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150); ev("() => { FullView.close(); Attack.open(); }"); pg.wait_for_timeout(200)
 
     # ---------- a review that stops, or asks ----------
@@ -175,11 +200,11 @@ with sync_playwright() as p:
     watch({'k1': 'merged', 'k2': 'waiting'}, extra={**V1, 'k2': RV('k2')}, threads=[{'id': 'mcp:rv-k2', 'env': 'env-1', 'title': 'Attack review', 'status': 'waiting', 'folder': FOLDER, 'updated': 1, 'pending': 1, 'approval': True}])
     ok('one that waits for your OK opens where it asks', tile('k2') == 't:mcp:rv-k2', row('k2'))
 
-    # ---------- the box in the running attack ----------
+    # ---------- the button in the running attack ----------
     watch({'k1': 'merged'}, extra=V1)
-    ok('in the running attack the box is that attack\u2019s, with what the reviews run on', box()[0] is True and text('[data-key="ag-run:review"]') == 'Opus 5.6, High', (box(), text('[data-key="ag-run:review"]')))
+    ok('in the running attack the button is that attack\u2019s, with what the reviews run on', box()[0] is True and text('[data-key="ag-run:review"]') == 'Opus 5.6, High', (box(), text('[data-key="ag-run:review"]')))
     pg.click('#atkReview'); pg.wait_for_timeout(250); f = files('^t3/tune-')[-1]
-    ok('unticked, the watcher is asked, and the box stays as you set it until it says so', (f['do'], f['on']) == ('review', False) and box()[0] is False and 'A second Claude' not in text('.atk-run-main .atk-says'), (f, box()))
+    ok('back to sleep, the watcher is asked, and it stays as you set it until the watcher says so', (f['do'], f['on']) == ('review', False) and box()[0] is False, (f, box()))
     watch({'k1': 'merged'}, extra=V1); ok('though its last word was from before', box()[0] is False)
     pg.click('#atkReview'); pg.wait_for_timeout(250); pg.click('[data-key="ag-run:review"]'); pg.wait_for_timeout(100); pg.click('.atk-foot .atk-agents [data-key^="al-"]:has-text("Claude Haiku 5.5")'); pg.wait_for_timeout(250)
     f = files('^t3/tune-')[-1]
@@ -200,39 +225,54 @@ with sync_playwright() as p:
     watch({'k1': 'merged', 'k4': 'fixing'}, extra={**V1, 'k4': {**D, 'step': 'fix', 'review': {'thread': 'mcp:rv-k4', 'at': T1 - 5000, 'critical': [{'title': 'x'}]}}}); session('done', T1 - 1000, sid='s-k4', th='mcp:th-k4', project='Garden planner', task='Tune the watering reminders', reply='Fixed.')
     ok('nor when the builder is done fixing', told() == {'work': 0, 'tick': 0, 'news': 0, 'heard': 0}, told())
 
-    # ---------- the end: the report, said once ----------
+    # ---------- the end: one message, the report, and the tab that stays ----------
     R3 = {'thread': 'mcp:rv-k3', 'at': T0, 'tried': 'Opened every plant.', 'critical': [], 'rest': [{'title': 'Icons for herbs'}], 'read': []}
     ev("() => { window.__sub.delete('s-rv.json'); window.__sub.delete('s-k4.json'); }")
     V1['k4'] = {'review': {'thread': 'mcp:rv-k4', 'at': T0, 'fixedAt': T0 + 1, 'critical': [{'title': 'No sound at night'}], 'rest': [], 'read': []}}
     ALL = {k: 'merged' for k in ('k1', 'k2', 'k3', 'k4', 'k5')}
     watch(ALL, extra={**V1, 'k3': {'review': R3}}, att={'state': 'finished', 'ended': now(), 'pushed': True}); pg.wait_for_timeout(200)
-    items = lambda: ev("() => News._test.state().items.filter(i => i.moment === 'review').map(i => [i.v.what, i.ref.attack])")
-    ok('as the attack ends its report waits in News, once', items() == [[SOME, 'aX']], items())
-    watch(ALL, extra={**V1, 'k3': {'review': R3}}, att={'state': 'finished', 'ended': now(), 'pushed': True}); ok('and is not said again', len(items()) == 1)
+    told = lambda: ev("() => News._test.state().items.filter(i => i.moment === 'review').map(i => [i.v.what, i.ref.attack])")
+    ok('as the attack ends one message about its reviews waits in News', told() == [[SOME, 'aX']], told())
+    watch(ALL, extra={**V1, 'k3': {'review': R3}}, att={'state': 'finished', 'ended': now(), 'pushed': True}); ok('and is not said again', len(told()) == 1)
     ev(f"() => {{ MapView.select('{gp}'); }}"); pg.wait_for_timeout(400)
+    nums = lambda: ev("() => { const e = document.querySelector('.rvn-row'); return e && e.offsetWidth ? [...e.querySelectorAll('b')].map(b => +b.textContent) : null; }")
     for _ in range(6):
-        if 'A second Claude reviewed the attack' in (text('#bubble') or text('.bubble') or ''): break
-        if not has('#ldFlipNext-card'): break
+        if nums() or not has('#ldFlipNext-card'): break
         pg.click('#ldFlipNext-card'); pg.wait_for_timeout(120)
-    card = lambda: ev("() => { const e = [...document.querySelectorAll('.ld-read')].find(b => b.textContent === 'Read the review'); return e ? e.closest('.lc, .ld-card, .bubble, #bubble').textContent.replace(/\\s+/g, ' ') : null; }")
-    ok('its leader says it on the building\u2019s card, an Attachment, with Read the review', card() and 'Attachment' in card(), card())
+    ok('on the card, with how many were reviewed, fixed and are to answer', nums() == [3, 2, 1], nums())
     pg.screenshot(path=str(SHOTS / 'test116_news.png'))
-    ev("() => { [...document.querySelectorAll('.ld-read')].find(b => b.textContent === 'Read the review').click(); }"); pg.wait_for_timeout(300)
-    ok('it opens every task\u2019s review, one after another', ev("() => [...document.querySelectorAll('.rv-name')].map(e => e.textContent)") == ['Draw the beds on a grid', 'Add plant icons', 'Tune the watering reminders'], ev("() => [...document.querySelectorAll('.rv-name')].map(e => e.textContent)"))
-    ok('and is read: it leaves News', items() == [])
-    ok('a task whose review brought no picture shows none', ev("() => [...document.querySelectorAll('.rv-task')].map(e => !!e.querySelector('.rv-pic'))") == [True, False, False])
-    pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
-    ev("() => { Attack.open(); }"); pg.wait_for_timeout(200)
-    ok('the attack that is over keeps it, over its rows, each with its own', ev("() => document.querySelectorAll('.atk-over .atk-row .atk-reviewed').length") == 3, text('.atk-over'))
-    ev("() => { window.__sub.delete('t3/attack-aX/review-k1.png'); document.querySelector('.atk-over > .atk-reviewed .atk-read-it').click(); }"); pg.wait_for_timeout(300)
-    pg.keyboard.press('Escape')
+    ev("() => { [...document.querySelectorAll('.ld-read')].find(b => b.closest('.lc, .ld-card, .bubble, #bubble') && b.offsetWidth).click(); }"); pg.wait_for_timeout(300)
+    under = lambda: ev("() => [...document.querySelectorAll('.arep .arep-did li[data-rv]')].map(l => [l.dataset.rv, !!l.querySelector('.rvi-body')])")
+    ok('it opens the report, each review under its task, at the first not read', under() == [['k1', False], ['k3', True], ['k4', False]], under())
+    ok('a task whose review brought no picture shows none', not has('.rvu .rv-pic'))
+    ok('and is read: it leaves News', told() == [])
+    pg.screenshot(path=str(SHOTS / 'test116_under.png'))
+    ok('once the attack is over, what is left goes to a new attack', has('[data-key="w-aX-k3-r0"]') and has('[data-key="rv-all"]'))
+    pg.click('[data-key="rv-all"]'); pg.wait_for_timeout(300)
+    ok('New attack opens on the building with it picked, and nothing starts', not has('.modal.rv') and ev("() => [Attack._test.shows(), Attack.building()]") == ['new', gp]
+       and ev(f"() => Attack._test.picked().map(id => getProject('{gp}').todos.find(t => t.id === id).text)") == ['Icons for herbs'] and ev(f"() => getProject('{gp}').attacks.length") == 1, ev("() => Attack._test.picked()"))
+    ok('with the face of who suggested it on its row', has('.atk-task .rv-by'))
+    pg.screenshot(path=str(SHOTS / 'test116_new.png'))
+    ok('the attack that is over keeps its tab, with an x', has('[data-key="tile-aX"]') and has('[data-key="tx-aX"]') and not has('.atk-past-item'))
+    pg.click('[data-key="tile-aX"]'); pg.wait_for_timeout(200)
+    ok('and its reviews, one line over its rows, each on its own', ev("() => document.querySelectorAll('.atk-over .atk-row .atk-reviewed').length") == 3 and len(top()) >= 2, top())
+    ev(f"() => {{ const y = getProject('{gp}').attacks[0].tasks.find(t => t.key === 'k3').review.rest[0]; getProject('{gp}').todos = getProject('{gp}').todos.filter(t => t.id !== y.task); delete y.task; changed(getProject('{gp}')); Attack.refresh(); }}")
+    pg.click('[data-key="tx-aX"]'); pg.wait_for_timeout(200)
+    ok('put away, it is in Past attacks, which says what was not answered', not has('[data-key="tile-aX"]') and has('.atk-past-item') and '1' in (text('.atk-past-item .rv-count') or ''), text('.atk-past'))
+    pg.screenshot(path=str(SHOTS / 'test116_past.png'))
 
     # ---------- kept, and read with care ----------
     back = ev(f"() => {{ const p = JSON.parse(JSON.stringify(getProject('{gp}'))); p.attacks[0].tasks[2].review = {{ at: 'x', rest: [1] }}; p.attacks[0].tasks[0].review.rest.push({{ text: 'no title' }}, ...Array.from({{ length: 20 }}, (_, i) => ({{ title: 'More ' + i }}))); const q = sanitizeProjects([p])[0].p; return [q.attacks[0].review, q.attacks[0].tasks[0].review.rest.length, q.attacks[0].tasks[0].review.rest[0].task === p.attacks[0].tasks[0].review.rest[0].task, 'review' in q.attacks[0].tasks[2], q.attackPlan.review, q.attackPlan.reviewer.model]; }}")
     ok('the city reads it back, with care', back == [True, 8, True, False, True, 'claude-opus-5-6'], back)
-    pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(300); ev(f"() => Attack.openReview(getProject('{gp}'), getProject('{gp}').attacks[0])"); pg.wait_for_timeout(300)
-    ok('on a phone the report fits', ev("() => { const m = document.querySelector('.modal.rv'); return m.scrollWidth <= m.clientWidth && document.documentElement.scrollWidth <= 390; }"))
+    pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(300); ev(f"() => Reviews.open(getProject('{gp}'), getProject('{gp}').attacks[0])"); pg.wait_for_timeout(300)
+    wide = ev("() => { const m = document.querySelector('.modal.rv'), r = m.getBoundingClientRect(); return [m.scrollWidth - m.clientWidth, document.documentElement.scrollWidth - 390, [...m.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > r.right).map(e => e.tagName + '.' + e.className).slice(0, 6)]; }")
+    ok('on a phone the report fits', wide[0] <= 0 and wide[1] <= 0, wide)
     pg.screenshot(path=str(SHOTS / 'test116_phone.png'))
+    pg.keyboard.press('Escape'); pg.set_viewport_size({'width': 1440, 'height': 1000})
+    # ---------- its pictures go with the attack ----------
+    had = ev("() => window.__sub.has('t3/attack-aX/review-k1.png')")
+    ev(f"() => deleteProject('{gp}')"); pg.wait_for_timeout(200)
+    ok('a building deleted takes its reviews\u2019 pictures along, off the PC', had and not ev("() => window.__sub.has('t3/attack-aX/review-k1.png')"))
     bad = [e for e in errors if 'favicon' not in e]
     ok('no console errors', not bad, bad[:5])
     b.close()

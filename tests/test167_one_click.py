@@ -399,7 +399,7 @@ with sync_playwright() as p:
     ok('its word in News is gone, and it asks nothing more', 'back' not in news() and not button()['dot'], (news(), button()))
     ok('the street party and the rocket come now', ev("() => window.__party") == ['Garden planner'] and len(ev("() => window.__rockets")) == 1, ev("() => [window.__party, window.__rockets]"))
     ok('its rows say where they are, with the version', row(run.key(T1))['tone'] == 'merged' and '1.2.' in row(run.key(T1))['word'], row(run.key(T1)))
-    pg.click('.atk-t:last-child'); pg.wait_for_timeout(150); pg.click('.atk-past-item button'); pg.wait_for_timeout(150)
+    pg.click('[data-key="tile-new"]'); pg.wait_for_timeout(150); pg.click('[data-key^="tx-"]'); pg.wait_for_timeout(150); pg.click('.atk-past-item button'); pg.wait_for_timeout(150)
     ok('in Past attacks it opens to its rows and its report', there('.atk-past [data-key^="report-"]') and len(texts('.atk-past .atk-row')) == 3, texts('.atk-past .atk-row'))
     pg.click('.atk-past [data-key^="report-"]'); until(pg, lambda: rep())
     ok('the same report, with nothing to decide any more', rep()['did'] == [T1, T2, T3t] and rep()['decided'] and not rep()['foot'], rep())
@@ -554,7 +554,8 @@ with sync_playwright() as p:
     ok('over, it has its report too, from under its leader\'s line', there('[data-key="report-aNow"]'), text('.atk-lead'))
     pg.click('[data-key="report-aNow"]'); until(pg, lambda: rep()); r = rep()
     ok('with its decisions and what got done, and nothing at its foot', r['decided'] == ['A square is 30 cm'] and r['did'] == [T1, T2] and not r['foot'] and not r['rounds'], r)
-    pg.keyboard.press('Escape'); pg.click('.atk-t:last-child'); pg.wait_for_timeout(150)
+    pg.keyboard.press('Escape'); pg.click('[data-key="tile-new"]'); pg.wait_for_timeout(150)
+    while there('[data-key^="tx-"]'): pg.click('[data-key^="tx-"]'); pg.wait_for_timeout(150)      # its tab put away
     for i in range(2): pg.click(f'.atk-past-item:nth-of-type({i + 1}) > button, .atk-past li:nth-child({i + 1}) > button'); pg.wait_for_timeout(80)
     ok('in Past attacks, one from before reports has none', there('.atk-past [data-key="report-aNow"]') and not there('[data-key="report-aOld"]'), texts('.atk-past-item'))
 

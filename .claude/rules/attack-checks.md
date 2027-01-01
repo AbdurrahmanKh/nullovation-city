@@ -1,5 +1,6 @@
 ---
 paths:
+  - "src/js/75-reviews.js"
   - ".claude/skills/nullovation-city/references/review.md"
 ---
 

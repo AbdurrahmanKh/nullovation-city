@@ -158,6 +158,7 @@ with sync_playwright() as p:
     # ---------- Past attacks, with the watcher gone, after a reload ----------
     ev("() => Attack.close()"); ev("() => persistNow()"); pg.wait_for_timeout(300); pg.reload(); up(); pg.wait_for_timeout(200)
     ev("() => { window.__skew = 3 * 86400000; }"); ev("() => { Attack.open(); Attack._test.show('new'); }"); pg.wait_for_timeout(200)
+    pg.click('[data-key="tx-aX"]'); pg.wait_for_timeout(200)                 # its tab stays until it is put away (1.3.1)
     pg.click('[data-key="past:aX"]'); pg.wait_for_timeout(200)
     ok('a past attack opens as tracks too, the choice kept on this computer', there('.atk-past-item .tk.over') and [x[1] for x in pressed()] == ['false', 'true'] and kinds('k4') == ['work', 'tests', 'him', 'work', 'line', 'merge'] and lanes()['finish']['name'] == 'trunk', (pressed(), kinds('k4')))
     pg.locator('.atk-past-item').screenshot(path=str(SHOTS / '1512-tracks-past.png'))

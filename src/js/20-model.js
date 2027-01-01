@@ -624,7 +624,9 @@ function readReport(t) {
    its key for the T3 helper, its title and branch, the title of the round it had answered as it joined (ra, '' with
    none: the attack never waits on that round), and once merged, when and its version; since 1.0.21 when it was let go
    of (let), and whether the attack was stopped (stopped, with how many changes a merge it stopped in left in the folder,
-   dirty). An attack in waves keeps them too (his task "Turn the attack's groups into waves I can create and change"): each
+   dirty). Since Extra Review, Round 2: which of them are left out of it (look: false on a task), the waves whose work is
+   looked at together (look), and the final result (final); the commit each merged as, for a review asked for later; and tab,
+   while it is over and its tab stays. An attack in waves keeps them too (his task "Turn the attack's groups into waves I can create and change"): each
    wave's number, name and why it needs the one before it, and once started when, when it ended and whether it was pushed;
    the tasks of a wave to come stay with it until it starts, and a started one's name their wave (w). A wave's id is what
    the T3 watcher calls the run that builds it, the first one's the attack's own (attackRun). auto: each starts by itself.
@@ -640,22 +642,44 @@ const attackRun = (a, id) => a.id === id || (a.waves || []).some(w => w.id === i
 /* The review of an attack's task by a second Claude (1.0.24, his task "Add Extra review to an attack"), as the watcher
    read it: what Claude tried, what had to be fixed before the merge (left, with why, for one the builder found is none),
    the rest, each with the task you made of it, and the places in the code worth your own eyes. Its picture stays in the
-   Claude folder, on the PC the attack ran on; picture says there is one. thread and env: its conversation in T3. */
-const REVIEW_MOST = { critical: 6, rest: 8, read: 5 };
+   Claude folder, on the PC the attack ran on; picture says there is one. thread and env: its conversation in T3.
+   Since Extra Review, Round 2, it also keeps what you did with it: when you read it (seen), and what you said No to (no); a
+   problem nobody fixed is answered as the rest is. by: asked for with Review it, or of everything together; going: what it
+   found is being fixed now; told: its message was said; fixer: the conversation that fixes what it found before the commit. */
+const REVIEW_MOST = { critical: 6, rest: 8, read: 5 }, REVIEW_BY = ['hand', 'whole'];
 function readReview(t) {
   const x = t && t.review;
   if (!x || typeof x !== 'object' || typeof x.at !== 'number' || !isFinite(x.at)) return {};
   const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
-  const rows = (k, a, b, also) => (Array.isArray(x[k]) ? x[k] : []).filter(r => r && str(r[a], 200)).slice(0, REVIEW_MOST[k])
-    .map(r => ({ [a]: str(r[a], 200), ...(str(r[b], 600) ? { [b]: str(r[b], 600) } : {}), ...(also && str(r[also], 400) ? { [also]: str(r[also], 400) } : {}) }));
-  return { review: { at: x.at, tried: str(x.tried, 800), critical: rows('critical', 'title', 'why', 'left'), rest: rows('rest', 'title', 'text', 'task'), read: rows('read', 'place', 'why'),
-    ...(x.picture ? { picture: true } : {}), ...(typeof x.fixedAt === 'number' && isFinite(x.fixedAt) ? { fixedAt: x.fixedAt } : {}), thread: threadSlug(x.thread), env: threadSlug(x.env) } };
+  const rows = (k, a, b, also = []) => (Array.isArray(x[k]) ? x[k] : []).filter(r => r && str(r[a], 200)).slice(0, REVIEW_MOST[k])
+    .map(r => ({ [a]: str(r[a], 200), ...(str(r[b], 600) ? { [b]: str(r[b], 600) } : {}), ...Object.fromEntries(also.filter(f => str(r[f], 400)).map(f => [f, str(r[f], 400)])), ...(also.length && r.no === true ? { no: true } : {}) }));
+  return { review: { at: x.at, tried: str(x.tried, 800), critical: rows('critical', 'title', 'why', ['left', 'task']), rest: rows('rest', 'title', 'text', ['task']), read: rows('read', 'place', 'why'),
+    ...(x.picture ? { picture: true } : {}), ...(typeof x.fixedAt === 'number' && isFinite(x.fixedAt) ? { fixedAt: x.fixedAt } : {}), ...(typeof x.seen === 'number' && isFinite(x.seen) ? { seen: x.seen } : {}),
+    ...(REVIEW_BY.includes(x.by) ? { by: x.by } : {}), ...(x.going === true ? { going: true } : {}), ...(x.told === true ? { told: true } : {}), ...(threadSlug(x.fixer) ? { fixer: threadSlug(x.fixer) } : {}), thread: threadSlug(x.thread), env: threadSlug(x.env) } };
+}
+/* the review of everything a wave merged, or the whole attack, on the wave or the attack it is of (Extra Review, Round 2, part 12) */
+const readWhole = x => { const y = readReview({ review: x && x.whole }); return y.review ? { whole: y.review } : {}; };
+/* A building's reviews of work that waited for you to commit it, asked for with Review it beside Commit and push (Extra
+   Review, Round 2, part 14): each kept as an attack of one task, so it is read and answered the same way. wait: nothing of
+   it is in yet; entry: the update its commit came with. The latest REVIEWS_MAX. */
+const REVIEWS_MAX = 10;
+function readHandReviews(r) {
+  if (!Array.isArray(r.reviews)) return {};
+  const seen = new Set(), str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : ''), out = [];
+  for (const a of r.reviews) {
+    const t = a && Array.isArray(a.tasks) ? a.tasks[0] : null;
+    if (!a || !ATTACK_ID.test(a.id) || seen.has(a.id) || typeof a.at !== 'number' || !isFinite(a.at) || !t || !ATTACK_ID.test(t.key)) continue;
+    seen.add(a.id);
+    const rv = readReview(t);
+    out.push({ id: a.id, at: a.at, end: a.at, hand: true, folder: str(a.folder, 500), entry: str(a.entry, 200), ...(rv.review ? {} : { wait: true }), tasks: [{ id: str(t.id, 80), key: t.key, title: str(t.title, 200), branch: '', ...rv }] });
+  }
+  return out.length ? { reviews: out.sort((x, y) => x.at - y.at).slice(-REVIEWS_MAX) } : {};
 }
 function readAttacks(r) {
   if (!Array.isArray(r.attacks)) return {};
   const out = [], seen = new Set();
   const str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : ''), num = v => typeof v === 'number' && isFinite(v) && v > 0;
-  const named = t => ({ id: t.id.slice(0, 80), title: str(t.title, 200), ...(t.mock === true ? { mock: true } : {}) });
+  const named = t => ({ id: t.id.slice(0, 80), title: str(t.title, 200), ...(t.mock === true ? { mock: true } : {}), ...(t.look === false ? { look: false } : {}) });
   for (const a of r.attacks) {
     if (!a || !ATTACK_ID.test(a.id) || seen.has(a.id) || typeof a.at !== 'number' || !isFinite(a.at)) continue;
     seen.add(a.id);
@@ -666,18 +690,18 @@ function readAttacks(r) {
       if (!w || !ATTACK_ID.test(w.id) || ids.has(w.id) || waves.length >= WAVES_MAX) continue;
       ids.add(w.id);
       const at = !waves.length ? a.at : num(w.at) ? w.at : 0;
-      waves.push({ id: w.id, n: num(w.n) ? Math.round(w.n) : waves.length + 1, name: str(w.name, 120), ...(str(w.needs, 400) ? { needs: str(w.needs, 400) } : {}), ...(at ? { at } : {}), ...(at && num(w.end) ? { end: w.end } : {}), ...(at && w.pushed === true ? { pushed: true } : {}), ...(at ? readTrack(w) : {}),
+      waves.push({ id: w.id, n: num(w.n) ? Math.round(w.n) : waves.length + 1, name: str(w.name, 120), ...(str(w.needs, 400) ? { needs: str(w.needs, 400) } : {}), ...(at ? { at } : {}), ...(at && num(w.end) ? { end: w.end } : {}), ...(at && w.pushed === true ? { pushed: true } : {}), ...(w.look === true ? { look: true } : {}), ...(at ? { ...readTrack(w), ...readWhole(w) } : {}),
         ...(at ? {} : { ...(str(w.why, 300) ? { why: str(w.why, 300) } : {}), tasks: (Array.isArray(w.tasks) ? w.tasks : []).filter(t => t && typeof t.id === 'string' && t.id).slice(0, 40)
           .map(t => ({ ...named(t), ...(ATTACK_ID.test(t.key) ? { key: t.key, branch: str(t.branch, 80), ra: str(t.ra, 200) } : {}) })) }) });
     }
     const tasks = (Array.isArray(a.tasks) ? a.tasks : []).filter(t => t && typeof t.id === 'string' && ATTACK_ID.test(t.key) && !keys.has(t.key) && keys.add(t.key)).slice(0, 200)
       .map(t => ({ ...named(t), key: t.key, branch: str(t.branch, 80), ...(typeof t.ra === 'string' ? { ra: str(t.ra, 200) } : {}), ...(waves.length ? { w: ids.has(t.w) ? t.w : a.id } : {}),
-        ...(typeof t.merged === 'number' && isFinite(t.merged) ? { merged: t.merged } : {}), ...(str(t.version, 30) ? { version: str(t.version, 30) } : {}),
+        ...(typeof t.merged === 'number' && isFinite(t.merged) ? { merged: t.merged } : {}), ...(str(t.version, 30) ? { version: str(t.version, 30) } : {}), ...(/^[0-9a-f]{7,40}$/.test(t.commit) ? { commit: t.commit } : {}),
         ...(typeof t.let === 'number' && isFinite(t.let) ? { let: t.let } : {}), ...(t.soon === true ? { soon: true } : {}), ...(t.out === true ? { out: true } : {}), ...(safeRoundFile(t.led) ? { led: safeRoundFile(t.led) } : {}),
         ...(t.stays && typeof t.stays === 'object' && str(t.stays.as, 20) ? { stays: { as: str(t.stays.as, 20), ...(str(t.stays.why, 300) ? { why: str(t.stays.why, 300) } : {}) } } : {}), ...readTrack(t), ...readReview(t), ...readReport(t) }));
-    out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}), ...(str(a.base, 80) ? { base: str(a.base, 80) } : {}), ...readTrack(a),
+    out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}), ...(str(a.base, 80) ? { base: str(a.base, 80) } : {}), ...readTrack(a), ...readWhole(a),
       ...(ONE_KINDS.includes(a.one) ? { one: a.one, ...(str(a.branch, 80) ? { branch: str(a.branch, 80) } : {}), ...(a.kept === true ? { kept: true } : a.thrown === true ? { thrown: true } : {}), ...(a.untested === true ? { untested: true } : {}), ...(num(a.back) ? { back: a.back } : {}) } : {}),
-      ...(a.stopped === true ? { stopped: true } : {}), ...(a.review === true ? { review: true } : {}), ...(a.readFirst === true ? { readFirst: true } : {}), ...(typeof a.dirty === 'number' && a.dirty > 0 ? { dirty: Math.round(a.dirty) } : {}),
+      ...(a.stopped === true ? { stopped: true } : {}), ...(a.review === true ? { review: true } : {}), ...(a.final === true ? { final: true } : {}), ...(a.tab === true ? { tab: true } : {}), ...(a.readFirst === true ? { readFirst: true } : {}), ...(typeof a.dirty === 'number' && a.dirty > 0 ? { dirty: Math.round(a.dirty) } : {}),
       ...(waves.length ? { waves, ...(a.auto === true || (then && !a.waves) ? { auto: true } : {}) } : {}), tasks });
   }
   return out.length ? { attacks: out.sort((x, y) => x.at - y.at).slice(-ATTACKS_MAX) } : {};
@@ -692,7 +716,9 @@ function readAttacks(r) {
    the waves are his to make and change too: hand says whose they are, made (his from the start) or changed (Claude's,
    changed by him), and was keeps his while Claude's have taken their place, to bring back. A wave with no name of its own
    goes by its number, and one with no task waits for some. Until then they were kept as groups, still read. Since 1.0.24
-   also Extra review, ticked or not, as you left it, and what the reviews run on (reviewer); and I read the code first
+   also Extra review, ticked or not, as you left it, and what the reviews run on (reviewer); what it looks at (looks, by the
+   task's id, and final for the result of it all: on or not, what the analysis said of it and why, and own once you changed it; a wave's
+   is look on the wave), with a task it says nothing of looked at; and I read the code first
    (readFirst), which has each merge wait in the building's folder, not committed, until you have read it. */
 const MODEL_ID = /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/, WAVES_BY_HAND = ['made', 'changed'];
 function readAttackPlan(r) {
@@ -702,7 +728,7 @@ function readAttackPlan(r) {
   const agent = a => (a && typeof a.model === 'string' && MODEL_ID.test(a.model) ? { model: a.model, ...(THREAD_EFFORTS.includes(a.effort) ? { effort: a.effort } : {}), ...(a.ultracode === true ? { ultracode: true } : {}), ...(a.own === true ? { own: true } : {}) } : null);
   const wavesFrom = list => {
     const seen = new Set();
-    return (Array.isArray(list) ? list : []).filter(g => g && typeof g === 'object' && Array.isArray(g.tasks)).slice(0, WAVES_MAX).map(g => ({ name: str(g.name, 120), ...(str(g.needs, 400) ? { needs: str(g.needs, 400) } : {}),
+    return (Array.isArray(list) ? list : []).filter(g => g && typeof g === 'object' && Array.isArray(g.tasks)).slice(0, WAVES_MAX).map(g => ({ name: str(g.name, 120), ...(str(g.needs, 400) ? { needs: str(g.needs, 400) } : {}), ...(g.look === true ? { look: true } : {}),
       tasks: g.tasks.filter(t => t && typeof t.id === 'string' && !seen.has(t.id) && seen.add(t.id)).map(t => ({ id: t.id.slice(0, 80),
         ...(Array.isArray(t.after) && t.after.some(i => typeof i === 'string' && i) ? { after: t.after.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 10) } : {}), ...(str(t.why, 300) ? { why: str(t.why, 300) } : {}) })) }));
   };
@@ -713,8 +739,10 @@ function readAttackPlan(r) {
     ...(Array.isArray(x.asked.tasks) && x.asked.tasks.length ? { tasks: x.asked.tasks.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 400) } : {}),
     ...(x.asked.one && ATTACK_ID.test(x.asked.one.id) && ONE_KINDS.includes(x.asked.one.kind) ? { one: { id: x.asked.one.id, kind: x.asked.one.kind } } : {}) } : null;       // its leader reads them for an attack of its own
   const merge = agent(x.merge), reviewer = agent(x.reviewer);
+  const looks = Object.fromEntries(Object.entries(x.looks && typeof x.looks === 'object' ? x.looks : {}).filter(([, v]) => v && typeof v.on === 'boolean').slice(0, 400)
+    .map(([k, v]) => [k.slice(0, 80), { on: v.on, ...(str(v.why, 300) ? { why: str(v.why, 300) } : {}), ...(typeof v.said === 'boolean' ? { said: v.said } : {}), ...(v.own === true ? { own: true } : {}) }]));
   const out = { ...(now || {}), ...(was ? { was } : {}), ...(Object.keys(agents).length ? { agents } : {}), ...(merge ? { merge } : {}), ...(x.auto === true ? { auto: true } : {}), ...(q ? { asked: q } : {}), ...(threadSlug(x.off) ? { off: threadSlug(x.off) } : {}),
-    ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}), ...(x.readFirst === true ? { readFirst: true } : {}) };
+    ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}), ...(Object.keys(looks).length ? { looks } : {}), ...(x.readFirst === true ? { readFirst: true } : {}) };
   return Object.keys(out).length ? { attackPlan: out } : {};
 }
 /* A building's own commands, in its leader's Commands list (Your Own Commands, Round 1; 77-commands.js): a name, what
@@ -769,6 +797,7 @@ function sanitizeProjects(raw) {
       particles: PARTICLE_IDS.includes(r.particles) ? r.particles : 'stars',
       ...(typeof Marquee !== 'undefined' && Marquee.read(r.sign) ? { sign: Marquee.read(r.sign) } : {}),   // its marquee sign, what differs from a new one (0.3.27)
       ...readAttacks(r),                                                       // its attacks (1.0.0)
+      ...readHandReviews(r),                                                   // and the reviews of work that waited for its commit
       ...readCommands(r),                                                      // the commands its user wrote for it
       ...readAttackPlan(r),                                                    // and what goes together in them (1.0.23)
       leader: typeof r.leader === 'string' ? r.leader.slice(0, 60) : '',      // a leader's id (0.1.51); tidyLeaders lets go of one not in the city
@@ -884,6 +913,8 @@ function createProject(name, plot, id, generic = null) {
   return p;
 }
 async function deleteProject(id) {
+  const gone = getProject(id);
+  if (gone) Reviews.dropPictures([...(gone.attacks || []), ...(gone.reviews || [])]);      // its reviews' pictures go with them
   DB.projects = DB.projects.filter(p => p.id !== id);
   if (App.selectedId === id) { App.selectedId = null; Bubble.close(); }
   await Store.deleteArt(id);

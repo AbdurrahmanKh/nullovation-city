@@ -293,7 +293,8 @@ const AllTasks = (() => {
   /* Tick it, on a task Claude handed back: the row's tick, said by its building's leader, as the status card's was. */
   function tickIt(p, t) {
     tick(p, t, true);
-    if (!t.repeat) toast('Ticked off: ' + t.text + '.', '', null, { lead: typeof Leaders !== 'undefined' ? Leaders.toastLead(p) : null });
+    const idea = Reviews.tickSaid(p, t);                       // one a review suggested is ticked off by who suggested it
+    if (!t.repeat) toast(idea ? idea.text : 'Ticked off: ' + t.text + '.', '', null, { lead: idea ? idea.lead : typeof Leaders !== 'undefined' ? Leaders.toastLead(p) : null });
     const b = $(`#atList [data-k="${CSS.escape('cb-' + t.id)}"]`); if (b) b.focus({ preventScroll: true });
   }
   /* Sorting: a shift picked from a row's hollow mark tags the task, and the focus goes on to the next row still to sort. */

@@ -4,7 +4,8 @@
    report like this for normal attacks?" So every attack has one, once it is over, or once its branch came back.
    - In it, in this order: what its leader says; the decisions you may want to change, one hard to undo first; what was
      answered without you, a round with each of its questions; what got done, each task with the last picture its Claude
-     looked at; what waits for you; and what was not finished. At its foot, while a branch waits for you, Try it in my
+     looked at and its review under it, folded to a line (Extra Review, Round 2, part 7); what waits for you; and what was not
+     finished. At its foot, while a branch waits for you, Try it in my
      folder, Keep it and Throw it away.
    - Each task's Claude writes its part with its result (report, readReport in 20-model.js), and the attack's record keeps
      it. The pictures are the ones the T3 watcher keeps for the wall, for three weeks. An attack from before reports has none.
@@ -16,7 +17,7 @@ const AttackReport = (() => {
   const rowsOf = a => kit().rowsOf(a);
   const taskOf = (p, x) => p.todos.find(t => t.id === x.id) || null;
   const came = a => !!a && (!!a.end || OneClick.waits(a));
-  const has = a => came(a) && (a.one ? rowsOf(a).length > 0 : rowsOf(a).some(x => x.report || x.led));
+  const has = a => came(a) && (a.one ? rowsOf(a).length > 0 : rowsOf(a).some(x => x.report || x.led) || Reviews.of(a).length > 0);
 
   /* ---------- what goes in it ---------- */
   const doneIn = a => rowsOf(a).filter(x => x.merged || x.out);              // one taken out again stays in it, dimmed
@@ -67,7 +68,14 @@ const AttackReport = (() => {
   }
   function doneEl(p, a, x) {
     const pic = pictureEl(a, x), words = x.out ? 'You took it out. The task is open, and its own branch keeps the work.' : x.report ? x.report.text : '';
-    return h('li', { class: [x.out ? 'gone' : '', pic ? '' : 'nopic'].filter(Boolean).join(' ') || null }, pic, h('span', { class: 'arep-did-text' }, taskLink(p, x), words ? h('span', { dir: 'auto' }, words) : null));
+    return h('li', { class: [x.out ? 'gone' : '', pic ? '' : 'nopic', x.review ? 'with' : ''].filter(Boolean).join(' ') || null, 'data-rv': x.review ? x.key : null }, pic, h('span', { class: 'arep-did-text' }, taskLink(p, x), words ? h('span', { dir: 'auto' }, words) : null), reviewOf(p, a, x));
+  }
+  /* its review, folded to a line; its pictures are read once for as long as the report is open */
+  const reviewOf = (p, a, x) => Reviews.under(p, a, x, again, cur ? cur.urls : null);
+  const again = () => { if (cur) { cur.sig = ''; tend(); } };
+  /* the reviews of what is not in What got done: everything together, and a task let go of after its own */
+  function restEl(p, a, x) {
+    return h('li', { class: 'with nopic', 'data-rv': x.key }, h('span', { class: 'arep-did-text' }, x.whole ? h('b', { class: 'arep-task gone', dir: 'auto' }, x.title) : taskLink(p, x)), reviewOf(p, a, x));
   }
   function waitsEl(p, a, x) {
     const v = kit().viewOf(a), vt = v && v.tasks.find(y => y.key === x.key), t = taskOf(p, x), th = vt && vt.thread && v.env ? { id: vt.thread, env: v.env } : t && T3.latest(t);
@@ -75,18 +83,19 @@ const AttackReport = (() => {
     return h('li', null, taskLink(p, x), h('span', { dir: 'auto' }, endStop(why)), th && th.env ? kit().talkBtn(p, th.env, th.id, 'Opens its conversation, to answer it') : null);
   }
   function bodyOf(p, a) {
-    const decided = decisionsOf(a), rounds = roundsOf(p, a), asked = askedOf(a), did = doneIn(a), waits = waitsOf(a), left = unfinished(a);
-    return [OneClick.leaderEl(p, leadLine(p, a)),
+    const decided = decisionsOf(a), rounds = roundsOf(p, a), asked = askedOf(a), did = doneIn(a), waits = waitsOf(a), left = unfinished(a), seen = Reviews.of(a), rest = seen.filter(x => !did.includes(x));
+    return [OneClick.leaderEl(p, leadLine(p, a)), seen.length ? Reviews.headEl(p, Reviews.speech(p, a), 48) : null,
       decided.length ? sec('Decisions you may want to change', h('ol', { class: 'rv-list arep-decided' }, decided.map(({ x, d }) => h('li', null, h('b', { dir: 'auto' }, d.what), d.why ? h('span', { dir: 'auto' }, d.why) : null, taskLink(p, x))))) : null,
       rounds.length || asked.length ? sec('Answered without you', ...rounds.map(o => roundEl(p, o)), asked.length ? h('div', { class: 'arep-round' }, h('ul', null, asked.map(e => askedEl(p, a, e)))) : null) : null,
       did.length ? sec('What got done', h('ul', { class: 'arep-did' }, did.map(x => doneEl(p, a, x)))) : null,
+      rest.length ? sec(did.length ? 'Reviewed besides' : 'Reviewed', h('ul', { class: 'arep-did' }, rest.map(x => restEl(p, a, x)))) : null,
       waits.length ? sec('Waits for you', h('ul', { class: 'rv-list arep-waits' }, waits.map(x => waitsEl(p, a, x)))) : null,
       left.length ? sec('Not finished', h('ul', { class: 'rv-list arep-left' }, left.map(x => h('li', null, taskLink(p, x), h('span', { dir: 'auto' }, endStop((x.stays && x.stays.why) || 'Its own branch keeps the work')))))) : null].filter(Boolean);
   }
-  /* The foot: what is yours to decide on a branch that waits, or what Claude is at with it. */
+  /* The foot: what is yours to decide on a branch that waits, or what Claude is at with it; else what its reviews left to answer. */
   function footOf(r) {
     const { a } = r, v = kit().viewOf(a);
-    if (!v || !OneClick.waits(a)) return [];
+    if (!v || !OneClick.waits(a)) return Reviews.of(a).length ? Reviews.footEls(r.p, a, again) : [];
     const l = OneClick.lastStep(r, v);
     if (!l.yours) return [h('p', { class: 'arep-foot-say', role: 'status' }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }), l.s.word + '.')];
     if (cur.asks) return [h('div', { class: 'atk-sure', role: 'group', 'aria-label': 'Throw it away' }, h('p', null, OneClick.throwWords(a)), h('span', { class: 'atk-acts' },
@@ -103,16 +112,23 @@ const AttackReport = (() => {
 
   /* ---------- opening it, and keeping up ---------- */
   /* what it shows, so the watcher's word redraws it only when that changed */
-  const sigOf = ({ p, a }) => { const v = kit().viewOf(a), f = T3.folderState(a.folder); return JSON.stringify([a, OneClick.stage(a, v), v && v.one, (f && f.dirty) || 0, rowsOf(a).map(x => [picsOf(a, x).map(y => y.file), (taskOf(p, x) || {}).text, roundState(taskOf(p, x))])]); };
-  function open(p, a) {
+  const sigOf = ({ p, a, open }) => { const v = kit().viewOf(a), f = T3.folderState(a.folder); return JSON.stringify([a, [...open], Reviews.left(p, a).length, OneClick.stage(a, v), v && v.one, (f && f.dirty) || 0, rowsOf(a).map(x => [picsOf(a, x).map(y => y.file), (taskOf(p, x) || {}).text, roundState(taskOf(p, x))])]); };
+  /* key: one of its reviews, opened and in view */
+  function open(p, a, key = '') {
     if (!has(a)) return;
+    Reviews.openIn.clear();
+    if (key) Reviews.openIn.add(a.id + key);
+    const from = ((document.activeElement && document.activeElement.dataset) || {}).key || '';
     const body = h('div', { class: 'cr-body rv-body arep-body' }), foot = h('div', { class: 'arep-foot' }), end = a.back || a.end || Date.now(), rushed = a.one === 'rushed';
     const kind = a.one ? OneClick.KINDS[a.one].name.toLowerCase() : 'attack';
     Panel.open(OneClick.first(p) + '\u2019s report', h('div', { class: 'arep-wrap' }, body, foot), 'cr rv arep', {
       above: h('p', { class: 'pv-task-ms' }, rushed ? h('span', { class: 'hat hat-led', 'aria-hidden': 'true', html: hatSvg(14) }) : iconEl('attack', 14), p.name + ', ' + kind + ', ' + fmtStamp(a.at) + ' to ' + (end - a.at < 20 * 3600e3 ? fmtTime(end) : fmtStamp(end))),
-      onClose: () => { cur = null; } });
-    cur = { p, a, body, foot, asks: false, sig: '' };
+      onClose: () => { for (const u of cur ? cur.urls.values() : []) URL.revokeObjectURL(u); cur = null; Reviews.closed(from); } });
+    cur = { p, a, body, foot, asks: false, sig: '', urls: new Map(), open: Reviews.openIn };
     tend();
+    const at = key && $('[data-rv="' + CSS.escape(key) + '"]', body), x = key && Reviews.of(a).find(y => y.key === key);
+    if (at) at.scrollIntoView({ block: 'start' });
+    if (x) Reviews.read(p, a, [x]);                            // drawn first, so what is new still says so while you look
   }
   /* Drawn again when what it shows changed, the keyboard kept where it was; closed once its attack is gone. */
   function tend() {

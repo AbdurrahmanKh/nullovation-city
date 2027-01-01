@@ -117,6 +117,11 @@ rc, out = check([{'do': 'attack-groups', 'groups': [g('A', {'task': BEDS}), g('B
 ok('a wait by id meets a task placed by its title', rc == 0, out)
 rc, out = check([{'do': 'attack-groups', 'groups': [g('A', {'task': BEDS, 'taskId': 't_beds'}), g('B', {'task': BEDS.lower()})]}])
 ok('one task named two ways is still in two waves', rc == 1 and 'ERROR' in out, out)
+R = lambda *w, **kw: {'do': 'attack-groups', 'groups': [g('A', {'task': BEDS, 'taskId': 't_beds', **({'review': w[0]} if w else {})})], **kw}
+rc, out = check([R({'on': True, 'why': 'every plan stands on it'}, final={'on': False, 'why': 'one task, looked at already'})], send=True); got = sent()
+ok('what is worth a second look goes with each task, and once for it all', rc == 0 and got and got[0]['changes'][0]['groups'][0]['tasks'][0]['review'] == {'on': True, 'why': 'every plan stands on it'} and got[0]['changes'][0]['final']['on'] is False, (out, got))
+bad = [check([R(x)])[0] for x in (True, {'on': 'yes', 'why': 'x'}, {'on': True})] + [check([R(final={'on': True, 'why': ' '})])[0]]
+ok('said with a yes or a no, and why, or it is refused', bad == [1, 1, 1, 1], bad)
 rc, out = check([{'do': 'attack-groups', 'groups': [g('A', {'task': 'A task of another building', 'taskId': 't_else'})]}])
 ok('and one the city does not have is refused', rc == 1 and 'ERROR' in out, out)
 # ---------- a summary from a while ago: the city is closed, and a task was added on the phone ----------

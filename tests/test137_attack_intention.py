@@ -81,7 +81,7 @@ with sync_playwright() as p:
     watch()
     ev(f"() => {{ Attack.open(); Attack._test.pick('{gp}', []); }}"); pg.wait_for_timeout(200)
     ok('what the tasks and the merges run on sit side by side, the same box (13)', texts('.atk-model b') == ['Tasks:', 'Merges:'] and len(texts('.atk-model .atk-agent')) == 2 and not there('#atkAgent'), texts('.atk-model'))
-    pg.check('#atkReview'); pg.wait_for_timeout(120)
+    pg.click('#atkReview'); pg.wait_for_timeout(120)
     y = ev("() => [...document.querySelectorAll('.atk-model .atk-agent')].map(e => Math.round(e.getBoundingClientRect().top))")
     ok('with Extra review ticked the reviews are third, in the same line', texts('.atk-model b') == ['Tasks:', 'Merges:', 'Reviews:'] and len(set(y)) == 1 and not there('.atk-extra .atk-agent'), (texts('.atk-model b'), y))
     pg.click('[data-key="ag-all"]'); pg.wait_for_timeout(120)
@@ -89,11 +89,11 @@ with sync_playwright() as p:
     pg.click('.atk-agents [data-agent*="opus"]'); pg.wait_for_timeout(100); pg.click('.atk-agents [data-effort="medium"]'); pg.wait_for_timeout(120)
     ok(f'a model, then an effort, kept as the building\'s T3 pick ({text("[data-key=ag-all]")})', text('[data-key="ag-all"]').endswith(', Medium') and 'Opus' in text('[data-key="ag-all"]') and ev(f"() => T3.effortOf(getProject('{gp}')).id") == 'medium' and not there('.atk-agents'))
     ok('the merges follow it until they have one of their own', text('[data-key="ag-merge"]') == text('[data-key="ag-all"]'), text('[data-key="ag-merge"]'))
-    ok('Extra review says nothing until its i is pressed (C1)', not there('.atk-says') and text('[data-key="more-extra"]') == 'i')
+    ok('Extra review says nothing until its ? is pressed (C1)', not there('.atk-says') and there('[data-key="more-extra"]'))
     pg.click('[data-key="more-extra"]'); pg.wait_for_timeout(100)
     ok('then what it is, in a few plain lines, the focus still on it', ev("() => document.activeElement.dataset.key") == 'more-extra', text('.atk-foot .atk-says'))
     pg.locator('.atk-foot').screenshot(path=str(SHOTS / 'test137_models.png'))
-    pg.click('[data-key="more-extra"]'); pg.uncheck('#atkReview'); pg.wait_for_timeout(100)
+    pg.click('[data-key="more-extra"]'); pg.click('#atkReview'); pg.wait_for_timeout(100)
 
     # ---------- an attack at work ----------
     ev(f"""(ks) => {{ const p = getProject('{gp}'), now = Date.now(); p.attacks = [{{ id: 'aX', at: now - 38 * 60000, folder: {json.dumps(FOLDER)},

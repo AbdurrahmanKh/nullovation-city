@@ -242,9 +242,90 @@ try:
     ok('the attack stopped: the review at work stops, and nothing of it is left', r in stops and 'attack/20261226-d-review' not in branches() and 'attack/20261226-d' in branches() and tv('at2', 'd')['state'] == 'let', (stops, branches()))
     mt = view('at2')['merge']['thread']; status[mt] = 'idle'; look(2)
     ok('a stopped one is done with its merge conversation too', view('at2')['state'] == 'finished' and (mt, 'settle') in settled, settled)
+    # ---------- which are reviewed is picked, and everything together at the last step (Extra Review, Round 2, parts 2 and 12) ----------
+    status.clear(); acts.clear(); bg.clear(); first = git(repo, 'rev-parse', 'HEAD')
+    looks = lambda: json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8')).get('looks') or []
+    lk = lambda aid, key: next((x for x in looks() if x['attack'] == aid and x['key'] == key), None)
+    def said(aid, key, **d): result(aid, 'review-' + key + '.json', {'result': 'reviewed', 'tried': 'Tried it.', 'critical': [], 'rest': [], 'read': [], **d}); status[lk(aid, key)['thread']] = 'idle'; look()
+    th = attack('at3', [{**T('e', 'Draw the fence'), 'look': False}, {**T('f', 'Open the gate'), 'look': False}], review=True, whole='wave', reviewer={'provider': 'claudeAgent', 'model': 'claude-opus-5-6', 'effort': 'high'})
+    status.update({v: 'running' for v in th.values()}); look()
+    ok('the watcher says it can, and which tasks get no review', json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))['looking'] == 1 and sorted(view('at3')['unpicked']) == ['e', 'f'] and view('at3')['whole'] == 'wave', view('at3'))
+    built('at3', 'e', th, 'fence')
+    ok('one that was not picked merges without a review, though the attack has some', tv('at3', 'e')['state'] == 'merging' and 'review' not in tv('at3', 'e'), tv('at3', 'e'))
+    mt = view('at3')['merge']['thread']; status[mt] = 'running'; tune('at3', do='look', key='f', on=True); look(); built('at3', 'f', th, 'gate')
+    ok('picked while it runs, it is', view('at3')['unpicked'] == ['e'] and tv('at3', 'f')['state'] == 'reviewing', view('at3'))
+    reviewed('at3', 'f', tried='Opened it.', critical=[], rest=[], read=[]); merged('at3', 'e', '1.1.0')
+    status[mt] = 'running'; n = len(starts()); merged('at3', 'f', '1.1.1')
+    v, s = lk('at3', 'whole'), starts()[-1]
+    ok('as the full tests begin, a second Claude looks at all of it together, on the model of the reviews', view('at3')['state'] == 'finishing' and len(starts()) == n + 1 and helper.made_by(s['message']) == 'look_prompt' and v['state'] == 'reviewing'
+       and v['of'] == 'wave' and opt(s, '--model') == 'claude-opus-5-6', (v, s['args']))
+    ok('in a copy of its own, told what changed since the wave began and each commit in it', first + '..' + git(repo, 'rev-parse', 'main') in s['message'] and '(1.1.0)' in s['message'] and '(1.1.1)' in s['message'] and opt(s, '--branch') in branches(), s['message'][:900])
+    ok('and the one who tests pushes nothing yet', helper.made_by(to(mt)[-1]) == 'finish_prompt', to(mt)[-1])
+    status[v['thread']] = 'running'; result('at3', 'finish.json', {'result': 'tested'}); status[mt] = 'idle'; n = len(to(mt)); look()
+    ok('tested, the push waits for the review', view('at3')['state'] == 'finishing' and view('at3')['finish']['state'] == 'review' and len(to(mt)) == n, view('at3')['finish'])
+    rfile('at3', 'review-whole.png').write_bytes(b'\x89PNG\r\n\x1a\n' + b'0' * 40)
+    said('at3', 'whole', critical=[{'title': 'The gate opens into the fence', 'why': 'You cannot get in.'}], rest=[{'title': 'Paint the gate'}]); look()
+    v = lk('at3', 'whole')
+    ok('a real problem goes to the merge conversation, which has the folder', helper.made_by(to(mt)[-1]) == 'look_fix_prompt' and len(to(mt)) == n + 1 and v['state'] == 'fixing' and view('at3')['finish']['state'] == 'fixing' and v['review']['picture'] == 'review-whole.png', (v, view('at3')['finish']))
+    status[mt] = 'running'; look(); status[mt] = 'idle'; result('at3', 'fix-whole.json', {'result': 'fixed'}); look()
+    ok('fixed with nothing committed is not fixed, and nothing is pushed', lk('at3', 'whole')['state'] == 'stopped' and len(to(mt)) == n + 1, lk('at3', 'whole'))
+    go('at3', 'whole'); look()
+    ok('Carry on goes on with the fix', helper.made_by(to(mt)[-1]) == 'look_fix_prompt' and helper.again(to(mt)[-1]) and lk('at3', 'whole')['state'] == 'fixing', lk('at3', 'whole'))
+    (repo / 'gate.txt').write_text('opens outwards\n', encoding='utf-8'); commit(repo, 'The gate opens outwards (1.1.2)'); status[mt] = 'running'; look(); status[mt] = 'idle'; result('at3', 'fix-whole.json', {'result': 'fixed'}); look()
+    v = lk('at3', 'whole')
+    ok('fixed as one more commit, and only then is the push asked for', v['state'] == 'done' and v['review'].get('fixedAt') and helper.made_by(to(mt)[-1]) == 'push_prompt' and not [b for b in branches() if 'review-' in b], (v, branches()))
+    status[mt] = 'running'; look(); status[mt] = 'idle'; result('at3', 'finish.json', {'result': 'committed'}); look(2)
+    ok('and the attack is over, its review kept for the city and its conversation settled', view('at3')['state'] == 'finished' and lk('at3', 'whole')['review']['rest'] == [{'title': 'Paint the gate'}] and (v['thread'], 'settle') in settled, view('at3')['finish'])
+
+    th = attack('at4', [{**T('g', 'Plant a hedge'), 'look': False}], review=True, whole='final', since='at3'); status.update({v: 'running' for v in th.values()}); look(); built('at4', 'g', th, 'hedge')
+    mt = view('at4')['merge']['thread']; status[mt] = 'running'; merged('at4', 'g', '1.2.0'); v = lk('at4', 'whole')
+    ok('the final result is looked at from where the first wave began', first + '..' in starts()[-1]['message'] and '(1.1.0)' in starts()[-1]['message'] and v['of'] == 'final', starts()[-1]['message'][:700])
+    status[v['thread']] = 'running'; look(); status[v['thread']] = 'failed'; runs = local / 'Nullovation City' / 't3-looks.json'
+    d = json.loads(runs.read_text(encoding='utf-8')); d['looks'][v['id']]['went'] -= 60000; d['looks'][v['id']].pop('asked', None); runs.write_text(json.dumps(d), encoding='utf-8'); look()
+    ok('one that stops says why, and the push waits', lk('at4', 'whole')['state'] == 'stopped' and lk('at4', 'whole')['why'] and view('at4')['state'] == 'finishing', lk('at4', 'whole'))
+    result('at4', 'finish.json', {'result': 'tested'}); status[mt] = 'idle'; tune('at4', do='skip', key='whole'); look()
+    ok('left out, it goes on to the push', lk('at4', 'whole')['state'] == 'let' and helper.made_by(to(mt)[-1]) == 'push_prompt', lk('at4', 'whole'))
+    result('at4', 'finish.json', {'result': 'committed'}); look()
+
+    # ---------- Review it, on a merged task and on what waits to be committed (part 14) ----------
+    def by_hand(name, of, key, **more):
+        ident = write('attack', 't3-look', {'look': name, 'of': of, 'attack': more.pop('attack', name), 'key': key, 'title': 'Plant a hedge', 'project': 'Garden planner', 'folder': str(repo), 'ask': ASK, **more})
+        helper('open', 'nullovation-t3:attack/' + ident); return json.loads((claude / 't3' / (ident + '.done.json')).read_text(encoding='utf-8'))
+    hedge, n = tv('at4', 'g')['commit'], len(starts())
+    got = by_hand('hand1', 'task', 'g', attack='at4'); look(); m = starts()[-1]['message']
+    ok('a merged task is reviewed when he asks: its own commit, in a copy of its own, and what it asked', got['ok'] and got['thread'] == lk('at4', 'g')['thread'] and len(starts()) == n + 1 and helper.made_by(m) == 'look_prompt'
+       and git(repo, 'rev-parse', hedge + '^') + '..' + hedge in m and '> Beds sit on a grid.' in m, (got, m[:600]))
+    ok('asked for twice, it is one review', not by_hand('hand2', 'task', 'g', attack='at4')['ok'] and len(starts()) == n + 1)
+    n = len(sends()); said('at4', 'g', critical=[{'title': 'The hedge eats the path'}])
+    ok('the attack being over, what it found comes to him: nothing starts by itself', lk('at4', 'g')['state'] == 'done' and lk('at4', 'g')['review']['critical'] and not lk('at4', 'g')['review'].get('fixedAt') and len(sends()) == n, lk('at4', 'g'))
+
+    (repo / 'pond.txt').write_text('a pond\n', encoding='utf-8'); (repo / 'mine.txt').write_text('not part of it\n', encoding='utf-8'); edit(repo, 'nine', 'nine and a half'); git(repo, 'add', 'mine.txt')
+    before = (git(repo, 'status', '--porcelain'), git(repo, 'rev-parse', 'HEAD'), git(repo, 'diff', '--cached', '--name-only')); status['mcp:own'] = 'running'
+    got = by_hand('hand3', 'commit', 'c1', files=['pond.txt', 'app.txt'], fixer='mcp:own'); look(); s = starts()[-1]
+    copied = trees / opt(s, '--branch').replace('/', '-') if got['ok'] else None
+    ok('work that waits to be committed is reviewed as it stands, and only its own files', got['ok'] and (copied / 'pond.txt').exists() and 'nine and a half' in (copied / 'app.txt').read_text(encoding='utf-8') and not (copied / 'mine.txt').exists(), got)
+    ok('the folder, its branch and what is staged there stay as they were', (git(repo, 'status', '--porcelain'), git(repo, 'rev-parse', 'HEAD'), git(repo, 'diff', '--cached', '--name-only')) == before, before)
+    said('hand3', 'c1', critical=[{'title': 'The pond has no water'}])
+    ok('what it found waits for the one who built it to end its turn', lk('hand3', 'c1')['state'] == 'fix' and not to('mcp:own'), lk('hand3', 'c1'))
+    status['mcp:own'] = 'idle'; look(); ok('and then goes to them', helper.made_by(to('mcp:own')[-1]) == 'look_fix_prompt' and lk('hand3', 'c1')['state'] == 'fixing', lk('hand3', 'c1'))
+    status['mcp:own'] = 'running'; look(); status['mcp:own'] = 'idle'; result('hand3', 'fix-c1.json', {'result': 'fixed'}); look(2)
+    ok('fixed, it is over, its copy gone and its builder\'s conversation left alone', lk('hand3', 'c1')['state'] == 'done' and lk('hand3', 'c1')['review']['fixedAt'] and not [b for b in branches() if 'review-' in b] and ('mcp:own', 'settle') not in settled, branches())
+    ok('with none of its files left to commit it says so', not by_hand('hand4', 'commit', 'c1', files=['gone.txt'])['ok'])
+    git(repo, 'reset', '-q', '--hard'); (repo / 'pond.txt').unlink()
+
+    # a review asked for while the attack runs holds its push, and what it finds is fixed before the next merge
+    th = attack('at5', [T('h', 'A bird bath'), T('i', 'A bench')]); status.update({v: 'running' for v in th.values()}); look(); built('at5', 'h', th, 'bath'); mt = view('at5')['merge']['thread']; status[mt] = 'running'; merged('at5', 'h', '1.3.0')
+    by_hand('hand5', 'task', 'h', attack='at5'); look(); said('at5', 'h', critical=[{'title': 'Birds drown in it', 'why': 'It is too deep.'}]); look()
+    ok('in an attack that runs, the merge conversation fixes what it found', helper.made_by(to(mt)[-1]) == 'look_fix_prompt' and lk('at5', 'h')['state'] == 'fixing', lk('at5', 'h'))
+    n = len(to(mt)); status[mt] = 'running'; built('at5', 'i', th, 'bench'); look()
+    ok('and the next merge waits for that', tv('at5', 'i')['state'] == 'done' and len(to(mt)) == n, view('at5'))
+    (repo / 'bath.txt').write_text('shallow\n', encoding='utf-8'); commit(repo, 'A shallow bath (1.3.1)'); status[mt] = 'idle'; result('at5', 'fix-h.json', {'result': 'fixed'}); look(2)
+    ok('then it goes on', lk('at5', 'h')['state'] == 'done' and tv('at5', 'i')['state'] == 'merging', view('at5')['tasks'])
+    let('at5'); look(2)
+
     # ---------- the skill says the same ----------
     skill = ROOT / '.claude' / 'skills' / 'nullovation-city'; text = (skill / 'references' / 'review.md').read_text(encoding='utf-8'); import re
-    ex = json.loads(re.search(r'```json\n(\{ "result": "reviewed".*?)```', text, re.S).group(1)); asked = starts()[-1]['message']
+    ex = json.loads(re.search(r'```json\n(\{ "result": "reviewed".*?)```', text, re.S).group(1)); asked = next(c['message'] for c in starts() if helper.made_by(c['message']) == 'review_prompt')
     ok('the skill\'s review file asks for what the watcher reads, and as many of each', set(ex) == {'result', 'tried', 'critical', 'rest', 'read'} and all('"' + k + '"' in asked for k in ex) and 'At most 8' in text and 'at most 8.' in asked and 'at most 5.' in asked)
     ok('it is read for a review alone, and the attack file says how what it found is fixed', '# Attack review:' in (skill / 'SKILL.md').read_text(encoding='utf-8'))
 finally:
