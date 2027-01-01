@@ -32,6 +32,9 @@ const Settings = (() => {
     ghosts: { tab: 'look', get: () => Ghosts.isOn(), def: () => true, set: v => Ghosts.setOn(v) },
     lanterns: { tab: 'look', get: () => Lanterns.isOn(), def: () => true, set: v => Lanterns.setOn(v) },
     lamps: { tab: 'look', get: () => Lamps.isOn(), def: () => true, set: v => Lamps.setOn(v) },
+    /* the street's shadows, and the map at rest with nobody at the PC (Traffic Too Heavy, Round 1, A1 and C1), on this computer */
+    shadows: { tab: 'look', get: () => ArtMore.shadows(), def: () => true, set: v => ArtMore.setShadows(v) },
+    idle: { tab: 'look', get: () => Idle.isOn(), def: () => false, set: v => Idle.setOn(v) },
     /* Quiet (0.1.91, City as My Terminal): every bubble waits in News until it is turned off */
     quiet: { tab: 'look', get: () => Hold.quiet(), def: () => false, set: v => Hold.setQuiet(v) },
     motion: { tab: 'look', get: () => Motion.mode(), def: () => Motion.dflt(), set: v => { Motion.set(v); MapView.invalidate(); MapView.kick(); } },
@@ -169,6 +172,8 @@ const Settings = (() => {
     ['Overdue tasks, and the next task', 'Overdue and behind tasks, as ghosts round their blocks.'],
     ['Each task you finish floats', 'The tasks you finish, as lanterns until the next day.'],
     ['A lamp by each building', 'A lamp for what a building finished.'],
+    ['The small shadows on the ground', 'The small shadows on the street.'],
+    ['With no mouse or key used', 'The map holds still while nobody is at this PC.'],
     ['Bubbles that would open by themselves', 'News waits in News while it is on.'],
     ["The city's 32 colors", 'The palette, for image tools.'],
     ['Sound starts with your first click', 'Starts with your first click, tap or key.'],
@@ -264,6 +269,8 @@ const Settings = (() => {
     check('optGhosts', 'ghosts');
     check('optLanterns', 'lanterns');
     check('optLamps', 'lamps');
+    check('optShadows', 'shadows');
+    check('optIdle', 'idle');
     check('optQuiet', 'quiet');
     /* Sound */
     for (const [id, key] of [['optVolCity', 'volCity'], ['optVolAlerts', 'volAlerts'], ['optVolVoices', 'volVoices'], ['optVolMusic', 'volMusic']]) {
@@ -319,7 +326,7 @@ const Settings = (() => {
   const TAB_RESET = {
     city: () => { for (const k of PROPS_KEYS) DEFS[k].set(DEFS[k].def()); },
     life: () => { DEFS.traffic.set(true); for (const k of LIFE) DEFS[k].set(DEFS[k].def()); },
-    look: () => { for (const k of ['art', 'light', 'hours', 'bubbles', 'garbage', 'ghosts', 'lanterns', 'lamps', 'quiet', 'caption', 'cardSize']) DEFS[k].set(DEFS[k].def()); Motion.set(null); MapView.invalidate(); MapView.kick(); },
+    look: () => { for (const k of ['art', 'light', 'hours', 'bubbles', 'garbage', 'ghosts', 'lanterns', 'lamps', 'shadows', 'idle', 'quiet', 'caption', 'cardSize']) DEFS[k].set(DEFS[k].def()); Motion.set(null); MapView.invalidate(); MapView.kick(); },
     sound: () => { for (const k of ['sound', 'often', 'volCity', 'volAlerts', 'volVoices', 'volMusic']) DEFS[k].set(DEFS[k].def()); },
     projects: () => { DEFS.rest.set([]); DEFS.away.set(''); },
     links: () => { DEFS.explorer.set(false); DEFS.wizard.set(''); DEFS.wizardOpen.set('app'); DEFS.tiles.set('both'); DEFS.t3Settle.set(true); DEFS.setupsUpdate.set(false); },
@@ -383,6 +390,10 @@ const Settings = (() => {
     $('#optGhosts').checked = Ghosts.isOn();
     $('#optLanterns').checked = Lanterns.isOn();
     $('#optLamps').checked = Lamps.isOn();
+    $('#optShadows').checked = ArtMore.shadows();
+    /* resting while away: only where the browser can say so; its switch follows Chrome's answer, which comes a moment later */
+    for (const id of ['idleRow', 'idleNote']) $('#' + id).hidden = !Idle.can;
+    $('#optIdle').checked = Idle.isOn(); $('#idleRefused').hidden = !Idle.can || !Idle.refused();
     $('#optQuiet').checked = Hold.quiet();
     choiceRow($('#optCardSize'), SIZES, MapView.card().size, v => set('cardSize', v));
     choiceRow($('#optSound'), Sound.OPTIONS, Sound.mode(), v => set('sound', v));

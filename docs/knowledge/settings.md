@@ -23,6 +23,8 @@ The side bar turns into Settings, and back with its arrow, so the map stays in v
 - **Life:** Traffic; who is out: cars, buses, drones, Claude's airship (1.0.18), cyclists, walkers; two sliders from a quarter to twice today's counts, Street traffic (cars, buses and drones) and Walkers (people and cyclists); and Crowds round busy buildings. Walkers kept in takes the crowds too; with bus stops off, the buses drive past.
 - **Look:** Time of day; Auto's hours, when night starts (7:00 PM) and day starts (6:30 AM), with dusk and dawn blending over the 90 minutes before each; Bubbles; Garbage (0.1.31), on or off; Ghosts (0.1.47), on or off; Motion; Postcard, the caption on or off, as on screen or doubled; and Download palette.
   - Motion: Full; Saver, at most 30 frames a second; or Still: no traffic, every building and park on its first frame, and bubbles that do not bob. Until one is chosen it follows the system: Still when the system asks for reduced motion.
+  - **Shadows (Traffic Too Heavy, Round 1, A1):** the small shadows on the street, on by default, kept on this computer (`nullovation-city:shadows`). Off, nothing on the street casts one (map.md, The art style, Shadows). His note on A1: "even with this it is extra performance correct? if yes lets add a setting to turn it off."
+  - **Rest while I am away (Traffic Too Heavy, Round 1, C1):** under Motion, off until he switches it on, which is what lets the browser ask him, once; kept on this computer (`nullovation-city:idle-rest`). Shown only where the browser can say that nobody is at the PC (Chrome and Edge on a computer); a line under it says when the browser did not allow it, and the switch stays off. What rests and what does not: map.md, A lighter city. Both are in the tab's Reset to defaults.
 - **Projects:** rest days, picked by weekday from Saturday, and away until a date (with Clear).
   - Rest days count for neither One task per N days nor Work until finished; a building's reason says so.
   - Before the away date no system turns a building yellow or red; from that day every system counts from its start. Due dates count every day, rest or away.
@@ -65,7 +67,7 @@ A web page cannot open Explorer by itself, so a one-time setup adds a `nullovati
 
 | File | Role |
 |---|---|
-| `72-settings.js` | Settings: the panel, its tabs (eight since 0.2.9, T3 last), dots and resets, and storage use |
+| `72-settings.js` | Settings: the panel, its tabs (eight since 0.2.9, T3 last), dots and resets, and storage use; since Traffic Too Heavy (1 January 2027) Shadows and Rest while I am away, in Look (`shadows`, `idle` in `DEFS`) |
 
 ## Tests
 

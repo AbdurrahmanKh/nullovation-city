@@ -763,7 +763,7 @@ const Sound = (() => {
   /* ---------- the loop, a lookahead of 0.6 seconds every 200 ms ---------- */
   let city = null;
   const counts = {};
-  const cityOn = () => may('city') && typeof Traffic !== 'undefined' && !document.hidden;
+  const cityOn = () => may('city') && typeof Traffic !== 'undefined' && !document.hidden && !Idle.resting();   // the street is quiet while the map rests
   function cityStart() {
     const t = ctx.currentTime + 0.05, A = { ctx, out: ins.city, style: 'snes', r: rng(Date.now() >>> 0) };
     const hum = under(A, 1), street = under(A, 0), work = under(A, 0), crk = under(A, 0);

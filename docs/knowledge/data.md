@@ -43,6 +43,8 @@ Where the city is kept, the data model, storage keys, the data file, backups.
 | `nullovation-city:ghosts` | Ghost tasks on or off (0.1.47) |
 | `nullovation-city:lanterns` | Lanterns (1.0.33): the time up to which they have flown, and `off` when switched off |
 | `nullovation-city:lamps` | Street lamps on or off (1.0.31) |
+| `nullovation-city:shadows` | The street's small shadows on or off (Traffic Too Heavy, 1 January 2027) |
+| `nullovation-city:idle-rest` | Rest while I am away, on or off: the map at rest with nobody at the PC (Traffic Too Heavy, 1 January 2027) |
 | `nullovation-city:gus` | The days Gus last spoke: the day's first open and each alarm |
 | `nullovation-city:gusMin` | Gus shrunk to his face in the side bar (0.1.33 to 0.1.58); removed since 0.1.59 |
 | `nullovation-city:news` | The leaders' news (0.1.59; since 1.1.11 with the rounds left for later): what waits unread, what was said, how far behind each building was, the day due today was said, and the week; since 0.1.68 Claude's reports |

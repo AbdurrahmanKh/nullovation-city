@@ -283,17 +283,45 @@ const ArtMore = (() => {
     g.drawImage(c, h2(x) + c.off[0], h2(y) + c.off[1], c.width / 2, c.height / 2);
   }
 
-  /* ---------- shadows: a shade of the ground they stand on, on the buildings' pixels, cast a little to the right ---------- */
-  const SHADE = '#A79DC8', SHADE_SOFT = '#CFC8E3';
-  function shadow(g, x, y, w) {
-    const X = h2(x) + 0.5, Y = h2(y);
-    g.save(); g.globalCompositeOperation = 'multiply';
-    g.fillStyle = SHADE; g.fillRect(X - w / 2 - 0.5, Y, w + 1, 0.5); g.fillRect(X - w / 2, Y + 0.5, w, 0.5);
-    g.fillStyle = SHADE_SOFT; g.fillRect(X - w / 2 - 1, Y, 0.5, 0.5); g.fillRect(X + w / 2 + 0.5, Y, 0.5, 0.5); g.fillRect(X - w / 2 - 0.5, Y + 0.5, 0.5, 0.5); g.fillRect(X + w / 2, Y + 0.5, 0.5, 0.5);
-    g.restore();
+  /* ---------- shadows: a shade of the ground they stand on, on the buildings' pixels, cast a little to the right ----------
+     Until 1.2.0 each was a multiply of the ground in the city's lavender. A multiply makes the graphics card read back
+     what is under it, once for every shadow, about 200 of them a frame: two fifths of what the city took with the
+     street on (Traffic Too Heavy, Round 1, A1, "Plain see-through shadows"). Now each is one small picture, a
+     see-through tint, kept per width and light: the tint is what that multiply does to the sidewalk, so on the
+     sidewalk it is the same color in any light, and near it on the road and the grass. The garbage truck's and the
+     airship's, one or two a frame, keep the multiply. Settings, Look, Shadows turns every one of them off. */
+  const SHADE = '#A79DC8', SHADE_SOFT = '#CFC8E3', SHADE_HIGH = '#BCB4D8';
+  const SHADOW_KEY = 'nullovation-city:shadows';
+  let shadowsOn = (() => { try { return localStorage.getItem(SHADOW_KEY) !== '0'; } catch (e) { return true; } })();
+  const shadows = () => shadowsOn;
+  function setShadows(v) {
+    shadowsOn = !!v;
+    try { localStorage.setItem(SHADOW_KEY, shadowsOn ? '1' : '0'); } catch (e) { /* this visit only */ }
+    MapView.invalidate(); MapView.kick();
   }
-  /* the garbage truck's, under its hover */
+  /* A shade as a tint: the color and how see-through, that laid plainly over the sidewalk gives what a multiply by the
+     shade gives there. */
+  function tint(shade) {
+    const c = hexToRgb(shade), ground = hexToRgb(worldColor('walk')), a = 1 - Math.min(...c) / 255;
+    return `rgba(${c.map((v, k) => Math.round(ground[k] * (v / 255 - (1 - a)) / a)).join(', ')}, ${a.toFixed(3)})`;
+  }
+  /* A shadow's picture, two pixels to a map pixel: rows of [x, width, shade] runs, each row half a map pixel deep. */
+  function strip(key, w, rows) {
+    return memo('shade:' + key + ':' + ArtStyle.lightKey(), () => {
+      const [c, g] = mkCanvas(w * 2, rows.length);
+      rows.forEach((row, y) => { for (const [x, n, shade] of row) { g.fillStyle = tint(shade); g.fillRect(x * 2, y, n * 2, 1); } });
+      return c;
+    });
+  }
+  const lay = (g, c, x, y) => g.drawImage(c, x, y, c.width / 2, c.height / 2);
+  function shadow(g, x, y, w) {
+    if (!shadowsOn) return;
+    const c = strip('p' + w, w + 2, [[[0, 0.5, SHADE_SOFT], [0.5, w + 1, SHADE], [w + 1.5, 0.5, SHADE_SOFT]], [[0.5, 0.5, SHADE_SOFT], [1, w, SHADE], [w + 1, 0.5, SHADE_SOFT]]]);
+    lay(g, c, h2(x) + 0.5 - w / 2 - 1, h2(y));
+  }
+  /* the garbage truck's, under its hover: one a frame, so it keeps the multiply */
   function truckShadow(g, x, y) {
+    if (!shadowsOn) return;
     const X = h2(x) + 0.5, Y = h2(y);
     g.save(); g.globalCompositeOperation = 'multiply'; g.fillStyle = SHADE;
     for (let r = 0; r < 3; r++) { const w = 13 * (1 - r * 0.18); g.fillRect(X - w / 2, Y - 1 + r * 0.5, w, 0.5); }
@@ -301,20 +329,16 @@ const ArtMore = (() => {
   }
   /* a drone's, smaller and fainter the higher it flies */
   function droneShadow(g, x, y, alt) {
-    const w = alt < 36 ? 5 : alt < 66 ? 4 : 3, X = h2(x) + 0.5, Y = h2(y);
-    g.save(); g.globalCompositeOperation = 'multiply';
-    g.fillStyle = alt < 50 ? SHADE : '#BCB4D8';
-    g.fillRect(X - w / 2, Y, w, 0.5); g.fillRect(X - w / 2 + 0.5, Y + 0.5, w - 1, 0.5);
-    g.fillStyle = SHADE_SOFT; g.fillRect(X - w / 2 - 0.5, Y, 0.5, 0.5); g.fillRect(X + w / 2, Y, 0.5, 0.5);
-    g.restore();
+    if (!shadowsOn) return;
+    const w = alt < 36 ? 5 : alt < 66 ? 4 : 3, core = alt < 50 ? SHADE : SHADE_HIGH;
+    const c = strip('d' + w + core, w + 1, [[[0, 0.5, SHADE_SOFT], [0.5, w, core], [w + 0.5, 0.5, SHADE_SOFT]], [[1, w - 1, core]]]);
+    lay(g, c, h2(x) + 0.5 - w / 2 - 0.5, h2(y));
   }
   /* a ghost's: a shade by day that shrinks as it floats up; at night a pool of its own glow on the ground */
   function ghostShadow(g, x, y, fl, color, night, al) {
     const w = fl > 2 ? 3 : 4, X = h2(x) + 0.5, Y = h2(y);
     g.save();
-    g.globalAlpha = al * (1 - night);
-    g.globalCompositeOperation = 'multiply'; g.fillStyle = SHADE;
-    g.fillRect(X - w / 2, Y, w, 0.5); g.fillRect(X - w / 2 + 0.5, Y + 0.5, w - 1, 0.5);
+    if (shadowsOn && night < 1) { g.globalAlpha = al * (1 - night); lay(g, strip('g' + w, w, [[[0, w, SHADE]], [[0.5, w - 1, SHADE]]]), X - w / 2, Y); }
     if (night > 0) {
       const edge = color === 'red' ? '#FF3D7F' : '#FFC81E';
       g.globalCompositeOperation = 'lighter'; g.fillStyle = edge;
@@ -450,5 +474,5 @@ const ArtMore = (() => {
   const iconSvg_ = (name, size, accent) => (typeof window.iconSvg === 'function' ? window.iconSvg(name, size, accent) : '');
   ArtStyle.onChange(restyle);
 
-  return { more, sprite, nFrames, drawBurst, drawString, drawBubble, rings, drawBeam, shadow, truckShadow, droneShadow, ghostShadow, visorStrips, visorCss, iconSvg, artUrl, swapArt, litPaint, RAMP };
+  return { more, sprite, nFrames, drawBurst, drawString, drawBubble, rings, drawBeam, shadow, truckShadow, droneShadow, ghostShadow, shadows, setShadows, visorStrips, visorCss, iconSvg, artUrl, swapArt, litPaint, RAMP };
 })();

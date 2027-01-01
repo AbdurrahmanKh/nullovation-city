@@ -189,6 +189,10 @@
             <p class="note">Each task you finish floats over its building as a lantern. They stay up for the night, and let go when you open the city the next day. Click one to open its task.</p>
           </section>
           <section class="set-group">
+            <label class="check set-row" data-set="shadows"><input id="optShadows" type="checkbox" class="cb"> Shadows</label>
+            <p class="note">The small shadows on the ground under walkers, cyclists, drones, lamps and the rest of the street. Off, nothing on the street casts one, and the city is a little lighter to run.</p>
+          </section>
+          <section class="set-group">
             <label class="check set-row" data-set="quiet"><input id="optQuiet" type="checkbox" class="cb"> Quiet</label>
             <p class="note">Bubbles that would open by themselves wait in News until you turn it off. Off, they still wait while you are in a panel, a building or a field, and open at your next break.</p>
           </section>
@@ -196,6 +200,9 @@
             <h3 class="set-h set-row" data-set="motion">Motion</h3>
             <div id="optMotion" class="set-choices" role="group" aria-label="Motion"></div>
             <p id="motionNote" class="note"></p>
+            <label id="idleRow" class="check set-row" data-set="idle"><input id="optIdle" type="checkbox" class="cb"> Rest while I am away</label>
+            <p id="idleNote" class="note">With no mouse or key used anywhere on this PC for 5 minutes, or its screen locked, the map holds still and goes on where it stopped at your first move. Messages still come and open, with their sounds, and bubbles and counts still change. Your browser asks you once to allow it.</p>
+            <p id="idleRefused" class="note" hidden>Your browser did not allow it. In Chrome, allow Your device use for the city under its site settings, then switch this on again.</p>
           </section>
           <section class="set-group">
             <h3 class="set-h">Postcard</h3>

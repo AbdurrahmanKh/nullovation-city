@@ -607,9 +607,15 @@ const MapView = (() => {
      at 3x (0.1.85). At a whole zoom the shrunk frame is laid on the screen's own pixels, so the ground stays crisp. */
   let stage = null, stageCtx = null, pin = null, staging = true, staged = false, stagedAt = 0;   // staging: off only for the tests, to draw the old way
   const dropStage = debounce(() => { if (performance.now() - stagedAt > 2500) { stage = null; stageCtx = null; } }, 3000);   // a glide's big stage is let go once unused
+  /* How far the panels docked on the map's left reach, in the map's own pixels: nobody of the street under them is
+     sorted or drawn (Traffic Too Heavy, Round 1, B1, "Nothing drawn where you cannot see it"). Only the street's own figures, which are
+     drawn again on every beat: a building or a prop is drawn there as before, so a panel that closes never uncovers
+     a gap. A postcard and a building's own picture have no panel over them. */
+  let cutX = -Infinity;
   function paint() {
     const z = cam.z, half = z / 2;
     staged = false;
+    cutX = clean || ctx.canvas !== canvas || typeof panelEdge !== 'function' ? -Infinity : (panelEdge() * dpr - xf().tx) / z - 4;
     if (!staging || half <= 1 || Math.abs(half - Math.round(half)) <= 0.02) { if (stage) dropStage(); draw(); return; }
     staged = true; stagedAt = performance.now();
     const Z = 2 * Math.ceil(half), s = z / Z, { tx, ty } = xf();
@@ -646,19 +652,25 @@ const MapView = (() => {
     if (moving) { Airship.drawGround(ctx); Traffic.drawGround(ctx); }
     const junk = typeof Garbage !== 'undefined';                   // garbage lies flat: with the ground, or on its plot
     if (junk) { Garbage.prepare(clean ? null : { x0: cam.x - vw / (2 * z), x1: cam.x + vw / (2 * z), y0: cam.y - vh / (2 * z), y1: cam.y + vh / (2 * z) }); Garbage.drawGround(ctx); }
+    /* What shows: the screen, less what the docked panels cover. A figure past it, by more than its own drawing could
+       reach, is neither sorted nor drawn; a plot gets more room, for its rings, its sign and a park's trees. */
+    const vx0 = -tx / z, vx1 = (vw - tx) / z, vy0 = -ty / z, vy1 = (vh - ty) / z, open = ctx.canvas === canvas || pin ? cutX : -Infinity;
+    const seen = (b, pad = SEEN_PAD) => b.x1 >= vx0 - pad && b.x0 <= vx1 + pad && b.y1 >= vy0 - pad && b.y0 <= vy1 + pad;
+    const seenOpen = b => seen(b) && b.x1 >= open - SEEN_PAD;
     const plots = [];
     for (let d = 0; d <= NU + NV - 2; d++) for (let u = 0; u < NU; u++) {
       const v = d - u;
       if (v < 0 || v >= NV) continue;
       const [X, Y] = plotTop(u, v), p = lay.get(u + ',' + v);
       const a0 = MARGIN + u * PITCH, b0 = MARGIN + v * PITCH;
-      plots.push({ plot: true, u, v, a0, a1: a0 + S, b0, b1: b0 + S, key: a0 + b0 + S,
-        box: { x0: X - 64, x1: X + 64, y0: p ? Math.min(blockGeom(p, u, v).top, (signAt(p, u, v) || { y: Infinity }).y) : Y - 30, y1: Y + 66 } });
+      const box = { x0: X - 64, x1: X + 64, y0: p ? Math.min(blockGeom(p, u, v).top, (signAt(p, u, v) || { y: Infinity }).y) : Y - 30, y1: Y + 66 };
+      if (seen(box, PLOT_PAD)) plots.push({ plot: true, u, v, a0, a1: a0 + S, b0, b1: b0 + S, key: a0 + b0 + S, box });
     }
     const party = typeof Celebrate !== 'undefined';               // a street party's lights, sorted with the figures
     const haunt = typeof Ghosts !== 'undefined';               // ghost tasks creeping round their blocks, sorted with the figures
-    const items = (moving ? Traffic.items() : []).concat(propItems(), junk ? Garbage.items() : [], party ? Celebrate.items() : [], haunt ? Ghosts.items() : [], lamps ? Lamps.items() : [],
-      typeof Cafe !== 'undefined' ? Cafe.items(lay, moving) : []);   // who sits at the cafe, and its tables in front of them
+    const items = (moving ? Traffic.items(seenOpen) : []).concat(propItems(), junk ? Garbage.items() : [], party ? Celebrate.items() : [], haunt ? Ghosts.items() : [], lamps ? Lamps.items() : [],
+      typeof Cafe !== 'undefined' ? Cafe.items(lay, moving) : []).filter(it => !it.box || seen(it.box));   // who sits at the cafe, and its tables in front of them
+    drawn = { plots: plots.length, items: items.length };
     for (const it of items.length ? depthSort(plots, items) : plots) {
       if (it.plot) { drawPlot(it.u, it.v, lay, slots, T); if (junk) Garbage.drawOnPlot(ctx, it.u, it.v); } else it.draw(ctx);
     }
@@ -707,31 +719,57 @@ const MapView = (() => {
 
   }
   /* Back to front: a figure is drawn after a plot when it is past that plot along either axis, or inside it;
-     figures among themselves by depth. Only things that overlap on screen get an order. */
+     figures among themselves by depth. Only things that overlap on screen get an order. The same order as before
+     1.2.0, found more cheaply (B1, "The small ones together"): until then every two were compared, and the next to draw
+     was looked for among them all; now they are walked by their left edge, so only those that overlap sideways meet,
+     and the next is the top of a heap. */
   function depthSort(plots, sprites) {
     const all = plots.concat(sprites), n = all.length;
     const after = Array.from({ length: n }, () => []), indeg = new Array(n).fill(0);
-    const ov = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
     const edge = (x, y) => { after[x].push(y); indeg[y]++; };
-    for (let x = 0; x < n; x++) for (let y = x + 1; y < n; y++) {
+    const pair = (x, y) => {                                     // x before y in the list, their boxes overlapping
       const A = all[x], B = all[y];
-      if (!ov(A.box, B.box)) continue;
-      if (A.plot && B.plot) { if (A.key !== B.key) A.key < B.key ? edge(x, y) : edge(y, x); continue; }
+      if (A.plot && B.plot) { if (A.key !== B.key) A.key < B.key ? edge(x, y) : edge(y, x); return; }
       if (A.plot || B.plot) {
         const [pi, si] = A.plot ? [x, y] : [y, x], P = all[pi], f = all[si];
         const inside = f.i >= P.a0 && f.i <= P.a1 && f.j >= P.b0 && f.j <= P.b1;
         (inside || P.a1 <= f.i || P.b1 <= f.j) ? edge(pi, si) : edge(si, pi);
-        continue;
+        return;
       }
       A.key <= B.key ? edge(x, y) : edge(y, x);
+    };
+    const byLeft = all.map((_, k) => k).sort((a, b) => all[a].box.x0 - all[b].box.x0 || a - b);
+    let open = [];
+    for (const y of byLeft) {
+      const B = all[y].box;
+      let m = 0;
+      for (let q = 0; q < open.length; q++) {
+        const x = open[q], A = all[x].box;
+        if (A.x1 <= B.x0) continue;                              // ended left of here: it meets nobody further on
+        open[m++] = x;
+        if (A.x0 < B.x1 && A.y0 < B.y1 && B.y0 < A.y1) x < y ? pair(x, y) : pair(y, x);
+      }
+      open.length = m; open.push(y);
     }
+    /* the next to draw: of those with nothing left before them, the least deep, the earlier in the list on a tie */
+    const heap = [], less = (a, b) => all[a].key < all[b].key || (all[a].key === all[b].key && a < b);
+    const push = v => { let k = heap.push(v) - 1; while (k > 0) { const up = (k - 1) >> 1; if (!less(heap[k], heap[up])) break; [heap[k], heap[up]] = [heap[up], heap[k]]; k = up; } };
+    const pop = () => {
+      const top = heap[0], last = heap.pop();
+      if (heap.length) {
+        heap[0] = last;
+        for (let k = 0; ;) { const l = 2 * k + 1, r = l + 1; let m = k; if (l < heap.length && less(heap[l], heap[m])) m = l; if (r < heap.length && less(heap[r], heap[m])) m = r; if (m === k) break; [heap[k], heap[m]] = [heap[m], heap[k]]; k = m; }
+      }
+      return top;
+    };
+    for (let x = 0; x < n; x++) if (indeg[x] === 0) push(x);
     const out = [], done = new Array(n).fill(false);
-    for (let k = 0; k < n; k++) {
+    while (out.length < n) {
       let best = -1;
-      for (let x = 0; x < n; x++) if (!done[x] && indeg[x] === 0 && (best < 0 || all[x].key < all[best].key)) best = x;
+      while (heap.length && best < 0) { const x = pop(); if (!done[x]) best = x; }
       if (best < 0) for (let x = 0; x < n; x++) if (!done[x] && (best < 0 || all[x].key < all[best].key)) best = x;   // never expected: fall back to depth
       done[best] = true; out.push(all[best]);
-      for (const y of after[best]) indeg[y]--;
+      for (const y of after[best]) if (--indeg[y] === 0 && !done[y]) push(y);
     }
     return out;
   }
@@ -861,12 +899,12 @@ const MapView = (() => {
       if (urg.color && !(bubbleMode === 'red' && urg.color !== 'red')) out.push({ kind: 'urgency', color: urg.color, count: urg.count, text: urg.count <= 1 ? '!' : String(Math.min(urg.count, 99)) });
     }
     if (bubbleMode !== 'none' && asleep(p, wall)) {
-      const frame = Motion.still() ? 1 : Math.floor(t / 900) % 2;
+      const frame = calm() ? 1 : Math.floor(t / 900) % 2;
       out.push({ kind: 'sleep', color: 'sleep', count: 0, icon: ZZZ[frame], text: '', frame });
     }
     if (bubbleMode !== 'none' && openTaskById(p, p.star)) out.push({ kind: 'star', color: 'star', count: 0, icon: STAR, text: '' });
     if (bubbleMode !== 'none' && typeof ClaudeWork !== 'undefined') {
-      const n = ClaudeWork.mapStatus(p), frame = Motion.still() ? 0 : Math.floor(t / 320) % 2;
+      const n = ClaudeWork.mapStatus(p), frame = calm() ? 0 : Math.floor(t / 320) % 2;
       const add = (state, color, icon, text = '', frame = 0) => { if (n[state]) out.push({ kind: 'claude', state, color, count: n[state], icon, text: text + (n[state] > 1 ? Math.min(n[state], 9) : ''), frame }); };
       add('working', 'claude', SPARK[frame], '', frame);
       add('waiting', 'ask', null, '?');
@@ -877,7 +915,7 @@ const MapView = (() => {
     const hov = !p.special && hoverAllowed(p.id);
     if (!out.length && !hov) return out;
     const g = blockGeom(p, u, v), hh = 11, k = idHash(p.id);
-    const bob = Motion.still() ? 0 : (ArtMore.more() ? v => Math.round(v * 2) / 2 : Math.round)(   // in half map pixels with the new art
+    const bob = calm() ? 0 : (ArtMore.more() ? v => Math.round(v * 2) / 2 : Math.round)(   // in half map pixels with the new art
       Math.sin(t / (1500 + (k % 420)) + (k % 628) / 100));
     const size = b => {
       b.tw = b.text ? [...b.text].reduce((w, ch) => w + GLYPH[ch][0].length, 0) + b.text.length - 1 : 0;
@@ -958,6 +996,12 @@ const MapView = (() => {
      60 to 144 times a second, to find nothing to do in most of them. Anything that changes the map still draws on the
      next frame. */
   let wakeT = 0;
+  /* The map at rest with nobody at the PC (Idle, in 30-pixel.js): what keeps its own pace is not stepped and asks for no
+     wake, so everyone stays where they stood; the loop looks once a second whether a bubble changed, and anything that
+     changes the map still draws it. An exchange being said at the cafe plays to its end first. */
+  const resting = () => Idle.resting() && !(typeof Cafe !== 'undefined' && Cafe.live());
+  const calm = () => Motion.still() || resting();              // a bubble neither bobs nor blinks
+  const REST_LOOK = 1000;
   const onBeat = at => Math.ceil(at / BEAT_MS - 1e-6) * BEAT_MS;   // the first beat at or after a time
   function kick() {
     if (raf) return;
@@ -971,7 +1015,8 @@ const MapView = (() => {
     clearTimeout(wakeT);
     wakeT = setTimeout(() => { wakeT = 0; kick(); }, ms - WAKE_EARLY);
   }
-  function invalidate() { dirty = true; kick(); }
+  let changes = 0;                                            // how often something changed the map, for what is kept between two changes (the lamps' count)
+  function invalidate() { changes++; dirty = true; kick(); }
   function frame(t) {
     raf = 0;
     const dt = lastT ? Math.min(50, t - lastT) : 16;
@@ -1006,21 +1051,22 @@ const MapView = (() => {
       if (k >= 1) anim.zoom = null; else more = true;
       dirty = true;
     }
-    const still = Motion.still();
+    const still = Motion.still(), rest = resting(), held = still || rest;
+    Motion.hold(rest);                                       // the page's own moving parts hold with the map
     if (t - lastBobCheck > 90) {
       lastBobCheck = t;
       const key = bubbleKey();
       if (key !== lastBobKey) { lastBobKey = key; dirty = true; }
     }
-    if (lastBobKey && !still) due(onBeat(lastBobCheck + 90) - t);
-    if (typeof Traffic !== 'undefined' && Traffic.active()) { if (Traffic.step(t)) dirty = true; due(Traffic.nextIn(t)); }
-    if (Airship.on()) { if (Airship.step(t)) dirty = true; due(Airship.nextIn(t)); }
-    if (typeof Garbage !== 'undefined') { if (Garbage.step(t)) dirty = true; if (Garbage.busy() && !still) due(Garbage.nextIn(t)); }
+    if (rest) due(REST_LOOK); else if (lastBobKey && !still) due(onBeat(lastBobCheck + 90) - t);
+    if (!rest && typeof Traffic !== 'undefined' && Traffic.active()) { if (Traffic.step(t)) dirty = true; due(Traffic.nextIn(t)); }
+    if (!rest && Airship.on()) { if (Airship.step(t)) dirty = true; due(Airship.nextIn(t)); }
+    if (!rest && typeof Garbage !== 'undefined') { if (Garbage.step(t)) dirty = true; if (Garbage.busy() && !still) due(Garbage.nextIn(t)); }
     if (typeof Celebrate !== 'undefined' && Celebrate.step(t)) { dirty = true; more = true; }
-    if (typeof Rocket !== 'undefined') { if (Rocket.step(t)) { dirty = true; more = true; } else if (Rocket.waiting() && !still) due(250); }   // a waiting one looks for its building
+    if (typeof Rocket !== 'undefined') { if (Rocket.step(t)) { dirty = true; more = true; } else if (Rocket.waiting() && !held) due(250); }   // a waiting one looks for its building
     if (typeof Lamps !== 'undefined' && Lamps.step(t)) { dirty = true; more = true; }   // a lamp just come on
-    if (typeof Ghosts !== 'undefined') { if (Ghosts.step(t)) dirty = true; if (Ghosts.busy()) due(Ghosts.nextIn(t)); }
-    { const hx = vw / (2 * cam.z), hy = vh / (2 * cam.z);
+    if (!rest && typeof Ghosts !== 'undefined') { if (Ghosts.step(t)) dirty = true; if (Ghosts.busy()) due(Ghosts.nextIn(t)); }
+    if (!rest) { const hx = vw / (2 * cam.z), hy = vh / (2 * cam.z);
       if (Lanterns.moving(cam.x - hx, cam.x + hx, cam.y - hy, cam.y + hy)) { if (Lanterns.step(t)) dirty = true; due(Lanterns.nextIn(t)); } }
     if (planting) {
       dirty = true; more = true;
@@ -1029,7 +1075,7 @@ const MapView = (() => {
     /* The buildings and parks that move: only those in view ask for a drawing when their next frame comes (0.2.14);
        until then every animated one did, wherever the camera was. One coming into view is drawn by the camera's move. */
     playing = 0;
-    if (!still) {
+    if (!held) {
       const hx = vw / (2 * cam.z), hy = vh / (2 * cam.z), lay = displayLayout();
       let chase = false;                                   // a marquee sign in view: its bulbs step on the beat
       for (let u = 0; u < NU; u++) for (let v = 0; v < NV; v++) {
@@ -1057,6 +1103,8 @@ const MapView = (() => {
     frames++;
     if (more) kick(); else if (wait < Infinity) wakeIn(wait); else lastT = 0;
   }
+  const SEEN_PAD = 16, PLOT_PAD = 80;                        // how far past the screen a figure, and a plot, is still drawn
+  let drawn = { plots: 0, items: 0 };                        // what the last drawing held, for the tests
   let frames = 0, playing = 0, signStep = -1;                             // how often the loop woke, for the tests; the bulbs' last step
   let lastPaint = 0, paints = 0;
 
@@ -1942,6 +1990,9 @@ const MapView = (() => {
     _playing: () => playing,                                // for the tests: the animated buildings and parks in view
     _frames: () => frames,                                  // for the tests: how many times the loop has woken
     _paints: () => paints,                                  // for the tests: how many times the map has been drawn
+    changes: () => changes,
+    _drawn: () => drawn,                                    // for the tests: the plots and figures the last drawing sorted
+    _depthSort: (plots, sprites) => depthSort(plots, sprites),   // for the tests: plots and figures, back to front
     _staged: () => staged, _stage: on => { staging = !!on; invalidate(); },   // for the tests: whether the last paint was drawn whole at the next even zoom; and the old way
     editing: () => editing, setEditing, cyclePark,
     syncBar: () => syncBar(), setBubbleMode, lightOptions: () => LIGHT_OPTIONS, bubbleOptions: () => bubbleOptions(),

@@ -22,6 +22,18 @@ const Lamps = (() => {
     }
     return p.milestones.map(m => ({ m, q: by.get(m.id) })).filter(x => x.q && x.q.n >= MIN_TASKS && !x.q.open).map(x => ({ id: x.m.id, name: x.m.name, at: x.q.at }));
   }
+  /* The same, for the map's drawing, 20 times a second: a building's is counted again only when something changed the
+     map (`MapView.changes`, which every change to a task goes through) or its lists are new ones, and kept between
+     (Traffic Too Heavy, Round 1, B1, "The small ones together"); until then every lamp counted with every frame. */
+  const kept = new Map();
+  function finishedNow(p) {
+    const stamp = MapView.changes(), was = kept.get(p.id);
+    if (was && was.stamp === stamp && was.todos === p.todos && was.ms === p.milestones && was.n === p.todos.length) return was.list;
+    if (kept.size > 400) kept.clear();
+    const list = finished(p);
+    kept.set(p.id, { stamp, todos: p.todos, ms: p.milestones, n: p.todos.length, list });
+    return list;
+  }
   const stepOf = n => STEPS.filter(s => n >= s).length;
 
   /* ---------- the five lamps, drawn at the buildings' pixel, two to a map pixel ---------- */
@@ -96,7 +108,7 @@ const Lamps = (() => {
     if (!on) { seen = null; return; }
     const next = new Map(), still = Motion.still();
     for (const [key, p] of lay) {
-      const list = finished(p), n = list.length, was = seen && seen.get(p.id);
+      const list = finishedNow(p), n = list.length, was = seen && seen.get(p.id);
       next.set(p.id, n);
       if (was != null && n > was && !still) born.set(p.id, t);
       if (!n) continue;

@@ -397,6 +397,7 @@ const Walkers = (() => {
   function tick() {
     timer = 0;
     if (!allowed()) { clear(); return; }
+    if (Motion.held()) { last = now(); timer = setTimeout(tick, 1000); return; }   // the map at rest with nobody at the PC: they wait where they are
     const t = now(), dt = Math.min(0.3, Math.max(0, (t - last) / 1000)); last = t;   // a waiting walker is looked at four times a second
     let busy = false;
     for (const w of [...live.values()]) {

@@ -123,7 +123,7 @@ const Airship = (() => {
     return c;
   }
   function drawGround(g) {                                               // its shadow, an oval on the streets and roofs under it
-    if (!on()) return;
+    if (!on() || !ArtMore.shadows()) return;
     const { wx, wy } = spot(performance.now());
     g.save(); g.globalCompositeOperation = 'multiply'; g.fillStyle = Light.t > 0.5 ? '#B9B2D6' : '#D3CAE6';
     for (let r = -10; r <= 10; r += 0.5) { const w = snap(26 * Math.sqrt(Math.max(0, 1 - (r / 10) ** 2))); g.fillRect(snap(wx) - w, snap(wy + r), 2 * w, 0.5); }

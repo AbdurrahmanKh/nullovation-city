@@ -157,15 +157,25 @@ const Lanterns = (() => {
     if (dark > 0) { g.globalAlpha = al * dark * (Motion.still() ? 0.94 : 0.88 + 0.12 * Math.sin(t / 420 + q.ph)); ArtStyle.put(g, halo(q.color), q.x, q.y); }
     g.globalAlpha = al; ArtStyle.put(g, sprite(q.color), q.x, q.y); g.globalAlpha = 1;
   }
+  /* A cord: the same half pixels as before 1.2.0, when each was a square of its own, about 40 to a lantern and drawn
+     again every frame. Those that stand in one column are now one piece (Traffic Too Heavy, Round 1, B1, "Lantern
+     cords in a few strokes"). */
+  function cord(g, q) {
+    const n = Math.max(2, Math.round((q.by - q.y) * 2));
+    let x0 = null, ya = 0, yb = 0;                                    // the piece so far: its column, and from where to where
+    for (let s = 0; s <= n; s++) {
+      const f = s / n, x = ArtStyle.snap(q.bx + (q.x - q.bx) * (f * f * 0.35 + f * 0.65)), y = ArtStyle.snap(q.by + (q.y + 3.5 - q.by) * f);
+      if (x === x0 && y >= ya - 0.5 && y <= yb + 0.5) { if (y < ya) ya = y; if (y > yb) yb = y; continue; }
+      if (x0 !== null) g.fillRect(x0, ya, 0.5, yb - ya + 0.5);
+      x0 = x; ya = yb = y;
+    }
+    if (x0 !== null) g.fillRect(x0, ya, 0.5, yb - ya + 0.5);
+  }
   function drawAir(g) {
     if (!shown()) return;
     const t = performance.now();
-    for (const { q } of up(t)) {
-      g.fillStyle = Light.t > 0.5 ? '#A79BC9' : '#6A5F88';             // its cord, bowed a little
-      const n = Math.max(2, Math.round((q.by - q.y) * 2));
-      for (let s = 0; s <= n; s++) { const f = s / n; g.fillRect(ArtStyle.snap(q.bx + (q.x - q.bx) * (f * f * 0.35 + f * 0.65)), ArtStyle.snap(q.by + (q.y + 3.5 - q.by) * f), 0.5, 0.5); }
-      paper(g, q, t);
-    }
+    const ink = Light.t > 0.5 ? '#A79BC9' : '#6A5F88';                 // their cords, each bowed a little
+    for (const { q } of up(t)) { g.fillStyle = ink; cord(g, q); paper(g, q, t); }
     for (const f of flying) {
       const s = Math.max(0, (t - f.t0) / 1000), rise = 15 * s + 1.5 * s * s, al = clamp(1.5 - rise / 230, 0, 1);
       if (al > 0) paper(g, { ...f, x: f.x + (Math.sin(s * 0.9 + f.ph) - Math.sin(f.ph)) * (4 + s * 1.5) * Math.min(1, s) + s * 3.4, y: f.y - rise }, t, al);

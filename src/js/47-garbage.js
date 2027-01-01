@@ -554,7 +554,7 @@ const Garbage = (() => {
       out.push({ i, j: jj, key: i + jj, box: { x0: x - 26, x1: x + 26, y0: y - 26, y1: y + 18 }, draw: g => {
         g.globalAlpha = alpha;
         if (fine) ArtMore.truckShadow(g, x, y);                          // a shade of the road under it (0.3.28)
-        else {
+        else if (ArtMore.shadows()) {
           g.fillStyle = 'rgba(43, 37, 66, 0.26)';                          // its shadow on the road, two pixels below it
           const sh = j.r.h[0] === 'i' ? [[-0.4, -0.12], [0.4, -0.12], [0.4, 0.12], [-0.4, 0.12]] : [[-0.12, -0.4], [0.12, -0.4], [0.12, 0.4], [-0.12, 0.4]];
           g.beginPath(); sh.forEach(([a, b], k) => { const [px, py] = toW(i + a, jj + b); k ? g.lineTo(px, py) : g.moveTo(px, py); }); g.closePath(); g.fill();
@@ -571,7 +571,7 @@ const Garbage = (() => {
         else { frame = Math.floor(t / 220 + c.k * 2) % 2 ? 'talkL' : 'talkR'; back = c.k === 1; flip = Math.floor(t / 900 + c.k) % 2 === 1; }
         const img = Traffic._sprite(look, frame, back, flip);
         out.push({ i: ci, j: cj, key: ci + cj, box: { x0: cx - 4, x1: cx + 4, y0: cy - 9, y1: cy + 2 }, draw: g => {
-          if (ArtStyle.isNew()) ArtStyle.shadow(g, cx, cy, 3); else { g.fillStyle = 'rgba(43, 37, 66, 0.28)'; g.fillRect(Math.round(cx) - 1, Math.round(cy), 3, 1); }
+          if (ArtStyle.isNew()) ArtStyle.shadow(g, cx, cy, 3); else if (ArtMore.shadows()) { g.fillStyle = 'rgba(43, 37, 66, 0.28)'; g.fillRect(Math.round(cx) - 1, Math.round(cy), 3, 1); }
           ArtStyle.put(g, img, cx, cy);
           if (working) (ArtStyle.isNew() ? ArtStyle.broom : broom)(g, Math.round(cx), Math.round(cy), t, c.k, tone);
         } });

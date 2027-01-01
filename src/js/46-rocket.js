@@ -61,7 +61,7 @@ const Rocket = (() => {
   /* Whether you would see it go: the city in view, moving, no popup over it, and the roof on the open part of the map,
      right of the panels docked on its left, with nothing floating over it. */
   function inSight(p) {
-    if (Motion.still() || document.hidden || !p.plot) return false;
+    if (Motion.still() || document.hidden || Idle.resting() || !p.plot) return false;   // nor with nobody at the PC: it waits for him
     if ((typeof Panel !== 'undefined' && Panel.isOpen()) || (typeof Confirm !== 'undefined' && Confirm.isOpen()) || (MapView.editing && MapView.editing())) return false;
     const wrap = $('#mapWrap'); if (!wrap) return false;
     const box = wrap.getBoundingClientRect(), r = roof(p);

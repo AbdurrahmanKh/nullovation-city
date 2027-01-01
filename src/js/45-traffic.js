@@ -42,7 +42,10 @@ const Traffic = (() => {
   /* The crowd size and who is out are the city's settings (DB.city), so they travel with it. */
   const CROWD_PER = { none: 0, small: 8, medium: 14, large: 20 }, CEILING = 150;
   const wAt = (u, v) => (u < 0 || v < 0 || u >= NU || v >= NV) ? 0 : (weights.get(u + ',' + v) ?? 0);
-  const projectAt = (u, v) => MapView.layout().get(u + ',' + v) || null;
+  /* Which project stands where: the map makes its layout anew each time it is asked, so a step asks once and every
+     walker reads that (Traffic Too Heavy, Round 1, B1; until then each walker asked, 60 times a second). */
+  let layNow = null;
+  const projectAt = (u, v) => (layNow || MapView.layout()).get(u + ',' + v) || null;
 
   /* ---------- cars and the bus ---------- */
   const edgeLots = (ri, rj, h) => {                            // the two lots a street segment runs between
@@ -201,16 +204,38 @@ const Traffic = (() => {
     if (look.item === 'cap') look.cap = pickI(CAPS);
     return look;
   }
+  /* Who went inside, or off the street: the city keeps them and sends them out again (Traffic Too Heavy, Round 1, B1,
+     "People who went inside come back out"). Someone who went into that building comes out of it; else, once a dozen
+     are in, whoever has been in longest steps out where one is wanted, so nobody leaves one door and is at another
+     the same second. Until 1.2.0 everyone who stepped out was a new person with a new look, so new small pictures
+     were painted every second for as long as the city was open, and none was ever let go. */
+  let indoors = [];
+  const INDOORS_MAX = 300, INDOORS_STAY = 12;
+  function goIn(q) {
+    if (indoors.length >= INDOORS_MAX) indoors.shift();
+    indoors.push({ at: q.u + ',' + q.v, look: q.look, run: q.run, buddy: q.buddy, sp: q.sp0 });
+  }
+  function comeOut(u, v) {
+    const k = indoors.findIndex(o => o.at === u + ',' + v);
+    if (k < 0 && indoors.length <= INDOORS_STAY) return null;
+    return indoors.splice(Math.max(0, k), 1)[0];
+  }
   /* A few run, twice as fast, and never stop; some walk with a kid or a dog beside them. */
   function newPerson(u, v, p, mode = 'walk') {
     const q = { u, v, p, dir: R() < 0.5 ? 1 : -1, sp: 0.2 + R() * 0.14, mode, t: 0, alpha: 1, walked: R(), lat: (R() - 0.5) * 0.1, talk: 0, talkT: 0,
-      look: newLook(), run: R() < 0.03, buddy: null };
-    if (q.run) { q.sp *= 2; q.look.dress = false; q.look.item = null; }
+      look: null, run: false, buddy: null };
+    const was = comeOut(u, v);
+    if (was) { q.look = was.look; q.run = was.run; q.buddy = was.buddy; q.sp = was.sp; }
     else {
-      const b = R();
-      if (b < 0.06) q.buddy = { kind: 'kid', look: Object.assign(newLook(), { long: false, dress: false, item: null }) };
-      else if (b < 0.11) q.buddy = { kind: 'dog', color: pickI(DOGS) };
+      q.look = newLook(); q.run = R() < 0.03;
+      if (q.run) { q.sp *= 2; q.look.dress = false; q.look.item = null; }
+      else {
+        const b = R();
+        if (b < 0.06) q.buddy = { kind: 'kid', look: Object.assign(newLook(), { long: false, dress: false, item: null }) };
+        else if (b < 0.11) q.buddy = { kind: 'dog', color: pickI(DOGS) };
+      }
     }
+    q.sp0 = q.sp;
     return q;
   }
   /* Cyclists ride the sidewalk loops three times as fast as walking, and cross at zebras; they never stop. */
@@ -272,9 +297,23 @@ const Traffic = (() => {
       if (c > n && (q.mode === 'walk' || q.mode === 'pause')) { q.leaving = true; have.set(q.home, c - 1); }
     }
   }
+  /* Each block's walkers, counted once a step: how many walk or stand there, and who stands (Traffic Too Heavy, Round 1, B1, "Walkers
+     counted once a step"). Until then each walker went through all the others, every step. */
+  function blockCounts() {
+    const m = new Map();
+    for (const o of people) {
+      if (o.mode !== 'walk' && o.mode !== 'pause') continue;
+      const k = o.u * 64 + o.v;
+      let b = m.get(k); if (!b) m.set(k, b = { n: 0, standing: [] });
+      b.n++; if (o.mode === 'pause') b.standing.push(o);
+    }
+    return m;
+  }
+  const NONE = { n: 0, standing: [] };
   function updatePeople(dt, now) {
     const target = baseCount();
     if (now - lastBalance > 1500) { lastBalance = now; balanceExtras(now); }
+    const blocks = blockCounts();
     for (const q of people) {
       if (q.mode === 'dance') {                                  // a street party: dancing until it ends
         if (!parties.has(pkey(q.u, q.v))) { q.mode = 'walk'; q.dir = R() < 0.5 ? 1 : -1; }
@@ -342,19 +381,18 @@ const Traffic = (() => {
         const seat = benchSeats(q.u, q.v).find(s => !seats.has(s.key));
         if (seat) { const pt = loopPt(q.u, q.v, q.p); seats.set(seat.key, q); q.seat = seat.key; q.back = pt; startPath(q, pt, seat.at, 'sit'); continue; }
       }
-      const onBlock = people.filter(o => o.u === q.u && o.v === q.v && (o.mode === 'walk' || o.mode === 'pause'));
-      const standing = onBlock.filter(o => o.mode === 'pause').length;
-      if (standing >= Math.max(2, onBlock.length * 0.34)) continue;           // most of a crowd keeps moving
+      const onBlock = blocks.get(q.u * 64 + q.v) || NONE;
+      if (onBlock.standing.length >= Math.max(2, onBlock.n * 0.34)) continue;   // most of a crowd keeps moving
       if (q.run) continue;                                        // runners keep running
-      if (R() < dt / (q.home ? 35 : 50)) { q.mode = 'pause'; q.t = 4 + R() * 8; }  // stop for a while; others nearby may join
+      if (R() < dt / (q.home ? 35 : 50)) { q.mode = 'pause'; q.t = 4 + R() * 8; onBlock.standing.push(q); }  // stop for a while; others nearby may join
       else if (R() < dt * 0.3) {
         const [i, j] = loopPt(q.u, q.v, q.p);
-        const group = onBlock.filter(o => o !== q && o.mode === 'pause');
+        const group = onBlock.standing.filter(o => o !== q && o.mode === 'pause');
         const near = group.find(o => { const [a, b] = loopPt(o.u, o.v, o.p); return Math.hypot(a - i, b - j) < 0.45; });
-        if (near && group.filter(o => { const [a, b] = loopPt(o.u, o.v, o.p); return Math.hypot(a - i, b - j) < 0.6; }).length < (q.home ? 5 : 4)) { q.mode = 'pause'; q.t = near.t + R() * 3; }
+        if (near && group.filter(o => { const [a, b] = loopPt(o.u, o.v, o.p); return Math.hypot(a - i, b - j) < 0.6; }).length < (q.home ? 5 : 4)) { q.mode = 'pause'; q.t = near.t + R() * 3; onBlock.standing.push(q); }
       }
     }
-    people = people.filter(q => !q.dead);
+    if (people.some(q => q.dead)) { for (const q of people) if (q.dead) goIn(q); people = people.filter(q => !q.dead); }
     const base = people.filter(q => !q.home).length;
     for (let k = base; k < target; k++) people.push(personFromBuilding());
   }
@@ -1010,13 +1048,18 @@ const Traffic = (() => {
   const facing = hd => ({ back: !!hd && hd[0] + hd[1] < 0, flip: !!hd && hd[0] - hd[1] < 0 });
 
   /* ---------- the map asks for these ---------- */
-  function items() {
+  /* `seen(box)`, when the map gives it, says whether a box of the map shows: who does not is neither made ready nor
+     handed over, so the map neither sorts nor draws them (Traffic Too Heavy, Round 1, B1, "Nothing drawn where you cannot see it"). The
+     pigeons still hear of everyone. */
+  function items(seen = null) {
     const out = [], A = artSet(), toW = MapView.tileToWorld, beatNow = performance.now(), fine = ArtStyle.isNew();
+    const near = (x, y) => !seen || seen({ x0: x - 8, x1: x + 8, y0: y - 12, y1: y + 6 });
     const dark = Light.t;                                          // 0 by day, 1 at night
     for (const c of cars) {
       const [i, j] = carPos(c), [x, y] = toW(i, j), a = A.veh[(c.type === 'bus' ? 'bus' : 'car' + c.color) + c.h];
-      const [ha, hb] = HEADS[c.h], half = c.len / 2, toward = ha > 0 || hb > 0;
-      out.push({ i, j, key: i + j, box: { x0: x - 26, x1: x + 26, y0: y - 17, y1: y + 18 }, draw: g => {
+      const [ha, hb] = HEADS[c.h], half = c.len / 2, toward = ha > 0 || hb > 0, box = { x0: x - 26, x1: x + 26, y0: y - 17, y1: y + 18 };
+      if (seen && !seen(box)) continue;
+      out.push({ i, j, key: i + j, box, draw: g => {
         if (dark > 0.3) {                                          // the beam on the road ahead
           const [rx, ry] = [-hb, ha], k = Math.min(1, (dark - 0.3) / 0.4);
           const p0 = toW(i + ha * half, j + hb * half), pl = toW(i + ha * (half + 0.9) + rx * 0.28, j + hb * (half + 0.9) + ry * 0.28), pr = toW(i + ha * (half + 0.9) - rx * 0.28, j + hb * (half + 0.9) - ry * 0.28);
@@ -1038,7 +1081,7 @@ const Traffic = (() => {
         }
       } });
     }
-    const shadow = fine ? ArtStyle.shadow : (g, x, y, w) => { g.fillStyle = 'rgba(43, 37, 66, 0.28)'; g.fillRect(Math.round(x) - (w >> 1), Math.round(y), w, 1); };
+    const shadow = !ArtMore.shadows() ? () => {} : fine ? ArtStyle.shadow : (g, x, y, w) => { g.fillStyle = 'rgba(43, 37, 66, 0.28)'; g.fillRect(Math.round(x) - (w >> 1), Math.round(y), w, 1); };
     const crowd = [];                                              // where people stand, for the pigeons to shy from (1.0.11)
     for (const q of people) {
       const at = here(q);
@@ -1050,44 +1093,47 @@ const Traffic = (() => {
       const hd = q.mode === 'sit' ? null : heading(q);
       const { back, flip } = q.mode === 'dance' ? { back: q.danceBack, flip: Math.floor(beat / 4 + q.ph * 2) % 2 === 1 } : facing(hd);
       const [i, j] = q.mode === 'sit' ? [bi, bj] : [bi + q.lat, bj - q.lat];
-      const [x, y] = toW(i, j), img = personArt(q.look, frame, back, flip), lift = q.mode === 'sit' ? 3 : q.mode === 'dance' && !fine && beat % 2 === 0 ? 1 : 0;   // the new dance hops in its frames
-      const alpha = () => Math.max(0, Math.min(1, q.alpha));
+      const [x, y] = toW(i, j);
       crowd.push([i, j]);
-      out.push({ i, j, key: i + j, box: { x0: x - 3, x1: x + 3, y0: y - 9, y1: y + 2 }, draw: g => {
-        g.globalAlpha = alpha();
+      if (!near(x, y)) continue;
+      const img = personArt(q.look, frame, back, flip), lift = q.mode === 'sit' ? 3 : q.mode === 'dance' && !fine && beat % 2 === 0 ? 1 : 0;   // the new dance hops in its frames
+      /* only someone fading in or out is drawn see-through: the rest leave the map's setting as it is (Traffic Too Heavy, Round 1, B1; until
+         then each set it twice a drawing, to what it already was) */
+      const faded = (g, f) => { const a = Math.max(0, Math.min(1, q.alpha)); if (a >= 1) { f(); return; } g.globalAlpha = a; f(); g.globalAlpha = 1; };
+      out.push({ i, j, key: i + j, box: { x0: x - 3, x1: x + 3, y0: y - 9, y1: y + 2 }, draw: g => faded(g, () => {
         if (q.mode !== 'sit') shadow(g, x, y, 3);
         ArtStyle.put(g, img, x, y - lift);
-        g.globalAlpha = 1;
-      } });
+      }) });
       if (q.buddy && hd) {                                         // a kid or a dog, a step to the walker's right
         const bi2 = i - hd[1] * 0.12, bj2 = j + hd[0] * 0.12, [x2, y2] = toW(bi2, bj2);
         const kid = q.buddy.kind === 'kid';
         const bimg = kid ? personArt(q.buddy.look, moving ? 'kid' + n : 'kid0', back, flip) : dogArt(q.buddy.color, moving ? n : 0, flip);
-        out.push({ i: bi2, j: bj2, key: bi2 + bj2, box: { x0: x2 - 3, x1: x2 + 3, y0: y2 - 8, y1: y2 + 2 }, draw: g => {
-          g.globalAlpha = alpha();
+        out.push({ i: bi2, j: bj2, key: bi2 + bj2, box: { x0: x2 - 3, x1: x2 + 3, y0: y2 - 8, y1: y2 + 2 }, draw: g => faded(g, () => {
           shadow(g, x2, y2, kid ? 3 : 4);
           ArtStyle.put(g, bimg, x2, y2);
-          g.globalAlpha = 1;
-        } });
+        }) });
       }
     }
     for (const q of riders) {
       const at = here(q);
       if (!at) continue;
       const [i, j] = at, [x, y] = toW(i, j), { back, flip } = facing(heading(q));
+      crowd.push([i, j]);
+      if (!near(x, y)) continue;
       const img = bikeArt(q.look, Math.floor(q.walked / 0.25) % 2, back, flip);
       out.push({ i, j, key: i + j, box: { x0: x - 4, x1: x + 4, y0: y - 9, y1: y + 2 }, draw: g => {
         shadow(g, x, y, 5);
         ArtStyle.put(g, img, x, y);
       } });
-      crowd.push([i, j]);
     }
-    out.push(...Parade.items());                                   // Saturday's parade, down the avenue in front
-    out.push(...Critters.items(crowd));                            // pigeons, ducks and fireflies, among the people (1.0.11)
-    if (typeof Locals !== 'undefined') out.push(...Locals.items());   // the leaders out in the city, once the cafe is built
+    const more = Parade.items()                                    // Saturday's parade, down the avenue in front
+      .concat(Critters.items(crowd),                               // pigeons, ducks and fireflies, among the people (1.0.11)
+        typeof Locals !== 'undefined' ? Locals.items() : []);      // the leaders out in the city, once the cafe is built
+    for (const q of more) if (!seen || !q.box || seen(q.box)) out.push(q);
     return out;
   }
   function drawGroundOld(g) {                                   // drone shadows, under everything else
+    if (!ArtMore.shadows()) return;
     const toW = MapView.tileToWorld;
     g.fillStyle = 'rgba(43, 37, 66, 0.22)';
     for (const d of drones.concat(cdrones, pdrones)) { const [x, y] = toW(d.i, d.j); g.fillRect(Math.round(x) - 2, Math.round(y), 5, 1); g.fillRect(Math.round(x) - 1, Math.round(y) + 1, 3, 1); }
@@ -1116,7 +1162,7 @@ const Traffic = (() => {
     for (let k = 0; k < n.buses; k++) { const c = spawnCar('bus'); if (c) cars.push(c); }
     cdrones = []; lastCrew = -1e9; parties = new Map(); pdrones = []; jdrones = []; jitems = []; waitSeen = null;
     drones = Array.from({ length: n.drones }, () => { const [i, j] = droneTarget(); return { i, j, to: droneTarget(), alt: 64 + Math.round(R() * 16), sp: 0.7 + R() * 0.3, hold: 0, spin: R() * 5 }; });
-    people = [];
+    people = []; indoors = [];
     while (people.length < baseCount()) people.push(spawnPerson());
     for (const [k, n] of extraTargets()) {                         // the crowds round busy buildings, already out
       const [u, v] = k.split(',').map(Number);
@@ -1135,13 +1181,16 @@ const Traffic = (() => {
     /* The map wakes only when something is due (0.2.14), about 20 times a second for the street, so the time since the
        last step is walked in steps of a screen frame at most, as a 60 Hz screen stepped it. */
     const n = Math.max(1, Math.ceil(dt / STEP_MAX)), h = dt / n, fine = ArtStyle.isNew();   // the new art brings the drones' jobs and the crew's moods
-    for (let k = 1; k <= n; k++) {
-      const tk = t - (n - k) * h * 1000;
-      updateCars(h, tk); updatePeople(h, tk); updateRiders(h, tk); updateDrones(h);
-      if (fine) { updateCrewMoods(h); updateJobs(h, tk); } else updateCrew(h);
-      updateParties(h, tk);
-    }
-    if (fine) crewMoods(t); else crew(t);
+    layNow = MapView.layout();
+    try {
+      for (let k = 1; k <= n; k++) {
+        const tk = t - (n - k) * h * 1000;
+        updateCars(h, tk); updatePeople(h, tk); updateRiders(h, tk); updateDrones(h);
+        if (fine) { updateCrewMoods(h); updateJobs(h, tk); } else updateCrew(h);
+        updateParties(h, tk);
+      }
+      if (fine) crewMoods(t); else crew(t);
+    } finally { layNow = null; }
     Parade.step(dt);
     if (typeof Locals !== 'undefined') Locals.step(dt, t);         // the leaders' own lives, on the street's beat
     if (beatOf(t) !== beatOf(lastDraw)) { lastDraw = t; return true; }      // drawn on the city's beat
@@ -1161,7 +1210,8 @@ const Traffic = (() => {
     walk: { loopPt, per: () => PER(), side: () => SIDE(), SW, lotA0: u => lotA0(u) },
     crowd: () => DB.city.crowd,
     setCrowd: v => { if (!(v in CROWD_PER)) return; DB.city.crowd = v; persistSoon(); lastBalance = 0; },
-    _state: () => ({ cars, people, riders, drones, cdrones, busy, parties, pdrones, jdrones, jitems }),
+    _state: () => ({ cars, people, riders, drones, cdrones, busy, parties, pdrones, jdrones, jitems, indoors }),
+    _pictures: () => (art ? art.people.size : 0),                       // how many small pictures of people are kept, for the tests
     _crewStart: k => crewStart(k),                                       // where a crew drone sets off from (1.0.0, K5)
     _repeats: () => repeatsBack(),
     copied: p => jBack(p),                                      // a schedule's new copy is fetched to its roof, as a repeat coming back (0.3.31)

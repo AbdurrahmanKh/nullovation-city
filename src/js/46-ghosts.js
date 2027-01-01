@@ -223,7 +223,7 @@ const Ghosts = (() => {
       out.push({ i, j, key: i + j, box: { x0: X - 1, x1: X + W + 3, y0: Y - 1, y1: Math.round(y) + 2 }, ghost: true, draw: ctx => {
         const al = Math.max(0, Math.min(1, g.alpha));
         if (ArtMore.more()) ArtMore.ghostShadow(ctx, x, y, fl, g.color, night, al);   // a shade by day, a pool of its glow at night (0.3.28)
-        else {
+        else if (ArtMore.shadows()) {
           ctx.globalAlpha = 0.2 * al;                       // a faint shadow under it
           ctx.fillStyle = '#2B2542'; ctx.fillRect(Math.round(x) - 2, Math.round(y), 5, 1);
         }

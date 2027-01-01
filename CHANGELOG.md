@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.5 (2027-01-01)
+
+The street is lighter, and the map can rest while nobody is at the PC (his task "The City with the traffic is too heavy", Traffic Too Heavy, Round 1). With Traffic on, the city takes about two fifths less of a processor core and looks the same.
+- **Shadows:** the small ones under walkers, cars, drones and ghosts are plain see-through pictures, which look as before and cost far less. A Shadows switch in Settings, Look turns them off.
+- **Rest while I am away,** in Settings, Look, off until you switch it on: with no mouse or key used on the PC for 5 minutes, or its screen locked, the map holds still, and goes on where it stopped. Messages still come with their sounds, and bubbles and counts still change. The browser asks once to allow it.
+- **Walkers who go indoors come back out,** with the same look, in place of someone new each time. Each block's crowd is counted once a step, not once for every walker.
+- **Nothing out of view is drawn,** and who stands in front of whom is worked out more cheaply.
+- **Lanterns and street lamps:** a lantern's cord takes about half the strokes, and the lamps count finished milestones only when something changes.
+- **A ceiling on a frame's drawing** in the tests, so the street cannot grow heavy unnoticed.
+
 ## 1.2.4 (2027-01-01)
 
 Claude names a task by its id, and the city finds it by it (his task "Find a task by its id, not by its name, when Claude updates the city").

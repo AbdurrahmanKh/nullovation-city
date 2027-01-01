@@ -50,7 +50,8 @@ PASSES = ['test02_map', 'test04_seed_data', 'test05_bubble_art', 'test06_generic
           'test146_pictures', 'test147_files_helper', 'test148_cafe', 'test149_cafe_helper', 'test150_chat_links',
           'test151_attack_tracks', 'test152_tracks_helper', 'test153_attack_wall', 'test154_wall_helper', 'test155_leader_voice', 'test156_copy_blocks',
           'test158_leaving', 'test159_leaving_helper', 'test160_attack_section',
-          'test161_cafe_meeting', 'test163_search', 'test166_one_click_helper', 'test167_one_click', 'test168_task_ids']
+          'test161_cafe_meeting', 'test163_search', 'test166_one_click_helper', 'test167_one_click', 'test168_task_ids',
+          'test172_lighter_street']
 # Passes that cannot share the machine, run alone after the rest. None at 0.2.12: test13 (cars against seconds) and
 # test49 (sounds in windows of seconds), which measure time as it passes, held up beside eight others.
 SOLO = []
@@ -73,11 +74,11 @@ COVERS = [
     ('src/js/05-prosemirror.js', (96, 52, 38)),                         # the editor a description is written in (0.3.34)
     ('src/js/19-markdown.js', (96, 52, 33)),                            # a description read as Markdown and written back
     ('src/js/58-desc.js', (96, 52, 38, 46, 47)),                         # the description's box and its full view
-    ('src/js/34-artmore.js', (90, 93)),                                  # the rest of the city in the new art: drawn by every map pass
+    ('src/js/34-artmore.js', (90, 93, 172)),                               # the rest of the city in the new art: drawn by every map pass
     ('src/js/36-walkart.js', (100, 13)),                                 # the walkers' art: the critters, the crew and the leaders (1.0.11)
     ('src/js/46-cafe.js', (148, 13)),                                    # the Nullovation Cafe: its breaks, its card and its talks
     ('src/js/46-locals.js', (148, 13)),                                  # the leaders living in the city, stepped with the street
-    ('src/js/42-lamps.js', (123,)),                                     # the street lamps, drawn by every map pass
+    ('src/js/42-lamps.js', (123, 172)),                                 # the street lamps, drawn by every map pass
     ('src/js/46-parade.js', (126, 13)),                                  # Saturday's parade, down the traffic's front avenue
     ('src/js/41-marquee.js', (6, 7, 64, 92)),                           # the signs: drawn on the map, in the Building panel, at night
     ('src/js/70-search.js', (2, 23, 72, 163)),                          # search, its matches under the field

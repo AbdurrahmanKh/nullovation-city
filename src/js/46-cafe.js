@@ -57,9 +57,13 @@ const Cafe = (() => {
   }
 
   /* ---------- a break ---------- */
+  /* Nobody to hear it: the tab hidden, or nobody at the PC (Idle). Nothing gathers then; what is being said, or is
+     gathering in front of him, goes on to its end, and the map does not rest under it. */
+  const live = () => phase === 'play' || (phase === 'gather' && hurry);
+  const gone = () => document.hidden || (Idle.resting() && !live());
   /* close enough to read: the cafe in view, three screen pixels a map pixel or more */
   function near() {
-    if (!built() || document.hidden) return false;
+    if (!built() || gone()) return false;
     const a = MapView.anchors('cafe'), c = MapView.camState(), wrap = $('#mapWrap');
     return !!a && c.z / c.dpr >= 3 - 1e-6 && a.topX > 20 && a.topX < wrap.clientWidth - 20 && a.baseY > 40 && a.topY < wrap.clientHeight - 20;
   }
@@ -71,8 +75,8 @@ const Cafe = (() => {
     if (!built()) return;
     const m = meetNow();
     if (phase === 'gather' && act && (act.meeting ? !m || m.id !== act.id : m && !hurry)) { phase = 'idle'; act = null; changedHere(); }   // a break waits for a meeting; one heard on another device is over
-    if (phase === 'idle' && m && !document.hidden) gather(m, 0, now);
-    else if (phase === 'idle' && t && (st.heard || 0) < t.exchanges.length && !document.hidden) {
+    if (phase === 'idle' && m && !gone()) gather(m, 0, now);
+    else if (phase === 'idle' && t && (st.heard || 0) < t.exchanges.length && !gone()) {
       st.wait = (st.wait == null ? firstMs : st.wait) - dt;
       if (st.wait <= 0) gather(t, st.heard || 0, now);
       else if (Math.floor(st.wait / 15000) !== Math.floor((st.wait + dt) / 15000)) save();
@@ -495,7 +499,7 @@ const Cafe = (() => {
 
   return {
     init, built, scene, name, calls, heardIt, dayWords, namesOf, folder: () => (watch && watch.running ? watch.folder : ''), hurried: () => hurry, lastLine, tick, coffee, askBreak, take, owns, fromWatch, context, writeContext, tellWatcher,
-    marks, items, planted, intro, openList, pickerFold, card, actions, openPanel, openSettings, settingsRows, brewing, agent,
+    live, marks, items, planted, intro, openList, pickerFold, card, actions, openPanel, openSettings, settingsRows, brewing, agent,
     state: () => ({ phase, meeting: act && act.meeting ? act.id : null, ex, heard: st.heard || 0, wait: st.wait, talk: st.talk || null, replaying, brewing: brewing(), near: near() }),
     _test: {
       times: (first, gapMin, gapMax, hold = 1) => { firstMs = first; gapMs = [gapMin, gapMax]; holdK = hold; if (st.wait > first) st.wait = first; },

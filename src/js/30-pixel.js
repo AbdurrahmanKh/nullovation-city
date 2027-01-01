@@ -204,8 +204,11 @@ const Motion = (() => {
   let chosen = (() => { try { const v = localStorage.getItem(KEY); return MODES.includes(v) ? v : null; } catch (e) { return null; } })();
   const dflt = () => reducedMotion() ? 'still' : 'full';
   const mode = () => chosen || dflt();
-  /* The page wears m-still while nothing may move, so what moves in CSS (the leaders' faces, 0.1.62) holds still too. */
-  const mark = () => document.documentElement.classList.toggle('m-still', mode() === 'still');
+  /* The page wears m-still while nothing may move, so what moves in CSS (the leaders' faces, 0.1.62) holds still too;
+     and while the map rests with nobody at the PC (hold, from the map's loop), when Still itself is not on. */
+  let held = false;
+  const mark = () => document.documentElement.classList.toggle('m-still', mode() === 'still' || held);
+  const hold = v => { if (!!v !== held) { held = !!v; mark(); } };
   function set(v) {
     chosen = MODES.includes(v) ? v : null;                         // null: follow the system again
     try { if (chosen) localStorage.setItem(KEY, chosen); else localStorage.removeItem(KEY); } catch (e) { /* this visit only */ }
@@ -213,7 +216,53 @@ const Motion = (() => {
   }
   mark();
   try { const mq = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)'); if (mq && mq.addEventListener) mq.addEventListener('change', mark); } catch (e) { /* no system setting to follow */ }
-  return { mode, dflt, set, still: () => mode() === 'still', saver: () => mode() === 'saver', MODES };
+  return { mode, dflt, set, hold, held: () => held, still: () => mode() === 'still', saver: () => mode() === 'saver', MODES };
+})();
+/* Resting while nobody is at the PC (Traffic Too Heavy, Round 1, C1). Chrome can tell a page that no mouse or key has
+   moved anywhere on the PC for 5 minutes, or that the screen is locked, once he allows it, which the switch in
+   Settings, Look asks for. While it says so the map rests: what keeps its own pace holds where it is (the street, the
+   airship, the garbage truck, the ghosts, the lanterns, a building's frames, a bubble's bob), nothing wakes the loop
+   for them, and they go on from there at his first move; what moves in the page itself (a leader's breathing face, a
+   working mark) holds as it does on Still. Nothing else rests: a message still comes and opens, its sound plays, a
+   bubble and a count still change, and the map is drawn again for each. His word: "only if a new
+   message would open, the sound will update the bubble will update." Unlike Still, which takes the traffic away, a
+   resting map keeps everyone where they stood. Kept on this computer; where the browser has no such thing (a phone,
+   Firefox) there is no switch. */
+const Idle = (() => {
+  const KEY = 'nullovation-city:idle-rest', AFTER = 300000;   // 5 minutes; Chrome takes no less than one
+  const can = typeof IdleDetector !== 'undefined';
+  let on = false, away = false, refused = false, stop = null;
+  try { on = can && localStorage.getItem(KEY) === '1'; } catch (e) { /* off for this visit */ }
+  const store = () => { try { localStorage.setItem(KEY, on ? '1' : '0'); } catch (e) { /* this visit only */ } };
+  function tell() {
+    if (typeof MapView !== 'undefined') MapView.invalidate();        // the loop wakes, and goes on or comes to rest
+    if (typeof Settings !== 'undefined' && Settings.isOpen()) Settings.refresh();
+  }
+  function be(v) { if (v !== away) { away = v; tell(); } }
+  function refuse() { refused = true; on = false; store(); if (stop) { stop(); stop = null; } away = false; tell(); }
+  function watch() {
+    if (stop) { stop(); stop = null; }
+    if (!on) { be(false); return; }
+    const ctl = new AbortController();
+    stop = () => ctl.abort();
+    try {
+      const det = new IdleDetector();
+      det.addEventListener('change', () => { if (!ctl.signal.aborted) be(det.userState === 'idle' || det.screenState === 'locked'); });
+      det.start({ threshold: AFTER, signal: ctl.signal }).catch(e => { if (!ctl.signal.aborted && !(e && e.name === 'AbortError')) refuse(); });
+    } catch (e) { refuse(); }
+  }
+  /* Switched on by his click, which is what lets Chrome ask him, once. */
+  async function setOn(v) {
+    if (!can || !!v === on) return;
+    if (v) {
+      let ok = false;
+      try { ok = (await IdleDetector.requestPermission()) === 'granted'; } catch (e) { ok = false; }
+      if (!ok) { refuse(); return; }
+    }
+    refused = false; on = !!v; store(); watch(); tell();
+  }
+  if (on) watch();
+  return { can, isOn: () => on, setOn, resting: () => away, refused: () => refused, AFTER };
 })();
 function shadeData(d) {
   if (Light.t <= 0) return d;
