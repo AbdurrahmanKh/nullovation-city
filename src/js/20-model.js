@@ -645,11 +645,25 @@ const ATTACKS_MAX = 30, ATTACK_ID = /^[A-Za-z0-9_-]{1,40}$/, WAVES_MAX = 20, ONE
 const attackRun = (a, id) => a.id === id || (a.waves || []).some(w => w.id === id);
 /* The review of an attack's task by a second Claude (1.0.24, his task "Add Extra review to an attack"), as the watcher
    read it: what Claude tried, what had to be fixed before the merge (left, with why, for one the builder found is none),
-   the rest, each with the task you made of it, and the places in the code worth your own eyes. Its picture stays in the
+   the rest, each with the task you made of it, and how it was built (readBuilt). Those from before How it was built keep the
+   places in the code worth your own eyes (read). Its picture stays in the
    Claude folder, on the PC the attack ran on; picture says there is one. thread and env: its conversation in T3.
    Since Extra Review, Round 2, it also keeps what you did with it: when you read it (seen), and what you said No to (no); a
    problem nobody fixed is answered as the rest is. by: asked for with Review it, or of everything together; going: what it
    found is being fixed now; told: its message was said; fixer: the conversation that fixes what it found before the commit. */
+/* How a big feature was built, told in its review (his task "How it was built: explain a finished task the right way", Rounds
+   1 and 2): a headline, at most three paragraphs, and the numbers, what to watch for and what it is made with when there are
+   any. by: the builder's words as they were (checked), put right by the reviewer (righted), or the reviewer's own (told).
+   Words alone, about 1 KB, so they sync, and go with their attack. */
+const BUILT_BY = ['checked', 'righted', 'told'];
+function readBuilt(x) {
+  const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : ''), arr = v => (Array.isArray(v) ? v : []), b = (x && x.built) || {}, n = b.numbers || {};
+  const head = str(b.head, 120), text = arr(b.text).map(v => str(v, 700)).filter(Boolean).slice(0, 3);
+  if (!head || !text.length) return {};
+  const some = (o, keys) => Object.fromEntries(keys.filter(k => str(o[k], 400)).map(k => [k, str(o[k], 400)]));
+  const rows = arr(n.rows).filter(r => r && str(r.name, 40) && str(r.now, 40)).slice(0, 5).map(r => ({ name: str(r.name, 40), before: str(r.before, 40), now: str(r.now, 40) }));
+  return { built: { head, text, ...(rows.length ? { numbers: { rows, ...some(n, ['what', 'note']) } } : {}), ...some(b, ['watch', 'made']), by: BUILT_BY.includes(b.by) ? b.by : 'told' } };
+}
 const REVIEW_MOST = { critical: 6, rest: 8, read: 5 }, REVIEW_BY = ['hand', 'whole'];
 function readReview(t) {
   const x = t && t.review;
@@ -657,7 +671,7 @@ function readReview(t) {
   const str = (v, n) => (typeof v === 'string' ? v.trim().slice(0, n) : '');
   const rows = (k, a, b, also = []) => (Array.isArray(x[k]) ? x[k] : []).filter(r => r && str(r[a], 200)).slice(0, REVIEW_MOST[k])
     .map(r => ({ [a]: str(r[a], 200), ...(str(r[b], 600) ? { [b]: str(r[b], 600) } : {}), ...Object.fromEntries(also.filter(f => str(r[f], 400)).map(f => [f, str(r[f], 400)])), ...(also.length && r.no === true ? { no: true } : {}) }));
-  return { review: { at: x.at, tried: str(x.tried, 800), critical: rows('critical', 'title', 'why', ['left', 'task']), rest: rows('rest', 'title', 'text', ['task']), read: rows('read', 'place', 'why'),
+  return { review: { at: x.at, tried: str(x.tried, 800), critical: rows('critical', 'title', 'why', ['left', 'task']), rest: rows('rest', 'title', 'text', ['task']), read: rows('read', 'place', 'why'), ...readBuilt(x),
     ...(x.picture ? { picture: true } : {}), ...(typeof x.fixedAt === 'number' && isFinite(x.fixedAt) ? { fixedAt: x.fixedAt } : {}), ...(typeof x.seen === 'number' && isFinite(x.seen) ? { seen: x.seen } : {}),
     ...(REVIEW_BY.includes(x.by) ? { by: x.by } : {}), ...(x.going === true ? { going: true } : {}), ...(x.told === true ? { told: true } : {}), ...(threadSlug(x.fixer) ? { fixer: threadSlug(x.fixer) } : {}), thread: threadSlug(x.thread), env: threadSlug(x.env) } };
 }
@@ -665,8 +679,9 @@ function readReview(t) {
 const readWhole = x => { const y = readReview({ review: x && x.whole }); return y.review ? { whole: y.review } : {}; };
 /* A building's reviews of work that waited for you to commit it, asked for with Review it beside Commit and push (Extra
    Review, Round 2, part 14): each kept as an attack of one task, so it is read and answered the same way. wait: nothing of
-   it is in yet; entry: the update its commit came with. The latest REVIEWS_MAX. */
-const REVIEWS_MAX = 10;
+   it is in yet; entry: the update its commit came with. The latest REVIEWS_MAX, as many as the attacks
+   kept, so what is told of work outside one stays as long (How It Was Built, Round 2, C2). */
+const REVIEWS_MAX = 30;
 function readHandReviews(r) {
   if (!Array.isArray(r.reviews)) return {};
   const seen = new Set(), str = (v, n) => (typeof v === 'string' ? v.slice(0, n) : ''), out = [];

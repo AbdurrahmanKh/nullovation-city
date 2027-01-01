@@ -108,7 +108,7 @@ this was so has none.
 Since 1.0.24, with Extra review ticked for an attack, a second Claude that never saw the work reviews each finished task
 once, in a conversation and a copy of the folder of its own, while the other tasks still build. It uses what was built,
 and saves a picture of it. What is critical goes back to the task's own conversation to be fixed before its merge; the
-rest comes to the city as a report, with the few places in the code worth your own eyes. It is not reviewed again after
+rest comes to the city as a report, with how a big feature was built. It is not reviewed again after
 the fix. Its copy goes once the task is merged or let go of, and its conversation is settled in T3.
 Which tasks are reviewed is picked in the city, and so is a review of everything together (Extra Review, Round 2): of a
 wave, or of the final result. That one runs beside the full tests, the push waits for both, and a real problem is fixed
@@ -220,7 +220,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, contextlib, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 25                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 26                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -1946,6 +1946,15 @@ REPORT_LINE = (
     '[ { "what": "<something you decided on your own that they may want to change>", "why": "<why, in one sentence>", "hard": true } ] }. At most ' + str(REPORT_ROWS) + ' decisions, the '
     'one they are most likely to change first, "hard" only on one that is hard to undo, and none is fine. Plain words, no file names, and nothing a wizard round answered.')
 
+# How it was built (his task of that name, Rounds 1 and 2): a short story of a big feature, told in its review. The Claude
+# that built the task tells it, and the one that reviews it holds it against the code, or tells it when nobody has.
+BUILT_LINE = (
+    'How it was built: only for a big new feature, or a clever way of doing something that a developer would tell another about, never for a fix or a small change, and most tasks have none. '
+    'Add "built" to your result for it: { "head": "<the trick, in one short line>", "text": [ "<one to three short paragraphs: what was hard, and what the trick is>" ], "numbers": { "what": '
+    '"<what was measured>", "rows": [ { "name": "<which one>", "before": "<88%>", "now": "<48%>" } ], "note": "<how it was measured>" }, "watch": "<what to watch for>", "made": "<what it is '
+    'made with>" }. Write it as one developer to another, with functions, files and settings by name, each in `backticks`. numbers only when you measured them and they are needed; watch and made '
+    'when there is something to say. Nothing on what was not done, and no picture.')
+
 
 def answer_line(run, key):
     """The command Claude answers a round with, on this PC."""
@@ -2005,6 +2014,8 @@ def task_message(run, t, results, how='', had=None):
              '- With a wizard round, your result names its file in wizard-rounds, so its answers are seen as they come: '
              '{ "result": "round", "round": "<its file name>" }. "done" can come by itself, a minute after the last question is answered.',
              REPORT_LINE]
+    if run.get('review') and t.get('look') is not False and t['key'] not in run.get('unpicked', []):      # a second Claude reads it, and holds the story against the code
+        lines.append('- ' + BUILT_LINE)
     if run.get('one', {}).get('kind') == 'rushed':
         lines += rushed_lines(run, t)
     if t.get('asOf'):                             # its wave started by itself (Attack UX: Methodical, Round 1, 11)
@@ -2772,18 +2783,25 @@ def carry_prompt(run, t, key, results):
                       '- Your result file: ' + str(results / ('task-' + key + '.json'))])
 
 
-def review_asks(results, key, critical, before='before it merges'):
-    """What every review is asked to do and to write, whatever it looks at. critical: what becomes of what it calls critical."""
+def told(results, key):
+    """How a task was built, as the Claude that built it told it with its result; None when it told nothing."""
+    return read_built(load_json(results / ('task-' + key + '.json')) or {})
+
+
+def review_asks(results, key, critical, before='before it merges', built=True):
+    """What every review is asked to do and to write, whatever it looks at. critical: what becomes of what it calls critical.
+    built: whether it says how the work was built too, which a look at everything together does not."""
+    story = [] if not built else [
+        '- built: the Claude that built this told how, under "built" in ' + str(results / ('task-' + key + '.json')) + '. Hold each sentence of it against the code. What is right you copy word for word into '
+        '"built" in your own result, and what the code does not do you put right there. Leave it out when it is not worth telling.' if told(results, key) else '- built: ' + BUILT_LINE]
     return ['- Use it too: open the project the way its own docs say, with no window on the user\'s screen, try each thing the task promised, and save one picture of it at work.',
             '- Your picture: ' + str(results / ('review-' + key + '.png')),
             '- Your result file: ' + str(results / ('review-' + key + '.json')), '',
-            'Write the result last, as JSON, in words the user reads: plain and short, with no file names outside "read".', '',
+            'Write the result last, as JSON, in words the user reads: plain and short, with no file names' + (' outside "built"' if built else '') + '.', '',
             '{ "result": "reviewed", "tried": "<what you tried and what came of it, in one to three sentences>", "critical": [ { "title": "<what is wrong, in a few '
-            'words>", "why": "<what happens to someone using it>" } ], "rest": [ { "title": "<a task to do later, in a few words>", "text": "<what it is, in one or two sentences>" } ], '
-            '"read": [ { "place": "<path from the folder>:<line>", "why": "<why these lines deserve the user\'s own eyes>" } ] }', '',
+            'words>", "why": "<what happens to someone using it>" } ], "rest": [ { "title": "<a task to do later, in a few words>", "text": "<what it is, in one or two sentences>" } ] }', '',
             '- critical: only what has to be fixed ' + before + '. It does not do what the task asked, it breaks something that worked, or it loses the user\'s work. ' + critical,
-            '- rest: what is worth doing and can wait, at most ' + str(REVIEW_ROWS['rest']) + '. Nothing you would not do yourself.',
-            '- read: the few places where a mistake would cost the most, at most ' + str(REVIEW_ROWS['read']) + '.', '']
+            '- rest: what is worth doing and can wait, at most ' + str(REVIEW_ROWS['rest']) + '. Nothing you would not do yourself.', *story, '']
 
 
 def review_prompt(run, t, key, results, again=False):
@@ -2819,16 +2837,31 @@ def fix_prompt(run, t, key, results, again=False):
 
 
 # What of a review the city keeps, at most: how many of each, and how long a line.
-REVIEW_ROWS = {'critical': 6, 'rest': 8, 'read': 5}
+REVIEW_ROWS = {'critical': 6, 'rest': 8}
 
 
 def plain(v, most):
     return re.sub(r'\s+', ' ', v if isinstance(v, str) else '').strip()[:most]
 
 
-def read_review(d, picture):
+def read_built(d):
+    """How it was built, checked and cut to what the city keeps, about 1 KB: its headline, at most three paragraphs, and the
+    numbers, what to watch for and what it is made with when there are any. None without a headline and a paragraph."""
+    x = d.get('built') if isinstance(d.get('built'), dict) else {}
+    n, some = x.get('numbers') if isinstance(x.get('numbers'), dict) else {}, lambda v: v if isinstance(v, list) else []
+    head, text = plain(x.get('head'), 120), [t for t in (plain(v, 700) for v in some(x.get('text'))) if t][:3]
+    if not head or not text:
+        return None
+    rows = [{k: plain(y.get(k), 40) for k in ('name', 'before', 'now')} for y in some(n.get('rows')) if isinstance(y, dict) and plain(y.get('name'), 40) and plain(y.get('now'), 40)][:5]
+    words = lambda d, keys: {k: plain(d.get(k), 400) for k in keys if plain(d.get(k), 400)}
+    return {'head': head, 'text': text, **({'numbers': {'rows': rows, **words(n, ('what', 'note'))}} if rows else {}), **words(x, ('watch', 'made'))}
+
+
+def read_review(d, results, key, built=True):
     """A review as Claude wrote it, checked and cut to what the city keeps: what it tried, what has to be fixed first, the
-    rest, the places in the code to read, and the name of its picture when there is one."""
+    rest, the name of its picture when there is one, and how the work was built, with whose words those are: the builder's
+    as they were (checked), put right (righted), or the reviewer's own (told)."""
+    picture, story = results / ('review-' + key + '.png'), read_built(d) if built else None
     rows = lambda k, a, b, na, nb: [{a: plain(x.get(a), na), **({b: plain(x.get(b), nb)} if plain(x.get(b), nb) else {})}
                                     for x in (d.get(k) if isinstance(d.get(k), list) else []) if isinstance(x, dict) and plain(x.get(a), na)][:REVIEW_ROWS[k]]
     try:
@@ -2836,7 +2869,7 @@ def read_review(d, picture):
     except OSError:
         seen = False
     return {'tried': plain(d.get('tried'), 800), 'critical': rows('critical', 'title', 'why', 160, 400), 'rest': rows('rest', 'title', 'text', 160, 600),
-            'read': rows('read', 'place', 'why', 200, 300), **({'picture': picture.name} if seen else {})}
+            **({'picture': picture.name} if seen else {}), **({'built': {**story, 'by': 'told' if not told(results, key) else 'checked' if told(results, key) == story else 'righted'}} if story else {})}
 
 
 def read_report(d):
@@ -3049,7 +3082,7 @@ def look_prompt(v, results, again=False):
                       'You are in a copy of the folder of your own, which holds the work and is thrown away after. Never touch ' + v['folder'] + ', and commit, merge and push nothing.', '',
                       '- What changed: git diff ' + v['from'] + '..' + v['to'],
                       *review_asks(results, v['key'], 'It goes back to be fixed, and nobody reviews it again, so be sure of each. Most work has none.',
-                                   'before it is ' + ('committed' if commit else 'pushed') if whole or commit else 'soon'),
+                                   'before it is ' + ('committed' if commit else 'pushed') if whole or commit else 'soon', not whole),
                       *(['What the task asked, as the user sent it. It was not sent to you: build nothing, and send the city no update.', '', *('> ' + line if line.strip() else '>' for line in asked.splitlines())]
                         if asked else ['Build nothing, and send the city no update.'])])
 
@@ -3173,7 +3206,7 @@ class Looks:
             keep_looks(put)
         env, view = environment_id(), lambda d, keys: {k: d[k] for k in keys if d.get(k) not in (None, '', {})}
         return [{**view(v, ('id', 'kind', 'of', 'attack', 'key', 'title', 'project', 'state', 'stateAt', 'step', 'thread', 'fixer', 'why', 'back', 'started', 'ended')), 'env': env,
-                 **({'review': view(v['review'], ('at', 'tried', 'critical', 'rest', 'read', 'picture', 'fixedAt'))} if (v.get('review') or {}).get('at') else {})}
+                 **({'review': view(v['review'], ('at', 'tried', 'critical', 'rest', 'built', 'picture', 'fixedAt'))} if (v.get('review') or {}).get('at') else {})}
                 for v in sorted(self.items.values(), key=lambda v: v.get('started', 0))]
 
     def of(self, run):
@@ -3270,7 +3303,7 @@ class Looks:
         said = r['result'] if r else ''
         if said != 'reviewed':
             return w.not_yet(v, v.get('thread'), st, again, now, plain(r.get('why'), 300) if said == 'waiting' else None, 'Its turn ended without a review.')
-        v['review'] = {**read_review(r, results_dir(self.folder, v['attack']) / ('review-' + v['key'] + '.png')), 'at': now}
+        v['review'] = {**read_review(r, results_dir(self.folder, v['attack']), v['key'], v['kind'] != 'whole'), 'at': now}
         if v['review']['critical'] and self.fixer(v, run):
             v['step'] = 'fix'
             return 'fix'                          # waits for its turn there
@@ -5373,7 +5406,7 @@ class Watcher:
         r = self.result(run, 'review-' + key + '.json', t.get('went'))
         said = r['result'] if r else ''
         if said == 'reviewed':
-            t['review'].update({**read_review(r, results / ('review-' + key + '.png')), 'at': now})
+            t['review'].update({**read_review(r, results, key), 'at': now})
             for k in ('step', 'asked', 'why', 'back', 'ran'):
                 t.pop(k, None)
             if t['review']['critical']:
@@ -6601,7 +6634,7 @@ class Watcher:
                  'finish': {**view(r.get('finish') or {}, ('state', 'stateAt', 'at', 'why', 'back', 'leaderAt')), **track_words(r.get('finish') or {})},
                  **({'stop': view(r['stop'], ('at', 'why'))} if r.get('stop') else {}),
                  'tasks': [{'key': k, **view(r['tasks'][k], ('title', 'branch', 'kind', 'thread', 'state', 'stateAt', 'runsAt', 'why', 'with', 'settle', 'back', 'went', 'round', 'goesAt', 'held', 'told', 'version', 'commit', 'doneAt', 'mergedAt', 'letAt', 'work', 'on', 'agentWhy', 'agentAt', 'step', 'leaderAt', 'report', 'stays', 'out')), **track_words(r['tasks'][k]),
-                            **({'review': view(r['tasks'][k]['review'], ('thread', 'at', 'tried', 'critical', 'rest', 'read', 'picture', 'fixedAt', 'skipped'))} if r['tasks'][k].get('review') else {})}
+                            **({'review': view(r['tasks'][k]['review'], ('thread', 'at', 'tried', 'critical', 'rest', 'built', 'picture', 'fixedAt', 'skipped'))} if r['tasks'][k].get('review') else {})}
                            for k in r.get('order') or [] if k in r['tasks']]}
                 for r in sorted(runs.values(), key=lambda r: r.get('started', 0))]
 

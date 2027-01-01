@@ -13,6 +13,8 @@
      is over, into a new attack (10). A task made of one says who suggested it (11), found by the review that names it, so
      nothing new is kept.
    - Everything a wave merged, or the whole attack, looked at together while the full tests run: the push waits for both (12).
+   - How it was built: a big feature's short story, folded to its headline under its review, with Ask how it works at its end;
+     a finished task with no story has the button alone.
    - Review it, by hand: on a task that is merged, and beside Commit and push (14). The second is kept on the building
      (reviews), shaped as an attack of one task, so it is read and answered the same way.
    On a phone it is read, and answered with Make it a task and No: nothing is sent from there. */
@@ -290,7 +292,7 @@ const Reviews = (() => {
   function itemEl(p, a, x, on, flip, again, urls) {
     return tint(h('article', { class: 'rvi' + (on ? ' on' : '') + (unread(a, x) ? ' unread' : ''), 'data-id': x.key },
       h('button', { class: 'rvi-head', type: 'button', 'aria-expanded': String(on), 'data-key': 'ri-' + x.key, onclick: flip }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg(on ? 'caretD' : 'caretR', 10) }), h('b', { dir: 'auto' }, x.title), h('span', { class: 'rvi-words' }, ...wordsOf(p, a, x), dot(a, x))),
-      on ? bodyOf(p, a, x, again, urls) : null), p);
+      on ? bodyOf(p, a, x, again, urls) : null, on ? builtEl(p, a, x) : null), p);
   }
   const headEl = (p, words, size = 64) => { const s = lead(p); return tint(h('div', { class: 'take-lead rv-lead' }, h('span', { class: 'take-lead-face' }, Leaders.face(s.l || WORKER, size)),
     h('div', { class: 'take-lead-body' }, h('p', { class: 'atk-lead-who' }, h('b', { dir: 'auto' }, s.name), s.role ? h('span', { class: 'atk-lead-role', dir: 'auto' }, s.role) : null), h('p', { class: 'atk-lead-line', dir: 'auto' }, words))), p); };
@@ -310,7 +312,7 @@ const Reviews = (() => {
   function open(p, a, key = '') {
     const rows = of(a), at = rows.find(x => x.key === key) || firstNew(p, a);
     if (!rows.length) return;
-    fresh.clear();
+    fresh.clear(); openIn.clear();
     if (a.end && !a.hand && AttackReport.has(a)) { AttackReport.open(p, a, at.key); return; }
     const urls = new Map(), on = new Set([at.key]), from = ((document.activeElement && document.activeElement.dataset) || {}).key || '';
     const body = h('div', { class: 'cr-body rv-body rv-page' }), foot = h('div', { class: 'arep-foot' }), wrap = h('div', { class: 'arep-wrap' }, body, foot);
@@ -351,6 +353,56 @@ const Reviews = (() => {
     return h('div', { class: 'rvu' }, tint(h('button', { class: 'rvu-head', type: 'button', 'aria-expanded': String(on), 'data-key': 'ru-' + x.key, title: on ? 'Fold its review' : 'What its review found',
       onclick: () => { if (on) openIn.delete(k); else { openIn.add(k); land(a, x); read(p, a, [x]); } again(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg(on ? 'caretD' : 'caretR', 10) }), face(p, 20), h('span', { class: 'rvi-words' }, ...wordsOf(p, a, x), dot(a, x))), p),
       on ? bodyOf(p, a, x, again, urls) : null);
+  }
+
+  /* ---------- how it was built ----------
+     His task "How it was built: explain a finished task the right way", Rounds 1 and 2: a short story of a big feature, one
+     developer to another, told by the Claude that built it and held against the code in its review ("for now it is included
+     in the review. but if you don't review you could ask how it works."). Words alone, kept with the review. */
+  const HOW = '|how';
+  /* the conversation of the Claude that built it */
+  function builderOf(p, a, x) {
+    const t = taskOf(p, x), v = T3.attacksSaid().find(y => y.id === (x.w || a.id)), vt = v && v.tasks.find(y => y.key === x.key), rv = x.review;
+    return a.hand && rv && rv.fixer ? { id: rv.fixer, env: rv.env } : vt && vt.thread && v.env ? { id: vt.thread, env: v.env } : t && T3.latest(t);
+  }
+  /* Opens that conversation with the question begun in its box: you finish it and send it. */
+  function askBuilder(p, th, t, name, key, quiet = '') {
+    if (phone() || !th || !th.env) return null;
+    return h('button', { class: 'btn btn-small hb-ask' + quiet, type: 'button', 'data-key': 'how-' + key, 'aria-label': 'Ask how it works: ' + name, title: 'Opens the conversation of the Claude that built it, with your question begun',
+      onclick: () => { Panel.close(); if (T3.here()) Chat.askThread(p, th, t, 'How it works, \u201c' + name + '\u201d: '); else T3.openThread(th); } }, iconEl('claude', 14), 'Ask how it works');
+  }
+  const askHow = (p, a, x) => ((x.review || {}).built || !x.merged ? null : askBuilder(p, builderOf(p, a, x), taskOf(p, x), lineTitle(x.title), x.key, ' btn-quiet'));
+  /* a name in the code stands out from the words round it */
+  const codeEls = s => s.split(/`([^`]+)`/).map((y, i) => (i % 2 ? h('code', { dir: 'ltr' }, y) : y));
+  /* before and now, as bars while both are plain numbers of one kind */
+  function numbersEl(n) {
+    const of = s => { const m = /^([\d.,]+)\s*(.*)$/.exec(s); return m ? { v: +m[1].replace(/,/g, ''), unit: m[2] } : null; }, got = n.rows.map(r => [of(r.before), of(r.now)]), all = got.flat();
+    const unit = all.find(Boolean), bars = all.every(y => y && isFinite(y.v) && y.unit === unit.unit), most = bars ? Math.max(...all.map(y => y.v)) : 0;
+    const bar = (y, cls) => (most ? h('i', { 'aria-hidden': 'true' }, h('u', { class: cls, style: 'width:' + Math.round(y.v / most * 100) + '%' })) : null);
+    return h('div', { class: 'hb-nums' + (most ? '' : ' bare') }, n.what ? h('p', { dir: 'auto' }, n.what) : null, n.rows.map((r, i) => h('div', null, h('span', { dir: 'auto' }, r.name), r.before ? [bar(got[i][0], ''), h('b', null, h('span', { class: 'sr-only' }, 'Before '), r.before)] : null, bar(got[i][1], 'now'), h('b', { class: 'now' }, h('span', { class: 'sr-only' }, 'Now '), r.now))),
+      n.rows.some(r => r.before) ? h('p', { class: 'hb-key', 'aria-hidden': 'true' }, h('em'), 'Before', h('em', { class: 'now' }), 'Now') : null, n.note ? h('p', { class: 'hb-note', dir: 'auto' }, codeEls(n.note)) : null);
+  }
+  const BUILT_SAYS = { checked: 'Checked by ', righted: 'Checked and put right by ', told: 'Told by ' };
+  function builtEl(p, a, x) {
+    const b = (x.review || {}).built, k = a.id + x.key + HOW;
+    if (!b) return null;
+    const bit = (head, el) => h('div', { class: 'hb-bit' }, h('h4', null, head), el), para = s => h('p', { dir: 'auto' }, codeEls(s));
+    const body = () => h('div', { class: 'hb-body' }, b.text.map(para), b.numbers ? bit('The numbers', numbersEl(b.numbers)) : null, b.watch ? bit('What to watch for', para(b.watch)) : null, b.made ? bit('What it is made with', para(b.made)) : null,
+      h('div', { class: 'hb-foot' }, askBuilder(p, builderOf(p, a, x), taskOf(p, x), b.head.replace(/`/g, ''), x.key), h('span', { class: 'hb-by' }, face(p, 20), BUILT_SAYS[b.by] + first(p))));
+    const caret = h('span', { class: 'ic', 'aria-hidden': 'true' }), head = h('button', { class: 'hb-head', type: 'button', 'data-key': 'hb-' + x.key, onclick: () => { if (!openIn.delete(k)) openIn.add(k); put(); } },
+      caret, iconEl('book', 14), h('span', null, h('b', { dir: 'auto' }, codeEls(b.head)), 'How it was built')), el = h('div', { class: 'hb' }, head);
+    function put() {
+      const on = openIn.has(k), had = $('.hb-body', el);
+      head.setAttribute('aria-expanded', String(on)); caret.innerHTML = iconSvg(on ? 'caretD' : 'caretR', 10);
+      if (on && !had) el.append(body()); else if (!on && had) had.remove();
+    }
+    put();
+    return el;
+  }
+  /* in a finished task's panel, where you are without its attack: its story, or the button alone */
+  function builtIn(p, t) {
+    for (const a of [...recordsOf(p)].sort((m, n) => n.at - m.at)) { const x = a.tasks.filter(y => y.id === t.id && y.review && y.review.built).pop(); if (x) return builtEl(p, a, x); }
+    return t.done ? askBuilder(p, T3.latest(t), t, lineTitle(t.text), t.id, ' btn-quiet') : null;
   }
 
   /* ---------- 11. who suggested a task ---------- */
@@ -570,7 +622,7 @@ const Reviews = (() => {
     for (const a of records) for (const x of of(a)) if (x.review.picture) Promise.resolve(ClaudeWork.remove(fileOf(a, x))).catch(() => { /* on another PC, or gone */ });
   }
 
-  return { lead, first, face, stamp, land, of, unread, left, button, says, topLine, count, open, under, headEl, speech, footEls, by, card, tickSaid, pickMag, planWaveMag, planFinal, rowMag, laterMag, waveMag, runFinal, finalMag, lastRun, wholeOf, planned,
+  return { lead, first, face, stamp, land, of, unread, left, button, says, topLine, count, open, under, builtEl, builtIn, askHow, headEl, speech, footEls, by, card, tickSaid, pickMag, planWaveMag, planFinal, rowMag, laterMag, waveMag, runFinal, finalMag, lastRun, wholeOf, planned,
     lastTitle, lastLine, stuckIn, goingIn, rowLine, inTask, closed, askBtn, commitPart, numbers, tellWave, recordBy, ownerOf, taken, newer, fromWatch, keepUp, tellWhole, dropPictures, openIn, read, wordsIn, looking, fileOf,
     _test: { asking, lineOf } };
 })();

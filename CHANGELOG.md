@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.12 (2027-01-02)
+
+A review tells how a big feature was built (his task "How it was built: explain a finished task the right way", How it was built, Rounds 1 and 2).
+- **How it was built:** a big new feature that is reviewed has a short story of how it works, folded to its headline under its review, in the attack's report, on the page of the reviews and in the task's panel. It takes the place of Worth reading yourself.
+- **What is in it:** one to three short paragraphs with functions, files and settings by name, the numbers as bars when they are needed, what to watch for, and what it is made with.
+- **Who tells it:** the Claude that built the task, and the reviewer checks it against the code, or tells it when nobody has; its foot says which. Claude decides whether a task is worth one, and most are not.
+- **Ask how it works:** opens the conversation of the Claude that built the task, with your question begun in the box. A finished task with no story has the button alone.
+- **Reviews asked for beside Commit and push:** a building keeps its latest 30, not 10.
+- **The T3 setup has to run once more on the PC (26),** and the city's skill is 0.1.36.
+
 ## 1.3.11 (2027-01-02)
 
 Every attack is in waves, and Analyze for the tasks added to one (his task "Make the attacks always waves").

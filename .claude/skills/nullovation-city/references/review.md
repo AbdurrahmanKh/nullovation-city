@@ -35,13 +35,20 @@ A reviewer always finds something, and fixing everything piles up code nobody ne
 
 Finding nothing is a good review.
 
-**`read`:** at most 5 places in the code where a mistake would cost the most, such as what saves, deletes, pays or decides who may do what. Each with its line and why those lines. They are for the user's own eyes, so a big change can be checked in minutes.
+## How it was built
+
+Under `built`, the story of a big new feature, for a user who wants to know how it works. What goes in it is in `references/attack.md`, How it was built.
+
+- **The Claude that built it told it already** when the message says so: under `built` in the task's own result file. Hold each sentence against the code. Copy what is right word for word, and put right what the code does not do. Leave it all out when it is a fix or a small change after all.
+- **Nobody told it:** tell it yourself, from the code you read, when the work is worth one. Most are not.
+- It is no finding: a mistake in the story is put right there, never under `critical` or `rest`.
 
 ## Everything together
 
 The title is "Everything together", and the message lists the tasks with their commits. Each was looked at alone, or left out because it was small, so go over none of them again. Look for what shows only now that they are in one place:
 
 - Two of them in one screen, or one after the other: what does each do to what the other made?
+- No `built` here: each task has its own.
 - The same thing done in two ways: two words for one thing, two buttons that look different, two places for one setting.
 - What worked before the attack, and the way through the project a user takes most. Start it as new, and start it on data from before.
 
@@ -56,7 +63,7 @@ The user pressed Review it, on a task that is merged or beside Commit and push. 
 
 ## The words
 
-The user reads all of it in the city, next to the picture. Write as you would tell them across a table: what happens to someone using it, in plain short sentences. No file, function or branch names outside `read`, no round codes, no em or en dash.
+The user reads all of it in the city, next to the picture. Write as you would tell them across a table: what happens to someone using it, in plain short sentences. No file, function or branch names outside `built`, no round codes, no em or en dash.
 
 - `tried`: one to three sentences: what you did with the feature and what came of it.
 - A `title` in `critical` says what is wrong: "A bed dragged off the grid is lost". Its `why` says what that does to the user.
@@ -67,9 +74,9 @@ The user reads all of it in the city, next to the picture. Write as you would te
   "tried": "Opened a new plan, drew four beds and dragged one across the grid. It snapped into place each time.",
   "critical": [ { "title": "A bed dragged off the grid is lost", "why": "It disappears and cannot be brought back, and the plan saves without it." } ],
   "rest": [ { "title": "Let a bed be moved back with Undo", "text": "A bed moved by mistake has to be dragged back by hand." } ],
-  "read": [ { "place": "src/js/beds.js:120", "why": "Every plan is saved here. A mistake would lose one." } ] }
+  "built": { "head": "A bed finds its square without looking at the others", "text": [ "Each bed asked all 400 squares whether it was on them.", "Now `snap()` in `beds.js` works out the one square under its corner." ] } }
 ```
 
-Leave a list empty when it has nothing. Paths go from the folder's top, with `/`. When only the user can unblock you, write `{ "result": "waiting", "why": "<what you need, in one sentence>" }`, ask it in your reply too, and end your turn.
+Leave a list empty when it has nothing, and `built` out when there is no story. When only the user can unblock you, write `{ "result": "waiting", "why": "<what you need, in one sentence>" }`, ask it in your reply too, and end your turn.
 
 Then reply in a few words. The user reads the report, not the conversation.

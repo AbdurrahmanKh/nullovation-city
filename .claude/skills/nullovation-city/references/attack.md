@@ -56,6 +56,23 @@ Once an attack is over, the user reads one report on it in the city, made of wha
 - What a wizard round answered is not told twice: the city shows the round itself.
 - No file, function, branch or test names. They read it to know what happened, not how.
 
+### How it was built
+
+When your message asks for `built`, your task gets a review, and the user reads there how a big feature was built. Most tasks have none: only a big new feature, or a clever way of doing something that a developer would tell another about. Never a fix, or a change where nothing big changed.
+
+```json
+"built": { "head": "A bed finds its square without looking at the others",
+  "text": [ "Each bed asked all 400 squares whether it was on them. With 90 beds a drop took 160 ms.", "Now `snap()` in `beds.js` works out the one square under its corner, and looks at nothing else." ],
+  "numbers": { "what": "Time to drop a bed", "rows": [ { "name": "90 beds", "before": "160 ms", "now": "5 ms" } ], "note": "Measured on this PC." },
+  "watch": "A plan wider than 200 squares rounds the last one.", "made": "Canvas, and one number kept for each bed." }
+```
+
+- **`head`:** the trick itself in one short line, not the task's title.
+- **`text`:** one to three short paragraphs, as one developer tells another: what was hard, then what the trick is. Functions, files and settings by name, each in backticks.
+- **`numbers`,** only when you measured them and the story needs them: at most 5 rows, `before` and `now` with the same unit.
+- **`watch` and `made`,** when there is something to say: what to watch for, and what it is made with.
+- No picture, and nothing on what was not done. The reviewer holds it against the code, so tell only what is there.
+
 ### Reading notes
 
 When your message says the user reads this task's code before it lands, your result carries `reading` too. You built it, so you know best how it is read:
@@ -94,7 +111,7 @@ With Extra review on and your task picked for it, a second Claude that never saw
 
 1. **Read `critical` in the review file,** and see each problem happen yourself before you change anything.
 2. **Fix those, and only those,** in your own copy: the cause, not the one case the review met. Run the tests for what you changed (in Nullovation City, `python tests/run_tests.py --changed`), leave the shared bookkeeping alone, and commit.
-3. **Leave `rest` and `read` alone:** they are the user's to decide on.
+3. **Leave `rest` alone:** it is the user's to decide on.
 4. **A problem that is none stays as it is:** the reviewer misread it, or the task or its round decided it so. Name it under `left` with why, in plain words the user reads. When it is a matter of taste, the task's own words win.
 5. **Write the result** in the fix's own file, `fix-<key>.json`: `{ "result": "fixed", "left": [ { "title": "The grid hides the paths", "why": "The paths are drawn over the grid." } ] }`, with `left` out when you fixed them all. Bring `task-<key>.json` up to date only if your task's changes now read differently. Reply in a few words.
 
@@ -178,7 +195,7 @@ When the prompt asks you to finish the attack:
 4. Write the result: `{ "result": "pushed" }`, or `{ "result": "committed" }` when there is no remote, or `stuck` with why. The watcher checks the push before it ends the attack.
 5. **When the prompt says to push nothing,** do steps 1 and 2, then write `{ "result": "tested" }` and end your turn. Either something was answered for the user while they were away, so the push is theirs to ask for, or a second Claude looks at everything together while you run the tests, and the push waits for both. A later prompt asks for it: then steps 2 to 4, with the full tests again first only if something was committed since they passed.
 6. **What that review found comes here first,** when it has to be fixed before the push. The prompt names its review file:
-   - See each problem under `critical` happen, then fix those and only those, in the building's folder, the cause of each. `rest` and `read` are the user's.
+   - See each problem under `critical` happen, then fix those and only those, in the building's folder, the cause of each. `rest` is the user's.
    - Commit it as one more commit, with its own version and changelog entry, written and checked as above, and run the full tests again.
    - Push nothing. Write the fix's own file, `fix-whole.json` (the prompt gives its path): `{ "result": "fixed" }`, with `left` for a problem that is none, as under Fixing what the review found.
    - The same prompt can come for one merged task the user had reviewed by hand while the attack runs: fix it the same way, before the next merge.

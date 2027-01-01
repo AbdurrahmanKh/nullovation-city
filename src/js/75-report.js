@@ -4,7 +4,8 @@
    report like this for normal attacks?" So every attack has one, once it is over, or once its branch came back.
    - In it, in this order: what its leader says; the decisions you may want to change, one hard to undo first; what was
      answered without you, a round with each of its questions; what got done, each task with the last picture its Claude
-     looked at and its review under it, folded to a line (Extra Review, Round 2, part 7); what waits for you; and what was not
+     looked at, its review under it, folded to a line (Extra Review, Round 2, part 7), and how it was built under that, folded
+     to its headline; what waits for you; and what was not
      finished. At its foot, while a branch waits for you, Try it in my
      folder, Keep it and Throw it away.
    - Each task's Claude writes its part with its result (report, readReport in 20-model.js), and the attack's record keeps
@@ -68,7 +69,7 @@ const AttackReport = (() => {
   }
   function doneEl(p, a, x) {
     const pic = pictureEl(a, x), words = x.out ? 'You took it out. The task is open, and its own branch keeps the work.' : x.report ? x.report.text : '';
-    return h('li', { class: [x.out ? 'gone' : '', pic ? '' : 'nopic', x.review ? 'with' : ''].filter(Boolean).join(' ') || null, 'data-rv': x.review ? x.key : null }, pic, h('span', { class: 'arep-did-text' }, taskLink(p, x), words ? h('span', { dir: 'auto' }, words) : null), reviewOf(p, a, x));
+    return h('li', { class: [x.out ? 'gone' : '', pic ? '' : 'nopic', x.review ? 'with' : ''].filter(Boolean).join(' ') || null, 'data-rv': x.review ? x.key : null }, pic, h('span', { class: 'arep-did-text' }, taskLink(p, x), words ? h('span', { dir: 'auto' }, words) : null, x.out ? null : Reviews.askHow(p, a, x)), reviewOf(p, a, x), Reviews.builtEl(p, a, x));
   }
   /* its review, folded to a line; its pictures are read once for as long as the report is open */
   const reviewOf = (p, a, x) => Reviews.under(p, a, x, again, cur ? cur.urls : null);

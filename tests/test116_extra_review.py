@@ -3,7 +3,8 @@ Extra report a glorious feature", Extra Review, Round 2). Its button beside Atta
 building and sent with the attack; a task being reviewed, being fixed, and one whose review stopped, on its row; the page of
 all of them, New until opened, each thing found answered there: a task, the next wave, or No; the message after the attack,
 with its three numbers; the reviews under their tasks in the report; the button in a running attack; and the pictures gone
-with their attack. What is picked to be reviewed, everything together and Review it are test182's, the watcher's side is
+with their attack. And how a big feature was built (his task of that name, Rounds 1 and 2), folded to its headline under its
+review, with Ask how it works, which a finished task with no story has alone. What is picked to be reviewed, everything together and Review it are test182's, the watcher's side is
 test115's. Played with the Claude folder held in memory and the watcher's file written by hand."""
 import json
 from playwright.sync_api import sync_playwright
@@ -111,6 +112,8 @@ with sync_playwright() as p:
           'critical': [{'title': 'A bed dragged off the grid is lost', 'why': 'It disappears and cannot be brought back.'}, {'title': 'The grid hides the paths', 'why': 'You cannot see where to walk.', 'left': 'The paths are drawn over it.'}],
           'rest': [{'title': 'Undo for moving a bed', 'text': 'A bed moved by mistake has to be dragged back by hand.'}, {'title': 'A finer grid for herbs', 'text': 'Small pots take a whole square.'}, {'title': 'Say how big a square is'}],
           'read': [{'place': 'src/js/beds.js:120', 'why': 'Every plan is saved here. A mistake would lose one.'}, {'place': '../elsewhere.js', 'why': 'Outside the folder.'}]}
+    R1['built'] = {'by': 'righted', 'head': 'A bed no longer looks at `every` square', 'text': ['Each bed asked all 400 squares if it was on them.', 'Now `snap()` in `beds.js` works out the one square under <b>its corner</b>.'],
+          'numbers': {'what': 'Time to drop a bed', 'rows': [{'name': '40 beds', 'before': '80 ms', 'now': '4 ms'}, {'name': '90 beds', 'before': '160 ms', 'now': '5 ms'}], 'note': 'On a laptop.'}, 'watch': 'A plan wider than 200 squares.', 'made': 'Canvas, and one number kept for each bed.'}
     V1 = {'k1': {'version': '1.0.1', 'review': R1}}
     RV = lambda k, **o: {'step': 'review', 'review': {'thread': 'mcp:rv-' + k}, **o}
     MERGING = {'thread': 'mcp:merge', 'state': 'merging', 'current': 'k1'}
@@ -144,6 +147,13 @@ with sync_playwright() as p:
     ok('what is to look at is under it', ev("() => { const a = document.querySelector('.rvi.on .rv-must'), b = document.querySelector('.rvi.on .rvf-list'); return !!(a.compareDocumentPosition(b) & 4); }"))
     places = ev("() => [...document.querySelectorAll('.rv-place')].map(e => [e.tagName, e.textContent, e.getAttribute('href')])")
     ok('the places to read open in the building\u2019s folder, and one outside it is only words', places[0][:2] == ['A', 'src/js/beds.js:120'] and places[0][2].endswith('garden/src/js/beds.js') and places[1][:2] == ['SPAN', '../elsewhere.js'], places)
+    hb = lambda at='': ev("(s) => { const e = document.querySelector(s + ' .hb'); if (!e) return null; const q = s => [...e.querySelectorAll(s)]; return { open: e.querySelector('.hb-head').getAttribute('aria-expanded') === 'true' && !!e.querySelector('.hb-body'), code: q('code').map(c => c.textContent), paras: q('.hb-body > p').length, bars: q('.hb-nums u').map(u => u.style.width), bits: q('.hb-bit').length, face: !!e.querySelector('.hb-by .rv-face'), ask: !!e.querySelector('.hb-ask') }; }", at)
+    ok('how it was built is folded to its headline, after what its review found', hb('.rvi.on') == {'open': False, 'code': ['every'], 'paras': 0, 'bars': [], 'bits': 0, 'face': False, 'ask': False} and ev("() => !!(document.querySelector('.rvi.on .rvi-body').compareDocumentPosition(document.querySelector('.rvi.on .hb')) & 4)"), hb('.rvi.on'))
+    pg.click('.rvi.on .hb-head'); got = hb('.rvi.on')
+    ok('opened: the story with its names as code, the numbers as bars, what to watch for, what it is made with, who checked it', got == {'open': True, 'code': ['every', 'snap()', 'beds.js'], 'paras': 2, 'bars': ['50%', '3%', '100%', '3%'], 'bits': 3, 'face': True, 'ask': True}, got)
+    ok('its words are words, never page', '<b>its corner</b>' in text('.rvi.on .hb-body') and ev("() => document.activeElement.className") == 'hb-head')
+    ev("() => document.querySelector('.rvi.on .hb').scrollIntoView({ block: 'center' })"); pg.wait_for_timeout(300); pg.screenshot(path=str(SHOTS / 'test116_built.png')); pg.click('.rvi.on .hb-head')
+    ok('and it folds again', hb('.rvi.on')['open'] is False)
     ok('it fits its popup', ev("() => { const m = document.querySelector('.modal.rv'); return m.scrollWidth <= m.clientWidth; }"))
     pg.wait_for_timeout(350); pg.screenshot(path=str(SHOTS / 'test116_report.png'))
     todos = lambda: ev(f"() => getProject('{gp}').todos.map(t => [t.text, t.description, t.milestoneId])")
@@ -185,6 +195,14 @@ with sync_playwright() as p:
     pg.screenshot(path=str(SHOTS / 'test116_list.png'))
     ev(f"() => FullView.openTask('{gp}', getProject('{gp}').todos.find(t => t.text === 'Draw the beds on a grid').id)"); pg.wait_for_timeout(300)
     ok('the task that was reviewed has its review in its panel', has('.pv-task-reviewed .atk-read-it') and not has('.rvk'))
+    ok('with how it was built under it', (hb('.pv-task-ed') or {}).get('open') is False, hb('.pv-task-ed'))
+    pg.click('.pv-task-ed .hb-head'); pg.wait_for_timeout(150); pg.screenshot(path=str(SHOTS / 'test116_built_task.png'))
+    box1 = lambda: ev("() => { const t = document.querySelector('#chText-full'); return Chat.isFull() && t ? [t.value, document.activeElement === t] : null; }")
+    pg.click('.pv-task-ed .hb-ask'); pg.wait_for_timeout(200); got = box1(); k = large(pg)
+    ok('Ask how it works opens the conversation of the Claude that built it, the headline in its box to finish', k == 't:mcp:th-k1' and got and 'A bed no longer looks at every square' in got[0] and got[1] and not files('^t3/send-'), (k, got))
+    ev(f"() => FullView.openTask('{gp}', getProject('{gp}').todos.find(t => t.text === 'Draw the beds on a grid').id)"); pg.wait_for_timeout(200)
+    ev("() => { const t = document.querySelector('.pv-task-ed .hb-ask'); if (!t) document.querySelector('.pv-task-ed .hb-head').click(); document.querySelector('.pv-task-ed .hb-ask').click(); }"); pg.wait_for_timeout(200)
+    ok('pressed again it is asked once', box1()[0] == got[0], box1()); large(pg)
     pg.keyboard.press('Escape'); pg.wait_for_timeout(150); ev("() => { FullView.close(); Attack.open(); }"); pg.wait_for_timeout(200)
 
     # ---------- a review that stops, or asks ----------
@@ -245,6 +263,7 @@ with sync_playwright() as p:
     ev("() => { [...document.querySelectorAll('.ld-read')].find(b => b.closest('.lc, .ld-card, .bubble, #bubble') && b.offsetWidth).click(); }"); pg.wait_for_timeout(300)
     under = lambda: ev("() => [...document.querySelectorAll('.arep .arep-did li[data-rv]')].map(l => [l.dataset.rv, !!l.querySelector('.rvi-body')])")
     ok('it opens the report, each review under its task, at the first not read', under() == [['k1', False], ['k3', True], ['k4', False]], under())
+    ok('how it was built is under its task there too, and a task with no story has Ask how it works alone', hb('.arep li[data-rv="k1"]')['open'] is False and ev("() => [...document.querySelectorAll('.arep .arep-did-text .hb-ask')].map(b => b.dataset.key).sort()") == ['how-k2', 'how-k3', 'how-k4', 'how-k5'], hb('.arep li[data-rv="k1"]'))
     ok('a task whose review brought no picture shows none', not has('.rvu .rv-pic'))
     ok('and is read: it leaves News', told() == [])
     pg.screenshot(path=str(SHOTS / 'test116_under.png'))
@@ -263,12 +282,13 @@ with sync_playwright() as p:
     pg.screenshot(path=str(SHOTS / 'test116_past.png'))
 
     # ---------- kept, and read with care ----------
-    back = ev(f"() => {{ const p = JSON.parse(JSON.stringify(getProject('{gp}'))); p.attacks[0].tasks[2].review = {{ at: 'x', rest: [1] }}; p.attacks[0].tasks[0].review.rest.push({{ text: 'no title' }}, ...Array.from({{ length: 20 }}, (_, i) => ({{ title: 'More ' + i }}))); const q = sanitizeProjects([p])[0].p; return [q.attacks[0].review, q.attacks[0].tasks[0].review.rest.length, q.attacks[0].tasks[0].review.rest[0].task === p.attacks[0].tasks[0].review.rest[0].task, 'review' in q.attacks[0].tasks[2], q.attackPlan.review, q.attackPlan.reviewer.model]; }}")
-    ok('the city reads it back, with care', back == [True, 8, True, False, True, 'claude-opus-5-6'], back)
+    back = ev(f"() => {{ const p = JSON.parse(JSON.stringify(getProject('{gp}'))); p.attacks[0].tasks[2].review = {{ at: 'x', rest: [1] }}; p.attacks[0].tasks[0].review.rest.push({{ text: 'no title' }}, ...Array.from({{ length: 20 }}, (_, i) => ({{ title: 'More ' + i }}))); const q = sanitizeProjects([p])[0].p; return [q.attacks[0].review, q.attacks[0].tasks[0].review.rest.length, q.attacks[0].tasks[0].review.rest[0].task === p.attacks[0].tasks[0].review.rest[0].task, 'review' in q.attacks[0].tasks[2], q.attackPlan.review, q.attackPlan.reviewer.model, JSON.stringify(q.attacks[0].tasks[0].review.built) === JSON.stringify(p.attacks[0].tasks[0].review.built), readBuilt({{ built: {{ head: 'x', text: [] }} }}), readBuilt({{ built: {{ head: 'x', text: ['a', 3, 'b', 'c', 'd'], numbers: {{ rows: [{{ name: 'n' }}] }}, by: 'me' }} }})]; }}")
+    ok('the city reads it back, with care', back == [True, 8, True, False, True, 'claude-opus-5-6', True, {}, {'built': {'head': 'x', 'text': ['a', 'b', 'c'], 'by': 'told'}}], back)
     pg.set_viewport_size({'width': 390, 'height': 844}); pg.wait_for_timeout(300); ev(f"() => Reviews.open(getProject('{gp}'), getProject('{gp}').attacks[0])"); pg.wait_for_timeout(300)
     wide = ev("() => { const m = document.querySelector('.modal.rv'), r = m.getBoundingClientRect(); return [m.scrollWidth - m.clientWidth, document.documentElement.scrollWidth - 390, [...m.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > r.right).map(e => e.tagName + '.' + e.className).slice(0, 6)]; }")
     ok('on a phone the report fits', wide[0] <= 0 and wide[1] <= 0, wide)
-    pg.screenshot(path=str(SHOTS / 'test116_phone.png'))
+    ev("() => document.querySelector('.arep li[data-rv=\"k1\"] .hb-head').click()"); pg.wait_for_timeout(150); ok('with how it was built open too', ev("() => { const m = document.querySelector('.modal.rv'); return m.scrollWidth - m.clientWidth; }") <= 0)
+    ev("() => document.querySelector('.hb').scrollIntoView()"); pg.screenshot(path=str(SHOTS / 'test116_phone.png'))
     pg.keyboard.press('Escape'); pg.set_viewport_size({'width': 1440, 'height': 1000})
     # ---------- its pictures go with the attack ----------
     had = ev("() => window.__sub.has('t3/attack-aX/review-k1.png')")

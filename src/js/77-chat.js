@@ -1369,6 +1369,15 @@ const Chat = (() => {
     at.set(p.id, key);
     openFull(p);
   }
+  /* The same, with words put in its box for you to finish: nothing goes by itself, and what is typed there already stays. */
+  function askThread(p, th, t, words) {
+    const dk = p.id + '|t:' + th.id, had = drafts.get(dk) || '';
+    if (!had.includes(words.trim())) drafts.set(dk, (had.trim() ? had.replace(/\s*$/, '\n') : '') + words);
+    for (const v of views()) v.sig.draft = null;
+    openThread(p, th, t);
+    focusBox(full);
+    if (document.activeElement === full.ta) full.ta.setSelectionRange(full.ta.value.length, full.ta.value.length);
+  }
   /* A page of the leader's news, by its group; none, and the building opens on what needs you. */
   function openPage(p, gk = '') {
     const c = gk ? convs(p).find(x => x.pages.some(pg => pg.gk === gk)) : null;
@@ -1480,7 +1489,7 @@ const Chat = (() => {
     document.documentElement.style.setProperty('--ch-bg', 'url(' + cv.toDataURL() + ')');
   }
 
-  return { can, card, stepIn, settle, still, ended: p => ended(p), refresh, release, openFull, closeFull, openThread, openPage, answered, ofPage, lastEl, askEl, boxEl, isFull: () => !!pop, isIn: pid => (!!pop && full.pid === pid) || (inView(side) && side.pid === pid),
+  return { can, card, stepIn, settle, still, ended: p => ended(p), refresh, release, openFull, closeFull, openThread, askThread, openPage, answered, ofPage, lastEl, askEl, boxEl, isFull: () => !!pop, isIn: pid => (!!pop && full.pid === pid) || (inView(side) && side.pid === pid),
     openSide, drawSide, closeSide, writes, entry, write, held: i => ({ text: ownWords(i), files: ChatFiles.held(i), fold: foldOf(i) }), focusSide: () => focusBox(side), sideBox, closes, closeTip, drop: (pid, key) => drop(homeOf(pid), key), rows: pid => convs(homeOf(pid)),      // the secretary's side panel
     needs: c => c.kind === 'you' && !onlyTick(c) && !subs(c).some(x => x.moment === 'round'),      // it asks you something, past a tick or a round (79-away.js)
     at: pid => at.get(pid) || '', select: (pid, key) => select(homeOf(pid), key), drop0: id => forget(id), ui: { bubbleEl, wordsOf, faceEl, markEl, when },

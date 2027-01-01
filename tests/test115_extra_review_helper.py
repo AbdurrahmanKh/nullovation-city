@@ -113,7 +113,7 @@ copy = lambda key: trees / ('attack-20261226-' + key)
 def edit(path, was, now):                                 # one line of the app changed, as a task does
     f = pathlib.Path(path) / 'app.txt'; f.write_text(f.read_text(encoding='utf-8').replace(was + '\n', now + '\n'), encoding='utf-8')
 def commit(path, msg): git(path, 'add', '-A'); git(path, 'commit', '-q', '-m', msg); return git(path, 'rev-parse', 'HEAD')
-def done(aid, key, th): status[th[key]] = 'idle'; result(aid, 'task-' + key + '.json', {'result': 'done'}); look()
+def done(aid, key, th, **d): status[th[key]] = 'idle'; result(aid, 'task-' + key + '.json', {'result': 'done', **d}); look()
 def merged(aid, key, version):                            # Claude merges it in your folder and says so
     git(repo, 'merge', '--squash', '-q', 'attack/20261226-' + key); (repo / 'VERSION').write_text(version + '\n', encoding='utf-8')
     result(aid, 'merge-' + key + '.json', {'result': 'merged', 'commit': commit(repo, key + ' (' + version + ')'), 'version': version})
@@ -124,7 +124,7 @@ def tune(aid, **d): write('tune', 't3-attack-tune', {'attack': aid, **d})
 def let(aid, key=''): write('let', 't3-attack-let', {'attack': aid, 'do': 'let' if key else 'stop', **({'key': key} if key else {})})
 rth = lambda aid, key: tv(aid, key)['review']['thread']
 def reviewed(aid, key, **d): result(aid, 'review-' + key + '.json', {'result': 'reviewed', **d}); status[rth(aid, key)] = 'idle'; look()
-def built(aid, key, th, text): (copy(key) / (key + '.txt')).write_text(text + '\n', encoding='utf-8'); commit(copy(key), key); done(aid, key, th)
+def built(aid, key, th, text, **d): (copy(key) / (key + '.txt')).write_text(text + '\n', encoding='utf-8'); commit(copy(key), key); done(aid, key, th, **d)
 branches = lambda: git(repo, 'branch', '--format=%(refname:short)').split()
 def later(aid, key, by=60000):                            # as if the watcher had asked a minute ago
     runs = json.loads(STATE.read_text(encoding='utf-8')); t = runs['attacks'][aid]['tasks'][key]
@@ -159,13 +159,16 @@ try:
     ok('one that asks for your OK waits on you', tv('at1', 'beds')['state'] == 'waiting' and tv('at1', 'beds')['step'] == 'review', tv('at1', 'beds'))
     pend.clear(); status[r] = 'running'; look()
 
+    told = lambda key: next(c['message'] for c in starts() if c['message'].startswith('# Task: ' + {'beds': 'Draw the beds', 'e': 'Draw the fence'}[key]))
+    ok('the builder of a task that is reviewed is asked how it was built, as a story only when it is worth one', '"built"' in told('beds'), told('beds')[-900:])
+
     # ---------- the others go on meanwhile ----------
     built('at1', 'icons', th, 'icons'); r2 = rth('at1', 'icons'); status[r2] = 'running'; look()
     reviewed('at1', 'icons', tried='Opened a plan and saw the icons on every plant.', critical=[], rest=[{'title': 'Icons for herbs', 'text': 'Herbs share\n one icon.'}, {'text': 'no title'}, 'junk'],
-             read=[{'place': 'src/icons.js:12', 'why': 'One wrong name shows no icon at all.'}])
+             built={'head': 'One picture\n for all', 'text': ['Every icon is cut from one picture.', '', 7], 'numbers': {'rows': [{'name': 'Files', 'now': '1'}, {'name': 'no now'}]}, 'watch': '', 'junk': 1})
     rv = tv('at1', 'icons')['review']
     ok('one with nothing critical goes to the line at once, though it finished second', tv('at1', 'icons')['state'] == 'merging' and tv('at1', 'beds')['state'] == 'reviewing' and not to(th['icons']), view('at1'))
-    ok('its report is there, cleaned: what it tried, the rest, the places to read', rv['tried'] == 'Opened a plan and saw the icons on every plant.' and rv['rest'] == [{'title': 'Icons for herbs', 'text': 'Herbs share one icon.'}] and rv['read'] == [{'place': 'src/icons.js:12', 'why': 'One wrong name shows no icon at all.'}]
+    ok('its report is there, cleaned: what it tried, the rest, and how it was built, told by the reviewer since nobody had', rv['tried'] == 'Opened a plan and saw the icons on every plant.' and rv['rest'] == [{'title': 'Icons for herbs', 'text': 'Herbs share one icon.'}] and rv['built'] == {'head': 'One picture for all', 'text': ['Every icon is cut from one picture.'], 'numbers': {'rows': [{'name': 'Files', 'before': '', 'now': '1'}]}, 'by': 'told'}
        and rv['critical'] == [] and 'picture' not in rv and abs(rv['at'] - ms()) < 60000, rv)
     mt = view('at1')['merge']['thread']; status[mt] = 'running'
     ok('its copy is there until the merge', 'attack/20261226-icons-review' in branches())
@@ -252,9 +255,13 @@ try:
     ok('the watcher says it can, and which tasks get no review', json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))['looking'] == 1 and sorted(view('at3')['unpicked']) == ['e', 'f'] and view('at3')['whole'] == 'wave', view('at3'))
     built('at3', 'e', th, 'fence')
     ok('one that was not picked merges without a review, though the attack has some', tv('at3', 'e')['state'] == 'merging' and 'review' not in tv('at3', 'e'), tv('at3', 'e'))
-    mt = view('at3')['merge']['thread']; status[mt] = 'running'; tune('at3', do='look', key='f', on=True); look(); built('at3', 'f', th, 'gate')
+    mt = view('at3')['merge']['thread']; status[mt] = 'running'; tune('at3', do='look', key='f', on=True); look(); STORY = {'head': 'A gate with no hinge', 'text': ['It slides.']}; built('at3', 'f', th, 'gate', built=STORY)
     ok('picked while it runs, it is', view('at3')['unpicked'] == ['e'] and tv('at3', 'f')['state'] == 'reviewing', view('at3'))
-    reviewed('at3', 'f', tried='Opened it.', critical=[], rest=[], read=[]); merged('at3', 'e', '1.1.0')
+    ok('its builder told how it was built: the reviewer is told where, to hold it against the code', str(rfile('at3', 'task-f.json')) in starts()[-1]['message'] and 'It slides' not in starts()[-1]['message'], starts()[-1]['message'])
+    ok('one that gets no review is asked for no story', '"built"' not in told('e'))
+    reviewed('at3', 'f', tried='Opened it.', critical=[], rest=[], built=STORY)
+    ok('copied as it was, it is the builder\'s, checked', tv('at3', 'f')['review']['built'] == {**STORY, 'by': 'checked'}, tv('at3', 'f')['review'])
+    merged('at3', 'e', '1.1.0')
     status[mt] = 'running'; n = len(starts()); merged('at3', 'f', '1.1.1')
     v, s = lk('at3', 'whole'), starts()[-1]
     ok('as the full tests begin, a second Claude looks at all of it together, on the model of the reviews', view('at3')['state'] == 'finishing' and len(starts()) == n + 1 and helper.made_by(s['message']) == 'look_prompt' and v['state'] == 'reviewing'
@@ -264,9 +271,9 @@ try:
     status[v['thread']] = 'running'; result('at3', 'finish.json', {'result': 'tested'}); status[mt] = 'idle'; n = len(to(mt)); look()
     ok('tested, the push waits for the review', view('at3')['state'] == 'finishing' and view('at3')['finish']['state'] == 'review' and len(to(mt)) == n, view('at3')['finish'])
     rfile('at3', 'review-whole.png').write_bytes(b'\x89PNG\r\n\x1a\n' + b'0' * 40)
-    said('at3', 'whole', critical=[{'title': 'The gate opens into the fence', 'why': 'You cannot get in.'}], rest=[{'title': 'Paint the gate'}]); look()
+    said('at3', 'whole', critical=[{'title': 'The gate opens into the fence', 'why': 'You cannot get in.'}], rest=[{'title': 'Paint the gate'}], built=STORY); look()
     v = lk('at3', 'whole')
-    ok('a real problem goes to the merge conversation, which has the folder', helper.made_by(to(mt)[-1]) == 'look_fix_prompt' and len(to(mt)) == n + 1 and v['state'] == 'fixing' and view('at3')['finish']['state'] == 'fixing' and v['review']['picture'] == 'review-whole.png', (v, view('at3')['finish']))
+    ok('a real problem goes to the merge conversation, which has the folder', helper.made_by(to(mt)[-1]) == 'look_fix_prompt' and len(to(mt)) == n + 1 and v['state'] == 'fixing' and view('at3')['finish']['state'] == 'fixing' and v['review']['picture'] == 'review-whole.png' and 'built' not in v['review'], (v, view('at3')['finish']))
     status[mt] = 'running'; look(); status[mt] = 'idle'; result('at3', 'fix-whole.json', {'result': 'fixed'}); look()
     ok('fixed with nothing committed is not fixed, and nothing is pushed', lk('at3', 'whole')['state'] == 'stopped' and len(to(mt)) == n + 1, lk('at3', 'whole'))
     go('at3', 'whole'); look()
@@ -277,7 +284,7 @@ try:
     status[mt] = 'running'; look(); status[mt] = 'idle'; result('at3', 'finish.json', {'result': 'committed'}); look(2)
     ok('and the attack is over, its review kept for the city and its conversation settled', view('at3')['state'] == 'finished' and lk('at3', 'whole')['review']['rest'] == [{'title': 'Paint the gate'}] and (v['thread'], 'settle') in settled, view('at3')['finish'])
 
-    th = attack('at4', [{**T('g', 'Plant a hedge'), 'look': False}], review=True, whole='final', since='at3'); status.update({v: 'running' for v in th.values()}); look(); built('at4', 'g', th, 'hedge')
+    th = attack('at4', [{**T('g', 'Plant a hedge'), 'look': False}], review=True, whole='final', since='at3'); status.update({v: 'running' for v in th.values()}); look(); built('at4', 'g', th, 'hedge', built=STORY)
     mt = view('at4')['merge']['thread']; status[mt] = 'running'; merged('at4', 'g', '1.2.0'); v = lk('at4', 'whole')
     ok('the final result is looked at from where the first wave began', first + '..' in starts()[-1]['message'] and '(1.1.0)' in starts()[-1]['message'] and v['of'] == 'final', starts()[-1]['message'][:700])
     status[v['thread']] = 'running'; look(); status[v['thread']] = 'failed'; runs = local / 'Nullovation City' / 't3-looks.json'
@@ -296,7 +303,8 @@ try:
     ok('a merged task is reviewed when he asks: its own commit, in a copy of its own, and what it asked', got['ok'] and got['thread'] == lk('at4', 'g')['thread'] and len(starts()) == n + 1 and helper.made_by(m) == 'look_prompt'
        and git(repo, 'rev-parse', hedge + '^') + '..' + hedge in m and '> Beds sit on a grid.' in m, (got, m[:600]))
     ok('asked for twice, it is one review', not by_hand('hand2', 'task', 'g', attack='at4')['ok'] and len(starts()) == n + 1)
-    n = len(sends()); said('at4', 'g', critical=[{'title': 'The hedge eats the path'}])
+    n = len(sends()); said('at4', 'g', critical=[{'title': 'The hedge eats the path'}], built={**STORY, 'text': ['It swings.']})
+    ok('a story the reviewer changed says it was put right', lk('at4', 'g')['review']['built'] == {'head': STORY['head'], 'text': ['It swings.'], 'by': 'righted'}, lk('at4', 'g')['review'])
     ok('the attack being over, what it found comes to him: nothing starts by itself', lk('at4', 'g')['state'] == 'done' and lk('at4', 'g')['review']['critical'] and not lk('at4', 'g')['review'].get('fixedAt') and len(sends()) == n, lk('at4', 'g'))
 
     (repo / 'pond.txt').write_text('a pond\n', encoding='utf-8'); (repo / 'mine.txt').write_text('not part of it\n', encoding='utf-8'); edit(repo, 'nine', 'nine and a half'); git(repo, 'add', 'mine.txt')
@@ -326,7 +334,8 @@ try:
     # ---------- the skill says the same ----------
     skill = ROOT / '.claude' / 'skills' / 'nullovation-city'; text = (skill / 'references' / 'review.md').read_text(encoding='utf-8'); import re
     ex = json.loads(re.search(r'```json\n(\{ "result": "reviewed".*?)```', text, re.S).group(1)); asked = next(c['message'] for c in starts() if helper.made_by(c['message']) == 'review_prompt')
-    ok('the skill\'s review file asks for what the watcher reads, and as many of each', set(ex) == {'result', 'tried', 'critical', 'rest', 'read'} and all('"' + k + '"' in asked for k in ex) and 'At most 8' in text and 'at most 8.' in asked and 'at most 5.' in asked)
+    ok('the skill\'s review file asks for what the watcher reads, and as many of each', set(ex) == {'result', 'tried', 'critical', 'rest', 'built'} and all('"' + k + '"' in asked for k in ex) and 'At most 8' in text and 'at most 8.' in asked)
+    ok('how it was built is written the same in the builder\'s file, the reviewer\'s and the watcher\'s words', all('"' + k + '"' in asked and '"' + k + '"' in (skill / 'references' / 'attack.md').read_text(encoding='utf-8') for k in ex['built']))
     ok('it is read for a review alone, and the attack file says how what it found is fixed', '# Attack review:' in (skill / 'SKILL.md').read_text(encoding='utf-8'))
 finally:
     httpd.shutdown()
