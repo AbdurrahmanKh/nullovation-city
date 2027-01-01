@@ -158,6 +158,8 @@ const Attack = (() => {
   /* the tasks of a wave to come that are still open, and how many tasks the attack has, those to come too (A2: 2/11) */
   const waveTasks = (p, w) => w.tasks.map(x => taskOf(p, x)).filter(t => t && isOpenTask(t));
   const sizeOf = ({ p, a }) => (a.one ? OneClick.count(a) : inIt(a).length) + laterOf(a).reduce((n, w) => n + waveTasks(p, w).length, 0);
+  /* the attack a message waits for (76-later.js): its folder, and whether waves are left that only you start */
+  const holds = p => { const r = runOf(p); return r ? { folder: r.a.folder, hand: !r.a.auto && laterOf(r.a).some(w => waveTasks(r.p, w).length) } : null; };
   /* a task a running attack still works on */
   const has = t => !!t && live().some(r => r.a.tasks.some(x => x.id === t.id && !x.merged && !x.let));
   /* A round this attack waits on for the task: not closed with Done Answering, and not one answered before the task
@@ -2848,7 +2850,7 @@ const Attack = (() => {
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
-  return { init, open, openOn, close, toggle, isOpen, building: () => { const r = here(); return r ? r.p.id : st.pid; }, shown, refresh, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, tally, cardButton,
+  return { init, open, openOn, close, toggle, isOpen, building: () => { const r = here(); return r ? r.p.id : st.pid; }, shown, refresh, holds, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, tally, cardButton,
     /* I'm leaving and I'm back, for the leader's commands inside a building: whether it can be told there, whether it was, and telling it */
     leaving: p => { const r = runOf(p); return r && canTell(r, viewOf(r.a)) ? { on: toldTo(r.a), name: leadName(News.speakerOf(p)) } : null; }, tell: (p, on) => { const r = runOf(p); return r ? tell(r, on) : null; }, has, waitsOn, holdRound, sendRead, takeWaves, undoWaves, quietTry, hushed, leadName, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
     /* what an attack a leader made by itself shares with the rest of the panel (75-oneclick.js) */

@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.7 (2027-01-01)
+
+A message to a leader can be sent later (his task "send the prompt after a time", Send Later, Round 1).
+- **Send later,** in the three dots of the leader's box: in the morning at 8:00 AM, once the attack here is over, or at a time you pick. In any conversation or a new talk, with its pictures and files.
+- **A small clock with a count** beside the three dots opens a screen of every message that waits in the building, with Send now, Change time and an x, which puts the words back in the box.
+- **The list of conversations** shows the hour a waiting message goes.
+- **The city can be closed:** the T3 watcher holds the messages and sends each once. With T3 closed then, it goes as soon as T3 opens, and a small line says what it was for.
+- **A task ticked off or deleted** takes its waiting message back, and it waits again once the task is back.
+- **The T3 setup** (20) runs once more on the PC. Until then the hours are greyed and say so.
+
 ## 1.2.6 (2027-01-01)
 
 An attack ends with a street party of its own (his task "The attack celebration is a bit different from normal celeb", The Attack Celebration, Round 1). A milestone's party is as it was.

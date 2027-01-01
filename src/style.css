@@ -2749,6 +2749,53 @@ textarea.field.ch-in-box { flex: 1; min-width: 0; height: 38px; min-height: 38px
 .ch-menu button:hover, .ch-menu button:focus-visible { background: var(--hover); }
 .ch-menu b { font-weight: 500; font-size: 13.5px; }
 .ch-menu span { font-size: 12px; color: var(--muted); }
+/* send later (Send Later, Round 1; 76-later.js): the hours in the three dots, one small clock with how many wait, and the
+   screen of them in place of the conversation. Violet is what waits, red what could not go. */
+.ch-more { display: flex; flex: none; }
+.ch-box-row:has(.sl-menu) { position: relative; }
+.ch-more:has(.sl-menu) { position: static; }
+.ch-menu.sl-menu { box-sizing: border-box; width: min(350px, 100%); }
+.sl-menu .off { opacity: .55; cursor: default; }
+.sl-menu .sl-row.off:hover { background: none; }
+.sl-h { display: flex; align-items: center; gap: 7px; margin: 0; padding: 8px 10px 5px; font-size: 12px; color: #CDBFF5; }
+.sl-h > span { display: inline-flex; color: inherit; }
+.sl-h i { margin-inline-start: auto; font-style: normal; color: var(--muted); }
+.ch-menu .sl-row, .sl-times .sl-row { display: flex; align-items: baseline; gap: 12px; width: 100%; padding: 7px 10px; text-align: start; color: var(--ink); background: none; border: 0; }
+.sl-times .sl-row:hover, .sl-times .sl-row:focus-visible { background: var(--hover); }
+.sl-row b { flex: none; font-weight: 500; font-size: 13.5px; }
+.sl-row span { margin-inline-start: auto; font-size: 12px; color: var(--muted); text-align: end; }
+.sl-row.sl-pick { border-top: 1px solid var(--rule); }
+.sl-form { display: grid; gap: 8px; padding: 6px 10px 10px; }
+.sl-days { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.sl-days input.field { min-width: 0; height: 32px; padding: 4px 7px; box-sizing: border-box; font-size: 13px; }
+.sl-days .sl-date { flex: 1; width: 0; }
+.sl-days .sl-time { flex: none; width: 124px; }
+.sl-days .sl-chip { flex: none; display: inline-block; width: auto; height: 32px; padding: 0 10px; font-size: 13px; color: var(--ink-soft); background: #16121F; border: 0; box-shadow: 0 0 0 1px #5B5278; }
+.sl-days .sl-chip.on { color: #FFFFFF; background: #4B3D7A; box-shadow: 0 0 0 1px #B9A4F2; }
+.sl-days .btn.sl-ok { flex: 1; display: inline-block; width: auto; height: 32px; padding: 0 8px; text-align: center; white-space: nowrap; font: 500 13px/1 var(--f-body); background: var(--accent-btn); color: #FFFFFF; }
+.sl-days .btn.sl-ok:disabled { background: #3A3354; color: var(--muted); }
+.ch-more > .icon-btn.sl-count { display: inline-flex; align-items: center; gap: 4px; width: auto; padding: 0 5px; color: #CDBFF5; }
+.sl-count svg { display: block; }
+.sl-count b { font: 600 12.5px/1 var(--f-body); font-variant-numeric: tabular-nums; }
+.sl-back { flex: none; width: 32px; height: 32px; margin-inline-start: -8px; }
+.sl-back svg { transform: scaleX(-1); }
+.sl-all { flex: 1; min-height: 0; overflow-y: auto; display: grid; align-content: start; grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 14px 16px 18px; background: var(--flow); scrollbar-width: thin; }
+.sl-one { min-width: 0; padding: 10px 12px 11px; background: #241E38; box-shadow: inset 3px 0 0 #B9A4F2; }
+.sl-one.bad { box-shadow: inset 3px 0 0 #FF4D5E; }
+.sl-top { display: flex; align-items: baseline; gap: 7px; min-width: 0; font-size: 13.5px; }
+.sl-top b { flex: none; font-weight: 600; color: #D9CDF8; }
+.sl-one.bad .sl-top b, .sl-one.bad .sl-ic { color: #FF9AA5; }
+.sl-ic { flex: none; align-self: center; display: inline-flex; color: #B9A4F2; }
+.sl-to { min-width: 0; margin-inline-start: auto; padding: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 400 12.5px/1.4 var(--f-body); color: var(--muted); background: none; border: 0; }
+button.sl-to { text-decoration: underline; text-decoration-color: #5B5278; text-underline-offset: 3px; cursor: pointer; }
+button.sl-to:hover { color: var(--ink); }
+.sl-why { margin: 6px 0 0; font-size: 13px; color: #FFB3BC; overflow-wrap: anywhere; }
+.sl-words { margin: 6px 0 9px; max-height: 220px; overflow-y: auto; font-size: 14.5px; line-height: 1.5; overflow-wrap: anywhere; scrollbar-width: thin; }
+.sl-words p { margin: 0; min-height: 1.1em; }
+.sl-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.sl-acts .sl-x { margin-inline-start: auto; }
+.sl-times { max-width: 380px; margin-top: 8px; background: #2F2847; box-shadow: 0 0 0 1px #5B5278; }
+.sl-late { grid-column: 1 / -1; margin: 4px 2px 0; font-size: 12px; color: var(--muted); text-align: end; }
 .ch-agent { position: relative; margin-top: 7px; font-size: 12.5px; }
 .ch-agent .oc-agent { width: fit-content; max-width: 100%; }
 .ch-agent .oc-folder-pick { width: auto; max-width: calc(100% + 12px); }

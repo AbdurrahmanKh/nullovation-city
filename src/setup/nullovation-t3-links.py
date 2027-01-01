@@ -185,6 +185,12 @@ The watcher also says which version of the city's skill claude.ai has (his task 
 itself"): Claude Code keeps a copy of your account's skills in ~/.claude, renewed as a session starts, and the version is
 read from there. It only reads, and asks claude.ai nothing.
 
+A message from a leader's panel can wait for its hour, or for the building's attack to be over (his task "send the prompt
+after a time"): its send says when, and the helper puts it aside in %LOCALAPPDATA%\\Nullovation City\\t3-later.json rather
+than handing it to T3, so what goes later is what you sent with your click. The watcher sends it when it is due, or as soon
+as T3 is open after that: as the next turn of a busy conversation, and never while Claude waits for your answer there.
+Another time, Send now and taking it back are asks (t3/later-<id>.json) that name the message and nothing to say.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -193,10 +199,10 @@ open, or its background service). The Claude folder is the one the Claude Code a
 
 Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the task's copy itself).
 """
-import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
+import base64, contextlib, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 19                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 20                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -686,6 +692,223 @@ def start_thread(s):
             'env': environment_id(), **({'added': True} if added else {}), **({'effort': effort} if effort else {}), **({'ultracode': True} if code else {})}
 
 
+def hand_over(s, tell):
+    """A checked send, given to T3 the way it asks; what T3 said, told to tell as soon as it is known."""
+    files = s['files']
+    if s['action'] == 'answer':
+        answer = answer_question(s, tell)
+    elif s['thread']:                             # Queue waits in T3's own queue, which takes no files: it says where they are saved
+        now = s['action'] == 'reply' and (s['mode'] == 'steer' or (files and s['mode'] == 'auto'))
+        answer = deliver(s, tell) if now else send_to_thread({**s, 'message': with_lines(s['message'], files)})
+    else:
+        answer = start_with_files(s, tell) if files else start_thread(s)
+    if answer and answer.get('ok') and files:
+        answer = {**answer, 'files': len(files)}
+    if answer:
+        tell(answer)
+    return tell.told or {}
+
+
+# ---------- a message that waits for its hour (his task "send the prompt after a time"; Send Later, Round 1) ----------
+# The click is his, and so are the words: the helper takes the send as it takes any, checks it, and keeps it in AppData
+# rather than in the Claude folder, so nothing written in that folder changes what goes later. An ask of the city's names
+# the message and what to do with it. The watcher sends each once: what it was sending when it stopped is never sent
+# again by itself, and says so.
+
+LATER_FILE = 't3-later.json'
+LATER_AHEAD = 370 * 86400000                  # ms: the furthest hour a message can wait for
+LATER_LATE = 180000                           # ms past its hour from which it was late, and says why
+LATER_OFF = 2 * 86400000                      # ms: one a tick took back is kept this long, for Undo
+LATER_SENT = 7 * 86400000                     # ms: the city is told of one that went this long
+LATER_MOST = 100
+LATER_DOES = ('time', 'now', 'drop', 'tick', 'untick', 'hand')
+
+
+def read_when(x):
+    """When a message goes: { kind: at, at } or { kind: attack, folder }, once the attack in that folder is over; None when
+    it is neither."""
+    now = time.time() * 1000
+    if not isinstance(x, dict):
+        return None
+    if x.get('kind') == 'at' and isinstance(x.get('at'), (int, float)) and not isinstance(x['at'], bool) and now - 60000 <= x['at'] <= now + LATER_AHEAD:
+        return {'kind': 'at', 'at': int(x['at'])}
+    if x.get('kind') == 'attack' and isinstance(x.get('folder'), str) and os.path.isabs(x['folder']):
+        return {'kind': 'attack', 'folder': x['folder'], **({'hand': True} if x.get('hand') is True else {})}
+    return None
+
+
+def read_later():
+    d = load_json(local_dir() / LATER_FILE) or {}
+    rows = lambda k: [x for x in d[k] if isinstance(x, dict) and isinstance(x.get('id'), str)] if isinstance(d.get(k), list) else []
+    return {'waits': [x for x in rows('waits') if isinstance(x.get('send'), dict) and isinstance(x.get('when'), dict)], 'sent': rows('sent')}
+
+
+def keep_later(change):
+    """The messages that wait, changed in one go, since the helper and the watcher both write them."""
+    with alone('t3-later'):
+        d = read_later()
+        was = json.dumps(d)
+        change(d)
+        if json.dumps(d) != was:
+            tmp = (local_dir() / LATER_FILE).with_suffix('.tmp')
+            tmp.write_text(json.dumps(d), encoding='utf-8')
+            os.replace(tmp, local_dir() / LATER_FILE)
+    return d
+
+
+def put_aside(d):
+    """A send for later, kept until the watcher sends it: what the helper answers the city."""
+    when = read_when(d['later'])
+    if not when or d.get('action') == 'answer':
+        return {'ok': False, 'error': 'That hour is over. Pick another.'}
+    about = {k: d['later'][k][:most] for k, most in (('pid', 80), ('tid', 80), ('ask', 20000)) if isinstance(d['later'].get(k), str) and d['later'][k]}
+    full = []
+    def add(x):
+        if len(x['waits']) >= LATER_MOST:
+            full.append(1)
+        else:
+            x['waits'].append({'id': d['id'], 'made': int(time.time() * 1000), 'when': when, **about, 'send': {k: v for k, v in d.items() if k != 'later'}})
+    keep_later(add)
+    return {'ok': False, 'error': str(LATER_MOST) + ' messages wait already.'} if full else {'ok': True, 'later': d['id']}
+
+
+def later_files():
+    """The files the messages that wait hold, which stay in t3/files until they go."""
+    return {f.get('file') for x in read_later()['waits'] for f in (x['send'].get('files') or []) if isinstance(f, dict)}
+
+
+def take_laters(folder):
+    """The city's asks about a message that waits (t3/later-<id>.json): another time, now, or back; back for a tick of its
+    task, and waiting again when that is undone; and whether its attack still has waves only you start (hand)."""
+    return take_asks(folder, 'later', 't3-later-ask', lambda d: d.get('do') in LATER_DOES and named(d, 'message')
+                     and (d['do'] != 'time' or read_when(d.get('when')) is not None) and (d['do'] != 'hand' or isinstance(d.get('on'), bool)))
+
+
+class Later:
+    """Sends each message that waits once it is due, and says what waits and what went."""
+
+    def __init__(self, folder):
+        self.folder = folder
+
+    def one(self, ident, change):
+        """One that waits, changed: change(it) returns False to take it away."""
+        def go(d):
+            d['waits'] = [x for x in d['waits'] if x['id'] != ident or change(x) is not False]
+        keep_later(go)
+
+    def mark(self, ident, **to):
+        """Values put on one that waits; None takes one off."""
+        def change(x):
+            x.update(to)
+            for k in [k for k, v in to.items() if v is None]:
+                del x[k]
+        self.one(ident, change)
+
+    def asked(self, d, now):
+        do = d['do']
+        def change(x):
+            if do == 'drop':
+                return False
+            if do == 'time':
+                for k in ('why', 'asks', 'now'):
+                    x.pop(k, None)
+                x['when'] = read_when(d['when'])
+            elif do == 'now':
+                x.pop('why', None)
+                x['now'] = True
+            elif do == 'tick':
+                x.setdefault('off', now)
+            elif do == 'untick':
+                x.pop('off', None)
+                if x['when']['kind'] == 'at' and x['when']['at'] < now:
+                    return False                  # its hour went by while the task was ticked: nothing is sent late for that
+            elif x['when']['kind'] == 'attack':
+                x['when'].pop('hand', None)
+                if d['on']:
+                    x['when']['hand'] = True
+        self.one(d['message'], change)
+
+    @staticmethod
+    def over(when):
+        """Whether the attack a message waits for is over: none at work in its folder, and no wave of it to come, by itself
+        or by you."""
+        runs = read_attacks()
+        return not when.get('hand') and not any(any(same_path(x.get('folder'), when['folder']) for x in (r, home_of(r))) and (r.get('state') != 'finished' or r.get('then')) for r in runs.values())
+
+    def step(self, w, running):
+        """One look: the city's asks, then what is due. Returns what watch.json says of it."""
+        now = int(time.time() * 1000)
+        for d in take_laters(self.folder):
+            self.asked(d, now)
+        if (local_dir() / LATER_FILE).exists():
+            keep_later(self.tend)
+            busy = set()
+            for x in sorted(read_later()['waits'], key=lambda x: (x['when'].get('at') or 0, x.get('made') or 0)):
+                self.move(w, x, now, running, busy)
+        d = read_later()
+        out = {}
+        if d['waits']:
+            out['later'] = [self.view(x) for x in d['waits']]
+        if d['sent']:
+            out['laterSent'] = d['sent']
+        return out
+
+    @staticmethod
+    def tend(d):
+        now = time.time() * 1000
+        d['waits'] = [x for x in d['waits'] if not x.get('off') or now - x['off'] < LATER_OFF]
+        d['sent'] = [x for x in d['sent'] if now - (x.get('at') or 0) < LATER_SENT]
+        for x in d['waits']:
+            if x.pop('sending', None):            # the watcher was stopped in the middle of it: it may have gone
+                x['why'] = 'The PC or the watcher stopped while it was being sent. Look in the conversation before you send it again.'
+
+    @staticmethod
+    def view(x):
+        s = x['send']
+        return {'id': x['id'], 'made': x.get('made') or 0, 'when': x['when'], **{k: x[k] for k in ('pid', 'tid', 'ask', 'off', 'why', 'asks') if x.get(k)}, 'project': str(s.get('project') or ''), 'thread': str(s.get('thread') or ''),
+                'title': str(s.get('title') or ''), 'text': '' if x.get('ask') else str(s.get('message') or ''), **({'files': s['files']} if s.get('files') else {})}
+
+    def move(self, w, x, now, running, busy):
+        when, tid = x['when'], str(x['send'].get('thread') or '')
+        if x.get('off') or x.get('why'):
+            return
+        if not (x.get('now') or (when['at'] <= now if when['kind'] == 'at' else self.over(when))):
+            return
+        if not running or tid in busy:            # one a look into a conversation, so the next goes after it
+            return
+        status = w.status(tid) if tid else ''
+        if status == 'waiting':                   # Claude waits for your answer there, and a message would be taken for it
+            if not x.get('asks'):
+                self.mark(x['id'], asks=True)
+            return
+        busy.add(tid or x['id'])
+        self.mark(x['id'], sending=True)
+        answer = self.send({**x['send'], 'at': now, **({'mode': 'queue' if status in ACTIVE else 'auto'} if tid else {})})
+        if answer.get('down'):                    # T3 closed just then: it waits for it to open
+            self.mark(x['id'], sending=None)
+            return
+        if not answer.get('ok'):
+            self.mark(x['id'], sending=None, now=None, why=str(answer.get('error') or 'T3 did not take it.')[:300])
+            return
+        late = '' if x.get('now') or when['kind'] != 'at' or now - when['at'] < LATER_LATE else 'asks' if x.get('asks') else 'closed'
+        went = {'id': x['id'], 'at': now, 'thread': str(answer.get('thread') or tid), 'env': str(answer.get('env') or ''), **({'message': answer['message']} if answer.get('message') else {}),
+                **({'new': True} if not tid else {}), **{k: x[k] for k in ('pid', 'ask') if x.get(k)}, **({'late': late, 'was': when['at']} if late else {})}
+        def done(d):
+            d['waits'] = [y for y in d['waits'] if y['id'] != x['id']]
+            d['sent'].append(went)
+        keep_later(done)
+        watch_log('Sent at its time: ' + x['id'])
+
+    def send(self, d):
+        s, why = read_send(d, d.get('id'), self.folder)
+        if not s:
+            return {'ok': False, 'error': why}
+        def tell(answer):
+            tell.told = answer
+        tell.told = None
+        return hand_over(s, tell)
+
+
 def open_link(link):
     m = LINK.match(str(link).strip())
     if not m:
@@ -732,24 +955,16 @@ def open_link(link):
         tell.told = answer
         write_answer(folder, ident, answer)
     tell.told = None
-    files = s['files']
-    if s['action'] == 'answer':
-        answer = answer_question(s, tell)
-    elif s['thread']:                             # Queue waits in T3's own queue, which takes no files: it says where they are saved
-        now = s['action'] == 'reply' and (s['mode'] == 'steer' or (files and s['mode'] == 'auto'))
-        answer = deliver(s, tell) if now else send_to_thread({**s, 'message': with_lines(s['message'], files)})
-    else:
-        answer = start_with_files(s, tell) if files else start_thread(s)
-    if answer and answer.get('ok') and files:
-        answer = {**answer, 'files': len(files)}
-    if answer:
+    if d.get('later') is not None:                # for its hour: put aside, and the watcher sends it
+        answer = put_aside(d)
         tell(answer)
-    answer = tell.told or {}
+    else:
+        answer = hand_over(s, tell)
     try:
         taken.unlink()
     except Exception:
         pass
-    note(('Sent ' if answer.get('ok') else 'Not sent ') + ident + (' to T3 thread ' + s['thread'] if s['thread'] else ' to T3 in ' + s['folder']) + ': '
+    note(('Put aside ' if answer.get('later') else 'Sent ' if answer.get('ok') else 'Not sent ') + ident + (' to T3 thread ' + s['thread'] if s['thread'] else ' to T3 in ' + s['folder']) + ': '
          + (answer.get('thread') or answer.get('error') or ''))
     return 0 if answer.get('ok') else 1
 
@@ -1262,13 +1477,11 @@ def write_attacks(runs):
     os.replace(tmp, out)
 
 
-def keep_attacks(change):
-    """The attacks' file changed in one go (1.0.25). The helper that starts an attack and the watcher that moves the others
-    along are two programs, each at its own for a minute or more, and either would write over what the other did
-    meanwhile. So each reads the file again at the end, puts in what is its own, and leaves the rest as it finds it. The
-    lock is held for that moment only, and goes with the program that holds it."""
+@contextlib.contextmanager
+def alone(name):
+    """A file of the watcher's in AppData, held by this program for the moment it changes it."""
     local_dir().mkdir(parents=True, exist_ok=True)
-    with open(local_dir() / 't3-attacks.lock', 'a+') as lock:
+    with open(local_dir() / (name + '.lock'), 'a+') as lock:
         held = False
         try:
             if sys.platform == 'win32':
@@ -1280,15 +1493,24 @@ def keep_attacks(change):
                 fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
             held = True
         except OSError:
-            watch_log('Another program held the attacks\' file for long: written without waiting for it.')
+            watch_log('Another program held ' + name + ' for long: written without waiting for it.')
         try:
-            runs = read_attacks()
-            change(runs)
-            write_attacks(runs)
+            yield
         finally:
             if held and sys.platform == 'win32':
                 lock.seek(0)
                 msvcrt.locking(lock.fileno(), msvcrt.LK_UNLCK, 1)
+
+
+def keep_attacks(change):
+    """The attacks' file changed in one go (1.0.25). The helper that starts an attack and the watcher that moves the others
+    along are two programs, each at its own for a minute or more, and either would write over what the other did
+    meanwhile. So each reads the file again at the end, puts in what is its own, and leaves the rest as it finds it. The
+    lock is held for that moment only, and goes with the program that holds it."""
+    with alone('t3-attacks'):
+        runs = read_attacks()
+        change(runs)
+        write_attacks(runs)
 
 
 def take_in(run, other):
@@ -3185,7 +3407,7 @@ class Shown:
         """What no conversation kept here shows any more goes, three weeks after it came."""
         if not self.dir.is_dir():
             return
-        shown = set()
+        shown = later_files()                     # and what waits with a message for its hour
         for f in chats.glob('*.json'):
             shown.update(re.findall(r'"([a-z0-9][a-z0-9_-]{3,120}\.[a-z0-9]{1,10})"', f.read_text(encoding='utf-8', errors='replace')))
         for f in self.dir.iterdir():
@@ -3673,6 +3895,7 @@ class Watcher:
         self.chats, self.helpers = Chats(folder), Helpers()
         self.looked = Looked(folder, 1e9 if once else LOOKED_READ)       # what each task of an attack looks like
         self.cafe = CafeRuns(folder)             # the Nullovation Cafe's talks, started by the clock or when the city asks
+        self.later = Later(folder)               # the messages that wait for their hour
         self.once = once
         self.usage = Usage(1e9 if once else USAGE_READ)
         self.folder, self.mcp, self.roots, self.rooted, self.last, self.wrote, self.beat = folder, None, {}, 0, {}, '', 0.0
@@ -5677,6 +5900,13 @@ class Watcher:
             out[f] = had[1]
         return out
 
+    def laters(self, running):
+        try:
+            return self.later.step(self, running)
+        except Exception as e:
+            watch_log('The messages for later failed: ' + str(e))
+            return {}
+
     def look(self):
         """One look: T3's threads while it is open, else that it is closed, and since 0.1.98 the city's asks to settle
         threads taken, and done while T3 is open. Returns the seconds until the next."""
@@ -5744,6 +5974,7 @@ class Watcher:
         except Exception as e:
             watch_log('Reading the skill failed: ' + str(e))
         settles['using'] = 1                      # this watcher reads it: the city says to run the setup again without
+        settles['sendsLater'] = 1                 # and it sends a message at its hour
         settles['cafe'] = 1                       # it starts Claude on the Nullovation Cafe's talk, by the clock and when asked
         if not rt:
             self.mcp = None
@@ -5755,6 +5986,7 @@ class Watcher:
                 settles['attacks'] = self.attacks(False)
             except Exception as e:
                 watch_log('Reading the attacks failed: ' + str(e))
+            settles.update(self.laters(False))
             self.write({'running': False, 'threads': [], **settles})
             return REST_EVERY
         try:
@@ -5783,6 +6015,7 @@ class Watcher:
                 settles['attacks'] = self.attacks(True, take_goes(self.folder), take_lets(self.folder), take_tunes(self.folder), take_ones(self.folder))
             except Exception as e:
                 watch_log('Running the attacks failed: ' + str(e))
+            settles.update(self.laters(True))
             try:
                 settles['cafeState'] = self.cafe.step(self, True)
             except Exception as e:
@@ -5791,7 +6024,7 @@ class Watcher:
         except Exception as e:
             self.mcp = None                       # T3 restarted, or a key it no longer takes: connect again next time
             watch_log('A look failed: ' + str(e))
-            self.write({'running': True, 'error': str(e)[:200], 't3': str(rt.get('serverVersion') or ''), 'threads': [], **settles})
+            self.write({'running': True, 'error': str(e)[:200], 't3': str(rt.get('serverVersion') or ''), 'threads': [], **self.laters(False), **settles})
         return WATCH_EVERY
 
 
@@ -6075,6 +6308,9 @@ let-<id>.json and tune-<id>.json are the city's asks to carry on with a task, to
 to change the model a task runs on. commit-check.json names the commit messages waiting on the city's cards, and the
 watcher says which are in git already, reading it only. update-<id>.json asks for a newer setup, once you allowed it in
 the city: it names a setup and its number, and the watcher takes that one from the city's repository on GitHub.
+
+A message you sent for later is not kept here but in AppData, by the watcher, which sends it at its hour; later-<id>.json
+asks for another time, to send it now or to take it back.
 
 chats/ holds Claude's T3 conversations whole, one file each, for the city's panel to show: your messages and Claude's.
 chat-open.json says which one the city shows now, and chat-ask-<id>.json asks to stop Claude's turn there or to change

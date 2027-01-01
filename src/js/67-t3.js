@@ -414,7 +414,7 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.tracks, d.leaving, d.oneClick, d.setup, d.updating, d.updated, d.updateFailed, d.skill]]);
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.tracks, d.leaving, d.oneClick, d.setup, d.updating, d.updated, d.updateFailed, d.skill, d.sendsLater, d.later, d.laterSent]]);
         moved = !watched || watched.sig !== sig;
         watched = { at: d.at, setup: d.setup, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
@@ -425,6 +425,8 @@ const T3 = (() => {
         const ups = k => (Array.isArray(d[k]) ? d[k].filter(x => x && typeof x.id === 'string' && typeof x.at === 'number') : []);
         watched.updates = d.updating === 1 ? { done: ups('updated').filter(x => typeof x.to === 'number'), failed: ups('updateFailed').filter(x => typeof x.setup === 'number' && typeof x.why === 'string') } : null;
         watched.skill = d.skill && typeof d.skill.version === 'string' && typeof d.skill.at === 'number' ? d.skill : null;   // the city's skill on claude.ai
+        watched.sendsLater = d.sendsLater === 1;                             // it holds a message for its hour (76-later.js)
+        watched.later = { waits: laterRows(d.later), sent: (Array.isArray(d.laterSent) ? d.laterSent : []).filter(x => x && typeof x.id === 'string' && typeof x.thread === 'string' && typeof x.at === 'number') };
         watched.cafe = d.cafe === 1;                                         // it writes the cafe's talks
         if (typeof Cafe !== 'undefined') Cafe.fromWatch(d.cafe === 1 ? d.cafeState || {} : null, d.at, !!d.running);
         if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
@@ -476,10 +478,15 @@ const T3 = (() => {
     for (const [id, at] of all) if (now - at > SETTLED_KEEP) all.delete(id);
     if (ids() !== was) try { localStorage.setItem(SETTLED_KEY, JSON.stringify(Object.fromEntries(all))); } catch (e) { /* kept while the page stays open */ }
   }
+  /* The messages that wait for their hour, and those that went lately, in the watcher's last word (76-later.js). */
+  const laterRows = v => (Array.isArray(v) ? v : []).filter(x => x && typeof x.id === 'string' && typeof x.pid === 'string' && x.when && (x.when.kind === 'attack' || (x.when.kind === 'at' && typeof x.when.at === 'number')))
+    .map(x => ({ id: x.id, pid: x.pid, thread: threadSlug(x.thread), tid: str(x.tid, 80), ask: str(x.ask, 20000), text: str(x.text, 120000), title: str(x.title, 120), files: ChatFiles.readList(x.files), when: x.when, made: +x.made || 0, off: +x.off || 0, why: str(x.why, 300), asks: x.asks === true }));
+  const laterSaid = () => (watched && watched.later) || { waits: [], sent: [] };
   const isSettled = id => settledAll().has(id), settledSince = id => settledAll().get(id) || 0;
   const watchedThread = id => (id && watchLive() && watched.running ? fresher(watched.byId.get(id) || null) : null);
   function watchMoved() {
     if (typeof ClaudeWork !== 'undefined' && ClaudeWork.replace) ClaudeWork.replace();   // a thread that stopped ends Claude at work (0.2.13)
+    if (typeof SendLater !== 'undefined') SendLater.tend();             // the messages that wait for their hour
     if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshThreads();
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
     if (typeof Bubble !== 'undefined') Bubble.refresh();
@@ -613,7 +620,7 @@ const T3 = (() => {
     }
     if (organizing.size) { clearTimeout(orgT); orgT = setTimeout(writeOrganize, 0); }
   }
-  const ticked = (p, t) => organizeTask(p, t, true);
+  const ticked = (p, t) => { organizeTask(p, t, true); SendLater.ticked(t); };
   /* A commit on a task ticked first wakes its settled thread (Commit and Push Button, Round 1, A3): once Claude says it
      committed, mid-turn, the city asks again, and the watcher settles it when that turn ends. */
   function resettle(p, t, id) {
@@ -624,7 +631,7 @@ const T3 = (() => {
     organizing.set(th.id, 'settle');
     clearTimeout(orgT); orgT = setTimeout(writeOrganize, 0);
   }
-  const unticked = (p, t) => organizeTask(p, t, false);
+  const unticked = (p, t) => { organizeTask(p, t, false); SendLater.unticked(t); };
   /* Closing a conversation with no task (Talk Without a Task, Round 1, C1, "The x settles it"): its thread settles, as a
      tick settles a task's threads, and Undo makes it active again. closing keeps each one's name for the watcher's
      answer, said if T3 would not do it. */
@@ -1134,8 +1141,8 @@ const T3 = (() => {
   /* Writes the send, then follows its link while the click still counts as the user's, as a browser asks before it
      opens a link type of the PC's. With a thread, the helper sends it into that thread (t3 thread send) rather than
      starting one; a task's send names the task, so the thread it lands in is kept on it. A talk (kind 'talk') names
-     its question (ask), which its thread is kept with. */
-  async function send({ project: p, folder, text, title, agent, effort, ultracode, task = null, thread = null, kind = 'build', ask = '', files = null, tasks = null, onThread = null, failed = null, on = null }) {
+     its question (ask), which its thread is kept with. later: when it goes, for the watcher to send it then. */
+  async function send({ project: p, folder, text, title, agent, effort, ultracode, task = null, thread = null, kind = 'build', ask = '', files = null, tasks = null, onThread = null, failed = null, on = null, later = null }) {
     const no = why();
     if (no) { if (on) on({ ok: false, error: no + '.' }); else toast(no + '.', 'error'); return false; }
     if (!folder && !thread) {
@@ -1146,7 +1153,7 @@ const T3 = (() => {
     const a = agent || agentOf(p), e = !thread && a.provider ? effort || effortOf(p) : null, id = newId(), name = String(title || '').trim() || 'the task';
     const u = !thread && offersCode(a) && (ultracode === undefined ? ultracodeOf(p, a) : ultracode);
     const doc = { app: 'nullovation-city', kind: 't3-send', version: 1, id, at: Date.now(), project: p ? p.name : '', folder, title: name.slice(0, 80), message: text, ...(files && files.length ? { files: ChatFiles.wire(files), ...(kind === 'talk' && !ask ? { untitled: true } : {}) } : {}),      // a talk with no words: T3 names it
-      ...(thread ? { thread: thread.id } : a.provider ? { provider: a.provider, model: a.model, effort: e.id, ...(u ? { ultracode: true } : {}) } : {}) };
+      ...(thread ? { thread: thread.id } : a.provider ? { provider: a.provider, model: a.model, effort: e.id, ...(u ? { ultracode: true } : {}) } : {}), ...(later ? { later } : {}) };
     try { await ClaudeWork.write(SUB + '/send-' + id + '.json', JSON.stringify(doc)); } catch (e) {
       const words = 'The city could not write the send into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.';
       if (on) on({ ok: false, error: words }); else toast(words, 'error');
@@ -1187,7 +1194,7 @@ const T3 = (() => {
   /* agent: the model and effort picked for the conversation a moment ago, which T3 changes it to first (M2, 15's note:
      "make me able to switch model like in T3"). */
   const withFiles = files => (files && files.length ? { files: ChatFiles.wire(files) } : {});      // pictures and files, saved in the Claude folder already
-  const reply = (p, w, text, mode, on, agent = null, files = null) => talk(p, w, { action: 'reply', mode, message: text, ...withFiles(files), ...(agent && mode !== 'steer' ? { provider: agent.provider, model: agent.model, effort: agent.effort, ...(agent.ultracode ? { ultracode: true } : {}) } : {}) }, '', { on });
+  const reply = (p, w, text, mode, on, agent = null, files = null, later = null) => talk(p, w, { action: 'reply', mode, message: text, ...withFiles(files), ...(later ? { later } : {}), ...(agent && mode !== 'steer' ? { provider: agent.provider, model: agent.model, effort: agent.effort, ...(agent.ultracode ? { ultracode: true } : {}) } : {}) }, '', { on });
   const answer = (p, w, request, answers, on, files = null) => talk(p, w, { action: 'answer', request, answers, ...withFiles(files) }, '', { on });
   /* Done Answering on a round's page (0.2.2, Done until 0.2.15): the word "done", as a reply, so Claude reads the
      round's answers and goes on. An idle thread starts on it; a busy one takes it as its next turn, interrupting
@@ -1277,6 +1284,18 @@ const T3 = (() => {
     const id = newId();
     try { await ClaudeWork.write(SUB + '/' + name + '-' + id + '.json', JSON.stringify({ app: 'nullovation-city', kind, version: 1, id, at: Date.now(), ...doc })); } catch (e) {
       toast('The city could not write it into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.', 'error');
+      return false;
+    }
+    return id;
+  }
+  /* A message that waits for its hour: another time, now, or back (76-later.js), asked with t3/later-<id>.json, which names it.
+     T3 can be closed for it, but to send it now. quiet: an ask of the city's own, with no word when it cannot be made. */
+  async function askLater(doc, quiet = false) {
+    const no = why() || (!watchLive() ? 'The T3 watcher is not running. The T3 setup starts it, in Settings, Links' : doc.do === 'now' && !watched.running ? 'T3 is closed: open it, then try again' : '');
+    if (no) { if (!quiet) toast(no + '.', 'error'); return false; }
+    const id = newId();
+    try { await ClaudeWork.write(SUB + '/later-' + id + '.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-later-ask', version: 1, id, at: Date.now(), ...doc })); } catch (e) {
+      if (!quiet) toast('The city could not write it into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.', 'error');
       return false;
     }
     return id;
@@ -1434,6 +1453,7 @@ const T3 = (() => {
       return;
     }
     if (!a.ok && s.failed && s.failed() === false) return;
+    if (a.later) { s.on(a); readWatch(); return; }                       // put aside for its hour
     if (!a.ok && s.on) { s.on(a); return; }                              // a talk from a leader's panel, which says it there
     if (!a.ok && s.p && (a.down || /^T3 Code is not running/.test(String(a.error || '')))) { holdSend(s); return; }
     if (!a.ok) { toast(String(a.error || 'T3 could not start the thread.'), 'error', checkAct(s.args && s.args.thread)); return; }   // sent into a thread: Check T3 on it
@@ -1476,6 +1496,7 @@ const T3 = (() => {
     watched: () => (watchLive() ? watched : null), watchedThread, isSettled, settledSince, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     mergeChat, setupHere, updates, skillHere,
+    laterSaid, askLater, keepTalk,
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
     viewChats, chatOf, keepsChats, onChat: fn => chatSubs.add(fn), stopTurn, changeAgent, bringsFiles, bringFile, T3_WINDOW,          // whole conversations, in a leader's panel
     closed: () => !!(watchLive() && !watched.running), stopped, watching: () => watchLive(), heardAt: () => (watched ? watched.at : 0),

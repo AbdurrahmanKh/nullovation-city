@@ -2,6 +2,7 @@
 paths:
   - "src/js/76-chatfiles.js"
   - "src/js/76-chatlinks.js"
+  - "src/js/76-later.js"
   - "src/js/77-chat.js"
   - "src/js/77-commands.js"
   - "src/js/77-voice.js"

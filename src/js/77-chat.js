@@ -19,7 +19,7 @@
    - What waits on you is the last thing over the box, with its buttons (4): a question and its choices, an OK, Tick it,
      Commit and push, a round. An OK can only be given in T3's own window.
    - The box: Enter sends, Shift+Enter a new line. Sent while Claude works it steers it; Queue, behind the three dots,
-     waits for its turn to end; with nothing typed Send is Stop (14). Under it the model and effort, for a going
+     waits for its turn to end, and so do the hours it can go at (Send Later, 76-later.js); with nothing typed Send is Stop (14). Under it the model and effort, for a going
      conversation too (15). T3 closed: still to read, and what you write waits with a red mark and Send it (20).
    - On the map the status card and the leader's bubble are a small view of the same (16): Claude's last message, a click
      opening it large, what needs you, and the box.
@@ -99,16 +99,21 @@ const Chat = (() => {
     }
     for (const e of sent) if (e.kind === 'talk' && !e.thread && e.pid === p.id) add('x:' + e.id, null).talk0 = e;   // a new talk T3 has not started yet
     for (const x of kept.get(p.id) || []) add('t:' + x.th.id, x.th).kept = x;
+    for (const x of SendLater.of(p.id)) {                    // a message that waits for its hour: on its conversation's row, or a row of its own for a new talk
+      const c = x.thread ? add('t:' + x.thread, T3.threadById(x.thread) || { id: x.thread, env: '', title: x.title }) : add('l:' + x.id, null);
+      if (x.thread) (c.later = c.later || []).push(x); else c.alone = x;
+    }
     return out.map(c => tell(p, c));
   }
   /* Where a conversation stands: as T3 says it, its own file before the watcher's next look, else as Claude's hooks do. */
   function tell(p, c) {
+    if (c.alone) return waiting(c, c.alone);
     const id = c.th ? c.th.id : '', conv = c.pages.map(pg => pg.conv).find(Boolean) || null;
     c.doc = id ? T3.chatOf(id) : null;
     c.w = id ? T3.watchedThread(id) : null;
     c.conv = conv; c.s = conv ? conv.s || null : null;
     c.lone = !id && !c.s && !c.talk0 && !c.news;             // an update whose conversation the city does not know, as from a chat elsewhere
-    c.task = c.pages.map(pg => pg.t).find(Boolean) || (c.kept && c.kept.tid ? p.todos.find(t => t.id === c.kept.tid) : null) || null;
+    c.task = c.pages.map(pg => pg.t).find(Boolean) || (c.kept && c.kept.tid ? p.todos.find(t => t.id === c.kept.tid) : null) || (c.later ? p.todos.find(t => c.later.some(x => x.tid === t.id)) : null) || null;
     c.talk = id && !c.task ? T3.talkOf(id) : null;
     const st = c.w ? T3.T3_STATE[c.w.status] || '' : '', hook = c.s ? c.s.state : '';
     const req = c.w && c.w.status === 'waiting' && c.w.asks && c.w.asks[0] && Array.isArray(c.w.asks[0].questions) && c.w.asks[0].questions.length ? c.w.asks[0] : null;
@@ -140,9 +145,19 @@ const Chat = (() => {
     c.since = took ? took.at : c.run ? (hook === 'working' && c.s.since) || (heard ? heard.at : c.at) : c.at;
     c.dot = c.pages.some(News.unseenPg);
     c.name = nameOf(p, c);
+    /* a message waits for its hour there, or could not go at it: said on the row where nothing else is going on */
+    const late = !c.later || c.waits ? null : c.later.find(x => x.why) || (c.kind === 'news' ? c.later[0] : null);
+    if (late) c.kind = late.why ? 'you' : 'work';
     c.grp = ofAttack(p, c) ? 'atk' : c.kind;
-    Object.assign(c, saysOf(p, c));
+    Object.assign(c, saysOf(p, c), late ? laterSays(late, c.later.length) : null);
     return c;
+  }
+  const laterSays = (x, n) => ({ state: SendLater.says(x) + (n > 1 ? ', +' + (n - 1) : ''), line: SendLater.says(x), icon: x.why ? 'tCritical' : 'mClock', color: x.why ? K.you : SendLater.COLOR });
+  /* A new talk that waits: no conversation yet, so its row opens the screen of all that waits. */
+  function waiting(c, x) {
+    const kind = x.why ? 'you' : 'work';
+    return Object.assign(c, { doc: null, w: null, conv: null, s: null, lone: false, task: null, talk: null, ask: null, approval: false, helpers: [], bg: false, run: false, hookAsks: false, failed: false, end: null, cut: false, halted: false, waits: false, rounds: [],
+      kind, grp: kind, at: x.made, since: x.made, dot: false, name: x.text ? '“' + cutWord(x.text, 140) + '”' : ChatFiles.say(x.files || []) }, laterSays(x, 1));
   }
   function nameOf(p, c) {
     if (c.news) return '';                                   // a row of news is its leader's words
@@ -235,11 +250,13 @@ const Chat = (() => {
     let cs = list(), k = at.get(p.id) || '', c = cs.find(x => x.key === k) || null;
     const was = last.get(p.id);
     if (k && k !== 'new' && !c && was && was.c && was.c.key === k) {
-      if (was.c.talk0 && entry(was.c.talk0.id) && entry(was.c.talk0.id).thread) c = cs.find(x => x.key === 't:' + entry(was.c.talk0.id).thread) || null;
-      else if (was.c.th && !was.c.news && Date.now() - actedAt > ACTED) { keepHere(p.id, was.c.th, was.c.task); cs = list(); c = cs.find(x => x.key === k) || null; }
+      const went = was.c.alone ? SendLater.wentTo(was.c.alone.id) : null;
+      if (went) { keepHere(p.id, went); cs = list(); c = cs.find(x => x.key === 't:' + went.id) || null; }
+      else if (was.c.talk0 && entry(was.c.talk0.id) && entry(was.c.talk0.id).thread) c = cs.find(x => x.key === 't:' + entry(was.c.talk0.id).thread) || null;
+      else if (was.c.th && !was.c.news && !was.c.later && Date.now() - actedAt > ACTED) { keepHere(p.id, was.c.th, was.c.task); cs = list(); c = cs.find(x => x.key === k) || null; }
       if (!c) { const nx = [...was.keys.slice(was.keys.indexOf(k) + 1), ...was.keys.slice(0, Math.max(0, was.keys.indexOf(k))).reverse()]; c = nx.map(y => cs.find(x => x.key === y)).find(Boolean) || null; }
     }
-    if (!c && k !== 'new') { const l = folded && cs.some(x => x.grp !== 'atk') ? cs.filter(x => x.grp !== 'atk') : cs; c = l.find(x => x.kind === 'you') || l.find(x => x.kind === 'work') || l[0] || null; }
+    if (!c && k !== 'new') { const all = cs.filter(x => !x.alone), l = folded && all.some(x => x.grp !== 'atk') ? all.filter(x => x.grp !== 'atk') : all; c = l.find(x => x.kind === 'you') || l.find(x => x.kind === 'work') || l[0] || null; }
     k = c ? c.key : k === 'new' ? 'new' : '';
     if (k) at.set(p.id, k); else at.delete(p.id);
     last.set(p.id, { c, keys: cs.map(x => x.key) });
@@ -335,7 +352,7 @@ const Chat = (() => {
       const k = 'm' + i.n;
       if (i.by === 'claude') { rows.push({ k, at: i.at, t: answers.get(i.run) === i.n ? 'answer' : 'note', i }); continue; }
       const f = foldOf(i);
-      if (f !== 'skip') rows.push(f ? { k, at: i.at, t: 'fold', i, f } : { k, at: i.at, t: 'mine', text: ownWords(i), files: ChatFiles.held(i), mark: i.read ? 'two' : 'one' });
+      if (f !== 'skip') rows.push(f ? { k, at: i.at, t: 'fold', i, f } : { k, at: i.at, t: 'mine', text: ownWords(i), files: ChatFiles.held(i), mark: i.read ? 'two' : 'one', late: SendLater.lateOf(id, i, !rows.some(x => x.t === 'mine')) });
     }
     /* what the city knows happened there: what Claude added and committed, your answers, and what you just wrote */
     const left = News.leftIn(p, c.lone ? { pages: c.pages } : { thread: id, session: c.s ? c.s.session : '' });
@@ -388,10 +405,10 @@ const Chat = (() => {
     }
     function mineBlock(k, r, tail) {
       const long = isLong(r.text) ? isOpen(k) : null, e = r.e || null, time = r.untimed ? 0 : r.at, files = r.files || [];
-      put(k, [r.text.length, files.map(f => f.file + f.name).join(), time, r.mark, tail, long, r.queued, e ? e.why : ''].join(), () => bubbleEl({ mine: true, kids: wordsOf(r.text, files), text: r.text, copy: true, time, mark: r.mark, tail, queued: r.queued, long, cls: e ? 'pending' : '',
+      put(k, [r.text.length, files.map(f => f.file + f.name).join(), time, r.mark, tail, long, r.queued, e ? e.why : '', r.late].join(), () => bubbleEl({ mine: true, kids: wordsOf(r.text, files), text: r.text, copy: true, time, mark: r.mark, tail, queued: r.queued, long, cls: e ? 'pending' : '',
         foot: r.mark === 'bad' ? h('div', { class: 'ch-bad' }, h('span', null, /^(No word|The city was)/.test(e.why || '') ? e.why : 'Not sent: ' + (e.why || 'T3 did not take it.')),
           h('button', { class: 'btn btn-small ch-again', type: 'button', 'data-sent': e.id }, 'Send it'),
-          h('button', { class: 'icon-btn ch-forget', type: 'button', 'data-sent': e.id, 'aria-label': 'Take it back', title: 'Take it back: it is not sent', html: iconSvg('close', 10) })) : null }), null, r.mark === 'two' ? 'read' : 'mine');
+          h('button', { class: 'icon-btn ch-forget', type: 'button', 'data-sent': e.id, 'aria-label': 'Take it back', title: 'Take it back: it is not sent', html: iconSvg('close', 10) })) : r.late ? h('p', { class: 'sl-late' }, r.late) : null }), null, r.mark === 'two' ? 'read' : 'mine');
     }
     function foldLine(k, words, time, body, cls, sig = '') {
       const on = !!body && isOpen(k);
@@ -627,7 +644,7 @@ const Chat = (() => {
 
   /* ---------- the panel, drawn once and kept: each part again only when what it shows changed ---------- */
   function makeView(size) {
-    const v = { size, pid: '', key: null, sig: {}, blocks: new Map(), stick: true, top: 0, listTop: 0, listLeft: 0, menu: false, agents: false, cmds: false, c: null, first: false, onPick: null };
+    const v = { size, pid: '', key: null, sig: {}, blocks: new Map(), stick: true, top: 0, listTop: 0, listLeft: 0, menu: false, agents: false, cmds: false, later: false, c: null, first: false, onPick: null };
     const id = s => s + '-' + size;
     v.who = h('div', { class: 'ch-who' });
     v.bar = h('div', { class: 'ch-bar' });
@@ -647,9 +664,10 @@ const Chat = (() => {
     v.wide = h('span', { class: 'ch-wide' });
     v.under = h('div', { class: 'ch-agent' });
     v.box = h('div', { class: 'ch-box' }, v.over, v.files, h('div', { class: 'ch-box-row' }, v.ink, v.more, v.go, v.wide), v.under);
+    v.wait = h('div', { class: 'sl-all', tabindex: '-1', hidden: true });
     v.side = h('aside', { class: 'ch-side' }, v.who, v.bar, v.list);
     v.body = h('div', { class: 'ch-body' }, v.flow, v.end);
-    v.root = h('div', { class: 'ch ch-' + size }, v.side, h('section', { class: 'ch-main' }, v.head, v.body, v.box));
+    v.root = h('div', { class: 'ch ch-' + size }, v.side, h('section', { class: 'ch-main' }, v.head, v.body, v.wait, v.box));
     v.root.addEventListener('paste', e => pasteIn(v, e));
     ChatFiles.dropOn(v.root, () => takes(v), () => firstName(getProject(v.pid)), v.body);
     new ResizeObserver(() => { if (v.stick && inView(v)) { v.flow.scrollTop = v.flow.scrollHeight; spot(v); } }).observe(v.inn);      // a picture read a moment later grows its message
@@ -660,6 +678,7 @@ const Chat = (() => {
     v.root.addEventListener('animationend', e => { const r = e.target.closest('.fresh'); if (r) r.classList.remove('fresh'); });
     arrowKeys(v.under, '.oc-folders .oc-folder-opt');
     arrowKeys(v.cmd, '.ch-cmd-row');
+    arrowKeys(v.more, '.ch-menu button');
     v.cmd.addEventListener('focusout', e => { if (v.cmds && e.relatedTarget && !v.cmd.contains(e.relatedTarget)) { v.cmds = false; drawCmds(v, getProject(v.pid)); } });
     return v;
   }
@@ -682,14 +701,18 @@ const Chat = (() => {
     if (m.c && m.c.doc) { const n = sent.length; settleSent(m.c); if (sent.length !== n) m = model(p); }
     const c = m.c, sp = News.speakerOf(p), quiet = m.quiet && v.size === 'mid';
     v.c = c;
+    if (v.later && !SendLater.of(p.id).length) v.later = false;            // the last one went, or was taken back
+    const waits = v.later || !!(c && c.alone);
     v.root.style.setProperty('--ld', sp.color);
     v.root.classList.toggle('alone', quiet);
     drawWho(v, p, sp, quiet);
     drawList(v, p, m, quiet);
     drawHead(v, p, c, quiet);
-    drawFlow(v, p, m, quiet);
+    const had = !v.wait.hidden;
+    v.body.hidden = waits; v.wait.hidden = !waits;
+    if (waits) drawWaits(v, p); else { fill(v, 'wait', ''); if (had && !v.stick) v.flow.scrollTop = v.top; drawFlow(v, p, m, quiet); }
     drawBox(v, p, c, quiet);
-    if (v.stick) { v.flow.scrollTop = v.flow.scrollHeight; spot(v); }       // the box may have grown under them
+    if (waits) v.box.hidden = true; else if (v.stick) { v.flow.scrollTop = v.flow.scrollHeight; spot(v); }       // the box may have grown under them
     if (held && !v.root.contains(document.activeElement)) {
       const same = pick && v.under.querySelector(`[data-agent="${CSS.escape(pick)}"], [data-effort="${CSS.escape(pick)}"]`);
       if (same) same.focus({ preventScroll: true }); else backTo(held, v.root);
@@ -804,7 +827,7 @@ const Chat = (() => {
 
   /* the rows, by group */
   function drawList(v, p, m, quiet) {
-    const row = c => [c.grp, c.key, c.news ? lineText(c) : c.name, c.state, when(c.at), c.icon, c.color, c.run || c.bg || (!!c.talk0 && c.kind === 'work') ? 1 : 0, c.dot && c !== m.c ? 1 : 0, c === m.c ? 1 : 0, c.kind === 'you' && c.waits && !c.rounds.length ? '' : closeTip(c)];
+    const row = c => [c.grp, c.key, c.news ? lineText(c) : c.name, c.state, when(c.at), c.icon, c.color, c.run || c.bg || (!!c.talk0 && c.kind === 'work') ? 1 : 0, c.dot && c !== m.c ? 1 : 0, c === m.c ? 1 : 0, (c.kind === 'you' && c.waits && !c.rounds.length) || c.alone || c.later ? '' : closeTip(c)];
     const rows = quiet ? [] : m.cs.map(row), n = k => m.cs.filter(c => c.grp === 'atk' && rankOf(c) === k).length, say = [[n(0), n(0) === 1 ? 'asks' : 'ask'], [n(1), 'to tick'], [n(2), 'at work']].filter(x => x[0]).slice(0, 2).map(x => x.join(' ')).join(', ');
     const sig = rows.length ? JSON.stringify([folded, say, rows]) : '';
     if (!fill(v, 'list', sig, () => GROUPS.flatMap(([g, name]) => {
@@ -831,7 +854,7 @@ const Chat = (() => {
   const lineText = c => { const l = News.linesOf(c.news)[0]; return l ? norm(l.nodes.map(n => (n.nodeType ? n.textContent : n)).join('')) : NEWS_TYPES[c.news.type].name; };
   function tileEl(v, p, [, key, name, state, time, icon, color, work, dot, on, x]) {
     const e = h('div', { class: 'ch-tile' + (on ? ' on' : '') + (work ? ' work' : ''), role: 'presentation' },
-      h('button', { class: 'ch-tile-b', type: 'button', role: 'tab', 'aria-selected': String(!!on), tabindex: on ? '0' : '-1', 'data-k': key, title: name, onclick: () => { select(p, key); focusBox(v); } },
+      h('button', { class: 'ch-tile-b', type: 'button', role: 'tab', 'aria-selected': String(!!on), tabindex: on ? '0' : '-1', 'data-k': key, title: name, onclick: () => { select(p, key); if (v.wait.hidden) focusBox(v); } },
         h('span', { class: 'ch-tile-t', dir: 'auto' }, name), h('span', { class: 'ch-tile-s' }, h('span', { class: 'ch-tile-ic', 'aria-hidden': 'true', html: iconSvg(icon, 12) }), h('span', null, state), h('time', null, time)), dot ? h('i', { class: 'ch-dot', title: 'New' }) : null),
       x ? h('button', { class: 'icon-btn ch-x', type: 'button', 'data-x': key, 'aria-label': 'Close ' + name, title: x, html: iconSvg('close', 11), onclick: () => drop(p, key) }) : null);
     e.style.setProperty('--k', color);
@@ -859,7 +882,7 @@ const Chat = (() => {
   }
   function select(p, key) {
     at.set(p.id, key);
-    for (const v of [mid, full]) if (v && v.pid === p.id) { v.menu = v.agents = v.cmds = false; }
+    for (const v of [mid, full]) if (v && v.pid === p.id) { v.menu = v.agents = v.cmds = v.later = false; SendLater.shut(true); }
     refresh();
   }
   /* A conversation he ends himself: the row after it takes its place in view, and nothing holds it open. */
@@ -894,6 +917,15 @@ const Chat = (() => {
   }
   /* the head: the whole name, a link to its task, where it stands, T3's mark, Open Task, and the size */
   function drawHead(v, p, c, quiet) {
+    if (v.later || (c && c.alone)) {                         // over the screen of what waits: how many, and back to the conversation
+      const n = SendLater.of(p.id).length, back = v.later && !(c && c.alone);
+      fill(v, 'head', JSON.stringify(['later', n, back]), () => {
+        v.head.style.setProperty('--k', SendLater.COLOR);
+        return [back ? h('button', { id: 'slBack-' + v.size, class: 'icon-btn sl-back', type: 'button', 'aria-label': 'Back to the conversation', title: 'Back to the conversation', html: iconSvg('caretR', 11), onclick: () => showWaits(v, false) }) : null,
+          h('div', { class: 'ch-head-t' }, h('b', { class: 'ch-title' }, 'Messages for later'), h('span', { class: 'ch-line' }, h('span', { class: 'ch-tile-ic', 'aria-hidden': 'true', html: iconSvg('mClock', 12) }), plural(n, 'message waits', 'messages wait') + ' to go')), h('div', { class: 'ch-head-r' }, sizeBtn(v))];
+      });
+      return;
+    }
     const talk = !c, th = c && c.th && c.th.env ? c.th : null, t = c ? c.task : null, sign = th ? t3Sign(c) : '', name = c ? (c.news ? NEWS_TYPES[c.news.type].name : c.name) : 'New talk';
     fill(v, 'head', quiet ? '' : JSON.stringify([name, c ? c.line : '', c ? c.icon : '', c ? c.color : '', th ? th.id : '', t ? t.id : '', !!c && !!(c.run || c.bg), sign]), () => {
       v.head.style.setProperty('--k', c ? c.color : News.speakerOf(p).color);
@@ -910,6 +942,7 @@ const Chat = (() => {
 
   /* the messages: kept where they are read, the newest in view while you are at the end */
   function spot(v) {
+    if (v.body.hidden) return;                               // behind the screen of what waits: kept as it was
     const f = v.flow, off = f.scrollHeight - f.scrollTop - f.clientHeight;
     v.top = f.scrollTop; v.stick = off < BY_THE_END;
     v.end.hidden = off < 80;
@@ -953,6 +986,53 @@ const Chat = (() => {
     return out;
   }
 
+  /* The messages that wait for their hour, all of the building's, in place of the conversation (Send Later, Round 1, A3;
+     76-later.js draws each). */
+  function drawWaits(v, p) {
+    const s = SendLater.screen(p, v.size, { words: x => wordsOf(x.text, x.files), redraw: refresh, back: x => takeBack(p, x),
+      nameOf: x => { const c = x.thread && convs(p).find(y => y.key === 't:' + x.thread); return c ? c.name : x.title || 'A conversation'; },
+      open: x => { select(p, 't:' + x.thread); focusBox(v); } });
+    const top = v.wait.scrollTop;
+    if (fill(v, 'wait', s.sig, s.make)) { v.wait.hidden = false; v.wait.scrollTop = top; }
+  }
+  function showWaits(v, on) {
+    v.later = on; v.menu = v.agents = v.cmds = false; SendLater.shut(true);
+    draw(v);
+    const b = on ? document.getElementById('slBack-' + v.size) : document.getElementById('chLater-' + v.size);
+    if (b) b.focus({ preventScroll: true }); else if (!on) focusBox(v);
+  }
+  /* Its words, and its files, in the box of its conversation again, over what is typed there. */
+  function giveWords(pid, thread, text, files) {
+    const dk = pid + '|' + (thread ? 't:' + thread : 'new'), had = drafts.get(dk) || '';
+    if (text || had) drafts.set(dk, [text, had].filter(x => x.trim()).join('\n'));
+    if (files.length) ChatFiles.giveBack(dk, [...files, ...(ChatFiles.count(dk) ? ChatFiles.claim(dk) : [])]);
+    for (const v of [mid, full]) if (v) v.sig.draft = null;
+  }
+  function takeBack(p, x) {
+    actedAt = Date.now();
+    giveWords(p.id, x.thread, x.text, x.files);
+    at.set(p.id, x.thread ? 't:' + x.thread : 'new');
+    for (const v of [mid, full]) if (v && v.pid === p.id) v.later = false;
+    moved();
+    focusBox(pop ? full : mid);
+  }
+  /* What you typed, put aside for its hour (76-later.js): the send goes now, and says when. */
+  function putAside(p, c, text, files, when) {
+    const talk = !c || !!c.news, t = !talk && c.task, thread = talk ? '' : c.th.id;
+    text = text.trim();
+    talkedTo(p.id);
+    const id = SendLater.put({ pid: p.id, thread, tid: t ? t.id : '', text, files, when, title: talk ? titleOf({ text, files }) : c.name });
+    const later = { ...when, pid: p.id, ...(t ? { tid: t.id } : {}), ...(talk && text ? { ask: text } : {}) };
+    const on = a => {
+      const x = SendLater.heard(id, a);
+      if (x) { giveWords(p.id, thread, x.text, x.files); toast('Not put aside: ' + String(a.error || 'the T3 helper did not take it.'), 'error'); }
+      moved();
+    };
+    if (talk) T3.send({ project: p, folder: OpenInClaude.folderFor(p), text: message(p, text), title: titleOf({ text, files }), kind: 'talk', ask: text, files, on, later });
+    else T3.reply(p, { id: thread, env: c.th.env, title: c.name }, text, 'auto', on, picked.get(thread) || null, files, later);
+    moved();
+  }
+
   /* ---------- the box ---------- */
   const draftKey = v => v.pid + '|' + (v.c && !v.c.news ? v.c.key : 'new');
   function drawBox(v, p, c, quiet) {
@@ -960,7 +1040,9 @@ const Chat = (() => {
     v.box.hidden = off;
     if (off) { v.menu = v.agents = false; return; }
     const no = talk ? cannot(p) : c.talk0 ? 'x' : T3.why(), shut = !no && T3.closed(), busy = !talk && !!(c.run || c.bg) && !c.ask;
-    if (!busy) v.menu = false;
+    const less = !!no || (c && !!c.ask), n = less && no !== 'x' ? 0 : SendLater.of(p.id).length;
+    if (less) v.menu = false;
+    if (!v.menu) SendLater.shut();
     if (no) v.agents = false;
     fill(v, 'over', JSON.stringify([shut, quiet]), () => (!shut && !quiet ? null : [
       shut ? h('p', { class: 'ch-shut' }, h('span', { class: 'ch-shut-ic', 'aria-hidden': 'true', html: iconSvg('tCritical', 16) }), h('span', null, 'T3 is closed. What you write waits here.'), h('button', { id: 'chOpenApp-' + v.size, class: 'btn btn-small', type: 'button', title: 'Opens T3', onclick: () => T3.follow(T3.T3_WINDOW) }, 'Open T3')) : null,
@@ -970,8 +1052,13 @@ const Chat = (() => {
     fill(v, 'files', waits.sig, waits.make);
     v.ta.placeholder = waits.sig ? ChatFiles.hint(dk) : say; v.ta.setAttribute('aria-label', say); v.ta.disabled = !!no && no !== 'x';       // while T3 starts a new talk you can write on, and send once it has it
     if (v.sig.draft !== dk || (v.ta !== document.activeElement && v.ta.value !== text)) { v.sig.draft = dk; v.ta.value = text; }
-    fill(v, 'more', busy ? String(v.menu) : '', () => [h('button', { id: 'chMore-' + v.size, class: 'icon-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': String(v.menu), 'aria-label': 'More ways to send', title: 'Queue: send it as the next turn', html: iconSvg('more', 15), onclick: () => { v.menu = !v.menu; v.agents = false; draw(v); const q = v.menu && v.more.querySelector('[role="menuitem"]'); if (q) q.focus(); } }),
-      v.menu ? h('div', { class: 'ch-menu', role: 'menu' }, h('button', { id: 'chQueue-' + v.size, type: 'button', role: 'menuitem', onclick: () => { v.menu = false; press(v, 'queue'); } }, h('b', null, 'Queue'), h('span', null, 'Send it as the next turn, interrupting nothing'))) : null]);
+    /* the three dots: Queue while Claude works, and the hours it can go at; beside them how many wait for theirs */
+    const typed = !!(v.ta.value.trim() || ChatFiles.count(dk)), id = s => s + '-' + v.size, a = Attack.holds(p);
+    fill(v, 'more', less && !n ? '' : JSON.stringify([p.id, less, busy, n, v.menu, ...(v.menu ? [typed, SendLater.formOf(), a, T3.able('sendsLater'), T3.watching(), SendLater.formOf() ? 0 : Math.floor(Date.now() / MIN)] : [])]), () => [
+      n ? h('button', { id: id('chLater'), class: 'icon-btn sl-count', type: 'button', 'aria-label': plural(n, 'message waits', 'messages wait') + ' for later. See them', title: plural(n, 'message waits', 'messages wait') + ' for later', onclick: () => showWaits(v, true) }, h('span', { 'aria-hidden': 'true', html: iconSvg('mClock', 15) }), h('b', null, String(n))) : null,
+      less ? null : h('button', { id: id('chMore'), class: 'icon-btn', type: 'button', 'aria-haspopup': 'menu', 'aria-expanded': String(v.menu), 'aria-label': 'More ways to send', title: busy ? 'Queue, or send later' : 'Send later', html: iconSvg('more', 15), onclick: () => { v.menu = !v.menu; v.agents = false; SendLater.shut(); draw(v); const q = v.menu && v.more.querySelector('[role="menuitem"]'); if (q) q.focus(); } }),
+      v.menu ? h('div', { class: 'ch-menu sl-menu', role: 'menu' }, busy && !SendLater.formOf() ? h('button', { id: id('chQueue'), type: 'button', role: 'menuitem', onclick: () => { v.menu = false; press(v, 'queue'); } }, h('b', null, 'Queue'), h('span', null, 'Send it as the next turn, interrupting nothing')) : null, busy && !SendLater.formOf() ? h('div', { class: 'ch-cmd-rule', role: 'separator' }) : null,
+        ...SendLater.menu(p, { id: id('slBox'), words: typed, redraw: () => draw(v), pick: when => { v.menu = false; press(v, '', when); } })) : null]);
     fill(v, 'wide', quiet && can() ? '1' : '', () => [sizeBtn(v)]);
     drawAgent(v, p, talk ? null : c, no);
     swap(v);
@@ -1026,15 +1113,16 @@ const Chat = (() => {
     v.paint.replaceChildren(...(on ? [...ChatFiles.inked(text, n), '\u200B'] : []));
     if (on) { v.paint.style.width = v.ta.clientWidth + 'px'; v.paint.scrollTop = v.ta.scrollTop; }
   }
-  function press(v, how = '') {
+  function press(v, how = '', when = null) {
     const p = getProject(v.pid), c = v.c, dk = draftKey(v), text = v.ta.value;
     if (!p || v.ta.disabled) return;
     if (!text.trim() && !ChatFiles.count(dk)) { v.ta.focus(); return; }
     const wait = ChatFiles.saving(dk);                       // one is still being read: it goes the moment that is done
-    if (wait) { wait.then(() => { if (inView(v) && draftKey(v) === dk && !ChatFiles.saving(dk)) press(v, how); }); return; }
+    if (wait) { wait.then(() => { if (inView(v) && draftKey(v) === dk && !ChatFiles.saving(dk)) press(v, how, when); }); return; }
     const files = ChatFiles.claim(dk);
     drafts.delete(dk); v.ta.value = ''; v.menu = v.agents = false; v.stick = true;
-    if (!write(p, c, text, how, files)) { drafts.set(dk, text); v.ta.value = text; ChatFiles.giveBack(dk, files); }
+    if (when) putAside(p, c, text, files, when);
+    else if (!write(p, c, text, how, files)) { drafts.set(dk, text); v.ta.value = text; ChatFiles.giveBack(dk, files); }
     focusBox(v);
   }
   /* The box a picture pasted or dropped now goes to: this one's, while it takes what you write. */
@@ -1070,6 +1158,15 @@ const Chat = (() => {
   function viewKey(v, e) {
     if (e.key !== 'Escape') return;
     if (v.cmds) { showCmds(v, false); e.preventDefault(); e.stopPropagation(); return; }
+    if (!v.wait.hidden) {                                    // the screen of what waits: a message's times first, then back to the conversation
+      const to = SendLater.esc(v.size);
+      if (to) { draw(v); const b = document.getElementById(to); if (b) b.focus({ preventScroll: true }); }
+      else if (v.later) showWaits(v, false);
+      else if (v.size === 'full') closeFull();
+      else return;
+      e.preventDefault(); e.stopPropagation(); return;
+    }
+    if (v.menu && SendLater.formOf()) { SendLater.shut(); draw(v); const b = document.getElementById('slBox-' + v.size + 'Pick'); if (b) b.focus({ preventScroll: true }); e.preventDefault(); e.stopPropagation(); return; }
     const shut = v.agents || v.menu;
     if (shut) { const id = v.agents ? 'chAgent-' : 'chMore-'; v.menu = v.agents = false; draw(v); const b = document.getElementById(id + v.size); if (b) b.focus({ preventScroll: true }); }
     else if (v.size === 'full') closeFull();
@@ -1097,7 +1194,7 @@ const Chat = (() => {
     v.flow.scrollTop = top;
     spot(v);
   }
-  const focusBox = v => { if (inView(v) && !v.ta.disabled && !v.box.hidden) v.ta.focus({ preventScroll: true }); };
+  const focusBox = v => { if (inView(v) && v.wait.hidden && !v.ta.disabled && !v.box.hidden) v.ta.focus({ preventScroll: true }); };
   document.addEventListener('pointerdown', e => {
     for (const v of [mid, full]) if (inView(v) && ((v.menu && !v.more.contains(e.target)) || (v.agents && !v.under.contains(e.target)) || (v.cmds && !v.cmd.contains(e.target)))) { v.menu = v.agents = v.cmds = false; draw(v); }
   }, true);
@@ -1110,7 +1207,7 @@ const Chat = (() => {
     if (!mid) mid = makeView('mid');
     const a = document.activeElement;
     mid.had = mid.root.contains(a) ? { el: a, sel: a === mid.ta ? [a.selectionStart, a.selectionEnd] : null } : null;
-    if (mid.pid !== p.id) { mid.pid = p.id; mid.key = null; mid.sig = {}; mid.menu = mid.agents = mid.cmds = false; mid.stick = true; mid.top = mid.listTop = mid.listLeft = 0; }
+    if (mid.pid !== p.id) { mid.pid = p.id; mid.key = null; mid.sig = {}; mid.menu = mid.agents = mid.cmds = mid.later = false; mid.stick = true; mid.top = mid.listTop = mid.listLeft = 0; }
     mid.onPick = onPick;
     mid.first = !mid.root.isConnected; draw(mid); mid.first = false;
     mid.place = [mid.stick, mid.top, mid.listTop, mid.listLeft];                // its scrolling, which the page takes away with it
@@ -1136,7 +1233,7 @@ const Chat = (() => {
     if (!p) return;
     talkedTo(p.id);
     if (!full) full = makeView('full');
-    if (full.pid !== p.id || !pop) { full.pid = p.id; full.key = null; full.sig = {}; full.menu = full.agents = full.cmds = false; full.stick = true; full.listTop = full.listLeft = 0; }
+    if (full.pid !== p.id || !pop) { full.pid = p.id; full.key = null; full.sig = {}; full.menu = full.agents = full.cmds = full.later = false; full.stick = true; full.listTop = full.listLeft = 0; }
     if (!pop) {
       back = placeOf();
       const m = h('div', { class: 'modal panel ch-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'The conversations of ' + p.name }, full.root);
@@ -1277,5 +1374,5 @@ const Chat = (() => {
 
   return { can, card, stepIn, settle, still, ended: p => ended(p), refresh, release, openFull, closeFull, openThread, openPage, answered, ofPage, lastEl, askEl, boxEl, isFull: () => !!pop, isIn: pid => !!pop && full.pid === pid,
     _test: { foldOf, ownWords, message, model: pid => { const m = model(getProject(pid)); return { quiet: m.quiet, on: m.c ? m.c.key : at.get(pid) || '', rows: m.cs.map(c => ({ key: c.key, kind: c.kind, grp: c.grp, name: c.news ? lineText(c) : c.name, state: c.state, line: c.line, run: !!c.run, bg: !!c.bg, dot: !!c.dot })) }; },
-      sent: () => JSON.parse(JSON.stringify(sent)), acted: () => { actedAt = Date.now(); }, view: s => (s === 'full' ? full : mid), forget: () => { editSent(() => { sent = []; }); at.clear(); kept.clear(); drafts.clear(); picks.clear(); pickFiles.clear(); opened.clear(); ChatFiles._test.clear(); } } };
+      sent: () => JSON.parse(JSON.stringify(sent)), acted: () => { actedAt = Date.now(); }, view: s => (s === 'full' ? full : mid), forget: () => { editSent(() => { sent = []; }); at.clear(); kept.clear(); drafts.clear(); picks.clear(); pickFiles.clear(); opened.clear(); ChatFiles._test.clear(); SendLater._test.clear(); for (const v of [mid, full]) if (v) v.later = false; } } };
 })();
