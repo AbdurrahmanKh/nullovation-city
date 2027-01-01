@@ -84,6 +84,7 @@
     if (Locals.closeCard()) return;
     if (Confirm.isOpen()) { Confirm.cancel(); return; }
     if (Panel.isOpen()) { Panel.close(); return; }
+    if (FullView.docked()) { FullView.escape(); return; }  // a note or a task beside the large view goes first
     if (Chat.closeFull()) return;                          // a leader's conversations, large over the city
     if (Leaders.editorOpen()) { Leaders.escape(); return; }  // a leader's editor sits over the project view and All tasks (0.1.64)
     if (FullView.live()) { FullView.escape(); return; }      // the view, or a task's panel beside All tasks
@@ -118,6 +119,7 @@
       if (Locals.closeCard()) return;
       if (Confirm.isOpen()) { Confirm.cancel(); return; }
       if (Panel.isOpen()) { Panel.close(); return; }
+      if (FullView.docked()) { FullView.back(); return; }
       if (Chat.closeFull()) return;
       if (Leaders.editorOpen()) { Leaders.escape(); return; }
       if (FullView.live()) { FullView.back(); return; }

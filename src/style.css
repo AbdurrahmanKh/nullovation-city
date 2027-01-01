@@ -2486,7 +2486,13 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .ch-mid { grid-template-columns: 246px minmax(0, 1fr); height: clamp(380px, 48vh, 620px); }
 .ch-full { grid-template-columns: 304px minmax(0, 1fr); height: 100%; box-shadow: none; }
 .ch-pop { z-index: 48; }                                       /* under a small panel or a question opened from it */
-.modal.panel.ch-modal { width: min(80vw, 1200px); height: calc(100vh - 48px); max-height: none; padding: 0; overflow: hidden; background: #16121F; container-type: inline-size; }
+.modal.panel.ch-modal { width: min(80vw, 1200px); height: calc(100vh - 48px); max-height: none; display: flex; gap: 0; padding: 0; overflow: hidden; background: #16121F; }
+.ch-col { flex: 1; min-width: 0; height: 100%; container-type: inline-size; }
+/* a note or a task beside the conversation (Notes from the Panel, Round 1, N1): the view grows by its width as far as the
+   window lets it, so the side bar covers nothing; only a narrow window has it over the conversation */
+.modal.panel.ch-modal.docked { position: relative; width: min(calc(min(80vw, 1200px) + 400px), calc(100vw - 32px)); }
+.modal.panel.ch-modal > .pv-side { position: static; flex: 0 0 400px; width: 400px; min-width: 0; box-shadow: none; border-left: 2px solid var(--edge); }
+@media (max-width: 900px) { .modal.panel.ch-modal > .pv-side { position: absolute; top: 0; right: 0; bottom: 0; left: auto; width: min(400px, 100%); } }
 
 /* the leader, and a row for each conversation */
 .ch-side { display: flex; flex-direction: column; min-width: 0; min-height: 0; background: var(--side); border-right: 2px solid var(--rule); }
@@ -2948,7 +2954,7 @@ button.cf-ref:hover { background: #FFE3AC; }
   .ch.alone .ch-who { max-width: none; }
   .ch.alone .ch-box { grid-template-columns: minmax(0, 1fr); }
 }
-@media (max-width: 760px) { .ch-pop { padding: 0; } .modal.panel.ch-modal { width: 100%; height: 100%; } }
+@media (max-width: 760px) { .ch-pop { padding: 0; } .modal.panel.ch-modal, .modal.panel.ch-modal.docked { width: 100%; height: 100%; } }
 
 /* ---------- the Attack panel (1.0.0, The New Attack System; docs/attack-plan.md) ---------- */
 /* Attack, at the side bar's top after + New project and + Task (Attack System, Round 1, C2). PC only: T3 runs there. */

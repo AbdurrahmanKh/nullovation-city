@@ -1169,7 +1169,7 @@ const Chat = (() => {
     if (v.menu && SendLater.formOf()) { SendLater.shut(); draw(v); const b = document.getElementById('slBox-' + v.size + 'Pick'); if (b) b.focus({ preventScroll: true }); e.preventDefault(); e.stopPropagation(); return; }
     const shut = v.agents || v.menu;
     if (shut) { const id = v.agents ? 'chAgent-' : 'chMore-'; v.menu = v.agents = false; draw(v); const b = document.getElementById(id + v.size); if (b) b.focus({ preventScroll: true }); }
-    else if (v.size === 'full') closeFull();
+    else if (v.size === 'full') { if (FullView.docked()) FullView.escape(); else closeFull(); }   // the side bar is a layer of its own
     else if (e.target === v.ta) { const r = v.root.closest('#pv'); if (r) r.focus({ preventScroll: true }); else v.ta.blur(); }
     else return;
     e.preventDefault(); e.stopPropagation();
@@ -1233,10 +1233,11 @@ const Chat = (() => {
     if (!p) return;
     talkedTo(p.id);
     if (!full) full = makeView('full');
+    if (pop && full.pid !== p.id) FullView.undock();          // another building's note or task does not stay beside it
     if (full.pid !== p.id || !pop) { full.pid = p.id; full.key = null; full.sig = {}; full.menu = full.agents = full.cmds = full.later = false; full.stick = true; full.listTop = full.listLeft = 0; }
     if (!pop) {
       back = placeOf();
-      const m = h('div', { class: 'modal panel ch-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'The conversations of ' + p.name }, full.root);
+      const m = h('div', { class: 'modal panel ch-modal', role: 'dialog', 'aria-modal': 'true', 'aria-label': 'The conversations of ' + p.name }, h('div', { class: 'ch-col' }, full.root));
       trapTab(m);
       pop = h('div', { class: 'backdrop ch-pop', onmousedown: e => { if (e.target === pop) closeFull(); } }, m);
       document.body.append(pop);
@@ -1249,6 +1250,7 @@ const Chat = (() => {
   function closeFull(refocus = true) {
     if (ChatFiles.close()) return true;                      // a picture open over it goes first
     if (!pop) return false;
+    FullView.undock();                                       // a note or a task beside it is kept first
     const pid = full.pid;
     pop.remove(); pop = null; full.pid = '';
     if (!FullView.shows(pid) && Bubble.openId() !== pid) release(pid);

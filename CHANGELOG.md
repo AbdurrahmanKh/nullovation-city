@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.19 (2027-01-01)
+
+A note or a task's name in the leader's large view opens in a side bar of it (his task "Open Notes from the Panel", Notes from the Panel, Round 1). It used to open behind the large view, out of sight.
+- **A note** clicked in the large view opens in a side bar that comes out of it, beside the conversation. The large view grows for it as far as the window lets it, so nothing is covered; a narrow window has it over the conversation.
+- **A task's name** in what Claude added opens in the same side bar.
+- **Closing it:** Esc and its x go straight back to the conversation, and Back to the task in a note still shows the task. Closing the large view keeps what you wrote.
+- **Open them in Attack** closes the large view first, so the Attack panel is in sight.
+
 ## 1.2.18 (2027-01-01)
 
 An answered wizard round leaves the leader's conversation during an attack (his task "Fix an answered wizard round that can't be dismissed in the leader's conversation"). Done Answering hides there while Claude works and Later is not offered, so its green box had no way out.

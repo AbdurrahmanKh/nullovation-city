@@ -97,6 +97,11 @@ const FullView = (() => {
      besideFrom is the row that opened it, which takes the focus back once the panel goes; listPlace the same, kept
      while Enter steps inside the building, for when the view closes back to All tasks. */
   let beside = false, besideFrom = null, listPlace = null;
+  /* A note or a task opened from the leader's large view (Notes from the Panel, Round 1, N1, his words: "a side bar that
+     come out of the big view. so it doen't cover anything"; N3, a task's name the same way): the side panel stands inside
+     the large view, beside the conversation. dock holds that view's box, what was opened from the conversation (entry,
+     which Esc closes straight back to it, N2) and the button that opened it. */
+  let dock = null;
   const P = () => getProject(openId);
   const clone = x => JSON.parse(JSON.stringify(x));
   const SECTION_NAMES = { name: 'the name', about: 'About', todos: 'Todos', notes: 'Notes', links: 'Links' };
@@ -182,8 +187,9 @@ const FullView = (() => {
     if (side && sideMode === 'task' && backToArchive()) return true;
     if (side) {
       const p = P(), ti = sideMode === 'note' ? noteIn : null;
+      const straight = dockedOn(sideNote);
       closeSide(); render();
-      if (!(ti && p && backToTask(p, ti)) && root) root.focus({ preventScroll: true });
+      if (!straight && !(ti && p && backToTask(p, ti)) && root) root.focus({ preventScroll: true });
       return true;
     }
     close();
@@ -191,7 +197,7 @@ const FullView = (() => {
   }
   const rightEdge = () => {
     const wrap = $('#mapWrap').getBoundingClientRect();
-    const last = side || root;
+    const last = dock ? root : side || root;              // in the large view the side panel is not on the map
     return last ? last.getBoundingClientRect().right - wrap.left : 0;
   };
 
@@ -1418,8 +1424,10 @@ const FullView = (() => {
     const t = noteTaskOf(p), n = notesOf(p).find(x => x.id === sideNote);
     if (n && noteSnap && 'icon' in noteSnap) n.icon = noteSnap.icon;   // the rest it undoes: the icon, as the task panel undoes all but what you wrote
     finishNote();
+    const straight = dockedOn(n && n.id);
     dropSideEl();
     render();
+    if (straight) return;                                 // opened from the large view: straight back to the conversation (N2)
     if (t && backToTask(p, t.id)) return;                 // a task's note: Esc goes back to its task
     const b = root && $('#pvAddNoteBtn', root); if (b) b.focus();
   }
@@ -1458,10 +1466,11 @@ const FullView = (() => {
           if (t && !t.notes.length) delete t.notes;
           if (noteSnap) logActivity(p, 'Deleted a note' + (t ? ' in ' + t.text : ''));
           changed(p, { touch: false });
+          const straight = dockedOn(n.id);
           sideNote = null; noteSnap = null; noteIn = null;
           closeSide(); render();
           toast('Note deleted.', '', { label: 'Undo', run: () => { restoreProject(p, was); changed(p, { touch: false }); render(); toast('Note back' + (n.title.trim() ? ': ' + n.title.trim() : '') + '.'); } });
-          if (t) backToTask(p, t.id);
+          if (t && !straight) backToTask(p, t.id);
         } }, 'Delete note')),
       h('p', { class: 'note' }, (byClaude(n) ? [iconEl('claude', 12), ' '] : []).concat(noteWhen(n) + ' Saves as you type', kbOnly('; Esc keeps what you wrote'), '.')));
   }
@@ -1705,23 +1714,23 @@ const FullView = (() => {
   function focusOpener() { const o = opener; opener = null; if (o && root) focusBack(o, root); }
   function openSide(mode) {
     closeMenu();
-    if (!side) rememberOpener();
+    if (!side && !dock) rememberOpener();
     if (!side) {
       side = h('aside', { id: 'pvSide', class: 'pv-side', role: 'region', tabindex: '-1' });
-      $('#mapWrap').append(side);
+      (dock ? dock.host : $('#mapWrap')).append(side);
       dropOn(side);
     }
     sideMode = mode;
     renderSide();
     placeSide();
     side.focus({ preventScroll: true });
-    if (root) MapView.glideBeside(openId, rightEdge());     // beside All tasks the map stays where it is, as a row's light leaves it
+    if (root && !dock) MapView.glideBeside(openId, rightEdge());     // beside All tasks the map stays where it is, as a row's light leaves it
   }
   /* The side panel docks beside the view. Where both do not fit, the view narrows while the side panel
      is open, so nothing overlaps; on the smallest screens the side panel covers the view instead. */
   function placeSide() {
     const host = root || (beside ? $('#allTasks') : null);   // the view, or All tasks beside which a task opened
-    if (!side || !host) return;
+    if (!side || !host || dock) return;
     const W = $('#mapWrap').clientWidth, sw = side.offsetWidth, full = Math.min(880, W);
     let mw = full;
     if (full + sw + 2 > W) mw = W - sw - 2 >= 420 ? W - sw - 2 : full;
@@ -1822,7 +1831,7 @@ const FullView = (() => {
     const narrowed = !!(root && root.style.width);
     dropSideEl();
     if (narrowed) render();
-    if (beside) { opener = null; return; }                   // All tasks takes the focus back, once nothing opens in its place
+    if (beside || dock) { opener = null; return; }           // All tasks, or the large view, takes the focus back
     if (openId) MapView.glideBeside(openId, rightEdge());
     focusOpener();
   }
@@ -1833,7 +1842,37 @@ const FullView = (() => {
     side.remove(); side = null; sideMode = null;
     if (root && root.style.width) root.style.width = '';
     if (beside) queueMicrotask(() => { if (beside && !side) leaveBeside(true); });
+    if (dock) queueMicrotask(() => { if (dock && !side) leaveDock(true); });   // nothing opened in its place, as a note's task would
   }
+  /* host: the large view's box. With no view on the map, none is opened under the large view: the panel stands there alone. */
+  function openDocked(host, pid, { tid = null, nid = null } = {}) {
+    const p = getProject(pid); if (!p) return;
+    const from = dock ? dock.from : placeOf();
+    if (side) closeSide();                                // one open there, or under the large view, closes as always first
+    leaveDock(false); leaveBeside(false);
+    if (root && openId !== pid) open(pid);
+    const t = tid && p.todos.find(x => x.id === tid);
+    if (nid && t && t.archived) { const n = (t.notes || []).find(x => x.id === nid); if (n) showNote(n); return; }
+    if (!nid && !t) return;
+    dock = { host, from, entry: null };
+    openId = pid;
+    host.classList.add('docked');
+    if (nid) openNote(p, nid, tid); else openTask(p, tid);
+    dock.entry = { mode: sideMode, id: nid || tid };
+  }
+  /* A note opened straight from the conversation: closing it goes back there, not to its task. */
+  const dockedOn = id => !!(dock && dock.entry && dock.entry.mode === 'note' && dock.entry.id === id);
+  function leaveDock(refocus) {
+    if (!dock) return;
+    const { host, from } = dock;
+    dock = null;
+    host.classList.remove('docked');
+    if (!root) openId = null; else render();
+    Chat.refresh();
+    if (refocus && from && host.isConnected) focusBack(from, host);
+  }
+  /* The large view closes: what stands in it is kept, as Done keeps it. */
+  function undock() { if (!dock) return; if (side) closeSide(); leaveDock(false); }
   /* A task opened beside All tasks (All Tasks, Round 4, C1): the panel docks beside the list, which stays in view and
      keeps its place. Another task's panel there finishes first, as in the view; the same task's just takes the focus. */
   function openBeside(pid, tid) {
@@ -1871,7 +1910,7 @@ const FullView = (() => {
       side.replaceChildren(h('div', { class: 'pv-top' }, h('h2', { class: 'pv-title small' }, 'Note'),
         h('div', { class: 'pv-actions' },
           h('button', { class: 'icon-btn', type: 'button', 'aria-label': 'Close the note', title: 'Close', html: iconSvg('close', 18),
-            onclick: () => { const ti = noteIn; closeSide(); render(); if (ti && backToTask(p, ti)) return; const b = root && $('#pvAddNoteBtn', root); if (b) b.focus(); } }))),
+            onclick: () => { const ti = noteIn, straight = dockedOn(sideNote); closeSide(); render(); if (straight || (ti && backToTask(p, ti))) return; const b = root && $('#pvAddNoteBtn', root); if (b) b.focus(); } }))),
         noteEditor(p));
       if (keep) Desc.refocus('side');
       return;
@@ -2162,6 +2201,7 @@ const FullView = (() => {
     scrollBy: dy => { const el = side && side.matches(':hover') ? side : root; if (el) el.scrollTop += dy; },
     isOpen: () => !!root, currentId: () => openId, shows: id => !!root && openId === id, rightEdge,
     /* a task's panel open beside All tasks, with no view (All Tasks, Round 4, C1); live, the view or that panel */
+    openDocked, undock, docked: () => !!dock,
     openBeside, closeBeside, beside: () => beside && !!side, besideTask: () => (beside && side && sideMode === 'task' ? sideTask : null), live: () => !!root || !!side,
     openTask: (pid, tid, o) => { open(pid); const p = getProject(pid); if (p) openTask(p, tid, o); },   // from the bubble: the view, with the task open beside it
     /* from a report (0.1.83) or a search: the view, with the note open beside it, a task's one too; an archived task's is to read, over its task */

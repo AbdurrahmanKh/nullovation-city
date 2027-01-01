@@ -1137,7 +1137,8 @@ const News = (() => {
     return h('a', { class: 'ld-task', href: '#', dir: 'auto', title, 'data-task': t.id, onclick: e => {
       e.preventDefault(); e.stopPropagation();
       if (where === 'say') hide();                          // the leader card shows it there
-      FullView.openTask(p.id, t.id);
+      const big = e.currentTarget.closest('.ch-modal');     // in the large view, beside its conversation (Notes from the Panel, N3)
+      if (big) FullView.openDocked(big, p.id, { tid: t.id }); else FullView.openTask(p.id, t.id);
     } }, text);
   }
 
@@ -1708,7 +1709,9 @@ const News = (() => {
     return pg;
   }
   const noteTile = (p, n) => h('button', { class: 'pv-tnote lc-note' + (byClaude(n) ? ' by-claude' : ''), type: 'button', 'data-id': n.id, title: 'Open ' + noteHead(n),
-    onclick: e => { e.stopPropagation(); hold(); if (bub) hide(); FullView.openNote(p.id, n.id); } },
+    onclick: e => { e.stopPropagation(); hold(); if (bub) hide();
+      const big = e.currentTarget.closest('.ch-modal');    // in the large view, a side bar that comes out of it (N1)
+      if (big) FullView.openDocked(big, p.id, { nid: n.id }); else FullView.openNote(p.id, n.id); } },
     h('span', { class: 'pv-tnote-h', dir: 'auto' }, h('span', { class: 'note-ic', 'aria-hidden': 'true', html: iconSvg(noteIcon(n), 16) }), h('span', { class: 'pv-tnote-t' }, noteHead(n))),
     notePreview(n) ? h('span', { class: 'pv-tnote-b', dir: 'auto' }, notePreview(n).slice(0, 400)) : null,
     h('span', { class: 'pv-note-at' }, ...[byClaude(n) ? iconEl('claude', 12) : null, fmtStamp(n.updatedAt || n.at) + (byClaude(n) ? ' · By Claude' : '')].filter(Boolean)));
@@ -1721,7 +1724,7 @@ const News = (() => {
       ...a.ls.map(l => { const lt = linkTarget(l); return h('div', { class: 'lc-att' }, h('span', { class: 'lc-att-name' },
         lt.href ? h('a', { class: 'lc-att-link', href: lt.href, target: lt.blank ? '_blank' : null, rel: 'noopener', dir: 'auto', title: lt.title }, lt.name) : h('b', { dir: 'auto' }, lt.name)), del('link', l.id, lt.name)); }),
       ...(a.gs.length ? [h('div', { class: 'lc-att' }, h('span', { class: 'lc-att-name' }, iconEl('attack', 12), h('a', { class: 'lc-att-link', href: '#', title: a.gs.map((g, i) => (i + 1) + '. ' + (g.name || 'Wave ' + (i + 1))).join('\n'),
-        onclick: e => { e.preventDefault(); e.stopPropagation(); Attack.openOn(p); } }, 'Open them in Attack')), del('waves', '', 'the waves'))] : []),
+        onclick: e => { e.preventDefault(); e.stopPropagation(); Chat.closeFull(); Attack.openOn(p); } }, 'Open them in Attack')), del('waves', '', 'the waves'))] : []),
     ];
     return h('div', { class: 'lc-atts' }, ...rows);
   }
