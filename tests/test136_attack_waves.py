@@ -178,6 +178,7 @@ with sync_playwright() as p:
     ok('it shows all its waves: the one at work with its rows, the ones after it dimmed, each waiting for the one before (A2)', [(w['n'], w['at'], w['say'], w['rows']) for w in got] == [('1', 'work', '1 of 2 merged', [T4, T1, LAST]), ('2', 'later', SOME, [T2]), ('3', 'later', SOME, [T3t, T5])], got)
     ok('each by its name, and one with a reason to come after the one before says it', [w['name'] for w in got] == ['Beds you can draw', 'A plan you can keep', 'Wave 3'] and [bool(w['why']) for w in got] == [False, True, False] and 'A plan is made of the beds.' in got[1]['why'] and '1' in got[1]['why'], got)
     ok('its tile and the button count every task', btn() == ['Attack1/5', False], (tile(), btn()))
+    talk = lambda: ev("() => { const b = document.querySelector('#attackView .atk-lead .atk-merge-talk'); return b && b.getAttribute('aria-disabled') === 'false'; }")
     ok('what is merged leaves the building\'s own waves', waves()[0][1] == [T1], waves())
     pg.wait_for_timeout(1600); pg.screenshot(path=str(SHOTS / 'test136_running.png'))
 
@@ -194,7 +195,7 @@ with sync_playwright() as p:
     quiet(); watch([w1('merged', state='finishing', finish={'state': 'working'})])
     ok('the last step is the wave\'s own', text('.s-work .atk-last .atk-state') == 'Testing', (text('.atk-last'), text('#atkLeadLine'), tile()))
     ev("() => { window.__rockets = []; const f = Rocket.push; Rocket.push = (p, o) => { window.__rockets.push(o); return f(p, o); }; window.__parties = 0; const g = Celebrate.attackParty; Celebrate.attackParty = (...x) => { window.__parties++; return g(...x); }; }")
-    over = w1('merged', state='finished', ended=ev('() => Date.now()'), pushed=True)
+    over = w1('merged', state='finished', ended=ev('() => Date.now()'), pushed=True, merge={'thread': 'mcp:merge-w1', 'state': 'idle'})
     watch([over]); got = rn()
     ok('the wave done, the attack stays open: it is folded with a tick, and the next is ready', [(w['at'], w['say'], w['rows']) for w in got[:3]] == [('done', SOME, []), ('ready', SOME, [T2]), ('later', SOME, [T3t])] and not rec().get('end'), got)
     ok('it still says why it comes after it, and has the button', got[1]['start'] == 'Start wave 2' and 'A plan is made of the beds.' in got[1]['why'], got[1])
@@ -202,6 +203,7 @@ with sync_playwright() as p:
     ok('the push has its rocket, and the street party waits for the last wave', [r['id'] for r in ev('() => window.__rockets')] == ['attack:' + a['attack']] and ev('() => window.__parties') == 0, ev('() => [window.__rockets, window.__parties]'))
     ok('Claude\'s crew on the map wait for him, as when a thread asks', ev(f"() => Attack.crewMood(getProject('{gp}'))") == 'ask')
     ok('nothing can join a wave now, only the ones to come', not has('#atkGo') and not has('.atk-add .cb'))
+    ok('between two waves, the merge talk is the one of the wave before', talk() is True, talk())
     pg.wait_for_timeout(1500); pg.screenshot(path=str(SHOTS / 'test136_between.png'))
     ev(f"() => {{ Attack.close(); MapView.select('{gp}'); }}"); pg.wait_for_timeout(400)
     ok('the building\'s card says it too', text('#bAttack') == 'AttackStart wave 22/5', text('#bAttack'))
@@ -219,6 +221,7 @@ with sync_playwright() as p:
     w2 = lambda s, **kw: run(a2, s, **kw)
     watch([over, w2('working')])
     ok('at work, the one before staying done', [(w['n'], w['at']) for w in rn()] == [('', 'done'), ('2', 'work'), ('3', 'later'), ('4', 'later')], (rn(), tile()))
+    ok('and the merge talk is the new wave\'s, disabled until its first merge', talk() is False, talk())
     pg.click(f'[data-key="rw{a["attack"]}"]'); pg.wait_for_timeout(150)
     ok('the one that is done opens on its rows, each still opening its conversation', rn()[0]['rows'] == [T1, T4] and ev("() => !!document.querySelector('.s-done button.atk-tile')"), rn()[0])
 

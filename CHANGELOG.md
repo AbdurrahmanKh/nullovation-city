@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.9 (2027-01-02)
+
+Talk about the merge, in the Attack panel (his task "go to the attack merge conversation from the attack panel").
+- **The button** in the leader's box, beside Stop the attack, opens the merge conversation, to ask Claude about the attack or tell it something.
+- **Greyed until the first merge starts,** and kept once the attack is over. In waves it opens the merge of the wave at work.
+
 ## 1.3.8 (2027-01-01)
 
 Ending a conversation with your secretary, and what her icon says (his task "End a conversation easily, and show on the icon when one is working or handed back").

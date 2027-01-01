@@ -711,7 +711,7 @@ const Attack = (() => {
         ask ? h('span', { class: 'atk-lead-alert', title: lock ? 'Claude asks you something' : 'The attack waits on you', 'aria-label': lock ? 'Claude asks you something' : 'The attack waits on you' }, '!') : null),
       h('div', { class: 'atk-lead-body' },
         r ? h('div', { class: 'atk-lead-top' }, who, leadSide(r, v)) : who,
-        h('div', { class: 'atk-lead-said' }, h('p', { class: 'atk-lead-line', id: 'atkLeadLine', dir: 'auto' }, lineEls(line)), r ? tellEl(r, sp, v) : null, r || over ? seeEl(r ? r.a : over) : null),
+        h('div', { class: 'atk-lead-said' }, h('p', { class: 'atk-lead-line', id: 'atkLeadLine', dir: 'auto' }, lineEls(line)), r ? tellEl(r, sp, v) : null, over ? mergeTalkEl(p, over) : null, r || over ? seeEl(r ? r.a : over) : null),
         r && r.a.one !== 'rushed' ? saidEl(r) : null,          // a rushed one tells it in its report (The One-Click Attack, Round 2, part 10)
         r || over ? AttackReport.button(p, r ? r.a : over) : null,
         still ? h('button', { class: 'btn btn-small atk-lead-do', type: 'button', 'data-key': 'still', title: still === 'closed' ? 'Opens T3 on this PC. The attack goes on from where it is' : 'Saves the setup. Run it on this PC once, and the attack goes on from where it is',
@@ -726,10 +726,11 @@ const Attack = (() => {
      where there is room"): how long it has run, with how it goes behind the ?, Auto start waves, and Stop. */
   function leadSide(r, v) {
     const { p, a } = r, stops = stopping(v), rest = between(a), ends = rest || (v && !stops && !(a.one && v.stopped) && ['running', 'finishing'].includes(v.state));
-    if (a.back) return h('div', { class: 'atk-lead-side' }, h('span', { class: 'atk-lead-time' }, h('span', { class: 'atk-since', title: 'From ' + fmtStamp(a.at) + ' to ' + fmtStamp(a.back) }, 'It took ' + howLong(a.back - a.at)), moreBtn('about', '?', 'How this attack goes, and its folder')));
+    if (a.back) return h('div', { class: 'atk-lead-side' }, h('span', { class: 'atk-lead-time' }, h('span', { class: 'atk-since', title: 'From ' + fmtStamp(a.at) + ' to ' + fmtStamp(a.back) }, 'It took ' + howLong(a.back - a.at)), moreBtn('about', '?', 'How this attack goes, and its folder')), mergeTalkEl(p, a));
     return h('div', { class: 'atk-lead-side' },
       h('span', { class: 'atk-lead-time' }, h('span', { class: 'atk-since', title: 'Started ' + fmtStamp(a.at) }, howLong(Date.now() - a.at) + ' so far'), moreBtn('about', '?', 'How this attack goes, and its folder')),
       laterOf(a).length && !stops ? autoEl('r-auto', !!a.auto, (rest || a.auto ? tuning() : waving()) ? '' : OLD_T3, on => setAuto(r, on)) : null,
+      mergeTalkEl(p, a),
       ends && sure !== 'stop' ? h('button', { class: 'btn btn-small btn-quiet atk-stop', type: 'button', 'data-key': 'stop',
         title: rest ? 'Ends the attack here: what is pushed stays, and the waves not started go back to its waves' : a.one ? 'Ends it here: what is on its branch comes back to you, and the rest keep branches of their own' : 'Ends the whole attack: what is merged stays, not pushed, and the rest keep their branches', onclick: () => ask('stop') }, rest ? 'End the attack' : 'Stop the attack') : null);
   }
@@ -1977,6 +1978,21 @@ const Attack = (() => {
   const openIn = (p, env, thread) => (env && thread ? h('button', { class: 'icon-btn atk-open', type: 'button', title: 'Opens its conversation', 'aria-label': 'Open its conversation',
     onclick: () => talk(p, env, thread), html: iconSvg('t3', 14) }) : null);
   const talkBtn = (p, env, thread, title) => h('button', { class: 'btn btn-small btn-quiet', type: 'button', title, onclick: () => { Panel.close(); talk(p, env, thread); } }, iconEl('t3', 12), 'Open its conversation');
+  /* The conversation its merges go on in, from the leader's box (his task "go to the attack merge conversation from the
+     attack panel"; his words: "conversation icon then : \"Talk about the merge\""): the wave at work's, and between two
+     waves or once it is over the last one that had any. Disabled until the first merge starts one (his: "I want to see the
+     button disabled"), and kept once it is over ("I sometimes want to ask quesitons"). */
+  function mergeTalk(a) {
+    const runs = !a.waves ? [a] : a.end || between(a) ? a.waves.filter(w => w.at).reverse() : [waveNow(a)].filter(Boolean);
+    for (const w of runs) { const v = watchedRun(w.id); if (v && v.env && (v.merge || {}).thread) return { env: v.env, thread: v.merge.thread }; }
+    return null;
+  }
+  function mergeTalkEl(p, a) {
+    const m = mergeTalk(a);
+    return h('button', { class: 'btn btn-small btn-quiet atk-merge-talk', type: 'button', 'data-key': 'mtalk', 'aria-disabled': String(!m),
+      title: m ? 'Opens the merge conversation, to ask Claude about the attack or tell it something' : a.end ? 'It has no merge conversation to open' : 'Opens once the first merge starts',
+      onclick: () => { if (m) talk(p, m.env, m.thread); } }, iconEl('chat', 12), 'Talk about the merge');
+  }
   /* A task's conversation: a tile with its state (rows 1 and 8: "just make the conversation button have status (maybe a
      full tile for it)", "a tile with states"), for how long it has been so, and pointed at, Claude's latest words there. */
   function tileOf(p, x, s, env, t = null) {
