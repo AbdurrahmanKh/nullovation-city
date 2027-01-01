@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.2 (2027-01-01)
+
+The setups you download are lighter (his task "optimize the file size of the T3 link script", T3 Script Size, Round 1).
+- **The T3 setup:** 273 KB instead of 370, its code the same. The notes for whoever works on it are left out of the copy the page hands out.
+- **The Claude Code setup:** 25 KB instead of 35, the same way.
+- **The source** keeps every note in `src/setup/`. Each line of the copy stays where it was, so an error names the right one, and the build stops if a copy is not the same code (`tools/without_notes.py`).
+- **Nothing to run again:** the setups on a PC keep working as they are.
+
 ## 1.2.1 (2027-01-01)
 
 The city's skill on claude.ai stays the newest (his task "Update the city's skill on Claude.ai by itself").

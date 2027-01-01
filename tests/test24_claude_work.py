@@ -13,6 +13,9 @@ def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
 
 SCRIPT = ROOT / 'src' / 'setup' / 'nullovation-claude-status.py'
 SETUP = SCRIPT.read_text(encoding='utf-8')
+sys.path.insert(0, str(ROOT / 'tools'))
+from without_notes import without_notes
+SHIPPED = without_notes(SETUP, SCRIPT.name)         # what the page hands out (T3 Script Size, Round 1)
 
 # ---------- part one: the script, as Claude Code runs it ----------
 home = pathlib.Path(work_dir(prefix='nc-claude-', dir=str(DATA)))
@@ -201,8 +204,8 @@ with sync_playwright() as p:
     with pg.expect_download() as dl:
         pg.click('#btnClaudeSetup')
     path = dl.value.path(); text = pathlib.Path(path).read_text(encoding='utf-8')
-    ok('Get the setup saves the script, exactly as written', dl.value.suggested_filename == 'nullovation-claude-status.py' and text == SETUP)
-    ok('the tool carries the same script it hands out', js("() => CLAUDE_SETUP_PY") == SETUP)
+    ok('Get the setup saves the script, the same code without its notes', dl.value.suggested_filename == 'nullovation-claude-status.py' and text == SHIPPED)
+    ok('the tool carries the same script it hands out', js("() => CLAUDE_SETUP_PY") == SHIPPED)
     pg.click('#btnClaudeConnect'); pg.wait_for_timeout(400)
     ok(f'connecting the folder watches it ({pg.text_content("#claudeBox")[:70]})', js("() => ClaudeWork.state()") == 'on' and 'Claude' in pg.text_content('#claudeBox'))
     ok('an empty folder the setup never wrote to says Claude Code does not write there', pg.is_visible('#claudeUnmarked'))

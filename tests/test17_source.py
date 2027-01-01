@@ -42,6 +42,34 @@ made = ['tests/shots/', 'tests/data/', 'art/out/', 'art/canon/out/', 'art/unslim
 ok(f'git leaves out every folder that runs make ({[m for m in made if m not in ignored] or "all listed"})', all(m in ignored for m in made))
 ok('nothing builds into a dist/ folder any more, and git has no rule for one', 'dist/' not in ignored)
 ok('GitHub Pages serves the page as it is: .nojekyll sits at the root', (ROOT / '.nojekyll').exists())
+# the Python setups ship without their notes (T3 Script Size, Round 1): the same code, every line where it was
+sys.path.insert(0, str(ROOT / 'tools'))
+from without_notes import same_code, without_notes
+import ast, json
+for name, const in (('nullovation-claude-status.py', 'CLAUDE_SETUP_PY'), ('nullovation-t3-links.py', 'T3_SETUP_PY')):
+    source = (ROOT / 'src' / 'setup' / name).read_text(encoding='utf-8')
+    shipped = json.loads(re.search('^const ' + const + r' = (".*");$', page_text, re.M).group(1))
+    ok(f'{name} is in the page without its notes, smaller ({len(source)} to {len(shipped)})', shipped == without_notes(source, name) and len(shipped) < .85 * len(source))
+    ok('it is the same code, on the same lines', same_code(ast.parse(shipped)) == same_code(ast.parse(source)) and [n.lineno for n in ast.parse(shipped).body] == [n.lineno for n in ast.parse(source).body])
+    with tempfile.TemporaryDirectory() as d:
+        (pathlib.Path(d) / name).write_text(shipped, encoding='utf-8')
+        r = py([name, '--help'], pathlib.Path(d))
+        ok('it runs, and still says how', r.returncode == 0 and name + ' --uninstall' in r.stdout)
+TRICKY = '''"""Top."""
+class A: """alone on its line"""
+def f(a='# not a note'):  # a note
+    """Under it,
+    on two lines."""
+    return f"{a}#", """
+# still text
+"""  # \u00e9 note
+def g():
+    '\u00e9'; return 1
+'''
+out = without_notes(TRICKY, 'x.py'); was, now = {}, {}
+exec(TRICKY, was); exec(out, now)
+ok('a # inside a text stays, and a class or a function that held only a note still stands', out.count('\n') == TRICKY.count('\n') and 'a note' not in out.replace('not a note', '')
+   and was['f']() == now['f']() and now['g']() == 1 and 'A' in now and now['f'].__doc__ is None)
 # The decision wizard has its own repo (0.1.17): its skill and the starter city's Decision Wizard project left this one.
 # Since 0.1.55 the tool talks to it (a task's wizard round), so the checks are on what left, and on the wizard being
 # opened at its own address rather than shipped here.

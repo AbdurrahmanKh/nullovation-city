@@ -13,6 +13,8 @@ errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
 
 SETUP = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
+sys.path.insert(0, str(ROOT / 'tools'))
+from without_notes import without_notes
 work = pathlib.Path(work_dir(prefix='nc-t3-'))
 home, local, claude = work / 'home', work / 'local', work / 'Claude-Hooks'
 t3home = home / '.t3'
@@ -467,7 +469,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
             pg.click('#btnT3Setup')
         d = dl.value
         got = pathlib.Path(d.path()).read_bytes()
-        ok('Get the setup saves nullovation-t3-links.py, the same file as the source', d.suggested_filename == 'nullovation-t3-links.py' and got == SETUP.read_bytes())
+        ok('Get the setup saves nullovation-t3-links.py, the same code as the source without its notes', d.suggested_filename == 'nullovation-t3-links.py' and got == without_notes(SETUP.read_text(encoding='utf-8'), SETUP.name).encode('utf-8'))
         ev("() => { window.__opened.length = 0; }")
         pg.click('#btnT3Test'); pg.wait_for_timeout(200)
         href = ev("() => window.__opened[0]")

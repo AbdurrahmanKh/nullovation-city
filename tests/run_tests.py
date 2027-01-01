@@ -88,6 +88,7 @@ COVERS = [
     ('src/portraits/', (17, 26, 30, 34, 38, 39, 40, 41, 44, 46)),        # the faces, pixel for pixel
     ('src/app/', (17, 42)),
     ('src/setup/nullovation-claude-status.py', (24, 54, 56, 57, 62, 67, 139)),
+    ('tools/without_notes.py', (17, 24, 53, 139)),                       # the setups' copies in the page, without their notes
     ('src/js/75-tracks.js', (151,)),                                    # an attack as tracks
     ('src/js/75-attack.js', (97, 102, 108, 110, 112, 113, 116, 151, 153, 158, 167)),              # the Attack popup (1.0.0)
     ('src/js/75-oneclick.js', (167,)),                                   # Take it from here, the one-click attack

@@ -4,6 +4,8 @@ themselves: each says its number in what it writes, and Claude Code's leaves it 
 import json, os, pathlib, re, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 from testkit import SOME, FILE, ROOT, SHOTS, DATA, TEST_CITY, open_settings, close_settings, until, work_dir
+sys.path.insert(0, str(ROOT / 'tools'))
+from without_notes import without_notes
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:400] + ')'))
@@ -87,7 +89,7 @@ with sync_playwright() as p:
     ok('and a page of its own in her bubble', js("() => document.querySelector('#pxPager').textContent").strip().startswith('1 / 2'))
     with pg.expect_download() as dl: pg.click('#pxSayRead')
     path = dl.value.path()
-    ok('Get the setup in her message saves the setup, as it is in the source', dl.value.suggested_filename == SETUP['claude'].name and pathlib.Path(path).read_text(encoding='utf-8').replace('\r\n', '\n') == SETUP['claude'].read_text(encoding='utf-8'))
+    ok('Get the setup in her message saves the setup, without its notes', dl.value.suggested_filename == SETUP['claude'].name and pathlib.Path(path).read_text(encoding='utf-8').replace('\r\n', '\n') == without_notes(SETUP['claude'].read_text(encoding='utf-8'), SETUP['claude'].name))
     with pg.expect_download() as dl: pg.click('#setupAlert [data-setup="t3"] .linkish')
     ok('Get the setup under the logo saves its own', dl.value.suggested_filename == SETUP['t3'].name)
     ok('the lines stay until it has run', len(lines()) == 2)

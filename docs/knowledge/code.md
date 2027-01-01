@@ -43,6 +43,7 @@ The root keeps only `build.py`, the docs and the config; everything else sits in
 - `tools/pack_skill.py` (26 December 2026): packs the city's skill as `nullovation-city.skill` into `AI-nullovation-city/`, one folder up, and packs nothing claude.ai would turn down (section 5, What claude.ai takes); `--check` only checks; `--plugin <folder>` lays it out for Claude Code's SavePlugin tool.
 - `.claude-plugin/marketplace.json`: what lets claude.ai take the skill from this repository by itself (`skills.md`).
 - `tools/open_c.py` and `tools/fonts/` (0.1.86): the script that opens the pixel font's C and c, and the upstream Latin file of Pixelify Sans it starts from.
+- `tools/without_notes.py`: a Python setup's code without its comments and the texts under its functions, which `build.py` puts in the page. Each line stays where it was, so an error on the PC names the line in `src/setup/`; the top keeps what `--help` prints; and the build stops when the copy is not the same code as the source.
 - `tools/prosemirror/` (0.3.34): `entry.js`, the parts of ProseMirror the city uses, and `build.py`, which bundles them into `src/js/05-prosemirror.js` from packages installed outside the repo, as its `README.md` says.
 - `CLAUDE.md`: the working rules for Claude Code. It imports `docs/nullovation-city-knowledge.md`, the copy of this file that travels with the source.
 - `CHANGELOG.md`: one entry per version, from 0.1.17. `requirements.txt`: the Python packages for the tests and the art.
@@ -61,7 +62,7 @@ Each module has its row in its own topic, under Code; those no topic owns are be
 - concatenates the modules, CSS, and body;
 - embeds the fonts;
 - makes `25-generics.js` in memory from `src/buildings/meta.json`, `lots.json`, `props.json` and the GIFs and prop PNGs (`prop-<id>-front.png` and `-back.png`); it refuses a prop whose `faces` in `props.json` is not `se` or `sw`;
-- makes `26-extra.js` in memory with `APP_VERSION` from `src/VERSION` and the three setup scripts (`FOLDER_SETUP_PS1`, `CLAUDE_SETUP_PY`, and since 0.1.87 `T3_SETUP_PY`);
+- makes `26-extra.js` in memory with `APP_VERSION` from `src/VERSION` and the three setup scripts (`FOLDER_SETUP_PS1`, `CLAUDE_SETUP_PY`, and since 0.1.87 `T3_SETUP_PY`), the two in Python without their notes (`tools/without_notes.py`; Decided: The setups without their notes);
 - makes `27-portraits.js` in memory with `PORTRAITS`, every PNG in `src/portraits` by its name (0.1.48);
 - makes `28-air.js` in memory with `AIRSHIP`, Claude's airship from `src/air` (1.0.18);
 - puts the special buildings (1.1.13) in `25-generics.js` as `SPECIALS`, from `src/buildings/specials.json`, each one's GIF (`special-<id>.gif`) and its cut-outs (`special-<id>-<piece>.png`);
@@ -128,6 +129,14 @@ Abdurrahman's task "Make the knowledge file light" in Nullovation City Hall, Opt
 ### Decided: The page in the repo
 
 - **The page in the repo (0.1.18):** `index.html` at the root is built and committed with every change, and GitHub Pages serves it straight from the branch. There is no `dist/` folder; the chat archive goes one folder up, beside the source folder.
+
+### Decided: The setups without their notes
+
+- **T3 Script Size, Round 1 (1 January 2027, 1.2.2, Abdurrahman's task "optimize the file size of the T3 link script" in Nullovation City Hall, SmallThings):** "it rose from 60kb or something to around 400kb maybe we can optimize it". `2027-01-01-t3-script-size-round1.json` in the Claude folder's `wizard-rounds`, every question answered the same day. Nothing in the script was unused and almost nothing written twice: it grew with what it does, and a quarter of it was notes for whoever works on it.
+  - **A1, Leave the notes out:** the page hands out the T3 setup at 271 KB instead of 367. Turned down: packing it to about 80 KB, unreadable, which the antivirus may take for a harmful script; and leaving it.
+  - **A1a, Both setups:** the Claude Code setup too, from 35 to 25 KB. Not the page's own code, whose notes are about 460 KB of its 8.65 MB.
+  - **B1, No, keep one file:** the source stays one file, never split into parts the build joins.
+  - **Reasoned, not asked:** write notes in `src/setup/` as before, they cost the PC nothing; `SETUP` stays, since the code is the same; and no limit on the size, since it grows with what it does.
 
 ### Decided: The light knowledge file
 
