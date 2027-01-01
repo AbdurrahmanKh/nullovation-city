@@ -4,8 +4,8 @@
    ProseMirror (05-prosemirror.js), the marks hiding as they are typed: ## and a space make a title, - a list, - [ ] a box,
    --- a divider, a row between bars and Enter a table. Every change is saved as Markdown text (19-markdown.js) at once,
    as the field saved each key before. A box ticks where it is read, a link opens, and Full view reads and writes it in a
-   big popup over the city, Claude at the top right of its header. One box at a time is written: the side panel's
-   ('side') or the full view's ('full'). */
+   big popup over the city, Claude at the top right of its header. A picture pasted or dropped goes in where you write,
+   else at the end (58-pictures.js). One box at a time is written: the side panel's ('side') or the full view's ('full'). */
 const Desc = (() => {
   const S = Markdown.schema, N = S.nodes, M = S.marks, P = PM;
 
@@ -170,6 +170,75 @@ const Desc = (() => {
       stopEvent: e => e.target === cb, ignoreMutation: m => m.target === cb || m.target === li };
   }
 
+  /* ---------- pictures ---------- */
+  const pictureView = n => (Pictures.is(n.attrs.src) ? { dom: Pictures.el(n.attrs.src, n.attrs.alt, { edit: true }), ignoreMutation: () => true } : null);
+  /* Each on a line of its own where the caret is: on an empty line, after the line it ends, before the one it starts, or
+     between the two halves of the one it is in; in a table's cell, which holds one line, among its words. The caret goes on
+     under them, on a new line when nothing follows. */
+  function putPictures(view, list) {
+    const tr = view.state.tr.deleteSelection(), $f = tr.selection.$from, d = $f.depth, line = $f.parent;
+    const pics = list.map(x => N.image.create(x));
+    if (!d || !$f.node(d - 1).canReplaceWith($f.index(d - 1), $f.indexAfter(d - 1), N.paragraph) || $f.node(d - 1).type.spec.tableRole) tr.insert($f.pos, pics);
+    else {
+      const own = pics.map(x => N.paragraph.create(null, x)), plain = line.type === N.paragraph, last = d === 1 && $f.index(0) === tr.doc.childCount - 1;
+      const size = own.reduce((n, x) => n + x.nodeSize, 0), empty = N.paragraph.create();
+      let at;                                                // where they end
+      if (plain && !line.content.size) {
+        const from = $f.before();
+        own[0] = N.paragraph.create(line.attrs, pics[0]);
+        tr.replaceWith(from, $f.after(), last ? [...own, empty] : own); at = from + size;
+      } else if (plain && !$f.parentOffset) {                  // a blank line over the line stays over the picture
+        const from = $f.before();
+        own[0] = N.paragraph.create(line.attrs, pics[0]);
+        tr.setNodeMarkup(from, null, { ...line.attrs, space: false }).insert(from, own); at = from + size;
+      }
+      else if (plain && $f.parentOffset < line.content.size) { const from = $f.pos + 1; tr.split($f.pos, 1, [{ type: N.paragraph, attrs: { space: false } }]).insert(from, own); at = from + size; }
+      else { const from = $f.after(); tr.insert(from, last ? [...own, empty] : own); at = from + size; }
+      const $at = tr.doc.resolve(at);
+      tr.setSelection($at.nodeAfter && $at.nodeAfter.isTextblock && ((plain && $f.parentOffset < line.content.size) || last) ? P.TextSelection.create(tr.doc, at + 1) : P.TextSelection.create(tr.doc, at - 1));
+    }
+    view.dispatch(tr.scrollIntoView());
+  }
+  /* Files given to a box: each picture saved, then in the text, where you write or at its end. */
+  async function give(place, files) {
+    const st = at(place), no = Pictures.why();
+    if (!st || st.readOnly || !files.length) return;
+    if (no) { toast(no, 'error', ClaudeWork.state() === 'off' && !touchScreen() ? { label: 'Settings', run: () => Settings.open('links') } : null); return; }
+    const { got, no: out } = await Pictures.take(files), it = itemOf(st), marks = got.map(Pictures.mark);
+    const full = !!it && got.length > 0 && textOf(st).length + marks.join('\n').length + 2 > MOST;
+    if (full) out.push('There is no more room in this text.');
+    if (out.length) toast(out.join(' '), 'error');
+    if (!it || !got.length || full) return;
+    if (st.view) { putPictures(st.view, got); st.view.focus(); return; }
+    it[st.kind.field] = [textOf(st).replace(/\s+$/, ''), ...marks].filter(Boolean).join('\n');
+    kept(st, it);
+    if (st.el.isConnected) { show(st); st.el.scrollTop = st.el.scrollHeight; }
+  }
+  /* Pasted anywhere in the panel or the full view, its title too, which takes no picture: into its text. Words win when a
+     paste has both, as in a leader's box. */
+  document.addEventListener('paste', e => {
+    if (e.defaultPrevented) return;
+    const place = ['full', 'side'].find(at), on = document.activeElement;
+    if (!place || at(place).readOnly) return;
+    const home = at(place).el.closest('.modal, #pvSide');
+    if (on && on !== document.body ? !(home && home.contains(on)) : document.querySelector('.ch-pop') || (Panel.isOpen() && place !== 'full')) return;      // the large conversation, or a popup, is over it
+    const f = ChatFiles.pasted(e);
+    if (!f.length) return;
+    e.preventDefault();
+    give(place, f);
+  });
+  const over = (place, yes) => { const st = at(place); if (st) st.el.classList.toggle('over', !!yes && !st.readOnly); };
+  /* Let go on the box: where it lands, writing from there. */
+  function dropped(st, e) {
+    if (!ChatFiles.hasFiles(e.dataTransfer) || st.readOnly) return;
+    e.preventDefault(); e.stopPropagation();
+    over(st.place, false);
+    const files = [...e.dataTransfer.files], spot = { x: e.clientX, y: e.clientY };
+    if (!files.some(f => /^image\//.test(f.type)) || Pictures.why()) { give(st.place, files); return; }      // says why, and writes nothing
+    if (!st.view) start(st, spot); else { const r = st.view.posAtCoords({ left: spot.x, top: spot.y }); if (r) st.view.dispatch(st.view.state.tr.setSelection(P.TextSelection.near(st.view.state.doc.resolve(r.pos)))); }
+    give(st.place, files);
+  }
+
   /* pasted text is read as Markdown; copied text is written as Markdown */
   function pasted(text, $at) {
     if ($at.parent.type.spec.code) return new P.Slice(text ? P.Fragment.from(S.text(text)) : P.Fragment.empty, 0, 0);
@@ -182,7 +251,9 @@ const Desc = (() => {
   }
 
   /* ---------- the box ---------- */
-  const boxes = {};                                      // place: the box shown there
+  const boxes = {}, MOST = 8000;                         // place: the box shown there, until what was written in it ends; the most letters a text holds
+  const drawn = {};                                      // place: the box last drawn there, written in or not: where a picture goes
+  const at = place => (drawn[place] && drawn[place].el.isConnected ? drawn[place] : null);
   /* what a box writes: which text of which thing, its names, and where to find it again, since a redraw keeps the box */
   const KINDS = {
     task: { field: 'description', label: 'Task description', find: (p, id) => p.todos.find(x => x.id === id),
@@ -197,8 +268,11 @@ const Desc = (() => {
     if (was) stop(place);
     const st = { kind, p, id: item.id, place, hint, readOnly, onChange, view: null };
     st.el = h('div', { id: kind.view[place], class: 'pv-desc md desc-' + place, tabindex: readOnly ? null : '0', title: readOnly ? null : 'Click to write',
-      onclick: e => clicked(st, e), onkeydown: e => keyed(st, e), onchange: e => ticked(st, e), onscroll: () => fade(st), onfocusout: e => left(st, e) });
-    boxes[place] = st;
+      onclick: e => clicked(st, e), onkeydown: e => keyed(st, e), onchange: e => ticked(st, e), onscroll: () => fade(st), onfocusout: e => left(st, e),
+      ondragover: e => { if (!ChatFiles.hasFiles(e.dataTransfer) || st.readOnly || !takesDrop(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; over(st.place, true); },
+      ondragleave: e => { if (!st.el.contains(e.relatedTarget)) over(st.place, false); }, ondrop: e => { if (takesDrop(e)) dropped(st, e); } });
+    st.el.addEventListener('load', () => fade(st), true);     // a picture came in, and the text is longer
+    boxes[place] = drawn[place] = st;
     show(st);
     return st.el;
   }
@@ -210,10 +284,12 @@ const Desc = (() => {
     st.el.replaceChildren(text.trim() ? Markdown.dom(text, { readOnly: st.readOnly }) : (st.hint || 'Nothing written.'));
     requestAnimationFrame(() => fade(st));
   }
+  /* a picture is the box's own; a round's file goes on to the panel around it */
+  const takesDrop = e => [...e.dataTransfer.items].some(x => x.kind === 'file' && /^image\//.test(x.type));
   /* the foot fades while more is below, as you read */
   const fade = st => st.el.classList.toggle('more', !st.view && st.place === 'side' && st.el.scrollHeight - st.el.scrollTop - st.el.clientHeight > 2);
   function clicked(st, e) {
-    if (st.view || st.readOnly || e.target.closest('a.md-a, input.cb, .md-copy')) return;
+    if (st.view || st.readOnly || e.target.closest('a.md-a, input.cb, .md-copy, .cf-shot')) return;
     const sel = getSelection();
     if (sel && !sel.isCollapsed && st.el.contains(sel.anchorNode)) return;    // text being picked out to copy
     start(st, { x: e.clientX, y: e.clientY });
@@ -235,6 +311,7 @@ const Desc = (() => {
   }
   function start(st, at) {
     if (st.readOnly || st.view) return;
+    boxes[st.place] = st;                                  // written in once before, and left since
     for (const k of Object.keys(boxes)) if (k !== st.place) stop(k, { quiet: true });
     if (!itemOf(st)) return;
     const top = st.el.scrollTop;
@@ -245,7 +322,8 @@ const Desc = (() => {
     const doc = Markdown.read(textOf(st));
     st.view = new P.EditorView(st.el, {
       state: P.EditorState.create({ doc, plugins: [rules, keys, P.keymap(P.baseKeymap), P.history(), P.tableEditing(), spaceUp] }),
-      nodeViews: { list_item: itemView },
+      nodeViews: { list_item: itemView, image: pictureView },
+      handlePaste: (v, e) => { const f = ChatFiles.pasted(e); if (f.length) give(st.place, f); return f.length > 0; }, handleDrop: (v, e, s, moved) => !moved && ChatFiles.hasFiles(e.dataTransfer) && takesDrop(e),
       attributes: { id: st.kind.edit[st.place], class: 'md-edit', role: 'textbox', 'aria-multiline': 'true', 'aria-label': st.kind.label, spellcheck: 'true' },
       clipboardTextParser: pasted, clipboardTextSerializer: copied,
       dispatchTransaction: tr => { const v = st.view; if (!v) return; v.updateState(v.state.apply(tr)); if (tr.docChanged) save(st); },
@@ -260,7 +338,7 @@ const Desc = (() => {
   /* each change is kept at once, as the field kept each key */
   function save(st) {
     const it = itemOf(st); if (!it) return;
-    it[st.kind.field] = Markdown.write(st.view.state.doc).slice(0, 8000);
+    it[st.kind.field] = Markdown.write(st.view.state.doc).slice(0, MOST);
     kept(st, it);
   }
   /* saved as it is typed, which is not work; a note's card and foot follow it */
@@ -311,6 +389,6 @@ const Desc = (() => {
     write: (place, at = 'end') => { const st = boxes[place]; if (st) start(st, at); },
     writing: place => !!(boxes[place] && boxes[place].view),
     refocus: place => { const st = boxes[place]; if (st && st.view && st.el.isConnected) st.view.focus(); },
-    stop,
+    stop, give, over,
   };
 })();

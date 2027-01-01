@@ -33,7 +33,7 @@ function projectStatus(p, now = Date.now()) {
     for (const t of open.slice(0, 15)) {
       const extra = [msName(t.milestoneId), t.due ? dueInfo(t, now).text : null, t.repeat ? 'repeats ' + repeatText(t.repeat).toLowerCase() : null].filter(Boolean).join(', ');
       L.push('- ' + t.text + (extra ? ' (' + extra + ')' : ''));
-      if ((t.description || '').trim()) L.push('  ' + t.description.trim().replace(/\s+/g, ' ').slice(0, 300));
+      if ((t.description || '').trim()) L.push('  ' + Pictures.forClaude(t.description.trim(), { chat: true }).replace(/\s+/g, ' ').slice(0, 300));
     }
     if (open.length > 15) L.push('- and ' + (open.length - 15) + ' more');
   } else L.push('No open tasks.');

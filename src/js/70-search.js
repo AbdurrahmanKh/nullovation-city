@@ -40,7 +40,7 @@ const Search = (() => {
       add('building', p.id, p.name, [p.description, generic].filter(Boolean).join('\n'), 0, 0, null, ws);
       for (const m of p.milestones) add('milestone', m.id, m.name, '', 3, 0, { m });
       for (const t of p.todos) {
-        add('task', t.id, t.text, t.description, t.archived ? 5 : t.done ? 4 : 1, t.doneAt, { t });
+        add('task', t.id, t.text, Pictures.without(t.description), t.archived ? 5 : t.done ? 4 : 1, t.doneAt, { t });
         if (t.round) add('round', t.id + ':round', t.round.title, '', 2, t.round.at, { t });
       }
       for (const { n, t } of notesOf(p)) add('note', n.id, noteHead(n), n.text, 2, n.updatedAt || n.at, { n, t });

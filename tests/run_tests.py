@@ -53,7 +53,7 @@ PASSES = ['test02_map', 'test04_seed_data', 'test05_bubble_art', 'test06_generic
           'test161_cafe_meeting', 'test163_search', 'test166_one_click_helper', 'test167_one_click', 'test168_task_ids',
           'test172_lighter_street', 'test173_attack_party', 'test174_send_later', 'test175_send_later_panel', 'test176_note_from_large',
           'test177_secretary', 'test178_secretary_helper', 'test179_quill_screen', 'test180_while_away', 'test181_news_opening',
-          'test182_reviews_picked']
+          'test182_reviews_picked', 'test183_description_pictures']
 # Passes that cannot share the machine, run alone after the rest. None at 0.2.12: test13 (cars against seconds) and
 # test49 (sounds in windows of seconds), which measure time as it passes, held up beside eight others.
 SOLO = []
@@ -75,7 +75,8 @@ CORE_DIRS = ('src/fonts/',)                                      # the type ever
 COVERS = [
     ('src/js/05-prosemirror.js', (96, 52, 38)),                         # the editor a description is written in (0.3.34)
     ('src/js/19-markdown.js', (96, 52, 33)),                            # a description read as Markdown and written back
-    ('src/js/58-desc.js', (96, 52, 38, 46, 47)),                         # the description's box and its full view
+    ('src/js/58-desc.js', (96, 52, 38, 46, 47, 183)),                    # the description's box and its full view
+    ('src/js/58-pictures.js', (183, 96, 146)),                           # pictures in a description and a note
     ('src/js/34-artmore.js', (90, 93, 172)),                               # the rest of the city in the new art: drawn by every map pass
     ('src/js/36-walkart.js', (100, 13)),                                 # the walkers' art: the critters, the crew and the leaders (1.0.11)
     ('src/js/46-cafe.js', (148, 13)),                                    # the Nullovation Cafe: its breaks, its card and its talks

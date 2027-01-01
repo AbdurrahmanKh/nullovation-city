@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.2 (2027-01-01)
+
+Pictures in a task's description (his task "Paste a picture into a task's description").
+- **Ctrl+V puts a picture where you write,** on a line of its own, or at the end while the description is only read. A picture file dropped on the box lands where you let it go. A click opens it large. A note's text takes them too.
+- **Nothing of it is uploaded:** the picture is a file in the Claude folder on the PC, and the text holds only its name. The shared copy on GitHub, the data file and the backups stay as small as before.
+- **Claude gets it:** every copy and send names the picture by its full path, where it stands, and asks Claude to open it; the city's summary, which an attack reads, does too. What Claude sends back is kept with the short name.
+- **On the phone** a line stands in its place.
+- **Writing in a description a second time** in the same panel is kept when the panel draws again, as the first time was.
+
 ## 1.3.1 (2027-01-01)
 
 Extra review is a feature of its own, no longer a check mark (his task "Make Extra report a glorious feature", Extra Review, Rounds 1 and 2).

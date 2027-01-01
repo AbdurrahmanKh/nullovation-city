@@ -1,6 +1,6 @@
 # The description area
 
-A task's description and a note's text as Markdown, the editor, Full view. The rest of the task panel is in panels.md.
+A task's description and a note's text as Markdown, the editor, pictures pasted into them, Full view. The rest of the task panel is in panels.md.
 
 ## How it works
 
@@ -19,17 +19,31 @@ Abdurrahman's task "Create a better description area" in Nullovation City Hall, 
 - **Not built here:** Open in editor, the description opened in MarkText, is a task of its own (Round 2, E1). The About stays plain text.
 - **Data:** nothing new in the city.
 
+### Pictures in a description (1.3.2)
+
+Abdurrahman's task "Paste a picture into a task's description" in Nullovation City Hall, Task Improvements: "a screenshot of a bug or a mock, right where I describe it, and Claude gets it when I send the task", and "I don't want too much data uploaded to the repo." `58-pictures.js` (`Pictures`) holds it.
+- **Nothing of it is uploaded:** a picture is a file in the Claude folder on his PC, `pictures/p-<id>.png`, as it was pasted. The text holds only its name, `![picture](pictures/p-<id>.png)`, about 45 letters, so sync, the data file and the backups carry the text as before. Every send goes from that PC, so Claude opens the file itself.
+- **Putting one in:** Ctrl+V while writing puts it on a line of its own at the caret, and the writing goes on under it; in a table it stands in its cell. With the description only read, or the title in focus, it goes at the end. A picture file let go on the box lands where it is let go, and anywhere else on the task at the end; a round's file still attaches as a round. Words win when a paste has both. Ctrl+Z takes it out, and a click on it while writing picks it, for Delete.
+- **Seen:** at its size up to 230 px high in the panel and 480 in Full view; a click while reading opens it large, the arrows going through that text's pictures (`ChatFiles.view`). A click to write moves nothing.
+- **A note's text takes them the same way,** being the same box.
+- **What Claude gets:** every copy and send names each by its full path, where it stands, and ends with a line that asks Claude to open them; the city's summary too, which an attack reads. Cowork also gets them as files. The path comes from the T3 watcher (`Cafe.root`); with no watcher the copy says they are in the Claude folder, which `~/.claude/nullovation-city.json` names. A chat gets "(a picture, kept on my PC)". A description or a note Claude sends back has its full paths made short again (`Pictures.fromClaude`).
+- **Where the file is not:** on the phone a line stands in its place, "A picture, kept on your PC", and the text keeps it. None can be added there. With no Claude folder connected a paste says so, with Settings.
+- **Never deleted by the city:** the same picture may stand in a second text, an undo or a backup. A backup holds the names, not the pictures.
+- **Limits:** PNG, JPEG, WebP and GIF as they come, other kinds drawn again as PNG, one over 10 MB made smaller (the chat's own, `ChatFiles.fit`).
+
 ## Code
 
 | File | Role |
 |---|---|
 | `05-prosemirror.js` | ProseMirror (0.3.34), the editing engine a description is written in, bundled once by `tools/prosemirror/build.py` as the global `PM`, its MIT licence at its top: the model, the state, the view, typing rules, keys, history, commands, lists and tables, 238 KB |
 | `19-markdown.js` | A description, and a note's text, as Markdown (0.3.34), `Markdown`: its schema (`schema`), the text read into a document (`read`) and written back as it was (`write`), a box ticked on its own line (`tick`), what it shows to read (`dom`), the text with its marks taken off for a preview (`plain`, `bare`), and the safe addresses (`safeHref`, `imgSrc`) |
-| `58-desc.js` | The description area (0.3.34), `Desc`: the box for a task's description (`box`) and a note's text (`note`), read as Markdown and written in place (`write`, `writing`, `refocus`, `stop`), the typing rules and keys, the boxes ticked while writing, paste and copy as Markdown, and Full view of each (`full`, `fullNote`) |
+| `58-desc.js` | The description area (0.3.34), `Desc`: the box for a task's description (`box`) and a note's text (`note`), read as Markdown and written in place (`write`, `writing`, `refocus`, `stop`), the typing rules and keys, the boxes ticked while writing, paste and copy as Markdown, pictures pasted and dropped (`give`, `putPictures`), and Full view of each (`full`, `fullNote`) |
+| `58-pictures.js` | Pictures in a description and a note's text, `Pictures`: taken and saved in the Claude folder (`take`, `why`), drawn where they stand (`el`, `again`), and named for Claude and back (`forClaude`, `line`, `paths`, `fromClaude`) |
 
 ## Tests
 
 - **test96_description (0.3.34):** eight texts read and written again unchanged (his kinds of description, an indented numbered list, a Windows path, every piece of Markdown, numbers that skip, text that only looks like Markdown) and blank lines run together; the blocks and the marks read; a box ticked on its one line; the box: a lighter card, 360 px, scrolling and fading, every piece drawn, no mark shown, six title sizes; Full view by the label; a link opening and not writing; a box ticked and unticked as read; what looks like code staying text; writing: the pink edge, ## until the space, a title, a box, the next box, the list ended and a divider, a table from a row and Tab, bold and code, Backspace taking a rule back and joining lines, the panel's redraw keeping it, clicked away reading again, a click moving nothing, Esc keeping it; Full view: its size, title, milestone and Claude at the top right, its column, writing in it, Esc and a click outside; Ctrl+Enter on the line over the map; 1,200 px on a 2560 px screen. A note's text the same way: its card and head with the marks taken off, its copy keeping them, the box read with the focus on it, a box ticked, written in place and kept through a redraw, Full view, Esc keeping what was written, a new note written from its title with Enter, and Turn into a task naming it by its first line. Since 1.1.8 a link written with its path between < and >, with a bracket in its address, with a title after it, in quotes or between < and > opens, the text coming back as written, and no script gets in that way.
+- **test183_description_pictures (1.3.2):** a picture in a description with the Claude folder in memory: refused with no folder; pasted at each place the caret can be, in a list, a box, a title and a table, the text read and written again the same; undo and redo; pasted while it is read and from the title; its size, its shape and nothing moving as writing starts; large and Esc; dropped on the box and beside it; what is no picture, what cannot be saved and a full text leaving nothing behind; the saved city holding the name and no bytes; what a task's copy, a chat, Cowork, the summary and a milestone's copy say, and a description sent back; Full view, a note, a reload without the file and with it, and the phone.
 
 ## Decisions
 
@@ -38,6 +52,14 @@ Abdurrahman's task "Create a better description area" in Nullovation City Hall, 
 - **Esc keeps the description (29 November 2026, Abdurrahman's task "Esc no longer delete the description" in Nullovation City Hall, UX improvements, with no description):** no round; reasoned at the build from the task's words. It reopens General UX's "Esc keeps undoing everything since the panel opened, a field being written included", which was reasoned at that build, not asked. Section 2, General UX, Esc keeps the description (0.2.3).
   - **Reasoned while building, not asked:** the description is never undone by Esc, rather than Esc only ending the writing, since a second Esc to close the panel would still have thrown it away; the rest of the panel's undo stays, as T1 kept it; Esc still closes the panel, one press as before; the About's description too, since it is the city's other description and Esc threw it away the same way; the title keeps going back with Esc, since the task named only the description; a description emptied stays empty, since Esc keeps what is there.
     - **Replaced since 0.3.15:** Esc keeps the title too, so it no longer goes back (panels.md, The UX inspection's fixes, X11).
+
+### Decided: Pictures in a description
+
+- **Pictures in a description (1 January 2027, 1.3.2, Abdurrahman's task "Paste a picture into a task's description" in Nullovation City Hall, Task Improvements):** "I can paste pictures in the chat with a leader. I want the same in a task's description: a screenshot of a bug or a mock, right where I describe it, and Claude gets it when I send the task. The Problem with this task: I don't want too much data uploaded to the repo. is there away around it? please think". Pictures in the Chat, Round 1, C1 had made it a task of its own. No round; reasoned at the build.
+  - **Counted first:** the sync repository was 9.9 MB after 5,559 syncs since 27 October. The 51 pictures he pasted in T3 since October are 17.8 MB, 340 KB each, so sending them as they are would have nearly tripled it, and git keeps a picture for good once it is in, its task deleted or not.
+  - **The way around it:** the picture stays on the PC. Only a PC sends to Claude, so Claude loses nothing; what is given up is seeing it on the phone.
+  - **Left out, his to ask for:** a small copy for the phone. The same 51 at 800 px would be 1.2 MB, at 1,600 px 2.7 MB, about 0.4 to 0.9 MB a month.
+  - **Reasoned at the build, not asked:** the path in the words, where the picture stands, rather than T3's attachment, which has no place in the text and no way into an attack's messages; no new T3 setup; notes too, being the same box; nothing deleted by the city.
 
 ### Decided: Description Area
 
@@ -50,5 +72,6 @@ Abdurrahman's task "Create a better description area" in Nullovation City Hall, 
 
 ## Open items
 
+- Pictures in a description (How it works): built at 1.3.2 and wait for his test. Not tried on his real T3: a task sent with a picture, Claude opening it. Open: a small copy for the phone, if he wants one.
 - The description area (section 2): built at 0.3.34 and waits for his test. Open in editor, the description in MarkText, is its own task.
 - Esc keeps the description (section 2, General UX): built at 0.2.3 and waits for his test. Whether Esc should keep the title too, as it now keeps the description, is his to say.

@@ -3,6 +3,7 @@ paths:
   - "src/js/05-prosemirror.js"
   - "src/js/19-markdown.js"
   - "src/js/58-desc.js"
+  - "src/js/58-pictures.js"
   - "tools/prosemirror/**"
 ---
 

@@ -26,14 +26,16 @@ const ChatFiles = (() => {
     im.onerror = () => { URL.revokeObjectURL(url); ok(null); };
     im.src = url;
   });
+  const at = file => (file.includes('/') ? file : DIR + file);       // one of a description's says its own folder (58-pictures.js)
   function look(file) {
     if (!pics.has(file)) pics.set(file, (async () => {
-      const f = typeof ClaudeWork !== 'undefined' ? await ClaudeWork.file(DIR + file) : null, m = f && await measure(f), got = m ? { url: m.url, w: m.w, h: m.h } : null;
+      const f = typeof ClaudeWork !== 'undefined' ? await ClaudeWork.file(at(file)) : null, m = f && await measure(f), got = m ? { url: m.url, w: m.w, h: m.h } : null;
       if (got) pics.set(file, got); else pics.delete(file);     // not there yet, or the folder not open: asked again when it is drawn again
       return got;
     })());
     return pics.get(file);
   }
+  const hold = (file, m) => { pics.set(file, { url: m.url, w: m.w, h: m.h }); };      // one just saved, shown with no read
   const ready = file => { const x = look(file); return x && !(x instanceof Promise) ? x : null; };
   function imgEl(file, { w = 0, h: tall = 0 } = {}) {
     const im = h('img', { alt: '', decoding: 'async', draggable: 'false' }), x = ready(file);
@@ -77,21 +79,25 @@ const ChatFiles = (() => {
     if (fits.length && words.get(key).trim()) words.insert(key, fits.map((_, i) => '[' + (first + i) + ']').join(' '));
     words.moved();
   }
-  /* One file read and saved in the Claude folder. A picture of a kind T3 does not hand Claude, or over 10 MB, is drawn again
-     as one it does; what the browser cannot draw goes as a file. */
-  async function take(x, f) {
-    const no = say => { const e = new Error(say); e.say = say; return e; };
-    if (!f.size) throw no('is empty');
+  /* A file made fit for Claude: a picture of a kind it does not take, or over 10 MB, is drawn again as one it does. img:
+     whether it goes as a picture, end its ending then; m: what the browser makes of it, null when it cannot draw it. */
+  async function fit(f) {
     let blob = f, type = f.type, m = /^image\//.test(type) ? await measure(f) : null;
     if (m && (!KINDS[type] || f.size > IMAGE_MOST) && type !== 'image/gif') {
       const again = await redraw(m);
       if (again) { blob = again; type = again.type; m = await measure(blob); }
     }
-    const img = !!(m && KINDS[type] && blob.size <= IMAGE_MOST);
+    return { blob, m, img: !!(m && KINDS[type] && blob.size <= IMAGE_MOST), end: KINDS[type] || '' };
+  }
+  /* One file read and saved in the Claude folder; what the browser cannot draw goes as a file. */
+  async function take(x, f) {
+    const no = say => { const e = new Error(say); e.say = say; return e; };
+    if (!f.size) throw no('is empty');
+    const { blob, m, img, end: kind } = await fit(f);
     if (blob.size > FILE_MOST) throw no('is over 50 MB, the most T3 takes');
-    const end = img ? KINDS[type] : ((/\.([a-z0-9]{1,10})$/i.exec(f.name || '') || [])[1] || 'bin').toLowerCase(), file = x.id + '.' + end;
+    const end = img ? kind : ((/\.([a-z0-9]{1,10})$/i.exec(f.name || '') || [])[1] || 'bin').toLowerCase(), file = x.id + '.' + end;
     try { await ClaudeWork.write(DIR + file, blob); } catch (e) { throw no('could not be saved in the Claude folder'); }
-    if (img) pics.set(file, { url: m.url, w: m.w, h: m.h });
+    if (img) hold(file, m);
     Object.assign(x, { file, img, size: blob.size, w: m ? m.w : 0, h: m ? m.h : 0, ...(img ? { name: x.name.replace(/\.\w+$/, '') + '.' + end } : {}) });
   }
   async function redraw(m) {
@@ -271,9 +277,9 @@ const ChatFiles = (() => {
     on.addEventListener('dragleave', e => { if (!on.contains(e.relatedTarget)) show(false); });
     on.addEventListener('drop', e => { if (!hasFiles(e.dataTransfer)) return; show(false); const key = into(); if (!key) return; e.preventDefault(); add(key, [...e.dataTransfer.files]); });
   }
-  /* A file let go just beside the panel would open in the city's place: there it does nothing. */
-  document.addEventListener('dragover', e => { if (!e.defaultPrevented && hasFiles(e.dataTransfer) && document.querySelector('.ch')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
+  /* A file let go just beside the panel, or beside a description's box, would open in the city's place: there it does nothing. */
+  document.addEventListener('dragover', e => { if (!e.defaultPrevented && hasFiles(e.dataTransfer) && document.querySelector('.ch, .pv-desc')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
 
-  return { look, over: o => { words = o; }, add, count, strip, hint, saving, claim, giveBack, move, wire, refAt, inked, refs, keep, held, readList, readPics, say, shots, line, claudes, clicked, view, close, isOpen: () => !!pop, pasted, dropOn,
+  return { look, fit, hold, hasFiles, over: o => { words = o; }, add, count, strip, hint, saving, claim, giveBack, move, wire, refAt, inked, refs, keep, held, readList, readPics, say, shots, line, claudes, clicked, view, close, isOpen: () => !!pop, pasted, dropOn,
     _test: { box: key => of(key).map(x => ({ file: x.file, name: x.name, img: x.img, size: x.size, w: x.w, h: x.h, waits: !!x.wait })), keys: () => [...box.keys()], clear: () => { box.clear(); kept.clear(); pics.clear(); }, kept: () => Object.fromEntries(kept) } };
 })();

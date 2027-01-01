@@ -498,7 +498,9 @@ const Cafe = (() => {
   }
 
   return {
-    init, built, scene, name, calls, heardIt, dayWords, namesOf, folder: () => (watch && watch.running ? watch.folder : ''), hurried: () => hurry, lastLine, tick, coffee, askBreak, take, owns, fromWatch, context, writeContext, tellWatcher,
+    init, built, scene, name, calls, heardIt, dayWords, namesOf, folder: () => (watch && watch.running ? watch.folder : ''),
+    root: () => { const m = watch && watch.folder.match(/^(.+)[\\/]cafe$/); return m && m[1].split(/[\\/]/).pop() === ClaudeWork.folderName() ? m[1] : ''; },      // the Claude folder's full path, which holds the cafe's; '' while nothing says it
+    hurried: () => hurry, lastLine, tick, coffee, askBreak, take, owns, fromWatch, context, writeContext, tellWatcher,
     live, marks, items, planted, intro, openList, pickerFold, card, actions, openPanel, openSettings, settingsRows, brewing, agent,
     state: () => ({ phase, meeting: act && act.meeting ? act.id : null, ex, heard: st.heard || 0, wait: st.wait, talk: st.talk || null, replaying, brewing: brewing(), near: near() }),
     _test: {

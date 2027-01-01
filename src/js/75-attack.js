@@ -1441,7 +1441,7 @@ const Attack = (() => {
     if (far.length) L.push('', '## The waves so far' + (plan.hand ? ', ' + (plan.hand === 'made' ? 'made' : 'changed') + ' by me' : ''), ...far.map(w => w.n + '. ' + w.name + ': ' + w.todos.map(t => t.text).join('; ')));
     L.push('', '## The tasks');
     for (const t of list) {
-      const ms = p.milestones.find(m => m.id === t.milestoneId), d = (t.description || '').trim(), own = hand(ownAgent(p, t.id));
+      const ms = p.milestones.find(m => m.id === t.milestoneId), d = Pictures.forClaude((t.description || '').trim()), own = hand(ownAgent(p, t.id));
       L.push('', '### ' + t.text, TASK_ID_LINE + t.id, ...(ms ? ['Milestone: ' + ms.name] : []), ...(t.round ? ['Its wizard round, ' + t.round.title + ': ' + roundWords(roundState(t)) + (t.round.file ? ', in ' + t.round.file : '')] : []),
         ...(needWords(t) ? [needWords(t)] : []), ...(leftWork(t) ? [leftForClaude(t)] : []), ...(own ? ['Its model: ' + own + '.'] : []),
         d ? (d.length > cap ? d.slice(0, cap) + ' \u2026 (cut short here: the city\'s summary has the whole of it)' : d) : 'No description yet.');

@@ -911,7 +911,7 @@ select.field.pv-plain-select:hover { background-color: var(--hover); }
 .pv-desc.empty { color: var(--muted); }
 div.pv-desc:hover { border-color: var(--edge); }
 div.pv-desc:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
-.pv-desc.writing, .pv-desc.writing:hover { border-color: var(--accent); }
+.pv-desc.writing, .pv-desc.writing:hover, div.pv-desc.over { border-color: var(--accent); }
 .pv-desc.more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); }
 /* Markdown, read and written alike, so a click to write moves nothing: a line a block, a blank line before one its
    `sp`, one line high */
@@ -955,6 +955,12 @@ div.pv-desc:focus-visible { outline: 2px solid var(--accent); outline-offset: 0;
 .md th { background: #2A2340; color: var(--ink); font-weight: 600; }
 .md th p, .md td p { min-height: 0; }
 .md img { max-width: 100%; vertical-align: bottom; image-rendering: pixelated; }
+/* a picture of his own in a text (58-pictures.js): on a line of its own, at its size up to a limit, large on a click */
+.md-pic { display: inline-block; max-width: 100%; margin: 5px 0; padding: 0 1px; box-sizing: border-box; vertical-align: top; white-space: normal; }
+.md .md-pic img { --mw: 640px; --mh: 230px; image-rendering: auto; }
+.desc-full .md .md-pic img { --mw: 1000px; --mh: 480px; }
+.md-edit .md-pic .cf-shot { cursor: default; }
+.md-pic-off { display: inline-block; padding: 5px 10px; font-size: 13.5px; color: var(--muted); background: #2A2340; }
 /* the editor inside the box, ProseMirror's own needs and its picked cells */
 .md-edit { position: relative; min-height: 100%; outline: none; white-space: pre-wrap; white-space: break-spaces; overflow-wrap: anywhere; font-variant-ligatures: none; }
 .md-edit pre { white-space: pre-wrap; }
@@ -974,6 +980,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .df-col { max-width: 90ch; min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; }
 .pv-desc.desc-full { --gap: 26px; flex: 1; height: auto; padding: 12px 0 0; background: none; border: 0; font-size: 16px; line-height: 1.65; overflow: visible; }
 .pv-desc.desc-full:focus-visible { outline-offset: 4px; }
+.pv-desc.desc-full.over { outline: 2px solid var(--accent); outline-offset: 4px; }
 .desc-full .md .md-h1 { font-size: 32px; } .desc-full .md .md-h2 { font-size: 26px; } .desc-full .md .md-h3 { font-size: 21px; }
 .desc-full .md .md-h4 { font-size: 18px; } .desc-full .md .md-h5 { font-size: 16px; } .desc-full .md .md-h6 { font-size: 14.5px; }
 .doc-read .dl-wait { color: var(--ink-soft); }                      /* a document a link in a conversation opens, until it is there */

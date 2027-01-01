@@ -926,7 +926,7 @@ select.field.pv-plain-select:hover { background-color: var(--hover); }
 .pv-desc.empty { color: var(--muted); }
 div.pv-desc:hover { border-color: var(--edge); }
 div.pv-desc:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; }
-.pv-desc.writing, .pv-desc.writing:hover { border-color: var(--accent); }
+.pv-desc.writing, .pv-desc.writing:hover, div.pv-desc.over { border-color: var(--accent); }
 .pv-desc.more { -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); mask-image: linear-gradient(to bottom, #000 calc(100% - 44px), transparent); }
 /* Markdown, read and written alike, so a click to write moves nothing: a line a block, a blank line before one its
    `sp`, one line high */
@@ -970,6 +970,12 @@ div.pv-desc:focus-visible { outline: 2px solid var(--accent); outline-offset: 0;
 .md th { background: #2A2340; color: var(--ink); font-weight: 600; }
 .md th p, .md td p { min-height: 0; }
 .md img { max-width: 100%; vertical-align: bottom; image-rendering: pixelated; }
+/* a picture of his own in a text (58-pictures.js): on a line of its own, at its size up to a limit, large on a click */
+.md-pic { display: inline-block; max-width: 100%; margin: 5px 0; padding: 0 1px; box-sizing: border-box; vertical-align: top; white-space: normal; }
+.md .md-pic img { --mw: 640px; --mh: 230px; image-rendering: auto; }
+.desc-full .md .md-pic img { --mw: 1000px; --mh: 480px; }
+.md-edit .md-pic .cf-shot { cursor: default; }
+.md-pic-off { display: inline-block; padding: 5px 10px; font-size: 13.5px; color: var(--muted); background: #2A2340; }
 /* the editor inside the box, ProseMirror's own needs and its picked cells */
 .md-edit { position: relative; min-height: 100%; outline: none; white-space: pre-wrap; white-space: break-spaces; overflow-wrap: anywhere; font-variant-ligatures: none; }
 .md-edit pre { white-space: pre-wrap; }
@@ -989,6 +995,7 @@ img.ProseMirror-separator { display: inline !important; border: none !important;
 .df-col { max-width: 90ch; min-height: 100%; margin: 0 auto; display: flex; flex-direction: column; }
 .pv-desc.desc-full { --gap: 26px; flex: 1; height: auto; padding: 12px 0 0; background: none; border: 0; font-size: 16px; line-height: 1.65; overflow: visible; }
 .pv-desc.desc-full:focus-visible { outline-offset: 4px; }
+.pv-desc.desc-full.over { outline: 2px solid var(--accent); outline-offset: 4px; }
 .desc-full .md .md-h1 { font-size: 32px; } .desc-full .md .md-h2 { font-size: 26px; } .desc-full .md .md-h3 { font-size: 21px; }
 .desc-full .md .md-h4 { font-size: 18px; } .desc-full .md .md-h5 { font-size: 16px; } .desc-full .md .md-h6 { font-size: 14.5px; }
 .doc-read .dl-wait { color: var(--ink-soft); }                      /* a document a link in a conversation opens, until it is there */
@@ -4148,7 +4155,7 @@ textarea.field.mt-topic { min-height: 58px; background: var(--field); border-col
   <aside id="menu" aria-label="Projects menu">
     <header class="brand">
       <span class="brand-mark" id="brandMark" aria-hidden="true"></span>
-      <div class="brand-text"><h1 class="brand-name">Nullovation City</h1><span class="app-version" id="appVersion" title="Nullovation City version">v1.3.1</span></div>
+      <div class="brand-text"><h1 class="brand-name">Nullovation City</h1><span class="app-version" id="appVersion" title="Nullovation City version">v1.3.2</span></div>
       <button id="menuClose" class="icon-btn menu-close" type="button" aria-label="Close menu"></button>
     </header>
 
@@ -6436,7 +6443,7 @@ const Sync = (() => {
    number's mark and its indent; so writing one word never reshapes the rest.
    It reads titles # to ######, paragraphs line by line, - * + and 1. 1) lists with - [ ] boxes and nesting, > quotes,
    ``` code blocks, --- dividers and | tables |; in a line **bold**, *italics*, ~~struck out~~, `code`, [links](address),
-   bare https:// addresses and ![pictures](address). It reads no escapes, so a Windows path keeps its backslashes. */
+   bare https:// addresses and ![pictures](address), one of his own by its name (58-pictures.js). It reads no escapes, so a Windows path keeps its backslashes. */
 const Markdown = (() => {
   const SP = { space: { default: false } };
   const cls = (n, own) => [own, n.attrs.space ? 'sp' : ''].filter(Boolean).join(' ') || null;
@@ -6472,8 +6479,9 @@ const Markdown = (() => {
       ...TB,
       text: { group: 'inline' },
       image: { inline: true, group: 'inline', draggable: true, attrs: { src: {}, alt: { default: '' }, title: { default: null } },
-        parseDOM: [{ tag: 'img[src]', getAttrs: d => ({ src: d.getAttribute('src'), alt: d.getAttribute('alt') || '', title: d.getAttribute('title') }) }],
-        toDOM: n => ['img', { src: imgSrc(n.attrs.src), alt: n.attrs.alt, title: n.attrs.title }] },
+        parseDOM: [{ tag: 'img[data-pic]', getAttrs: d => ({ src: d.getAttribute('data-pic'), alt: d.getAttribute('alt') || '' }) },
+          { tag: 'img[src]', getAttrs: d => ({ src: d.getAttribute('src'), alt: d.getAttribute('alt') || '', title: d.getAttribute('title') }) }],
+        toDOM: n => ['img', Pictures.is(n.attrs.src) ? { 'data-pic': n.attrs.src, alt: n.attrs.alt } : { src: imgSrc(n.attrs.src), alt: n.attrs.alt, title: n.attrs.title }] },
       hard_break: { inline: true, group: 'inline', selectable: false, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'] },
     },
     marks: {
@@ -6734,6 +6742,7 @@ const Markdown = (() => {
     const frag = PM.DOMSerializer.fromSchema(S).serializeFragment(read(text).content);
     for (const cb of frag.querySelectorAll('input.cb')) cb.disabled = readOnly;
     for (const a of frag.querySelectorAll('a.md-a')) aim(a, a.getAttribute('data-href'));
+    for (const im of frag.querySelectorAll('img[data-pic]')) im.replaceWith(Pictures.el(im.getAttribute('data-pic'), im.alt));
     for (const c of frag.querySelectorAll('code')) {                         // an address in code marks opens too
       const u = c.textContent;
       if (!c.closest('pre, a') && bareUrl(u, 0) === u) { const a = aim(h('a', { class: 'md-a' }), u); c.replaceWith(a); a.append(c); }
@@ -7188,6 +7197,8 @@ const TASK_ID_LINE = 'Task id: ';
 /* Every copy for Claude ends with this line, so work started from the city reports back by itself (Even Better Claude
    Connections, Round 1, A2: from the copy). The nullovation-city skill writes the change into the city's inbox. */
 const REPORT_LINE = 'When you finish, send Nullovation City an update with the nullovation-city skill.';
+/* Where Claude can open no file of this PC: in a chat, and with no Claude folder. */
+const noFiles = kind => kind === 'chat' || !(typeof ClaudeWork !== 'undefined' && ClaudeWork.folder());
 /* One task as text for a Claude chat: what it is, and where it sits. Its wizard round (0.1.55) follows the description:
    through its file wherever Claude can read it (A2), with the answers written in for a chat (kind 'chat', C1) and when
    no Claude folder is connected. Open in Claude's Think (ask, 0.1.63; Make a wizard round until then) ends with its
@@ -7211,20 +7222,20 @@ function taskForClaude(p, t, now = Date.now(), { kind = '', ask = false } = {}) 
   if (leftWork(t)) L.push(leftForClaude(t));                  // work an attack left on a branch (1.0.21)
   L.push('');
   L.push('## Description');
-  L.push((t.description || '').trim() || 'No description yet.');
-  L.push(...taskNotesForClaude(t));
-  if (t.round) L.push(...roundForClaude(t, { inline: kind === 'chat' || !(typeof ClaudeWork !== 'undefined' && ClaudeWork.folder()) }));
+  const chat = noFiles(kind), words = [(t.description || '').trim() || 'No description yet.', ...taskNotesForClaude(t)].join('\n');
+  L.push(Pictures.forClaude(words, { chat }), ...Pictures.line(words, { chat }));      // the pictures in it, and in its notes
+  if (t.round) L.push(...roundForClaude(t, { inline: chat }));
   if (mock && needsMock(t)) L.push('', ask ? ROUND_MOCK_LINE : MOCK_LINE);
   L.push('', ask === 'brainstorm' ? BRAINSTORM_LINE : ask ? ROUND_LINE : REPORT_LINE);
   return L.join('\n');
 }
 /* A note, ready to paste into a Claude chat. */
-function noteForClaude(p, n) {
+function noteForClaude(p, n, kind = '') {
   const title = noteHead(n);
   const body = n.title.trim() ? n.text.trim() : n.text.trim().split('\n').slice(1).join('\n').trim();
-  const t = noteTask(p, n.id);
+  const t = noteTask(p, n.id), chat = noFiles(kind);
   const L = ['# Note: ' + title, 'Project: ' + p.name, ...(leaderLine(p) ? [leaderLine(p)] : []), ...(t ? ['Task: ' + t.text, TASK_ID_LINE + t.id] : []),
-    'Written: ' + fmtStamp(n.at) + (byClaude(n) ? ', by Claude' : '') + (n.updatedAt ? '; brought up to date ' + fmtStamp(n.updatedAt) : ''), '', '## Note', body || (n.title.trim() ? 'No text yet.' : title), '', REPORT_LINE];
+    'Written: ' + fmtStamp(n.at) + (byClaude(n) ? ', by Claude' : '') + (n.updatedAt ? '; brought up to date ' + fmtStamp(n.updatedAt) : ''), '', '## Note', Pictures.forClaude(body, { chat }) || (n.title.trim() ? 'No text yet.' : title), ...Pictures.line(body, { chat }), '', REPORT_LINE];
   return L.join('\n');
 }
 async function copyNote(p, n) {
@@ -7232,7 +7243,8 @@ async function copyNote(p, n) {
   else toast('The browser blocked copying. Try again.', 'error');
 }
 /* A milestone as a work package: its open tasks with their descriptions, then what is done. */
-function milestoneForClaude(p, m, now = Date.now()) {
+function milestoneForClaude(p, m, now = Date.now(), { kind = '' } = {}) {
+  const chat = noFiles(kind);
   const g = groupsOf(p).find(x => x.ms && x.ms.id === m.id) || { todos: [] };
   const open = g.todos.filter(t => isOpenTask(t, now)), done = g.todos.filter(t => t.done), waiting = g.todos.filter(t => isWaiting(t, now));
   const L = ['# Milestone: ' + m.name, 'Project: ' + p.name, ...(leaderLine(p) ? [leaderLine(p)] : []), 'Progress: ' + done.length + '/' + g.todos.length + ' done'];
@@ -7246,8 +7258,9 @@ function milestoneForClaude(p, m, now = Date.now()) {
     if (t.shift) L.push('Shift: ' + shiftName(t.shift));
     if (t.round) L.push((isBrainstorm(t.round) ? 'Brainstorm: ' : 'Wizard round: ') + t.round.title + ' (' + roundWords(roundState(t)).replace(/^./, c => c.toLowerCase()) + ')');
     if (needWords(t)) L.push(needWords(t));
-    L.push((t.description || '').trim() || 'No description yet.');
+    L.push(Pictures.forClaude((t.description || '').trim(), { chat }) || 'No description yet.');
   }
+  L.push(...Pictures.line(open.map(t => t.description || '').join('\n'), { chat }));
   if (waiting.length) { L.push('', '## Repeats waiting for their next date'); for (const t of waiting) L.push('- ' + t.text + ' (' + waitWords(t, now) + ')'); }
   const shown = done.filter(t => !t.archived);                        // archived work stays out of the copy (A3)
   if (shown.length) { L.push('', '## Done'); for (const t of shown) L.push('- ' + t.text); }
@@ -9148,7 +9161,7 @@ const SPECIALS = [
 ];
 
 /* Generated by build.py from src/setup and src/VERSION. */
-const APP_VERSION = "1.3.1";
+const APP_VERSION = "1.3.2";
 const SKILL_VERSION = "0.1.34";
 const FOLDER_SETUP_PS1 = "<#\nNullovation City: folder links that open in File Explorer.\n\nBrowsers do not let a web page open File Explorer, so this teaches Windows one new\nkind of link, nullovation-folder:, and a small helper that opens it. Run it once on\nthis PC: right-click this file and choose Run with PowerShell. No admin rights needed;\nit only touches your own user account.\n\nWhat the helper accepts: a folder or a file on a drive or a network share, nothing\nelse. A folder opens in File Explorer; a file opens its folder with the file selected; a\nweb page on a drive of this PC (.html, .htm) opens in your browser, as a double-click on it\nwould. It never runs or opens any other file, so a link from any other website can do no\nmore than open a folder window or a web page you already have.\n\nOr run it from a normal PowerShell window (no admin needed), in the folder where you saved it:\n  powershell -ExecutionPolicy Bypass -File .\\nullovation-folder-links.ps1\n\nTo undo it: run this file again with -Uninstall, for example:\n  powershell -ExecutionPolicy Bypass -File .\\nullovation-folder-links.ps1 -Uninstall\n\nIt waits for Enter before closing, so the result stays on screen; add -NoPause to skip that.\n#>\nparam([switch]$Uninstall, [switch]$NoPause)\n$ErrorActionPreference = 'Stop'\n\nfunction Finish([string]$message, [int]$code = 0) {\n    if ($code -eq 0) { Write-Host $message -ForegroundColor Green } else { Write-Host $message -ForegroundColor Red }\n    if (-not $NoPause) { Read-Host 'Press Enter to close' | Out-Null }\n    exit $code\n}\n\ntry {\n\n$scheme  = 'nullovation-folder'\n$key     = \"HKCU:\\Software\\Classes\\$scheme\"\n$dir     = Join-Path $env:LOCALAPPDATA 'Nullovation City'\n$handler = Join-Path $dir 'open-folder.ps1'\n\nif ($Uninstall) {\n    if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force }\n    if (Test-Path -LiteralPath $handler) { Remove-Item -LiteralPath $handler -Force }\n    Finish 'Removed. Folder links open in the browser again.'\n}\n\nNew-Item -ItemType Directory -Path $dir -Force | Out-Null\n@'\nparam([string]$Link)\n# Opens a Nullovation City folder link in File Explorer. Only paths on a drive (C:\\...) or a\n# network share (\\\\server\\share\\...) are accepted. A folder opens; a file opens its folder with\n# the file selected, and a web page (.html, .htm) on a drive opens in the browser. Nothing else is ever opened or run. Each click is noted in last-link.txt beside this file.\n$log = Join-Path $PSScriptRoot 'last-link.txt'\nfunction Note([string]$t) { try { Set-Content -LiteralPath $log -Value ((Get-Date -Format s) + \"`r`n\" + $t + \"`r`nReceived: \" + $Link) -Encoding UTF8 } catch { } }\nfunction Say([string]$t) { try { (New-Object -ComObject WScript.Shell).Popup($t, 10, 'Nullovation City', 48) | Out-Null } catch { } }\n$path = $Link -replace '^nullovation-folder:(//)?', ''\nfor ($k = 0; $k -lt 3 -and $path -match '%[0-9A-Fa-f]{2}'; $k++) {           # decoded until plain, even if the browser encoded it twice\n    try { $path = [System.Uri]::UnescapeDataString($path) } catch { break }\n}\n$path = $path.Trim().Trim('\"').Replace('/', '\\')\nif ($path.Length -gt 3) { $path = $path.TrimEnd('\\') }\nif ($path -notmatch '^(?:[A-Za-z]:\\\\|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)') {\n    Note ('Could not read it as a folder path: ' + $path)\n    Say ('Nullovation City could not read this folder link as a path:' + \"`n`n\" + $path)\n    exit 1\n}\n$explorer = Join-Path $env:SystemRoot 'explorer.exe'\n# The browser Windows opens web links with, asked by name: .html files may belong to an editor.\nfunction Get-Browser {\n    try {\n        $id = (Get-ItemProperty -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice').ProgId\n        $cmd = (Get-Item -LiteralPath \"Registry::HKEY_CLASSES_ROOT\\$id\\shell\\open\\command\").GetValue('')\n        if ($cmd -match '^\\s*(?:\"([^\"]+\\.exe)\"|(\\S+\\.exe))') { $exe = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }; if (Test-Path -LiteralPath $exe) { return $exe } }\n    } catch { }\n    return $null\n}\nif ($path -match '^[A-Za-z]:\\\\.*\\.html?$' -and (Test-Path -LiteralPath $path -PathType Leaf)) {\n    $browser = Get-Browser\n    if ($browser) {\n        Note ('Opened in the browser: ' + $path)\n        Start-Process -FilePath $browser -ArgumentList ('\"{0}\"' -f ([System.Uri]$path).AbsoluteUri)\n        exit 0\n    }\n}\nif (Test-Path -LiteralPath $path -PathType Container) {\n    Note ('Opened: ' + $path)\n    Start-Process -FilePath $explorer -ArgumentList ('\"{0}\"' -f $path)\n} elseif (Test-Path -LiteralPath $path -PathType Leaf) {\n    Note ('Opened its folder, with the file selected: ' + $path)\n    Start-Process -FilePath $explorer -ArgumentList ('/select,\"{0}\"' -f $path)\n} else {\n    Note ('Not found: ' + $path)\n    Say ('This folder was not found:' + \"`n`n\" + $path)\n    exit 1\n}\nStart-Sleep -Milliseconds 700                                                   # bring the new window to the front\ntry { (New-Object -ComObject WScript.Shell).AppActivate((Split-Path $path -Leaf)) | Out-Null } catch { }\n'@ | Set-Content -LiteralPath $handler -Encoding UTF8\n\n$ps = Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe'\nNew-Item -Path \"$key\\shell\\open\\command\" -Force | Out-Null\nSet-ItemProperty -Path $key -Name '(default)' -Value 'URL:Nullovation City folder link'\nNew-ItemProperty -Path $key -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null\n$command = '\"{0}\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{1}\" \"%1\"' -f $ps, $handler\nSet-ItemProperty -Path \"$key\\shell\\open\\command\" -Name '(default)' -Value $command\n\nWrite-Host 'The first time you click a folder link, your browser asks to open Windows PowerShell: that is this helper. Allow it.'\nFinish 'Done. In Nullovation City, open Tools in the side bar and turn on Folder links open in File Explorer.'\n} catch {\n    Finish ('The setup did not finish: ' + $_.Exception.Message) 1\n}\n";
 const CLAUDE_SETUP_PY = "\"\"\"Nullovation City: Claude Code at work.\n\nLets the city show a bubble over a building while Claude Code works in one of its folders, and when it needs you or\nhas finished. Claude Code runs this script from hooks in your user settings (~/.claude/settings.json), which apply in\nthe terminal, in VS Code and JetBrains, and in the Code tab of the Claude desktop app. Each hook writes one small\nJSON file per session into a folder; the city reads that folder, once you connect it in Settings, Links.\n\n    double-click it                                               ask which folder, then add the hooks\n    python nullovation-claude-status.py --install --folder PATH   add the hooks, writing to that folder\n    python nullovation-claude-status.py --install                 the same, keeping the folder already set\n    python nullovation-claude-status.py --install --update        the same, only where the hooks are set up already\n    python nullovation-claude-status.py --uninstall               take the hooks out again\n    python nullovation-claude-status.py --status                  list what the folder holds now\n\nThe notes for whoever works on this script are left out of this copy. They are in the source, in src/setup.\n\"\"\"\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nimport datetime, json, os, pathlib, re, shutil, sys, time\n\nAPP = 'nullovation-city'\nSETUP = 2\nNAME = 'nullovation-city-status.py'\nSTALE_DAYS = 3\n\n\nHOOKS = {\n    'SessionStart': [(None, 'start')],\n    'UserPromptSubmit': [(None, 'working')],\n    'PreToolUse': [('AskUserQuestion', 'waiting')],\n    'PostToolUse': [(None, 'working')],\n    'PermissionRequest': [(None, 'waiting')],\n    'Notification': [('permission_prompt|elicitation_dialog', 'waiting'), ('idle_prompt', 'idle')],\n    'Stop': [(None, 'done')],\n    'StopFailure': [(None, 'failed')],\n    'SessionEnd': [(None, 'ended')],\n}\nSTATES = {'start', 'working', 'waiting', 'done', 'failed', 'idle', 'ended'}\nMARK = 'README-nullovation-city.txt'\n\n\ndef home():\n    return pathlib.Path(os.path.expanduser('~'))\n\n\ndef default_folder():\n    return home() / 'Nullovation City' / 'Claude'\n\n\ndef settings_path():\n    return home() / '.claude' / 'settings.json'\n\n\ndef installed_path():\n    return home() / '.claude' / 'hooks' / NAME\n\n\ndef config_path():\n\n\n    return home() / '.claude' / 'nullovation-city.json'\n\n\ndef current_folder():\n\n    try:\n        hooks = load_settings(settings_path()).get('hooks') or {}\n        for groups in hooks.values():\n            for g in groups if isinstance(groups, list) else []:\n                for h in (g.get('hooks') or []) if isinstance(g, dict) else []:\n                    if ours(h) and len(h.get('args') or []) >= 4:\n                        return pathlib.Path(h['args'][3])\n    except Exception:\n        pass\n    return None\n\n\ndef ask_folder(start):\n\n\n    print('Which folder should Claude Code write its session notes to?')\n    print('Pick the folder Nullovation City watches (Settings, Links, Claude Code at work), or a new one.')\n    if not os.environ.get('NULLOVATION_NO_GUI'):\n        try:\n            import tkinter\n            from tkinter import filedialog\n            root = tkinter.Tk()\n            root.withdraw()\n            root.attributes('-topmost', True)\n            got = filedialog.askdirectory(parent=root, initialdir=str(start), mustexist=False,\n                                          title='Nullovation City: the folder for Claude Code\\'s session notes')\n            root.destroy()\n            return pathlib.Path(got) if got else None\n        except Exception:\n            pass\n    try:\n        typed = input('Paste the folder\\'s path, or press Enter for ' + str(start) + ': ').strip().strip('\"')\n    except (EOFError, KeyboardInterrupt):\n        return None\n    return pathlib.Path(typed) if typed else pathlib.Path(start)\n\n\ndef now_ms():\n    return int(time.time() * 1000)\n\n\ndef one_line(text, n):\n    for line in str(text or '').splitlines():\n        line = ' '.join(line.split())\n        if line:\n            return line if len(line) <= n else line[:n - 3].rstrip() + '...'\n    return ''\n\n\ndef read_copy(prompt):\n\n\n    lines = str(prompt or '').splitlines()[:12]\n    task = project = ident = head_of = ''\n    for line in lines:\n        s = line.strip()\n        for head in ('# Task:', '# Note:', '# Milestone:'):\n            if not task and s.startswith(head):\n                task, head_of = one_line(s[len(head):], 160), head\n        if not project and s.startswith('Project:'):\n            project = one_line(s[len('Project:'):], 160)\n        if not ident and head_of == '# Task:' and s.startswith('Task id:') and re.match(r'^[A-Za-z0-9_-]{1,60}$', s[len('Task id:'):].strip()):\n            ident = s[len('Task id:'):].strip()\n    return project, task, ident\n\n\nCOPY_MARKS = ('# Task:', '# Note:', '# Milestone:')\n\n\ndef ask_line(prompt):\n\n\n\n    lines = str(prompt or '').splitlines()\n    i = 0\n    while i < len(lines) and (not lines[i].strip() or re.match(r'\\s*((Project|Leader):|\\[T3 Code: )', lines[i])):\n        i += 1\n    return one_line('\\n'.join(lines[i:]), 160) or one_line(prompt, 160)\n\n\ndef copy_in(transcript):\n\n\n\n\n    path = pathlib.Path(str(transcript or ''))\n    if not transcript or not path.is_file():\n        return '', '', ''\n    project = task = ident = ''\n    with open(path, encoding='utf-8', errors='replace') as f:\n        for line in f:\n            if not any(m in line for m in COPY_MARKS):\n                continue\n            try:\n                e = json.loads(line)\n            except Exception:\n                continue\n            if not isinstance(e, dict) or e.get('type') != 'user' or e.get('isMeta') or e.get('isCompactSummary'):\n                continue\n            c = (e.get('message') or {}).get('content')\n            if isinstance(c, list):\n                c = next((b.get('text') for b in c if isinstance(b, dict) and b.get('type') == 'text'), None)\n            if not isinstance(c, str) or re.match(r'\\s*<[a-zA-Z][\\w-]*[\\s>]', c):\n                continue\n            p, t, i = read_copy(c)\n            if t:\n                project, task, ident = p, t, i\n    return project, task, ident\n\n\n\n\n\n\n\n\n\n\n\n\n\nBG_DEFAULT_MS = 30 * 60 * 1000\nBG_MAX_MS = 2 * 3600 * 1000\nBG_MARGIN_MS = 2 * 60 * 1000\nBG_MARKS = ('backgroundTaskId', '\"taskId\"', 'run_in_background', '\"Monitor\"', 'task-notification', 'TaskStop', 'KillShell', 'async_launched')\n\n\nBG_TYPES = {'shell': BG_DEFAULT_MS, 'monitor': BG_DEFAULT_MS, 'MCP task': BG_DEFAULT_MS, 'subagent': BG_MAX_MS, 'workflow': BG_MAX_MS}\n\n\ndef stamp_ms(text):\n    try:\n        return int(datetime.datetime.fromisoformat(str(text).replace('Z', '+00:00')).timestamp() * 1000)\n    except Exception:\n        return 0\n\n\ndef notice_text(e):\n\n\n    kind, s = e.get('type'), None\n    if kind == 'queue-operation':\n        s = e.get('content')\n    elif kind == 'attachment':\n        a = e.get('attachment')\n        s = a.get('prompt') if isinstance(a, dict) and a.get('type') == 'queued_command' else None\n    elif kind == 'user':\n        c = (e.get('message') or {}).get('content')\n        if isinstance(c, list):\n            c = next((b.get('text') for b in c if isinstance(b, dict) and b.get('type') == 'text'), None)\n        s = c\n    return s if isinstance(s, str) and s.lstrip().startswith('<task-notification>') else ''\n\n\ndef still_running(transcript, now):\n\n    path = pathlib.Path(str(transcript or ''))\n    if not transcript or not path.is_file():\n        return {}\n    uses, deadline, ended = {}, {}, set()\n    with open(path, encoding='utf-8', errors='replace') as f:\n        for line in f:\n            if not any(m in line for m in BG_MARKS):\n                continue\n            try:\n                e = json.loads(line)\n            except Exception:\n                continue\n            if not isinstance(e, dict) or e.get('isSidechain'):\n                continue\n            text = notice_text(e)\n            if text:\n                m = re.search(r'<task-id>\\s*([\\w-]+)\\s*</task-id>', text)\n                if m and '<status>' in text:\n                    ended.add(m.group(1))\n                continue\n            c = (e.get('message') or {}).get('content')\n            for b in c if isinstance(c, list) else []:\n                if not isinstance(b, dict):\n                    continue\n                if b.get('type') == 'tool_use':\n                    i = b.get('input') if isinstance(b.get('input'), dict) else {}\n                    name = str(b.get('name') or '')\n                    if name in ('TaskStop', 'KillShell'):\n                        ended.update(v for k, v in i.items() if k in ('task_id', 'shell_id', 'id') and isinstance(v, str))\n                    elif i.get('run_in_background') is True or name == 'Monitor':\n                        uses[b.get('id')] = (name, i)\n                elif b.get('type') == 'tool_result' and not b.get('is_error'):\n                    r = e.get('toolUseResult')\n                    if not isinstance(r, dict):\n                        continue\n                    name, i = uses.get(b.get('tool_use_id')) or ('', {})\n                    if r.get('status') == 'async_launched':\n                        task, wait = r.get('taskId') or r.get('agentId'), BG_MAX_MS\n                    else:\n                        task = r.get('backgroundTaskId') or (r.get('taskId') if name == 'Monitor' else None)\n                        wait = BG_MAX_MS if r.get('persistent') else r.get('timeoutMs') if name == 'Monitor' else i.get('timeout')\n                    if not isinstance(task, str) or not task:\n                        continue\n                    if not isinstance(wait, (int, float)) or isinstance(wait, bool) or wait <= 0:\n                        wait = BG_DEFAULT_MS\n                    deadline[task] = (stamp_ms(e.get('timestamp')) or now) + min(wait, BG_MAX_MS) + BG_MARGIN_MS\n    return {t: d for t, d in deadline.items() if t not in ended}\n\n\ndef left_running(event, now):\n\n\n    known, listed = still_running(event.get('transcript_path'), now), event.get('background_tasks')\n    if isinstance(listed, list):\n        out = []\n        for t in listed:\n            limit = BG_TYPES.get(t.get('type')) if isinstance(t, dict) else None\n            if limit == BG_MAX_MS:\n                out.append(now + limit + BG_MARGIN_MS)\n            elif limit:\n                out.append(known.get(t.get('id')) or now + limit + BG_MARGIN_MS)\n    else:\n        out = list(known.values())\n    return sorted(d for d in out if d > now)\n\n\n\n\ndef log_error(folder, message):\n    try:\n        path = pathlib.Path(folder) / 'hook-errors.log'\n        if path.exists() and path.stat().st_size > 64 * 1024:\n            path.unlink()\n        with open(path, 'a', encoding='utf-8') as f:\n            f.write(time.strftime('%Y-%m-%d %H:%M:%S') + ' ' + message + '\\n')\n    except Exception:\n        pass\n\n\ndef write_atomic(path, data):\n    tmp = path.with_name(path.name + '.' + str(os.getpid()) + '.tmp')\n    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')\n    for attempt in range(8):\n        try:\n            os.replace(str(tmp), str(path))\n            return\n        except PermissionError:\n            time.sleep(0.05 * (attempt + 1))\n    try:\n        tmp.unlink()\n    except Exception:\n        pass\n    raise PermissionError('could not replace ' + path.name)\n\n\ndef prune(folder):\n    cutoff = time.time() - STALE_DAYS * 86400\n    for f in pathlib.Path(folder).iterdir():\n        try:\n            if f.suffix == '.json' and f.stat().st_mtime < cutoff:\n                f.unlink()\n            elif f.name.endswith('.tmp') and f.stat().st_mtime < time.time() - 3600:\n                f.unlink()\n        except Exception:\n            pass\n\n\nTHOUGHT_MAX = 240\nTHOUGHT_TAIL = 512 * 1024\n\n\n\ndef gist(text):\n    t = ' '.join(str(text).split())\n    if len(t) <= THOUGHT_MAX:\n        return t\n    tail = t[-THOUGHT_MAX:]\n    m = re.search(r'(?<=[.!?])\\s+', tail)\n    return chr(0x2026) + (tail[m.end():] if m and m.end() < len(tail) - 40 else tail.lstrip())\n\n\n\n\ndef latest_thought(path):\n    if not path:\n        return ''\n    p = pathlib.Path(path)\n    size = p.stat().st_size\n    with open(p, 'rb') as f:\n        f.seek(max(0, size - THOUGHT_TAIL))\n        lines = f.read().decode('utf-8', 'replace').splitlines()\n    if size > THOUGHT_TAIL:\n        lines = lines[1:]\n    for line in reversed(lines):\n        if '\"thinking\"' not in line:\n            continue\n        try:\n            d = json.loads(line)\n        except Exception:\n            continue\n        if not isinstance(d, dict) or d.get('type') != 'assistant' or d.get('isSidechain'):\n            continue\n        content = d['message'].get('content') if isinstance(d.get('message'), dict) else None\n        for c in reversed(content if isinstance(content, list) else []):\n            if isinstance(c, dict) and c.get('type') == 'thinking' and str(c.get('thinking') or '').strip():\n                return gist(c['thinking'])\n    return ''\n\n\ndef hook(state, folder):\n    at = now_ms()\n    folder = pathlib.Path(folder)\n    try:\n        raw = sys.stdin.buffer.read().decode('utf-8', 'replace')\n        event = json.loads(raw) if raw.strip() else {}\n        session = str(event.get('session_id') or '').strip()\n        if not session or any(c in session for c in '/\\\\:*?\"<>|') or state not in STATES:\n            log_error(folder, 'skipped an event without a usable session id: ' + one_line(raw, 200))\n            return\n        folder.mkdir(parents=True, exist_ok=True)\n        if state == 'start':\n            prune(folder)\n        running = []\n        if state == 'done':\n            try:\n                running = left_running(event, at)\n            except Exception as e:\n                log_error(folder, 'reading the transcript: ' + type(e).__name__ + ': ' + str(e))\n            if running:\n                state = 'background'\n        path = folder / (session + '.json')\n        old = {}\n        if path.exists():\n            try:\n                old = json.loads(path.read_text(encoding='utf-8'))\n            except Exception:\n                old = {}\n        if isinstance(old.get('at'), (int, float)) and old['at'] > at:\n            return\n        was = old.get('state')\n\n\n\n        agent, asker = str(event.get('agent_id') or ''), old.get('asker') if was == 'waiting' else None\n        if agent:\n            if state not in ('working', 'waiting') or was in ('done', 'failed', 'ended') and state == 'working':\n                return\n            if was == 'waiting' and asker is not None and asker != agent:\n                return\n            if state == 'working' and was in ('background', 'idle'):\n                state = 'background'\n        if state == 'start':\n            state = was if was in ('working', 'waiting', 'background') else 'idle'\n        elif state == 'idle' and was not in ('working', 'waiting'):\n            state = was or 'idle'\n        data = dict(old)\n        data.update({'v': 1, 'setup': SETUP, 'app': APP, 'kind': 'claude-session', 'session': session, 'state': state,\n                     'event': str(event.get('hook_event_name') or ''), 'at': at})\n        data.setdefault('started', at)\n        if (state != was and not {state, was} <= {'working', 'background'}) or 'since' not in data:\n            data['since'] = at\n        if state == 'background' and running:\n            data['until'] = running[-1]\n        elif state == 'background' and agent:\n            data['until'] = max(old.get('until') or 0, at + BG_DEFAULT_MS + BG_MARGIN_MS)\n        elif state != 'background':\n            data.pop('until', None)\n        name = str(event.get('hook_event_name') or '')\n        if state == 'working' and name == 'PostToolUse':\n            try:\n                thought = latest_thought(event.get('transcript_path'))\n            except Exception as e:\n                thought = ''\n                log_error(folder, 'reading a thought: ' + type(e).__name__ + ': ' + str(e))\n            if thought:\n                data['thought'], data['thoughtAt'] = thought, at\n        if state not in ('working', 'background') or name == 'UserPromptSubmit':\n            data.pop('thought', None)\n            data.pop('thoughtAt', None)\n        if state == 'waiting':\n            name, kind = str(event.get('hook_event_name') or ''), str(event.get('notification_type') or '')\n            data['wait'] = ('question' if name == 'PreToolUse' else 'form' if kind == 'elicitation_dialog'\n                            else 'approval' if name == 'PermissionRequest' or kind == 'permission_prompt' else data.get('wait') or 'approval')\n\n            data['asker'] = asker if name == 'Notification' else agent\n        else:\n            data.pop('wait', None)\n            data.pop('asker', None)\n        if event.get('cwd') and not (agent and old.get('cwd')):\n            data['cwd'] = str(event['cwd'])\n        entry = os.environ.get('CLAUDE_CODE_ENTRYPOINT')\n        if entry:\n            data['entry'] = entry\n        thread = os.environ.get('T3CODE_THREAD_ID') or ''\n        if re.match(r'^[A-Za-z0-9._:-]{1,80}$', thread):\n            data['thread'] = thread\n        prompt = event.get('prompt') if name == 'UserPromptSubmit' and not agent else None\n        if prompt and re.match(r'\\s*<[a-zA-Z][\\w-]*[\\s>]', prompt):\n            prompt = None\n        if prompt:\n            project, task, ident = read_copy(prompt)\n            if project:\n                data['project'] = project\n            if task:\n                data['task'] = task\n                data.pop('taskId', None)\n                if ident:\n                    data['taskId'] = ident\n            data['ask'] = ask_line(prompt)\n            data.pop('reply', None)\n        if not old and not data.get('task'):\n            try:\n                project, task, ident = copy_in(event.get('transcript_path'))\n            except Exception as e:\n                project = task = ident = ''\n                log_error(folder, 'reading the copy: ' + type(e).__name__ + ': ' + str(e))\n            if task:\n                data['task'] = task\n                if ident:\n                    data['taskId'] = ident\n                if project and not data.get('project'):\n                    data['project'] = project\n        if state in ('done', 'background') and event.get('last_assistant_message'):\n            data['reply'] = one_line(event['last_assistant_message'], 240)\n        write_atomic(path, data)\n    except Exception as e:\n        log_error(folder, state + ': ' + type(e).__name__ + ': ' + str(e))\n\n\n\n\ndef ours(handler):\n    if not isinstance(handler, dict):\n        return False\n    parts = [str(handler.get('command') or '')] + [str(a) for a in (handler.get('args') or [])]\n    return any(p.replace('\\\\', '/').endswith('/' + NAME) or p == NAME for p in parts)\n\n\ndef strip_ours(hooks):\n\n    out = {}\n    for event, groups in hooks.items():\n        if not isinstance(groups, list):\n            out[event] = groups\n            continue\n        kept = []\n        for g in groups:\n            if isinstance(g, dict) and isinstance(g.get('hooks'), list):\n                hs = [h for h in g['hooks'] if not ours(h)]\n                if hs:\n                    kept.append(dict(g, hooks=hs))\n                elif not g['hooks']:\n                    kept.append(g)\n            else:\n                kept.append(g)\n        if kept:\n            out[event] = kept\n    return out\n\n\ndef load_settings(path):\n    if not path.exists():\n        return {}\n    text = path.read_text(encoding='utf-8-sig')\n    if not text.strip():\n        return {}\n    data = json.loads(text)\n    if not isinstance(data, dict):\n        raise ValueError('it does not hold a JSON object')\n    return data\n\n\ndef save_settings(path, data):\n    path.parent.mkdir(parents=True, exist_ok=True)\n    tmp = path.with_name(path.name + '.nullovation-tmp')\n    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')\n    os.replace(str(tmp), str(path))\n\n\ndef handler(state, script, folder):\n    return {'type': 'command', 'command': sys.executable, 'args': [str(script), 'hook', state, str(folder)],\n            'async': True, 'timeout': 10}\n\n\ndef install(folder, quiet=False):\n    folder = pathlib.Path(folder).expanduser().resolve()\n    path = settings_path()\n    try:\n        settings = load_settings(path)\n    except Exception as e:\n        print('Your Claude Code settings file could not be read, so nothing changed:')\n        print('  ' + str(path))\n        print('  ' + type(e).__name__ + ': ' + str(e))\n        print('Fix the file (it must be valid JSON), then run this again.')\n        return 1\n    if path.exists():\n        shutil.copy2(str(path), str(path.with_name(path.name + '.nullovation-backup')))\n    script = installed_path()\n    script.parent.mkdir(parents=True, exist_ok=True)\n    if pathlib.Path(__file__).resolve() != script.resolve():\n        shutil.copyfile(__file__, str(script))\n    folder.mkdir(parents=True, exist_ok=True)\n    try:\n        (folder / MARK).write_text(\n            'Claude Code writes here for Nullovation City: one small file per session, from the hooks the setup\\n'\n            'added to ' + str(path) + '.\\n\\n'\n            'In Nullovation City, Settings, Links, Claude Code at work watches this folder.\\n'\n            'To write somewhere else, double-click the setup again and pick another folder.\\n'\n            'To take the hooks out: python \"' + str(script) + '\" --uninstall\\n', encoding='utf-8')\n    except Exception:\n        pass\n    try:\n        save_settings(config_path(), {'app': APP, 'kind': 'claude-folder', 'folder': str(folder),\n                                      'summary': str(folder / 'city' / 'summary.json'), 'inbox': str(folder / 'inbox')})\n    except Exception:\n        pass\n    try:\n        write_atomic(folder / 'claude-setup.json', {'app': APP, 'kind': 'claude-setup', 'setup': SETUP, 'at': now_ms()})\n    except Exception:\n        pass\n    hooks = settings.get('hooks') if isinstance(settings.get('hooks'), dict) else {}\n    hooks = strip_ours(hooks)\n    for event, pairs in HOOKS.items():\n        groups = hooks.setdefault(event, [])\n        for matcher, state in pairs:\n            g = {'hooks': [handler(state, script, folder)]}\n            if matcher:\n                g = {'matcher': matcher, **g}\n            groups.append(g)\n    settings['hooks'] = hooks\n    save_settings(path, settings)\n    print('Claude Code at work is set up.')\n    print('  Hooks added to ' + str(path) + ' (the old file is beside it as settings.json.nullovation-backup).')\n    print('  The hooks run ' + str(script))\n    print('  Sessions are written to this folder:')\n    print('    ' + str(folder))\n    print('In Nullovation City, Settings, Links, Claude Code at work must watch that same folder.')\n    if os.name == 'nt' and not quiet:\n        try:\n            import subprocess\n            subprocess.run(['clip'], input=str(folder).encode('utf-16-le'), check=True)\n            print('The folder\\'s path is on your clipboard: paste it into the picker\\'s address bar.')\n        except Exception:\n            pass\n    print('Claude Code picks the hooks up by itself; sessions already open may need a restart.')\n    return 0\n\n\ndef uninstall():\n    path = settings_path()\n    try:\n        settings = load_settings(path)\n    except Exception as e:\n        print('Your Claude Code settings file could not be read, so nothing changed: ' + type(e).__name__ + ': ' + str(e))\n        return 1\n    hooks = settings.get('hooks')\n    if isinstance(hooks, dict):\n        hooks = strip_ours(hooks)\n        if hooks:\n            settings['hooks'] = hooks\n        else:\n            settings.pop('hooks', None)\n        save_settings(path, settings)\n    script = installed_path()\n    if script.exists() and pathlib.Path(__file__).resolve() != script.resolve():\n        script.unlink()\n    if config_path().exists():\n        config_path().unlink()\n    print('Took the Nullovation City hooks out of ' + str(path) + '. Every other setting is as it was.')\n    print('The folder of session files stays; delete it if you like.')\n    return 0\n\n\ndef status(folder):\n    folder = pathlib.Path(folder).expanduser()\n    files = sorted(folder.glob('*.json')) if folder.is_dir() else []\n    if not files:\n        print('No sessions in ' + str(folder) + ' yet.')\n        return 0\n    for f in files:\n        try:\n            d = json.loads(f.read_text(encoding='utf-8'))\n        except Exception:\n            continue\n        ago = max(0, (now_ms() - int(d.get('at') or 0)) // 60000)\n        print('%-8s %4d min ago  %s  %s' % (d.get('state'), ago, d.get('cwd', ''), d.get('task') or d.get('ask') or ''))\n    return 0\n\n\ndef main(argv):\n    if argv[:1] == ['hook']:\n        if len(argv) >= 3:\n            hook(argv[1], argv[2])\n        return 0\n    folder = current_folder() or default_folder()\n    if '--folder' in argv:\n        i = argv.index('--folder')\n        if i + 1 >= len(argv):\n            print('--folder needs a path.')\n            return 2\n        folder = pathlib.Path(argv[i + 1])\n    if '--help' in argv or '-h' in argv:\n        print('\\n\\n'.join(part for part in __doc__.strip().split('\\n\\n') if 'nullovation-claude-status.py' in part))\n        return 0\n    if '--uninstall' in argv:\n        code = uninstall()\n    elif '--status' in argv:\n        code = status(folder)\n    elif '--update' in argv and current_folder() is None:\n        print('Claude Code at work is not set up on this PC, so there is nothing to update.')\n        code = 1\n    else:\n        asking = '--ask' in argv or (not argv and sys.stdin is not None and sys.stdin.isatty())\n        picked = ask_folder(folder) if asking else folder\n        if picked is None:\n            print('Nothing changed.')\n            code = 0\n        else:\n            code = install(picked, quiet='--update' in argv)\n    if '--no-pause' not in argv and sys.stdin is not None and sys.stdin.isatty():\n        try:\n            input('\\nPress Enter to close.')\n        except (EOFError, KeyboardInterrupt):\n            pass\n    return code\n\n\nif __name__ == '__main__':\n    sys.exit(main(sys.argv[1:]))\n";
@@ -15870,7 +15883,9 @@ const Cafe = (() => {
   }
 
   return {
-    init, built, scene, name, calls, heardIt, dayWords, namesOf, folder: () => (watch && watch.running ? watch.folder : ''), hurried: () => hurry, lastLine, tick, coffee, askBreak, take, owns, fromWatch, context, writeContext, tellWatcher,
+    init, built, scene, name, calls, heardIt, dayWords, namesOf, folder: () => (watch && watch.running ? watch.folder : ''),
+    root: () => { const m = watch && watch.folder.match(/^(.+)[\\/]cafe$/); return m && m[1].split(/[\\/]/).pop() === ClaudeWork.folderName() ? m[1] : ''; },      // the Claude folder's full path, which holds the cafe's; '' while nothing says it
+    hurried: () => hurry, lastLine, tick, coffee, askBreak, take, owns, fromWatch, context, writeContext, tellWatcher,
     live, marks, items, planted, intro, openList, pickerFold, card, actions, openPanel, openSettings, settingsRows, brewing, agent,
     state: () => ({ phase, meeting: act && act.meeting ? act.id : null, ex, heard: st.heard || 0, wait: st.wait, talk: st.talk || null, replaying, brewing: brewing(), near: near() }),
     _test: {
@@ -16827,7 +16842,7 @@ const Meeting = (() => {
     return ['# Cafe meeting', '', 'I called a meeting at the Nullovation Cafe: write what the leaders say in it, as the nullovation-city skill\'s references/cafe.md says, under A meeting. Read it first.',
       'I am not in this conversation: ask nothing, and send nothing but the meeting.', '',
       '- Its id: ' + m.id, '- What it is about: ' + m.topic.replace(/\s*\n\s*/g, ' '),
-      ...(from ? ['- It comes from the task "' + from.t.text + '" of ' + from.p.name + (from.t.description ? ', which says:' : '.'), ...(from.t.description ? ['', from.t.description.slice(0, 6000), ''] : [])] : []),
+      ...(from ? ['- It comes from the task "' + from.t.text + '" of ' + from.p.name + (from.t.description ? ', which says:' : '.'), ...(from.t.description ? ['', Pictures.forClaude(from.t.description).slice(0, 6000), ''] : [])] : []),
       '- Who comes: ' + (who.length ? who.join('; ') + '. Everyone speaks, and nobody else.' : 'you pick 3 to 5 leaders, the ones with something to say on it.'),
       '- What to read: ' + at('city', 'cafe.json') + ' for the leaders and how each talks, and ' + at('city', 'summary.json') + ' for my projects, their tasks and their folders.',
       '- When it is about one of my projects, look in that project\'s folder for what is already built, so they know what they talk about: search for the parts it touches rather than reading long files whole, and change nothing there.',
@@ -19730,8 +19745,8 @@ const Walkers = (() => {
    ProseMirror (05-prosemirror.js), the marks hiding as they are typed: ## and a space make a title, - a list, - [ ] a box,
    --- a divider, a row between bars and Enter a table. Every change is saved as Markdown text (19-markdown.js) at once,
    as the field saved each key before. A box ticks where it is read, a link opens, and Full view reads and writes it in a
-   big popup over the city, Claude at the top right of its header. One box at a time is written: the side panel's
-   ('side') or the full view's ('full'). */
+   big popup over the city, Claude at the top right of its header. A picture pasted or dropped goes in where you write,
+   else at the end (58-pictures.js). One box at a time is written: the side panel's ('side') or the full view's ('full'). */
 const Desc = (() => {
   const S = Markdown.schema, N = S.nodes, M = S.marks, P = PM;
 
@@ -19896,6 +19911,75 @@ const Desc = (() => {
       stopEvent: e => e.target === cb, ignoreMutation: m => m.target === cb || m.target === li };
   }
 
+  /* ---------- pictures ---------- */
+  const pictureView = n => (Pictures.is(n.attrs.src) ? { dom: Pictures.el(n.attrs.src, n.attrs.alt, { edit: true }), ignoreMutation: () => true } : null);
+  /* Each on a line of its own where the caret is: on an empty line, after the line it ends, before the one it starts, or
+     between the two halves of the one it is in; in a table's cell, which holds one line, among its words. The caret goes on
+     under them, on a new line when nothing follows. */
+  function putPictures(view, list) {
+    const tr = view.state.tr.deleteSelection(), $f = tr.selection.$from, d = $f.depth, line = $f.parent;
+    const pics = list.map(x => N.image.create(x));
+    if (!d || !$f.node(d - 1).canReplaceWith($f.index(d - 1), $f.indexAfter(d - 1), N.paragraph) || $f.node(d - 1).type.spec.tableRole) tr.insert($f.pos, pics);
+    else {
+      const own = pics.map(x => N.paragraph.create(null, x)), plain = line.type === N.paragraph, last = d === 1 && $f.index(0) === tr.doc.childCount - 1;
+      const size = own.reduce((n, x) => n + x.nodeSize, 0), empty = N.paragraph.create();
+      let at;                                                // where they end
+      if (plain && !line.content.size) {
+        const from = $f.before();
+        own[0] = N.paragraph.create(line.attrs, pics[0]);
+        tr.replaceWith(from, $f.after(), last ? [...own, empty] : own); at = from + size;
+      } else if (plain && !$f.parentOffset) {                  // a blank line over the line stays over the picture
+        const from = $f.before();
+        own[0] = N.paragraph.create(line.attrs, pics[0]);
+        tr.setNodeMarkup(from, null, { ...line.attrs, space: false }).insert(from, own); at = from + size;
+      }
+      else if (plain && $f.parentOffset < line.content.size) { const from = $f.pos + 1; tr.split($f.pos, 1, [{ type: N.paragraph, attrs: { space: false } }]).insert(from, own); at = from + size; }
+      else { const from = $f.after(); tr.insert(from, last ? [...own, empty] : own); at = from + size; }
+      const $at = tr.doc.resolve(at);
+      tr.setSelection($at.nodeAfter && $at.nodeAfter.isTextblock && ((plain && $f.parentOffset < line.content.size) || last) ? P.TextSelection.create(tr.doc, at + 1) : P.TextSelection.create(tr.doc, at - 1));
+    }
+    view.dispatch(tr.scrollIntoView());
+  }
+  /* Files given to a box: each picture saved, then in the text, where you write or at its end. */
+  async function give(place, files) {
+    const st = at(place), no = Pictures.why();
+    if (!st || st.readOnly || !files.length) return;
+    if (no) { toast(no, 'error', ClaudeWork.state() === 'off' && !touchScreen() ? { label: 'Settings', run: () => Settings.open('links') } : null); return; }
+    const { got, no: out } = await Pictures.take(files), it = itemOf(st), marks = got.map(Pictures.mark);
+    const full = !!it && got.length > 0 && textOf(st).length + marks.join('\n').length + 2 > MOST;
+    if (full) out.push('There is no more room in this text.');
+    if (out.length) toast(out.join(' '), 'error');
+    if (!it || !got.length || full) return;
+    if (st.view) { putPictures(st.view, got); st.view.focus(); return; }
+    it[st.kind.field] = [textOf(st).replace(/\s+$/, ''), ...marks].filter(Boolean).join('\n');
+    kept(st, it);
+    if (st.el.isConnected) { show(st); st.el.scrollTop = st.el.scrollHeight; }
+  }
+  /* Pasted anywhere in the panel or the full view, its title too, which takes no picture: into its text. Words win when a
+     paste has both, as in a leader's box. */
+  document.addEventListener('paste', e => {
+    if (e.defaultPrevented) return;
+    const place = ['full', 'side'].find(at), on = document.activeElement;
+    if (!place || at(place).readOnly) return;
+    const home = at(place).el.closest('.modal, #pvSide');
+    if (on && on !== document.body ? !(home && home.contains(on)) : document.querySelector('.ch-pop') || (Panel.isOpen() && place !== 'full')) return;      // the large conversation, or a popup, is over it
+    const f = ChatFiles.pasted(e);
+    if (!f.length) return;
+    e.preventDefault();
+    give(place, f);
+  });
+  const over = (place, yes) => { const st = at(place); if (st) st.el.classList.toggle('over', !!yes && !st.readOnly); };
+  /* Let go on the box: where it lands, writing from there. */
+  function dropped(st, e) {
+    if (!ChatFiles.hasFiles(e.dataTransfer) || st.readOnly) return;
+    e.preventDefault(); e.stopPropagation();
+    over(st.place, false);
+    const files = [...e.dataTransfer.files], spot = { x: e.clientX, y: e.clientY };
+    if (!files.some(f => /^image\//.test(f.type)) || Pictures.why()) { give(st.place, files); return; }      // says why, and writes nothing
+    if (!st.view) start(st, spot); else { const r = st.view.posAtCoords({ left: spot.x, top: spot.y }); if (r) st.view.dispatch(st.view.state.tr.setSelection(P.TextSelection.near(st.view.state.doc.resolve(r.pos)))); }
+    give(st.place, files);
+  }
+
   /* pasted text is read as Markdown; copied text is written as Markdown */
   function pasted(text, $at) {
     if ($at.parent.type.spec.code) return new P.Slice(text ? P.Fragment.from(S.text(text)) : P.Fragment.empty, 0, 0);
@@ -19908,7 +19992,9 @@ const Desc = (() => {
   }
 
   /* ---------- the box ---------- */
-  const boxes = {};                                      // place: the box shown there
+  const boxes = {}, MOST = 8000;                         // place: the box shown there, until what was written in it ends; the most letters a text holds
+  const drawn = {};                                      // place: the box last drawn there, written in or not: where a picture goes
+  const at = place => (drawn[place] && drawn[place].el.isConnected ? drawn[place] : null);
   /* what a box writes: which text of which thing, its names, and where to find it again, since a redraw keeps the box */
   const KINDS = {
     task: { field: 'description', label: 'Task description', find: (p, id) => p.todos.find(x => x.id === id),
@@ -19923,8 +20009,11 @@ const Desc = (() => {
     if (was) stop(place);
     const st = { kind, p, id: item.id, place, hint, readOnly, onChange, view: null };
     st.el = h('div', { id: kind.view[place], class: 'pv-desc md desc-' + place, tabindex: readOnly ? null : '0', title: readOnly ? null : 'Click to write',
-      onclick: e => clicked(st, e), onkeydown: e => keyed(st, e), onchange: e => ticked(st, e), onscroll: () => fade(st), onfocusout: e => left(st, e) });
-    boxes[place] = st;
+      onclick: e => clicked(st, e), onkeydown: e => keyed(st, e), onchange: e => ticked(st, e), onscroll: () => fade(st), onfocusout: e => left(st, e),
+      ondragover: e => { if (!ChatFiles.hasFiles(e.dataTransfer) || st.readOnly || !takesDrop(e)) return; e.preventDefault(); e.stopPropagation(); e.dataTransfer.dropEffect = 'copy'; over(st.place, true); },
+      ondragleave: e => { if (!st.el.contains(e.relatedTarget)) over(st.place, false); }, ondrop: e => { if (takesDrop(e)) dropped(st, e); } });
+    st.el.addEventListener('load', () => fade(st), true);     // a picture came in, and the text is longer
+    boxes[place] = drawn[place] = st;
     show(st);
     return st.el;
   }
@@ -19936,10 +20025,12 @@ const Desc = (() => {
     st.el.replaceChildren(text.trim() ? Markdown.dom(text, { readOnly: st.readOnly }) : (st.hint || 'Nothing written.'));
     requestAnimationFrame(() => fade(st));
   }
+  /* a picture is the box's own; a round's file goes on to the panel around it */
+  const takesDrop = e => [...e.dataTransfer.items].some(x => x.kind === 'file' && /^image\//.test(x.type));
   /* the foot fades while more is below, as you read */
   const fade = st => st.el.classList.toggle('more', !st.view && st.place === 'side' && st.el.scrollHeight - st.el.scrollTop - st.el.clientHeight > 2);
   function clicked(st, e) {
-    if (st.view || st.readOnly || e.target.closest('a.md-a, input.cb, .md-copy')) return;
+    if (st.view || st.readOnly || e.target.closest('a.md-a, input.cb, .md-copy, .cf-shot')) return;
     const sel = getSelection();
     if (sel && !sel.isCollapsed && st.el.contains(sel.anchorNode)) return;    // text being picked out to copy
     start(st, { x: e.clientX, y: e.clientY });
@@ -19961,6 +20052,7 @@ const Desc = (() => {
   }
   function start(st, at) {
     if (st.readOnly || st.view) return;
+    boxes[st.place] = st;                                  // written in once before, and left since
     for (const k of Object.keys(boxes)) if (k !== st.place) stop(k, { quiet: true });
     if (!itemOf(st)) return;
     const top = st.el.scrollTop;
@@ -19971,7 +20063,8 @@ const Desc = (() => {
     const doc = Markdown.read(textOf(st));
     st.view = new P.EditorView(st.el, {
       state: P.EditorState.create({ doc, plugins: [rules, keys, P.keymap(P.baseKeymap), P.history(), P.tableEditing(), spaceUp] }),
-      nodeViews: { list_item: itemView },
+      nodeViews: { list_item: itemView, image: pictureView },
+      handlePaste: (v, e) => { const f = ChatFiles.pasted(e); if (f.length) give(st.place, f); return f.length > 0; }, handleDrop: (v, e, s, moved) => !moved && ChatFiles.hasFiles(e.dataTransfer) && takesDrop(e),
       attributes: { id: st.kind.edit[st.place], class: 'md-edit', role: 'textbox', 'aria-multiline': 'true', 'aria-label': st.kind.label, spellcheck: 'true' },
       clipboardTextParser: pasted, clipboardTextSerializer: copied,
       dispatchTransaction: tr => { const v = st.view; if (!v) return; v.updateState(v.state.apply(tr)); if (tr.docChanged) save(st); },
@@ -19986,7 +20079,7 @@ const Desc = (() => {
   /* each change is kept at once, as the field kept each key */
   function save(st) {
     const it = itemOf(st); if (!it) return;
-    it[st.kind.field] = Markdown.write(st.view.state.doc).slice(0, 8000);
+    it[st.kind.field] = Markdown.write(st.view.state.doc).slice(0, MOST);
     kept(st, it);
   }
   /* saved as it is typed, which is not work; a note's card and foot follow it */
@@ -20037,8 +20130,100 @@ const Desc = (() => {
     write: (place, at = 'end') => { const st = boxes[place]; if (st) start(st, at); },
     writing: place => !!(boxes[place] && boxes[place].view),
     refocus: place => { const st = boxes[place]; if (st && st.view && st.el.isConnected) st.view.focus(); },
-    stop,
+    stop, give, over,
   };
+})();
+
+/* Pictures in a task's description and in a note's text (his task "Paste a picture into a task's description": "a screenshot
+   of a bug or a mock, right where I describe it, and Claude gets it when I send the task", and "I don't want too much data
+   uploaded to the repo").
+   - A picture is a file in the Claude folder on this PC, pictures/<name>. The text holds only its name, as a Markdown
+     picture, ![picture](pictures/p-....png), about 45 letters. So sync, the data file and the backups carry the text as
+     before, and no picture ever goes up: git never forgets one, even once its task is gone.
+   - Everything sent to Claude goes from this PC, so Claude opens the file itself: a copy names it by its full path
+     (forClaude), and what Claude sends back is put as the city keeps it (fromClaude).
+   - Where the folder is not, on the phone or another computer, a line stands in its place (away).
+   Nothing is ever taken out of the folder here: the same picture may stand in a second text, in an undo or in a backup.
+   Reading one, making it fit and showing it large are the leader's conversation's own (76-chatfiles.js). */
+const Pictures = (() => {
+  const DIR = 'pictures/', NAME = /^pictures\/p-[a-z0-9]{6,24}\.(?:png|jpg|webp|gif)$/;
+  const MARK = /!\[([^\]\n]*)\]\((pictures\/[^()\s]+)\)/g;
+  const is = src => NAME.test(src || '');
+  const mark = x => '![' + x.alt + '](' + x.src + ')';
+
+  /* ---------- taken in ---------- */
+  /* Why none can be taken here, in words, or '' where it can. */
+  function why() {
+    if (ClaudeWork.folder()) return '';
+    const s = ClaudeWork.state();
+    return touchScreen() || s === 'unsupported' ? 'Pictures are kept on your PC: add them there.'
+      : s === 'paused' ? 'Pictures are kept in the Claude folder: allow it first, under the logo.' : 'Pictures are kept in the Claude folder on this PC: connect it first.';
+  }
+  /* Files read, made fit and saved: { got: [{ src, alt }], no: what stays out and why }. */
+  async function take(files) {
+    const got = [], no = [];
+    for (const f of files) {
+      const pasted = /^image\.\w+$/i.test(f.name || ''), name = pasted ? 'The picture' : f.name || 'The file';
+      if (!/^image\//.test(f.type)) { no.push(name + ' is not a picture.'); continue; }
+      const x = f.size ? await ChatFiles.fit(f) : { img: false };
+      if (!x.img) { no.push(name + (x.m ? ' is over 10 MB.' : ' could not be read.')); continue; }
+      const src = DIR + uid('p').replace('_', '-') + '.' + x.end;
+      try { await ClaudeWork.write(src, x.blob); } catch (e) { no.push(name + ' could not be saved in the Claude folder.'); continue; }
+      ChatFiles.hold(src, x.m);
+      got.push({ src, alt: pasted ? 'picture' : (f.name.replace(/\.\w+$/, '').replace(/[\x00-\x1f"<>|[\]()\s]+/g, ' ').trim().slice(0, 80) || 'picture') });
+    }
+    return { got, no };
+  }
+
+  /* ---------- drawn in a text ---------- */
+  const away = () => (!ClaudeWork.folder() && (touchScreen() || ['unsupported', 'off'].includes(ClaudeWork.state())) ? 'A picture, kept on your PC'
+    : ClaudeWork.state() === 'paused' ? 'A picture, once the Claude folder is allowed' : 'A picture that is not on this PC');
+  /* One where it stands: at its own size up to a limit, large on a click. edit: in the editor, where a click picks it. */
+  function el(src, alt = '', { edit = false } = {}) {
+    const box = h('span', { class: 'md-pic', 'data-pic': src }), im = h('img', { alt: alt || 'A picture', draggable: 'false' });
+    const shot = edit ? h('span', { class: 'cf-shot' }, im)
+      : h('button', { class: 'cf-shot', type: 'button', 'data-file': src, title: 'See it large', 'aria-label': (alt && alt !== 'picture' ? alt : 'The picture') + ', see it large', onclick: () => large(box, src) }, im);
+    const show = p => {
+      if (p) { im.style.setProperty('--w', p.w); im.style.setProperty('--h', p.h); im.src = p.url; }
+      box.replaceChildren(p ? shot : h('span', { class: 'md-pic-off' }, away()));
+    };
+    box._find = () => { const x = ChatFiles.look(src); if (x instanceof Promise) x.then(show); else show(x); };
+    const now = ChatFiles.look(src);
+    if (now && !(now instanceof Promise)) show(now); else ClaudeWork.firstWord.then(box._find);      // the folder may still be opening, after a reload
+    return box;
+  }
+  /* The folder is there now: the ones that waited for it look again. */
+  const again = () => { for (const x of document.querySelectorAll('.md-pic-off')) x.parentElement._find(); };
+  function large(box, src) {
+    const all = [...(box.closest('.md') || box).querySelectorAll('.cf-shot[data-file]')].map(x => x.dataset.file);
+    ChatFiles.view(all, Math.max(0, all.indexOf(src)));
+  }
+
+  /* ---------- to Claude, and back ---------- */
+  /* A text as Claude gets it: each picture by its full path, which the city knows from the T3 watcher, else by its name in
+     the Claude folder. chat: where Claude can open no file of this PC. */
+  function forClaude(text, { chat = false } = {}) {
+    const root = chat ? '' : Cafe.root(), sep = root.includes('\\') ? '\\' : '/';
+    return String(text || '').replace(MARK, (w, alt, src) => (!is(src) ? w : chat ? '(a picture, kept on my PC)' : root ? '![' + alt + '](<' + root + sep + src.replace('/', sep) + '>)' : w));
+  }
+  /* The line a copy ends its words with when they hold any. */
+  function line(text, { chat = false } = {}) {
+    if (chat || !has(text)) return [];
+    return ['', 'Its pictures are files on this PC, each named where it stands' + (Cafe.root() ? '' : ', in the Claude folder, which ~/.claude/nullovation-city.json names') + ': open every one before you start.'];
+  }
+  const names = text => [...String(text || '').matchAll(MARK)].map(m => m[2]).filter(is);
+  const has = text => names(text).length > 0;
+  /* Their full paths, for Cowork, which takes files beside the words. */
+  const paths = text => { const root = Cafe.root(), sep = root.includes('\\') ? '\\' : '/'; return root ? [...new Set(names(text))].map(n => root + sep + n.replace('/', sep)) : []; };
+  /* What Claude sends back, its full paths as the city keeps them. */
+  const fromClaude = text => String(text || '').replace(/!\[([^\]\n]*)\]\((?:<([^<>\n]+)>|([^()\n]+))\)/g, (w, alt, a, b) => {
+    const m = (a || b).trim().match(/[\\/](pictures)[\\/]([^\\/]+)$/), src = m ? DIR + m[2] : '';
+    return is(src) ? mark({ alt, src }) : w;
+  });
+  /* The words alone, for a line that shows only some of them. */
+  const without = text => String(text || '').replace(MARK, (w, alt, src) => (is(src) ? '' : w));
+
+  return { is, mark, why, take, el, again, forClaude, line, paths, fromClaude, without, has };
 })();
 
 /* Local paths: a Windows drive path, a network share, or a file:// address, read as one Windows path. */
@@ -21245,7 +21430,7 @@ const FullView = (() => {
     const order = [...shownTodos(g.todos), ...g.todos.filter(isArchived).sort((a, b) => archivedWhen(b) - archivedWhen(a))];
     const tasks = g.todos.length
       ? h('ol', { class: 'pv-ms-tasks', 'aria-label': 'The tasks in this milestone' }, order.map(t => {
-          const d = dueInfo(t, now), first = (t.description || '').trim().split('\n')[0];
+          const d = dueInfo(t, now), first = Pictures.without(t.description).trim().split('\n')[0];
           return h('li', { class: 'pv-ms-task' + (t.done ? ' done' : '') + (t.archived ? ' archived' : ''), 'data-id': t.id },
             h('span', { class: 'pv-ms-box' + (t.done ? ' done' : ''), 'aria-hidden': 'true' }),
             h('span', { class: 'pv-ms-body' },
@@ -21259,7 +21444,7 @@ const FullView = (() => {
       h('p', { class: 'note' }, g.todos.filter(t => t.done).length + ' of ' + plural(g.todos.length, 'task', 'tasks') + ' done. To change them, use the list; drag the milestone by its flag to move it.'),
       tasks,
       h('div', { class: 'pv-claude-row' },
-        OpenInClaude.button({ id: 'pvMsClaude', text: () => milestoneForClaude(p, m), copied: 'Milestone copied for Claude, with its tasks.', project: p })),
+        OpenInClaude.button({ id: 'pvMsClaude', text: kind => milestoneForClaude(p, m, Date.now(), { kind }), copied: 'Milestone copied for Claude, with its tasks.', project: p })),
       h('div', { class: 'pv-note-foot' },
         g.todos.some(canArchive) ? h('button', { id: 'pvMsArchive', class: 'btn btn-small', type: 'button', title: 'Every done task in it goes to the archive now',
           onclick: () => {
@@ -21502,7 +21687,7 @@ const FullView = (() => {
         h('button', { id: 'pvNoteBackTask', class: 'btn btn-quiet btn-small', type: 'button', onclick: () => { closeSide(); backToTask(p, t.id); } }, iconEl('back', 14), 'Back to the task')) : null,
       title, body, icons,
       h('div', { class: 'pv-claude-row' },
-        OpenInClaude.button({ id: 'pvNoteClaude', text: () => noteForClaude(p, n), copied: 'Note copied for Claude.', project: p })),
+        OpenInClaude.button({ id: 'pvNoteClaude', text: kind => noteForClaude(p, n, kind), copied: 'Note copied for Claude.', project: p })),
       h('div', { class: 'pv-note-foot' }, toTask,                        // as in the task panel: turn it on the left, delete on the right
         h('button', { id: 'pvNoteDelete', class: 'btn btn-danger btn-small', type: 'button', onclick: () => {
           const was = snapProject(p);                        // Undo puts it back (X13)
@@ -21520,7 +21705,7 @@ const FullView = (() => {
   }
   /* Full view of a note, closed as a task's is: the panel shows what was written */
   function openNoteFull(p, n) {
-    Desc.fullNote(p, n, { claude: { text: () => noteForClaude(p, n), copied: 'Note copied for Claude.' },
+    Desc.fullNote(p, n, { claude: { text: kind => noteForClaude(p, n, kind), copied: 'Note copied for Claude.' },
       onClose: () => { refreshCard(n); if (side && sideMode === 'note' && sideNote === n.id) renderSide(); } });
   }
   function refreshCard(n) {
@@ -21785,22 +21970,25 @@ const FullView = (() => {
   }
   window.addEventListener('resize', () => placeSide());
   /* A round file from a chat, or its answers, dropped on a task's panel (W1, P2): the line lights up while a file is
-     over the panel, and the drop attaches it. An archived task is to read, so it takes none. */
+     over the panel, and the drop attaches it. A picture goes in the description instead, at its end, or where it is let go
+     on the box itself (58-desc.js). An archived task is to read, so it takes none. */
   function dropOn(el) {
     const task = () => { const p = P(), t = p && sideMode === 'task' && p.todos.find(x => x.id === sideTask); return t && !t.archived ? { p, t } : null; };
     const files = e => !!(e.dataTransfer && [...e.dataTransfer.types].includes('Files'));
+    const pics = e => files(e) && [...e.dataTransfer.items].every(x => x.kind === 'file' && /^image\//.test(x.type));
     const show = on => {
       const slot = $('.pv-round-slot', el), had = slot && $('.pv-round-drop', slot), at = task();
       if (on && slot && !had && at) slot.prepend(Rounds.dropLine(at.t));
       if (!on && had) had.remove();
     };
-    el.addEventListener('dragover', e => { if (!files(e) || !task()) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; show(true); });
-    el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) show(false); });
+    el.addEventListener('dragover', e => { if (!files(e) || !task()) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (pics(e)) Desc.over('side', true); else show(true); });
+    el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) { show(false); Desc.over('side', false); } });
     el.addEventListener('drop', async e => {
       if (!files(e)) return;
       e.preventDefault();
-      show(false);
+      show(false); Desc.over('side', false);
       const at = task(); if (!at) return;
+      if (pics(e)) { Desc.give('side', [...e.dataTransfer.files]); return; }
       await Rounds.dropFile(at.p, at.t, e.dataTransfer.files[0]);
     });
   }
@@ -23843,7 +24031,7 @@ function projectStatus(p, now = Date.now()) {
     for (const t of open.slice(0, 15)) {
       const extra = [msName(t.milestoneId), t.due ? dueInfo(t, now).text : null, t.repeat ? 'repeats ' + repeatText(t.repeat).toLowerCase() : null].filter(Boolean).join(', ');
       L.push('- ' + t.text + (extra ? ' (' + extra + ')' : ''));
-      if ((t.description || '').trim()) L.push('  ' + t.description.trim().replace(/\s+/g, ' ').slice(0, 300));
+      if ((t.description || '').trim()) L.push('  ' + Pictures.forClaude(t.description.trim(), { chat: true }).replace(/\s+/g, ' ').slice(0, 300));
     }
     if (open.length > 15) L.push('- and ' + (open.length - 15) + ' more');
   } else L.push('No open tasks.');
@@ -24657,9 +24845,9 @@ const OpenInClaude = (() => {
   }
   /* A task's panel: Build it sends the task; Think, on an open task, asks for a round or a brainstorm about it (Open in
      Claude Panel, A2, A3), and is the tab it opens on for a Think task (Shifts UX); Copy copies either; Cowork gets the
-     round's file. The project view, Due this week and All tasks share it. */
+     round's file and its pictures. The project view, Due this week and All tasks share it. */
   const forTask = (p, t) => ({ text: kind => taskForClaude(p, t, Date.now(), { kind }), copied: 'Task copied for Claude.', project: p, name: t.text, task: t,
-    think: isOpenTask(t) ? (kind, o = {}) => taskForClaude(p, t, Date.now(), { kind, ask: o.brainstorm ? 'brainstorm' : true }) : null, files: () => Rounds.files(t),
+    think: isOpenTask(t) ? (kind, o = {}) => taskForClaude(p, t, Date.now(), { kind, ask: o.brainstorm ? 'brainstorm' : true }) : null, files: () => [...Rounds.files(t), ...Pictures.paths([t.description, ...(t.notes || []).map(n => n.text)].join('\n'))],
     thinkFirst: () => t.shift === 'think' || needsRound(t) });   // a task that needs a round starts on Think (0.3.25, B3)
   return { button, forTask, go, places, close, isOpen: () => !!panel,
     folderFor: p => folderOf(p, places(p).folders), keepFolder };       // the folder an attack runs in, the building's own pick (1.0.0)
@@ -26251,6 +26439,7 @@ const ClaudeWork = (() => {
     const stays = await Store.putHandle(d, HANDLE);
     await checkWrite();
     await poll();
+    Pictures.again();
     if (state === 'on') toast(stays ? 'Watching ' + d.name + ' for Claude Code.' : 'Watching ' + d.name + ' until you close this tab. Pick it again next time.');
   }
   async function allow() {
@@ -26258,7 +26447,7 @@ const ClaudeWork = (() => {
     try { canWrite = (await dir.requestPermission({ mode: 'readwrite' })) === 'granted'; } catch (e) { canWrite = false; }
     try { state = canWrite || (await dir.queryPermission({ mode: 'read' })) === 'granted' ? 'on' : 'paused'; } catch (e) { state = 'paused'; }
     render();
-    if (state === 'on') poll();
+    if (state === 'on') poll().then(Pictures.again);
   }
   /* Writing is asked for apart from reading, so a folder connected before 0.1.35 keeps its bubbles meanwhile. */
   async function allowWrite() {
@@ -26599,7 +26788,7 @@ const ClaudeWork = (() => {
   function citySummary(now = Date.now()) {
     const iso = ts => (ts ? new Date(ts).toISOString().slice(0, 10) : null);
     /* a note: who wrote it, and for one of Claude's, its kind and when it was last brought up to date (0.1.71) */
-    const summaryNote = n => ({ title: n.title || '', text: n.text || '', written: iso(n.at), ...(byClaude(n) ? { by: 'Claude', ...(n.kind ? { kind: n.kind } : {}), ...(n.updatedAt ? { updated: iso(n.updatedAt) } : {}) } : {}) });
+    const summaryNote = n => ({ title: n.title || '', text: Pictures.forClaude(n.text), written: iso(n.at), ...(byClaude(n) ? { by: 'Claude', ...(n.kind ? { kind: n.kind } : {}), ...(n.updatedAt ? { updated: iso(n.updatedAt) } : {}) } : {}) });
     return { app: 'nullovation-city', kind: 'city-summary', version: 1, written: new Date(now).toISOString(),
       about: 'Nullovation City, Abdurrahman\'s project tracker, rewrites this file on every change. Each project is a building. '
         + 'To change the city, write a change file into the inbox folder beside this one, as the nullovation-city skill says.',
@@ -26612,7 +26801,7 @@ const ClaudeWork = (() => {
           urgency: { system: urgencyName(p), state: u.color || 'calm', reasons: u.reasons, ...(asleep(p, now) ? { asleep: sleepUntil(p) } : {}) },
           next: next ? next.text : null,
           milestones: groupsOf(p).filter(g => !(g.ms && milestoneArchived(p, g.ms))).map(g => ({ name: g.ms ? g.ms.name : 'No milestone',   // the archive stays out (A3)
-            open: g.todos.filter(t => isOpenTask(t, now)).map(t => ({ id: t.id, task: t.text, description: t.description || '', due: t.due || null, ...(t.repeat ? { repeat: repeatText(t.repeat) } : {}), ...(t.shift ? { shift: shiftName(t.shift) } : {}),
+            open: g.todos.filter(t => isOpenTask(t, now)).map(t => ({ id: t.id, task: t.text, description: Pictures.forClaude(t.description), due: t.due || null, ...(t.repeat ? { repeat: repeatText(t.repeat) } : {}), ...(t.shift ? { shift: shiftName(t.shift) } : {}),
               ...(t.round ? { round: { title: t.round.title, kind: isBrainstorm(t.round) ? 'brainstorm' : 'round', file: ROUNDS_DIR + '/' + t.round.file, state: roundWords(roundState(t)) } } : {}),   // its wizard round (0.1.55)
               ...(needsMock(t) ? { needsMock: true } : {}),                                                            // marked Needs a mock
               ...(needsRound(t) ? { needsRound: true } : {}),                                                          // marked Needs a round (0.3.25)
@@ -27079,7 +27268,7 @@ const ClaudeInbox = (() => {
     for (const c of changes) {
       if (c.do === 'add-tasks') {
         let list;
-        try { list = readTasks({ tasks: c.tasks }).tasks; } catch (e) { continue; }
+        try { list = readTasks({ tasks: c.tasks }).tasks.map(x => ({ ...x, description: Pictures.fromClaude(x.description) })); } catch (e) { continue; }
         const name = str(c.milestone, 120), have = name && p.milestones.find(m => keyOf(m.name) === keyOf(name));
         const cur = currentGroup(p), live = liveMilestones(p);    // a milestone named in the archive comes back with them
         const target = have ? { id: have.id } : name ? { name } : cur && cur.ms ? { id: cur.ms.id } : live.length ? { id: live[live.length - 1].id } : { name: 'To do' };
@@ -27088,7 +27277,7 @@ const ClaudeInbox = (() => {
         added.own.push(...p.todos.filter(t => !had.has(t.id)).filter((t, i) => list[i] && list[i].thread).map(t => t.id));   // in the order they were given
         tasks += list.length;
       } else if (c.do === 'add-note') {
-        const title = str(c.title, 200), text = str(c.text, 8000);
+        const title = str(c.title, 200), text = str(Pictures.fromClaude(c.text), 8000);
         if (!title && !text) continue;
         /* Claude's Notes (0.1.71): a note of any kind but how something works goes in the task it is about, the note's
            own task or the update's (K1, T1); how something works, and a note of no kind, go with your notes. In a task,
@@ -27231,7 +27420,7 @@ const ClaudeInbox = (() => {
       c._settled = r.ok ? 'applied' : 'skipped';
       if (!r.ok) continue;
       if (c.do === 'done') { if (i == null) tickTask(p, r.t); else ClaudeWork.tick(p, r.t); }   // a repeat moves on to its next date
-      else if (c.do === 'edit-description') r.t.description = str(c.description, 8000);
+      else if (c.do === 'edit-description') r.t.description = str(Pictures.fromClaude(c.description), 8000);
       else if (c.do === 'replace-plan') applyPlan(p, r.plan);
       n++; one = { c, r };
     }
@@ -27815,7 +28004,7 @@ const Search = (() => {
       add('building', p.id, p.name, [p.description, generic].filter(Boolean).join('\n'), 0, 0, null, ws);
       for (const m of p.milestones) add('milestone', m.id, m.name, '', 3, 0, { m });
       for (const t of p.todos) {
-        add('task', t.id, t.text, t.description, t.archived ? 5 : t.done ? 4 : 1, t.doneAt, { t });
+        add('task', t.id, t.text, Pictures.without(t.description), t.archived ? 5 : t.done ? 4 : 1, t.doneAt, { t });
         if (t.round) add('round', t.id + ':round', t.round.title, '', 2, t.round.at, { t });
       }
       for (const { n, t } of notesOf(p)) add('note', n.id, noteHead(n), n.text, 2, n.updatedAt || n.at, { n, t });
@@ -31114,7 +31303,7 @@ const Attack = (() => {
     if (far.length) L.push('', '## The waves so far' + (plan.hand ? ', ' + (plan.hand === 'made' ? 'made' : 'changed') + ' by me' : ''), ...far.map(w => w.n + '. ' + w.name + ': ' + w.todos.map(t => t.text).join('; ')));
     L.push('', '## The tasks');
     for (const t of list) {
-      const ms = p.milestones.find(m => m.id === t.milestoneId), d = (t.description || '').trim(), own = hand(ownAgent(p, t.id));
+      const ms = p.milestones.find(m => m.id === t.milestoneId), d = Pictures.forClaude((t.description || '').trim()), own = hand(ownAgent(p, t.id));
       L.push('', '### ' + t.text, TASK_ID_LINE + t.id, ...(ms ? ['Milestone: ' + ms.name] : []), ...(t.round ? ['Its wizard round, ' + t.round.title + ': ' + roundWords(roundState(t)) + (t.round.file ? ', in ' + t.round.file : '')] : []),
         ...(needWords(t) ? [needWords(t)] : []), ...(leftWork(t) ? [leftForClaude(t)] : []), ...(own ? ['Its model: ' + own + '.'] : []),
         d ? (d.length > cap ? d.slice(0, cap) + ' \u2026 (cut short here: the city\'s summary has the whole of it)' : d) : 'No description yet.');
@@ -32677,7 +32866,7 @@ const OneClick = (() => {
       'These are its open tasks as the city has them. Its summary, which the nullovation-city skill finds, has the whole of each with its notes, and the answers of a round are in its file, in ' + ROUNDS_DIR + ' in the Claude folder.', '',
       '## You may take (' + take.length + ')',
       ...take.flatMap(t => {
-        const ms = p.milestones.find(m => m.id === t.milestoneId), d = (t.description || '').trim();
+        const ms = p.milestones.find(m => m.id === t.milestoneId), d = Pictures.forClaude((t.description || '').trim());
         return ['', '### ' + t.text, TASK_ID_LINE + t.id, ...(ms ? ['Milestone: ' + ms.name] : []), ...(t.due && dueInfo(t) ? [endStop(dueInfo(t).text)] : []),
           ...(t.round ? ['Its wizard round, ' + t.round.title + ': ' + roundWords(roundState(t)) + ', in ' + t.round.file] : []), ...(needWords(t) ? [needWords(t)] : []), ...own(t),
           d ? (d.length > most ? d.slice(0, most) + ' \u2026 (cut short here: the summary has the whole of it)' : d) : 'No description yet.'];
@@ -33669,14 +33858,16 @@ const ChatFiles = (() => {
     im.onerror = () => { URL.revokeObjectURL(url); ok(null); };
     im.src = url;
   });
+  const at = file => (file.includes('/') ? file : DIR + file);       // one of a description's says its own folder (58-pictures.js)
   function look(file) {
     if (!pics.has(file)) pics.set(file, (async () => {
-      const f = typeof ClaudeWork !== 'undefined' ? await ClaudeWork.file(DIR + file) : null, m = f && await measure(f), got = m ? { url: m.url, w: m.w, h: m.h } : null;
+      const f = typeof ClaudeWork !== 'undefined' ? await ClaudeWork.file(at(file)) : null, m = f && await measure(f), got = m ? { url: m.url, w: m.w, h: m.h } : null;
       if (got) pics.set(file, got); else pics.delete(file);     // not there yet, or the folder not open: asked again when it is drawn again
       return got;
     })());
     return pics.get(file);
   }
+  const hold = (file, m) => { pics.set(file, { url: m.url, w: m.w, h: m.h }); };      // one just saved, shown with no read
   const ready = file => { const x = look(file); return x && !(x instanceof Promise) ? x : null; };
   function imgEl(file, { w = 0, h: tall = 0 } = {}) {
     const im = h('img', { alt: '', decoding: 'async', draggable: 'false' }), x = ready(file);
@@ -33720,21 +33911,25 @@ const ChatFiles = (() => {
     if (fits.length && words.get(key).trim()) words.insert(key, fits.map((_, i) => '[' + (first + i) + ']').join(' '));
     words.moved();
   }
-  /* One file read and saved in the Claude folder. A picture of a kind T3 does not hand Claude, or over 10 MB, is drawn again
-     as one it does; what the browser cannot draw goes as a file. */
-  async function take(x, f) {
-    const no = say => { const e = new Error(say); e.say = say; return e; };
-    if (!f.size) throw no('is empty');
+  /* A file made fit for Claude: a picture of a kind it does not take, or over 10 MB, is drawn again as one it does. img:
+     whether it goes as a picture, end its ending then; m: what the browser makes of it, null when it cannot draw it. */
+  async function fit(f) {
     let blob = f, type = f.type, m = /^image\//.test(type) ? await measure(f) : null;
     if (m && (!KINDS[type] || f.size > IMAGE_MOST) && type !== 'image/gif') {
       const again = await redraw(m);
       if (again) { blob = again; type = again.type; m = await measure(blob); }
     }
-    const img = !!(m && KINDS[type] && blob.size <= IMAGE_MOST);
+    return { blob, m, img: !!(m && KINDS[type] && blob.size <= IMAGE_MOST), end: KINDS[type] || '' };
+  }
+  /* One file read and saved in the Claude folder; what the browser cannot draw goes as a file. */
+  async function take(x, f) {
+    const no = say => { const e = new Error(say); e.say = say; return e; };
+    if (!f.size) throw no('is empty');
+    const { blob, m, img, end: kind } = await fit(f);
     if (blob.size > FILE_MOST) throw no('is over 50 MB, the most T3 takes');
-    const end = img ? KINDS[type] : ((/\.([a-z0-9]{1,10})$/i.exec(f.name || '') || [])[1] || 'bin').toLowerCase(), file = x.id + '.' + end;
+    const end = img ? kind : ((/\.([a-z0-9]{1,10})$/i.exec(f.name || '') || [])[1] || 'bin').toLowerCase(), file = x.id + '.' + end;
     try { await ClaudeWork.write(DIR + file, blob); } catch (e) { throw no('could not be saved in the Claude folder'); }
-    if (img) pics.set(file, { url: m.url, w: m.w, h: m.h });
+    if (img) hold(file, m);
     Object.assign(x, { file, img, size: blob.size, w: m ? m.w : 0, h: m ? m.h : 0, ...(img ? { name: x.name.replace(/\.\w+$/, '') + '.' + end } : {}) });
   }
   async function redraw(m) {
@@ -33914,10 +34109,10 @@ const ChatFiles = (() => {
     on.addEventListener('dragleave', e => { if (!on.contains(e.relatedTarget)) show(false); });
     on.addEventListener('drop', e => { if (!hasFiles(e.dataTransfer)) return; show(false); const key = into(); if (!key) return; e.preventDefault(); add(key, [...e.dataTransfer.files]); });
   }
-  /* A file let go just beside the panel would open in the city's place: there it does nothing. */
-  document.addEventListener('dragover', e => { if (!e.defaultPrevented && hasFiles(e.dataTransfer) && document.querySelector('.ch')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
+  /* A file let go just beside the panel, or beside a description's box, would open in the city's place: there it does nothing. */
+  document.addEventListener('dragover', e => { if (!e.defaultPrevented && hasFiles(e.dataTransfer) && document.querySelector('.ch, .pv-desc')) { e.preventDefault(); e.dataTransfer.dropEffect = 'none'; } });
 
-  return { look, over: o => { words = o; }, add, count, strip, hint, saving, claim, giveBack, move, wire, refAt, inked, refs, keep, held, readList, readPics, say, shots, line, claudes, clicked, view, close, isOpen: () => !!pop, pasted, dropOn,
+  return { look, fit, hold, hasFiles, over: o => { words = o; }, add, count, strip, hint, saving, claim, giveBack, move, wire, refAt, inked, refs, keep, held, readList, readPics, say, shots, line, claudes, clicked, view, close, isOpen: () => !!pop, pasted, dropOn,
     _test: { box: key => of(key).map(x => ({ file: x.file, name: x.name, img: x.img, size: x.size, w: x.w, h: x.h, waits: !!x.wait })), keys: () => [...box.keys()], clear: () => { box.clear(); kept.clear(); pics.clear(); }, kept: () => Object.fromEntries(kept) } };
 })();
 

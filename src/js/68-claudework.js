@@ -59,6 +59,7 @@ const ClaudeWork = (() => {
     const stays = await Store.putHandle(d, HANDLE);
     await checkWrite();
     await poll();
+    Pictures.again();
     if (state === 'on') toast(stays ? 'Watching ' + d.name + ' for Claude Code.' : 'Watching ' + d.name + ' until you close this tab. Pick it again next time.');
   }
   async function allow() {
@@ -66,7 +67,7 @@ const ClaudeWork = (() => {
     try { canWrite = (await dir.requestPermission({ mode: 'readwrite' })) === 'granted'; } catch (e) { canWrite = false; }
     try { state = canWrite || (await dir.queryPermission({ mode: 'read' })) === 'granted' ? 'on' : 'paused'; } catch (e) { state = 'paused'; }
     render();
-    if (state === 'on') poll();
+    if (state === 'on') poll().then(Pictures.again);
   }
   /* Writing is asked for apart from reading, so a folder connected before 0.1.35 keeps its bubbles meanwhile. */
   async function allowWrite() {
@@ -407,7 +408,7 @@ const ClaudeWork = (() => {
   function citySummary(now = Date.now()) {
     const iso = ts => (ts ? new Date(ts).toISOString().slice(0, 10) : null);
     /* a note: who wrote it, and for one of Claude's, its kind and when it was last brought up to date (0.1.71) */
-    const summaryNote = n => ({ title: n.title || '', text: n.text || '', written: iso(n.at), ...(byClaude(n) ? { by: 'Claude', ...(n.kind ? { kind: n.kind } : {}), ...(n.updatedAt ? { updated: iso(n.updatedAt) } : {}) } : {}) });
+    const summaryNote = n => ({ title: n.title || '', text: Pictures.forClaude(n.text), written: iso(n.at), ...(byClaude(n) ? { by: 'Claude', ...(n.kind ? { kind: n.kind } : {}), ...(n.updatedAt ? { updated: iso(n.updatedAt) } : {}) } : {}) });
     return { app: 'nullovation-city', kind: 'city-summary', version: 1, written: new Date(now).toISOString(),
       about: 'Nullovation City, Abdurrahman\'s project tracker, rewrites this file on every change. Each project is a building. '
         + 'To change the city, write a change file into the inbox folder beside this one, as the nullovation-city skill says.',
@@ -420,7 +421,7 @@ const ClaudeWork = (() => {
           urgency: { system: urgencyName(p), state: u.color || 'calm', reasons: u.reasons, ...(asleep(p, now) ? { asleep: sleepUntil(p) } : {}) },
           next: next ? next.text : null,
           milestones: groupsOf(p).filter(g => !(g.ms && milestoneArchived(p, g.ms))).map(g => ({ name: g.ms ? g.ms.name : 'No milestone',   // the archive stays out (A3)
-            open: g.todos.filter(t => isOpenTask(t, now)).map(t => ({ id: t.id, task: t.text, description: t.description || '', due: t.due || null, ...(t.repeat ? { repeat: repeatText(t.repeat) } : {}), ...(t.shift ? { shift: shiftName(t.shift) } : {}),
+            open: g.todos.filter(t => isOpenTask(t, now)).map(t => ({ id: t.id, task: t.text, description: Pictures.forClaude(t.description), due: t.due || null, ...(t.repeat ? { repeat: repeatText(t.repeat) } : {}), ...(t.shift ? { shift: shiftName(t.shift) } : {}),
               ...(t.round ? { round: { title: t.round.title, kind: isBrainstorm(t.round) ? 'brainstorm' : 'round', file: ROUNDS_DIR + '/' + t.round.file, state: roundWords(roundState(t)) } } : {}),   // its wizard round (0.1.55)
               ...(needsMock(t) ? { needsMock: true } : {}),                                                            // marked Needs a mock
               ...(needsRound(t) ? { needsRound: true } : {}),                                                          // marked Needs a round (0.3.25)

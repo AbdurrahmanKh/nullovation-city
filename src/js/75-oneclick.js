@@ -141,7 +141,7 @@ const OneClick = (() => {
       'These are its open tasks as the city has them. Its summary, which the nullovation-city skill finds, has the whole of each with its notes, and the answers of a round are in its file, in ' + ROUNDS_DIR + ' in the Claude folder.', '',
       '## You may take (' + take.length + ')',
       ...take.flatMap(t => {
-        const ms = p.milestones.find(m => m.id === t.milestoneId), d = (t.description || '').trim();
+        const ms = p.milestones.find(m => m.id === t.milestoneId), d = Pictures.forClaude((t.description || '').trim());
         return ['', '### ' + t.text, TASK_ID_LINE + t.id, ...(ms ? ['Milestone: ' + ms.name] : []), ...(t.due && dueInfo(t) ? [endStop(dueInfo(t).text)] : []),
           ...(t.round ? ['Its wizard round, ' + t.round.title + ': ' + roundWords(roundState(t)) + ', in ' + t.round.file] : []), ...(needWords(t) ? [needWords(t)] : []), ...own(t),
           d ? (d.length > most ? d.slice(0, most) + ' \u2026 (cut short here: the summary has the whole of it)' : d) : 'No description yet.'];

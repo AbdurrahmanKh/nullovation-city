@@ -5,7 +5,7 @@
    number's mark and its indent; so writing one word never reshapes the rest.
    It reads titles # to ######, paragraphs line by line, - * + and 1. 1) lists with - [ ] boxes and nesting, > quotes,
    ``` code blocks, --- dividers and | tables |; in a line **bold**, *italics*, ~~struck out~~, `code`, [links](address),
-   bare https:// addresses and ![pictures](address). It reads no escapes, so a Windows path keeps its backslashes. */
+   bare https:// addresses and ![pictures](address), one of his own by its name (58-pictures.js). It reads no escapes, so a Windows path keeps its backslashes. */
 const Markdown = (() => {
   const SP = { space: { default: false } };
   const cls = (n, own) => [own, n.attrs.space ? 'sp' : ''].filter(Boolean).join(' ') || null;
@@ -41,8 +41,9 @@ const Markdown = (() => {
       ...TB,
       text: { group: 'inline' },
       image: { inline: true, group: 'inline', draggable: true, attrs: { src: {}, alt: { default: '' }, title: { default: null } },
-        parseDOM: [{ tag: 'img[src]', getAttrs: d => ({ src: d.getAttribute('src'), alt: d.getAttribute('alt') || '', title: d.getAttribute('title') }) }],
-        toDOM: n => ['img', { src: imgSrc(n.attrs.src), alt: n.attrs.alt, title: n.attrs.title }] },
+        parseDOM: [{ tag: 'img[data-pic]', getAttrs: d => ({ src: d.getAttribute('data-pic'), alt: d.getAttribute('alt') || '' }) },
+          { tag: 'img[src]', getAttrs: d => ({ src: d.getAttribute('src'), alt: d.getAttribute('alt') || '', title: d.getAttribute('title') }) }],
+        toDOM: n => ['img', Pictures.is(n.attrs.src) ? { 'data-pic': n.attrs.src, alt: n.attrs.alt } : { src: imgSrc(n.attrs.src), alt: n.attrs.alt, title: n.attrs.title }] },
       hard_break: { inline: true, group: 'inline', selectable: false, parseDOM: [{ tag: 'br' }], toDOM: () => ['br'] },
     },
     marks: {
@@ -303,6 +304,7 @@ const Markdown = (() => {
     const frag = PM.DOMSerializer.fromSchema(S).serializeFragment(read(text).content);
     for (const cb of frag.querySelectorAll('input.cb')) cb.disabled = readOnly;
     for (const a of frag.querySelectorAll('a.md-a')) aim(a, a.getAttribute('data-href'));
+    for (const im of frag.querySelectorAll('img[data-pic]')) im.replaceWith(Pictures.el(im.getAttribute('data-pic'), im.alt));
     for (const c of frag.querySelectorAll('code')) {                         // an address in code marks opens too
       const u = c.textContent;
       if (!c.closest('pre, a') && bareUrl(u, 0) === u) { const a = aim(h('a', { class: 'md-a' }), u); c.replaceWith(a); a.append(c); }

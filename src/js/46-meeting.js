@@ -86,7 +86,7 @@ const Meeting = (() => {
     return ['# Cafe meeting', '', 'I called a meeting at the Nullovation Cafe: write what the leaders say in it, as the nullovation-city skill\'s references/cafe.md says, under A meeting. Read it first.',
       'I am not in this conversation: ask nothing, and send nothing but the meeting.', '',
       '- Its id: ' + m.id, '- What it is about: ' + m.topic.replace(/\s*\n\s*/g, ' '),
-      ...(from ? ['- It comes from the task "' + from.t.text + '" of ' + from.p.name + (from.t.description ? ', which says:' : '.'), ...(from.t.description ? ['', from.t.description.slice(0, 6000), ''] : [])] : []),
+      ...(from ? ['- It comes from the task "' + from.t.text + '" of ' + from.p.name + (from.t.description ? ', which says:' : '.'), ...(from.t.description ? ['', Pictures.forClaude(from.t.description).slice(0, 6000), ''] : [])] : []),
       '- Who comes: ' + (who.length ? who.join('; ') + '. Everyone speaks, and nobody else.' : 'you pick 3 to 5 leaders, the ones with something to say on it.'),
       '- What to read: ' + at('city', 'cafe.json') + ' for the leaders and how each talks, and ' + at('city', 'summary.json') + ' for my projects, their tasks and their folders.',
       '- When it is about one of my projects, look in that project\'s folder for what is already built, so they know what they talk about: search for the parts it touches rather than reading long files whole, and change nothing there.',

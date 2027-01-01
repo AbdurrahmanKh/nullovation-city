@@ -1202,7 +1202,7 @@ const FullView = (() => {
     const order = [...shownTodos(g.todos), ...g.todos.filter(isArchived).sort((a, b) => archivedWhen(b) - archivedWhen(a))];
     const tasks = g.todos.length
       ? h('ol', { class: 'pv-ms-tasks', 'aria-label': 'The tasks in this milestone' }, order.map(t => {
-          const d = dueInfo(t, now), first = (t.description || '').trim().split('\n')[0];
+          const d = dueInfo(t, now), first = Pictures.without(t.description).trim().split('\n')[0];
           return h('li', { class: 'pv-ms-task' + (t.done ? ' done' : '') + (t.archived ? ' archived' : ''), 'data-id': t.id },
             h('span', { class: 'pv-ms-box' + (t.done ? ' done' : ''), 'aria-hidden': 'true' }),
             h('span', { class: 'pv-ms-body' },
@@ -1216,7 +1216,7 @@ const FullView = (() => {
       h('p', { class: 'note' }, g.todos.filter(t => t.done).length + ' of ' + plural(g.todos.length, 'task', 'tasks') + ' done. To change them, use the list; drag the milestone by its flag to move it.'),
       tasks,
       h('div', { class: 'pv-claude-row' },
-        OpenInClaude.button({ id: 'pvMsClaude', text: () => milestoneForClaude(p, m), copied: 'Milestone copied for Claude, with its tasks.', project: p })),
+        OpenInClaude.button({ id: 'pvMsClaude', text: kind => milestoneForClaude(p, m, Date.now(), { kind }), copied: 'Milestone copied for Claude, with its tasks.', project: p })),
       h('div', { class: 'pv-note-foot' },
         g.todos.some(canArchive) ? h('button', { id: 'pvMsArchive', class: 'btn btn-small', type: 'button', title: 'Every done task in it goes to the archive now',
           onclick: () => {
@@ -1459,7 +1459,7 @@ const FullView = (() => {
         h('button', { id: 'pvNoteBackTask', class: 'btn btn-quiet btn-small', type: 'button', onclick: () => { closeSide(); backToTask(p, t.id); } }, iconEl('back', 14), 'Back to the task')) : null,
       title, body, icons,
       h('div', { class: 'pv-claude-row' },
-        OpenInClaude.button({ id: 'pvNoteClaude', text: () => noteForClaude(p, n), copied: 'Note copied for Claude.', project: p })),
+        OpenInClaude.button({ id: 'pvNoteClaude', text: kind => noteForClaude(p, n, kind), copied: 'Note copied for Claude.', project: p })),
       h('div', { class: 'pv-note-foot' }, toTask,                        // as in the task panel: turn it on the left, delete on the right
         h('button', { id: 'pvNoteDelete', class: 'btn btn-danger btn-small', type: 'button', onclick: () => {
           const was = snapProject(p);                        // Undo puts it back (X13)
@@ -1477,7 +1477,7 @@ const FullView = (() => {
   }
   /* Full view of a note, closed as a task's is: the panel shows what was written */
   function openNoteFull(p, n) {
-    Desc.fullNote(p, n, { claude: { text: () => noteForClaude(p, n), copied: 'Note copied for Claude.' },
+    Desc.fullNote(p, n, { claude: { text: kind => noteForClaude(p, n, kind), copied: 'Note copied for Claude.' },
       onClose: () => { refreshCard(n); if (side && sideMode === 'note' && sideNote === n.id) renderSide(); } });
   }
   function refreshCard(n) {
@@ -1742,22 +1742,25 @@ const FullView = (() => {
   }
   window.addEventListener('resize', () => placeSide());
   /* A round file from a chat, or its answers, dropped on a task's panel (W1, P2): the line lights up while a file is
-     over the panel, and the drop attaches it. An archived task is to read, so it takes none. */
+     over the panel, and the drop attaches it. A picture goes in the description instead, at its end, or where it is let go
+     on the box itself (58-desc.js). An archived task is to read, so it takes none. */
   function dropOn(el) {
     const task = () => { const p = P(), t = p && sideMode === 'task' && p.todos.find(x => x.id === sideTask); return t && !t.archived ? { p, t } : null; };
     const files = e => !!(e.dataTransfer && [...e.dataTransfer.types].includes('Files'));
+    const pics = e => files(e) && [...e.dataTransfer.items].every(x => x.kind === 'file' && /^image\//.test(x.type));
     const show = on => {
       const slot = $('.pv-round-slot', el), had = slot && $('.pv-round-drop', slot), at = task();
       if (on && slot && !had && at) slot.prepend(Rounds.dropLine(at.t));
       if (!on && had) had.remove();
     };
-    el.addEventListener('dragover', e => { if (!files(e) || !task()) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; show(true); });
-    el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) show(false); });
+    el.addEventListener('dragover', e => { if (!files(e) || !task()) return; e.preventDefault(); e.dataTransfer.dropEffect = 'copy'; if (pics(e)) Desc.over('side', true); else show(true); });
+    el.addEventListener('dragleave', e => { if (!el.contains(e.relatedTarget)) { show(false); Desc.over('side', false); } });
     el.addEventListener('drop', async e => {
       if (!files(e)) return;
       e.preventDefault();
-      show(false);
+      show(false); Desc.over('side', false);
       const at = task(); if (!at) return;
+      if (pics(e)) { Desc.give('side', [...e.dataTransfer.files]); return; }
       await Rounds.dropFile(at.p, at.t, e.dataTransfer.files[0]);
     });
   }

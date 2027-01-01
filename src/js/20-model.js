@@ -413,6 +413,8 @@ const TASK_ID_LINE = 'Task id: ';
 /* Every copy for Claude ends with this line, so work started from the city reports back by itself (Even Better Claude
    Connections, Round 1, A2: from the copy). The nullovation-city skill writes the change into the city's inbox. */
 const REPORT_LINE = 'When you finish, send Nullovation City an update with the nullovation-city skill.';
+/* Where Claude can open no file of this PC: in a chat, and with no Claude folder. */
+const noFiles = kind => kind === 'chat' || !(typeof ClaudeWork !== 'undefined' && ClaudeWork.folder());
 /* One task as text for a Claude chat: what it is, and where it sits. Its wizard round (0.1.55) follows the description:
    through its file wherever Claude can read it (A2), with the answers written in for a chat (kind 'chat', C1) and when
    no Claude folder is connected. Open in Claude's Think (ask, 0.1.63; Make a wizard round until then) ends with its
@@ -436,20 +438,20 @@ function taskForClaude(p, t, now = Date.now(), { kind = '', ask = false } = {}) 
   if (leftWork(t)) L.push(leftForClaude(t));                  // work an attack left on a branch (1.0.21)
   L.push('');
   L.push('## Description');
-  L.push((t.description || '').trim() || 'No description yet.');
-  L.push(...taskNotesForClaude(t));
-  if (t.round) L.push(...roundForClaude(t, { inline: kind === 'chat' || !(typeof ClaudeWork !== 'undefined' && ClaudeWork.folder()) }));
+  const chat = noFiles(kind), words = [(t.description || '').trim() || 'No description yet.', ...taskNotesForClaude(t)].join('\n');
+  L.push(Pictures.forClaude(words, { chat }), ...Pictures.line(words, { chat }));      // the pictures in it, and in its notes
+  if (t.round) L.push(...roundForClaude(t, { inline: chat }));
   if (mock && needsMock(t)) L.push('', ask ? ROUND_MOCK_LINE : MOCK_LINE);
   L.push('', ask === 'brainstorm' ? BRAINSTORM_LINE : ask ? ROUND_LINE : REPORT_LINE);
   return L.join('\n');
 }
 /* A note, ready to paste into a Claude chat. */
-function noteForClaude(p, n) {
+function noteForClaude(p, n, kind = '') {
   const title = noteHead(n);
   const body = n.title.trim() ? n.text.trim() : n.text.trim().split('\n').slice(1).join('\n').trim();
-  const t = noteTask(p, n.id);
+  const t = noteTask(p, n.id), chat = noFiles(kind);
   const L = ['# Note: ' + title, 'Project: ' + p.name, ...(leaderLine(p) ? [leaderLine(p)] : []), ...(t ? ['Task: ' + t.text, TASK_ID_LINE + t.id] : []),
-    'Written: ' + fmtStamp(n.at) + (byClaude(n) ? ', by Claude' : '') + (n.updatedAt ? '; brought up to date ' + fmtStamp(n.updatedAt) : ''), '', '## Note', body || (n.title.trim() ? 'No text yet.' : title), '', REPORT_LINE];
+    'Written: ' + fmtStamp(n.at) + (byClaude(n) ? ', by Claude' : '') + (n.updatedAt ? '; brought up to date ' + fmtStamp(n.updatedAt) : ''), '', '## Note', Pictures.forClaude(body, { chat }) || (n.title.trim() ? 'No text yet.' : title), ...Pictures.line(body, { chat }), '', REPORT_LINE];
   return L.join('\n');
 }
 async function copyNote(p, n) {
@@ -457,7 +459,8 @@ async function copyNote(p, n) {
   else toast('The browser blocked copying. Try again.', 'error');
 }
 /* A milestone as a work package: its open tasks with their descriptions, then what is done. */
-function milestoneForClaude(p, m, now = Date.now()) {
+function milestoneForClaude(p, m, now = Date.now(), { kind = '' } = {}) {
+  const chat = noFiles(kind);
   const g = groupsOf(p).find(x => x.ms && x.ms.id === m.id) || { todos: [] };
   const open = g.todos.filter(t => isOpenTask(t, now)), done = g.todos.filter(t => t.done), waiting = g.todos.filter(t => isWaiting(t, now));
   const L = ['# Milestone: ' + m.name, 'Project: ' + p.name, ...(leaderLine(p) ? [leaderLine(p)] : []), 'Progress: ' + done.length + '/' + g.todos.length + ' done'];
@@ -471,8 +474,9 @@ function milestoneForClaude(p, m, now = Date.now()) {
     if (t.shift) L.push('Shift: ' + shiftName(t.shift));
     if (t.round) L.push((isBrainstorm(t.round) ? 'Brainstorm: ' : 'Wizard round: ') + t.round.title + ' (' + roundWords(roundState(t)).replace(/^./, c => c.toLowerCase()) + ')');
     if (needWords(t)) L.push(needWords(t));
-    L.push((t.description || '').trim() || 'No description yet.');
+    L.push(Pictures.forClaude((t.description || '').trim(), { chat }) || 'No description yet.');
   }
+  L.push(...Pictures.line(open.map(t => t.description || '').join('\n'), { chat }));
   if (waiting.length) { L.push('', '## Repeats waiting for their next date'); for (const t of waiting) L.push('- ' + t.text + ' (' + waitWords(t, now) + ')'); }
   const shown = done.filter(t => !t.archived);                        // archived work stays out of the copy (A3)
   if (shown.length) { L.push('', '## Done'); for (const t of shown) L.push('- ' + t.text); }

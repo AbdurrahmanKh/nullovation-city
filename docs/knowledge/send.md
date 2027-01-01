@@ -22,6 +22,8 @@ Since 0.3.20 the status brief opens with a summary (UX inspection, D1, picked in
 
 Since 0.1.36 every copy for Claude (a task, a note, a milestone, a project's status, the status brief) ends with `REPORT_LINE`, "When you finish, send Nullovation City an update with the nullovation-city skill." The builder card does not. Since 0.1.55 a task's copy sent by Think (Make a wizard round until 0.1.62) ends with `ROUND_LINE` instead, and since 0.1.63 with Make a brainstorming round ticked, `BRAINSTORM_LINE` (Wizard rounds in a task, above).
 
+Pictures in a description or a note are named by their full path in every copy, with a line that asks Claude to open them; a chat gets a few words in their place (description.md, Pictures in a description).
+
 ### Open in Claude
 
 Open in Claude wears the Claude icon (the chat icon until 0.1.26): in the task, milestone and note panels, on What is next, in an archived task's panel, beside the project's status in the About, as Status brief under This week in the side bar (0.1.64), and since 0.1.64 as the Claude icon alone on each task in Due this week and All tasks. Since 0.1.63 it opens a small panel (Open in Claude Panel, Round 1, and Abdurrahman's sketch), a menu until then. It opens the Claude desktop app through the app's `claude://` links, or Claude Code in a terminal through its own `claude-cli://` link, with the same text filled in and ready to send:

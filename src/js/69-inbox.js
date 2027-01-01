@@ -319,7 +319,7 @@ const ClaudeInbox = (() => {
     for (const c of changes) {
       if (c.do === 'add-tasks') {
         let list;
-        try { list = readTasks({ tasks: c.tasks }).tasks; } catch (e) { continue; }
+        try { list = readTasks({ tasks: c.tasks }).tasks.map(x => ({ ...x, description: Pictures.fromClaude(x.description) })); } catch (e) { continue; }
         const name = str(c.milestone, 120), have = name && p.milestones.find(m => keyOf(m.name) === keyOf(name));
         const cur = currentGroup(p), live = liveMilestones(p);    // a milestone named in the archive comes back with them
         const target = have ? { id: have.id } : name ? { name } : cur && cur.ms ? { id: cur.ms.id } : live.length ? { id: live[live.length - 1].id } : { name: 'To do' };
@@ -328,7 +328,7 @@ const ClaudeInbox = (() => {
         added.own.push(...p.todos.filter(t => !had.has(t.id)).filter((t, i) => list[i] && list[i].thread).map(t => t.id));   // in the order they were given
         tasks += list.length;
       } else if (c.do === 'add-note') {
-        const title = str(c.title, 200), text = str(c.text, 8000);
+        const title = str(c.title, 200), text = str(Pictures.fromClaude(c.text), 8000);
         if (!title && !text) continue;
         /* Claude's Notes (0.1.71): a note of any kind but how something works goes in the task it is about, the note's
            own task or the update's (K1, T1); how something works, and a note of no kind, go with your notes. In a task,
@@ -471,7 +471,7 @@ const ClaudeInbox = (() => {
       c._settled = r.ok ? 'applied' : 'skipped';
       if (!r.ok) continue;
       if (c.do === 'done') { if (i == null) tickTask(p, r.t); else ClaudeWork.tick(p, r.t); }   // a repeat moves on to its next date
-      else if (c.do === 'edit-description') r.t.description = str(c.description, 8000);
+      else if (c.do === 'edit-description') r.t.description = str(Pictures.fromClaude(c.description), 8000);
       else if (c.do === 'replace-plan') applyPlan(p, r.plan);
       n++; one = { c, r };
     }
