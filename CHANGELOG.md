@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.10 (2027-01-02)
+
+The leader of reviews stamps every review (his task "Create the leader of reviews", The Leader of Reviews, Round 1).
+- **A round seal** in the color of whoever holds Reviews, beside What it tried on the review you open. It lands once, the first time you open it; on Still it is just there.
+- **On the message after a wave** the same seal, smaller, beside the leader's name, and a small one on each reviewed task, in place of the magnifier.
+- **A mark of their own** in the middle: the editor of the leader who holds Reviews has five to pick from, a lens, a feather, a bell, a letter and a magnifier. Until you pick, it is the lens; with nobody holding Reviews, the magnifier.
+
 ## 1.3.9 (2027-01-02)
 
 Talk about the merge, in the Attack panel (his task "go to the attack merge conversation from the attack panel").

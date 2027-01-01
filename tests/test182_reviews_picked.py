@@ -240,12 +240,38 @@ with sync_playwright() as p:
     fresh([T1]); ev(f"() => {{ getProject('{gp}').attackPlan = {{ review: true }}; Attack.refresh(); }}"); pg.wait_for_timeout(150)
     ok('whoever holds it does the reviews, in their own color', ev("() => [Reviews.lead(DB.projects[0]).name, Reviews.lead(DB.projects[1]).name, document.querySelector('#atkReview').style.getPropertyValue('--ld')]") == ['Nadia Reed', 'Nadia Reed', '#E8A0C8'])
     pg.screenshot(path=str(SHOTS / 'test182_holder.png')); ev("() => Attack.close()")
+    # their stamp: on the review you open, landing once, and in the editor while Reviews is theirs
+    LOOK = f"Reviews.open(getProject('{gp}'), getProject('{gp}').reviews[0])"
+    STAMP = "document.querySelector('.modal.rv .rvi.on .rv-stamp.big')"
+    ev(f"() => {{ delete getProject('{gp}').reviews[0].tasks[0].review.seen; }}")
+    first = ev(f"() => {{ {LOOK}; const s = {STAMP}; return [s.dataset.mark, s.style.getPropertyValue('--ld'), s.classList.contains('lands'), s.getBoundingClientRect().width > 0]; }}")
+    ok('a review opened the first time is stamped in their color, and it lands', first[:3] == ['lens', '#E8A0C8', True], first)
+    wide = ev(f"() => {{ const s = {STAMP}, m = document.querySelector('.modal.rv'), b = document.querySelector('.rv-page'), out = []; s.classList.add('lands'); const an = s.getAnimations()[0]; an.pause(); for (const t of [0, 100, 200, 300]) {{ an.currentTime = t; out.push(m.scrollWidth <= m.clientWidth && b.scrollWidth <= b.clientWidth); }} an.finish(); return out; }}")
+    ok('landing, it never makes the page wider', wide == [True] * 4, wide)
+    pg.wait_for_timeout(500); pg.screenshot(path=str(SHOTS / 'test182_stamp.png')); pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+    ok('opened again it is just there', ev(f"() => {{ {LOOK}; return {STAMP}.classList.contains('lands'); }}") is False); pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
+    ev(f"() => {{ document.documentElement.classList.add('m-still'); delete getProject('{gp}').reviews[0].tasks[0].review.seen; {LOOK}; }}")
+    ok('on Still it does not move', ev(f"() => getComputedStyle({STAMP}).animationName") == 'none'); pg.keyboard.press('Escape'); ev("() => document.documentElement.classList.remove('m-still')"); pg.wait_for_timeout(150)
+    ev(f"() => Leaders.edit('{lid}')"); pg.wait_for_timeout(300)
+    ok('their editor has the marks, the lens pressed', ev("() => [...document.querySelectorAll('#ldMarks .ld-mark')].map(b => b.getAttribute('aria-pressed'))") == ['true', 'false', 'false', 'false', 'false'])
+    pg.click('#ldMarks [data-id="bell"]'); pg.wait_for_timeout(250)
+    ok('another pressed is theirs, and the focus stays on it', ev(f"() => [getLeader('{lid}').mark, document.activeElement.dataset.id, markOf(holderOf('reviews')).id, document.querySelectorAll('#ldMarks [aria-pressed=true]').length]") == ['bell', 'bell', 'bell', 1])
+    pg.screenshot(path=str(SHOTS / 'test182_marks.png'))
+    ok('it is kept, and a mark nobody drew is not', ev(f"() => {{ const l = getLeader('{lid}'), r = m => sanitizeLeaders([{{ ...l, mark: m }}])[0].mark; return [r('bell'), r('crown') === undefined]; }}") == ['bell', True])
+    other = ev("() => DB.leaders.find(l => !(l.positions || []).includes('reviews')).id"); ev(f"() => Leaders.edit('{other}')"); pg.wait_for_timeout(200)
+    ok('nobody else has them', not ev("() => document.querySelector('#ldMarks').checkVisibility()"))
+    ev("() => Leaders.close()"); pg.wait_for_timeout(150)
+    ok('with nobody there it is the magnifier', ev(f"() => {{ const l = getLeader('{lid}'); l.positions = []; const m = Reviews.stamp(DB.projects[0], 'small').dataset.mark; l.positions = ['reviews']; return m; }}") == 'glass')
     # a task that was a review's idea
     ev(f"""() => {{ const p = getProject('{gp}'), a = p.reviews[0], y = a.tasks[0].review.rest[0], t = addTaskLine({{ p, msId: null, title: y.title, due: '' }}); y.task = t.id; changed(p); window.__idea = t.id; }}""")
     said = ev(f"() => {{ const p = getProject('{gp}'), s = Reviews.tickSaid(p, p.todos.find(t => t.id === window.__idea)); return [s && s.lead.textContent, Reviews.tickSaid(p, p.todos.find(t => t.text === {json.dumps(T1)}))]; }}")
     ok('a task of their idea is ticked off in their words, any other is not', said[0] and 'Nadia Reed' in said[0] and said[1] is None, said)
     ev(f"() => News.add(getProject('{gp}'), 'review', {{ what: 'x' }}, {{ ref: {{ attack: '{q['look']}' }}, key: 'review:t' }})"); pg.wait_for_timeout(150)
     ok('and their messages are their own', 'Nadia' in (text('#newsList') or ''), text('#newsList'))
+
+    ev(f"() => News.openFace('ld:{lid}')"); until(pg, "() => !!document.querySelector('.lc-who .rv-stamp.mid')")
+    ok('stamped with their mark', ev("() => document.querySelector('.lc-who .rv-stamp.mid').dataset.mark") == 'bell'); pg.wait_for_timeout(300)
+    pg.screenshot(path=str(SHOTS / 'test182_message.png')); ev("() => News.hide()")
 
     # ---------- kept, and read with care ----------
     back = ev(f"""() => {{ const p = JSON.parse(JSON.stringify(getProject('{gp}'))); p.reviews.push({{ id: 7 }}, 'x', {{ id: 'ok2', at: 5, hand: true, tasks: [] }}); p.attackPlan = {{ review: true, looks: {{ a: {{ on: true, own: true }}, b: 'x', c: {{ on: 'yes' }} }} }};

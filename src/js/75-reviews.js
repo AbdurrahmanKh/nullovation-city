@@ -34,6 +34,37 @@ const Reviews = (() => {
     return tint(h('span', { class: 'rv-face', 'aria-hidden': 'true' }, Leaders.face(s.l || WORKER, size)), p);
   }
 
+  /* ---------- the stamp (The Leader of Reviews, Round 1) ---------- */
+  /* A round seal, two rings of ink and a mark in the middle, in the color of whoever does the reviews: large on a review
+     you opened, smaller on the message after a wave, and one ring on a row. Drawn once as a mask, a pixel at a time, so the
+     color stays in the style. mark: one of STAMP_MARKS; size: big, mid or small. */
+  const masks = new Map();                                   // a mark and whether it is the small one -> its picture's address
+  function maskOf(m, small) {
+    const k = m.id + small;
+    if (masks.has(k)) return masks.get(k);
+    const n = small ? 22 : 44, mid = n / 2, x2 = small ? 1 : 2, off = small ? 5 : 11, c = document.createElement('canvas'), g = c.getContext('2d');
+    c.width = c.height = n;
+    const ring = (r, dashes = 0) => { for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+      const dx = x + 0.5 - mid, dy = y + 0.5 - mid, d = Math.hypot(dx, dy);
+      if (d >= r - 1 && d < r && (!dashes || Math.floor((Math.atan2(dy, dx) + Math.PI) / (2 * Math.PI) * dashes) % 2 === 0)) g.fillRect(x, y, 1, 1);
+    } };
+    ring(mid);
+    if (!small) { ring(21); ring(18, 40); }
+    m.rows.forEach((row, y) => [...row].forEach((ch, x) => { if (ch === '#') g.fillRect(off + x * x2, off + y * x2, x2, x2); }));
+    if (!small) for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if ((x * 37 + y * 91 + (x * y) % 13 * 17) % 29 === 0) g.clearRect(x, y, 1, 1);        // where the ink did not take
+    masks.set(k, 'url(' + c.toDataURL() + ')');
+    return masks.get(k);
+  }
+  function stamp(p, size, mark = markOf(holderOf('reviews'))) {
+    const e = h('span', { class: 'rv-stamp ' + size, 'data-mark': mark.id, 'aria-hidden': 'true' });
+    e.style.setProperty('--mask', maskOf(mark, size === 'small'));
+    return p ? tint(e, p) : e;
+  }
+  /* It lands once, the first time you open a review: a moment later a page drawn again has it where it is. */
+  const LAND_MS = 400, landing = new Map();                  // a review -> when it was first opened
+  const land = (a, x) => { if (unread(a, x)) landing.set(a.id + x.key, Date.now()); };
+  const lands = (a, x) => Date.now() - (landing.get(a.id + x.key) || 0) < LAND_MS;
+
   /* ---------- the reviews of an attack, and what is left to answer ---------- */
   const recordsOf = p => [...(p.attacks || []), ...(p.reviews || [])];
   const taskOf = (p, x) => (x && x.id && p.todos.find(t => t.id === x.id)) || null;
@@ -241,7 +272,8 @@ const Reviews = (() => {
   function bodyOf(p, a, x, again, urls) {
     const rv = x.review, all = found(p, a, x), mine = all.filter(f => f.must), open = all.filter(f => !f.must), crit = mine.length ? rv.critical.filter(c => c.left) : rv.critical;
     const state = rv.fixedAt ? (x.whole || rv.by === 'hand' ? (a.hand ? 'fixed before the commit' : 'fixed before the push') : 'fixed before the merge') : mine.length || a.end ? 'not fixed' : 'Claude fixes it now';
-    return h('div', { class: 'rvi-body' }, rv.picture && urls ? pictureEl(a, x, urls) : null, rv.tried ? sec('What it tried', h('p', { class: 'cr-text', dir: 'auto' }, rv.tried)) : null,
+    const signed = stamp(p, 'big'); if (lands(a, x)) signed.classList.add('lands');
+    return h('div', { class: 'rvi-body' }, rv.picture && urls ? pictureEl(a, x, urls) : null, h('div', { class: 'rv-signed' }, rv.tried ? sec('What it tried', h('p', { class: 'cr-text', dir: 'auto' }, rv.tried)) : h('span'), signed),
       rv.critical.length ? sec(['Must fix', h('span', { class: 'rv-lv' + (rv.fixedAt ? '' : ' open') }, state)], h('ul', { class: 'rv-list rv-must' + (rv.fixedAt ? '' : ' open') }, crit.map(c => h('li', { class: c.left ? 'left' : null }, h('b', { dir: 'auto' }, c.title), c.why ? h('span', { dir: 'auto' }, c.why) : null, c.left ? h('span', { class: 'rv-left', dir: 'auto' }, 'Claude looked again: ' + c.left) : null)),
         mine.map(f => foundEl(f, again)))) : null,
       open.length ? sec('To look at', h('ul', { class: 'rv-list rvf-list' }, open.map(f => foundEl(f, again)))) : null,
@@ -282,12 +314,12 @@ const Reviews = (() => {
     if (a.end && !a.hand && AttackReport.has(a)) { AttackReport.open(p, a, at.key); return; }
     const urls = new Map(), on = new Set([at.key]), from = ((document.activeElement && document.activeElement.dataset) || {}).key || '';
     const body = h('div', { class: 'cr-body rv-body rv-page' }), foot = h('div', { class: 'arep-foot' }), wrap = h('div', { class: 'arep-wrap' }, body, foot);
-    const flip = x => { if (on.has(x.key)) on.delete(x.key); else on.add(x.key); read(p, a, [x]); again(); };
+    const flip = x => { if (on.has(x.key)) on.delete(x.key); else { on.add(x.key); land(a, x); } read(p, a, [x]); again(); };
     const again = () => inPlace(() => {
       const now = of(a);
       body.replaceChildren(headEl(p, speech(p, a)), h('div', { class: 'rvi-list' }, now.map(x => itemEl(p, a, x, on.has(x.key), () => flip(x), again, urls)))); foot.replaceChildren(...footEls(p, a, again));
     }, wrap);
-    again();
+    land(a, at); again();
     Panel.open(a.hand ? 'The review' : a.end ? 'The reviews' : 'The reviews so far', wrap, 'cr rv arep', { above: h('p', { class: 'pv-task-ms' }, iconEl('review', 14), p.name + (a.hand ? ', ' : ', attack of ') + fmtStamp(a.at)),
       onClose: () => { for (const u of urls.values()) URL.revokeObjectURL(u); closed(from); } });
     read(p, a, [at]);                                        // drawn first, so what is new still says so while you look
@@ -317,7 +349,7 @@ const Reviews = (() => {
     if (!x.review) return null;
     const k = a.id + x.key, on = openIn.has(k);
     return h('div', { class: 'rvu' }, tint(h('button', { class: 'rvu-head', type: 'button', 'aria-expanded': String(on), 'data-key': 'ru-' + x.key, title: on ? 'Fold its review' : 'What its review found',
-      onclick: () => { if (on) openIn.delete(k); else { openIn.add(k); read(p, a, [x]); } again(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg(on ? 'caretD' : 'caretR', 10) }), face(p, 20), h('span', { class: 'rvi-words' }, ...wordsOf(p, a, x), dot(a, x))), p),
+      onclick: () => { if (on) openIn.delete(k); else { openIn.add(k); land(a, x); read(p, a, [x]); } again(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg(on ? 'caretD' : 'caretR', 10) }), face(p, 20), h('span', { class: 'rvi-words' }, ...wordsOf(p, a, x), dot(a, x))), p),
       on ? bodyOf(p, a, x, again, urls) : null);
   }
 
@@ -396,7 +428,7 @@ const Reviews = (() => {
   }
   const readBtn = (p, a, x) => h('button', { class: 'btn btn-small btn-quiet atk-read-it' + (unread(a, x) ? ' unread' : ''), type: 'button', 'data-key': 'rv-' + a.id + '-' + x.key,
     title: (unread(a, x) ? 'Not read yet. ' : '') + 'What it tried, what it had fixed, and what is left for you, to answer there', onclick: e => { e.stopPropagation(); open(p, a, x.key); } }, 'Read the review');
-  const lineFor = (p, a, x) => h('span', { class: 'atk-reviewed' }, h('span', null, iconEl('review', 14), 'Reviewed: ' + wordsIn([x]) + '.'), readBtn(p, a, x));
+  const lineFor = (p, a, x) => h('span', { class: 'atk-reviewed' }, h('span', { class: 'rv-signs' }, stamp(p, 'small'), 'Reviewed: ' + wordsIn([x]) + '.'), readBtn(p, a, x));
   /* on a task's own row: its review, or the one asked for by hand while it goes */
   function rowLine(p, a, x) {
     if (x.review && !(x.review.by === 'hand' && x.review.going)) return lineFor(p, a, x);
@@ -538,7 +570,7 @@ const Reviews = (() => {
     for (const a of records) for (const x of of(a)) if (x.review.picture) Promise.resolve(ClaudeWork.remove(fileOf(a, x))).catch(() => { /* on another PC, or gone */ });
   }
 
-  return { lead, first, face, of, unread, left, button, says, topLine, count, open, under, headEl, speech, footEls, by, card, tickSaid, pickMag, planWaveMag, planFinal, rowMag, laterMag, waveMag, runFinal, finalMag, lastRun, wholeOf, planned,
+  return { lead, first, face, stamp, land, of, unread, left, button, says, topLine, count, open, under, headEl, speech, footEls, by, card, tickSaid, pickMag, planWaveMag, planFinal, rowMag, laterMag, waveMag, runFinal, finalMag, lastRun, wholeOf, planned,
     lastTitle, lastLine, stuckIn, goingIn, rowLine, inTask, closed, askBtn, commitPart, numbers, tellWave, recordBy, ownerOf, taken, newer, fromWatch, keepUp, tellWhole, dropPictures, openIn, read, wordsIn, looking, fileOf,
     _test: { asking, lineOf } };
 })();

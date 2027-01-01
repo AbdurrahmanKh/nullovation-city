@@ -2233,7 +2233,7 @@ const News = (() => {
     const who = h('div', { class: 'lc-who' }, h('span', { id: say ? 'ldSayFace' : null, class: 'lc-face ld-say-face' }, faceOf(sp, size)),
       h('div', { class: 'lc-wn' }, h('div', { class: 'lc-nmrow' }, h('b', { id: say ? 'ldSayName' : null, class: 'lc-nm ld-name', dir: 'auto' }, sp.name), ' ',
         sp.role ? h('span', { id: say ? 'ldSayRole' : null, class: 'lc-role', dir: 'auto' }, sp.role) : null),
-        bits.length ? h('div', { id: say ? 'ldSayWhere' : null, class: 'lc-tline' }, ...bits) : null, ideaEl(work, where)));
+        bits.length ? h('div', { id: say ? 'ldSayWhere' : null, class: 'lc-tline' }, ...bits) : null, ideaEl(work, where)), pg.moment === 'review' ? Reviews.stamp(p, 'mid') : null);
     const acts = noted ? [...v.acts, h('button', { id: say ? 'ldSayClose' : 'ldX-' + where, class: 'btn btn-small ld-noted', type: 'button',
       title: pg.closes ? 'Noted: it goes, and its T3 thread settles' : 'Noted: it goes from here and from News', onclick: e => { e.stopPropagation(); hold(); xOut(p, pg, where); } }, 'Noted')] : v.acts;
     const line = spoken ? h('p', { id: say ? 'ldSayText' : null, class: 'ld-says', dir: 'auto' }, ...v.nodes) : null;

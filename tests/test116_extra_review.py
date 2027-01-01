@@ -131,6 +131,7 @@ with sync_playwright() as p:
     ok('one line at the top says how many, how many not read, and how many to answer', top() == [True, 2, 2, 3], top())       # the one being fixed is in too
     ok('none of it asks anything of you: no red dot, no !', not has('.atk-btn-dot') and not has('.atk-lead-alert'))
     ok('the record keeps the report, not what is still going on', ev(f"() => {{ const a = getProject('{gp}').attacks[0]; return [a.tasks[0].review.rest.length, a.tasks[0].review.env, !!a.tasks[1].review]; }}") == [3, 'env-1', False])
+    ok('a reviewed row has the small stamp, the magnifier while nobody holds Reviews', ev("() => [...new Set([...document.querySelectorAll('.atk-row .atk-reviewed .rv-stamp.small')].map(s => s.dataset.mark))]") == ['glass'])
     pg.mouse.move(1400, 20); pg.screenshot(path=str(SHOTS / 'test116_rows.png'))
 
     # ---------- the page of them ----------

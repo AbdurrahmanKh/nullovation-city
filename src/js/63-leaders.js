@@ -209,7 +209,7 @@ const Leaders = (() => {
   function closeEditor() {
     if (!editing) return false;
     const hooks = voiceHooks; voiceHooks = null;
-    editing = null;
+    editing = null; drawMark = null;
     if (hushVoice) { hushVoice(); hushVoice = null; }       // its voice stops with it
     $('#ldView').hidden = true; $('#ldEdit').replaceChildren();
     renderSection();
@@ -314,10 +314,12 @@ const Leaders = (() => {
     const back = focus ? $(`.cc-seat[data-pos="${focus}"]`, body) : was ? $(was, body) : null;   // drawn again, the focus stays put
     if (back) back.focus({ preventScroll: true });
   }
+  let drawMark = null;                                       // the open editor's Stamp, shown while its leader holds Reviews
   const refreshSoon = debounce(() => refreshAll(), 120);
   function refreshAll() {
     renderSection();
     drawCouncil();                                           // the council, while it is open
+    if (drawMark) drawMark();
     if (typeof Gus !== 'undefined') Gus.render();            // the garbage's and the reports' bubbles wear their leaders (0.2.15)
     if (typeof Proxima !== 'undefined') Proxima.refresh();
     if (typeof News !== 'undefined') { News.renderSection(); News.redraw(); }   // the faces in News and its bubble, once portraits load (0.1.60)
@@ -395,7 +397,19 @@ const Leaders = (() => {
       b.style.background = c;
       return b;
     }), other);
-    function pickColor(c) { l.color = c.toUpperCase(); other.value = l.color.toLowerCase(); drawFace(); drawSwatches(); voiceBox.style.setProperty('--ld', l.color); save(); }
+    function pickColor(c) { l.color = c.toUpperCase(); other.value = l.color.toLowerCase(); drawFace(); drawSwatches(); drawMark(); voiceBox.style.setProperty('--ld', l.color); save(); }
+
+    /* The mark in its stamp (The Leader of Reviews, Round 1, B2), for the one who holds Reviews alone */
+    const marks = h('div', { class: 'ld-marks', role: 'group', 'aria-label': 'Stamp' }), markBox = h('div', { id: 'ldMarks', class: 'ld-field' }, h('span', { class: 'lbl' }, 'Stamp on its reviews'), marks);
+    drawMark = () => {
+      const at = marks.contains(document.activeElement) ? document.activeElement.dataset.id : '';
+      markBox.hidden = isNew || holderOf('reviews') !== l;
+      if (markBox.hidden) { marks.replaceChildren(); return; }
+      marks.style.setProperty('--ld', l.color);
+      marks.replaceChildren(...STAMP_MARKS.map(m => h('button', { class: 'ld-mark', type: 'button', 'data-id': m.id, 'aria-pressed': String(m === markOf(l)), 'aria-label': m.name, title: m.name,
+        onclick: () => { l.mark = m.id; save(); drawMark(); } }, Reviews.stamp(null, 'mid', m))));
+      if (at) $('[data-id="' + at + '"]', marks).focus({ preventScroll: true });
+    };
 
     /* ---------- Leads (Leaders View, Rounds 1 and 2): a section that folds as Voice does, its header naming the buildings
        it leads, closed at first and then as left, for every leader, until the city is reloaded (E1). Open, only the
@@ -850,11 +864,13 @@ const Leaders = (() => {
           err,
           h('label', { class: 'ld-field' }, h('span', { class: 'lbl' }, 'Name'), name),
           h('label', { class: 'ld-field' }, h('span', { class: 'lbl' }, 'Role'), role),
-          h('div', { class: 'ld-field' }, h('span', { class: 'lbl' }, 'Signature color'), swatches)),
+          h('div', { class: 'ld-field' }, h('span', { class: 'lbl' }, 'Signature color'), swatches),
+          markBox),
         leadsBox,
         talksBox,
         voiceBox),
       foot);
+    drawMark();
     /* on a touch screen an existing leader opens with the focus on the editor, so no keyboard comes up over it for
        someone who came to look; Name takes it for a new leader (UX inspection, F10.19) */
     if (isNew || !touchScreen()) { name.focus({ preventScroll: true }); if (isNew) name.select(); }

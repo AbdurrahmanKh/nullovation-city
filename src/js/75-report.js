@@ -117,7 +117,7 @@ const AttackReport = (() => {
   function open(p, a, key = '') {
     if (!has(a)) return;
     Reviews.openIn.clear();
-    if (key) Reviews.openIn.add(a.id + key);
+    if (key) { Reviews.openIn.add(a.id + key); const x = Reviews.of(a).find(y => y.key === key); if (x) Reviews.land(a, x); }
     const from = ((document.activeElement && document.activeElement.dataset) || {}).key || '';
     const body = h('div', { class: 'cr-body rv-body arep-body' }), foot = h('div', { class: 'arep-foot' }), end = a.back || a.end || Date.now(), rushed = a.one === 'rushed';
     const kind = a.one ? OneClick.KINDS[a.one].name.toLowerCase() : 'attack';

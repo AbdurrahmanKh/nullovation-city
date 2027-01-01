@@ -20,6 +20,17 @@ function blankLeader(o = {}) {
    at the cafe. Its lines are kept as written. */
 const TALKS_MAX = 700;
 const readTalksLike = v => (typeof v === 'string' ? v.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim().slice(0, TALKS_MAX) : '');
+/* The mark in the middle of a leader's stamp, which the one who holds Reviews puts on a review (The Leader of Reviews,
+   Round 1, B2), picked in its editor. Each is 11 by 11 pixels, as drawn in the mock. None picked, it is the lens, the
+   first; with nobody holding Reviews the stamp has the magnifier, the last. */
+const STAMP_MARKS = [
+  { id: 'lens', name: 'Lens', rows: ['...#####...', '..#######..', '.###...###.', '####...####', '####...####', '#####.#####', '#####.#####', '####...####', '.###...###.', '..#######..', '...#####...'] },
+  { id: 'feather', name: 'Feather', rows: ['........###', '.....#####.', '....####.#.', '...###.###.', '..###.####.', '..##.####..', '.##.####...', '.#.####....', '..####.....', '.#.........', '#..........'] },
+  { id: 'bell', name: 'Bell', rows: ['.....#.....', '....###....', '...#####...', '..##.####..', '..#.#####..', '..#.#####..', '..#######..', '.#########.', '###########', '....###....', '.....#.....'] },
+  { id: 'letter', name: 'Letter', rows: ['...........', '###########', '##.......##', '#.#.....#.#', '#..#...#..#', '#...#.#...#', '#....#....#', '#.........#', '#.........#', '###########', '...........'] },
+  { id: 'glass', name: 'Magnifier', rows: ['..####.....', '.#....#....', '#..#...#...', '#.#....#...', '#......#...', '#......#...', '.#....#....', '..####.#...', '......###..', '.......###.', '........##.'] },
+];
+const markOf = l => STAMP_MARKS.find(m => m.id === (l ? l.mark || 'lens' : 'glass'));
 function sanitizeLeaders(raw) {
   const out = [], seen = new Set(), held = new Set();
   const s = (v, n) => (typeof v === 'string' ? v : '').replace(/\s+/g, ' ').trim().slice(0, n);
@@ -35,7 +46,7 @@ function sanitizeLeaders(raw) {
       color: /^#[0-9a-f]{6}$/i.test(r.color || '') ? r.color.toUpperCase() : leaderColor(id), portrait: !!r.portrait,
       createdAt: typeof r.createdAt === 'number' ? r.createdAt : Date.now(), ...(voice ? { voice } : {}),
       ...(positions.length ? { positions } : {}), ...(SHIPS[r.ships] ? { ships: r.ships } : {}),
-      ...(readTalksLike(r.talks) ? { talks: readTalksLike(r.talks) } : {}) });
+      ...(readTalksLike(r.talks) ? { talks: readTalksLike(r.talks) } : {}), ...(STAMP_MARKS.some(m => m.id === r.mark) ? { mark: r.mark } : {}) });
   }
   return out;
 }
