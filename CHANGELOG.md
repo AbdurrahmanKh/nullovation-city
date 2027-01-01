@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.10 (2027-01-01)
+
+The warning that the city's skill on claude.ai is old stays when Claude could not update it (his task "Keep the warning when Claude could not update the skill").
+- **The line under the logo:** when Claude's conversation ends without updating the skill, or you say no, it stays at once and says that it did not work, why, and both versions, in place of going for an hour.
+- **Try again and Check T3** on that line start a new try, or show what happened in the conversation.
+- **The reports' holder** says it once for each try that failed, with Try again.
+- **While Claude works or waits for your yes** the line stays calm, however long it takes.
+- **No word from T3 for an hour** counts as not updated, and the line says so.
+
 ## 1.2.9 (2027-01-01)
 
 Check what is done gives Claude each task's id (his task "Give the task ids in Check what is done").

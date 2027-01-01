@@ -12,7 +12,9 @@
   itself; the line is for when it did not. The page carries the skill's version (SKILL_VERSION), the T3 watcher says the
   one claude.ai has, as this PC last saw it. It is old once this PC looked again an hour or more after the newer one
   reached this city, so an update on its way is not trouble. Update with Claude starts a conversation in T3 that uploads
-  it, and claude.ai's own question there waits for your yes. Kept in this browser: when the newer one came, and what was sent.
+  it, and claude.ai's own question there waits for your yes. Kept in this browser: when the newer one came, what was sent,
+  and how it ended. Claude's last line there says whether it worked; when it did not, or no word came for an hour, the line
+  stays and says so, with Try again (his task "Keep the warning when Claude could not update the skill").
 
   Once you let them, the setups update themselves (his task "Let the T3 and Claude Code setups update themselves": "When a
   newer setup comes with the city I pushed, the one running on my PC should notice it, make sure it really is mine, and
@@ -77,37 +79,56 @@ const Setups = (() => {
   const notices = () => [...ALL.filter(x => isOld(x) && !coming(x)).map(x => ({ key: 'setup:' + x.id + ':' + x.newest, act: { label: 'Get the setup', run: () => get(x.id) },
     line: 'Maintenance call: the ' + x.name + ' setup on this PC is old, ' + x.so + '. Get the new one and run it.' })),
     ...updated().map(d => ({ key: 'setup-done:' + d.id + ':' + d.to, back: true, line: 'Maintenance done: the ' + find(d.id).name + ' setup on this PC updated itself.' })),
-    ...(skillState() === 'old' ? [{ key: 'skill:' + SKILL_VERSION, act: skillAct(), line: 'Maintenance call: ' + skillWords().replace(/^The/, 'the') }] : [])];
+    ...skillNotice()];
+  function skillNotice() {
+    const is = skillState();
+    return is !== 'old' && is !== 'failed' ? [] : [{ key: is === 'old' ? 'skill:' + SKILL_VERSION : 'skill-failed:' + st.sent, act: skillAct(is), line: 'Maintenance call: ' + skillWords(is).replace(/^The/, 'the') }];
+  }
   /* ---------- the skill on claude.ai ---------- */
   const KEY = 'nullovation-city:skill', GRACE_MS = 3600e3, REPO = 'https://github.com/AbdurrahmanKh/nullovation-city', PLUGINS = 'https://claude.ai/customize/plugins';
   let st = (() => { try { const r = JSON.parse(localStorage.getItem(KEY)); return r && typeof r === 'object' ? r : {}; } catch (e) { return {}; } })();
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* this visit only */ } };
   const older = (a, b) => { const x = a.split('.').map(Number), y = b.split('.').map(Number); for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) < (y[i] || 0); return false; };
-  /* '' while there is nothing to say, 'old', or 'sent' while Claude is at it */
+  /* '' while there is nothing to say, 'old', 'sent' while Claude is at it, or 'failed' once it ended with the old one still there */
   function skillState() {
     if (st.version !== SKILL_VERSION) { st = { version: SKILL_VERSION, at: Date.now() }; save(); }
     const has = T3.skillHere();
     if (!has || !older(has.version, SKILL_VERSION)) return '';
-    if (has.at > Math.max(st.at, st.sent || 0) + GRACE_MS) return 'old';
-    if (st.sent && Date.now() - st.sent < GRACE_MS) {
-      const w = st.thread ? T3.watchedThread(st.thread) : null, is = w ? T3.T3_STATE[w.status] : '';
-      return is === 'done' || is === 'failed' ? '' : 'sent';
-    }
-    return '';
+    if (!st.sent) return has.at > st.at + GRACE_MS ? 'old' : '';
+    const w = st.thread ? T3.watchedThread(st.thread) : null, is = w ? T3.T3_STATE[w.status] : '', end = w ? endOf(w, is) : null;
+    if (end && JSON.stringify(end) !== JSON.stringify(st.end)) { st.end = end; save(); }      // kept: T3 lists a conversation for a day
+    if (is === 'working' || is === 'waiting') { if (st.end) { delete st.end; save(); } return 'sent'; }      // gone on with after its end, too
+    if (!st.end) return Date.now() - st.sent < GRACE_MS ? 'sent' : has.github ? 'old' : 'failed';
+    if (st.end.ok && has.at <= st.end.at + GRACE_MS) return '';                              // updated, and this PC has not looked since
+    return has.github ? 'old' : 'failed';
   }
-  const skillWords = () => 'The city\u2019s skill on claude.ai is old: it has ' + T3.skillHere().version + ', and ' + SKILL_VERSION + ' is out.' + (T3.skillHere().github ? ' Press Check for updates there.' : '');
-  const skillAct = () => (T3.skillHere().github ? { label: 'Open claude.ai', run: () => window.open(PLUGINS, '_blank', 'noopener') } : { label: 'Update with Claude', run: updateSkill });
+  /* How its conversation ended, by the last line skillAsk asks for: { ok, at, why }, null with no reply read yet. */
+  function endOf(w, is) {
+    const text = T3.lastOf(w), at = (w.last && w.last.at) || w.updated || st.sent;
+    if (is === 'failed') return { ok: false, at, why: 'its conversation stopped' };
+    if (is !== 'done' || !text) return null;
+    const no = /^[\s*_>`-]*not updated\b[\s*_:]*(.*)$/im.exec(text), yes = /^[\s*_>`-]*updated\b[\s*_:]*v?(\d+(?:\.\d+)+)/im.exec(text);
+    if (no || !yes) return { ok: false, at, why: no ? cutWord(Markdown.plain(no[1]), 160).replace(/\.$/, '') : '' };
+    return older(yes[1], SKILL_VERSION) ? { ok: false, at, why: 'it found only ' + yes[1] } : { ok: true, at, why: '' };
+  }
+  function skillWords(is) {
+    const has = T3.skillHere(), both = 'it has ' + has.version + ', and ' + SKILL_VERSION + ' is out.';
+    if (is !== 'failed') return 'The city\u2019s skill on claude.ai is old: ' + both + (has.github ? ' Press Check for updates there.' : '');
+    const why = !st.end ? 'no word came from T3' : st.end.ok ? 'it said it did, and the old one is still there' : st.end.why;
+    return 'Claude did not update the city\u2019s skill on claude.ai' + (why ? ': ' + why : '') + '. Still old: ' + both;
+  }
+  const skillAct = is => (T3.skillHere().github ? { label: 'Open claude.ai', run: () => window.open(PLUGINS, '_blank', 'noopener') } : { label: is === 'failed' ? 'Try again' : 'Update with Claude', run: updateSkill });
   const skillAsk = () => ['# Update the skill on claude.ai', '', 'Nullovation City\u2019s skill on my claude.ai account is ' + T3.skillHere().version + ', and ' + SKILL_VERSION + ' is out. Update my account\u2019s copy.', '',
     '1. Take the newest source into a new folder in your temp folder, never in this one: git clone --depth 1 ' + REPO,
     '2. In that clone, run python tools/pack_skill.py --plugin <another new temp folder>. It checks the skill against claude.ai\u2019s limits and prints the plugin\u2019s folder. Its version has to be ' + SKILL_VERSION + ' or newer; if it is not, stop and say so.',
     '3. Save that folder to my account with your SavePlugin tool. It takes the place of the nullovation-city I uploaded before. The tool asks me first: wait for my yes.',
     '4. With no SavePlugin tool, or when it says the plugin can only be uploaded on claude.ai, run python tools/pack_skill.py <that temp folder> instead, and tell me where the nullovation-city.skill file is, to upload at ' + PLUGINS + '.', '',
-    'Change nothing else, and commit nothing. Reply in one short line: the version claude.ai has now, or what stopped it.'].join('\n');
+    'Change nothing else, and commit nothing. End with one short line, in exactly one of these two forms, since the city reads it: "Updated: <the version claude.ai has now>" once SavePlugin saved it, or "Not updated: <what stopped it, in a few words>", also when I said no or have to upload it myself.'].join('\n');
   let sending = false;
   async function updateSkill() {
     const no = T3.why() || (!Cafe.folder() ? 'T3 is not heard from. Open T3 first' : '');
     if (no) { toast(no + '.', 'error'); return; }
-    if (sending || skillState() !== 'old') return;
+    if (sending || !['old', 'failed'].includes(skillState())) return;
     sending = true;
     const list = T3.AGENTS.filter(x => x.model), was = { ...st };
     st = { version: st.version, at: st.at, sent: Date.now() }; save(); check();
@@ -122,16 +143,21 @@ const Setups = (() => {
   const line = (id, words, act, calm) => h('div', { class: 'save-alert' + (calm ? ' calm' : ''), 'data-setup': id }, h('span', null, words + ' '), act ? h('button', { class: 'linkish', type: 'button', onclick: act.run }, act.label) : null);
   function skillLine(is) {
     if (!is) return [];
-    if (is === 'old') return [line('skill', skillWords(), skillAct())];
-    return [line('skill', 'Claude is updating the city\u2019s skill on claude.ai. It asks for your yes in T3.', st.thread && st.env ? { label: 'Check T3', run: () => T3.follow(T3.threadHref(st.env, st.thread)) } : null, true)];
+    const look = st.thread && st.env ? { label: 'Check T3', run: () => T3.follow(T3.threadHref(st.env, st.thread)) } : null;
+    if (is === 'sent') return [line('skill', 'Claude is updating the city\u2019s skill on claude.ai. It asks for your yes in T3.', look, true)];
+    const l = line('skill', skillWords(is), skillAct(is));
+    if (is === 'failed' && look) l.append(h('span', null, ', or '), h('button', { class: 'linkish', type: 'button', onclick: look.run }, look.label));
+    return [l];
   }
 
-  let shown = '';
+  let shown = '', waited = 0;
   function check() {
     const all = ALL.filter(isOld);
     tend(all);
     const old = all.filter(x => !coming(x)), offer = !auto() && can(), is = skillState();   // one on its way has no line yet
-    const sig = JSON.stringify([old.map(x => [x.id, (stopped(x) || {}).why || '']), offer, updated().map(d => d.id + d.to), is && [is, T3.skillHere().version, T3.skillHere().github, st.thread]]);
+    clearTimeout(waited);
+    if (is === 'sent' && Date.now() - st.sent < GRACE_MS) waited = setTimeout(check, st.sent + GRACE_MS - Date.now() + 1000);      // no word by then: the line says so
+    const sig = JSON.stringify([old.map(x => [x.id, (stopped(x) || {}).why || '']), offer, updated().map(d => d.id + d.to), is && [is, T3.skillHere().version, T3.skillHere().github, st.thread, skillWords(is)]]);
     if (sig === shown) return;
     shown = sig;
     const box = $('#setupAlert');
