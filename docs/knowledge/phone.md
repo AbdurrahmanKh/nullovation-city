@@ -34,6 +34,7 @@ From Abdurrahman's task "Improve the phone experience" in Nullovation City Hall,
   - **The list under the keys:** on a phone the list opens under the keys rather than over them, so a key can be tapped with a list open, and at 284 px it shows the week and Pick a date with no scrolling. Back closes the list before the line, as Esc does (`QuickAdd.back`).
   - **The card's Add a task went (A3),** on the PC as on a phone, in his words: "actually it is time. I never use this and this card is still one of the most annoying cards in the app. remove it, even in PC. you don't add tasks from here."
   - **The phone's guide** says "+ Task, in the menu; the keys under its line pick the project, milestone, date and repeat".
+- **Quill's screen (1.2.20):** the list of rounds fills the screen, a round opens over it with only the wizard, and back goes to the list first (rounds.md, Quill's screen).
 - **Data:** nothing new in the city or the browser.
 
 ## Tests

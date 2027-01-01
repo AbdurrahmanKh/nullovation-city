@@ -11,7 +11,9 @@
    The buttons are the part's (77-news.js, roundPage). What is open lasts while the page does. */
 const RoundRead = (() => {
   const open = new Set(), line = new Map(), all = new Set();   // rounds being read; the question opened in each; those whose every line shows
-  const MOST = { mid: 6, full: 12 };                           // lines before the fold, inside a building and large
+  const MOST = { mid: 6, full: 12, quill: 12 };                // lines before the fold, inside a building, large, and on Quill's screen
+  /* drawn again where it is: on Quill's screen (77-quill.js) while that is open, else in the conversation */
+  const still = (fn, show = '') => (QuillScreen.isOpen() ? QuillScreen.still(fn, show) : Chat.still(fn, show));
   const key = t => t.id + '\n' + (t.round ? t.round.title : '');
   const isOpen = t => !!t && !!t.round && open.has(key(t));
   const canAnswer = t => !!(t && t.round && !isBrainstorm(t.round) && !t.done && !t.archived && typeof ClaudeWork !== 'undefined' && ClaudeWork.folder());
@@ -27,6 +29,9 @@ const RoundRead = (() => {
     openIt(t);
     Chat.still(() => {}, '.rr');
   }
+
+  /* One of its questions opened in it, as a search on Quill's screen finds it: q, or q/f for a follow-up. */
+  function at(t, lk) { line.set(key(t), lk); all.add(key(t)); }
 
   /* what the wizard leader says of it */
   function words(r) {
@@ -65,7 +70,7 @@ const RoundRead = (() => {
 
   function el(p, t, sp, view) {
     const r = t.round, k = key(t), id = s => 'rr' + s + '-' + view;
-    const who = h('div', { class: 'rr-who' }, h('span', { id: id('Face'), class: 'ld-say-face rr-face' }, News.faceOf(sp, view === 'full' ? 72 : 60)),
+    const who = view === 'quill' ? null : h('div', { class: 'rr-who' }, h('span', { id: id('Face'), class: 'ld-say-face rr-face' }, News.faceOf(sp, view === 'full' ? 72 : 60)),
       h('div', { class: 'rr-w' }, h('b', { class: 'ld-name', dir: 'auto' }, sp.name), sp.role ? h('span', { class: 'rr-role', dir: 'auto' }, sp.role) : null, h('p', { id: id('Say'), class: 'ld-says', dir: 'auto' }, words(r))));
     const box = h('div', { class: 'rr' }, who, isBrainstorm(r) ? Rounds.answersList(r, roundState(t)) : list(p, t, k, view));
     box.style.setProperty('--ld', sp.color);
@@ -78,12 +83,12 @@ const RoundRead = (() => {
       const lk = (x.of ? x.of.id + '/' : '') + x.q.id, isOn = on === lk, note = x.a && String(x.a.comment || '').trim();
       const set = v => Rounds.answer(getProject(p.id), t, [x.of ? { q: x.of.id, f: x.q.id, v } : { q: x.q.id, v }]);
       return h('li', { class: (x.of ? 'sub' : '') + (isOn ? ' on' : '') },
-        h('button', { id: 'rrQ-' + view + '-' + i, class: 'rr-q', type: 'button', 'aria-expanded': String(isOn), onclick: e => { e.stopPropagation(); Chat.still(() => { if (isOn) line.delete(k); else line.set(k, lk); }, isOn ? '' : '.rr-qs > li.on'); } },
+        h('button', { id: 'rrQ-' + view + '-' + i, class: 'rr-q', type: 'button', 'aria-expanded': String(isOn), onclick: e => { e.stopPropagation(); still(() => { if (isOn) line.delete(k); else line.set(k, lk); }, isOn ? '' : '.rr-qs > li.on'); } },
           h('span', { class: 'rr-t', dir: 'auto' }, String(x.q.title || x.q.question || x.q.id)),
           x.got ? h('span', { class: 'rr-a own', dir: 'auto' }, x.got) : h('span', { class: 'rr-a' + (x.pick ? '' : ' none') }, x.pick ? hat(11) : null, h('span', { dir: 'auto' }, x.pick ? h('span', { class: 'sr-only' }, 'Claude picks ') : null, x.pick || 'only you know'))),
         isOn ? h('div', { class: 'rr-more' }, x.q.question ? h('p', { class: 'rr-ask', dir: 'auto' }, ...Markdown.links(x.q.question)) : null, x.q.because ? h('p', { class: 'rr-why', dir: 'auto' }, h('b', null, 'Claude: '), ...Markdown.links(x.q.because)) : null,
           note ? h('p', { class: 'rr-why', dir: 'auto' }, h('b', null, 'Your note: '), note) : null, kindOfQ(x.q) === 'batch' ? rows(p, t, x, view + '-' + i, can) : choices(x, set, view + '-' + i, can)) : null);
-    }), rest > 0 ? h('li', { class: 'rest' }, h('button', { id: 'rrAll-' + view, class: 'rr-all', type: 'button', onclick: e => { e.stopPropagation(); Chat.still(() => all.add(k)); } }, rest + ' more')) : null);
+    }), rest > 0 ? h('li', { class: 'rest' }, h('button', { id: 'rrAll-' + view, class: 'rr-all', type: 'button', onclick: e => { e.stopPropagation(); still(() => all.add(k)); } }, rest + ' more')) : null);
   }
   /* A question's choices, the one you picked lit, Claude's under its hat; a click on yours takes it off again. */
   function choices(x, set, id, can) {
@@ -91,7 +96,7 @@ const RoundRead = (() => {
     if (x.wait) return h('p', { class: 'rr-why' }, 'It opens with the answer over it.');
     const same = v => JSON.stringify(v) === JSON.stringify(mine);
     const opt = (v, name, text, i) => h('button', { id: 'rrO-' + id + '-' + i, class: 'rr-opt' + (same(v) ? ' on' : ''), type: 'button', role: 'radio', 'aria-checked': String(same(v)), disabled: !can,
-      onclick: e => { e.stopPropagation(); Chat.still(() => { set(same(v) ? null : v); }); } }, hat(12, JSON.stringify(v) === JSON.stringify(q.recommend)), h('span', null, h('b', { dir: 'auto' }, name), text ? h('span', { dir: 'auto' }, text) : null));
+      onclick: e => { e.stopPropagation(); still(() => { set(same(v) ? null : v); }); } }, hat(12, JSON.stringify(v) === JSON.stringify(q.recommend)), h('span', null, h('b', { dir: 'auto' }, name), text ? h('span', { dir: 'auto' }, text) : null));
     const list = kind === 'one' ? (q.options || []).map((o, i) => opt(optLabel(o), optLabel(o), optText(o), i)) : q.recommend != null ? [opt(q.recommend, x.pick || answerWords(entryWith(q, null, q.recommend), false), '', 0)] : [];
     /* an answer of another kind: your own words, or a number or an order set in the wizard */
     const other = mine != null && !list.some(b => b.getAttribute('aria-checked') === 'true') ? h('p', { class: 'rr-why', dir: 'auto' }, h('b', null, 'Your answer: '), x.got) : null;
@@ -105,7 +110,7 @@ const RoundRead = (() => {
       return h('div', { class: 'rr-row' }, h('div', { class: 'rr-row-t' }, h('b', { dir: 'auto' }, String(it.label || it.id)), typeof it.note === 'string' && it.note ? h('span', { dir: 'auto' }, it.note) : null,
         mine && !labels.includes(mine) ? h('span', { dir: 'auto' }, 'Your answer: ' + mine) : null, was.comment ? h('span', { dir: 'auto' }, 'Your note: ' + was.comment) : null),
         h('div', { class: 'rr-row-o', role: 'radiogroup', 'aria-label': String(it.label || it.id) }, ...labels.map((l, j) => h('button', { id: 'rrR-' + id + '-' + i + '-' + j, class: 'rr-pill' + (l === mine ? ' on' : ''), type: 'button', role: 'radio', 'aria-checked': String(l === mine), disabled: !can,
-          title: l === it.recommend ? 'Claude picks it' + (it.because ? ': ' + it.because : '') : null, onclick: e => { e.stopPropagation(); Chat.still(() => { Rounds.answer(getProject(p.id), t, [{ q: q.id, row: it.id, v: l === mine ? null : l }]); }); } }, l === it.recommend ? hat(11) : null, l))));
+          title: l === it.recommend ? 'Claude picks it' + (it.because ? ': ' + it.because : '') : null, onclick: e => { e.stopPropagation(); still(() => { Rounds.answer(getProject(p.id), t, [{ q: q.id, row: it.id, v: l === mine ? null : l }]); }); } }, l === it.recommend ? hat(11) : null, l))));
     }));
   }
 
@@ -117,5 +122,5 @@ const RoundRead = (() => {
     if (T.state().id !== 'rd:' + talk) LeaderVoice.hush();           // one at a time
     T.speak('rd:' + talk, l ? 'ld:' + l.id : sp.k);
   }
-  return { isOpen, open: openIt, flip, canAnswer, el, drawn, words };
+  return { isOpen, open: openIt, flip, at, canAnswer, el, drawn, words, rowWords };
 })();

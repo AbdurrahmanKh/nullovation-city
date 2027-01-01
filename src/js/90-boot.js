@@ -43,6 +43,7 @@
   Proxima.init();                                          // the Productivity Inspector: a weekly or monthly report, after Gus
   Usage.init();                                            // how much of Claude is used: the gauge, and what Proxima says of it (1.0.18)
   News.init();                                             // the leaders' news, after Gus and Proxima (0.1.59)
+  QuillScreen.init();                                      // Rounds, beside Status brief: the rounds that wait for you
   Walkers.init();                                          // the walkers on the panels (1.0.11)
   Menu.refresh();                                          // the side bar's tiny buildings need the map's ground art
 
@@ -86,6 +87,7 @@
     if (Panel.isOpen()) { Panel.close(); return; }
     if (FullView.docked()) { FullView.escape(); return; }  // a note or a task beside the large view goes first
     if (Chat.closeFull()) return;                          // a leader's conversations, large over the city
+    if (QuillScreen.close()) return;                       // the rounds that wait, over the city too
     if (Leaders.editorOpen()) { Leaders.escape(); return; }  // a leader's editor sits over the project view and All tasks (0.1.64)
     if (FullView.live()) { FullView.escape(); return; }      // the view, or a task's panel beside All tasks
     if (Attack.close()) return;                            // the Attack panel, level 1, before a card on the map (his note: "Esc should close the attack")
@@ -106,7 +108,7 @@
     let guarded = false, skip = 0;
     const drawer = () => $('#menu').classList.contains('open');
     const openNow = () => QuickAdd.isOpen() || !!$('.dropup') || ShiftPick.isOpen() || OpenInClaude.isOpen() || Usage.isOpen() || Wheel.isOpen() || Ghosts.cardOpen() || Locals.cardOpen()
-      || Confirm.isOpen() || Panel.isOpen() || Chat.isFull() || Attack.isOpen() || Leaders.editorOpen() || FullView.live() || MapView.placing() || MapView.moving()
+      || Confirm.isOpen() || Panel.isOpen() || Chat.isFull() || QuillScreen.isOpen() || Attack.isOpen() || Leaders.editorOpen() || FullView.live() || MapView.placing() || MapView.moving()
       || MapView.editing() || Bubble.isOpen() || AllTasks.isOpen() || Settings.isOpen() || Reports.isOpen() || Leaders.isOpen() || drawer();
     function one() {
       if (QuickAdd.isOpen()) { QuickAdd.back(); return; }      // its list first, then the line
@@ -121,6 +123,7 @@
       if (Panel.isOpen()) { Panel.close(); return; }
       if (FullView.docked()) { FullView.back(); return; }
       if (Chat.closeFull()) return;
+      if (QuillScreen.back()) return;                        // a round first, then the list
       if (Leaders.editorOpen()) { Leaders.escape(); return; }
       if (FullView.live()) { FullView.back(); return; }
       if (Attack.close()) return;

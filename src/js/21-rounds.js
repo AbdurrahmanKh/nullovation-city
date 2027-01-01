@@ -74,7 +74,7 @@ function readRound(t) {
   const q = readWizardFile(r.q), a = r.a ? readWizardFile(r.a) : null;
   if (!q || !q.round) return {};
   const out = { title: roundTitleOf(q.round), file: safeRoundFile(r.file) || roundFileName(q.round.config.title), folder: typeof r.folder === 'string' ? r.folder.slice(0, 400) : '',
-    q: q.round, a: a && a.answers ? a.answers : null, marked: r.marked === true, ...(r.went === true ? { went: true } : {}), ...(r.led === true ? { led: true } : {}), ...(r.by === 'claude' ? { by: 'claude' } : {}), at: typeof r.at === 'number' ? r.at : Date.now() };
+    q: q.round, a: a && a.answers ? a.answers : null, marked: r.marked === true, ...(r.went === true ? { went: true } : {}), ...(r.led === true ? { led: true } : {}), ...(r.by === 'claude' ? { by: 'claude' } : {}), ...(r.later === true ? { later: true } : {}), at: typeof r.at === 'number' ? r.at : Date.now() };
   try { if (JSON.stringify(out).length > ROUND_MAX) return {}; } catch (e) { return {}; }
   return { round: out };
 }

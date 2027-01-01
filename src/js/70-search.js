@@ -168,5 +168,5 @@ const Search = (() => {
     $('#search').addEventListener('keydown', key);
     arrowKeys($('#searchRows'), '.sr-row');
   }
-  return { init, render, count, finds, find, focus };
+  return { init, render, count, finds, find, focus, marked };
 })();

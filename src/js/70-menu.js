@@ -146,6 +146,7 @@ const Menu = (() => {
     if (typeof Reports !== 'undefined') Reports.refresh();
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
     if (typeof Attack !== 'undefined') Attack.refresh();            // the Attack panel's tasks and rounds
+    if (typeof QuillScreen !== 'undefined') QuillScreen.refresh();  // the rounds that wait: their number, and their screen
     if (typeof Proxima !== 'undefined') Proxima.renderDot();
     $('#mapSize').textContent = WORLD.NU + ' by ' + WORLD.NV + ' plots';
     const total = DB.projects.length;

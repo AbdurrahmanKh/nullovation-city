@@ -156,7 +156,7 @@ const News = (() => {
     if (ROUND_MOMENTS.has(moment)) {
       const t = taskFor(p, { ref, v });
       if (roundDone(t) && !(v && v.round && v.round !== t.round.title)) return null;
-      if (isLater(t)) st.later[rdKey(t)].back = Date.now();    // word of a round left for later: it is back
+      if (isLater(t)) { st.later[rdKey(t)].back = Date.now(); setAside(t, false); }    // word of a round left for later: it is back
     }
     const now = Date.now(), it = { id: uid('nw'), key: key || moment + ':' + p.id + ':' + now, pid: p.id, moment, v, ref, at: now, popped: false };
     /* a round's answers are one message, its count brought up to date in place (One Leader Card, Round 1, T1: "only 7
@@ -175,6 +175,7 @@ const News = (() => {
     renderSection();
     Bubble.refresh();
     Leaders.redrawCard();
+    if (typeof QuillScreen !== 'undefined') QuillScreen.refresh();
     /* news that joins the page on show, as your answers join their round's (0.2.16), draws it again: its line stays
        whole once said */
     if (bub) { prune(); if (bub) { const was = bub.list.length; grow(); if (bub && bub.list.length === was) draw(); } } else pumpSoon();
@@ -1357,6 +1358,15 @@ const News = (() => {
      in its conversation, here or in T3 (A2). What else waits on the conversation, a tick or a commit, stays. Not in a
      running attack, where Let go is the way out (A3). */
   const isLater = t => { const e = t && t.round ? st.later[rdKey(t)] : null; return !!e && !e.back; };
+  /* The round says it too (Quill's Screen, Round 1), so a phone, which shares the city and not this browser's news, lists it
+     under Left for later as the PC does. Only the city that leaves it or takes it back writes it. */
+  function setAside(t, on) {
+    if (!t || !t.round || !!t.round.later === on) return;
+    if (on) t.round.later = true; else delete t.round.later;
+    persistSoon();
+  }
+  const isAside = t => isLater(t) || !!(t && t.round && t.round.later);
+  const leftByHand = t => { const e = isLater(t) ? st.later[rdKey(t)] : null; return !!e && !!e.asked; };      // you pressed Later, not T3's word that it settled
   const inAttack = t => typeof Attack !== 'undefined' && Attack.has(t);
   const canLeave = t => !!(t && t.round && !roundDone(t) && !isLater(t) && !t.archived && !T3.isTicked(t) && !inAttack(t));
   const holdsRound = (pg, t) => (pg.ord || [pg]).some(x => x.moment === 'round' && x.t === t);
@@ -1367,7 +1377,8 @@ const News = (() => {
     if (!th) th = roundThread(p, t);
     const was = { items: st.items.filter(x => x.pid === p.id), later: st.later[key] || null, hid: [] };
     const mine = was.items.filter(x => ROUND_MOMENTS.has(x.moment) && x.ref && x.ref.tid === t.id);
-    edit(() => { st.later[key] = { at: Date.now(), th: th ? th.id : '' }; });
+    edit(() => { st.later[key] = { at: Date.now(), th: th ? th.id : '', told: true, ...(asked ? { asked: true } : {}) }; });
+    setAside(t, true);
     readIds(mine.map(x => x.id));
     for (const x of mine) dropHeld(p.id, x.id);
     /* what is left of the conversation goes with it, unless something else on it waits, or Claude is at work there */
@@ -1387,6 +1398,7 @@ const News = (() => {
         for (const x of was.items) if (!st.items.some(y => y.id === x.id || y.key === x.key) && t.round && t.round.title === title) st.items.push(x);
       });
       if (settles) T3.settleThread(th.id, false, t.text);
+      if (t.round && t.round.title === title) setAside(t, isLater(t));
       laterMoved(p);
     } }, { lead: Leaders.toastLead(p) });
     return true;
@@ -1394,6 +1406,7 @@ const News = (() => {
   /* Back from Later. say: its message is put back too, seen, for one he went back to himself; his answers from the wizard
      bring one of their own. */
   function backRound(p, t, say = true) {
+    setAside(t, false);
     if (!isLater(t)) return false;
     edit(() => {
       st.later[rdKey(t)].back = Date.now();
@@ -1420,6 +1433,8 @@ const News = (() => {
       if (!t.round || t.done || t.archived) continue;
       const e = st.later[rdKey(t)];
       if (isLater(t)) {
+        if (e.told && !t.round.later) { backRound(p, t, false); continue; }      // his other city took it back
+        if (!e.told) { edit(() => { e.told = true; }); setAside(t, true); }      // one left before the round said so itself
         const on = s => (e.th && sureThread(p, s) === e.th) || ClaudeWork.taskOf(p, s) === t;
         if (inAttack(t) || ClaudeWork.sessionsOf(p).some(s => s.state === 'working' && s.since > e.at && on(s))) backRound(p, t);
       } else if (!inAttack(t) && roundWaits(p, t)) {
@@ -1429,8 +1444,19 @@ const News = (() => {
     }
   }
   /* The button, last on the round's part in the leader's panel (M1, 1). */
-  const laterBtn = (p, t, go) => (canLeave(t) ? h('button', { class: 'btn btn-small btn-quiet ld-later', type: 'button', title: 'Closes it for now, and its T3 conversation settles. Its task keeps the hat',
-    onclick: e => { e.stopPropagation(); Chat.ended(p); leaveRound(p, t, { th: (go && go.th) || null }); } }, 'Later') : null);
+  const laterBtn = (p, t, go, then = () => {}) => (canLeave(t) ? h('button', { class: 'btn btn-small btn-quiet ld-later', type: 'button', title: 'Closes it for now, and its T3 conversation settles. Its task keeps the hat',
+    onclick: e => { e.stopPropagation(); Chat.ended(p); leaveRound(p, t, { th: (go && go.th) || null }); then(); } }, 'Later') : null);
+  /* A round's buttons on Quill's screen (77-quill.js), the ones its conversation has: to answer it, Claude's picks, Done
+     Answering, and Later. then: once it is dealt with. A task ticked or archived has only the wizard. */
+  const busyOn = (p, t) => (typeof ClaudeWork !== 'undefined' && ClaudeWork.sessionsOf(p).some(s => s.state === 'working' && ClaudeWork.isOn(p, s, t))) || T3.isWorking(p, t);
+  function roundActs(p, t, then) {
+    const wiz = wizardBtn(p, t);
+    if (!wiz || t.archived || T3.isTicked(t)) return [wiz].filter(Boolean);
+    const th = roundDone(t) || T3.why() || busyOn(p, t) ? null : roundThread(p, t), rs = roundState(t), left = leftOf(t, rs);
+    const done = th && rs.answered > 0 ? h('button', { id: 'qsDone', class: 'btn btn-small b-claude-tick ld-done', type: 'button', title: 'Sends “done” to Claude in its T3 thread' + (th.title ? ', ' + th.title : '') + ', so it goes on with your answers' + (left.open ? '. ' + left.tip : ''),
+      onclick: e => { e.stopPropagation(); Chat.ended(p); if (doneAnswering(getProject(p.id), t, th)) then(); } }, 'Done Answering') : null;
+    return [wiz, roundDone(t) ? null : picksEl(p, t, th, 'qsPicks', then), done, T3.why() || isAside(t) ? null : laterBtn(p, t, { th }, then)].filter(Boolean);
+  }
 
   const sessOf = (p, id) => (id && typeof ClaudeWork !== 'undefined' ? ClaudeWork.sessionsOf(p).find(x => x.session === id) || null : null);
   function redrawTalk() { if (bub) draw(); Bubble.refresh(); Leaders.redrawCard(); }
@@ -1794,15 +1820,19 @@ const News = (() => {
      With a pick for all that is open the round ends there, as Done Answering ends it; else the rest stays open, for the
      wizard, and so it does while Claude is still at work there. */
   function picksBtn(p, pg, t, go) {
-    if (!RoundRead.isOpen(t) || !RoundRead.canAnswer(t)) return null;
+    return RoundRead.isOpen(t) ? picksEl(p, t, go && go.th && !workOn(p, pg) ? go.th : null, 'rrPicks') : null;
+  }
+  /* th: the thread its "done" can go to now, or none; then: once the round ended with the press. */
+  function picksEl(p, t, th, id, then = () => {}) {
+    if (!RoundRead.canAnswer(t)) return null;
     const edits = pickEdits(t.round);
     if (!edits.length) return null;
     const left = roundState({ round: { ...t.round, a: answerRound(t.round, edits) } }).open;
-    const ends = !left && !!go && !!go.th && !T3.why() && !roundDone(t) && !workOn(p, pg);
-    return h('button', { id: 'rrPicks', class: 'btn btn-small b-claude-tick ld-picks', type: 'button', title: ends ? 'Answers what is open with what Claude recommends, and tells Claude to go on' : 'Answers what is open with what Claude recommends' + (left ? '. ' + plural(left, 'question stays', 'questions stay') + ' open' : ''), onclick: e => {
+    const ends = !left && !!th && !T3.why() && !roundDone(t);
+    return h('button', { id, class: 'btn btn-small b-claude-tick ld-picks', type: 'button', title: ends ? 'Answers what is open with what Claude recommends, and tells Claude to go on' : 'Answers what is open with what Claude recommends' + (left ? '. ' + plural(left, 'question stays', 'questions stay') + ' open' : ''), onclick: e => {
       e.stopPropagation();
       if (ends) Chat.ended(p);
-      Rounds.answer(getProject(p.id), t, pickEdits(t.round)).then(ok => { if (ok && ends && !roundState(t).open) { doneAnswering(getProject(p.id), t, go.th); laterMoved(p); } });
+      Rounds.answer(getProject(p.id), t, pickEdits(t.round)).then(ok => { if (ok && ends && !roundState(t).open) { doneAnswering(getProject(p.id), t, th); laterMoved(p); then(); } });
     } }, ends ? 'Go with Claude’s picks' : 'Take Claude’s picks');
   }
   /* The pages of a turn's updates (or one update on its own), one per type (M2): what asks, each round, what it added.
@@ -2239,6 +2269,7 @@ const News = (() => {
     /* for the leader's panel: a building's pages, what waits on each, its own news, and a page's x */
     pagesFor: p => cardList(p, 'view'), kindOf, isClaudes, partsOf, linesOf, greeting, leftIn, addedTiles: (p, add) => addedTiles(p, add, null, 'view'), unseenPg, sawPg, workOn, sureThread, sessOf,
     close: (p, pg) => xOut(p, pg, 'view'),
+    roundWaits, busyOn, roundActs, isAside, leftByHand,                    // on Quill's screen
     isLater, leaveRound, backRound, canLeave, tendLater, laterPart,        // a round left for later (Stuck Rounds)
     roundDone, doneAnswering, withoutAnswers, leftOf, closeRound, settleRound, reopenRound,          // a round on its task's row in the Attack panel
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,

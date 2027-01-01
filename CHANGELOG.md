@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.20 (2027-01-01)
+
+Quill has his own screen: every round that waits for you, in one place (his task "Give Quill his own screen for the rounds that wait for me", Quill's Screen, Round 1).
+- **Opening it:** Rounds, beside Status brief and with how many wait, or the H key, which closes it too.
+- **The list** has every building's rounds, the oldest first, each with its building, its task, what is left and since when, in three groups: answered with Done Answering still to press, waiting for you, and left for later, a little grayer.
+- **A round is read and answered right there,** with Wizard it, Claude's picks, Done Answering and Later. Once it is dealt with, the next one comes in view.
+- **Search every round** finds questions, answers, notes and table rows of every round the tasks keep, finished tasks too, and opens the round on that question.
+- **A round left for later** says so itself, so the phone and your other cities know it, and one taken back in one city is back in the others.
+- **On a phone** the list fills the screen, and a round opens over it, to read or to open in the wizard.
+
 ## 1.2.19 (2027-01-01)
 
 A note or a task's name in the leader's large view opens in a side bar of it (his task "Open Notes from the Panel", Notes from the Panel, Round 1). It used to open behind the large view, out of sight.
