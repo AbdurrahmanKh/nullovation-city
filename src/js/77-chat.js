@@ -147,6 +147,9 @@ const Chat = (() => {
     c.kind = c.ask || c.approval || c.hookAsks || unsent || (kinds.includes('you') && !c.halted) ? 'you' : c.run || c.bg || c.talk0 || (!c.w && kinds.includes('work')) ? 'work' : 'news';
     const items = c.doc ? c.doc.items : [], li = items[items.length - 1], pg = c.pages[0], sentAt = c.lone ? Math.max(0, ...subs(c).flatMap(x => x.reps.map(r => r.at))) : 0;
     c.at = c.talk0 ? c.talk0.at : li ? li.at : c.w ? (c.w.last && c.w.last.at) || c.w.updated || Date.now() : c.s ? c.s.at : p.desk && c.kept ? c.kept.at : sentAt || (pg && pg.it ? pg.it.at : Date.now());
+    /* read while it was in view, and answered since: the secretary's icon and her rows go by the watcher's word then */
+    c.behind = !!(p.desk && li && c.w && c.w.last && c.w.last.at > li.at + 1500);
+    if (c.behind) c.at = c.w.last.at;
     if (took) c.at = Math.max(c.at, took.at);
     const heard = [...items].reverse().find(i => i.by !== 'claude');
     c.since = took ? took.at : c.run ? (hook === 'working' && c.s.since) || (heard ? heard.at : c.at) : c.at;
@@ -376,7 +379,8 @@ const Chat = (() => {
     const isOpen = k => opened.has(c.key + k);
     const says = (k, o) => el(k, bubbleEl({ face: faceEl(sp), ...o }), 'says');
     if (c.news) { for (const l of News.linesOf(c.news)) newsBlock(l, says, el); return out; }
-    if (isOwn(c)) { for (const x of p.desk.left(c)) el(x.k, x.el(), x.is); return out; }
+    const end = () => { const e = p.desk && p.desk.end(c); if (e) el('end', e); };      // what stands under everything in it
+    if (isOwn(c)) { for (const x of p.desk.left(c)) el(x.k, x.el(), x.is); end(); return out; }
     /* what T3 holds, in its order */
     const rows = [], answers = new Map(), more = [], turn = c.run && d ? d.turn : 0;       // a turn's last words are its answer once it is over
     for (const i of d ? d.items : []) if (i.by === 'claude' && !i.say && !(turn && i.run === turn)) answers.set(i.run, i.n);
@@ -479,6 +483,7 @@ const Chat = (() => {
     c.pages.forEach((pg, n) => News.partsOf(pg, 'view', true, size).forEach((x, m) => el('p' + n + '.' + m, x)));
     /* opened again after Later: its round is still there to read and answer, with nothing waiting (A1) */
     if (c.task && c.th && !c.waits && News.isLater(c.task) && (T3.latest(c.task) || c.th).id === c.th.id) News.laterPart(p, c.task, size).forEach((x, m) => el('later' + m, x));
+    end();
     return out;
   }
   /* A piece of the building's own news: its leader's words, and its buttons under them. */
@@ -886,7 +891,7 @@ const Chat = (() => {
 
   /* the rows, by group */
   function drawList(v, p, m, quiet) {
-    const row = c => [c.grp, c.key, c.news ? lineText(c) : c.name, c.state, when(c.at), c.icon, c.color, c.run || c.bg || (!!c.talk0 && c.kind === 'work') ? 1 : 0, c.dot && c !== m.c ? 1 : 0, c === m.c ? 1 : 0, (c.kind === 'you' && c.waits && !c.rounds.length) || c.alone || c.later ? '' : closeTip(c)];
+    const row = c => [c.grp, c.key, c.news ? lineText(c) : c.name, c.state, when(c.at), c.icon, c.color, c.run || c.bg || (!!c.talk0 && c.kind === 'work') ? 1 : 0, c.dot && c !== m.c ? 1 : 0, c === m.c ? 1 : 0, closes(c) ? closeTip(c) : ''];
     const rows = quiet ? [] : m.cs.map(row), n = k => m.cs.filter(c => c.grp === 'atk' && rankOf(c) === k).length, say = [[n(0), n(0) === 1 ? 'asks' : 'ask'], [n(1), 'to tick'], [n(2), 'at work']].filter(x => x[0]).slice(0, 2).map(x => x.join(' ')).join(', ');
     const sig = rows.length ? JSON.stringify([folded, say, rows]) : '';
     if (!fill(v, 'list', sig, () => (p.desk ? rows.map(r => tileEl(v, p, r)) : GROUPS.flatMap(([g, name]) => {
@@ -921,6 +926,7 @@ const Chat = (() => {
   }
   /* What an x does: a conversation with no task settles in T3 too, unless an open task goes on in it. */
   const loose = c => !!c.th && !c.task && !c.news && !T3.keepers(c.th.id).some(k => !k.t.archived && !T3.isTicked(k.t));
+  const closes = c => !((c.kind === 'you' && c.waits && !c.rounds.length) || c.alone || c.later);      // not one that asks you something, or holds a message for later
   const closeTip = c => (c.rounds.length ? 'Later: closes it for now. Its task keeps the hat' : loose(c) ? 'Close it: it goes, and its T3 conversation settles' + (c.kind === 'work' ? ' once Claude is done' : '') : c.kind === 'work' && !c.talk0 ? 'Take it away, until something new happens in it' : 'Take it away');
   function showTile(v) {
     const on = v.list.querySelector('.ch-tile.on');
@@ -953,7 +959,7 @@ const Chat = (() => {
   /* The x on a row (Round 2, C1, 9 and 11): the conversation goes from here and from News, as Noted and the x did; a talk's
      T3 thread settles with it, with Undo. */
   function drop(p, key) {
-    const c = convs(p).find(x => x.key === key), l = last.get(p.id);
+    const c = convs(p).find(x => x.key === key), l = last.get(p.id), seen = at.get(p.id) === key;
     if (!c) return;
     ended(p, key);
     if (c.rounds.length) { for (const t of c.rounds) News.leaveRound(p, t, { th: c.th }); moved(); return; }
@@ -963,8 +969,8 @@ const Chat = (() => {
     if (c.talk0) editSent(() => { sent = sent.filter(e => e.id !== c.talk0.id); });
     for (const pg of c.pages) News.close(p, pg);
     const settles = !c.pages.length && loose(c) && T3.settleThread(c.th.id, true, c.name);
-    if (settles || (p.desk && c.th))
-      toast('Closed ' + (p.desk ? cutWord(c.name, 60) : c.name) + '.' + (settles ? ' Its T3 conversation settles once Claude’s turn ends.' : ''), '', { label: 'Undo', run: () => { if (settles) T3.settleThread(c.th.id, false, c.name); keepHere(p.id, c.th); refresh(); } }, { lead: Leaders.toastLead(p) });
+    if (settles || (p.desk && c.kept))
+      toast('Closed ' + (p.desk ? cutWord(c.name, 60) : c.name) + '.' + (settles ? ' Its T3 conversation settles once Claude’s turn ends.' : ''), '', { label: 'Undo', run: () => { if (settles) T3.settleThread(c.th.id, false, c.name); if (c.th) keepHere(p.id, c.th); else p.desk.back(c); if (p.desk && seen && at.get(p.id) === 'new') at.set(p.id, key); refresh(); } }, { lead: Leaders.toastLead(p) });
     moved();
   }
 
@@ -1475,7 +1481,7 @@ const Chat = (() => {
   }
 
   return { can, card, stepIn, settle, still, ended: p => ended(p), refresh, release, openFull, closeFull, openThread, openPage, answered, ofPage, lastEl, askEl, boxEl, isFull: () => !!pop, isIn: pid => (!!pop && full.pid === pid) || (inView(side) && side.pid === pid),
-    openSide, drawSide, closeSide, writes, entry, write, held: i => ({ text: ownWords(i), files: ChatFiles.held(i), fold: foldOf(i) }), focusSide: () => focusBox(side), sideBox, rows: pid => convs(homeOf(pid)),      // the secretary's side panel
+    openSide, drawSide, closeSide, writes, entry, write, held: i => ({ text: ownWords(i), files: ChatFiles.held(i), fold: foldOf(i) }), focusSide: () => focusBox(side), sideBox, closes, closeTip, drop: (pid, key) => drop(homeOf(pid), key), rows: pid => convs(homeOf(pid)),      // the secretary's side panel
     needs: c => c.kind === 'you' && !onlyTick(c) && !subs(c).some(x => x.moment === 'round'),      // it asks you something, past a tick or a round (79-away.js)
     at: pid => at.get(pid) || '', select: (pid, key) => select(homeOf(pid), key), drop0: id => forget(id), ui: { bubbleEl, wordsOf, faceEl, markEl, when },
     _test: { foldOf, ownWords, message, model: pid => { const m = model(homeOf(pid)); return { quiet: m.quiet, on: m.c ? m.c.key : at.get(pid) || '', rows: m.cs.map(c => ({ key: c.key, kind: c.kind, grp: c.grp, name: c.news ? lineText(c) : c.name, state: c.state, line: c.line, run: !!c.run, bg: !!c.bg, dot: !!c.dot })) }; },

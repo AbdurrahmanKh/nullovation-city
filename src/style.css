@@ -3076,6 +3076,12 @@ button.cf-ref:hover { background: #FFE3AC; }
 .sp-tool { display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 8px; color: var(--ink-soft); background: none; border: 0; }
 .sp-tool:hover, .sp-tool.on { background: var(--hover); color: var(--ink); }
 .sp-tool svg { display: block; }
+/* one of her conversations at work, the icon in Claude's coral with a beat; one handed back, a red dot as on its row */
+.sp-ic { position: relative; display: block; }
+.sp-tool.work .sp-ic svg { color: #D4694C; background: linear-gradient(#FF8B6B 0 0) 1.25px 2.5px / 12.5px 6.25px no-repeat; animation: claude-pulse 1.3s steps(2, jump-none) infinite; }
+.sp-tool.back .sp-ic::after { content: ''; position: absolute; right: -4px; top: -4px; width: 7px; height: 7px; background: #FF4D5E; box-shadow: 0 0 0 2px #1D182C; }
+.sp.adding .sp-end, .sp.adding .sp-done { display: none; }
+.sp-done.btn { color: #9FDDBA; }
 .sp-tool b { font: 600 12.5px/1 var(--f-body); font-variant-numeric: tabular-nums; }
 .sp .ch-in { padding: 14px 12px 12px 10px; }
 .sp .ch-row { gap: 0 11px; max-width: 94%; }

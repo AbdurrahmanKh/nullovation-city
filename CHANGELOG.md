@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.8 (2027-01-01)
+
+Ending a conversation with your secretary, and what her icon says (his task "End a conversation easily, and show on the icon when one is working or handed back").
+- **Done** under your secretary's last answer ends the conversation in view and leaves you in a new talk, with Undo. It is not there while she works or asks you something.
+- **The icon of her conversations** blinks in coral while one is at work, and wears a red dot once one is handed back, until you open it. Its tooltip counts both.
+- **An answer that came after you left a conversation** counts as new now, on the icon, its row and her button.
+- **Words that went straight to a leader** can be closed with Undo too.
+
 ## 1.3.7 (2027-01-01)
 
 Your secretary knows how the city works, in every city (his task "Let Proxima read the knowledge of Nullovation City").

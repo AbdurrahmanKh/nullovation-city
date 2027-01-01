@@ -14,6 +14,8 @@
      leader's tells it a second time. What is a project leader's goes there with your press alone (B3): she names the
      building on a last line, Hand to: <building>, which shows as its leader with Send it to.
    - + Task turns the box into the city's own line with the same marks (B4, 66-quickadd.js).
+   - Done ends the conversation in view, under her last answer, and the icon of her conversations blinks while one is at
+     work and wears a red dot once one is handed back (End a conversation easily, its mock, A2 and B1).
    - Her conversations run in a folder of their own on this PC (C1), which the T3 helper keeps and starts them in.
    - What she suggests over the box (E1) the city works out by itself, asking no Claude.
    - While you were away: 79-away.js. Left out by his answers: what you have open going with your words (B2), her dance
@@ -129,9 +131,9 @@ const Secretary = (() => {
   /* By its last turn: what she added since your words, whom she named and whether you sent it, else her answer. Its file
      says it while the conversation is in view; kept then (how), since one out of view has no file. */
   function fateOf(c) {
-    const k = c.kept || {}, how = k.how || null;
-    if (!c.doc && how && !(c.at > how.at + 1500)) return how;
-    const since = c.doc ? mineAt(c) : how ? how.at : 0, said = c.doc ? [...c.doc.items].reverse().find(i => i.by === 'claude' && !i.say) : null, h = handOf(said ? said.text : T3.lastOf(c.w));
+    const k = c.kept || {}, how = k.how || null, doc = c.behind ? null : c.doc;
+    if (!doc && how && !(c.at > how.at + 1500)) return how;
+    const since = doc ? mineAt(c) : how ? how.at : 0, said = doc ? [...doc.items].reverse().find(i => i.by === 'claude' && !i.say) : null, h = handOf(said ? said.text : T3.lastOf(c.w));
     if (h) return said && (k.hand[said.n] || {}).sent ? { at: c.at, k: 'sent', to: h.p.id } : { at: c.at, k: 'hand', to: h.p.id };
     const n = arr(k.did, x => x.at >= since).reduce((a, x) => a + arr(x.todos).length, 0);
     return n ? { at: c.at, k: 'task', n } : { at: c.at, k: 'said' };
@@ -155,7 +157,7 @@ const Secretary = (() => {
       const k = c.kept;
       if (!k || document.hidden || !isOn) return;
       if (isOwn(c)) { if (!k.seen) edit(() => { const x = own(k.id); if (x) x.seen = Date.now(); }); return; }
-      const how = c.doc && !c.run && !c.bg ? fateOf(c) : null, was = k.how || {}, moved = how && (how.k !== was.k || how.at !== was.at || how.n !== was.n || how.to !== was.to);
+      const how = c.doc && !c.behind && !c.run && !c.bg ? fateOf(c) : null, was = k.how || {}, moved = how && (how.k !== was.k || how.at !== was.at || how.n !== was.n || how.to !== was.to);
       if (c.at > k.seen || moved) edit(() => { const x = talk(k.id); if (x) { x.seen = Math.max(x.seen, Date.now(), c.at); if (moved) x.how = how; } });
     },
     /* What shows first as you call her: what you missed, an answer not read yet, the one you left a moment ago, one that
@@ -164,6 +166,7 @@ const Secretary = (() => {
       || (left.key && Date.now() - left.at < BACK ? cs.find(c => c.key === left.key) || (left.key === 'new' ? null : undefined) : undefined) || (left.key === 'new' && Date.now() - left.at < BACK ? null : cs.find(c => c.waits || c.run || c.bg || c.talk0)) || null,
     words: i => { const h = i.say ? null : handOf(i.text); return h ? { ...i, text: h.text } : i; },
     cannot: () => (T3.tiles() === 'claude' ? 'T3 is off in Settings, Links, and ' + nameOf(home) + ' answers through it' : T3.watching() && !T3.secretary() ? 'Run the T3 setup again, in Settings, Links: the one on this PC is from before ' + nameOf(home) + ' had a desk' : ''),
+    end: c => (ends(c) && !joined(c) ? h('div', { class: 'ch-acts sp-end' }, doneEl(c)) : null),
     left: c => (isOwn(c) ? (c.kept.k === 'away' ? Away.rows(c.kept) : straightEls(c.kept)) : madeIn(c)),
     blank: () => adds.filter(a => !a.on && still(taskIn(a))).map(a => ({ k: 'zo' + a.id, el: () => ownEl(a) })),
     draw: (v, m, waits) => draw(v, m, waits),
@@ -174,6 +177,7 @@ const Secretary = (() => {
       if (!isOwn(c)) dropped.set(k.id, talk(k.id));
       edit(() => { if (isOwn(c)) st.own = st.own.filter(x => x.id !== k.id); else { st.talks = st.talks.filter(x => x.id !== k.id); st.gone = [...st.gone.filter(x => x !== k.id), k.id].slice(-GONE); } });
     },
+    back: c => edit(() => { const { th, own: o, ...x } = c.kept; st.own = [...st.own.filter(y => y.id !== x.id), x]; }),      // a row with no conversation behind it, closed and back
   };
   const isOwn = c => !!(c && c.kept && c.kept.own);
   /* She stands for a building in the leader's panel: with no plot, no tasks and no news of her own. New talks start on
@@ -186,9 +190,21 @@ const Secretary = (() => {
     const out = [], k = c.kept, items = c.doc ? c.doc.items : [], turn = c.run && c.doc ? c.doc.turn : 0, answer = i => i.by === 'claude' && !i.say && !(turn && i.run === turn);
     for (const a of c.talk0 ? adds.filter(x => x.on === c.talk0.id) : k ? k.mine : []) if (still(taskIn(a))) out.push({ k: 'zo' + a.id, at: a.at, el: () => ownEl(a) });
     if (!k) return out;
-    for (const x of k.did) if (still(x)) { const i = items.find(y => answer(y) && y.at >= x.at - 1000); out.push({ k: 'zd' + x.id, at: i ? i.at + 1 : x.at, el: () => madeEl(x) }); }      // under the answer of its turn
+    const end = ends(c) ? joined(c) : null;
+    for (const x of k.did) if (still(x)) { const i = items.find(y => answer(y) && y.at >= x.at - 1000); out.push({ k: 'zd' + x.id, at: i ? i.at + 1 : x.at, el: () => madeEl(x, x === end ? doneEl(c) : null) }); }      // under the answer of its turn
     for (const i of items) { const h = answer(i) ? handOf(i.text) : null; if (h) out.push({ k: 'zh' + i.n, at: i.at + 2, el: () => handEl(h.p, k.hand[i.n] || {}, () => sendOn(c, i, h.p)) }); }
     return out;
+  }
+  /* Done, under all that is in a conversation once she is through with it: it ends as by the x on its row. What you missed
+     has an x of its own. On the line of what you do next with a task she made, where that comes last. */
+  const ends = c => !!c.kept && c.kept.k !== 'away' && !c.run && !c.bg && !c.talk0 && Chat.closes(c);
+  const doneEl = c => btn('spDone', 'Done', 'sp-done', Chat.closeTip(c), () => { Chat.drop(ID, c.key); Chat.focusSide(); }, { icon: 'tick' });
+  const oneTask = x => { const s = still(x); return !!s && s.n === 1 && s.ts.length === 1; };
+  function joined(c) {
+    const k = c.kept, x = isOwn(c) ? null : [...arr(k.did)].reverse().find(still), items = c.doc ? c.doc.items : [], i = items[items.length - 1];
+    if (!x || !oneTask(x) || !i || handOf(i.text) || k.mine.some(a => a.at > i.at && still(taskIn(a)))) return null;
+    const under = items.find(y => y.by === 'claude' && !y.say && y.at >= x.at - 1000);      // the answer it shows under, as madeIn has it
+    return (under ? under === i : x.at > i.at) ? x : null;
   }
   const face = () => Chat.ui.faceEl(News.speakerOf(home), false);
   const btn = (id, name, cls, title, go, { icon = '', off = '' } = {}) => h('button', { id, class: 'btn btn-small ' + cls, type: 'button', title: off || title, disabled: !!off, onclick: go }, icon ? iconEl(icon, 12) : null, h('span', null, ...inNums(name)));
@@ -197,12 +213,12 @@ const Secretary = (() => {
   const thumb = p => h('span', { class: 'sp-thumb', 'aria-hidden': 'true' }, MapView.thumb(p));
   /* The task's own tile, as Claude's in a leader's panel, its milestone over it, with its building first, since hers go
      to any of them, and what you most likely do next under it. */
-  function madeEl(x) {
+  function madeEl(x, done = null) {
     const { p, ts, n } = still(x), t = n === 1 && ts.length === 1 ? ts[0] : null;
     return h('div', { class: 'sp-made' }, h('div', { class: 'ch-row theirs ch-tail' }, face(), h('div', { class: 'ch-b ch-file' + (n === 1 ? ' one' : '') },
       h('p', { class: 'sp-in' }, thumb(p), h('b', { dir: 'auto' }, p.name)),
       News.addedTiles(p, { todos: arr(x.todos), notes: arr(x.notes), links: arr(x.links), updated: arr(x.updated) }), h('span', { class: 'ch-meta' }, h('time', null, fmtTime(x.at))))),
-    t ? h('div', { class: 'ch-acts' }, ...nextEls(p, t, x.id)) : null);
+    t ? h('div', { class: 'ch-acts' }, ...nextEls(p, t, x.id), done) : null);
   }
   /* Start on it sends the task as Build it does, or for its round first when it needs one; once sent it says who has it,
      in few words on a row (short), which names the building itself. An errand is yours: none. */
@@ -385,15 +401,19 @@ const Secretary = (() => {
     v.root.setAttribute('aria-label', who + ', your secretary');
     v.root.classList.toggle('listing', listOn); v.root.classList.toggle('adding', adding);
     const title = listOn ? 'Conversations' : waits ? 'Messages for later' : sp.name, sub = listOn ? 'With ' + who : waits ? plural(later, 'message waits', 'messages wait') + ' to go' : c ? c.name : 'Your secretary';
-    const empty = !c && !waits && !desk.blank().length, sig = JSON.stringify([sp.k, sp.name, sp.color, sp.l ? Leaders.url(sp.l.id) || '' : '', title, sub, n, listOn, waits && v.later, empty]);
+    const busy = m.cs.filter(x => x.run || x.bg || (x.talk0 && x.kind === 'work')).length, back = m.cs.filter(x => x !== c && (x.dot || x.waits)).length, goes = [busy && busy + ' at work', back && back + ' handed back'].filter(Boolean).join(', ');
+    const empty = !c && !waits && !desk.blank().length, sig = JSON.stringify([sp.k, sp.name, sp.color, sp.l ? Leaders.url(sp.l.id) || '' : '', title, sub, n, busy, back, listOn, waits && v.later, empty]);
     if (v.sig.desk !== sig) {
+      const on = v.head.contains(document.activeElement) ? document.activeElement.id : '';
       v.sig.desk = sig;
       v.head.replaceChildren(h('span', { class: 'sp-face' }, News.faceOf(sp, 54)), h('div', { class: 'sp-who' }, h('b', { class: 'ld-name', dir: 'auto' }, title), h('span', { dir: 'auto', title: c && !listOn && !waits ? sub : null }, sub)),
         h('div', { class: 'sp-tools' },
           waits && v.later ? h('button', { id: 'slBack-side', class: 'icon-btn sl-back', type: 'button', 'aria-label': 'Back to the conversation', title: 'Back to the conversation', html: iconSvg('caretR', 11), onclick: () => Chat.sideBox.waits(false) }) : null,
-          n ? h('button', { id: 'spList', class: 'sp-tool' + (listOn ? ' on' : ''), type: 'button', 'aria-expanded': String(listOn), 'aria-label': 'Your conversations with ' + who + ', ' + n, title: 'Your conversations with ' + who, onclick: () => showList(!listOn) }, h('span', { 'aria-hidden': 'true', html: iconSvg('chat', 15) }), h('b', null, String(n))) : null,
+          n ? h('button', { id: 'spList', class: 'sp-tool' + (listOn ? ' on' : '') + (busy ? ' work' : '') + (back ? ' back' : ''), type: 'button', 'aria-expanded': String(listOn), 'aria-label': 'Your conversations with ' + who + ', ' + n + (goes ? ': ' + goes : ''), title: 'Your conversations with ' + who + (goes ? ': ' + goes : ''), onclick: () => showList(!listOn) }, h('span', { class: 'sp-ic', 'aria-hidden': 'true', html: busy ? iconSvg('chat', 15, '#7A2E20') : iconSvg('chat', 15) }), h('b', null, String(n))) : null,
           h('button', { id: 'spNew', class: 'icon-btn', type: 'button', 'aria-label': 'New talk', title: 'New talk', disabled: empty && !listOn, html: iconSvg('plus', 14), onclick: fresh }),
           h('button', { id: 'spClose', class: 'icon-btn', type: 'button', 'aria-label': 'Close', title: 'Close (Esc)', html: iconSvg('close', 15), onclick: () => close() })));
+      const b = on && document.getElementById(on);           // drawn again under the keyboard's focus: it stays there
+      if (b && !v.head.contains(document.activeElement)) b.focus({ preventScroll: true });
     }
     if (v.sig.task !== adding) {
       v.sig.task = adding;
