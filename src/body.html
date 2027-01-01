@@ -308,6 +308,9 @@
             <label class="check set-row" data-set="t3Settle"><input id="optT3Settle" type="checkbox" class="cb"> Ticking a task settles its T3 threads</label>
             <p class="note">The T3 watcher settles them once Claude's turn there ends, or once T3 Code opens if it is closed. Reopening the task makes them active again.</p>
             <p class="note">A one-time setup on this PC adds the link type T3's sends use: <button id="btnT3Setup" class="linkish" type="button">Get the setup</button>, then double-click the file it saved. Python must be installed, and the Claude Code at work setup must have run first.</p>
+            <label class="check set-row" data-set="setupsUpdate"><input id="optSetupsUpdate" type="checkbox" class="cb"> The setups update themselves</label>
+            <p class="note">When a newer Claude Code or T3 setup comes with the city, the T3 watcher takes it from the city's own repository on GitHub, nowhere else, and runs it as your double-click would. Whoever holds the reports says when one did.</p>
+            <p id="setupsNote" class="note" role="status" hidden></p>
             <div class="set-line"><button id="btnT3Test" class="btn btn-small" type="button">Test T3 link</button></div>
             <p id="t3Watch" class="note" role="status"></p>
             <p class="note">The helper answers, saying whether T3 Code is running. If no answer comes, the setup has not run on this PC.</p>

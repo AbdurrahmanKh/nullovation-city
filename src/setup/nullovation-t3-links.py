@@ -175,6 +175,12 @@ gave it. It works in a rushed attack only, and never on a round you began. How s
 anything outside the project's folder still wait for you, and what is waiting stays off the branch. Every task of an
 attack says for the report what changed and what you may want to change, once it is done.
 
+Once you allowed it in the city (Settings, Links), a newer setup that came with the city is taken by the watcher itself
+(his task "Let the T3 and Claude Code setups update themselves"): the city asks with t3/update-<id>.json, which names a
+setup and its number and nothing else. The watcher takes the newer one only from the city's own repository on GitHub, at
+the address written in this file, never from the Claude folder; it has to be that setup, with a higher number than the
+one here; and it runs as your double-click would, keeping the folder. This one for T3, and the Claude Code at work one.
+
 The watcher also says which version of the city's skill claude.ai has (his task "Update the city's skill on Claude.ai by
 itself"): Claude Code keeps a copy of your account's skills in ~/.claude, renewed as a session starts, and the version is
 read from there. It only reads, and asks claude.ai nothing.
@@ -190,7 +196,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 17                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 18                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -257,14 +263,20 @@ def claude_folder():
     cfg = load_json(home() / '.claude' / 'nullovation-city.json')
     if cfg and isinstance(cfg.get('folder'), str) and cfg['folder'].strip():
         return pathlib.Path(cfg['folder'])
+    for h, args in our_hooks():
+        return pathlib.Path(args[3])
+    return None
+
+
+def our_hooks():
+    """The Claude Code at work hooks in ~/.claude/settings.json, each with its arguments: the script, hook, the state, the folder."""
     settings = load_json(home() / '.claude' / 'settings.json') or {}
     for groups in (settings.get('hooks') or {}).values():
         for g in groups if isinstance(groups, list) else []:
             for h in (g.get('hooks') or []) if isinstance(g, dict) else []:
                 args = [str(a) for a in (h.get('args') or [])] if isinstance(h, dict) else []
                 if len(args) >= 4 and args[0].replace('\\', '/').endswith('/' + HOOK_NAME):
-                    return pathlib.Path(args[3])
-    return None
+                    yield h, args
 
 
 # ---------- T3's own command ----------
@@ -5642,6 +5654,11 @@ class Watcher:
         except Exception as e:
             watch_log('Reading the branches left behind failed: ' + str(e))
         settles['committing'] = 1                 # this watcher sees a commit made by hand (Commits You Made Yourself, Round 1)
+        try:                                      # a newer setup the city asked for, taken from the city's own repository
+            done, failed = update_setups(self.folder)
+            settles.update(updating=1, **({'updated': done} if done else {}), **({'updateFailed': failed} if failed else {}))
+        except Exception as e:
+            watch_log('Updating a setup failed: ' + str(e))
         try:
             made = self.commits_made()
             if made:
@@ -5731,6 +5748,149 @@ class Watcher:
             watch_log('A look failed: ' + str(e))
             self.write({'running': True, 'error': str(e)[:200], 't3': str(rt.get('serverVersion') or ''), 'threads': [], **settles})
         return WATCH_EVERY
+
+
+# ---------- the setups update themselves ----------
+# His task "Let the T3 and Claude Code setups update themselves": "When a newer setup comes with the city I pushed, the
+# one running on my PC should notice it, make sure it really is mine, and update itself. The leader tells me it
+# happened. I allow it once, and I can turn it off." The allow is the city's: only then does it ask, with
+# t3/update-<id>.json, naming a setup and its number. Nothing in the Claude folder says where a setup comes from or
+# what is in it: the newer one is taken only from the city's own repository on GitHub, at the address below, over a
+# connection Python checks; it has to be that setup of Nullovation City, with a higher number than the one here and
+# no lower than the one asked for, so it never goes back; then it runs as a double-click would, keeping the folder.
+# What was done, and what could not be, is kept in AppData for the city to say.
+
+SETUPS_FROM = 'https://raw.githubusercontent.com/AbdurrahmanKh/nullovation-city/main/src/setup/'
+UPDATES_FILE = 't3-updates.json'
+UPDATE_EVERY = 60                             # seconds between two tries for one setup
+UPDATE_KEEP = 7 * 86400000                    # ms: the city is told of an update this long
+UPDATE_MAX = 4 * 1024 * 1024                  # bytes: no setup is near it
+UPDATE_TRIED = {}                             # a setup: when this watcher last tried
+
+
+def setups_here():
+    """Each setup that updates itself: its file in the repository, where it is installed, and how the new one runs."""
+    return {'claude': ('nullovation-claude-status.py', home() / '.claude' / 'hooks' / HOOK_NAME, ['--install', '--no-pause', '--update']),
+            't3': (NAME, installed_path(), ['--install', '--no-pause'])}
+
+
+def setup_number(text):
+    m = re.search(r'^SETUP = (\d+)', text, re.M)
+    return int(m.group(1)) if m else 0
+
+
+def number_in(path):
+    try:
+        return setup_number(path.read_text(encoding='utf-8'))
+    except Exception:
+        return None
+
+
+def number_here(ident):
+    """The number of a setup as it runs on this PC: this helper's own, the hooks' from their file. None when it is not set up."""
+    return SETUP if ident == 't3' else number_in(setups_here()[ident][1])
+
+
+def console_python():
+    """Python with a console's input and output, beside the one that runs this: a setup runs with it, in no window."""
+    p = pathlib.Path(sys.executable).with_name('python.exe')
+    return str(p) if p.exists() else sys.executable
+
+
+def setup_python(ident):
+    """The Python a setup runs with: the hooks keep the one Claude Code already runs them with."""
+    if ident == 'claude':
+        for h, args in our_hooks():
+            if isinstance(h.get('command'), str) and pathlib.Path(h['command']).is_file():
+                return h['command']
+    return console_python()
+
+
+def fetch_setup(name):
+    """A setup as the city's repository on GitHub has it now. Nothing of the city is sent with the ask."""
+    import urllib.request
+    req = urllib.request.Request(SETUPS_FROM + name, headers={'User-Agent': 'nullovation-city-setup', 'Cache-Control': 'no-cache'})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.read(UPDATE_MAX + 1)
+
+
+def update_one(ident, asked):
+    """One setup brought up to date: its new number, or 0 and why not, in words the city shows after "It could not update itself:"."""
+    name, at, args = setups_here()[ident]
+    here = number_here(ident)
+    if here is None or not at.exists():
+        return 0, 'it is not set up on this PC.'
+    try:
+        raw = fetch_setup(name)
+    except Exception as e:
+        watch_log('Getting ' + name + ' from GitHub failed: ' + str(e))
+        return 0, 'GitHub could not be reached.'
+    try:
+        text = raw.decode('utf-8')
+        new = setup_number(text)
+        if len(raw) > UPDATE_MAX or not re.search(r"^APP = '" + APP + "'", text, re.M) or not re.search(r"^NAME = '" + re.escape(at.name) + "'", text, re.M):
+            raise ValueError('not this setup')
+        compile(text, name, 'exec')
+    except Exception as e:
+        watch_log('What GitHub has as ' + name + ' was left alone: ' + str(e))
+        return 0, 'what GitHub has is not this setup.'
+    if new <= here or new < asked:
+        return 0, 'GitHub does not have the newer setup yet.'
+    box = local_dir() / 'update'
+    try:
+        box.mkdir(parents=True, exist_ok=True)
+        (box / name).write_bytes(raw)
+        r = subprocess.run([setup_python(ident), str(box / name), *args], capture_output=True, timeout=180, stdin=subprocess.DEVNULL,
+                           env=dict(os.environ, PYTHONIOENCODING='utf-8'), creationflags=NO_WINDOW if sys.platform == 'win32' else 0)
+        said = (r.stdout or b'').decode('utf-8', 'replace').strip().splitlines()
+        if r.returncode != 0 or (number_in(at) or 0) < new:
+            watch_log('The new ' + name + ' did not run: ' + ' / '.join(said[-3:]))
+            return 0, 'the new setup did not run' + (': ' + said[-1][:160] if said else '.')
+    except Exception as e:
+        watch_log('Running the new ' + name + ' failed: ' + str(e))
+        return 0, 'the new setup did not run.'
+    finally:
+        shutil.rmtree(box, ignore_errors=True)
+    return new, ''
+
+
+def read_updates():
+    """The updates of the last week, and for each setup still old what stopped its last try."""
+    d = load_json(local_dir() / UPDATES_FILE) or {}
+    now = time.time() * 1000
+    fine = lambda x: isinstance(x, dict) and x.get('id') in setups_here() and isinstance(x.get('at'), (int, float))
+    done = [x for x in d.get('done') or [] if fine(x) and now - x['at'] < UPDATE_KEEP]
+    failed = [x for x in d.get('failed') or [] if fine(x) and isinstance(x.get('setup'), int) and (number_here(x['id']) or 0) < x['setup']]
+    return done, failed
+
+
+def update_setups(folder):
+    """The city's asks to bring a setup up to date (t3/update-<id>.json), each taken once, and what came of them."""
+    done, failed = read_updates()
+    want = {}
+    for d in take_asks(folder, 'update', 't3-update', lambda d: isinstance(d.get('setups'), list)):
+        for x in d['setups'][:4]:
+            if isinstance(x, dict) and x.get('id') in setups_here() and isinstance(x.get('setup'), int) and not isinstance(x['setup'], bool):
+                want[x['id']] = max(want.get(x['id'], 0), x['setup'])
+    moved = False
+    for ident in setups_here():                   # the hooks first: this helper's own hands the watching over
+        asked, here = want.get(ident), number_here(ident)
+        if not asked or (here or 0) >= asked or time.time() - UPDATE_TRIED.get(ident, 0) < UPDATE_EVERY:
+            continue
+        UPDATE_TRIED[ident] = time.time()
+        new, why = update_one(ident, asked)
+        at, moved = int(time.time() * 1000), True
+        done, failed = [x for x in done if x['id'] != ident or new == 0], [x for x in failed if x['id'] != ident]
+        if new:
+            done.append({'id': ident, 'from': here, 'to': new, 'at': at})
+        else:
+            failed.append({'id': ident, 'setup': asked, 'why': why, 'at': at})
+    if moved:
+        out = local_dir() / UPDATES_FILE
+        tmp = out.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'done': done, 'failed': failed}), encoding='utf-8')
+        os.replace(tmp, out)
+    return done, failed
 
 
 def watch(once=False):
@@ -5868,7 +6028,8 @@ and Claude Code keep on this PC. An attack is written as attack-<id>.json; its t
 each ended into attack-<attack>/, which the watcher reads before it moves the attack on, and go-<id>.json,
 let-<id>.json and tune-<id>.json are the city's asks to carry on with a task, to let go of one or stop the attack, and
 to change the model a task runs on. commit-check.json names the commit messages waiting on the city's cards, and the
-watcher says which are in git already, reading it only.
+watcher says which are in git already, reading it only. update-<id>.json asks for a newer setup, once you allowed it in
+the city: it names a setup and its number, and the watcher takes that one from the city's repository on GitHub.
 
 chats/ holds Claude's T3 conversations whole, one file each, for the city's panel to show: your messages and Claude's.
 chat-open.json says which one the city shows now, and chat-ask-<id>.json asks to stop Claude's turn there or to change
@@ -5938,7 +6099,7 @@ def uninstall(dry_run=False):
     folder = claude_folder()                      # the conversations kept for the city: copies, T3 has them
     if folder:
         shutil.rmtree(folder / SUB / CHATS, ignore_errors=True)
-    for f in (token_path(), installed_path(), organize_path(), usage_path()):
+    for f in (token_path(), installed_path(), organize_path(), usage_path(), local_dir() / UPDATES_FILE):
         try:
             f.unlink()
         except Exception:

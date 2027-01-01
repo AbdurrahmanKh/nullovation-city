@@ -75,6 +75,7 @@ Where the city is kept, the data model, storage keys, the data file, backups.
 | `nullovation-city:attackFold` | `1` while the Attack section of the leader's panel is folded (1.1.27) |
 | `nullovation-city:chatFiles` | What each message sent from a leader's panel held, its pictures and files, by T3's id for the message, kept 20 days (1.1.12) |
 | `nullovation-city:t3Sure` | The T3 thread each Claude Code session was paired with, by the session: its id, environment and title, kept 21 days, so Check T3 reaches it once the watcher no longer lists it |
+| `nullovation-city:setupsUpdate` | `1` once he let the setups on this PC update themselves |
 | `nullovation-city:t3Settled` | The conversations T3 last said are settled, by thread, with when, kept 21 days: the big T3's tick (1.1.5) |
 | `nullovation-city:parade` | The week, by its Saturday, whose parade was seen (1.0.27) |
 | `nullovation-city:proxima` | What Proxima's reports read and said (0.1.45), and the street parties not heard yet (0.3.32) |

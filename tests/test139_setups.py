@@ -1,9 +1,14 @@
 """An old setup on this PC (Check T3 Links, Round 1, C1): a line under the logo for each one with Get the setup, gone once
 it has run, and a word from whoever holds the reports, in her bubble that opens by itself, once. First the setups
-themselves: each says its number in what it writes, and Claude Code's leaves it in the folder as it runs."""
+themselves: each says its number in what it writes, and Claude Code's leaves it in the folder as it runs.
+
+And the setups updating themselves (his task "Let the T3 and Claude Code setups update themselves"): the watcher takes a
+newer one only from the city's repository, never a lower number and never another file, and runs it keeping the folder;
+in the city, the allow given once under the logo, the ask it writes, the line waiting meanwhile and coming back with why
+when a try failed, the reports' holder saying it is done, and the switch in Settings, Links."""
 import json, os, pathlib, re, subprocess, sys, time
 from playwright.sync_api import sync_playwright
-from testkit import SOME, FILE, ROOT, SHOTS, DATA, TEST_CITY, open_settings, close_settings, until, work_dir
+from testkit import SOME, FILE, ROOT, SHOTS, DATA, TEST_CITY, Helper, open_settings, close_settings, until, work_dir, fast_clock, pass_time
 sys.path.insert(0, str(ROOT / 'tools'))
 from without_notes import without_notes
 
@@ -28,6 +33,57 @@ d = json.loads((claude / 's1.json').read_text(encoding='utf-8'))
 ok(f'a session\'s file says it too, with its T3 thread ({d.get("setup")}, {d.get("thread")})', d.get('setup') == NUM['claude'] and d.get('thread') == 'mcp:t-1', d)
 ok(f'and its ask is the message, past the line T3 puts over it ({d.get("ask")})', d.get('ask') == 'tidy the css', d)
 
+# ---------- the watcher takes a newer setup by itself ----------
+local = home / 'local'; box = local / 'Nullovation City'; box.mkdir(parents=True); (claude / 't3').mkdir(exist_ok=True)
+env2 = dict(env, LOCALAPPDATA=str(local), NULLOVATION_QUIET='1'); env2.pop('T3CODE_HOME', None)
+REAL = {k: f.read_bytes().replace(b'\r\n', b'\n') for k, f in SETUP.items()}
+numbered = lambda k, n: re.sub(rb'^SETUP = \d+', b'SETUP = %d' % n, REAL[k], count=1, flags=re.M)
+hooks, helper = home / '.claude' / 'hooks' / 'nullovation-city-status.py', box / SETUP['t3'].name
+hooks.write_bytes(numbered('claude', 0)); helper.write_bytes(REAL['t3'])           # the PC's: hooks from before, and the helper as it is
+STUB = ("APP = 'nullovation-city'\nSETUP = %d\nNAME = 'nullovation-t3-links.py'\nimport os, pathlib, shutil, sys\nif __name__ == '__main__':\n"
+        "    to = pathlib.Path(os.environ['LOCALAPPDATA']) / 'Nullovation City' / NAME\n    shutil.copyfile(__file__, to)\n"
+        "    (to.parent / 'ran.txt').write_text(' '.join(sys.argv[1:]))\n" % (NUM['t3'] + 1)).encode()
+served, fetched = {}, []
+class Watching(Helper):                               # the helper, with the city's repository on GitHub played by `served`
+    def _wrap(self, space):
+        super()._wrap(space)
+        def fetch(name):
+            fetched.append(name)
+            if name not in served: raise OSError('no network')
+            return served[name]
+        space['fetch_setup'] = fetch
+def asked(at=None, app='nullovation-city', **setups):
+    (claude / 't3' / 'update-a1.json').write_text(json.dumps({'app': app, 'kind': 't3-update', 'version': 1, 'id': 'a1', 'at': at or int(time.time() * 1000), 'setups': [{'id': k, 'setup': n} for k, n in setups.items()]}), encoding='utf-8')
+    del fetched[:]
+    r = Watching(env2)('watch', '--once')
+    try: return json.loads((claude / 't3' / 'watch.json').read_text(encoding='utf-8'))
+    except Exception: return {'failed': (r.stdout + r.stderr)[-400:]}
+failed = lambda d, k: [(x.get('id'), x.get('setup'), bool(x.get('why'))) for x in d.get('updateFailed', []) if x.get('id') == k]
+done = lambda d: [(x.get('id'), x.get('from'), x.get('to')) for x in d.get('updated', [])]
+CN, TN, CF = NUM['claude'], NUM['t3'], SETUP['claude'].name
+d = asked(claude=CN)
+ok('the watcher says it takes a newer setup, and takes the ask once', d.get('updating') == 1 and not (claude / 't3' / 'update-a1.json').exists(), d.get('failed'))
+ok(f'with GitHub out of reach nothing changes, and it says why ({d.get("updateFailed")})', failed(d, 'claude') == [('claude', CN, True)] and hooks.read_bytes() == numbered('claude', 0) and fetched == [CF], (d.get('updateFailed'), fetched))
+served[CF] = numbered('claude', 0); d = asked(claude=CN)
+ok('a repository that has no newer one yet: nothing changes', failed(d, 'claude') == [('claude', CN, True)] and hooks.read_bytes() == numbered('claude', 0), d.get('updateFailed'))
+served[CF] = numbered('t3', CN + 3); d = asked(claude=CN)
+ok('another setup under its name is left alone', failed(d, 'claude') == [('claude', CN, True)] and hooks.read_bytes() == numbered('claude', 0), d.get('updateFailed'))
+served[CF] = b'<html>not found</html>'; d = asked(claude=CN)
+ok('and so is what is no setup at all', failed(d, 'claude') == [('claude', CN, True)] and hooks.read_bytes() == numbered('claude', 0), d.get('updateFailed'))
+served[CF] = REAL['claude']
+asked(app='another-page', claude=CN); n1 = len(fetched); asked(at=int(time.time() * 1000) - 3600000, claude=CN)
+ok('an ask the city did not write, or an old one, fetches nothing', n1 == 0 and fetched == [] and hooks.read_bytes() == numbered('claude', 0), (n1, fetched))
+before = json.loads((home / '.claude' / 'settings.json').read_text(encoding='utf-8'))
+d = asked(claude=CN)
+ok(f'the newer one from the repository is installed: the hooks are the new file ({done(d)})', hooks.read_bytes().replace(b'\r\n', b'\n') == REAL['claude'] and done(d) == [('claude', 0, CN)] and not failed(d, 'claude'), (done(d), d.get('updateFailed'), d.get('failed')))
+ok('it ran as the setup does, keeping the folder and every hook', json.loads((claude / 'claude-setup.json').read_text(encoding='utf-8')).get('setup') == CN and json.loads((home / '.claude' / 'settings.json').read_text(encoding='utf-8')) == before)
+d = asked(claude=CN)
+ok('one that is up to date is not fetched again, and the update stays said', fetched == [] and done(d) == [('claude', 0, CN)], (fetched, done(d)))
+d = asked(claude=CN + 5)
+ok('a number the repository does not have changes nothing: it never goes back', failed(d, 'claude') == [('claude', CN + 5, True)] and hooks.read_bytes().replace(b'\r\n', b'\n') == REAL['claude'], d.get('updateFailed'))
+served[SETUP['t3'].name] = STUB; d = asked(t3=TN + 1)
+ok(f'the T3 helper takes its own newer one the same way, run as its setup ({done(d)})', helper.read_bytes() == STUB and (box / 'ran.txt').read_text().split()[:1] == ['--install'] and ('t3', TN, TN + 1) in done(d), (done(d), d.get('updateFailed'), d.get('failed')))
+ok('nothing of it is left beside the helper', not (box / 'update').exists())
 # ---------- the skill on claude.ai: what the watcher reads of it, and the plugin Claude uploads ----------
 sys.path.insert(0, str(ROOT / 'tools'))
 import pack_skill
@@ -152,5 +208,58 @@ with sync_playwright() as p:
     skill(SKILL, -1.2 * HOUR, row('completed'))
     ok('updated, it goes for good', lines() == [], lines())
     ok('Settings, Links gives the same setups', js("() => { let n = ''; const c = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { n = this.download; }; document.querySelector('#btnT3Setup').click(); HTMLAnchorElement.prototype.click = c; return n; }") == SETUP['t3'].name)
+    # ---------- the setups update themselves ----------
+    ctx2 = b.new_context(viewport={'width': 1440, 'height': 900}, device_scale_factor=1, accept_downloads=True)
+    fast_clock(ctx2); ctx2.add_init_script(TEST_CITY); ctx2.add_init_script('window.__oldSetups = true;'); ctx2.add_init_script(FAKE)
+    pg = ctx2.new_page()
+    pg.on('pageerror', lambda e: errors.append(str(e))); pg.on('console', lambda m: errors.append(m.text) if m.type in ('error', 'warning') else None)
+    pg.goto(FILE); pg.wait_for_function("() => typeof DB !== 'undefined' && DB.projects.length === 2", timeout=20000); pass_time(pg, 900)
+    js = pg.evaluate
+    js("() => { Proxima.hush(); News._test.typeMs(0); }")
+    def watch(setup, **more):
+        js("([s, more]) => { window.__sub.set('t3/watch.json', { text: JSON.stringify({ app: 'nullovation-city', kind: 't3-watch', version: 1, at: Date.now(), running: true, t3: '0.1.18', threads: [], setup: s, ...more }), t: Date.now() + (window.__ct++) }); return T3.readWatch(); }", [setup, more])
+        pass_time(pg, 100)
+    asks = lambda: js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/update-')).map(k => JSON.parse(window.__sub.get(k).text))")
+    offer = lambda: js("() => document.querySelectorAll('#setupAlert [data-allow]').length")
+    allowed = lambda: js("() => localStorage.getItem('nullovation-city:setupsUpdate')")
+    open_settings(pg, 'links'); pg.click('#btnClaudeConnect'); pass_time(pg, 500)
+    ok('Settings, Links: the switch, off until you allow it, saying what stands in its way with no watcher that takes setups', not js("() => document.querySelector('#optSetupsUpdate').checked") and allowed() is None and js("() => { const n = document.querySelector('#setupsNote'); return !n.hidden && !!n.textContent.trim(); }"))
+    close_settings(pg)
+    session(None); js("() => ClaudeWork.pollNow()"); watch(NUM['t3'])
+    ok('an old setup with a watcher that takes none: its line, and nothing to allow', len(lines()) == 1 and offer() == 0, lines())
+    watch(NUM['t3'], updating=1)
+    ok('with a watcher that takes a newer one, its line offers to let them', len(lines()) == 1 and offer() == 1 and asks() == [], (lines(), asks()))
+    until(pg, "() => !document.querySelector('#pxSay').hidden", 8000); js("() => Proxima.hush()")
+    pg.screenshot(path=str(SHOTS / '1393-setup-allow.png'))
+    pg.click('#setupAlert [data-allow]'); pass_time(pg, 300)
+    a = asks()
+    ok(f'allowed once: kept in this browser, and the watcher is asked for that setup by its number ({a})', allowed() == '1' and len(a) == 1 and a[0].get('kind') == 't3-update' and a[0].get('setups') == [{'id': 'claude', 'setup': NUM['claude']}], a)
+    ok('the ask names the setup and carries no script', a and sorted(a[0]) == ['app', 'at', 'id', 'kind', 'setups', 'version'], a)
+    ok('its line waits meanwhile, and nobody calls it old', lines() == [] and say() is None, (lines(), say()))
+    watch(NUM['t3'], updating=1, updateFailed=[{'id': 'claude', 'setup': NUM['claude'], 'why': 'zz-no-reach.', 'at': 5}])
+    ok(f'a try the watcher says failed brings the line back, with why and Get the setup ({lines()})', len(lines()) == 1 and 'zz-no-reach.' in lines()[0] and offer() == 0 and js("() => document.querySelectorAll('#setupAlert .linkish').length") == 1, lines())
+    pg.screenshot(path=str(SHOTS / '1391-setup-could-not.png'))
+    watch(NUM['t3'], updating=1)
+    ok('the why gone, it waits again', lines() == [])
+    pg.clock.fast_forward(125000); watch(NUM['t3'], updating=1)      # a jump: nothing in between is looked at
+    ok('a wait of two minutes with no word shows the line again', len(lines()) == 1 and len(asks()) == 1, (lines(), len(asks())))
+    pg.clock.fast_forward(540000); watch(NUM['t3'], updating=1); pass_time(pg, 300)
+    ok(f'and one still old is asked for again later ({len(asks())})', len(asks()) == 2, len(asks()))
+    js("(n) => window.__put('claude-setup.json', { app: 'nullovation-city', kind: 'claude-setup', setup: n, at: Date.now() + 5 })", NUM['claude'])
+    js("() => ClaudeWork.pollNow()"); watch(NUM['t3'], updating=1, updated=[{'id': 'claude', 'from': 0, 'to': NUM['claude'], 'at': 9}])
+    until(pg, "() => !document.querySelector('#pxSay').hidden", 8000)
+    s = say()
+    ok(f'once it updated itself the line goes, and the reports\' holder says so by herself, with nothing to press but Noted ({s})', lines() == [] and s and s['type'] == 'headsup' and js("() => document.querySelector('#pxSayRead').parentElement.hidden"), (lines(), s))
+    pass_time(pg, 600); pg.screenshot(path=str(SHOTS / '1392-setup-updated.png'))
+    pg.click('#pxSayClose'); pass_time(pg, 300); watch(NUM['t3'], updating=1, updated=[{'id': 'claude', 'from': 0, 'to': NUM['claude'], 'at': 9}], threads=[])
+    pass_time(pg, 1500)
+    ok('said once', say() is None, say())
+    open_settings(pg, 'links')
+    ok('Settings, Links shows it on, with nothing in its way', js("() => document.querySelector('#optSetupsUpdate').checked && document.querySelector('#setupsNote').hidden"))
+    pg.locator('#optSetupsUpdate').scroll_into_view_if_needed(); pg.click('#optSetupsUpdate'); pass_time(pg, 200)
+    ok('and turns it off', allowed() is None and not js("() => Setups.auto()"))
+    close_settings(pg)
+    n = len(asks()); js("() => window.__put('claude-setup.json', { app: 'nullovation-city', kind: 'claude-setup', setup: 0, at: Date.now() + 9e4 })"); js("() => ClaudeWork.pollNow()"); pass_time(pg, 400)
+    ok('turned off, an old setup has its line and the offer again, and nothing is asked', len(lines()) == 1 and offer() == 1 and len(asks()) == n, (lines(), len(asks()), n))
     ok('no console errors', not errors, errors[:3])
     b.close()

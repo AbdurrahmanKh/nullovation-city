@@ -13,6 +13,14 @@
   one claude.ai has, as this PC last saw it. It is old once this PC looked again an hour or more after the newer one
   reached this city, so an update on its way is not trouble. Update with Claude starts a conversation in T3 that uploads
   it, and claude.ai's own question there waits for your yes. Kept in this browser: when the newer one came, and what was sent.
+
+  Once you let them, the setups update themselves (his task "Let the T3 and Claude Code setups update themselves": "When a
+  newer setup comes with the city I pushed, the one running on my PC should notice it, make sure it really is mine, and
+  update itself. The leader tells me it happened. I allow it once, and I can turn it off."). The allow is kept in this
+  browser, off until given: under the logo on an old setup's line, or in Settings, Links. With it on, an old setup is
+  asked of the T3 watcher (t3/update-<id>.json, naming the setup and its number, never the script: the watcher takes
+  that from the city's repository on GitHub itself). Meanwhile its line and the maintenance call wait; whoever holds
+  the reports says once it is done. A try the watcher says failed brings the line back, with why.
 */
 const Setups = (() => {
   const ALL = [
@@ -30,9 +38,45 @@ const Setups = (() => {
     downloadBlob(new Blob([x.script], { type: 'text/x-python' }), x.file);
     toast('Saved ' + x.file + '. ' + (isOld(x) ? x.again() : x.first));
   }
-  /* What the reports' holder says of each old one, a page of its own, once for each number. */
-  const notices = () => [...ALL.filter(isOld).map(x => ({ key: 'setup:' + x.id + ':' + x.newest, act: { label: 'Get the setup', run: () => get(x.id) },
+  /* ---------- updating themselves ---------- */
+  const AUTO_KEY = 'nullovation-city:setupsUpdate';    // '1' once you let the setups on this PC update themselves
+  const ON_ITS_WAY = 2 * 60e3;                         // an old setup's line waits this long for the watcher, from the first ask
+  const ASK_AGAIN = 10 * 60e3;                         // and one still old is asked for again this often: GitHub may not have had it yet
+  const asked = new Map();                             // a setup's id: { n, first, last }, for this visit
+  const auto = () => { try { return localStorage.getItem(AUTO_KEY) === '1'; } catch (e) { return false; } };
+  const word = () => (typeof T3 !== 'undefined' && T3.updates ? T3.updates() : null);   // the watcher's, from one that takes a newer setup
+  const can = () => !!word();
+  const stopped = x => { const w = word(); return (w && w.failed.find(f => f.id === x.id && f.setup === x.newest)) || null; };   // the try of it that failed, with why
+  const coming = x => { const a = asked.get(x.id); return auto() && can() && !stopped(x) && !!a && a.n === x.newest && Date.now() - a.first < ON_ITS_WAY; };
+  function setAuto(on) {
+    try { if (on) localStorage.setItem(AUTO_KEY, '1'); else localStorage.removeItem(AUTO_KEY); } catch (e) { /* this visit only */ }
+    asked.clear();
+    check();
+  }
+  /* Asks the watcher for each old setup, all in one file, and again while one stays old. */
+  let again = 0;
+  function tend(old) {
+    clearTimeout(again);
+    if (!old.length || !auto() || !can()) return;
+    const now = Date.now(), due = old.filter(x => { const a = asked.get(x.id); return !a || a.n !== x.newest || now - a.last >= ASK_AGAIN; });
+    for (const x of due) { const a = asked.get(x.id); asked.set(x.id, { n: x.newest, first: a && a.n === x.newest ? a.first : now, last: now }); }
+    if (due.length) {
+      const id = uid('up');
+      ClaudeWork.write('t3/update-' + id + '.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-update', version: 1, id, at: now, setups: due.map(x => ({ id: x.id, setup: x.newest })) }))
+        .catch(() => { for (const x of due) asked.get(x.id).first = 0; check(); });     // no writing there: its line says it is old, as before, and the ask waits its turn
+    }
+    again = setTimeout(check, 20e3);                   // a wait that ran out shows the line, and the next ask goes
+  }
+  function allow() {
+    setAuto(true);
+    toast('The setups update themselves from now on. Settings, Links turns it off.');
+  }
+  const updated = () => (word() || { done: [] }).done.filter(d => find(d.id) && !isOld(find(d.id)));   // those that updated themselves this week
+  /* What the reports' holder says: each old one that is not on its way, a page of its own, once for each number; each one
+     that updated itself this week, once; and the skill on claude.ai. */
+  const notices = () => [...ALL.filter(x => isOld(x) && !coming(x)).map(x => ({ key: 'setup:' + x.id + ':' + x.newest, act: { label: 'Get the setup', run: () => get(x.id) },
     line: 'Maintenance call: the ' + x.name + ' setup on this PC is old, ' + x.so + '. Get the new one and run it.' })),
+    ...updated().map(d => ({ key: 'setup-done:' + d.id + ':' + d.to, back: true, line: 'Maintenance done: the ' + find(d.id).name + ' setup on this PC updated itself.' })),
     ...(skillState() === 'old' ? [{ key: 'skill:' + SKILL_VERSION, act: skillAct(), line: 'Maintenance call: ' + skillWords().replace(/^The/, 'the') }] : [])];
   /* ---------- the skill on claude.ai ---------- */
   const KEY = 'nullovation-city:skill', GRACE_MS = 3600e3, REPO = 'https://github.com/AbdurrahmanKh/nullovation-city', PLUGINS = 'https://claude.ai/customize/plugins';
@@ -84,13 +128,21 @@ const Setups = (() => {
 
   let shown = '';
   function check() {
-    const old = ALL.filter(isOld), is = skillState(), sig = [...old.map(x => x.id), is && [is, T3.skillHere().version, T3.skillHere().github, st.thread].join(' ')].join();
+    const all = ALL.filter(isOld);
+    tend(all);
+    const old = all.filter(x => !coming(x)), offer = !auto() && can(), is = skillState();   // one on its way has no line yet
+    const sig = JSON.stringify([old.map(x => [x.id, (stopped(x) || {}).why || '']), offer, updated().map(d => d.id + d.to), is && [is, T3.skillHere().version, T3.skillHere().github, st.thread]]);
     if (sig === shown) return;
     shown = sig;
     const box = $('#setupAlert');
-    box.replaceChildren(...old.map(x => line(x.id, 'The ' + x.name + ' setup on this PC is old, ' + x.so + '.', { label: 'Get the setup', run: () => get(x.id) })), ...skillLine(is));
+    box.replaceChildren(...old.map(x => { const no = stopped(x), l = line(x.id, 'The ' + x.name + ' setup on this PC is old, ' + x.so + '.' + (no ? ' It could not update itself: ' + no.why : ''), { label: 'Get the setup', run: () => get(x.id) });
+      if (offer) l.append(h('span', null, ', or '), h('button', { class: 'linkish', 'data-allow': '', type: 'button', onclick: allow }, 'let the setups update themselves'));
+      return l; }), ...skillLine(is));
     box.hidden = !old.length && !is;
     if (typeof Proxima !== 'undefined') Proxima.usage();
+    if (typeof Settings !== 'undefined' && Settings.isOpen()) Settings.refresh();
   }
-  return { get, check, notices, isOld: id => isOld(find(id)) };
+  /* Settings, Links: what stands in the switch's way. */
+  const autoNote = () => (can() ? '' : 'The T3 watcher does the updating, and the one on this PC does not yet: run the newest T3 setup once.');
+  return { get, check, notices, isOld: id => isOld(find(id)), auto, setAuto, autoNote };
 })();

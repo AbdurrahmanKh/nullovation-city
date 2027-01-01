@@ -55,6 +55,8 @@ const Settings = (() => {
     tiles: { tab: 'links', get: () => T3.tiles(), def: () => 'both', set: v => T3.setTiles(v) },
     /* whether ticking a task settles its T3 threads (0.1.98) */
     t3Settle: { tab: 'links', get: () => T3.settles(), def: () => true, set: v => T3.setSettles(v) },
+    /* whether a newer setup that came with the city is taken and run by the T3 watcher itself: off until you allow it */
+    setupsUpdate: { tab: 'links', get: () => Setups.auto(), def: () => false, set: v => Setups.setAuto(v) },
     /* T3 at work (0.2.9): how a task Claude works on in T3 moves */
     t3Mark: { tab: 't3', get: () => T3.look().mark, def: () => T3.LOOK_DEF.mark, set: v => T3.setLook('mark', v) },
     t3Task: { tab: 't3', get: () => T3.look().task, def: () => T3.LOOK_DEF.task, set: v => T3.setLook('task', v) },
@@ -181,6 +183,7 @@ const Settings = (() => {
     ["Open in Claude's T3 tile", 'Open in Claude\u2019s T3 tile sends a task to T3 Code.'],
     ['The T3 watcher settles them', 'Ticking a task settles its T3 threads.'],
     ['The helper answers', 'Tries the T3 link.'],
+    ['When a newer Claude Code or T3 setup comes', 'A newer setup is taken from your repository and run.'],
     ['While Claude works on a task in T3', 'A task Claude works on in T3 moves, as below.'],
     ["Two of Claude's drones", 'Claude\u2019s drones round the T3 mark.'],
     ['A Working now group', 'A Working now group at the top of a building\u2019s tasks.'],
@@ -279,6 +282,7 @@ const Settings = (() => {
     /* Links */
     check('optExplorer', 'explorer');
     check('optT3Settle', 't3Settle');
+    check('optSetupsUpdate', 'setupsUpdate');
     /* T3 */
     check('optT3Drones', 't3Drones');
     check('optT3Now', 't3Now');
@@ -318,7 +322,7 @@ const Settings = (() => {
     look: () => { for (const k of ['art', 'light', 'hours', 'bubbles', 'garbage', 'ghosts', 'lanterns', 'lamps', 'quiet', 'caption', 'cardSize']) DEFS[k].set(DEFS[k].def()); Motion.set(null); MapView.invalidate(); MapView.kick(); },
     sound: () => { for (const k of ['sound', 'often', 'volCity', 'volAlerts', 'volVoices', 'volMusic']) DEFS[k].set(DEFS[k].def()); },
     projects: () => { DEFS.rest.set([]); DEFS.away.set(''); },
-    links: () => { DEFS.explorer.set(false); DEFS.wizard.set(''); DEFS.wizardOpen.set('app'); DEFS.tiles.set('both'); DEFS.t3Settle.set(true); },
+    links: () => { DEFS.explorer.set(false); DEFS.wizard.set(''); DEFS.wizardOpen.set('app'); DEFS.tiles.set('both'); DEFS.t3Settle.set(true); DEFS.setupsUpdate.set(false); },
     t3: () => { for (const k of ['t3Mark', 't3Task', 't3Drones', 't3Now', 'oneMost']) DEFS[k].set(DEFS[k].def()); },
   };
   /* The controls guide, shown or hidden; the ? key opens Settings on it (UX inspection, F1.3: nothing on a first visit
@@ -405,6 +409,8 @@ const Settings = (() => {
     choiceRow($('#optTiles'), T3.TILES, T3.tiles(), v => set('tiles', v));
     $('#t3Watch').textContent = T3.watchWords();                   // the watcher (0.1.93, T3 Connection Research, Round 2, W2)
     $('#optT3Settle').checked = T3.settles();
+    $('#optSetupsUpdate').checked = Setups.auto();
+    const sn = $('#setupsNote'); sn.textContent = Setups.autoNote(); sn.hidden = !sn.textContent;   // what stands in the switch's way
     $('#tilesNote').textContent = T3.TILE_NOTES[T3.tiles()];
     const L = T3.look();                                            // T3 at work (0.2.9)
     choiceRow($('#optT3Mark'), T3.MARKS, L.mark, v => set('t3Mark', v));

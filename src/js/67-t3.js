@@ -414,13 +414,16 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.tracks, d.leaving, d.oneClick, d.setup, d.skill]]);
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.trying, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.tracks, d.leaving, d.oneClick, d.setup, d.updating, d.updated, d.updateFailed, d.skill]]);
         moved = !watched || watched.sig !== sig;
         watched = { at: d.at, setup: d.setup, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
           attacking: d.attacking === 1, going: d.going === 1, letting: d.letting === 1, tuning: d.tuning === 1, using: d.using === 1, trying: d.trying === 1, reviewing: d.reviewing === 1, several: d.several === 1, ultracode: d.ultracode === 1, committing: d.committing === 1, readFirst: d.readFirst === 1, waving: d.waving === 1, pulling: d.pulling === 1, leaving: d.leaving === 1, stopping: d.stopping === 1, answering: d.answering === 1, chats: d.chats === 1, files: d.files === 1, pictures: d.pictures === 1, docs: d.docs === 1, tracks: d.tracks === 1, oneClick: d.oneClick === 1, attacks, folders, branches, env: threadSlug(d.env), msig };
         organized(Array.isArray(d.organized) ? d.organized : []);
         if (typeof ClaudeInbox !== 'undefined' && Array.isArray(d.commits)) ClaudeInbox.madeByHand(d.commits);   // a commit you made yourself leaves the card
+        /* setups that update themselves: whether this watcher takes a newer one, which it took this week, and what stopped a try */
+        const ups = k => (Array.isArray(d[k]) ? d[k].filter(x => x && typeof x.id === 'string' && typeof x.at === 'number') : []);
+        watched.updates = d.updating === 1 ? { done: ups('updated').filter(x => typeof x.to === 'number'), failed: ups('updateFailed').filter(x => typeof x.setup === 'number' && typeof x.why === 'string') } : null;
         watched.skill = d.skill && typeof d.skill.version === 'string' && typeof d.skill.at === 'number' ? d.skill : null;   // the city's skill on claude.ai
         watched.cafe = d.cafe === 1;                                         // it writes the cafe's talks
         if (typeof Cafe !== 'undefined') Cafe.fromWatch(d.cafe === 1 ? d.cafeState || {} : null, d.at, !!d.running);
@@ -440,6 +443,8 @@ const T3 = (() => {
   /* The number of the T3 setup that runs on this PC (Setups), as its watcher says it: 0 from one that says none, null
      while no watcher is heard from. */
   const setupHere = () => (watchLive() ? watched.setup || 0 : null);
+  /* What the watcher says of setups that update themselves (Setups): null from one that takes none, or none heard from. */
+  const updates = () => (watchLive() ? watched.updates : null);
   /* The city's skill as claude.ai has it, as this PC last saw it: { version, at, github }, null with no word of it. */
   const skillHere = () => (watchLive() ? watched.skill || null : null);
   /* Whether a thread is an attack's merge chat, as the watcher knows its attacks. */
@@ -1470,7 +1475,7 @@ const T3 = (() => {
     threadsOf, latest, originOf, originEl, stateOf, whereOf, openThread, openHere, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits, missesCommits,
     watched: () => (watchLive() ? watched : null), watchedThread, isSettled, settledSince, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
-    mergeChat, setupHere, skillHere,
+    mergeChat, setupHere, updates, skillHere,
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
     viewChats, chatOf, keepsChats, onChat: fn => chatSubs.add(fn), stopTurn, changeAgent, bringsFiles, bringFile, T3_WINDOW,          // whole conversations, in a leader's panel
     closed: () => !!(watchLive() && !watched.running), stopped, watching: () => watchLive(), heardAt: () => (watched ? watched.at : 0),

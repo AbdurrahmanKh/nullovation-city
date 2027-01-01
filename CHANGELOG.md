@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.3 (2027-01-01)
+
+The setups on your PC update themselves, once you allow it (his task "Let the T3 and Claude Code setups update themselves").
+- **A newer setup runs by itself:** the T3 watcher takes a newer T3 or Claude Code setup from the city's repository on GitHub and runs it as your double-click would, keeping the folder.
+- **You allow it once:** off until then, on an old setup's line under the logo ("or let the setups update themselves") or in Settings, Links, which also turns it off.
+- **Really yours:** only from the repository's `main`, at the address written in the installed setup. Never from the Claude folder, never another file, never a lower number.
+- **You hear of it:** whoever holds the reports says once that a setup updated itself. A try that failed brings the old line back, with why.
+- **The T3 setup** runs by hand one last time, since the watcher from before takes no newer setup. A PC with no T3 setup still runs the Claude Code one by hand.
+
 ## 1.2.2 (2027-01-01)
 
 The setups you download are lighter (his task "optimize the file size of the T3 link script", T3 Script Size, Round 1).

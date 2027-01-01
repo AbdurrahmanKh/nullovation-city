@@ -8,12 +8,15 @@ JSON file per session into a folder; the city reads that folder, once you connec
     double-click it                                               ask which folder, then add the hooks
     python nullovation-claude-status.py --install --folder PATH   add the hooks, writing to that folder
     python nullovation-claude-status.py --install                 the same, keeping the folder already set
+    python nullovation-claude-status.py --install --update        the same, only where the hooks are set up already
     python nullovation-claude-status.py --uninstall               take the hooks out again
     python nullovation-claude-status.py --status                  list what the folder holds now
 
 Run with no arguments (a double-click, when .py files open with Python), it asks which folder Claude Code should
 write to, starting at the one already set, then installs and waits for Enter before the window closes, so the result
-stays on screen; --no-pause skips the wait. Running it again moves the hooks to the folder picked.
+stays on screen; --no-pause skips the wait. Running it again moves the hooks to the folder picked. --update is how a
+newer setup runs by itself, once you allowed that in the city: it keeps the folder, leaves your clipboard alone, and does
+nothing on a PC where the hooks were never set up.
 
 --install copies this script to ~/.claude/hooks/nullovation-city-status.py and points the hooks there, so the file
 you downloaded can be deleted afterwards. It keeps every other setting and hook as it is, saves the settings file as
@@ -564,7 +567,7 @@ def handler(state, script, folder):
             'async': True, 'timeout': 10}
 
 
-def install(folder):
+def install(folder, quiet=False):
     folder = pathlib.Path(folder).expanduser().resolve()
     path = settings_path()
     try:
@@ -617,7 +620,7 @@ def install(folder):
     print('  Sessions are written to this folder:')
     print('    ' + str(folder))
     print('In Nullovation City, Settings, Links, Claude Code at work must watch that same folder.')
-    if os.name == 'nt':
+    if os.name == 'nt' and not quiet:             # never by itself: the clipboard is yours
         try:
             import subprocess
             subprocess.run(['clip'], input=str(folder).encode('utf-16-le'), check=True)
@@ -688,6 +691,9 @@ def main(argv):
         code = uninstall()
     elif '--status' in argv:
         code = status(folder)
+    elif '--update' in argv and current_folder() is None:
+        print('Claude Code at work is not set up on this PC, so there is nothing to update.')
+        code = 1
     else:                                          # --install, or nothing at all, as from a double-click
         asking = '--ask' in argv or (not argv and sys.stdin is not None and sys.stdin.isatty())
         picked = ask_folder(folder) if asking else folder
@@ -695,7 +701,7 @@ def main(argv):
             print('Nothing changed.')
             code = 0
         else:
-            code = install(picked)
+            code = install(picked, quiet='--update' in argv)
     if '--no-pause' not in argv and sys.stdin is not None and sys.stdin.isatty():
         try:
             input('\nPress Enter to close.')
