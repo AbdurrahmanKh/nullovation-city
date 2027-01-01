@@ -220,7 +220,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, contextlib, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 27                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 28                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -3552,6 +3552,10 @@ def iso_ms(s):
 # by its model's price.
 
 USAGE_FILE = 't3-usage.json'                  # in AppData: the windows as last seen, the weeks and the sessions out
+USAGE_KEPT = 2                                # its v: a file without it may hold every Claude's words as T3's first one's (until 1.3.14)
+# Which Claude a line of T3's log is from. Its provider is the kind of agent, "claudeAgent" for every Claude; the account
+# is in the session's id: provider-session:provider-instance:claudeAgent_work:thread:...
+LOG_ACCOUNT = re.compile(r'^provider-session:provider-instance:([^:]+):')
 USAGE_WEEKS = 12                              # how many weeks are kept
 USAGE_OUTS = 40                               # and how many sessions that ran out
 WINDOWS = {'five_hour': 'session', 'seven_day': 'week'}
@@ -3617,6 +3621,11 @@ def account_skill():
     return {'version': version, 'at': at, 'github': any(isinstance(r, dict) and 'nullovation-city' in json.dumps(r.get('source') or '').lower() for r in rows or [])}
 
 
+def minute(ms):
+    """When a window starts over, to the minute: Claude says it a moment apart from one reply to the next."""
+    return round(ms / 60000) * 60000
+
+
 class UsageOf:
     """One Claude account's usage (Claude Account, Round 1, A2): its session and its week as Claude last said them, and
     each folder's part of its week, from its own transcripts."""
@@ -3634,10 +3643,12 @@ class UsageOf:
     def kept(self):
         return {'at': self.seen, 'windows': self.windows, 'weeks': self.weeks, 'outs': self.outs}
 
-    def take(self, name, used, resets, out, at):
+    def take(self, name, used, resets, out, at, cache=False):
         """One word of Claude's on a window. Sessions running side by side say theirs a moment apart and out of order, so
-        within one window the highest counts, until it falls by more than USAGE_DROP: Claude started it over early."""
-        resets = round(resets / 60000) * 60000
+        within one window the highest counts, until it falls by more than USAGE_DROP: Claude started it over early. From
+        T3's cache a fall says nothing: T3 brings it up to date a window at a time, so the session in it can be hours
+        older than its checkedAt."""
+        resets = minute(resets)
         used = 100 if out else min(100, max(0, round(used)))
         if name == 'week':
             k = str(resets)
@@ -3646,9 +3657,9 @@ class UsageOf:
         had = self.windows.get(name)
         if used >= 100 and not any(o['resets'] == resets and o.get('week', False) == (name == 'week') for o in self.outs):
             self.outs = sorted(self.outs + [{'at': at, 'resets': resets, **({'week': True} if name == 'week' else {})}], key=lambda o: o['at'])[-USAGE_OUTS:]
-        if had and at < had.get('at', 0):
+        if had and (at < had.get('at', 0) or cache and resets < had['resets']):
             return
-        if had and had['resets'] == resets and had['used'] - used <= USAGE_DROP:
+        if had and had['resets'] == resets and (cache or had['used'] - used <= USAGE_DROP):
             used = max(used, had['used'])
         self.windows[name] = {'used': used, 'resets': resets, 'at': at}
 
@@ -3673,13 +3684,14 @@ class UsageOf:
 
 class Usage:
     """How much of Claude is used, each of T3's Claudes apart (Claude Account, Round 1, A2): two accounts have a session
-    and a week each, so one's words never count for the other. T3's log names the Claude on every line, and T3 keeps a
-    cache for each."""
+    and a week each, so one's words never count for the other. T3's log names the account in every line's session, and T3
+    keeps a cache for each."""
     def __init__(self, budget=USAGE_READ):
         self.budget = budget
         kept = load_json(usage_path()) or {}
         by = kept.get('by') if isinstance(kept.get('by'), dict) else {FIRST_CLAUDE: kept}      # a file from before there were two: T3's first Claude's
         self.by = {k: UsageOf(v) for k, v in by.items() if SLUG.match(str(k))}
+        self.mend = bool(kept) and kept.get('v') != USAGE_KEPT
         self.seen = max([a.seen for a in self.by.values()] + [0])
         self.wrote = ''
         self.logs = {}                            # a log's path -> how far it is read
@@ -3703,7 +3715,11 @@ class Usage:
 
     # --- the session and the week ---
     def limits(self):
-        found, start, homes = [], self.seen, self.homes_now()
+        found, homes, was = [], self.homes_now(), None
+        if self.mend and len(homes) > 1:          # every Claude's words counted for the first: read again from the log
+            a = self.of(FIRST_CLAUDE)
+            was, a.windows, a.seen, self.seen = a.windows, {}, 0, 0
+        self.mend, start = False, self.seen
         d = t3_home() / 'userdata' / 'logs' / 'provider'
         for f in (d.iterdir() if d.is_dir() else ()):
             if '.log' not in f.name:
@@ -3720,7 +3736,10 @@ class Usage:
             if had is None or st.st_size < had:                       # new, or T3 started the log over
                 had = 0
             lines, self.logs[key] = whole_lines(f, had)
-            found += [e for e in map(self.event, lines) if e and e[0] in homes]
+            for e in map(self.event, lines):
+                who = e and (e[0] or (FIRST_CLAUDE if len(homes) == 1 else ''))      # one that names no account counts only where there is one
+                if who in homes:
+                    found.append((who, e[1], e[2], False))
         for k in homes:
             try:
                 f, a = t3_home() / 'caches' / (k + '.json'), self.of(k)
@@ -3729,49 +3748,69 @@ class Usage:
                     a.cache_at = at
                     e = self.cached(load_json(f))
                     if e:
-                        found.append((k,) + e)
+                        found.append((k, *e, True))
             except OSError:
                 pass
-        for k, at, windows in sorted(found, key=lambda e: e[1]):
+        for k, at, windows, cache in sorted(found, key=lambda e: e[1]):
             a = self.of(k)
             for name, used, resets, out in windows:
-                a.take(name, used, resets, out, at)
+                a.take(name, used, resets, out, at, cache)
             a.seen = max(a.seen, at)
             self.seen = max(self.seen, at)
-        if found:
+        if was is not None:
+            self.sort_out(was, found)
+        if found or was is not None:
             self.keep()
+
+    def sort_out(self, was, found):
+        """What the first Claude was given of another's goes, known by when its window starts over: one that another
+        account says and the first never did. What the log no longer holds stays as it was kept."""
+        said = lambda mine: {(name, minute(resets)) for k, _, windows, _ in found if (k == FIRST_CLAUDE) == mine for name, _, resets, _ in windows}
+        strays, a = said(False) - said(True), self.of(FIRST_CLAUDE)
+        a.weeks = {k: v for k, v in a.weeks.items() if ('week', int(k)) not in strays}
+        a.outs = [o for o in a.outs if ('week' if o.get('week') else 'session', o['resets']) not in strays]
+        for name, w in was.items():
+            if name not in a.windows and (name, w['resets']) not in strays:
+                a.windows[name] = w
+                a.seen = max(a.seen, w.get('at', 0))
+                self.seen = max(self.seen, a.seen)
 
     @staticmethod
     def event(line):
-        """A rate_limit_event in T3's log, as (the Claude that said it, when, its windows)."""
+        """A rate_limit_event in T3's log, as (the account that said it, when, its windows); '' for one that names none."""
         if b'"rate_limit_event"' not in line:
             return None
         try:
             d = json.loads(line[line.index(b'{'):])
+            if d.get('provider', FIRST_CLAUDE) != FIRST_CLAUDE:   # the kind of agent, and every Claude's is the first one's id
+                return None
             pay = d['event']['payload']
             info = pay['rate_limit_info']
             at = iso_ms(pay.get('written_at')) or iso_ms(line[1:25].decode('ascii', 'ignore'))
             got = [(WINDOWS[k], float(w['utilization']) * 100, int(w['resetsAt']) * 1000, w.get('status') == 'rejected')
                    for k, w in (info.get('unifiedWindows') or {}).items() if k in WINDOWS and isinstance(w, dict) and w.get('resetsAt')]
-            who = d.get('provider') if isinstance(d.get('provider'), str) and SLUG.match(d['provider']) else FIRST_CLAUDE
-            return (who, at, got) if at and got else None
+            who = LOG_ACCOUNT.match(str(d.get('providerSessionId') or ''))
+            return (urllib.parse.unquote(who.group(1)) if who else '', at, got) if at and got else None
         except Exception:
             return None
 
     @staticmethod
     def cached(d):
-        """T3's own cache of them, for a PC whose log says nothing yet."""
+        """T3's own cache of them, for a PC whose log says nothing yet. A session at 0 with no time to start over is none
+        running: one that is over already."""
         u = d.get('usageLimits') if isinstance(d, dict) else None
         if not isinstance(u, dict):
             return None
-        got = []
+        got, at = [], iso_ms(u.get('checkedAt'))
         for w in u.get('windows') or []:
-            if isinstance(w, dict) and w.get('id') in WINDOWS and isinstance(w.get('usedPercent'), (int, float)) and iso_ms(w.get('resetsAt')):
+            if isinstance(w, dict) and w.get('id') == 'five_hour' and w.get('usedPercent') == 0 and not w.get('resetsAt'):
+                got.append(('session', 0.0, at - 60000, False))
+            elif isinstance(w, dict) and w.get('id') in WINDOWS and isinstance(w.get('usedPercent'), (int, float)) and iso_ms(w.get('resetsAt')):
                 got.append((WINDOWS[w['id']], float(w['usedPercent']), iso_ms(w['resetsAt']), w['usedPercent'] >= 100))
-        return (iso_ms(u.get('checkedAt')), got) if got and iso_ms(u.get('checkedAt')) else None
+        return (at, got) if got and at else None
 
     def keep(self):
-        body = json.dumps({'at': self.seen, 'by': {k: a.kept() for k, a in self.by.items() if a.windows}}, sort_keys=True)
+        body = json.dumps({'v': USAGE_KEPT, 'at': self.seen, 'by': {k: a.kept() for k, a in self.by.items() if a.windows}}, sort_keys=True)
         if body == self.wrote:
             return
         self.wrote = body

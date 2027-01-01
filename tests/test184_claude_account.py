@@ -5,7 +5,7 @@ T3's default too, and leaves a thread that runs on its own; each account's usage
 in the Claude menu, one press for T3's next Claude; the model list is that account's, a thread's row names its own, and
 with one Claude nothing shows. First the helper and the watcher against a T3 held in memory (fake_t3.py), then the city
 with a Claude folder held in memory."""
-import json, os, pathlib, struct, time, zlib
+import json, os, pathlib, runpy, struct, time, zlib
 from playwright.sync_api import sync_playwright
 from testkit import Helper, FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, until, work_dir, ready
 from fake_t3 import FakeT3
@@ -141,28 +141,56 @@ ok('a new talk with a picture starts on the account he picked too', a.get('ok') 
 NOW = int(time.time()); HR, D = 3600, 86400
 iso = lambda s: time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(s))
 S_END, W_END, W2_END = (NOW // 60) * 60 + 2 * HR, (NOW // 60) * 60 + 3 * D, (NOW // 60) * 60 + 5 * D
-def event(who, at, session, week, w_end):
-    return '[' + iso(at) + '] NTIVE: ' + json.dumps({'provider': who, 'event': {'payload': {'type': 'rate_limit_event', 'rate_limit_info': {'status': 'allowed', 'unifiedWindows': {
+def event(who, at, session, week, w_end, kind='claudeAgent', named=True):
+    # as T3 writes it: provider is the kind of agent, the same for every Claude, and the account is in the session's id
+    return '[' + iso(at) + '] NTIVE: ' + json.dumps({'provider': kind, 'protocol': 'claude-agent-sdk.query', **({'providerSessionId': 'provider-session:provider-instance:' + who + ':thread:mcp%3Aone:two'} if named else {}), 'event': {'payload': {'type': 'rate_limit_event', 'rate_limit_info': {'status': 'allowed', 'unifiedWindows': {
         'five_hour': {'utilization': session, 'resetsAt': S_END, 'status': 'allowed'}, 'seven_day': {'utilization': week, 'resetsAt': w_end, 'status': 'allowed'}}}, 'written_at': iso(at)}}}) + '\n'
 def msg(mid, cwd, out):
     return json.dumps({'type': 'assistant', 'timestamp': iso(NOW - 60), 'cwd': cwd, 'message': {'id': mid, 'model': 'claude-opus-5-5', 'usage': {'input_tokens': 0, 'output_tokens': out}}}) + '\n'
-(logs / 'events.one.log').write_text(event(MINE, NOW - 600, .70, .63, W_END) + event(WORK, NOW - 500, .12, .06, W2_END) + event('codex', NOW - 400, .99, .99, W_END), encoding='utf-8')
+(logs / 'events.one.log').write_text(event(MINE, NOW - 600, .70, .63, W_END) + event(WORK, NOW - 500, .12, .06, W2_END) + event('codex', NOW - 400, .99, .99, W_END, kind='codex') + event(WORK, NOW - 300, .98, .98, W_END, named=False), encoding='utf-8')
 (t3.home / '.claude' / 'projects' / 'a' / 's1.jsonl').write_text(msg('m1', 'C:\\Work\\Garden', 300) + msg('m2', 'C:\\Work\\Other', 100), encoding='utf-8')
 (work_home / 'projects' / 'b' / 's2.jsonl').write_text(msg('m3', 'C:\\Work\\Office', 500), encoding='utf-8')
 u = look().get('usage') or {}
 by = (u.get('by') or {}).get(WORK) or {}
 ok('the usage is T3\'s first Claude\'s, by its own words only', u.get('account') == MINE and u['session']['used'] == 70 and u['week'] == {'used': 63, 'resets': W_END * 1000}, u)
-ok('the other Claude\'s is kept apart, with a week of its own; another agent\'s words count for nobody', by.get('session', {}).get('used') == 12 and by.get('week') == {'used': 6, 'resets': W2_END * 1000} and list(u['by']) == [WORK], u.get('by'))
+ok('the other Claude\'s is kept apart, with a week of its own; another agent\'s words, and those that name no account, count for nobody', by.get('session', {}).get('used') == 12 and by.get('week') == {'used': 6, 'resets': W2_END * 1000} and list(u['by']) == [WORK], u.get('by'))
 ok('each account\'s part by folder comes from its own transcripts', {x['folder']: x['n'] for x in u['parts']} == {'C:\\Work\\Garden': 750, 'C:\\Work\\Other': 250} and {x['folder']: x['n'] for x in by['parts']} == {'C:\\Work\\Office': 1000}, (u.get('parts'), by.get('parts')))
 (caches / (WORK + '.json')).write_text(json.dumps({'usageLimits': {'checkedAt': iso(NOW - 20), 'windows': [{'id': 'five_hour', 'usedPercent': 31, 'resetsAt': iso(S_END)}, {'id': 'seven_day', 'usedPercent': 9, 'resetsAt': iso(W2_END)}]}}), encoding='utf-8')
 u = look()['usage']
 ok('T3\'s own cache of an account counts for that account alone', u['by'][WORK]['session']['used'] == 31 and u['by'][WORK]['week']['used'] == 9 and u['session']['used'] == 70 and u['week']['used'] == 63, u)
 kept = json.loads((t3.local / 'Nullovation City' / 't3-usage.json').read_text(encoding='utf-8'))
 ok('kept by account, in AppData', set(kept.get('by') or {}) == {MINE, WORK}, kept)
-(t3.local / 'Nullovation City' / 't3-usage.json').write_text(json.dumps({'at': kept['at'], **kept['by'][MINE]}), encoding='utf-8')
+# 1.3.13 took every Claude's words for T3's first one's: what it kept is put right from the log, once
+mixed = {'at': NOW * 1000, 'by': {
+    MINE: {'at': (NOW - 5) * 1000, 'outs': [{'at': (NOW - 900) * 1000, 'resets': (S_END - 9 * HR) * 1000}, {'at': (NOW - 90) * 1000, 'resets': W2_END * 1000, 'week': True}],
+           'weeks': {str((W_END - 7 * D) * 1000): 72, str(W_END * 1000): 63, str(W2_END * 1000): 6},
+           'windows': {'session': {'at': (NOW - 5) * 1000, 'resets': S_END * 1000, 'used': 12}, 'week': {'at': (NOW - 5) * 1000, 'resets': W2_END * 1000, 'used': 6}}},
+    WORK: {'at': (NOW - 5 * HR) * 1000, 'outs': [], 'weeks': {str(W2_END * 1000): 6}, 'windows': {'week': {'at': (NOW - 5 * HR) * 1000, 'resets': W2_END * 1000, 'used': 6}}}}}
+at_kept = t3.local / 'Nullovation City' / 't3-usage.json'
+at_kept.write_text(json.dumps(mixed), encoding='utf-8'); (caches / (WORK + '.json')).unlink()
+u = look()['usage']; by = (u.get('by') or {}).get(WORK) or {}
+ok('a file kept by 1.3.13: the first Claude has its own session and week back', u['session']['used'] == 70 and u['week'] == {'used': 63, 'resets': W_END * 1000}, u)
+ok('its weeks and what ran out are its own, and the older ones stay', [w['used'] for w in u['weeks']] == [72, 63] and [o['resets'] for o in u['outs']] == [(S_END - 9 * HR) * 1000], (u['weeks'], u['outs']))
+ok('and the other one has the session it was missing', by.get('session', {}).get('used') == 12 and by.get('week') == {'used': 6, 'resets': W2_END * 1000}, by)
+once = json.loads(at_kept.read_text(encoding='utf-8')); u = look()['usage']
+ok('put right once: the next start reads it as it is', once.get('v') == 2 and json.loads(at_kept.read_text(encoding='utf-8')) == once and u['week']['used'] == 63, once)
+# an account T3 asked about with no session running: it has one at 0, over, rather than none
+at_kept.write_text(json.dumps({**once, 'by': {MINE: once['by'][MINE]}}), encoding='utf-8')
+(logs / 'events.one.log').write_text(event(MINE, NOW - 600, .70, .63, W_END), encoding='utf-8')
+(caches / (WORK + '.json')).write_text(json.dumps({'usageLimits': {'checkedAt': iso(NOW - 20), 'windows': [{'id': 'five_hour', 'usedPercent': 0}, {'id': 'seven_day', 'usedPercent': 9, 'resetsAt': iso(W2_END)}]}}), encoding='utf-8')
+u = look()['usage']; s = u['by'][WORK].get('session') or {}
+ok('an account with no session running says so', s.get('used') == 0 and s.get('resets', 1e15) <= NOW * 1000 and u['by'][WORK]['week']['used'] == 9, u['by'])
+at_kept.write_text(json.dumps({'at': kept['at'], **kept['by'][MINE]}), encoding='utf-8')
 (logs / 'events.one.log').unlink(); (caches / (WORK + '.json')).unlink()
 u = look()['usage']
 ok('what a watcher from before kept is T3\'s first Claude\'s', u['account'] == MINE and u['week']['used'] == 63 and 'by' not in u, u)
+
+# what ran out of usage waits for its own account's hour (his task "Show a usage meter for each Claude account")
+space = runpy.run_path(str(Helper.SCRIPT), run_name='helper')
+reader = next(c for c in space.values() if isinstance(c, type) and 'usage_back' in vars(c))
+said = {MINE: {'account': MINE, 'week': {'used': 100, 'resets': W_END * 1000}}, WORK: {'account': WORK, 'session': {'used': 100, 'resets': S_END * 1000}, 'week': {'used': 6, 'resets': W2_END * 1000}}}
+one = object.__new__(reader); one.usage = type('Said', (), {'now': lambda self, first=None: said.get(first) or said[MINE]})()
+ok('each account waits for its own usage, and one nothing is known of for no other\'s', [one.usage_back(k) for k in (MINE, WORK, 'claudeAgent_gone')] == [W_END * 1000, S_END * 1000, None], [one.usage_back(k) for k in (MINE, WORK, 'claudeAgent_gone')])
 
 # ---------- the city ----------
 src = (ROOT / 'tests' / 'test102_attack_experience.py').read_text(encoding='utf-8')

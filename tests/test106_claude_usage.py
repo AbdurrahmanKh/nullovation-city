@@ -27,7 +27,7 @@ H, D = 3600, 86400
 iso = lambda s: time.strftime('%Y-%m-%dT%H:%M:%S.000Z', time.gmtime(s))
 S_END, W_END = (NOW // 60) * 60 + 2 * H, (NOW // 60) * 60 + 3 * D
 def event(at, session, week, s_end=S_END, w_end=W_END, status='allowed'):
-    return '[' + iso(at) + '] NTIVE: ' + json.dumps({'provider': 'claudeAgent', 'event': {'payload': {'type': 'rate_limit_event', 'rate_limit_info': {'status': status, 'unifiedWindows': {
+    return '[' + iso(at) + '] NTIVE: ' + json.dumps({'provider': 'claudeAgent', 'providerSessionId': 'provider-session:provider-instance:claudeAgent:thread:one:two', 'event': {'payload': {'type': 'rate_limit_event', 'rate_limit_info': {'status': status, 'unifiedWindows': {
         'five_hour': {'utilization': session, 'resetsAt': s_end, 'status': status}, 'seven_day': {'utilization': week, 'resetsAt': w_end, 'status': 'allowed'}}}, 'written_at': iso(at)}}}) + '\n'
 def look():
     r = Helper(env)('watch', '--once')
@@ -63,6 +63,11 @@ try:
         {'id': 'five_hour', 'usedPercent': 21, 'resetsAt': iso(S_END)}, {'id': 'seven_day', 'usedPercent': 18, 'resetsAt': iso(W_END)}, {'id': 'seven_day_fable', 'usedPercent': 90, 'resetsAt': iso(W_END)}]}}), encoding='utf-8')
     u, d, err = look()
     ok("T3's own cache counts when it is newer, one model's own week left out", u['session']['used'] == 21 and u['week']['used'] == 18, u)
+    # T3 brings its cache up to date a window at a time: a session it left at 0 is old, not one Claude started over early
+    (t3home / 'caches' / 'claudeAgent.json').write_text(json.dumps({'usageLimits': {'checkedAt': iso(NOW - 10), 'windows': [
+        {'id': 'five_hour', 'usedPercent': 0, 'resetsAt': iso(S_END)}, {'id': 'seven_day', 'usedPercent': 19, 'resetsAt': iso(W_END)}]}}), encoding='utf-8')
+    u, d, err = look()
+    ok("a session T3's cache left behind at 0 takes nothing from the one Claude said", u['session'] == {'used': 21, 'resets': S_END * 1000} and u['week']['used'] == 19, u)
     # the parts
     (projects / 'a' / 's1.jsonl').write_text(json.dumps({'type': 'user', 'message': 'hello "usage" "assistant"'}) + '\n' + msg('m1', A, 10) + msg('m1', A, 400) + msg('old', A, 999999, at=W_END - 8 * D), encoding='utf-8')
     (projects / 'a' / 's1' / 'subagents' / 'x.jsonl').write_text(msg('m2', W, 100) + msg('m1', A, 400) + msg('z', A, 5000, model='<synthetic>'), encoding='utf-8')

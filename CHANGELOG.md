@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.14 (2027-01-02)
+
+Each Claude account shows its own usage again (his words: "I no longer see my 91% almost finished week, and work doesn't show the session").
+- **Your own week and session are back:** what Claude said on your second account was counted for the first, so its week took the place of yours, and the second account had no session.
+- **What was mixed up is put right by itself,** once, from T3's log: the session, the week, and the weeks in Reports.
+- **A session no longer falls to 0% for a moment** while it runs, which an old number of T3's could do.
+- **An account with no session running says so,** in place of no session line at all.
+- **The T3 setup has to run once more on the PC (28).**
+
 ## 1.3.13 (2027-01-02)
 
 Pick which Claude account the city uses, in the Claude menu (his task "Let me pick which Claude account the city uses", Claude Account, Round 1).
