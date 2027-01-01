@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.2.12 (2027-01-01)
+
+A setup's first failed try to update itself stays quiet (his task "Keep a first failed try quiet").
+- **A failed try:** when a setup cannot update itself, as when the internet is down for a moment, a calm line under the logo says why and that it tries again by itself within 10 minutes, with nothing to press.
+- **The third failed try:** only then come the red line with Get the setup and the maintenance call from whoever holds the reports.
+- **The count** is kept in this browser, so a reload does not start it again, and tries less than 5 minutes apart count as one.
+- **No setup has to run again for it.**
+
 ## 1.2.11 (2027-01-01)
 
 The leader's bubble shows only what needs you and news (his task "Remove working from the leader mini panel that opens when I click a leader bar to check for news.").

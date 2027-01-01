@@ -22,7 +22,9 @@
   browser, off until given: under the logo on an old setup's line, or in Settings, Links. With it on, an old setup is
   asked of the T3 watcher (t3/update-<id>.json, naming the setup and its number, never the script: the watcher takes
   that from the city's repository on GitHub itself). Meanwhile its line and the maintenance call wait; whoever holds
-  the reports says once it is done. A try the watcher says failed brings the line back, with why.
+  the reports says once it is done. A try the watcher says failed leaves a calm line, with why and that it tries again by itself; only
+  the third brings the old line and the maintenance call (his task "Keep a first failed try quiet": "It could say it will
+  try again, and call you only after a few tries have failed.").
 */
 const Setups = (() => {
   const ALL = [
@@ -49,10 +51,26 @@ const Setups = (() => {
   const word = () => (typeof T3 !== 'undefined' && T3.updates ? T3.updates() : null);   // the watcher's, from one that takes a newer setup
   const can = () => !!word();
   const stopped = x => { const w = word(); return (w && w.failed.find(f => f.id === x.id && f.setup === x.newest)) || null; };   // the try of it that failed, with why
+  /* How many tries of it failed, kept in this browser, each told from the last by when the watcher made it. A reload asks
+     at once, so tries close together count as one: a minute without internet is one failed try, however often you reload. */
+  const TRIES_KEY = 'nullovation-city:setupTries', CALL_AFTER = 3, CLOSE = ASK_AGAIN / 2;
+  let tries = (() => { try { const r = JSON.parse(localStorage.getItem(TRIES_KEY)); return r && typeof r === 'object' ? r : {}; } catch (e) { return {}; } })();   // a setup's id: { n, count, at }
+  function keepTries() { try { localStorage.setItem(TRIES_KEY, JSON.stringify(tries)); } catch (e) { /* this visit only */ } }
+  function failures(x) {
+    const no = stopped(x), t = tries[x.id], same = t && t.n === x.newest;
+    if (!no) return 0;
+    if (same && Math.abs((no.at || 0) - t.at) < CLOSE) return t.count;
+    tries[x.id] = { n: x.newest, count: same ? t.count + 1 : 1, at: no.at || 0 };
+    keepTries();
+    return tries[x.id].count;
+  }
+  /* One that failed and is tried again by itself: nothing for you to do yet. */
+  const trying = x => { const a = asked.get(x.id); return auto() && can() && !!stopped(x) && !(a && a.lost) && failures(x) < CALL_AFTER; };
   const coming = x => { const a = asked.get(x.id); return auto() && can() && !stopped(x) && !!a && a.n === x.newest && Date.now() - a.first < ON_ITS_WAY; };
   function setAuto(on) {
     try { if (on) localStorage.setItem(AUTO_KEY, '1'); else localStorage.removeItem(AUTO_KEY); } catch (e) { /* this visit only */ }
     asked.clear();
+    tries = {}; keepTries();
     check();
   }
   /* Asks the watcher for each old setup, all in one file, and again while one stays old. */
@@ -65,7 +83,7 @@ const Setups = (() => {
     if (due.length) {
       const id = uid('up');
       ClaudeWork.write('t3/update-' + id + '.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-update', version: 1, id, at: now, setups: due.map(x => ({ id: x.id, setup: x.newest })) }))
-        .catch(() => { for (const x of due) asked.get(x.id).first = 0; check(); });     // no writing there: its line says it is old, as before, and the ask waits its turn
+        .catch(() => { for (const x of due) Object.assign(asked.get(x.id), { first: 0, lost: true }); check(); });     // no writing there: its line says it is old, as before, and the ask waits its turn
     }
     again = setTimeout(check, 20e3);                   // a wait that ran out shows the line, and the next ask goes
   }
@@ -74,9 +92,9 @@ const Setups = (() => {
     toast('The setups update themselves from now on. Settings, Links turns it off.');
   }
   const updated = () => (word() || { done: [] }).done.filter(d => find(d.id) && !isOld(find(d.id)));   // those that updated themselves this week
-  /* What the reports' holder says: each old one that is not on its way, a page of its own, once for each number; each one
+  /* What the reports' holder says: each old one that is not on its way or tried again, a page of its own, once for each number; each one
      that updated itself this week, once; and the skill on claude.ai. */
-  const notices = () => [...ALL.filter(x => isOld(x) && !coming(x)).map(x => ({ key: 'setup:' + x.id + ':' + x.newest, act: { label: 'Get the setup', run: () => get(x.id) },
+  const notices = () => [...ALL.filter(x => isOld(x) && !coming(x) && !trying(x)).map(x => ({ key: 'setup:' + x.id + ':' + x.newest, act: { label: 'Get the setup', run: () => get(x.id) },
     line: 'Maintenance call: the ' + x.name + ' setup on this PC is old, ' + x.so + '. Get the new one and run it.' })),
     ...updated().map(d => ({ key: 'setup-done:' + d.id + ':' + d.to, back: true, line: 'Maintenance done: the ' + find(d.id).name + ' setup on this PC updated itself.' })),
     ...skillNotice()];
@@ -157,11 +175,13 @@ const Setups = (() => {
     const old = all.filter(x => !coming(x)), offer = !auto() && can(), is = skillState();   // one on its way has no line yet
     clearTimeout(waited);
     if (is === 'sent' && Date.now() - st.sent < GRACE_MS) waited = setTimeout(check, st.sent + GRACE_MS - Date.now() + 1000);      // no word by then: the line says so
-    const sig = JSON.stringify([old.map(x => [x.id, (stopped(x) || {}).why || '']), offer, updated().map(d => d.id + d.to), is && [is, T3.skillHere().version, T3.skillHere().github, st.thread, skillWords(is)]]);
+    const sig = JSON.stringify([old.map(x => [x.id, (stopped(x) || {}).why || '', trying(x)]), offer, updated().map(d => d.id + d.to), is && [is, T3.skillHere().version, T3.skillHere().github, st.thread, skillWords(is)]]);
     if (sig === shown) return;
     shown = sig;
     const box = $('#setupAlert');
-    box.replaceChildren(...old.map(x => { const no = stopped(x), l = line(x.id, 'The ' + x.name + ' setup on this PC is old, ' + x.so + '.' + (no ? ' It could not update itself: ' + no.why : ''), { label: 'Get the setup', run: () => get(x.id) });
+    box.replaceChildren(...old.map(x => { const no = stopped(x);
+      if (trying(x)) return line(x.id, 'The ' + x.name + ' setup on this PC is old and could not update itself yet: ' + no.why + ' It tries again by itself within ' + ASK_AGAIN / 60e3 + ' minutes.', null, true);
+      const l = line(x.id, 'The ' + x.name + ' setup on this PC is old, ' + x.so + '.' + (no ? ' It could not update itself: ' + no.why : ''), { label: 'Get the setup', run: () => get(x.id) });
       if (offer) l.append(h('span', null, ', or '), h('button', { class: 'linkish', 'data-allow': '', type: 'button', onclick: allow }, 'let the setups update themselves'));
       return l; }), ...skillLine(is));
     box.hidden = !old.length && !is;
