@@ -12,7 +12,7 @@ The file imported above is short: the rules that hold everywhere, and the list o
 - `art/`: how the buildings are drawn. `art/kit/` is the 256 px kit, `art/buildings/` has one script per building, `art/lots/` the park lots, `art/props/` the street props, `art/canon/` the original 128 px designs, `art/sources/` the stills a script starts from, and `art/projects/` the art for Abdurrahman's own projects, which git leaves out, and `art/app/` the app's icon. Scripts render into `art/out/`.
 - `tests/`: the passes, `tests/testkit.py` and `tests/run_tests.py`. `tools/`: `tools/pack.py`, `tools/pack_skill.py`, which packs the city's skill for claude.ai, and `tools/open_c.py`, which opens the pixel font's c in the city's copy from the upstream file in `tools/fonts/`.
 - `docs/`: `docs/nullovation-city-knowledge.md`, always loaded, its topics in `docs/knowledge/`, and the plans and reports. `.claude/rules/` has one note a topic, which names the code that belongs to it. `tools/knowledge.py` lists the topics and says what does not hold together.
-- The root keeps `build.py`, `index.html` (the page it builds), `sw.js` (the app's service worker, built beside the page since a worker only looks after its own folder), the docs and the config. New files go in their folder, never the root.
+- The root keeps `build.py`, `index.html` (the page it builds), `sw.js` (the app's service worker, built beside the page since a worker only looks after its own folder), the docs and the config, `.claude-plugin/` among it, from which claude.ai takes the city's skill. New files go in their folder, never the root.
 
 ## Setup, once per machine
 
@@ -83,6 +83,6 @@ The city's skill is in `.claude/skills/nullovation-city/`, where Claude Code loa
 
 - It has a version of its own, `metadata.version` in its header, apart from the city's: bump it with every change to the skill. Its `compatibility` line says which city versions its parts need, a few words each.
 - claude.ai turns a skill down past its limits: the description at most 1,024 characters, the `compatibility` line 500, the name 64. test17 checks them, and `tools/pack_skill.py` packs nothing past them. When a line is full, shorten what is there rather than leave a version out.
-- It is also the source of the skill on claude.ai, which Claude Code sessions outside this repo load. After changing it, `python3 tools/pack_skill.py` packs it as `nullovation-city.skill` into `AI-nullovation-city/`, one folder up, for Abdurrahman to upload; never zip it by hand.
+- It is also the source of the skill on claude.ai, which Claude Code sessions outside this repo load. After changing it, `python3 tools/pack_skill.py` packs it as `nullovation-city.skill` into `AI-nullovation-city/`, one folder up, for Abdurrahman to upload; never zip it by hand. claude.ai can also take it from this repository by itself (`docs/knowledge/skills.md`, On claude.ai by itself).
 
 `d-wizard`, for decision rounds, is not part of this repo: it has its own. Claude Code gets it from the personal skills folder (`~/.claude/skills/d-wizard/`), chats and Cowork from the claude.ai plugin.

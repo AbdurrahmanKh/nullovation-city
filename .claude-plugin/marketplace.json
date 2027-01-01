@@ -1,0 +1,14 @@
+{
+  "name": "nullovation-city",
+  "description": "Nullovation City's skill, for claude.ai to take from here by itself.",
+  "owner": { "name": "AbdurrahmanKh" },
+  "plugins": [
+    {
+      "name": "nullovation-city",
+      "description": "Writes tasks, plans and updates for Nullovation City, and designs its buildings.",
+      "source": "./.claude/skills/nullovation-city",
+      "strict": false,
+      "skills": ["./"]
+    }
+  ]
+}

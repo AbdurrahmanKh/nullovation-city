@@ -1,6 +1,6 @@
 """Pass 17: the source travels. No browser: it checks that the build, tests and art scripts work from any folder,
 that the archive carries what a new chat or Claude Code needs, and that applying an archive is safe."""
-import os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile
+import json, os, pathlib, re, shutil, subprocess, sys, tempfile, zipfile
 from testkit import ROOT, VERSION
 
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -108,6 +108,9 @@ names = [re.search(r'^name:\s*"?([\w-]+)"?', (ROOT / '.claude' / 'skills' / s / 
 skill_md = (ROOT / '.claude' / 'skills' / 'nullovation-city' / 'SKILL.md').read_text(encoding='utf-8')
 ver = re.search(r'^metadata:\n  version: "(\d+\.\d+\.\d+)"\n', skill_md, re.M)
 ok(f'the city\'s skill names a version of its own, as the d-wizard skill does ({ver and ver.group(1)})', ver is not None)
+market = json.loads((ROOT / '.claude-plugin' / 'marketplace.json').read_text(encoding='utf-8'))['plugins']
+ok(f'claude.ai can take the skill from this repository: one plugin, its folder the skill\'s, with no version, so every commit counts ({market})',
+   len(market) == 1 and market[0]['name'] == 'nullovation-city' and (ROOT / market[0]['source'] / 'SKILL.md').is_file() and market[0]['skills'] == ['./'] and 'version' not in market[0])
 ok(f'one skill for the city (0.1.72): tasks, plans, updates and building designs, where Claude Code loads it ({skills})',
    skills == ['nullovation-city'] and all(n and n.group(1) == s for n, s in zip(names, skills))
    and (ROOT / '.claude' / 'skills' / 'nullovation-city' / 'references' / 'builder.md').exists() and 'references/builder.md' in skill_md)

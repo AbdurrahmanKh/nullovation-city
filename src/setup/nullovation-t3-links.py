@@ -175,6 +175,10 @@ gave it. It works in a rushed attack only, and never on a round you began. How s
 anything outside the project's folder still wait for you, and what is waiting stays off the branch. Every task of an
 attack says for the report what changed and what you may want to change, once it is done.
 
+The watcher also says which version of the city's skill claude.ai has (his task "Update the city's skill on Claude.ai by
+itself"): Claude Code keeps a copy of your account's skills in ~/.claude, renewed as a session starts, and the version is
+read from there. It only reads, and asks claude.ai nothing.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -186,7 +190,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 16                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 17                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -2736,6 +2740,35 @@ def whole_lines(path, offset, most=None):
             data += more
     end = data.rfind(b'\n') + 1
     return data[:end].splitlines(), offset + end
+
+
+def account_skill():
+    """The city's skill as the claude.ai account has it: {version, at, github}, or None with none on this PC. Claude Code
+    copies the account's skills into ~/.claude/skills/synced/<account>/ and its plugins into ~/.claude/plugins/synced/
+    <account>/, and writes .last-complete-round there each time it looked: that is at, in ms. github: the account takes it
+    from the city's repository, as a marketplace. With several accounts, the one looked at last counts."""
+    rounds = {}
+    for kind in ('skills', 'plugins'):
+        for mark in (home() / '.claude' / kind / 'synced').glob('*/.last-complete-round'):
+            rounds.setdefault(mark.parent.name, {})[kind] = (mark.parent, int(mark.stat().st_mtime * 1000))
+    if not rounds:
+        return None
+    account = rounds[max(rounds, key=lambda a: max(at for _, at in rounds[a].values()))]
+    found = []
+    for kind, (folder, at) in account.items():
+        for pat in ('nullovation-city/SKILL.md',) if kind == 'skills' else ('[!.]*/SKILL.md', '[!.]*/skills/nullovation-city/SKILL.md'):
+            for f in folder.glob(pat):
+                with open(f, encoding='utf-8', errors='replace') as src:
+                    head = src.read(6000).split('\n---', 1)[0]
+                v = re.search(r'^\s+version:\s*["\']?(\d+(?:\.\d+)*)', head, re.M)
+                if v and re.search(r'^name:\s*["\']?nullovation-city["\']?\s*$', head, re.M):
+                    found.append((tuple(map(int, v.group(1).split('.'))), at, v.group(1)))
+    if not found:
+        return None
+    _, at, version = max(found)
+    kept = load_json(account['plugins'][0] / '.marketplaces.json') if 'plugins' in account else None
+    rows = kept.get('rows') if isinstance(kept, dict) else None
+    return {'version': version, 'at': at, 'github': any(isinstance(r, dict) and 'nullovation-city' in json.dumps(r.get('source') or '').lower() for r in rows or [])}
 
 
 class Usage:
@@ -5642,6 +5675,12 @@ class Watcher:
                 settles['usage'] = usage
         except Exception as e:
             watch_log('Reading the usage failed: ' + str(e))
+        try:
+            skill = account_skill()
+            if skill:
+                settles['skill'] = skill          # the version of the city's skill on claude.ai, as this PC last saw it
+        except Exception as e:
+            watch_log('Reading the skill failed: ' + str(e))
         settles['using'] = 1                      # this watcher reads it: the city says to run the setup again without
         settles['cafe'] = 1                       # it starts Claude on the Nullovation Cafe's talk, by the clock and when asked
         if not rt:

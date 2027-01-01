@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.1 (2027-01-01)
+
+The city's skill on claude.ai stays the newest (his task "Update the city's skill on Claude.ai by itself").
+- **claude.ai takes the skill by itself:** the repository is a plugin marketplace now. Add `AbdurrahmanKh/nullovation-city` once on claude.ai (Customize, Plugins, Add marketplace) with Sync automatically on, and remove the nullovation-city uploaded before.
+- **An old skill says so:** a line under the logo, and a word from whoever holds the reports, when claude.ai has an older version than the city's, with both versions. One on its way says nothing for the first hour.
+- **Update with Claude,** on that line: a T3 conversation uploads the newest skill, and asks for your yes. Once claude.ai takes it from the repository, the button is Open claude.ai instead.
+- **The T3 setup** runs once more on the PC, so its watcher reads which version of the skill claude.ai has.
+- **`tools/pack_skill.py --plugin <folder>`** lays the skill out as the plugin claude.ai keeps.
+
 ## 1.2.0 (2027-01-01)
 
 The city is 1.2.0, at Abdurrahman's word ("when this is all done, let the version be 1.2.0"), after the attack of 31 December, whose last task is 1.1.34. Nothing else changes in the tool; patches go on from here.

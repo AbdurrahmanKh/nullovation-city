@@ -70,6 +70,7 @@ Where the city is kept, the data model, storage keys, the data file, backups.
 | `nullovation-city:attackSeen` | The attacks over that you have looked at, so the button's tick goes, and since 1.0.25 a tile's (1.0.14; one by one since 1.0.25) |
 | `nullovation-city:t3Talks` | Talks sent from the city, by their T3 thread: the building's id, the question, the environment, kept 21 days (1.0.15) |
 | `nullovation-city:chatSent` | What you wrote in the leader's panel until T3 shows it, a day, and what was not sent and your answers to Claude's questions, 21 days (1.1.1) |
+| `nullovation-city:skill` | The skill's version this city has and when it came, and when Claude was sent to update the one on claude.ai, with its conversation |
 | `nullovation-city:chatLast` | The building last talked to, for the key left of 1 (1.1.1) |
 | `nullovation-city:attackFold` | `1` while the Attack section of the leader's panel is folded (1.1.27) |
 | `nullovation-city:chatFiles` | What each message sent from a leader's panel held, its pictures and files, by T3's id for the message, kept 20 days (1.1.12) |

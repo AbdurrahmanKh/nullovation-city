@@ -97,9 +97,10 @@ COVERS = [
     ('src/js/46-airship.js', (106,)), ('src/js/71-usage.js', (106,)), ('src/air/', (106, 17)),   # how much of Claude is used (1.0.18)
     ('src/setup/nullovation-folder-links.ps1', (12,)),
     ('.claude/skills/', (11, 17, 43, 45, 113, 119, 130, 149, 166)),
+    ('.claude-plugin/', (17,)),                                          # what claude.ai takes the skill from
 ]
 # the files the passes read; a change anywhere else is not theirs to check
-WATCHED = ['src', 'docs', 'tools', '.claude/skills', '.claude/rules', 'tests/*.py', 'art/**/*.py', 'art/**/*.md',
+WATCHED = ['src', 'docs', 'tools', '.claude/skills', '.claude/rules', '.claude-plugin', 'tests/*.py', 'art/**/*.py', 'art/**/*.md',
            'build.py', 'CHANGELOG.md', 'CLAUDE.md', 'README.md', 'requirements.txt', '.gitignore', '.nojekyll']
 
 

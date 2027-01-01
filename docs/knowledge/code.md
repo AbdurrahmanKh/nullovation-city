@@ -40,7 +40,8 @@ The root keeps only `build.py`, the docs and the config; everything else sits in
 - `art/`: the art pipeline (section 4). Nothing in it ships until it is installed into `src/buildings/`, or for the app's icon, `src/app/` (`art/app/icons.py --install`).
 - `tests/`: the passes; `testkit.py` for their shared paths, fixtures, test city and `until`; and `run_tests.py`, which builds, then runs the passes 12 at a time with one line per pass: `python3 tests/run_tests.py [9 16 ...]`, or `--changed` for the passes a change needs (Tests, below).
 - `tools/pack.py`: writes the source archive, and applies one back over a folder (section 8).
-- `tools/pack_skill.py` (26 December 2026): packs the city's skill as `nullovation-city.skill` into `AI-nullovation-city/`, one folder up, and packs nothing claude.ai would turn down (section 5, What claude.ai takes); `--check` only checks.
+- `tools/pack_skill.py` (26 December 2026): packs the city's skill as `nullovation-city.skill` into `AI-nullovation-city/`, one folder up, and packs nothing claude.ai would turn down (section 5, What claude.ai takes); `--check` only checks; `--plugin <folder>` lays it out for Claude Code's SavePlugin tool.
+- `.claude-plugin/marketplace.json`: what lets claude.ai take the skill from this repository by itself (`skills.md`).
 - `tools/open_c.py` and `tools/fonts/` (0.1.86): the script that opens the pixel font's C and c, and the upstream Latin file of Pixelify Sans it starts from.
 - `tools/prosemirror/` (0.3.34): `entry.js`, the parts of ProseMirror the city uses, and `build.py`, which bundles them into `src/js/05-prosemirror.js` from packages installed outside the repo, as its `README.md` says.
 - `CLAUDE.md`: the working rules for Claude Code. It imports `docs/nullovation-city-knowledge.md`, the copy of this file that travels with the source.

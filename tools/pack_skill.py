@@ -3,12 +3,15 @@
     python3 tools/pack_skill.py             write nullovation-city.skill into AI-nullovation-city/, one folder up
     python3 tools/pack_skill.py <folder>    write it into another folder
     python3 tools/pack_skill.py --check     only check it against the rules
+    python3 tools/pack_skill.py --plugin <folder>
+                                            lay it out in a folder as the plugin claude.ai keeps, for Claude Code's
+                                            SavePlugin tool
 
 The rules are the ones Anthropic's own skill-creator checks before an upload: only the header keys it knows, a name of
 at most 64 characters, a description of at most 1,024 with no angle brackets, a compatibility line of at most 500, and
 one SKILL.md. tests/test17_source.py checks them too, so a header that grew too long fails there first.
 On Windows, use `python` for `python3`."""
-import pathlib, re, sys, zipfile
+import json, pathlib, re, sys, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]          # the source folder: this script sits in tools/
 SKILL = ROOT / '.claude' / 'skills' / 'nullovation-city'
@@ -52,6 +55,28 @@ def problems(folder=SKILL):
     return found
 
 
+def content(p):
+    """A file as it goes up: a text file with LF line ends."""
+    data = p.read_bytes()
+    return data.replace(b'\r\n', b'\n') if p.suffix in ('.md', '.json', '.py') else data
+
+
+def plugin(dest, folder=SKILL):
+    """The skill as a plugin of its own name, the shape claude.ai keeps an uploaded one in; returns the plugin's folder."""
+    folder = pathlib.Path(folder)
+    out = pathlib.Path(dest).resolve() / folder.name
+    if out.exists():
+        sys.exit(f'{out} is there already: name a new folder.')
+    head = header((folder / 'SKILL.md').read_text(encoding='utf-8'))
+    (out / '.claude-plugin').mkdir(parents=True)
+    (out / '.claude-plugin' / 'plugin.json').write_text(json.dumps({'name': head['name'], 'description': head['description']}, indent=2) + '\n', encoding='utf-8')
+    for p in files(folder):
+        to = out / 'skills' / folder.name / p.relative_to(folder)
+        to.parent.mkdir(parents=True, exist_ok=True)
+        to.write_bytes(content(p))
+    return out
+
+
 def pack(folder=SKILL, dest=OUT):
     """Writes the package: the skill's folder at its top, its text files with LF line ends."""
     folder, dest = pathlib.Path(folder), pathlib.Path(dest)
@@ -59,10 +84,7 @@ def pack(folder=SKILL, dest=OUT):
     out = dest / f'{folder.name}.skill'
     with zipfile.ZipFile(out, 'w', zipfile.ZIP_DEFLATED) as z:
         for p in files(folder):
-            data = p.read_bytes()
-            if p.suffix in ('.md', '.json', '.py'):
-                data = data.replace(b'\r\n', b'\n')
-            z.writestr(zipfile.ZipInfo.from_file(p, f'{folder.name}/{p.relative_to(folder).as_posix()}'), data, zipfile.ZIP_DEFLATED)
+            z.writestr(zipfile.ZipInfo.from_file(p, f'{folder.name}/{p.relative_to(folder).as_posix()}'), content(p), zipfile.ZIP_DEFLATED)
     return out
 
 
@@ -73,6 +95,11 @@ if __name__ == '__main__':
         sys.exit('Not packed, claude.ai would turn it down:\n' + '\n'.join(f'- {w}' for w in wrong))
     head = header((SKILL / 'SKILL.md').read_text(encoding='utf-8'))
     print('ready for claude.ai: ' + ', '.join(f'{k} {len(head.get(k, ""))} of {most}' for k, most in LIMITS.items()))
-    if args != ['--check']:
+    if args[:1] == ['--plugin']:
+        if len(args) != 2:
+            sys.exit('Name the folder to write the plugin into: --plugin <folder>')
+        version = re.search(r'^  version: "([\d.]+)"$', (SKILL / 'SKILL.md').read_text(encoding='utf-8'), re.M).group(1)
+        print(f'version {version}, as a plugin in {plugin(args[1])}')
+    elif args != ['--check']:
         out = pack(dest=args[0] if args else OUT)
         print(f'packed {len(files(SKILL))} files into {out}')

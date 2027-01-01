@@ -26,6 +26,34 @@ d = json.loads((claude / 's1.json').read_text(encoding='utf-8'))
 ok(f'a session\'s file says it too, with its T3 thread ({d.get("setup")}, {d.get("thread")})', d.get('setup') == NUM['claude'] and d.get('thread') == 'mcp:t-1', d)
 ok(f'and its ask is the message, past the line T3 puts over it ({d.get("ask")})', d.get('ask') == 'tidy the css', d)
 
+# ---------- the skill on claude.ai: what the watcher reads of it, and the plugin Claude uploads ----------
+sys.path.insert(0, str(ROOT / 'tools'))
+import pack_skill
+def account():
+    r = subprocess.run([sys.executable, '-c', "import importlib.util, json, sys; s = importlib.util.spec_from_file_location('h', sys.argv[1]); m = importlib.util.module_from_spec(s); s.loader.exec_module(m); print(json.dumps(m.account_skill()))", str(SETUP['t3'])], env=env, capture_output=True, text=True, timeout=60)
+    return json.loads(r.stdout) if r.stdout else r.stderr
+SKILL = re.search(r'^  version: "([\d.]+)"', (pack_skill.SKILL / 'SKILL.md').read_text(encoding='utf-8'), re.M).group(1)
+ok('with no copy of the account\'s skills there is no word of it', account() is None)
+def synced(kind, account, path, version, at, name='nullovation-city'):
+    root = home / '.claude' / kind / 'synced' / account
+    if path:
+        (root / path).parent.mkdir(parents=True, exist_ok=True)
+        (root / path).write_text(f'---\nname: {name}\ndescription: x\nmetadata:\n  version: "{version}"\n---\n\n# x\n', encoding='utf-8')
+    root.mkdir(parents=True, exist_ok=True)
+    (root / '.last-complete-round').write_text('x'); os.utime(root / '.last-complete-round', (at, at))
+    return root
+synced('skills', 'a', 'nullovation-city/SKILL.md', '0.1.9', 1000)
+ok('the uploaded skill: its version, and when this PC looked', account() == {'version': '0.1.9', 'at': 1000000, 'github': False}, account())
+plug = synced('plugins', 'a', 'nullovation-city/SKILL.md', '0.1.10', 2000)
+synced('plugins', 'a', '.staging/SKILL.md', '9.0.0', 2000); synced('plugins', 'a', 'other/SKILL.md', '8.0.0', 2000, 'other')
+(plug / '.marketplaces.json').write_text(json.dumps({'rows': [{'name': 'My Uploads', 'source': {'source': 'claudeai'}}, {'name': 'x', 'source': {'source': 'github', 'repo': 'AbdurrahmanKh/nullovation-city'}}]}))
+ok('taken from the repository: the newer of the two, by number, and where from', account() == {'version': '0.1.10', 'at': 2000000, 'github': True}, account())
+synced('skills', 'b', 'nullovation-city/SKILL.md', '0.1.2', 3000)
+ok('with two accounts, the one looked at last', account()['version'] == '0.1.2', account())
+out = pack_skill.plugin(home / 'up')
+ok('the plugin to upload: its manifest and the whole skill', json.loads((out / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['name'] == 'nullovation-city'
+   and len([p for p in (out / 'skills' / 'nullovation-city').rglob('*') if p.is_file()]) == len(pack_skill.files(pack_skill.SKILL)))
+
 # ---------- the city ----------
 FAKE = (ROOT / 'tests' / 'test24_claude_work.py').read_text(encoding='utf-8').split('FAKE = """', 1)[1].split('"""', 1)[0]
 with sync_playwright() as p:
@@ -75,6 +103,52 @@ with sync_playwright() as p:
     js("() => window.__put('claude-setup.json', { app: 'nullovation-city', kind: 'claude-setup', setup: 0, at: Date.now() + 9e4 })")
     js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(1500)
     ok('an old one again has its line, and she does not say it twice', lines() == [L1] and say() is None, (lines(), say()))
+    # ---------- the skill on claude.ai ----------
+    js("(n) => window.__put('claude-setup.json', { app: 'nullovation-city', kind: 'claude-setup', setup: n, at: Date.now() + 18e4 })", NUM['claude']); js("() => ClaudeWork.pollNow()")
+    HOUR = 3600e3
+    def skill(version, ago, threads=(), github=False):
+        js('''([s, v, ago, threads, github]) => { window.__sub.set('t3/watch.json', { text: JSON.stringify({ app: 'nullovation-city', kind: 't3-watch', version: 1, setup: s, at: Date.now(), running: true, t3: '0.1.18',
+          threads, cafe: 1, cafeState: { folder: 'C:\\\\me\\\\Claude\\\\cafe', state: 'idle' }, skill: { version: v, at: Date.now() - ago, github } }), t: Date.now() + (window.__ct++) }); return T3.readWatch(); }''', [NUM['t3'], version, ago, list(threads), github])
+        pg.wait_for_timeout(150)
+    kept = lambda: js("() => JSON.parse(localStorage.getItem('nullovation-city:skill'))")
+    ok(f'the page carries the skill\'s own version ({SKILL})', js('() => SKILL_VERSION') == SKILL)
+    skill('0.0.9', 0)
+    ok('an older one on claude.ai says nothing within the hour: it may be on its way', lines() == [], lines())
+    js("(h) => { const k = 'nullovation-city:skill', v = JSON.parse(localStorage.getItem(k)); v.at -= 2 * h; localStorage.setItem(k, JSON.stringify(v)); }", HOUR)
+    pg.reload(); pg.wait_for_function("() => typeof DB !== 'undefined' && DB.projects.length === 2", timeout=20000); pg.wait_for_timeout(600)
+    js("() => { Proxima.hush(); News._test.typeMs(0); }")
+    if not js('() => !!ClaudeWork.folder()'): open_settings(pg, 'links'); pg.click('#btnClaudeConnect'); pg.wait_for_timeout(500); close_settings(pg)
+    skill('0.0.9', 1.5 * HOUR)
+    ok('nor while this PC has not looked again since', lines() == [], lines())
+    skill(SKILL, 0)
+    ok('the newest on claude.ai has no line', lines() == [], lines())
+    skill('0.0.9', 0)
+    ok(f'an old one has its line, with both versions ({lines()})', len(lines()) == 1 and '0.0.9' in lines()[0] and SKILL in lines()[0], lines())
+    until(pg, "() => !document.querySelector('#pxSay').hidden", 8000)
+    ok('and the reports\' holder says it too', '0.0.9' in (say() or {}).get('text', ''), say())
+    pg.screenshot(path=str(SHOTS / '1391-skill-old.png'))
+    skill('0.0.9', 0, github=True)
+    ok('taken from the repository, its button opens claude.ai in place of Claude', js("() => { let u = ''; const o = window.open; window.open = x => { u = x; }; document.querySelector('#setupAlert [data-setup=skill] .linkish').click(); window.open = o; return u; }").startswith('https://claude.ai/') and not (kept() or {}).get('sent'))
+    skill('0.0.9', 0)
+    js("() => { window.__went = []; }")
+    sends = lambda: js("() => [...window.__sub.entries()].filter(([k]) => k.startsWith('t3/send-')).map(([k, v]) => JSON.parse(v.text))")
+    js("() => { HTMLAnchorElement.prototype.__click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { if (!/^(nullovation-t3|t3code):/.test(this.href)) return this.__click(); window.__went.push(this.href); }; }")
+    pg.click('#setupAlert [data-setup="skill"] .linkish'); pg.wait_for_timeout(300)
+    got = sends()
+    ok('Update with Claude sends one conversation, with both versions and how to upload it', len(got) == 1 and all(x in got[0]['message'] for x in ('0.0.9', SKILL, 'pack_skill.py --plugin', 'SavePlugin')) and got[0]['effort'] != 'low', got)
+    ok(f'and the line turns calm while Claude is at it ({lines()})', len(lines()) == 1 and js("() => document.querySelector('#setupAlert [data-setup=skill]').classList.contains('calm')"), lines())
+    pg.screenshot(path=str(SHOTS / '1392-skill-sent.png'))
+    js("(id) => window.__sub.set('t3/' + id + '.done.json', { text: JSON.stringify({ app: 'nullovation-city', kind: 't3-sent', id, ok: true, thread: 't-9', env: 'e-1' }), t: Date.now() })", got[0]['id'])
+    until(pg, "() => (JSON.parse(localStorage.getItem('nullovation-city:skill')) || {}).thread === 't-9'", 8000)
+    ok('with Check T3 once its conversation is known', js("() => { const b = document.querySelector('#setupAlert [data-setup=skill] .linkish'); if (!b) return ''; b.click(); return window.__went.at(-1); }").endswith('/e-1/t-9'))
+    row = lambda status: [{'id': 't-9', 'env': 'e-1', 'title': 'x', 'status': status, 'folder': '', 'updated': 1, 'created': 1, 'pending': 0}]
+    skill('0.0.9', 0, row('running')); calm = len(lines())
+    skill('0.0.9', 0, row('completed'))
+    ok('its turn over, the line goes: this PC has not looked since', calm == 1 and lines() == [], (calm, lines()))
+    skill('0.0.9', -1.2 * HOUR, row('completed'))
+    ok('and comes back when claude.ai still has the old one an hour on', len(lines()) == 1 and js("() => !document.querySelector('#setupAlert .calm')"), lines())
+    skill(SKILL, -1.2 * HOUR, row('completed'))
+    ok('updated, it goes for good', lines() == [], lines())
     ok('Settings, Links gives the same setups', js("() => { let n = ''; const c = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function () { n = this.download; }; document.querySelector('#btnT3Setup').click(); HTMLAnchorElement.prototype.click = c; return n; }") == SETUP['t3'].name)
     ok('no console errors', not errors, errors[:3])
     b.close()
