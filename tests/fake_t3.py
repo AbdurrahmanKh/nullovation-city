@@ -7,6 +7,7 @@ access, which alone may write into his threads. Nothing here reaches the real T3
     t3.thread('cli:one', title='...')      # a thread, idle
     t3.say('cli:one', 'user', 'Hello')     # a message typed in T3; 'mcp' the city's, 'claude' Claude's, 'notice' T3's own
     t3.attach(b'...', 'image.png')         # a file T3 holds; say(..., files=[...]) a message with some, as its own data keeps them
+    t3.caps = {'providers': [...]}         # its agents and their models; a thread runs on the Claude its agent names
     t3.env                                 # what a run of the setup script needs in its environment
 """
 import base64, hashlib, http.server, json, os, pathlib, sqlite3, sys, threading, time, urllib.parse
@@ -32,6 +33,7 @@ class FakeT3:
         self.refuse, self.n, self.deaf, self.t = {}, 0, False, 0                  # a tool -> why it fails; deaf: Stop does nothing
         self.projects, self.page = [{'id': 'p-g', 'workspaceRoot': str(self.garden)}], 50
         self.uploads = {}                                                         # what T3 was handed: id -> its name, type, size and bytes, once they came
+        self.caps = {'providers': []}                                             # its agents and their models, as orchestrator_capabilities lists them
         self.data = self.t3home / 'userdata' / 'statev2.sqlite'
         db = sqlite3.connect(self.data); db.execute('create table orchestration_v2_projection_messages (message_id text, thread_id text, payload_json text)'); db.execute('create table orchestration_v2_projection_subagents (subagent_id text primary key, thread_id text, child_thread_id text, started_at text, completed_at text, payload_json text)'); db.commit(); db.close()
         self.lock = threading.RLock()
@@ -148,7 +150,8 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
     def shell(self, tid):
         t = self.threads[tid]
         run = self.rid(tid, t['run']) if t['run'] else None
-        return {'threadId': tid, 'projectId': t['project'], 'title': t['title'], 'status': t['status'], 'latestRunId': run, 'activeRunId': run if t['active'] else None, 'providerInstanceId': 'claudeAgent',
+        return {'threadId': tid, 'projectId': t['project'], 'title': t['title'], 'status': t['status'], 'latestRunId': run, 'activeRunId': run if t['active'] else None,
+                'providerInstanceId': t['agent']['instanceId'] if str(t['agent'].get('instanceId') or '').startswith('claude') else 'claudeAgent',      # the Claude it runs on
                 'model': t['agent']['model'], 'runtimeMode': t['mode'], 'itemCount': t['pos'], 'pendingRequestCount': len(t['requests']), 'pendingBackgroundTasks': t['background'], 'settled': t['settled'],
                 'createdAt': t['created'], 'updatedAt': t['updated']}
 
@@ -304,7 +307,7 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
             return {'threadId': tid, 'runId': self.send(tid, a['message'], 'auto', files)['runId'], 'status': 'running'}
         if name == 't3_thread_list': return {'threads': [self.shell(t) for t in sorted(self.threads, key=lambda t: self.threads[t]['updated'], reverse=True) if not self.threads[t].get('unlisted')], 'nextCursor': None}
         if name == 't3_thread_read': return self.read(a)
-        if name == 'orchestrator_capabilities': return {'providers': []}
+        if name == 'orchestrator_capabilities': return self.caps
         t = self.threads[tid]
         if name == 't3_queue':
             q = [{k: v for k, v in x.items() if k != 'whole'} for x in t['queue']]

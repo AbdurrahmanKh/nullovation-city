@@ -326,6 +326,24 @@ with sync_playwright() as p:
     chat('mcp:beds', BEDS, beds3, 'running', 2, asked={'id': a[0]['id'], 'do': 'agent', 'ok': False, 'at': now, 'why': 'It runs on something else.'}); until(pg, "() => /kept the model/.test(document.querySelector('#toast').textContent)", 4000)
     ok('T3 keeping its model is said, and the line goes back', 'Opus 5.6, High' in line(), line())
 
+    # ---------- with two Claudes in T3, a conversation stays on the one it started on (Claude Account, Round 1, p3) ----------
+    clear()
+    BIRCH = [{**m, 'provider': 'claudeAgent_work'} for m in MODELS[:1]] + [{**MODELS[0], 'provider': 'claudeAgent_work', 'id': 'claude-fable-5-2', 'label': 'Claude Fable 5.2'}]
+    two = dict(models=MODELS + BIRCH, accounts=[{'id': 'claudeAgent', 'name': 'Atlas'}, {'id': 'claudeAgent_work', 'name': 'Birch'}], account='claudeAgent_work', accountAt=1)
+    watch(threads(beds={'account': 'claudeAgent'}), **two); until(pg, "() => (T3.account() || {}).id === 'claudeAgent_work'", 4000)
+    ok('the city on his other account, its own list is that account\'s models', js("() => T3.AGENTS.filter(a => a.provider).map(a => [a.provider, a.id])") == [['claudeAgent_work', 'claude-fable-5-2'], ['claudeAgent_work', 'claude-opus-5-6']], js("() => T3.AGENTS.map(a => a.id)"))
+    ok(f'a conversation that runs on the first names its account on its line ({line()})', 'Opus 5.6, High' in line() and 'Atlas' in line() and 'Birch' not in line(), line())
+    pg.click('#chAgent-mid'); pg.wait_for_timeout(80)
+    opts = js("() => [...document.querySelectorAll('#pvLeader .ch-agent .oc-folder-opt')].map(b => b.textContent.replace(/\\s+/g, ' ').trim())")
+    ok('and its list is its own account\'s models, whatever the city is on now', opts[:3] == ['Claude Opus 5.6', 'Claude Sonnet 5.6', 'Claude Haiku 5.5'] and 'Atlas' in js("() => document.querySelector('#pvLeader .ch-agent').textContent"), opts)
+    js("() => [...document.querySelectorAll('#pvLeader .oc-folder-opt')].find(b => b.textContent.includes('Sonnet')).click()"); pg.wait_for_timeout(60)
+    js("() => [...document.querySelectorAll('#pvLeader .oc-folder-opt')].find(b => b.textContent.trim() === 'Max').click()"); until(pg, "() => [...window.__sub.keys()].some(k => k.startsWith('t3/chat-ask-'))", 3000)
+    a = sends('chat-ask')
+    ok('a model picked for it names its own account, never the one the city is on', len(a) == 1 and (a[0].get('provider'), a[0].get('model')) == ('claudeAgent', 'claude-sonnet-5-6'), a)
+    chat('mcp:beds', BEDS, beds3, 'running', 2, asked={'id': a[0]['id'], 'do': 'agent', 'ok': False, 'at': now, 'why': 'It runs on something else.'}); until(pg, "() => /Opus 5.6, High/.test(document.querySelector('#chAgent-mid').textContent)", 4000)
+    watch(threads()); until(pg, "() => !T3.account()", 4000)
+    ok('with one Claude in T3 again, no account is named', 'Atlas' not in line() and 'Opus 5.6, High' in line() and js("() => T3.AGENTS.filter(a => a.provider).length") == 3, line())
+
     # ---------- Stop ----------
     clear(); pg.click('#chSend-mid'); pg.wait_for_timeout(200); a = sends('chat-ask')
     ok(f'Stop asks the watcher to end the turn, and waits ({btn()})', len(a) == 1 and (a[0]['do'], a[0]['thread']) == ('stop', 'mcp:beds') and btn() == ['stop', 'Stopping', True], [a, btn()])

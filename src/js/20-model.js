@@ -560,7 +560,8 @@ function readThreads(t) {
     const at = typeof x.at === 'number' && isFinite(x.at) ? x.at : Date.now();
     out.push({ id, env: threadSlug(x.env), agent: typeof x.agent === 'string' ? x.agent.slice(0, 40) : '', ...(THREAD_EFFORTS.includes(x.effort) ? { effort: x.effort } : {}), ...(x.ultracode === true ? { ultracode: true } : {}), kind: THREAD_KINDS.includes(x.kind) ? x.kind : 'build',
       title: typeof x.title === 'string' ? x.title.slice(0, 120) : '', at, last: typeof x.last === 'number' && isFinite(x.last) ? Math.max(x.last, at) : at,
-      ...(typeof x.settled === 'number' && isFinite(x.settled) && x.settled > 0 ? { settled: x.settled } : {}) });   // when a tick asked T3 to settle it (0.1.98)
+      ...(typeof x.settled === 'number' && isFinite(x.settled) && x.settled > 0 ? { settled: x.settled } : {}),   // when a tick asked T3 to settle it (0.1.98)
+      ...(threadSlug(x.account) ? { account: threadSlug(x.account) } : {}) });   // the Claude account it runs on, where T3 has two (Claude Account, Round 1)
   }
   return out.length ? { threads: out.sort((a, b) => a.last - b.last).slice(-THREADS_MAX) } : {};
 }

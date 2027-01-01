@@ -3992,6 +3992,15 @@ button.tk-tile:hover, button.tk-tile:focus-visible { background: color-mix(in sr
 .cu-h { display: flex; align-items: center; gap: 8px; margin: 0; font: 400 17px/1.2 var(--f-pixel); font-variant-ligatures: no-common-ligatures; }
 .cu-h small { margin-left: auto; font: 400 12.5px/1 var(--f-body); color: var(--muted); }
 .cu-spark { display: inline-flex; }
+/* the account the city is on, which is the switch, and every other Claude's line (Claude Account, Round 1) */
+.cu-acct { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 150px; padding: 3px 7px; border: 2px solid var(--line); background: none; color: inherit; font: 600 13px/1.2 var(--f-body); cursor: pointer; }
+.cu-acct:hover:not(:disabled) { background: var(--hover); }
+.cu-acct:disabled { opacity: .55; cursor: default; }
+.cu-acct > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cu-acct .ic { display: inline-flex; flex: none; opacity: .75; }
+.cu-others { display: grid; gap: 2px; margin-top: -6px; }
+.cu-other { margin: 0; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
+.cu-other b { font-weight: 600; font-variant-numeric: tabular-nums; }
 .cu-m { display: grid; gap: 5px; }
 .cu-m + .cu-m { margin-top: 4px; }
 .cu-panel .cu-m + .cu-m { margin-top: 0; }

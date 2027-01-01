@@ -59,15 +59,70 @@ const T3 = (() => {
     return [...best.values()].sort((a, b) => rank(a) - rank(b) || a.i - b.i).map(x => x.m);
   }
   let defaults = { global: null, projects: [] };    // T3's default model, for the PC and per project, as the watcher read them
-  function setModels(list, defs) {
-    const ms = pickModels(readModels(list));
-    if (!ms.length) return false;
+  /* ---------- the Claude account (Claude Account, Round 1) ----------
+     His task "Let me pick which Claude account the city uses": T3 can hold more than one Claude, each signed in to its
+     own account, and he uses two, his own and his work one. One choice, by the names T3 gives them, in the Claude menu
+     (71-usage.js; his word on the round: "The settings is too far away, I need somewhere to change it within reach").
+     Everything the city starts follows it, since the helper reads the pick from t3/account.json when it starts a thread
+     (on_account), and the model list is one of each kind from that account only. Until he picks, T3's first Claude, as
+     before; a pick T3 no longer lists waits, the city on T3's first, and holds again once T3 lists it (p4). A thread that
+     runs stays on its own account (p3). The city never moves the pick by itself. With one Claude there is no choice:
+     account() is null and nothing here shows. The file is what a start really follows, so the watcher says it back in
+     watch.json and the city shows that: a pick made in another window comes here too. */
+  const ACCOUNT_KEY = 'nullovation-city:t3Account';   // the Claude account the city is on, as last picked or heard, in this browser
+  let accounts = [], allModels = [], wroteAt = 0;     // T3's Claudes, every Claude's models, and when this window last wrote the pick
+  const readAccounts = list => (Array.isArray(list) ? list : []).filter(a => a && SLUG_RE.test(String(a.id))).slice(0, 12)
+    .map(a => ({ id: String(a.id), name: typeof a.name === 'string' && a.name.trim() ? a.name.trim().slice(0, 40) : String(a.id) }));
+  const pickedAccount = () => { try { return localStorage.getItem(ACCOUNT_KEY) || ''; } catch (e) { return ''; } };
+  const account = () => (accounts.length > 1 ? accounts.find(a => a.id === pickedAccount()) || accounts[0] : null);
+  const accountName = id => (accounts.length > 1 && id ? (accounts.find(a => a.id === id) || {}).name || '' : '');
+  /* ", on Work" after what a thread runs on, while T3 has two Claudes and the thread's own is known. */
+  const onAccount = id => (accountName(id) ? ', on ' + accountName(id) : '');
+  function fillAgents() {
+    const a = account(), ms = pickModels(a ? allModels.filter(m => m.provider === a.id) : allModels);
     AGENTS.splice(1, AGENTS.length, ...ms.map(m => {
       const short = m.label.replace(/^Claude /, '');
       return { id: m.id, provider: m.provider, model: m.id, label: m.label, short, hint: 'Claude, in T3, on ' + short, efforts: m.efforts, effort: m.effort, ultracode: m.ultracode };
     }));
+  }
+  function setModels(list, defs, accts) {
+    const all = readModels(list);
+    if (!all.length) return false;
+    allModels = all;
+    accounts = readAccounts(accts).filter(a => all.some(m => m.provider === a.id));
+    fillAgents();
     if (defs) defaults = readDefaults(defs);
     return true;
+  }
+  /* One account's models, one of each kind, as the list's rows: what a conversation that runs there can go on with. */
+  const modelsOn = id => (accountName(id) ? pickModels(allModels.filter(m => m.provider === id)).map(m => ({ id: m.id, provider: m.provider, model: m.id, label: m.label, short: m.label.replace(/^Claude /, ''),
+    hint: 'Claude, in T3, on ' + m.label.replace(/^Claude /, ''), efforts: m.efforts, effort: m.effort, ultracode: m.ultracode })) : AGENTS.filter(a => a.provider));
+  function keepAccount(id) { try { if (id) localStorage.setItem(ACCOUNT_KEY, id); else localStorage.removeItem(ACCOUNT_KEY); } catch (e) { /* this visit only */ } }
+  function accountMoved() {
+    fillAgents();
+    if (typeof Usage !== 'undefined') Usage.accountMoved();
+    watchMoved();
+    if (typeof Chat !== 'undefined') Chat.refresh();                    // a leader's box offers that account's models
+  }
+  /* His pick, at his click: kept here, and written for the helper. When the folder does not take it, the city stays on
+     the one before, and says so. */
+  async function setAccount(id) {
+    const was = pickedAccount(), on = account();
+    if (!accounts.some(a => a.id === id) || (on && on.id === id) || why()) return false;
+    const at = wroteAt = Date.now();
+    keepAccount(id); accountMoved();
+    try { await ClaudeWork.write(SUB + '/account.json', JSON.stringify({ app: 'nullovation-city', kind: 't3-account', version: 1, at, account: id })); }
+    catch (e) {
+      if (wroteAt === at) { wroteAt = 0; keepAccount(was); accountMoved(); }
+      toast('The Claude folder did not take it, so the city is still on ' + ((account() || {}).name || 'the account before') + '.', 'error');
+      return false;
+    }
+    return true;
+  }
+  /* The watcher's word on the pick the helper reads. One written before this window's own pick is old. */
+  function heardAccount(id, at) {
+    if (at < wroteAt || id === pickedAccount() || (id && !SLUG_RE.test(id))) return;
+    keepAccount(id); accountMoved();
   }
   const readSel = x => (x && SLUG_RE.test(String(x.model)) ? { provider: SLUG_RE.test(String(x.provider)) ? String(x.provider) : '', model: String(x.model), effort: FIVE.includes(x.effort) ? x.effort : '' } : null);
   function readDefaults(d) {
@@ -77,7 +132,7 @@ const T3 = (() => {
   (() => {                                            // the list last seen, else the city's own
     let kept = null;
     try { kept = JSON.parse(localStorage.getItem(MODELS_KEY) || 'null'); } catch (e) { kept = null; }
-    if (!(kept && setModels(kept.models, kept.defaults))) setModels(KNOWN);
+    if (!(kept && setModels(kept.models, kept.defaults, kept.accounts))) setModels(KNOWN);
   })();
   /* T3's default for a folder: the default of the T3 project that holds it, the deepest, else the PC's (T3's settings,
      Threads, Default model). Null when the watcher has not said, or T3 picks one by itself. */
@@ -414,10 +469,14 @@ const T3 = (() => {
         const branches = Array.isArray(d.branches) ? d.branches.filter(x => x && typeof x.branch === 'string' && typeof x.folder === 'string') : [];   // what waits on the branches attacks left (1.0.21)
         /* T3's models and its default, from a watcher since 1.0.13: the list follows T3, and is kept for when it is away */
         const models = Array.isArray(d.models) ? d.models : null, defs = d.defaults && typeof d.defaults === 'object' ? d.defaults : null;
-        const msig = JSON.stringify([models, defs]);
-        if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
-          try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
+        const accts = Array.isArray(d.accounts) ? d.accounts : null;          // T3's Claudes, from a watcher that knows them (Claude Account, Round 1)
+        const msig = JSON.stringify([models, defs, accts]);
+        const was = JSON.stringify([accounts, account()]);
+        if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {}, accts)) {
+          try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {}, ...(accts ? { accounts: accts } : {}) })); } catch (e) { /* this visit only */ }
         }
+        const claudes = JSON.stringify([accounts, account()]) !== was;       // T3 lists another Claude, or one fewer: the usage shown is the right one's
+        const heard = accts && typeof d.account === 'string' ? [d.account, typeof d.accountAt === 'number' ? d.accountAt : 0] : null;
         const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, looks, folders, branches, msig, [d.looking, d.going, d.letting, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.tracks, d.leaving, d.oneClick, d.setup, d.updating, d.updated, d.updateFailed, d.skill, d.sendsLater, d.later, d.laterSent, d.secretary]]);
         moved = !watched || watched.sig !== sig;
         watched = { at: d.at, setup: d.setup, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
@@ -434,7 +493,8 @@ const T3 = (() => {
         watched.cafe = d.cafe === 1;                                         // it writes the cafe's talks
         watched.secretary = d.secretary && typeof d.secretary.folder === 'string' ? { folder: d.secretary.folder.slice(0, 400), key: str(d.secretary.key, 20) } : null;      // it knows the secretary: her folder, and the key that calls her from any window
         if (typeof Cafe !== 'undefined') Cafe.fromWatch(d.cafe === 1 ? d.cafeState || {} : null, d.at, !!d.running);
-        if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
+        if (typeof Usage !== 'undefined') { Usage.fromWatch(d.usage); if (claudes) Usage.accountMoved(); }     // how much of Claude is used (1.0.18)
+        if (heard) heardAccount(...heard);
         if (moved) { fillKept(); keepSettled(threads); }
       }
       staleAt = watchLive() ? 0 : staleAt || Date.now();
@@ -772,6 +832,8 @@ const T3 = (() => {
     return th && th === latest(t) ? hookState(p, t) : '';
   }
   const stateOf = (p, t) => threadState(p, t, latest(t));
+  /* The Claude a thread runs on, by what is sure: the watcher's row, else what the task kept of it; '' when neither says. */
+  const threadAccount = th => { const w = th && watched && watched.byId.get(th.id); return (w && threadSlug(w.account)) || (th && th.account) || ''; };
   function whereOf(p, t, th = latest(t)) {
     if (!th) return '';
     const st = threadState(p, t, th), w = watchedThread(th.id);
@@ -785,7 +847,7 @@ const T3 = (() => {
     else if (th.settled && !(w && (orgDone.get(th.id) || 0) >= th.settled)) words = st === 'working' || st === 'waiting' || st === 'approval' ? words + ', settles when its turn ends' : w ? 'settling' : 'settled';
     /* the effort it started on, which the building's pick may no longer say (0.2.11, N1): "Fable 5.2 at High" */
     const who = !th.agent ? '' : th.agent === 'default' ? "T3's default agent" : th.agent + (effortName(th.effort) ? ' at ' + effortName(th.effort) : '') + (th.ultracode ? ', Ultracode' : '');
-    return (who ? who + ', ' : '') + words;
+    return (who ? who + onAccount(threadAccount(th)) + ', ' : '') + words;      // and the account it runs on, while T3 has two (Claude Account, Round 1, p3)
   }
   function openThread(th) { if (th && th.id && th.env) follow(threadHref(th.env, th.id)); }
   /* Check T3 on a toast that names a T3 conversation (0.2.1, his task "when I recieve anything, if it has T3 I should be
@@ -985,8 +1047,9 @@ const T3 = (() => {
     for (const p of DB.projects) {
       let any = false;
       for (const t of p.todos) for (const th of Array.isArray(t.threads) ? t.threads : []) {
-        const w = th && (!th.env || !th.title) ? watched.byId.get(th.id) : null;
+        const w = th && (!th.env || !th.title || (!th.account && accounts.length > 1)) ? watched.byId.get(th.id) : null;
         if (!w) continue;
+        if (!th.account && accountName(w.account)) { th.account = w.account; any = true; }      // the Claude it runs on: it stays there (Claude Account, Round 1, p3)
         if (!th.env && threadSlug(w.env)) { th.env = w.env; any = true; }
         if (!th.title && w.title) { th.title = String(w.title).replace(/\s+/g, ' ').trim().slice(0, 120); any = true; }
         if (!th.agent && agentFor(w.model)) { th.agent = agentFor(w.model); any = true; }
@@ -1504,6 +1567,7 @@ const T3 = (() => {
   }
 
   return { AGENTS, TILES, TILE_NOTES, tiles, setTiles, agentOf, keepAgent, EFFORTS, effortOf, keepEffort, effortName, why, send, test, threadHref, pending: () => pending.size,
+    account, accounts: () => accounts, setAccount, accountName, onAccount, threadAccount, modelsOn, accountWhy: why,      // the Claude account the city is on (Claude Account, Round 1)
     effortsOf, offersCode, ultracodeOf, agentLabel, agentHint, defaultFor, shortOf, KNOWN,                // T3's models from T3 itself (1.0.13)
     threadsOf, latest, originOf, originEl, stateOf, whereOf, openThread, here, openHere, openTitle, rowButton, taskList, held, retry, openApp, reply, answer, done, without, leftText, commit, commitText, checkCommits, missesCommits,
     watched: () => (watchLive() ? watched : null), watchedThread, isSettled, settledSince, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,

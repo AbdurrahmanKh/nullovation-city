@@ -681,11 +681,18 @@ const Chat = (() => {
   }
   /* The model, effort and Ultracode a conversation runs on: what was just picked, else as T3 holds it. */
   const runsOn = c => (c && c.th ? picked.get(c.th.id) || (c.doc && c.doc.agent) || null : null);
+  /* The Claude account a conversation runs on, where T3 has two: it stays there whatever he picked later, so its list
+     is that account's models and a model picked for it names that account (Claude Account, Round 1, p3). '' with one
+     Claude, or while nobody said which. */
+  function accountOf(c) {
+    const a = c && c.th ? T3.threadAccount(c.th) || (c.doc && c.doc.agent && c.doc.agent.provider) || '' : '';
+    return T3.accountName(a) ? a : '';
+  }
   const pickTimers = new Map();
   function pickAgent(c, patch) {
-    const a = { ...runsOn(c), ...patch }, row = T3.AGENTS.find(x => x.model === a.model), list = row ? T3.effortsOf(row) : T3.EFFORTS;
+    const own = accountOf(c), a = { ...runsOn(c), ...patch }, row = T3.modelsOn(own).find(x => x.model === a.model), list = row ? T3.effortsOf(row) : T3.EFFORTS;
     if (!list.some(x => x.id === a.effort)) a.effort = (list.find(x => x.id === 'xhigh') || list.find(x => row && x.id === row.effort) || list[0] || {}).id || '';
-    const id = c.th.id, g = { provider: row ? row.provider : a.provider, model: a.model, effort: a.effort, ultracode: !!a.ultracode && (!row || T3.offersCode(row)), at: Date.now(), id: '' };
+    const id = c.th.id, g = { provider: own || (row ? row.provider : a.provider), model: a.model, effort: a.effort, ultracode: !!a.ultracode && (!row || T3.offersCode(row)), at: Date.now(), id: '' };
     picked.set(id, g);
     clearTimeout(pickTimers.get(id));
     pickTimers.set(id, setTimeout(async () => { const ask = await T3.changeAgent(id, g); if (ask) g.id = ask; else if (picked.get(id) === g) { picked.delete(id); refresh(); } }, 500));   // a model, then its effort: one ask
@@ -1149,13 +1156,14 @@ const Chat = (() => {
     }
     const a = no ? null : runsOn(c);
     if (!a) v.agents = false;
-    fill(v, 'under', !a ? '' : JSON.stringify([c.key, v.agents, a, v.agents ? models : 0]), () => {
-      const row = T3.AGENTS.find(x => x.model === a.model), rows = T3.AGENTS.filter(x => x.provider).map(x => ({ id: x.id, label: x.label, title: x.hint }));
+    const own = a ? accountOf(c) : '', pool = a ? T3.modelsOn(own) : [];      // its own account's models, whatever the city is on now
+    fill(v, 'under', !a ? '' : JSON.stringify([c.key, v.agents, a, own, T3.accountName(own), v.agents ? pool.map(x => [x.id, x.label]) : 0]), () => {
+      const row = pool.find(x => x.model === a.model), rows = pool.map(x => ({ id: x.id, label: x.label, title: x.hint }));
       if (!row) rows.unshift({ id: a.model, label: 'Claude ' + T3.shortOf(a.model), title: 'What it runs on now' });
       const line = h('div', { class: 'oc-folder oc-agent' }, h('button', { id: 'chAgent-' + v.size, class: 'oc-folder-pick', type: 'button', 'aria-expanded': String(v.agents), title: 'Pick the model and effort this conversation goes on with, from Claude’s next turn', onclick: toggle },
-        h('b', null, 'T3 agent:'), ' ', h('span', { class: 'oc-folder-path' }, agentWords(a)), h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, v.agents ? '\u2228' : '>')));
-      return [line, v.agents ? T3.agentCols({ rows, on: row ? row.id : a.model, efforts: row ? T3.effortsOf(row) : T3.EFFORTS, effort: a.effort, code: !row || T3.offersCode(row) ? { on: a.ultracode, set: x => pickAgent(c, { ultracode: x }) } : null,
-        onModel: x => { const r = T3.AGENTS.find(y => y.id === x); if (r) pickAgent(c, { model: r.model, provider: r.provider }); }, onEffort: x => { v.agents = false; pickAgent(c, { effort: x }); const b = v.under.querySelector('.oc-folder-pick'); if (b) b.focus({ preventScroll: true }); } }) : null];
+        h('b', null, 'T3 agent:'), ' ', h('span', { class: 'oc-folder-path' }, agentWords(a) + T3.onAccount(own)), h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, v.agents ? '\u2228' : '>')));
+      return [line, v.agents ? T3.agentCols({ rows, heads: ['Model' + T3.onAccount(own), 'Effort'], on: row ? row.id : a.model, efforts: row ? T3.effortsOf(row) : T3.EFFORTS, effort: a.effort, code: !row || T3.offersCode(row) ? { on: a.ultracode, set: x => pickAgent(c, { ultracode: x }) } : null,
+        onModel: x => { const r = pool.find(y => y.id === x); if (r) pickAgent(c, { model: r.model, provider: r.provider }); }, onEffort: x => { v.agents = false; pickAgent(c, { effort: x }); const b = v.under.querySelector('.oc-folder-pick'); if (b) b.focus({ preventScroll: true }); } }) : null];
     });
   }
   /* Send, or Stop while Claude works and nothing is typed (Round 2, M2, 14). */

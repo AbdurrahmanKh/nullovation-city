@@ -158,7 +158,7 @@ const Cafe = (() => {
   let told = '';
   async function tellWatcher(force = false) {
     if (typeof ClaudeWork === 'undefined' || !ClaudeWork.folder() || (typeof T3 !== 'undefined' && T3.why())) return;
-    const a = agent(), doc = { on: built(), hour: DB.city.cafeHour, provider: 'claudeAgent', model: a.model, effort: a.effort };
+    const a = agent(), doc = { on: built(), hour: DB.city.cafeHour, provider: a.provider || 'claudeAgent', model: a.model, effort: a.effort };
     const sig = JSON.stringify(doc);
     if (sig === told && !force) return;
     told = sig;
@@ -168,7 +168,7 @@ const Cafe = (() => {
   function agent() {
     const c = DB.city.cafeAgent, list = typeof T3 !== 'undefined' ? T3.AGENTS.filter(x => x.model) : [];
     const pick = list.find(x => x.model === c.model) || list.find(x => /sonnet/i.test(x.model)) || list[0];
-    return { model: pick ? pick.model : c.model || 'claude-sonnet-5-6', effort: c.effort, label: pick ? pick.short : T3.shortOf(c.model || 'claude-sonnet-5-6') };
+    return { model: pick ? pick.model : c.model || 'claude-sonnet-5-6', provider: pick ? pick.provider : '', effort: c.effort, label: pick ? pick.short : T3.shortOf(c.model || 'claude-sonnet-5-6') };
   }
   async function askBreak() {
     if (!built()) return false;

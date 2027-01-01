@@ -7,11 +7,15 @@
    where the session stands. Everywhere the number is what is used (N1), and a building's is its part of the week (P1): of
    all that Claude did in folders the buildings link. Calm, then gold from 75% and red from 90%.
    A window whose time has come needs no word from Claude: the week starts again at 0, and a session has none until
-   Claude's next message. Nothing here travels with the city; this browser keeps the last word for the next opening. */
+   Claude's next message. Nothing here travels with the city; this browser keeps the last word for the next opening.
+   Where T3 has two Claudes (Claude Account, Round 1), each has a session and a week of its own, and the watcher keeps
+   them apart. Everything here is the account the city is on (A2, "The picked one, and the other as one line"): the
+   panel names it, and its name is the switch, one press for T3's next Claude, his word on the round: "in the Claude Menu
+   (when you click on the airship, or the button below) I can cycle through". The other account is one small line. */
 const Usage = (() => {
   const KEY = 'nullovation-city:usage', DAY_MS = 86400e3, OLD = 8 * DAY_MS, KEEP_FOLDERS = 30;
   const HOUR5 = 5 * 3600e3, WEEK = 7 * DAY_MS, TOP = 5, LOW = 80;
-  let raw = null, sig = '';
+  let raw = null, sig = '', all = [];                // the account the city is on, and every Claude's, T3's first first
 
   /* ---------- what the watcher says, read with care ---------- */
   function read(d) {
@@ -26,14 +30,30 @@ const Usage = (() => {
       cafe: num(d.cafe) && d.cafe >= 0 ? d.cafe : null };
     return out.session || out.week ? out : null;
   }
+  const slug = v => (typeof v === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:-]{0,79}$/.test(v) ? v : '');
   function take(d) {
-    const next = read(d); if (!next) return false;
-    if (!next.parts && raw && raw.parts) { next.parts = raw.parts; next.cafe = raw.cafe ?? null; }          // a watcher just started still works them out
+    const top = read(d); if (!top) return false;
+    const next = [{ account: slug(d.account), ...top }];
+    if (d.by && typeof d.by === 'object') for (const k of Object.keys(d.by).slice(0, 11)) { const o = slug(k) && read(d.by[k]); if (o) next.push({ account: k, ...o }); }
+    for (const n of next) {                                                // a watcher just started still works the parts out
+      const had = all.find(x => x.account === n.account);
+      if (!n.parts && had && had.parts) { n.parts = had.parts; n.cafe = had.cafe ?? null; }
+    }
     const s = JSON.stringify(next); if (s === sig) return false;
-    raw = next; sig = s; owned.at = 0;
-    try { localStorage.setItem(KEY, JSON.stringify({ ...next, parts: next.parts && next.parts.slice(0, KEEP_FOLDERS) })); } catch (e) { /* this visit only */ }
+    all = next; sig = s; pick();
+    const kept = x => ({ ...x, parts: x.parts && x.parts.slice(0, KEEP_FOLDERS) });
+    try { localStorage.setItem(KEY, JSON.stringify({ ...kept(next[0]), ...(next.length > 1 ? { by: Object.fromEntries(next.slice(1).map(x => [x.account, kept(x)])) } : {}) })); } catch (e) { /* this visit only */ }
     return true;
   }
+  /* The account the city is on, among them. One whose usage nobody said yet shows none: never another's. */
+  const of = id => all.find(x => x.account === id) || null;
+  function pick() {
+    const a = typeof T3 !== 'undefined' ? T3.account() : null;
+    raw = !all.length ? null : !a ? all[0] : of(a.id) || (all.some(x => !x.account) ? all[0]                    // a watcher from before there were two
+      : { account: a.id, at: Math.max(...all.map(x => x.at)), session: null, week: null, weeks: [], outs: [], parts: null, cafe: null });
+    owned.at = 0;
+  }
+  function accountMoved() { pick(); last = ''; moved(); }
   /* T3's watcher read: `d` its usage, or nothing from one before 1.0.18. */
   function fromWatch(d) { if (take(d)) moved(); }
   const has = () => !!raw && Date.now() - raw.at < OLD;
@@ -110,7 +130,8 @@ const Usage = (() => {
   function title(u = now()) {
     const bits = [u.session && (u.session.idle ? 'no session running' : u.session.out ? 'this session is used up, back at ' + fmtTime(u.session.resets) : u.session.used + '% of this session'),
       u.week && (u.week.out ? 'this week is used up, back ' + dayAt(u.week.resets) : u.week.used + '% of this week')].filter(Boolean);
-    return 'Claude: ' + bits.join(', ');
+    const a = typeof T3 !== 'undefined' ? T3.account() : null;
+    return 'Claude' + (a ? ', on ' + a.name : '') + ': ' + (bits.join(', ') || 'no word of its usage yet');
   }
   /* The Attack panel's line, over Attack (D1): it only says it. */
   function attackLine() {
@@ -167,9 +188,31 @@ const Usage = (() => {
   }
   const ago = at => { const s = relAgo(at); return 'as of ' + (s === 'just now' ? 'now' : s); };
   let box = null, last = '';
+  /* The account's name, which is the switch: one press moves the city to T3's next Claude, at once. Only with two. */
+  function switchEl() {
+    const a = T3.account(); if (!a) return null;
+    const list = T3.accounts(), next = list[(list.findIndex(x => x.id === a.id) + 1) % list.length], no = T3.accountWhy();
+    return h('button', { id: 'cuAccount', class: 'cu-acct', type: 'button', 'data-account': a.id, disabled: no ? true : null,
+      title: no ? no + '.' : 'The Claude account the city is on: everything it starts from now goes there. What already runs stays where it is. Press for ' + next.name + '.',
+      'aria-label': 'Claude account: ' + a.name + '. Press for ' + next.name,
+      onclick: async () => { await T3.setAccount(next.id); const b = $('#cuAccount'); if (b) b.focus({ preventScroll: true }); } },
+      h('span', { dir: 'auto' }, a.name), h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('repeat', 12) }));
+  }
+  /* Every other Claude of T3's, one small line each: where its session and its week stand. */
+  function others() {
+    const a = T3.account(); if (!a) return null;
+    const t = Date.now(), n = w => (!w ? null : w.resets <= t ? 0 : w.used);
+    const rows = T3.accounts().filter(x => x.id !== a.id).map(x => {
+      const o = of(x.id), s = o && n(o.session), w = o && n(o.week);
+      const bits = [s == null ? null : ['session ', h('b', { class: 'cu-t-' + level(s) }, s + '%')], w == null ? null : ['week ', h('b', { class: 'cu-t-' + level(w) }, w + '%')]].filter(Boolean);
+      return bits.length ? h('p', { class: 'cu-other', 'data-account': x.id }, h('span', { dir: 'auto' }, x.name), ': ', bits[0], bits[1] ? [', ', bits[1]] : null) : null;
+    }).filter(Boolean);
+    return rows.length ? h('div', { class: 'cu-others' }, rows) : null;
+  }
   function body() {
-    const u = now(), rs = rows(), top = rs && rs.length ? rs[0].v : 1;
-    return [h('h2', { class: 'cu-h' }, spark(18), 'Claude', h('small', null, ago(u.at))), ...meters(u),
+    const u = now(), rs = rows(), top = rs && rs.length ? rs[0].v : 1, many = !!T3.account();
+    return [h('h2', { class: 'cu-h' }, spark(18), 'Claude', switchEl(), h('small', null, ago(u.at))), ...meters(u),
+      many && !u.session && !u.week ? h('p', { class: 'cu-s cu-none' }, 'No word of this account\u2019s usage yet.') : null, others(),
       h('div', { class: 'cu-by' }, h('h3', null, 'This week, by building'),
         !rs ? h('p', { class: 'cu-s' }, 'Working out which building used it.') : !rs.length ? h('p', { class: 'cu-s' }, 'Nothing yet this week.')
           : rs.slice(0, TOP).map(r => h('button', { id: 'cu-' + r.p.id, class: 'cu-row', type: 'button', title: 'Show ' + r.p.name + ' on the map', onclick: () => { close(false); MapView.select(r.p.id); } },
@@ -178,7 +221,8 @@ const Usage = (() => {
   }
   function draw() {
     if (!box) return;
-    const u = now(), key = JSON.stringify([ago(u.at), u, Math.round(pace(u) || 0), u.session && u.session.resets && left(u.session.resets), (rows() || []).map(r => [r.p.id, r.p.name, partWords(r.v)])]);
+    const u = now(), key = JSON.stringify([ago(u.at), u, Math.round(pace(u) || 0), u.session && u.session.resets && left(u.session.resets), (rows() || []).map(r => [r.p.id, r.p.name, partWords(r.v)]),
+      T3.account(), T3.accounts(), T3.accountWhy(), all.map(x => [x.account, x.session, x.week])]);
     if (key === last) return;
     last = key;
     inPlace(() => box.replaceChildren(...body().filter(Boolean)));
@@ -229,6 +273,6 @@ const Usage = (() => {
     setInterval(() => { gauge(); draw(); }, 20000);                       // "as of", and the time left
     window.addEventListener('storage', e => { if (e.key === KEY && e.newValue) { try { fromWatch(JSON.parse(e.newValue)); } catch (_) { /* the next one */ } } });
   }
-  return { init, fromWatch, has, now, level, dayAt, title, attackLine, notices, rows, parts, partWords, bubble, cafePart, meters, weekFrom, weeks: () => (raw ? raw.weeks : []), outs: () => (raw ? raw.outs : []),
-    open, close, isOpen, COL, _test: { raw: () => raw, moved, forget: () => { raw = null; sig = ''; owned.at = 0; try { localStorage.removeItem(KEY); } catch (e) { /* none */ } moved(); } } };
+  return { init, fromWatch, accountMoved, has, now, level, dayAt, title, attackLine, notices, rows, parts, partWords, bubble, cafePart, meters, weekFrom, weeks: () => (raw ? raw.weeks : []), outs: () => (raw ? raw.outs : []),
+    open, close, isOpen, COL, _test: { raw: () => raw, all: () => all, moved, forget: () => { raw = null; sig = ''; all = []; owned.at = 0; try { localStorage.removeItem(KEY); } catch (e) { /* none */ } moved(); } } };
 })();

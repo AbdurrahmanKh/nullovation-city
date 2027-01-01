@@ -381,10 +381,11 @@ def write_answer(folder, ident, data):
 
 
 def tidy(folder):
-    """Answers the city never read, and sends nobody took, are cleared after a day."""
+    """Answers the city never read, and sends nobody took, are cleared after a day. The Claude account he picked stays:
+    it is written once, at his press."""
     try:
         for f in (folder / SUB).iterdir():
-            if f.is_file() and f.suffix == '.json' and time.time() - f.stat().st_mtime > KEEP_DAYS * 86400:
+            if f.is_file() and f.suffix == '.json' and f.name != ACCOUNT_FILE and time.time() - f.stat().st_mtime > KEEP_DAYS * 86400:
                 f.unlink()
     except Exception:
         pass
@@ -543,6 +544,7 @@ def project_of(mcp, folder, exact=False):
 def start_with_files(s, tell):
     """A new talk whose first message holds files: T3's own launch takes them with it. When T3 will not, it starts as any
     thread does, its message saying where they are saved."""
+    s = on_account(s)
     def go(mcp):
         pid = s.get('project') or project_of(mcp, s['folder'])
         added = False
@@ -558,7 +560,7 @@ def start_with_files(s, tell):
         if not isinstance(got, dict) or not got.get('threadId'):
             raise RuntimeError('T3 started something but gave no thread id back')
         tell({'ok': True, 'thread': str(got['threadId']), 'project': pid, 'env': environment_id(), 'files': len(s['files']), **({'added': True} if added else {}),
-              **({'effort': effort} if effort else {}), **({'ultracode': True} if s.get('ultracode') else {})})
+              **({'effort': effort} if effort and not s.get('asDefault') else {}), **({'ultracode': True} if s.get('ultracode') and not s.get('asDefault') else {})})
         return True
     return or_lines(go, s, tell, lambda: start_thread({**s, 'message': with_lines(s['message'], s['files'])}))
 
@@ -664,7 +666,7 @@ def send_to_thread(s):
 def configure_thread(tid, agent):
     """Runs t3 thread configure: a conversation that has started goes on, with all it knows, on another model and effort
     (1.0.23; Better Attack System, Round 1, F1: "Let me change it"). Returns why T3 would not, or ''."""
-    args = ['thread', 'configure', tid, '--provider', agent['provider'], '--model', agent['model']]
+    args = ['thread', 'configure', tid, '--provider', own_account(tid, agent['provider']), '--model', agent['model']]
     if agent.get('effort') in EFFORTS:
         args += ['--option', 'effort=' + agent['effort']]
     if agent.get('ultracode'):                    # left out, T3 takes the switch off: the choice named is the whole of it
@@ -675,10 +677,12 @@ def configure_thread(tid, agent):
 
 def start_thread(s):
     """Runs t3 thread start; adds the folder to T3 as a project first when none holds it. Returns the answer."""
+    s = on_account(s)
     args = ['thread', 'start', s.get('project') or s['folder'], '-'] + (['--title', s['title']] if s['title'] else [])
     if s.get('worktree'):                         # an attack's task: its own copy of the folder, on its own branch (1.0.0)
         args += ['--worktree', s['worktree'], '--branch', s['branch']]
     effort = s.get('effort') if s['provider'] and s.get('effort') in EFFORTS else ''
+    named = '' if s.get('asDefault') else effort  # T3's default, sent on his account: the answer names no effort, as before
     code = bool(s['provider'] and s.get('ultracode'))
     if s['provider']:
         args += ['--provider', s['provider'], '--model', s['model']]
@@ -708,7 +712,7 @@ def start_thread(s):
     if not isinstance(launched, dict) or not launched.get('threadId'):
         return {'ok': False, 'error': 'T3 started something but gave no thread id back.'}
     return {'ok': True, 'thread': str(launched['threadId']), 'project': str(launched.get('projectId') or ''),
-            'env': environment_id(), **({'added': True} if added else {}), **({'effort': effort} if effort else {}), **({'ultracode': True} if code else {})}
+            'env': environment_id(), **({'added': True} if added else {}), **({'effort': named} if named else {}), **({'ultracode': True} if code and not s.get('asDefault') else {})}
 
 
 def hand_over(s, tell):
@@ -3410,6 +3414,119 @@ def claude_models(caps):
     return out[:60]
 
 
+def claude_accounts(caps):
+    """T3's Claudes, each signed in to its own account, in T3's order and by the names T3 gives them (Claude Account,
+    Round 1): those that list a model. One turned off in T3 lists none."""
+    out = []
+    for p in (caps.get('providers') if isinstance(caps, dict) else None) or []:
+        if isinstance(p, dict) and p.get('driverKind') == 'claudeAgent' and SLUG.match(str(p.get('providerInstanceId') or '')) \
+                and any(isinstance(m, dict) and SLUG.match(str(m.get('id') or '')) for m in p.get('models') or []):
+            out.append({'id': p['providerInstanceId'], 'name': str(p.get('displayName') or p['providerInstanceId'])[:40]})
+    return out[:12]
+
+
+FIRST_CLAUDE = 'claudeAgent'                  # the Claude every T3 has
+ACCOUNT_FILE = 'account.json'                 # in the Claude folder's t3: the Claude account the city is on, as he picked it
+
+
+def own_account(tid, provider):
+    """The Claude a conversation goes on with: the one it started on, whatever he picked later (Claude Account, Round 1,
+    p3). The model asked for names one of T3's Claudes; when the watcher knows the thread runs on another, that one is
+    named in its place. Another agent, or a thread the watcher does not list, goes as asked."""
+    folder = claude_folder()
+    w = load_json(pathlib.Path(folder) / SUB / WATCH_FILE) if folder else None
+    if not isinstance(w, dict):
+        return provider
+    ids = [a.get('id') for a in w.get('accounts') or [] if isinstance(a, dict)]
+    own = next((t.get('account') for t in w.get('threads') or [] if isinstance(t, dict) and t.get('id') == tid), None)
+    return own if provider in ids and own in ids else provider
+
+
+def picked_account(folder=None, when=False):
+    """The Claude account he picked in the city, as its file in the Claude folder names it, or ''; with when, also the
+    time of the pick. The file names an account and nothing else: the city writes it at his click."""
+    folder = folder or claude_folder()
+    d = load_json(pathlib.Path(folder) / SUB / ACCOUNT_FILE) if folder else None
+    ok = isinstance(d, dict) and d.get('app') == 'nullovation-city' and d.get('kind') == 't3-account' and isinstance(d.get('account'), str) and SLUG.match(d['account'])
+    pick = d['account'] if ok else ''
+    return (pick, d['at'] if ok and isinstance(d.get('at'), int) else 0) if when else pick
+
+
+def city_account(folder=None):
+    """The Claude account the city is on: { id, ids, defaults, models }, its id, every Claude's id, and T3's default
+    models and each Claude's models as the watcher last wrote them; None while he has picked none, while T3 has fewer
+    than two Claudes, or once T3 no longer lists the one he picked (p4: the city is on T3's first Claude then, and the
+    pick holds again when T3 lists it again)."""
+    folder = folder or claude_folder()
+    pick = picked_account(folder)
+    w = load_json(pathlib.Path(folder) / SUB / WATCH_FILE) if pick else None
+    if not isinstance(w, dict):
+        return None
+    ids = [a['id'] for a in w.get('accounts') or [] if isinstance(a, dict) and isinstance(a.get('id'), str) and SLUG.match(a['id'])]
+    if len(ids) < 2 or pick not in ids:
+        return None
+    return {'id': pick, 'ids': ids, 'defaults': w.get('defaults') if isinstance(w.get('defaults'), dict) else {},
+            'models': [m for m in w.get('models') or [] if isinstance(m, dict) and isinstance(m.get('id'), str)]}
+
+
+def default_of(folder, defaults):
+    """T3's default model for a folder, as the watcher wrote it: the default of the T3 project that holds it, the
+    deepest, else the PC's."""
+    key = lambda f: str(f or '').replace('/', '\\').rstrip('\\').lower()
+    k, best = key(folder), None
+    for x in defaults.get('projects') or []:
+        r = key(x.get('folder')) if isinstance(x, dict) else ''
+        if r and k and (k == r or k.startswith(r + '\\')) and (best is None or len(r) > len(key(best.get('folder')))):
+            best = x
+    d = best or defaults.get('global')
+    return d if isinstance(d, dict) and isinstance(d.get('model'), str) and SLUG.match(d['model']) else None
+
+
+def model_there(model, acct):
+    """A model as the account the city is on lists it: itself, else that account's newest of its kind (one Claude can
+    list what another does not), else as asked, and T3 says why it will not."""
+    own = [m['id'] for m in acct['models'] if m.get('provider') == acct['id']]
+    kind = re.match(r'claude-[a-z]+', model)
+    same = [m for m in own if kind and re.match(r'claude-[a-z]+', m) and re.match(r'claude-[a-z]+', m).group(0) == kind.group(0)]
+    if model in own or not same:
+        return model
+    return max(same, key=lambda m: [int(n) for n in re.findall(r'-(\d+)', m)])
+
+
+def on_account(s):
+    """A thread about to start, on the Claude account the city is on (Claude Account, Round 1): everything the city
+    starts follows his one choice. A start that names a Claude names that account; one on T3's default takes the
+    default's model and effort there (A1, "The account I picked"), since T3's own default names one Claude. Another
+    agent's start, and any start while he has picked none, goes as it came. Only a new thread comes here: one that
+    already runs stays on the account it started on."""
+    acct = city_account()
+    if not acct:
+        return s
+    if s.get('provider'):
+        if s['provider'] not in acct['ids'] or s['provider'] == acct['id']:
+            return s
+        return {**s, 'provider': acct['id'], 'model': model_there(s['model'], acct)}
+    d = default_of(s.get('folder'), acct['defaults'])
+    prov = (d or {}).get('provider') or ''
+    if not d or prov == acct['id'] or (prov and prov not in acct['ids']) or (not prov and not d['model'].startswith('claude')):
+        return s                                  # no default known, already there, or another agent's: T3's own
+    return {**s, 'provider': acct['id'], 'model': model_there(d['model'], acct), 'effort': d['effort'] if d.get('effort') in EFFORTS else '',
+            'ultracode': d.get('ultracode') is True, 'asDefault': True}
+
+
+def claude_homes():
+    """Each Claude's own folder, by its account's id in T3: where Claude Code keeps its transcripts. T3's settings name
+    one for a Claude that has its own (config.homePath); the others use ~/.claude."""
+    own = home() / '.claude'
+    out = {FIRST_CLAUDE: own}
+    d = load_json(t3_home() / 'userdata' / 'settings.json')
+    for k, v in ((d.get('providerInstances') if isinstance(d, dict) else None) or {}).items():
+        if isinstance(v, dict) and v.get('driver') == 'claudeAgent' and SLUG.match(str(k)):
+            at = (v.get('config') or {}).get('homePath') if isinstance(v.get('config'), dict) else None
+            out[k] = pathlib.Path(at) if isinstance(at, str) and at.strip() else own
+    return out
+
+
 def t3_default():
     """T3's default model for new threads, the PC's (Settings, Threads, Default model), from T3's own settings file;
     None when T3 picks one by itself."""
@@ -3500,85 +3617,22 @@ def account_skill():
     return {'version': version, 'at': at, 'github': any(isinstance(r, dict) and 'nullovation-city' in json.dumps(r.get('source') or '').lower() for r in rows or [])}
 
 
-class Usage:
-    def __init__(self, budget=USAGE_READ):
-        self.budget = budget
-        kept = load_json(usage_path()) or {}
+class UsageOf:
+    """One Claude account's usage (Claude Account, Round 1, A2): its session and its week as Claude last said them, and
+    each folder's part of its week, from its own transcripts."""
+    def __init__(self, kept=None):
+        kept = kept if isinstance(kept, dict) else {}
         self.windows = {k: v for k, v in (kept.get('windows') or {}).items() if isinstance(v, dict) and isinstance(v.get('resets'), int)}
         self.weeks = {str(k): v for k, v in (kept.get('weeks') or {}).items() if isinstance(v, (int, float))}
         self.outs = [o for o in kept.get('outs') or [] if isinstance(o, dict) and isinstance(o.get('resets'), int)]
         self.seen = int(kept.get('at') or 0)      # the newest word of Claude's read so far, in ms
-        self.wrote = ''
-        self.logs, self.cache_at = {}, 0.0        # a log's path -> how far it is read; T3's cache as last read
+        self.cache_at = 0.0                       # T3's cache of this account, as last read
         self.since, self.files, self.queue, self.listed, self.first = 0, {}, [], 0.0, False
         self.messages, self.costs = {}, {}        # a message's id -> (folder, cost); a folder -> its cost this week
         self.cafe = set()                         # the transcripts of the cafe's own runs
-        self.rates, self.rates_at = {}, None
 
-    # --- the session and the week ---
-    def limits(self):
-        found, start = [], self.seen
-        d = t3_home() / 'userdata' / 'logs' / 'provider'
-        for f in (d.iterdir() if d.is_dir() else ()):
-            if '.log' not in f.name:
-                continue
-            try:
-                st = f.stat()
-            except OSError:
-                continue
-            key, had = str(f), self.logs.get(str(f))
-            if had is None and start and st.st_mtime * 1000 < start - HOUR_MS:
-                had = self.logs[key] = st.st_size                     # read before this watcher started
-            if had is not None and st.st_size == had:
-                continue
-            if had is None or st.st_size < had:                       # new, or T3 started the log over
-                had = 0
-            lines, self.logs[key] = whole_lines(f, had)
-            found += [e for e in map(self.event, lines) if e]
-        try:
-            f = t3_home() / 'caches' / 'claudeAgent.json'
-            at = f.stat().st_mtime
-            if at != self.cache_at:
-                self.cache_at = at
-                e = self.cached(load_json(f))
-                if e:
-                    found.append(e)
-        except OSError:
-            pass
-        for at, windows in sorted(found, key=lambda e: e[0]):
-            for name, used, resets, out in windows:
-                self.take(name, used, resets, out, at)
-            self.seen = max(self.seen, at)
-        if found:
-            self.keep()
-
-    @staticmethod
-    def event(line):
-        """A rate_limit_event in T3's log, as (when, its windows)."""
-        if b'"rate_limit_event"' not in line:
-            return None
-        try:
-            d = json.loads(line[line.index(b'{'):])
-            pay = d['event']['payload']
-            info = pay['rate_limit_info']
-            at = iso_ms(pay.get('written_at')) or iso_ms(line[1:25].decode('ascii', 'ignore'))
-            got = [(WINDOWS[k], float(w['utilization']) * 100, int(w['resetsAt']) * 1000, w.get('status') == 'rejected')
-                   for k, w in (info.get('unifiedWindows') or {}).items() if k in WINDOWS and isinstance(w, dict) and w.get('resetsAt')]
-            return (at, got) if at and got else None
-        except Exception:
-            return None
-
-    @staticmethod
-    def cached(d):
-        """T3's own cache of them, for a PC whose log says nothing yet."""
-        u = d.get('usageLimits') if isinstance(d, dict) else None
-        if not isinstance(u, dict):
-            return None
-        got = []
-        for w in u.get('windows') or []:
-            if isinstance(w, dict) and w.get('id') in WINDOWS and isinstance(w.get('usedPercent'), (int, float)) and iso_ms(w.get('resetsAt')):
-                got.append((WINDOWS[w['id']], float(w['usedPercent']), iso_ms(w['resetsAt']), w['usedPercent'] >= 100))
-        return (iso_ms(u.get('checkedAt')), got) if got and iso_ms(u.get('checkedAt')) else None
+    def kept(self):
+        return {'at': self.seen, 'windows': self.windows, 'weeks': self.weeks, 'outs': self.outs}
 
     def take(self, name, used, resets, out, at):
         """One word of Claude's on a window. Sessions running side by side say theirs a moment apart and out of order, so
@@ -3598,8 +3652,126 @@ class Usage:
             used = max(used, had['used'])
         self.windows[name] = {'used': used, 'resets': resets, 'at': at}
 
+    def week_start(self, now):
+        w = self.windows.get('week')
+        if not w:
+            return now - WEEK_MS
+        return w['resets'] if w['resets'] <= now else w['resets'] - WEEK_MS
+
+    def shown(self, id_):
+        """What the city shows of it."""
+        total = sum(self.costs.values())
+        top = sorted(((f, c) for f, c in self.costs.items() if f and f != CAFE_PART and c > 0), key=lambda x: -x[1])[:USAGE_FOLDERS]
+        out = {'at': self.seen, 'account': id_, **{k: {'used': w['used'], 'resets': w['resets']} for k, w in self.windows.items()},
+               'weeks': [{'resets': int(k), 'used': v} for k, v in self.weeks.items()],
+               'outs': self.outs}
+        if self.first:                                                # in thousandths, so it moves only when a part does
+            out['parts'] = [{'folder': f, 'n': max(1, round(c / total * 1000))} for f, c in top] if total else []
+            out['cafe'] = round(self.costs.get(CAFE_PART, 0) / total * 1000, 2) if total else 0      # the cafe's own runs, apart from every folder
+        return out
+
+
+class Usage:
+    """How much of Claude is used, each of T3's Claudes apart (Claude Account, Round 1, A2): two accounts have a session
+    and a week each, so one's words never count for the other. T3's log names the Claude on every line, and T3 keeps a
+    cache for each."""
+    def __init__(self, budget=USAGE_READ):
+        self.budget = budget
+        kept = load_json(usage_path()) or {}
+        by = kept.get('by') if isinstance(kept.get('by'), dict) else {FIRST_CLAUDE: kept}      # a file from before there were two: T3's first Claude's
+        self.by = {k: UsageOf(v) for k, v in by.items() if SLUG.match(str(k))}
+        self.seen = max([a.seen for a in self.by.values()] + [0])
+        self.wrote = ''
+        self.logs = {}                            # a log's path -> how far it is read
+        self.homes, self.homes_at = {}, None      # each Claude's own folder, as T3's settings last said
+        self.rates, self.rates_at = {}, None
+
+    def of(self, k):
+        if k not in self.by:
+            self.by[k] = UsageOf()
+        return self.by[k]
+
+    def homes_now(self):
+        f = t3_home() / 'userdata' / 'settings.json'
+        try:
+            at = f.stat().st_mtime
+        except OSError:
+            at = 0
+        if at != self.homes_at or not self.homes:
+            self.homes_at, self.homes = at, claude_homes()
+        return self.homes
+
+    # --- the session and the week ---
+    def limits(self):
+        found, start, homes = [], self.seen, self.homes_now()
+        d = t3_home() / 'userdata' / 'logs' / 'provider'
+        for f in (d.iterdir() if d.is_dir() else ()):
+            if '.log' not in f.name:
+                continue
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            key, had = str(f), self.logs.get(str(f))
+            if had is None and start and st.st_mtime * 1000 < start - HOUR_MS:
+                had = self.logs[key] = st.st_size                     # read before this watcher started
+            if had is not None and st.st_size == had:
+                continue
+            if had is None or st.st_size < had:                       # new, or T3 started the log over
+                had = 0
+            lines, self.logs[key] = whole_lines(f, had)
+            found += [e for e in map(self.event, lines) if e and e[0] in homes]
+        for k in homes:
+            try:
+                f, a = t3_home() / 'caches' / (k + '.json'), self.of(k)
+                at = f.stat().st_mtime
+                if at != a.cache_at:
+                    a.cache_at = at
+                    e = self.cached(load_json(f))
+                    if e:
+                        found.append((k,) + e)
+            except OSError:
+                pass
+        for k, at, windows in sorted(found, key=lambda e: e[1]):
+            a = self.of(k)
+            for name, used, resets, out in windows:
+                a.take(name, used, resets, out, at)
+            a.seen = max(a.seen, at)
+            self.seen = max(self.seen, at)
+        if found:
+            self.keep()
+
+    @staticmethod
+    def event(line):
+        """A rate_limit_event in T3's log, as (the Claude that said it, when, its windows)."""
+        if b'"rate_limit_event"' not in line:
+            return None
+        try:
+            d = json.loads(line[line.index(b'{'):])
+            pay = d['event']['payload']
+            info = pay['rate_limit_info']
+            at = iso_ms(pay.get('written_at')) or iso_ms(line[1:25].decode('ascii', 'ignore'))
+            got = [(WINDOWS[k], float(w['utilization']) * 100, int(w['resetsAt']) * 1000, w.get('status') == 'rejected')
+                   for k, w in (info.get('unifiedWindows') or {}).items() if k in WINDOWS and isinstance(w, dict) and w.get('resetsAt')]
+            who = d.get('provider') if isinstance(d.get('provider'), str) and SLUG.match(d['provider']) else FIRST_CLAUDE
+            return (who, at, got) if at and got else None
+        except Exception:
+            return None
+
+    @staticmethod
+    def cached(d):
+        """T3's own cache of them, for a PC whose log says nothing yet."""
+        u = d.get('usageLimits') if isinstance(d, dict) else None
+        if not isinstance(u, dict):
+            return None
+        got = []
+        for w in u.get('windows') or []:
+            if isinstance(w, dict) and w.get('id') in WINDOWS and isinstance(w.get('usedPercent'), (int, float)) and iso_ms(w.get('resetsAt')):
+                got.append((WINDOWS[w['id']], float(w['usedPercent']), iso_ms(w['resetsAt']), w['usedPercent'] >= 100))
+        return (iso_ms(u.get('checkedAt')), got) if got and iso_ms(u.get('checkedAt')) else None
+
     def keep(self):
-        body = json.dumps({'at': self.seen, 'windows': self.windows, 'weeks': self.weeks, 'outs': self.outs}, sort_keys=True)
+        body = json.dumps({'at': self.seen, 'by': {k: a.kept() for k, a in self.by.items() if a.windows}}, sort_keys=True)
         if body == self.wrote:
             return
         self.wrote = body
@@ -3612,12 +3784,6 @@ class Usage:
             watch_log('Keeping the usage: ' + str(e))
 
     # --- each folder's part of the week ---
-    def week_start(self, now):
-        w = self.windows.get('week')
-        if not w:
-            return now - WEEK_MS
-        return w['resets'] if w['resets'] <= now else w['resets'] - WEEK_MS
-
     def price(self, model):
         """A model's price per million: tokens in, out, read from the cache, and written to it for 5 minutes or an hour."""
         f = t3_home() / 'userdata' / 'usage-model-rates.json'
@@ -3652,10 +3818,10 @@ class Usage:
             said = next((x.get('text') for x in said if isinstance(x, dict) and x.get('type') == 'text'), None)
         return isinstance(said, str) and re.sub(r'^\s*\[T3 Code:[^\n]*\]\s*', '', said).startswith(CAFE_HEAD)
 
-    def count(self, line, cafe=False):
-        """One line of a transcript: an assistant message's cost, on the folder it was written in, or on the cafe when it is
-        one of its runs. Claude Code writes a message's id on several lines, and again in a session forked from another:
-        the last one stands."""
+    def count(self, a, line, cafe=False):
+        """One line of an account's transcript: an assistant message's cost, on the folder it was written in, or on the cafe
+        when it is one of its runs. Claude Code writes a message's id on several lines, and again in a session forked from
+        another: the last one stands."""
         if b'"assistant"' not in line or b'"usage"' not in line:
             return
         try:
@@ -3664,68 +3830,67 @@ class Usage:
             return
         m = d.get('message') if isinstance(d, dict) and d.get('type') == 'assistant' else None
         u = m.get('usage') if isinstance(m, dict) else None
-        if not isinstance(u, dict) or not m.get('id') or str(m.get('model') or '<').startswith('<') or iso_ms(d.get('timestamp')) < self.since:
+        if not isinstance(u, dict) or not m.get('id') or str(m.get('model') or '<').startswith('<') or iso_ms(d.get('timestamp')) < a.since:
             return
         n = lambda o, k: o.get(k) if isinstance(o.get(k), (int, float)) else 0
         c = u.get('cache_creation') if isinstance(u.get('cache_creation'), dict) else {}
         hour = n(c, 'ephemeral_1h_input_tokens')
         i, o, read, five, one = self.price(str(m['model']))
         cost = n(u, 'input_tokens') * i + n(u, 'output_tokens') * o + n(u, 'cache_read_input_tokens') * read + max(0, n(u, 'cache_creation_input_tokens') - hour) * five + hour * one
-        folder, had = CAFE_PART if cafe else str(d.get('cwd') or ''), self.messages.get(m['id'])
+        folder, had = CAFE_PART if cafe else str(d.get('cwd') or ''), a.messages.get(m['id'])
         if had:
-            self.costs[had[0]] -= had[1]
-        self.messages[m['id']] = (folder, cost)
-        self.costs[folder] = self.costs.get(folder, 0) + cost
+            a.costs[had[0]] -= had[1]
+        a.messages[m['id']] = (folder, cost)
+        a.costs[folder] = a.costs.get(folder, 0) + cost
 
-    def parts(self, now):
-        since = self.week_start(now)
-        if abs(since - self.since) > HOUR_MS:                         # a new week: counted from nothing
-            self.since, self.files, self.queue, self.listed, self.first = since, {}, [], 0.0, False
-            self.messages, self.costs, self.cafe = {}, {}, set()
-        end = time.monotonic() + self.budget
-        if not self.queue and time.monotonic() - self.listed > USAGE_LIST or not self.listed:
-            self.listed = time.monotonic()
-            root = home() / '.claude' / 'projects'
+    def parts(self, a, now, root, end):
+        """Reads on in an account's transcripts, under root, until end."""
+        since = a.week_start(now)
+        if abs(since - a.since) > HOUR_MS:                            # a new week: counted from nothing
+            a.since, a.files, a.queue, a.listed, a.first = since, {}, [], 0.0, False
+            a.messages, a.costs, a.cafe = {}, {}, set()
+        if not a.queue and time.monotonic() - a.listed > USAGE_LIST or not a.listed:
+            a.listed = time.monotonic()
             for f in (root.rglob('*.jsonl') if root.is_dir() else ()):
                 try:
                     st = f.stat()
                 except OSError:
                     continue
-                if st.st_mtime * 1000 >= since and self.files.get(str(f), 0) < st.st_size:
-                    self.queue.append(str(f))
-        while self.queue and time.monotonic() < end:
-            f = self.queue[-1]
+                if st.st_mtime * 1000 >= since and a.files.get(str(f), 0) < st.st_size:
+                    a.queue.append(str(f))
+        while a.queue and time.monotonic() < end:
+            f = a.queue[-1]
             try:
-                lines, at = whole_lines(f, self.files.get(f, 0), USAGE_CHUNK)
+                lines, at = whole_lines(f, a.files.get(f, 0), USAGE_CHUNK)
             except OSError:
-                self.queue.pop()
+                a.queue.pop()
                 continue
             for line in lines:
-                if f not in self.cafe and self.is_cafe(line):
-                    self.cafe.add(f)
-                self.count(line, f in self.cafe)
-            if at == self.files.get(f, 0):                            # nothing more in it for now
-                self.queue.pop()
-            self.files[f] = at
-        if not self.queue:
-            self.first = True
+                if f not in a.cafe and self.is_cafe(line):
+                    a.cafe.add(f)
+                self.count(a, line, f in a.cafe)
+            if at == a.files.get(f, 0):                               # nothing more in it for now
+                a.queue.pop()
+            a.files[f] = at
+        if not a.queue:
+            a.first = True
 
-    def now(self):
-        """What the city shows, for watch.json; None while nothing is known."""
+    def now(self, first=None):
+        """What the city shows, for watch.json: one Claude's usage, T3's first unless another is asked for, and every
+        other Claude's under by, by its account; None while nothing is known."""
         now = int(time.time() * 1000)
         self.limits()
-        if not self.windows:
+        homes = self.homes_now()
+        known = [k for k in homes if k in self.by and self.by[k].windows]
+        if not known:
             return None
-        self.parts(now)
-        total = sum(self.costs.values())
-        top = sorted(((f, c) for f, c in self.costs.items() if f and f != CAFE_PART and c > 0), key=lambda x: -x[1])[:USAGE_FOLDERS]
-        out = {'at': self.seen, **{k: {'used': w['used'], 'resets': w['resets']} for k, w in self.windows.items()},
-               'weeks': [{'resets': int(k), 'used': v} for k, v in self.weeks.items()],
-               'outs': self.outs}
-        if self.first:                                                # in thousandths, so it moves only when a part does
-            out['parts'] = [{'folder': f, 'n': max(1, round(c / total * 1000))} for f, c in top] if total else []
-            out['cafe'] = round(self.costs.get(CAFE_PART, 0) / total * 1000, 2) if total else 0      # the cafe's own runs, apart from every folder
-        return out
+        if first in known:
+            known = [first] + [k for k in known if k != first]
+        end, out = time.monotonic() + self.budget, []
+        for k in known:                                               # the first one reads first: the others take what time is left
+            self.parts(self.by[k], now, homes[k] / 'projects', end)
+            out.append(self.by[k].shown(k))
+        return {**out[0], **({'by': {o['account']: o for o in out[1:]}} if out[1:] else {})}
 
 
 # ---------- whole conversations (The Leader's Terminal, Rounds 1 and 2) ----------
@@ -4537,8 +4702,8 @@ class Looked:
     def transcripts(self, tid):
         had = self.found.get(tid)
         if not had or time.monotonic() - had[0] > LOOKED_FIND:
-            root = home() / '.claude' / 'projects'
-            had = self.found[tid] = (time.monotonic(), sorted(str(f) for i in self.sessions(tid) for f in root.glob('*/' + i + '.jsonl')))
+            roots = {str(h): h / 'projects' for h in claude_homes().values()}.values()       # every Claude keeps its own (Claude Account, Round 1)
+            had = self.found[tid] = (time.monotonic(), sorted(str(f) for i in self.sessions(tid) for root in roots for f in root.glob('*/' + i + '.jsonl')))
         return had[1]
 
     def of_run(self, run):
@@ -4682,6 +4847,7 @@ class Watcher:
         self.homed = {}                           # and when the folder of a branch on trial was last looked at
         self.project_defaults = {}                # a project's folder -> its own default model, when it has one (1.0.13)
         self.models, self.modeled = None, 0       # Claude's models as T3 last listed them, and when (1.0.13)
+        self.accounts = []                        # and T3's Claudes themselves, by the names T3 gives them (Claude Account, Round 1)
         self.tracked = None                       # when the attacks' tracks were last noted, by this watcher or the one before it
         self.rows = {}                            # each thread as this look wrote it, by id: what a waiting one asks
 
@@ -4705,8 +4871,11 @@ class Watcher:
         if time.time() - self.modeled > MODELS_EVERY:
             self.modeled = time.time()
             try:
-                got = claude_models(self.mcp.tool('orchestrator_capabilities', {}))
+                caps = self.mcp.tool('orchestrator_capabilities', {})
+                got = claude_models(caps)
                 self.models = got or self.models
+                if got:
+                    self.accounts = claude_accounts(caps)
             except Exception as e:
                 watch_log('Reading T3\'s models: ' + str(e))
         return self.models
@@ -4767,7 +4936,8 @@ class Watcher:
         for _ in range(LIST_PAGES):
             got = self.mcp.tool('t3_thread_list', {'allProjects': True, 'limit': 100, **({'cursor': cursor} if cursor else {})})
             for t in got.get('threads', []) if isinstance(got, dict) else []:
-                if isinstance(t, dict) and t.get('threadId') and str(t.get('providerInstanceId') or '').startswith('claude'):       # Claude only (W2b)
+                if isinstance(t, dict) and t.get('threadId') and (str(t.get('providerInstanceId') or '').startswith('claude')       # Claude only (W2b),
+                                                                   or t.get('providerInstanceId') in [a['id'] for a in self.accounts]):     # every account of it
                     threads.setdefault(t['threadId'], t)
             left, cursor = mine - set(threads), got.get('nextCursor') if isinstance(got, dict) else None
             if not left or not isinstance(cursor, int) or (left == self.lost[0] and time.time() - self.lost[1] < 60):
@@ -4787,7 +4957,8 @@ class Watcher:
                 self.rooted = 0
                 roots = self.projects()
             row = {'id': t['threadId'], 'env': env, 'title': str(t.get('title') or '')[:200], 'status': str(t.get('status') or 'idle'), 'folder': roots.get(t.get('projectId'), ''),
-                   'model': str(t.get('model') or ''), 'updated': iso_ms(t.get('updatedAt')), 'created': iso_ms(t.get('createdAt')),
+                   'model': str(t.get('model') or ''), 'account': str(t.get('providerInstanceId') or '')[:80],        # the Claude it runs on: it stays there
+                   'updated': iso_ms(t.get('updatedAt')), 'created': iso_ms(t.get('createdAt')),
                    'background': len(t.get('pendingBackgroundTasks') or []), 'settled': t.get('settled') is True}
             pending = None
             try:
@@ -4820,6 +4991,8 @@ class Watcher:
         models = self.models_now()                # the T3 agent list follows T3 (1.0.13)
         if models:
             snap['models'] = models
+            snap['accounts'] = self.accounts      # the city offers the choice once there are two,
+            snap['account'], snap['accountAt'] = picked_account(self.folder, True)     # and shows the one the helper reads: what a start will really follow
             snap['defaults'] = {'global': t3_default(), 'projects': [{'folder': f, **s} for f, s in sorted(self.project_defaults.items())]}
         return snap
 
@@ -5084,7 +5257,7 @@ class Watcher:
             if t.get('status') == 'failed' and err:
                 if 'usage limit' in str(err.get('title') or '').lower():
                     notice = next((i for i in reversed(items) if i.get('type') == 'system_notice' and 'limit' in words(i).lower()), None)
-                    out = {'back': limit_back(words(notice), iso_ms((notice or {}).get('updatedAt'))) or self.usage_back() or 0}
+                    out = {'back': limit_back(words(notice), iso_ms((notice or {}).get('updatedAt'))) or self.usage_back(str(t.get('providerInstanceId') or '') or None) or 0}
                 else:
                     out = {'why': words(err)[:300] or out['why']}
             elif t.get('status') == 'interrupted' and cut and 'user' in words(cut).lower():
@@ -5095,12 +5268,15 @@ class Watcher:
         self.stops[tid] = (stamp, out)
         return out
 
-    def usage_back(self):
-        """When a window of Claude's that is used up starts over, by the usage the watcher reads (1.0.18), or None."""
+    def usage_back(self, account=None):
+        """When a window of Claude's that is used up starts over, by the usage the watcher reads (1.0.18), or None: the
+        account's that the thread runs on, each Claude having its own."""
         try:
-            u = self.usage.now() or {}
+            u = self.usage.now(account) or {}
         except Exception:
             return None
+        if account and u.get('account') != account:
+            return None                           # nothing known of that Claude: never another's hour
         out = [w['resets'] for w in (u.get('week'), u.get('session')) if isinstance(w, dict) and w.get('resets') and (w.get('used') or 0) >= 100]
         return max(out) if out else None
 
