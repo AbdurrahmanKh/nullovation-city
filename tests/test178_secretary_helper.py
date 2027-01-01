@@ -1,8 +1,10 @@
 """The city's secretary on the PC (The Secretary, Round 1, A2 and C1): a talk with it runs in one folder of its own, outside
 every project, which the helper makes with what the secretary is there for and a rule that keeps it out of his mail, and
 which T3 gets as a project of its own, also where a project of T3's holds the folder above it. The send says only that it
-is for the secretary, never a folder. Then the key from any window: held by the watcher, told to the city, its window
-brought to the front or the installed city started. Against a T3 and a desktop held in memory; nothing reaches the real ones."""
+is for the secretary, never a folder. Then what she knows of the city (his task "Let Proxima read the knowledge of Nullovation
+City"): the knowledge kept in her folder from the city's repository on GitHub, and only what changed fetched. Then the key from
+any window: held by the watcher, told to the city, its window brought to the front or the installed city started. Against a T3,
+a GitHub and a desktop held in memory; nothing reaches the real ones."""
 import importlib.util, json, os, pathlib, sys, time
 from testkit import ROOT, Helper, work_dir
 from fake_t3 import FakeT3
@@ -88,6 +90,58 @@ S.keep_later(lambda d: d['waits'][0]['when'].update(at=ms() - 1000))
 w = S.Watcher(t3.claude, True); had = len(t3.cli); w.look()
 ok('and starts in the secretary\'s folder when it is due', len(starts(t3.cli[had:])) == 1 and not S.read_later()['waits'] and pathlib.Path({q['id']: q for q in t3.projects}[starts(t3.cli[had:])[0]['args'][2]]['workspaceRoot']) == HERE, [c['args'][:3] for c in t3.cli[had:]])
 
+# ---------- what she knows of the city ----------
+real = {S.KNOWN_SHORT, *(f'{S.KNOWN}/{f.name}' for f in (ROOT / S.KNOWN).glob('*'))}
+ok('the knowledge is where the helper looks for it, each topic a name and a size it takes', all((ROOT / p).is_file() and S.KNOWN_NAME.match(p.rsplit('/', 1)[1]) and (ROOT / p).stat().st_size < S.KNOWN_MAX for p in real) and len(real) > 30,
+   [p for p in real if not (ROOT / p).is_file() or not S.KNOWN_NAME.match(p.rsplit('/', 1)[1])])
+ok('her words name both, and say whose the questions on the city are', S.KNOWN_SHORT in said and S.KNOWN + '/' in said)
+ok('one look alone asks GitHub nothing', not (HERE / 'docs').exists())
+hub = {S.KNOWN_SHORT: b'# What holds everywhere\n', S.KNOWN + '/t3.md': b'# T3\n', S.KNOWN + '/send.md': '# Send: \u0645\u0631\u062d\u0628\u0627\n'.encode(), 'docs/attack-plan.md': b'# A plan\n'}      # the repository on main
+given, asks, down = {}, [], []                                     # an older file GitHub still hands out; what was asked; why it cannot be
+def github(url):
+    """The city's repository as GitHub answers: a folder's list, or a file."""
+    asks.append(url)
+    if down: raise OSError(down[0])
+    if url.startswith(S.KNOWN_LIST):
+        folder = url[len(S.KNOWN_LIST):].split('?')[0]
+        return json.dumps([{'name': p.rsplit('/', 1)[1], 'type': 'file', 'sha': S.git_id(b)} for p, b in hub.items() if p.rsplit('/', 1)[0] == folder] + ([{'name': 'knowledge', 'type': 'dir', 'sha': 'x'}] if folder == 'docs' else [])).encode()
+    path = url[len(S.KNOWN_FROM):]
+    return given.get(path, hub[path])
+S.fetch_known = github
+here = lambda: {f.relative_to(HERE).as_posix(): f.read_bytes() for f in (HERE / 'docs').rglob('*') if f.is_file()}
+mine = lambda: {p: b for p, b in hub.items() if p != 'docs/attack-plan.md'}
+files = lambda: [u[len(S.KNOWN_FROM):] for u in asks if u.startswith(S.KNOWN_FROM)]
+know = S.Knowledge()
+ok('the knowledge comes into her folder whole, at its own paths, and nothing else of the repository', know.turn() is True and here() == mine(), sorted(here()))
+ok('asked for at the city\'s own repository only', all(u.startswith((S.KNOWN_LIST, S.KNOWN_FROM)) and 'AbdurrahmanKh/nullovation-city' in u for u in asks), asks)
+ok('a file\'s id is the one git gives it', S.git_id(b'hello\n') == 'ce013625030ba8dba906f756967f9e9ca394464a')
+asks.clear(); know.turn()
+ok('with nothing new, no file is fetched again', not files() and len(asks) == 2, asks)
+hub[S.KNOWN + '/t3.md'] = b'# T3, and its models\n'; hub[S.KNOWN + '/news.md'] = b'# News\n'; del hub[S.KNOWN + '/send.md']
+asks.clear(); know.turn()
+ok('a topic changed, one new and one gone: two fetched, one taken out', sorted(files()) == [S.KNOWN + '/news.md', S.KNOWN + '/t3.md'] and here() == mine(), (files(), sorted(here())))
+was, given[S.KNOWN + '/t3.md'] = here(), hub[S.KNOWN + '/t3.md']
+hub[S.KNOWN + '/t3.md'] = b'# T3, newer\n'
+ok('an older file GitHub still hands out is not taken for the new one, and the look is made again sooner', know.turn() is False and here() == was and know.said, know.said)
+given.clear()
+ok('and the new one comes at the next look', know.turn() is True and here() == mine() and not know.said)
+down.append('no network'); hub[S.KNOWN + '/news.md'] = b'# News, newer\n'; was = here()
+ok('with GitHub out of reach what she knew stays', know.turn() is False and here() == was)
+down.clear(); held, hub = dict(hub), {'docs/attack-plan.md': b'# A plan\n'}
+ok('and where GitHub lists none of it, too', know.turn() is False and here() == was)
+hub = held
+known = [S.KNOWN + '/news.md']
+S.fetch_known = lambda url: json.dumps([{'name': n, 'type': 'file', 'sha': S.git_id(b'# Odd\n')} for n in ('../CLAUDE.md', '..\\..\\x.md', 'x.py', 'CLAUDE.md')] + [{'name': p.rsplit('/', 1)[1], 'type': 'file', 'sha': S.git_id(hub[p])} for p in ([S.KNOWN_SHORT] if url.startswith(S.KNOWN_LIST + 'docs?') else known)]).encode() if url.startswith(S.KNOWN_LIST) else hub.get(url[len(S.KNOWN_FROM):], b'# Odd\n')
+know.turn()
+ok('a name that is no topic\'s is never written', sorted(here()) == sorted([S.KNOWN_SHORT, *known]) and (HERE / 'CLAUDE.md').read_text(encoding='utf-8') == said, sorted(here()))
+
+began, look = [], S.Watcher.look
+S.Knowledge.start, S.CallKey.start = (lambda self: began.append('knowledge')), (lambda self: began.append('key'))
+S.Watcher.look = lambda self: (S.local_dir() / 't3-watch.stop').write_text('stop', encoding='utf-8') and 1      # the watcher as it runs on the PC, for one look
+quiet = os.environ.pop('NULLOVATION_QUIET'); S.watch(); os.environ['NULLOVATION_QUIET'] = quiet
+S.Watcher.look = look
+ok('the watcher keeps it from the moment it runs, whether or not it was ever asked', began.count('knowledge') == 1, began)
+
 # ---------- the key, from any window ----------
 watch = lambda: json.loads((SUB / 'watch.json').read_text(encoding='utf-8'))
 call = lambda: json.loads((SUB / 'call.json').read_text(encoding='utf-8')) if (SUB / 'call.json').exists() else None
@@ -141,6 +195,6 @@ if sys.platform == 'win32':
 # ---------- taken out again ----------
 S.registry = S.run_at_signin = lambda *a: None                    # never the PC's own registry
 S.uninstall()
-ok('taking the setup out takes its words and its rule out too', not (HERE / 'CLAUDE.md').exists() and not (HERE / '.claude' / 'settings.json').exists())
+ok('taking the setup out takes its words, its rule and what she knew out too', not (HERE / 'CLAUDE.md').exists() and not (HERE / '.claude' / 'settings.json').exists() and not (HERE / 'docs').exists())
 ok('the sign-ins are let go of', not [v for v in t3.sessions.values() if v['label'].startswith(S.ORGANIZE_LABEL)])
 print('no console errors')

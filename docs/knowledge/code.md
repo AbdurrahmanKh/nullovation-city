@@ -77,6 +77,7 @@ Each module has its row in its own topic, under Code; those no topic owns are be
 
 Abdurrahman's task "Make the knowledge file light" in Nullovation City Hall, Optimization. One file held everything and was loaded whole into every conversation: 1.35 MB on 1 January 2027, 54% of a conversation before a word was said, and growing by 350 KB a week.
 - **The short file,** `docs/nullovation-city-knowledge.md`, is all that is always loaded, with `CLAUDE.md`, which imports it: what the city is, the rules that hold everywhere, and the topics with when to open each. At most 16,000 bytes (`MOST` in `tools/knowledge.py`).
+- **The secretary reads them too:** the T3 watcher keeps the short file and the topics in her folder, from `main` on GitHub (secretary.md). So both stay at these paths, a topic's name is small letters, numbers and hyphens, and she knows a change once it is pushed.
 - **The topics,** `docs/knowledge/`: how it works, its code, its tests, its decisions and what is open, one file each. Everything the old file held is there word for word; only its nine headings went.
 - **The notes,** `.claude/rules/`, one a topic: Claude Code shows it when Claude reads or edits the code it names (`paths`), and it says which topic to open. A subagent that starts without CLAUDE.md gets it too, the first time it opens such a file.
 - **Replaced lines:** a line that begins `**Replaced since` sits under the older line it replaces and says what holds now.

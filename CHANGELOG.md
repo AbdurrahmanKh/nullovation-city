@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.7 (2027-01-01)
+
+Your secretary knows how the city works, in every city (his task "Let Proxima read the knowledge of Nullovation City").
+- **She answers it herself:** what a button does, which model a send uses, what a mark in the add line means. Also in a city with no building for Nullovation City.
+- **Where she has it from:** the T3 watcher keeps the city's knowledge in her own folder, from the city's repository on GitHub, as it starts and every half hour, only what changed. Offline she keeps what she has. Nothing about you or your PC is sent.
+- **What she does not find, she says she does not know,** and only then hands the question to the leader of Nullovation City's building, where there is one. A project's folder stays closed to her.
+- **Needs the T3 setup run again** on the PC.
+
 ## 1.3.6 (2027-01-01)
 
 Ticking off a task that waits on you lets go of it in a running attack (his task "Let go of an attack's task by itself when I tick it off").

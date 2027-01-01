@@ -205,6 +205,10 @@ what the secretary is there for and a rule that keeps it out of his mail, and ad
 Ctrl+Alt+` opens it from any window of the PC: the watcher holds that key, tells the city with t3/call.json, which names
 nothing, and brings the city's window to the front, or starts the installed city when none is open.
 
+The secretary knows how the city works, in every city (his task "Let Proxima read the knowledge of Nullovation City"): the
+watcher keeps the city's knowledge, the texts in docs/knowledge, in the secretary's folder, taken from the city's own
+repository on GitHub and looked at again every half hour. It only reads there, and says nothing of this PC or the city.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -216,7 +220,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, contextlib, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 24                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 25                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -4158,6 +4162,7 @@ class CafeRuns:
 
 SECRETARY_TITLE = 'Secretary'                 # the project's name in T3, whoever holds the position
 HAND_TO = 'Hand to: '                         # its last line when what he said is a project's leader's: the city draws the button
+KNOWN_SHORT, KNOWN = 'docs/nullovation-city-knowledge.md', 'docs/knowledge'      # the city's knowledge, in the repository and in the secretary's folder alike
 NO_MAIL = ['mcp__claude_ai_Gmail__*', *('mcp__claude_ai_Microsoft_365__outlook_*' + x + '*' for x in ('mail', 'message', 'thread', 'draft', 'label'))]
 
 
@@ -4183,9 +4188,19 @@ The city's setup writes this file, and writes over it: never change it. What the
 
 `""" + str(folder / 'city' / 'summary.json') + """` is the city as it is now: each building with its leader, its milestones, its open tasks and its notes. Read it before you say what is there or not. Never guess a building, a task or a date.
 
+## How the city works
+
+You know Nullovation City itself as well as anyone: what each button does, which model a send uses, what a mark in the add line means, why a building turns red. That is yours to answer, in every city, also in one that has no building for Nullovation City. The knowledge its makers work from is beside this file, and the setup keeps it up to date.
+
+- `""" + KNOWN_SHORT + """` ends with the list of topics and what each is for. Pick the topic, search in `""" + KNOWN + """/<topic>.md` for the words of the question, and read the parts that come up. The topics are long, and a question often needs two: never read one whole.
+- Look it up each time, before you answer. A line that begins `**Replaced since` wins over the one above it, and what stands under Open items may not be there yet.
+- Say what the user sees and presses, in the words on the screen. No names of files or code and no versions, unless the user asks for them.
+- When the knowledge does not say, or is not there yet, say that you do not know. Only then is the question for the leader of Nullovation City's own building, when this city has one. Never guess how the city works.
+- It is written for those who build the city: what it says of building, testing, drawing and commits is not for you to do.
+
 ## A problem, or something to do, becomes a task
 
-- When the user tells you of a problem, or asks for a task, add it at once, without asking first. Find the building it is about and the milestone it fits, and write the title and a short description from what the user said, as the nullovation-city skill says. Invent nothing. Ask only when two buildings fit as well.
+- When the user tells you of a problem, or asks for a task, add it at once, without asking first. Find the building it is about and the milestone it fits, and write the title and a short description from what the user said, as the nullovation-city skill says. Invent nothing. Ask only when two buildings fit as well, or when none does.
 - An open task already about the same thing: add nothing, and say which one it is, in which building.
 - A date only when the user gave one (`due`). The city knows days and not hours: an hour the user names goes in the title.
 - Send it with the nullovation-city skill, as an update with `thread`, the id of this conversation. The city draws the task under your answer, with its buttons, so your answer says in one sentence where it went and does not repeat it.
@@ -4194,7 +4209,7 @@ The city's setup writes this file, and writes over it: never change it. What the
 ## What belongs to a project stays there
 
 - A project's work, its files, its code and its commits belong to its leader. Never open or change a project's folder, never start or write to another conversation in T3, and never do the work of a task yourself.
-- When what the user says is for a project's leader, a question about its work or something to change there now, say so in one sentence and end your answer with a line of its own, the building's name exactly as the summary has it:
+- When what the user says is for a project's leader, a question about its work or something to change there now, and not how the city itself works, say so in one sentence and end your answer with a line of its own, the building's name exactly as the summary has it:
 
 `""" + HAND_TO + """<the building's name>`
 
@@ -4243,6 +4258,92 @@ def at_the_desk(s):
     except Exception as e:
         return s, {'ok': False, 'error': 'T3 did not open the secretary\'s folder: ' + str(e)[:200]}
     return ({**s, 'project': pid}, None) if pid else (s, {'ok': False, 'error': 'T3 did not add the secretary\'s folder as a project of its own.'})
+
+
+# ---------- what the secretary knows of the city (his task "Let Proxima read the knowledge of Nullovation City") ----------
+# "She might be in every city, and Talal won't be. So what she knows has to come with her, also in a city that has no
+# Nullovation City project in it." So the watcher keeps the city's knowledge in the secretary's folder, at the paths it has
+# in the repository, which its texts name. It comes from the city's own repository on GitHub, as a newer setup does, and never
+# from the Claude folder, where anything could have written it. GitHub lists the files with each one's git id: only what
+# changed is fetched, and kept only when it is the file the list named, since GitHub can hand out the one before for some minutes.
+
+KNOWN_LIST = 'https://api.github.com/repos/AbdurrahmanKh/nullovation-city/contents/'
+KNOWN_FROM = 'https://raw.githubusercontent.com/AbdurrahmanKh/nullovation-city/main/'
+KNOWN_NAME = re.compile(r'^[a-z0-9][a-z0-9-]{0,60}\.md$')
+KNOWN_MAX = 2 * 1024 * 1024                   # bytes: no topic is near it
+KNOWN_EVERY, KNOWN_AGAIN = 30 * 60.0, 5 * 60.0      # seconds to the next look, and after one that did not bring everything
+
+
+def fetch_known(url):
+    """One address of the city's repository on GitHub, as bytes. Nothing of the city or of this PC is sent with the ask."""
+    import urllib.request
+    req = urllib.request.Request(url, headers={'User-Agent': 'nullovation-city-setup', 'Cache-Control': 'no-cache'})
+    with urllib.request.urlopen(req, timeout=20) as r:
+        return r.read(KNOWN_MAX + 1)
+
+
+def git_id(data):
+    """The id git gives a file's content."""
+    return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
+
+
+class Knowledge:
+    """Keeps the city's knowledge in the secretary's folder while the watcher runs, in a thread of its own: a slow network
+    never holds up a look."""
+
+    def __init__(self):
+        self.said = ''
+
+    def start(self):
+        import threading
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        while True:
+            time.sleep(KNOWN_EVERY if self.turn() else KNOWN_AGAIN)
+
+    def turn(self):
+        """One look: whether the folder now holds the knowledge as GitHub has it. What is there stays when it does not."""
+        try:
+            why = self.bring()
+        except Exception as e:
+            why = str(e) or type(e).__name__
+        if why and why != self.said:              # said once, not at every try of a PC with no internet
+            watch_log('The city\'s knowledge for the secretary is not up to date: ' + why)
+        self.said = why
+        return not why
+
+    def listed(self):
+        """Each file of the knowledge as GitHub lists it: its path and its git id."""
+        out = {}
+        for folder in (KNOWN_SHORT.rsplit('/', 1)[0], KNOWN):
+            for x in json.loads(fetch_known(KNOWN_LIST + folder + '?ref=main')):
+                path = folder + '/' + str(x.get('name'))
+                if x.get('type') == 'file' and KNOWN_NAME.match(str(x.get('name'))) and (folder == KNOWN or path == KNOWN_SHORT):
+                    out[path] = str(x.get('sha'))
+        if KNOWN_SHORT not in out or len(out) < 2:
+            raise ValueError('GitHub does not list it')
+        return out
+
+    def bring(self):
+        """Fetches what changed and takes out a topic that is gone: '' once all of it is here, else what is not."""
+        here, want, late = secretary_dir(), self.listed(), []
+        for path, sha in want.items():
+            at = here / path
+            if at.is_file() and git_id(at.read_bytes()) == sha:
+                continue
+            data = fetch_known(KNOWN_FROM + path)
+            if git_id(data) != sha:
+                late.append(path)
+                continue
+            at.parent.mkdir(parents=True, exist_ok=True)
+            tmp = at.with_suffix('.tmp')
+            tmp.write_bytes(data)
+            os.replace(tmp, at)
+        for at in (here / KNOWN).glob('*'):
+            if at.is_file() and KNOWN + '/' + at.name not in want:
+                at.unlink()
+        return 'GitHub still hands out an older ' + ', '.join(late[:3]) if late else ''
 
 
 # ---------- the secretary from any window (A2, his words: "can I do P, and Ctrl+Alt+` ?") ----------
@@ -4531,6 +4632,7 @@ class Watcher:
         self.later = Later(folder)               # the messages that wait for their hour
         self.looks = Looks(folder)               # the reviews of everything together, and those asked for by hand
         self.call = CallKey(folder)              # the secretary's key from any window, held once the watcher runs
+        self.known = Knowledge()                 # and what the secretary knows of the city, kept up to date from then on
         self.once = once
         self.usage = Usage(1e9 if once else USAGE_READ)
         self.folder, self.mcp, self.roots, self.rooted, self.last, self.wrote, self.beat = folder, None, {}, 0, {}, '', 0.0
@@ -6865,8 +6967,10 @@ def watch(once=False):
         except OSError:
             return 0                              # one is running already
     w, me = Watcher(folder, once), pathlib.Path(__file__)
-    if not once and sys.platform == 'win32' and not os.environ.get('NULLOVATION_QUIET'):
-        w.call.start()
+    if not once and not os.environ.get('NULLOVATION_QUIET'):
+        w.known.start()
+        if sys.platform == 'win32':
+            w.call.start()
     born = me.stat().st_mtime
     stop = local_dir() / 't3-watch.stop'
     while True:
@@ -7056,6 +7160,7 @@ def uninstall(dry_run=False):
     folder = claude_folder()                      # the conversations kept for the city: copies, T3 has them
     if folder:
         shutil.rmtree(folder / SUB / CHATS, ignore_errors=True)
+    shutil.rmtree(secretary_dir() / KNOWN_SHORT.split('/')[0], ignore_errors=True)      # what the secretary knew of the city
     for f in (token_path(), installed_path(), organize_path(), usage_path(), local_dir() / UPDATES_FILE, secretary_dir() / 'CLAUDE.md', secretary_dir() / '.claude' / 'settings.json'):
         try:
             f.unlink()
