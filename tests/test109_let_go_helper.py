@@ -5,7 +5,8 @@ Claude stops in the task's thread, as Stop does in T3's own window, through a fu
 branch and its copy of the folder are left exactly as they are, and what waits there is counted; a merge that had begun is
 taken back out of the building's folder by Claude, never by git over your own changes, before the next one goes in; the
 rest merge and are pushed; after a stop nothing is. The watcher answers for the branches left behind, and an attack with
-such a task goes on from its work: in its own conversation and copy, else in a new one from its branch. Against a fake t3
+such a task goes on from its work: in its own conversation and copy, else in a new one from its branch. One that waits on
+you and is ticked off in the city is let go of by itself when its branch has nothing on it. Against a fake t3
 command that makes real git worktrees, a fake T3 server that signs agents in, and a real git repository."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time, urllib.parse
 from testkit import Helper, ROOT, work_dir
@@ -288,6 +289,47 @@ try:
     status[mt] = 'idle'; result('at8', 'back-y_two.json', {'result': 'back'}); look()
     ok('and then it is over', view('at8')['state'] == 'finished' and view('at8')['stopped'] is True and tv('at8', 'y_two')['state'] == 'let', view('at8'))
     (t3home / 'userdata' / 'settings.json').unlink()
+
+    # ---------- ticked off in the city while it waits on you: let go of by itself, only with nothing on its branch ----------
+    city = claude / 'city' / 'summary.json'; city.parent.mkdir(exist_ok=True)
+    K = {'k_done': 'Water the roses', 'k_ask': 'Name the garden', 'k_kept': 'Plant a hedge', 'k_loose': 'Paint the shed', 'k_busy': 'Build a pond', 'k_last': 'Lay the path'}
+    def summary(*ticked, name='Garden planner'):
+        city.write_text(json.dumps({'projects': [{'name': name, 'milestones': [{'name': 'x', 'open': [{'id': 'id_' + k, 'task': v} for k, v in K.items() if k not in ticked], 'done': [K[k] for k in ticked]}]}]}), encoding='utf-8')
+    def waited(*keys):                                    # as if its tick were longer ago than its Undo lasts
+        runs = state()
+        for k in keys: runs['at9']['tasks'][k]['tickedAt'] -= 60000
+        put_state(runs)
+    states = lambda *keys: [tv('at9', k)['state'] for k in keys]
+    status.clear(); summary(); a, th9 = attack('at9', [T(k, v, id='id_' + k) for k, v in K.items()]); br = {t['key']: t['branch'] for t in a['tasks']}
+    status.update({v: 'idle' for v in th9.values()}); status[th9['k_busy']] = status[th9['k_last']] = 'running'
+    commit_in(copy(br['k_kept']), 'hedge.txt', 'h\n', 'Hedge'); (copy(br['k_loose']) / 'paint.txt').write_text('p\n', encoding='utf-8')
+    for k in ('k_done', 'k_ask', 'k_kept', 'k_loose'): result('at9', 'task-' + k + '.json', {'result': 'waiting', 'why': 'It is built already.'})
+    look()
+    ok('four wait on you, and nothing of it while none is ticked off', states(*K) == ['waiting'] * 4 + ['working'] * 2 and not any('tickedAt' in t for t in state()['at9']['tasks'].values()), view('at9'))
+    summary('k_done', 'k_kept', 'k_loose', 'k_busy'); look()
+    ok('ticked off a moment ago: nothing yet, so the tick can be undone', states('k_done') == ['waiting'] and 'tickedAt' in state()['at9']['tasks']['k_done'], view('at9'))
+    summary('k_kept', 'k_loose', 'k_busy'); look()
+    ok('undone in time: it waits as before', states('k_done') == ['waiting'] and 'tickedAt' not in state()['at9']['tasks']['k_done'], view('at9'))
+    summary('k_done', 'k_kept', 'k_loose', 'k_busy'); look(); waited('k_done', 'k_kept', 'k_loose'); n = len(stops); look()
+    t = tv('at9', 'k_done')
+    ok('ticked off with nothing on its branch: let go of by itself, as Let go does', t['state'] == 'let' and t['work'] == 0 and abs(t['letAt'] - ms()) < 60000 and 'why' not in t and br['k_done'] in branches() and len(stops) == n, t)
+    ok('one with a commit there, or only a file not committed, still waits for you, its reason kept', states('k_kept', 'k_loose') == ['waiting'] * 2 and all(tv('at9', k).get('why') for k in ('k_kept', 'k_loose')), view('at9'))
+    ok('one not ticked off waits too, and one at work is left alone though it is ticked', states('k_ask', 'k_busy') == ['waiting', 'working'], view('at9'))
+    real = work / 'hidden.git'; (repo / '.git').rename(real); waited('k_loose'); (copy(br['k_loose']) / 'paint.txt').unlink(); look(); real.rename(repo / '.git')
+    ok('where git cannot say what is there, it waits', states('k_loose') == ['waiting'], view('at9'))
+    waited('k_loose'); look()
+    ok('its file gone, nothing is left there: let go of', states('k_loose') == ['let'], view('at9'))
+    summary(name='Another building'); look()
+    ok('a summary without its building, or none at all, says nothing of a tick', not any('tickedAt' in t for t in state()['at9']['tasks'].values()), state()['at9']['tasks'])
+    city.unlink(); look()
+    ok('and nothing changes', states('k_ask', 'k_kept') == ['waiting'] * 2)
+    let('at9', 'k_kept'); let('at9', 'k_busy'); look(2)
+    git(copy(br['k_last']), 'merge', '-q', '--ff-only', 'main'); commit_in(copy(br['k_last']), 'path.txt', 'p\n', 'Path'); status[th9['k_last']] = 'idle'; result('at9', 'task-k_last.json', {'result': 'done'}); look()
+    mt = view('at9')['merge']['thread']; git(repo, 'merge', '--squash', '-q', br['k_last']); sha = commit_in(repo, 'VERSION', 'k\n', 'Path (1.2.0)'); result('at9', 'merge-k_last.json', {'result': 'merged', 'commit': sha, 'version': '1.2.0'}); status[mt] = 'idle'; look()
+    ok('the rest are merged, and one that waits still holds the full tests', view('at9')['state'] == 'running' and states('k_last', 'k_ask') == ['merged', 'waiting'], view('at9'))
+    summary(*K); look(); waited('k_ask'); look()
+    ok('ticked off, the last one that waited goes, and the attack goes on to the full tests and the push', states('k_ask') == ['let'] and view('at9')['state'] == 'finishing' and helper.made_by(t3_calls('thread', 'send')[-1]['message']) == 'finish_prompt', view('at9'))
+    git(repo, 'push', '-q'); result('at9', 'finish.json', {'result': 'pushed'}); look(); city.unlink()
 
     # stopped at the last step, before and after the push
     for aid, push in (('at6', False), ('at7', True)):

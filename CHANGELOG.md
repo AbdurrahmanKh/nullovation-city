@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.6 (2027-01-01)
+
+Ticking off a task that waits on you lets go of it in a running attack (his task "Let go of an attack's task by itself when I tick it off").
+- **Ticked off, and nothing on its branch:** the task leaves the attack by itself, as if you pressed Let go. Its row stops waiting, the count leaves it out, and the attack goes on to the full tests, the push and the next wave.
+- **15 seconds after the tick,** so a tick taken back in time changes nothing.
+- **Work on its branch,** commits or changed files: it still waits until you let go of it.
+- **Needs the T3 setup run again** on the PC.
+
 ## 1.3.5 (2027-01-01)
 
 Cafe meetings suggest only new tasks, each a whole one (his task "the tasks they suggest are stupid").

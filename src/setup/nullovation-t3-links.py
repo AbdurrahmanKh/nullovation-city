@@ -78,7 +78,8 @@ city writes t3/let-<id>.json, naming the attack, and the task or none for all of
 does in T3's own window; the task's branch and its copy of the folder are left exactly as they are; a merge that had
 begun is taken back out of the building's folder by Claude, so nothing of it is left there; and after a stop nothing is
 pushed. A task let go of goes on from its branch in the next attack that has it. The watcher also tells the city which
-of the branches left behind are still there, and whether work waits on them.
+of the branches left behind are still there, and whether work waits on them. One that waits on you is let go of by itself
+once you tick it off in the city, when its branch has nothing on it; with work there it waits until you say so.
 
 A finished task joins the line as it is, and its merge joins it with what is merged: the merge thread settles what
 clashes there, given what the task asked for, and runs the tests, once. You hear of it only when two tasks want opposite
@@ -215,7 +216,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, contextlib, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 23                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 24                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -1354,6 +1355,7 @@ FAILED = {'failed', 'interrupted', 'cancelled', 'rolled_back'}
 BASE = re.compile(r'^[A-Za-z0-9_][A-Za-z0-9_./-]{0,119}$')   # a branch an attack merges into, as the city names it
 STOP_WAIT = 60000                             # ms T3 is given to stop a task's turn before it is let go of anyway: it works only in its own copy
 COMMIT_LOG = 200                              # the most new commits looked at for a commit message
+TICK_WAIT = 15000                             # ms a task that waits on you is ticked off before the attack lets go of it: the tick's Undo is over by then
 LEFT_EVERY = 20.0                             # seconds between two looks at the same branch left behind
 ENDED = ('merged', 'failed', 'let')           # the states of a task the attack no longer waits for
 TESTS = re.compile(r'\b(tests?|testing|passes)\b', re.I)   # a command of Claude's that is its tests, by its words for it, as the city's tiles tell it
@@ -1850,21 +1852,22 @@ def holds(folder, branch, sha):
 
 
 def branch_work(folder, branch, base):
-    """What waits on one of an attack's branches (1.0.21): { there, work, changes, path }, work its commits past the
-    branch the attack merged into and the files its own copy of the folder holds uncommitted. None when the folder's git
-    cannot say."""
+    """What waits on one of an attack's branches (1.0.21): { there, work, changes, path, sure }, work its commits past the
+    branch the attack merged into and the files its own copy of the folder holds uncommitted; sure when git answered all of
+    it, the copy's files too. None when the folder's git cannot say."""
     if git(folder, 'rev-parse', '--verify', '-q', 'refs/heads/' + base)[0] != 0:
         return None
-    if git(folder, 'rev-parse', '--verify', '-q', 'refs/heads/' + branch)[0] != 0:
-        return {'there': False, 'work': 0, 'changes': 0, 'path': None}
+    found = git(folder, 'rev-parse', '--verify', '-q', 'refs/heads/' + branch)[0]
+    if found != 0:
+        return {'there': False, 'work': 0, 'changes': 0, 'path': None, 'sure': found == 1}      # 1: git looked, and it is not there
     code, n, _ = git(folder, 'rev-list', '--count', 'refs/heads/' + base + '..refs/heads/' + branch)
-    path, changes = copy_of(folder, branch), 0
+    path, changes, c = copy_of(folder, branch), 0, None
     if path and os.path.isdir(path):
         c, st, _ = git(path, 'status', '--porcelain')
         changes = len([x for x in st.splitlines() if x.strip()]) if c == 0 else 0
     else:
         path = None
-    return {'there': True, 'work': (int(n) if code == 0 and n.isdigit() else 0) + changes, 'changes': changes, 'path': path}
+    return {'there': True, 'work': (int(n) if code == 0 and n.isdigit() else 0) + changes, 'changes': changes, 'path': path, 'sure': code == 0 and c == 0}
 
 
 def left_behind(run, says):
@@ -5777,6 +5780,23 @@ class Watcher:
         t.update({'state': 'let', 'work': (branch_work(run['folder'], t['branch'], run['base']) or {}).get('work', 0)})
         drop_review(run, t, int(time.time() * 1000))
 
+    def step_ticked(self, run, now):
+        """A task that waits on the user, ticked off in the city meanwhile, with nothing on its branch: let go of by itself,
+        as if they pressed Let go (his task "Let go of an attack's task by itself when I tick it off"). One with commits or
+        files not committed, or where git cannot say, waits for their word, so no work is left behind unseen."""
+        waits = [t for t in run['tasks'].values() if t['state'] in HANDED]
+        says = CitySays(self.folder, run['project']) if waits and run.get('state') == 'running' else None
+        for key, t in run['tasks'].items():
+            if not says or t['state'] not in HANDED or not says.gone({'id': t.get('id'), 'title': t['title']}):
+                t.pop('tickedAt', None)
+            elif now - t.setdefault('tickedAt', now) >= TICK_WAIT:
+                had = branch_work(run['folder'], t['branch'], run['base'])
+                if had and had['sure'] and not had['work']:
+                    t.pop('tickedAt')
+                    self.let_go(run, key, now)
+                else:
+                    t['tickedAt'] = now           # looked at again in a while: the work may be gone by then
+
     def step_let(self, run, now):
         """Each task being let go of, once Claude has stopped in its thread and its merge, if any, is taken back."""
         m, keys = run.setdefault('merge', {}), [k for k in run['order'] if run['tasks'][k]['state'] == 'letting']
@@ -6418,6 +6438,7 @@ class Watcher:
                             self.step_rushed(run, now)
                     if run['state'] not in ('running', 'finishing'):
                         continue
+                    self.step_ticked(run, now)
                     self.step_let(run, now)
                     self.step_start(run, now)
                     self.step_tasks(run, now)
