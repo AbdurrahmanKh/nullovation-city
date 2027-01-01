@@ -739,7 +739,8 @@ function readAttacks(r) {
    the waves are his to make and change too: hand says whose they are, made (his from the start) or changed (Claude's,
    changed by him), and was keeps his while Claude's have taken their place, to bring back. A wave with no name of its own
    goes by its number, and one with no task waits for some. Until then they were kept as groups, still read. Since 1.0.24
-   also Extra review, ticked or not, as you left it, and what the reviews run on (reviewer); what it looks at (looks, by the
+   also Extra review, ticked or not, as you left it, and what the reviews run on (reviewer); what the tasks you add to its
+   running attack run on (adder, to: that attack); what it looks at (looks, by the
    task's id, and final for the result of it all: on or not, what the analysis said of it and why, and own once you changed it; a wave's
    is look on the wave), with a task it says nothing of looked at; and I read the code first
    (readFirst), which has each merge wait in the building's folder, not committed, until you have read it. */
@@ -762,13 +763,13 @@ function readAttackPlan(r) {
     ...(Array.isArray(x.asked.tasks) && x.asked.tasks.length ? { tasks: x.asked.tasks.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 400) } : {}),
     ...(x.asked.one && ATTACK_ID.test(x.asked.one.id) && ONE_KINDS.includes(x.asked.one.kind) ? { one: { id: x.asked.one.id, kind: x.asked.one.kind } } : {}),       // its leader reads them for an attack of its own
     ...(typeof x.asked.add === 'string' && ATTACK_ID.test(x.asked.add) ? { add: x.asked.add } : {}) } : null;                   // what is added to its running attack, read for that attack's waves to come
-  const merge = agent(x.merge), reviewer = agent(x.reviewer);
+  const merge = agent(x.merge), reviewer = agent(x.reviewer), adder = x.adder && typeof x.adder.to === 'string' && ATTACK_ID.test(x.adder.to) ? agent(x.adder) : null;
   const looks = Object.fromEntries(Object.entries(x.looks && typeof x.looks === 'object' ? x.looks : {}).filter(([, v]) => v && typeof v.on === 'boolean').slice(0, 400)
     .map(([k, v]) => [k.slice(0, 80), { on: v.on, ...(str(v.why, 300) ? { why: str(v.why, 300) } : {}), ...(typeof v.said === 'boolean' ? { said: v.said } : {}), ...(v.own === true ? { own: true } : {}) }]));
   /* what an analysis sorted for a running attack, until it is in that attack's waves to come: the tasks, among the waves above */
   const adds = x.adds && typeof x.adds === 'object' && typeof x.adds.attack === 'string' && ATTACK_ID.test(x.adds.attack) && Array.isArray(x.adds.tasks) && now ? { attack: x.adds.attack, at: num(x.adds.at), tasks: x.adds.tasks.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 400) } : null;
   const out = { ...(now || {}), ...(was ? { was } : {}), ...(adds && adds.tasks.length ? { adds } : {}), ...(Object.keys(agents).length ? { agents } : {}), ...(merge ? { merge } : {}), ...(x.auto === true ? { auto: true } : {}), ...(q ? { asked: q } : {}), ...(threadSlug(x.off) ? { off: threadSlug(x.off) } : {}),
-    ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}), ...(Object.keys(looks).length ? { looks } : {}), ...(x.readFirst === true ? { readFirst: true } : {}) };
+    ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}), ...(adder ? { adder: { ...adder, to: x.adder.to } } : {}), ...(Object.keys(looks).length ? { looks } : {}), ...(x.readFirst === true ? { readFirst: true } : {}) };
   return Object.keys(out).length ? { attackPlan: out } : {};
 }
 /* A building's own commands, in its leader's Commands list (Your Own Commands, Round 1; 77-commands.js): a name, what

@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.15 (2027-01-02)
+
+The model is a bot, everywhere you pick one (his task "The pick model is all over the place", Pick the Model, Rounds 1 and 2).
+- **The bot:** one button for the model wherever it is picked, one size: a little drone for Haiku, Sonnet, Opus and Fable, each with its own body and color, a short name, and five bars for the effort.
+- **Max and Ultracode:** at Max, Opus and Fable have angry eyes and a small shake, and with Ultracode two small bots stand behind.
+- **Its list** opens at the bot, over the panel, and moves nothing, with the bots and the bars in it.
+- **T3's default** looks like the model it is on now, and an effort picked there takes that model with it.
+- **An attack's foot:** a box each for Analyze, Extra review and Attack, with the models each runs on. Analyze and the tasks run on picks of their own, which started as the building's stood.
+- **Add more of its tasks:** a model for the tasks you add, kept for that attack alone.
+- **The least Claude may suggest:** what it will not suggest is gray and struck through as you point.
+- **A task's T3 conversation** shows the bot of the model it runs on.
+
 ## 1.3.14 (2027-01-02)
 
 Each Claude account shows its own usage again (his words: "I no longer see my 91% almost finished week, and work doesn't show the session").

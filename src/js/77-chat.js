@@ -1142,16 +1142,16 @@ const Chat = (() => {
     swap(v);
     grow(v);
   }
-  /* The model and effort, under the box: the building's own pick for a new talk, T3's own for a going conversation (Round
-     2, M2, 15, his note: "make me able to switch model like in T3"), its list opening over the line. */
+  /* The model and effort, under the box, as a bot: the building's own pick for a new talk, T3's own for a going conversation
+     (Round 2, M2, 15, his note: "make me able to switch model like in T3"), its list opening at it. */
   function drawAgent(v, p, c, no) {
-    const toggle = () => { v.agents = !v.agents; v.menu = false; draw(v); const f = v.agents ? v.under.querySelector('.oc-folder-opt.on, .oc-folder-opt') : v.under.querySelector('.oc-folder-pick'); if (f) f.focus({ preventScroll: true }); };
-    const models = T3.AGENTS.map(a => [a.id, a.label]), shutIt = () => { v.agents = false; draw(v); const b = v.under.querySelector('.oc-folder-pick'); if (b) b.focus({ preventScroll: true }); };
+    const toggle = () => { v.agents = !v.agents; v.menu = false; draw(v); const f = v.agents ? v.under.querySelector('.oc-folder-opt.on, .oc-folder-opt') : v.under.querySelector('.bt-chip'); if (f) f.focus({ preventScroll: true }); };
+    const models = T3.AGENTS.map(a => [a.id, a.label]), shut = back => { v.agents = false; draw(v); const b = back && v.under.querySelector('.bt-chip'); if (b) b.focus({ preventScroll: true }); };
     if (no && no !== 'x') { v.agents = false; fill(v, 'under', no, () => [h('p', { class: 'note ch-why-not' }, no + '.')]); return; }        // why nothing can be sent from here
     if (!c) {
-      const f = folderOf(p), a = T3.agentOf(p), e = T3.effortOf(p);
-      fill(v, 'under', no ? '' : JSON.stringify(['new', v.agents, f, a.id, T3.agentLabel(a, f), e ? e.id : '', T3.ultracodeOf(p, a), v.agents ? models : 0]), () => T3.agentEls(p, f, { id: 'chAgent-' + v.size, open: v.agents, toggle,
-        onModel: () => draw(v), onEffort: shutIt, onCode: () => draw(v) }));
+      const f = folderOf(p);
+      fill(v, 'under', no ? '' : JSON.stringify(['new', v.agents, f, T3.agentOf(p).id, T3.pickOf(p, f).label, v.agents ? models : 0]), () => T3.agentEls(p, f, { id: 'chAgent-' + v.size, open: v.agents, toggle, shut,
+        onModel: () => draw(v), onEffort: () => shut(true), onCode: () => draw(v) }));
       return;
     }
     const a = no ? null : runsOn(c);
@@ -1160,10 +1160,9 @@ const Chat = (() => {
     fill(v, 'under', !a ? '' : JSON.stringify([c.key, v.agents, a, own, T3.accountName(own), v.agents ? pool.map(x => [x.id, x.label]) : 0]), () => {
       const row = pool.find(x => x.model === a.model), rows = pool.map(x => ({ id: x.id, label: x.label, title: x.hint }));
       if (!row) rows.unshift({ id: a.model, label: 'Claude ' + T3.shortOf(a.model), title: 'What it runs on now' });
-      const line = h('div', { class: 'oc-folder oc-agent' }, h('button', { id: 'chAgent-' + v.size, class: 'oc-folder-pick', type: 'button', 'aria-expanded': String(v.agents), title: 'Pick the model and effort this conversation goes on with, from Claude’s next turn', onclick: toggle },
-        h('b', null, 'T3 agent:'), ' ', h('span', { class: 'oc-folder-path' }, agentWords(a) + T3.onAccount(own)), h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, v.agents ? '\u2228' : '>')));
-      return [line, v.agents ? T3.agentCols({ rows, heads: ['Model' + T3.onAccount(own), 'Effort'], on: row ? row.id : a.model, efforts: row ? T3.effortsOf(row) : T3.EFFORTS, effort: a.effort, code: !row || T3.offersCode(row) ? { on: a.ultracode, set: x => pickAgent(c, { ultracode: x }) } : null,
-        onModel: x => { const r = pool.find(y => y.id === x); if (r) pickAgent(c, { model: r.model, provider: r.provider }); }, onEffort: x => { v.agents = false; pickAgent(c, { effort: x }); const b = v.under.querySelector('.oc-folder-pick'); if (b) b.focus({ preventScroll: true }); } }) : null];
+      const btn = Bots.button({ model: a.model, effort: a.effort, code: a.ultracode }, { id: 'chAgent-' + v.size, open: v.agents, words: agentWords(a) + T3.onAccount(own), name: T3.agentFor(a.model), more: 'Click to pick what this conversation goes on with, from Claude’s next turn', onclick: toggle });
+      return [h('div', { class: 'bt-line' }, btn), v.agents ? Bots.float(T3.agentCols({ rows, heads: ['Model' + T3.onAccount(own), 'Effort'], on: row ? row.id : a.model, efforts: row ? T3.effortsOf(row) : T3.EFFORTS, effort: a.effort, code: !row || T3.offersCode(row) ? { on: a.ultracode, set: x => pickAgent(c, { ultracode: x }) } : null,
+        onModel: x => { const r = pool.find(y => y.id === x); if (r) pickAgent(c, { model: r.model, provider: r.provider }); }, onEffort: x => { v.agents = false; pickAgent(c, { effort: x }); const b = v.under.querySelector('.bt-chip'); if (b) b.focus({ preventScroll: true }); } }), btn, shut) : null];
     });
   }
   /* Send, or Stop while Claude works and nothing is typed (Round 2, M2, 14). */

@@ -893,6 +893,11 @@ const T3 = (() => {
       title: hereTitle(p, t, th), html: L ? workingMark(L) : W ? parkedMark(W) : iconSvg('t3', 12),
       onclick: e => { e.stopPropagation(); openHere(p, th, t); } });
   }
+  /* The bot of what a thread runs on, before its words; none for one on a model the city does not know. */
+  function threadBot(th) {
+    const model = [th.agent, (watchedThread(th.id) || {}).model].find(m => Bots.kindOf(m));
+    return model ? Bots.bot({ model, effort: th.effort || '', code: !!th.ultracode }, true) : null;
+  }
   /* A task's threads in its panel, newest first: each says where it lands and opens it. Since 0.2.10 the head has Link
      a thread, which finds one of Claude's threads the watcher sees and links it, and each row an x that unlinks it; an
      archived task's are to read. The section shows with no thread while a thread can be linked: T3 in use and the
@@ -904,7 +909,7 @@ const T3 = (() => {
     const open = canLink && !!pick && pick.tid === t.id;
     const row = th => h('div', { class: 't3-thread-row' }, h('button', { class: 't3-thread', type: 'button', 'data-thread': th.id, title: hereTitle(p, t, th), onclick: () => openHere(p, th, t) },
       h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('t3', 14) }),
-      h('span', { class: 't3-thread-text' }, h('span', { class: 't3-thread-title', dir: 'auto' }, th.title || t.text), h('span', { class: 't3-thread-where' }, whereOf(p, t, th)),
+      h('span', { class: 't3-thread-text' }, h('span', { class: 't3-thread-title', dir: 'auto' }, th.title || t.text), h('span', { class: 't3-thread-where' }, threadBot(th), whereOf(p, t, th)),
         /* its latest message, while the watcher sees it (W2c) */
         lastOf(watchedThread(th.id)) ? h('span', { class: 't3-thread-last', dir: 'auto' }, (typeof News !== 'undefined' ? News.plainReply(lastOf(watchedThread(th.id))) : lastOf(watchedThread(th.id)))) : null)),
       t.archived ? null : h('button', { class: 'icon-btn t3-unlink', type: 'button', 'data-thread': th.id, 'aria-label': 'Unlink ' + (th.title || 'this T3 thread') + ' from this task',
@@ -1172,35 +1177,59 @@ const T3 = (() => {
   }
   const talkOf = id => (id && talks.get(String(id))) || null;
 
-  /* The agent, model and effort a send runs on (A2; the effort since 0.2.11; T3's own models since 1.0.13): the line
-     naming them, and while open the list, the models on the left and the efforts on the right. T3's default names no
-     model, so T3 keeps its own effort and the column stays greyed, saying so (E3). Open in Claude's panel and the talk
-     box share it; each says what a pick does next (onModel, onEffort). */
-  function agentEls(p, folder, { id, open, toggle, onModel, onEffort, onCode }) {
-    const agent = agentOf(p), effort = agent.provider ? effortOf(p) : null, code = ultracodeOf(p, agent);
-    const line = h('div', { class: 'oc-folder oc-agent' }, h('button', { id, class: 'oc-folder-pick', type: 'button', 'aria-expanded': String(!!open),
-      title: 'Pick the agent, model and effort T3 runs it on', onclick: toggle },
-      h('b', null, 'T3 agent:'), ' ', h('span', { class: 'oc-folder-path' }, agentLabel(agent, folder) + (effort ? ', ' + effort.label : '') + (code ? ', Ultracode' : '')),
-      h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, open ? '∨' : '>')));
-    if (!open) return [line];
-    return [line, agentCols({ rows: AGENTS.map(x => ({ id: x.id, label: agentLabel(x, folder), title: agentHint(x, folder) })), on: agent.id, efforts: effortsOf(agent), effort: effort ? effort.id : '',
-      off: effort ? null : { head: "Effort: T3's setting", why: "T3's default keeps the effort T3's settings give it: pick a model to pick one" },
-      code: !agent.provider ? { off: 'Pick a model to use it' } : offersCode(agent) ? { on: code, set: v => { if (v) codeOn.add(p.id); else codeOn.delete(p.id); onCode(); } } : null,
-      onModel: x => { keepAgent(p, x); onModel(x); }, onEffort: x => { keepEffort(p, x); onEffort(x); } })];
+  /* What a pick runs on, whole: the model and effort picked, or on T3's default the model and effort it has now (by), where
+     T3 has said them. label: all of it in words. */
+  function pickOf(p, folder) {
+    const agent = agentOf(p), d = agent.provider ? null : defaultFor(folder), by = d ? AGENTS.find(a => a.provider && a.model === d.model) || null : null;
+    const effort = agent.provider ? effortOf(p) : d ? EFFORTS.find(x => x.id === d.effort) || null : null, code = ultracodeOf(p, agent), on = agent.provider ? agent : by;
+    const name = agentLabel(agent, folder) + (effort ? ', ' + effort.label : '') + (code ? ', Ultracode' : '');
+    return { agent, by, a: on, effort, code, label: name, short: name.replace(/^Claude /, ''), x: { model: on ? on.model : d ? d.model : '', effort: effort ? effort.id : '', code } };
   }
-  /* The list itself: the models on the left, the efforts on the right, greyed with why while there is none to pick. An
-     attack's rows open the same list for one task (1.0.23), each button with a name of its own there (keys). heads: the
-     columns' names, for the least an analysis may pick. */
+  /* The bot that says it, and while open its list, which floats at it: the models on the left and the efforts on the right.
+     Open in Claude's panel, a leader's and an attack share it; each says what a pick does next (onModel, onEffort). */
+  function agentEls(p, folder, { id, open, toggle, shut, ...on }) {
+    const at = pickOf(p, folder), btn = Bots.button(at.x, { id, open, words: at.label, more: 'Click to pick the model and effort T3 runs it on', name: at.agent.short, onclick: toggle });
+    return [h('div', { class: 'bt-line' }, btn), open ? Bots.float(pickCols(p, folder, on), btn, shut) : null].filter(Boolean);
+  }
+  /* The list of a pick. On T3's default the efforts stand as T3 has them, and one pressed takes the default's model with it
+     ("let me change the effort if I do, the Opus will be picked downthere (and no longer be the default)"); greyed only
+     while T3 has not said its default. */
+  function pickCols(p, folder, { keys = '', onModel, onEffort, onCode = null }) {      // with no onCode, no Ultracode
+    const { agent, by, a, effort, code } = pickOf(p, folder), own = () => { if (by) { keepAgent(p, by.id); keepEffort(p, effort ? effort.id : EFFORT_DEF); } };
+    return agentCols({ keys, rows: AGENTS.map(x => ({ id: x.id, label: agentLabel(x, folder), title: agentHint(x, folder), bot: x.provider ? x.model : (defaultFor(folder) || {}).model || '' })), on: agent.id, efforts: effortsOf(a), effort: effort ? effort.id : '',
+      off: a ? null : { head: "Effort: T3's setting", why: "T3's default keeps the effort T3's settings give it: pick a model to pick one" },
+      code: !onCode ? null : !a ? { off: 'Pick a model to use it' } : offersCode(a) ? { on: code, set: v => { own(); if (v) codeOn.add(p.id); else codeOn.delete(p.id); onCode(); } } : null,
+      onModel: x => { keepAgent(p, x); onModel(x); }, onEffort: x => { own(); keepEffort(p, x); onEffort(x); } });
+  }
+  /* What an attack's tasks and its analysis run on, each a pick of its own (his note: "The Analayze model should be its own,
+     and then the review model should be its own, and the attack default should be its own each associate with its
+     action"), kept in this browser beside the building's. They start as the building's stood when they came (once). */
+  const ownPick = (p, what) => ({ id: p.id + ':' + what, name: p.name });
+  (() => {
+    const FLAG = 'nullovation-city:t3OwnPicks';
+    try {
+      if (localStorage.getItem(FLAG)) return;
+      for (const [key, v] of [[AGENT_KEY, saved()], [EFFORT_KEY, savedEfforts()]]) {
+        for (const [id, x] of Object.entries(v)) if (!id.includes(':') && id !== 'secretary') for (const what of ['attack', 'analyze']) v[id + ':' + what] = x;
+        if (Object.keys(v).length) localStorage.setItem(key, JSON.stringify(v));
+      }
+      localStorage.setItem(FLAG, '1');
+    } catch (e) { /* they start on T3's default */ }
+  })();
+  /* The list itself: the models on the left, each with its bot, the efforts on the right, each with its bars, greyed with why
+     while there is none to pick. An attack's rows open the same list for one task (1.0.23), each button with a name of its own
+     there (keys). bot: the model whose bot a row wears, when it is no model itself. heads: the columns' names, for the least
+     an analysis may pick. */
   function agentCols({ rows, on, efforts, effort, heads = ['Model', 'Effort'], off = null, code = null, keys = '', onModel, onEffort }) {
     return h('div', { class: 'oc-folders oc-agents oc-two' },
       h('div', { class: 'oc-col', role: 'listbox', 'aria-label': heads[0] === 'Model' ? 'T3 agents' : heads[0] }, h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, heads[0]), rows.map(x =>
         h('button', { class: 'oc-folder-opt' + (x.id === on ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(x.id === on), 'data-agent': x.id, 'data-key': keys ? keys + 'm-' + x.id : null, title: x.title,
-          onclick: () => onModel(x.id) }, h('span', { class: 'oc-folder-name' }, x.label)))),
+          onclick: () => onModel(x.id) }, Bots.icon(x.bot === undefined ? x.id : x.bot), h('span', { class: 'oc-folder-name' }, x.label)))),
       h('div', { class: 'oc-col oc-efforts' + (off ? ' off' : ''), role: 'listbox', 'aria-label': off ? off.head : heads[1], 'aria-disabled': off ? 'true' : null },
         h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, off ? off.head : heads[1]), efforts.map(x =>
           h('button', { class: 'oc-folder-opt' + (!off && x.id === effort ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(!off && x.id === effort),
             'aria-disabled': off ? 'true' : null, 'data-effort': x.id, 'data-key': keys ? keys + 'e-' + x.id : null, title: off ? off.why : x.label + ': ' + x.hint,
-            onclick: () => { if (!off) onEffort(x.id); } }, h('span', { class: 'oc-folder-name' }, x.label)))),
+            onclick: () => { if (!off) onEffort(x.id); } }, Bots.bars(off ? '' : x.id), h('span', { class: 'oc-folder-name' }, x.label)))),
       /* Ultracode, a row across both columns (A2a, B): apart from the efforts, saying what it costs */
       code ? h('div', { class: 'oc-ultra' + (code.off ? ' off' : '') },
         h('label', { title: code.off || 'T3\u2019s Ultracode: Claude plans workflows of many agents for bigger work, at the effort picked' },
@@ -1214,7 +1243,7 @@ const T3 = (() => {
      starting one; a task's send names the task, so the thread it lands in is kept on it. A talk (kind 'talk') names
      its question (ask), which its thread is kept with. later: when it goes, for the watcher to send it then. A talk
      with the secretary (secretary) names no folder: the helper keeps hers, and starts it there. */
-  async function send({ project: p, folder, text, title, agent, effort, ultracode, task = null, thread = null, kind = 'build', ask = '', files = null, tasks = null, onThread = null, failed = null, on = null, later = null, secretary = false }) {
+  async function send({ project: p, folder, text, title, agent, effort, ultracode, task = null, thread = null, kind = 'build', ask = '', files = null, tasks = null, onThread = null, failed = null, on = null, later = null, secretary = false, as = null }) {
     const no = why();
     if (no) { if (on) on({ ok: false, error: no + '.' }); else toast(no + '.', 'error'); return false; }
     if (!folder && !thread && !secretary) {
@@ -1222,8 +1251,8 @@ const T3 = (() => {
       if (on) on({ ok: false, error: words }); else toast(words, 'error');
       return false;
     }
-    const a = agent || agentOf(p), e = !thread && a.provider ? effort || effortOf(p) : null, id = newId(), name = String(title || '').trim() || 'the task';
-    const u = !thread && offersCode(a) && (ultracode === undefined ? ultracodeOf(p, a) : ultracode);
+    const w = as || p, a = agent || agentOf(w), e = !thread && a.provider ? effort || effortOf(w) : null, id = newId(), name = String(title || '').trim() || 'the task';
+    const u = !thread && offersCode(a) && (ultracode === undefined ? ultracodeOf(w, a) : ultracode);
     const doc = { app: 'nullovation-city', kind: 't3-send', version: 1, id, at: Date.now(), project: p && !secretary ? p.name : '', folder: secretary ? '' : folder, title: name.slice(0, 80), message: text, ...(secretary ? { secretary: true } : {}), ...(files && files.length ? { files: ChatFiles.wire(files), ...(kind === 'talk' && !ask ? { untitled: true } : {}) } : {}),      // a talk with no words: T3 names it
       ...(thread ? { thread: thread.id } : a.provider ? { provider: a.provider, model: a.model, effort: e.id, ...(u ? { ultracode: true } : {}) } : {}), ...(later ? { later } : {}) };
     try { await ClaudeWork.write(SUB + '/send-' + id + '.json', JSON.stringify(doc)); } catch (e) {
@@ -1232,7 +1261,7 @@ const T3 = (() => {
       return false;
     }
     follow('nullovation-t3:send/' + id);
-    if (u && ultracode === undefined) codeOn.delete(p.id);          // off again after the send (A2b)
+    if (u && ultracode === undefined) codeOn.delete(w.id);          // off again after the send (A2b)
     const tname = task ? task.text : name;
     pending.set(id, { p, title: name, at: Date.now(), test: false, taken: false, name: tname, kind, ask, onThread, failed, on, secretary, thread: thread ? thread.id : '',
       agent: thread ? thread.agent : a.short, effort: thread ? thread.effort || '' : e ? e.id : '', ultracode: thread ? !!thread.ultracode : u,
@@ -1579,7 +1608,7 @@ const T3 = (() => {
     closed: () => !!(watchLive() && !watched.running), stopped, watching: () => watchLive(), heardAt: () => (watched ? watched.at : 0),
     fromUpdate, workedOn, onlyAdded, link, unlink, keepers, addedIn, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
     attack, lookAt, looksSaid: () => (watched && watched.looks) || [], checkFolders, folderState, keepThread, follow, goOn, letGo, tune, askOne, resolve, agentCols, agentFor, askWatcher,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
-    talkOf, settleThread, stopThread, agentEls,                                          // talking to a leader with no task (1.0.15)
+    talkOf, settleThread, stopThread, agentEls, pickOf, pickCols, ownPick,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), several: () => !!(watchLive() && watched.several),      // it runs several attacks at once (1.0.25)
     watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [], picturesOf, able: what => !!(watched && watched[what]),   // its last word on them, and what it can do, the watcher away or not
     MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, waitsOnYou, dressRow, sample,   // T3 at work (0.2.9)

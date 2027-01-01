@@ -76,7 +76,7 @@ with sync_playwright() as p:
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': [], 'attacking': 1, **ON,
             'attacks': [], 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **kw}); ev("() => T3.readWatch()"); pg.wait_for_timeout(250)
     idle(); ev("() => { Attack.open(); }"); pg.click(f'[data-key="b-{gp}"]'); pg.wait_for_timeout(200)
-    box = lambda: ev("() => { const e = document.querySelector('#atkFirst'); return e ? [e.checked, e.disabled, e.closest('label').textContent.trim(), !!e.closest('.atk-go-row')] : null; }")
+    box = lambda: ev("() => { const e = document.querySelector('#atkFirst'); return e ? [e.checked, e.disabled, e.closest('label').textContent.trim(), !!e.closest('.atk-box, .atk-go-row')] : null; }")
     tip = lambda: ev("() => document.querySelector('#atkFirst').closest('label').title")
     plan = lambda: ev(f"() => getProject('{gp}').attackPlan || {{}}")
     quiet = lambda: ev("() => { const t = document.querySelector('#toast'); t.className = 'toast'; t.textContent = ''; }")

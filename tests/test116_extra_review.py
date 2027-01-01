@@ -8,7 +8,7 @@ review, with Ask how it works, which a finished task with no story has alone. Wh
 test115's. Played with the Claude folder held in memory and the watcher's file written by hand."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import SOME, FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large, ready
+from testkit import bot_words, SOME, FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
@@ -74,7 +74,7 @@ with sync_playwright() as p:
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': [], 'attacking': 1, **ON,
             'attacks': [], 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **kw}); ev("() => T3.readWatch()"); pg.wait_for_timeout(250)
     idle(); ev("() => { Attack.open(); }"); pg.click(f'[data-key="b-{gp}"]'); pg.wait_for_timeout(200)
-    box = lambda: ev("() => { const e = document.querySelector('#atkReview'); return e ? [e.getAttribute('aria-pressed') === 'true', e.disabled, !!e.closest('.atk-go-row'), !!e.querySelector('.rvb-pic .ld-face, .rvb-pic canvas, .rvb-pic img'), !!e.querySelector('.rvb-z')] : null; }")
+    box = lambda: ev("() => { const e = document.querySelector('#atkReview'); return e ? [e.getAttribute('aria-pressed') === 'true', e.disabled, !!e.closest('.atk-box, .atk-go-row'), !!e.querySelector('.rvb-pic .ld-face, .rvb-pic canvas, .rvb-pic img'), !!e.querySelector('.rvb-z')] : null; }")
     plan = lambda: ev(f"() => getProject('{gp}').attackPlan || {{}}")
     ok('Extra review is a button beside Attack, a leader out of it, asleep until pressed', box() == [False, False, True, True, True] and not has('[data-key="ag-review"]'), box())
     pg.click('[data-key="more-extra"]'); pg.wait_for_timeout(80)
@@ -83,7 +83,7 @@ with sync_playwright() as p:
     ok('pressed, it is awake and kept on the building, with what the reviews run on beside the merges\'', box()[0] and plan().get('review') is True and has('[data-key="ag-review"]') and not box()[4] and ev("() => document.activeElement.id") == 'atkReview', (box(), plan()))
     pg.click('[data-key="ag-review"]'); pg.wait_for_timeout(100)
     pg.click('.atk-foot .atk-agents [data-key^="al-"]:has-text("Claude Opus 5.6")'); pg.wait_for_timeout(100)
-    ok('a model of its own picked for them, beside the merges', plan()['reviewer']['model'] == 'claude-opus-5-6' and 'merge' not in plan() and text('[data-key="ag-review"]').startswith('Opus 5.6'), plan())
+    ok('a model of its own picked for them, beside the merges', plan()['reviewer']['model'] == 'claude-opus-5-6' and 'merge' not in plan() and bot_words(pg, '[data-key="ag-review"]').startswith('Opus 5.6'), plan())
     ev("() => { const b = document.querySelector('[data-key=\"ag-review\"]'); if (b.getAttribute('aria-expanded') === 'true') b.click(); }"); pg.wait_for_timeout(100)
     for t in KEYS: pg.check(f'.atk-task:has-text("{t}") input.cb')
     ev("() => { const v = document.querySelector('#attackView'); v.scrollTop = 0; }"); pg.mouse.move(1400, 20)
@@ -221,7 +221,7 @@ with sync_playwright() as p:
 
     # ---------- the button in the running attack ----------
     watch({'k1': 'merged'}, extra=V1)
-    ok('in the running attack the button is that attack\u2019s, with what the reviews run on', box()[0] is True and text('[data-key="ag-run:review"]') == 'Opus 5.6, High', (box(), text('[data-key="ag-run:review"]')))
+    ok('in the running attack the button is that attack\u2019s, with what the reviews run on', box()[0] is True and bot_words(pg, '[data-key="ag-run:review"]') == 'Opus 5.6, High', (box(), bot_words(pg, '[data-key="ag-run:review"]')))
     pg.click('#atkReview'); pg.wait_for_timeout(250); f = files('^t3/tune-')[-1]
     ok('back to sleep, the watcher is asked, and it stays as you set it until the watcher says so', (f['do'], f['on']) == ('review', False) and box()[0] is False, (f, box()))
     watch({'k1': 'merged'}, extra=V1); ok('though its last word was from before', box()[0] is False)

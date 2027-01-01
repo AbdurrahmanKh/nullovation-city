@@ -35,11 +35,14 @@ const Meeting = (() => {
   }
   function pickAgent(patch) { const a = agent(); st.agent = { model: a.on.model, effort: a.effort.id, ...patch }; save(); }
   function agentEl() {
-    const a = agent();
-    return h('div', { class: 'mt-agent' }, h('div', { class: 'oc-folder oc-agent' }, h('button', { id: 'mtAgent', class: 'oc-folder-pick', type: 'button', 'aria-expanded': String(modelOpen), title: 'Pick the model and effort Claude writes it on',
-      onclick: () => { modelOpen = !modelOpen; draw(); } }, h('b', null, 'Written on:'), ' ', h('span', { class: 'oc-folder-path' }, a.on.short + ', ' + a.effort.label), h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, modelOpen ? '\u2228' : '>'))),
-      modelOpen ? T3.agentCols({ keys: 'mt-', rows: a.list.map(x => ({ id: x.model, label: x.short, title: x.label })), on: a.on.model, efforts: a.efforts, effort: a.effort.id,
-        onModel: model => { pickAgent({ model }); draw(); }, onEffort: effort => { pickAgent({ effort }); modelOpen = false; draw(); const b = $('#mtAgent'); if (b) b.focus(); } }) : null);
+    const a = agent(), shut = back => { modelOpen = false; draw(); const b = back && $('#mtAgent'); if (b) b.focus(); };
+    const btn = Bots.button({ model: a.on.model, effort: a.effort.id }, { id: 'mtAgent', open: modelOpen, words: a.on.short + ', ' + a.effort.label, more: 'Click to pick the model and effort Claude writes it on',
+      onclick: () => { modelOpen = !modelOpen; draw(); const b = modelOpen && $('.mt-agent .oc-folder-opt.on'); if (b) b.focus({ preventScroll: true }); } });
+    const box = h('div', { class: 'mt-agent' }, btn,
+      modelOpen ? Bots.float(T3.agentCols({ keys: 'mt-', rows: a.list.map(x => ({ id: x.model, label: x.short, title: x.label })), on: a.on.model, efforts: a.efforts, effort: a.effort.id,
+        onModel: model => { pickAgent({ model }); draw(); }, onEffort: effort => { pickAgent({ effort }); shut(true); } }), btn, shut) : null);
+    arrowKeys(box, '.oc-folder-opt');
+    return box;
   }
   function tile(l) {
     const on = draft.who.includes(l.id), full = !on && draft.who.length >= MOST;

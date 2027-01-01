@@ -11,7 +11,7 @@ watcher says cannot be attacked is greyed, folded under No folder ready, and say
 Claude folder held in memory, and the watcher's file written by hand."""
 import json, re
 from playwright.sync_api import sync_playwright
-from testkit import SOME, FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large, ready
+from testkit import bot_words, SOME, FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:400] + ')'))
@@ -158,7 +158,7 @@ with sync_playwright() as p:
     ok('the watcher drawing it again leaves an open picker alone', ev("() => { const s = document.querySelector('#probeSel'); Attack.fromWatch(); const same = document.querySelector('#probeSel') === s; s.remove(); return same; }"))
     ok('the folder shows as its link is called, then its path (his note: "folders should show what they are called in links, + the path")',
        text('.atk-foot .atk-folder-name') == 'Garden repo' and text('.atk-foot .atk-path') == FOLDER, text('.atk-foot .atk-line'))
-    ok('the agent shows under it', texts('.atk-model b')[:2] == ['Tasks:', 'Merges:'] and bool(text('[data-key="ag-all"]')))
+    ok('the models stand with the button they belong to: the tasks\' and the merges\' with Attack', ev("() => ['all', 'merge'].every(k => document.querySelector('#atkGo').closest('.atk-box').querySelector('[data-key=\"ag-' + k + '\"]'))") and bool(bot_words(pg, '[data-key="ag-all"]')))
     # an errand is greyed, and cannot be picked (Attack System, Round 1; his note: "Errands should be grayed out")
     ev(f"() => {{ {task('Publish the app')}.shift = 'errand'; changed(getProject('{gp}'), {{ touch: false }}); }}"); ev("() => Attack.open()"); pg.wait_for_timeout(150)
     ok('an errand stays in its milestone, greyed, its box off', ev("""() => { const r = [...document.querySelectorAll('.atk-task')].find(x => x.textContent.includes('Publish the app'));

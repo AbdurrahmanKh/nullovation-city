@@ -114,7 +114,7 @@ with sync_playwright() as p:
         until(pg, lambda: len(files('^t3/send-')) == 1, 3000)
         return (files('^t3/send-') or [{}])[0]
 
-    ev(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: uid('l'), label: 'Garden repo', url: {json.dumps(FOLDER)}, icon: 'folder', shortcut: true }}); T3.keepAgent(p, 'claude-sonnet-5-6'); T3.keepEffort(p, 'high'); persistNow(); }}""")
+    ev(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: uid('l'), label: 'Garden repo', url: {json.dumps(FOLDER)}, icon: 'folder', shortcut: true }}); for (const q of [p, T3.ownPick(p, 'attack'), T3.ownPick(p, 'analyze')]) {{ T3.keepAgent(q, 'claude-sonnet-5-6'); T3.keepEffort(q, 'high'); }} persistNow(); }}""")
     open_settings(pg, 'links'); pg.click('#btnClaudeConnect'); pg.wait_for_timeout(500); close_settings(pg)
     watch()
 

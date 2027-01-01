@@ -6,7 +6,7 @@ each kind, the newest (A1), the strongest kind first (A2), Claude only (C1), a p
 setup runs it, against a fake T3 server; then the city with a Claude folder held in memory."""
 import http.server, json, os, pathlib, shutil, subprocess, sys, tempfile, threading, time
 from playwright.sync_api import sync_playwright
-from testkit import Helper, FILE, ROOT, SHOTS, TEST_CITY, work_dir, ready
+from testkit import bot_words, Helper, FILE, ROOT, SHOTS, TEST_CITY, work_dir, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -154,7 +154,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
                 ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(400)
             pg.click(f'li.task[data-id="{tid}"] .task-title'); pg.wait_for_timeout(300)
             pg.locator('#pvTaskClaude').scroll_into_view_if_needed(); pg.click('#pvTaskClaude'); pg.wait_for_timeout(200)
-        line = lambda: ev("() => document.querySelector('#ocAgentPick').textContent")
+        line = lambda: bot_words(pg, '#ocAgentPick')
         note = lambda: ev("() => document.querySelector('.oc-panel .oc-tile[data-kind=\"t3\"] .oc-tile-note').textContent")
         def listed():
             pg.click('#ocAgentPick'); pg.wait_for_timeout(150)
@@ -192,17 +192,17 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         pg.click('.oc-agents [data-agent="claude-haiku-5-6"]'); pg.wait_for_timeout(150)
         effs = ev("() => [...document.querySelectorAll('.oc-agents [data-effort]')].map(e => e.textContent)")
         ok('a model shows only the efforts T3 offers for it: Haiku 5.6, Low, Medium, High', effs == ['Low', 'Medium', 'High'], effs)
-        ok('with no Extra high, the building takes the model\'s own default effort, Medium', line() == 'T3 agent: Claude Haiku 5.6, Medium∨', line())
+        ok('with no Extra high, the building takes the model\'s own default effort, Medium', line() == 'Claude Haiku 5.6, Medium', line())
         pg.click('.oc-agents [data-effort="high"]'); pg.wait_for_timeout(150)
         pg.click('#ocAgentPick'); pg.wait_for_timeout(150)
         pg.click('.oc-agents [data-agent="claude-opus-5-7"]'); pg.wait_for_timeout(150)
-        ok('the building keeps its effort where the next model offers it: Opus 5.7 at High, its five efforts listed', line() == 'T3 agent: Claude Opus 5.7, High∨'
+        ok('the building keeps its effort where the next model offers it: Opus 5.7 at High, its five efforts listed', line() == 'Claude Opus 5.7, High'
            and ev("() => document.querySelectorAll('.oc-agents [data-effort]').length") == 5, line())
         # B1 and B2: a pick T3 no longer lists
         ev("() => OpenInClaude.close()")
         ev(f"() => localStorage.setItem('nullovation-city:t3Agent', JSON.stringify({{ '{gp}': 'claude-opus-5-5' }}))")
         open_panel()
-        ok('a building on Opus 5.5 is on the newest Opus, 5.7, by itself (B1)', line() == 'T3 agent: Claude Opus 5.7, High>' and note() == 'Opus 5.7', (line(), note()))
+        ok('a building on Opus 5.5 is on the newest Opus, 5.7, by itself (B1)', line() == 'Claude Opus 5.7, High' and note() == 'Opus 5.7', (line(), note()))
         ev("() => { window.__opened.length = 0; }")
         pg.click('.oc-panel .oc-tile[data-kind="t3"]'); pg.wait_for_timeout(300)
         sends = ev("() => [...window.__sub].filter(([k]) => /^t3\\/send-/.test(k)).map(([k, f]) => JSON.parse(f.text))")

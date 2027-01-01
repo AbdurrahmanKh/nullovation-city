@@ -462,7 +462,7 @@ const Cafe = (() => {
     if (App.selectedId === 'cafe') MapView.deselect();
     const c = controls('cafeOwn'), use = usageWords();
     const talk = h('div', null, h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeOwnHour' }, 'Claude writes it at'), c.hour),
-      h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeOwnModel' }, 'On'), c.model, c.effort),
+      h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeOwnModel' }, 'On'), c.model),
       Explain.line('cafe', WHEN), use ? h('p', { class: 'cafe-usage', id: 'cafeUsage' }, use) : null);
     const sec = h('section', null, h('div', { class: 'set-hrow' }, h('h3', { class: 'set-h' }, 'Its talk')), talk);
     Explain.mark(talk, 'cafe', 'its talk');
@@ -473,21 +473,37 @@ const Cafe = (() => {
 
   /* ---------- Settings, T3: when Claude writes, and on what ---------- */
   const WHEN = 'Every morning, by itself, once T3 is open. A run while no Claude session is going starts your 5 hour session.';
-  /* the hour, the model and the effort, the same in Settings, T3 and in its own settings */
+  /* the hour, and the model with its effort as its bot, the same in Settings, T3 and in its own settings */
+  let reopen = '';
   function controls(pre) {
-    const a = agent(), list = T3.AGENTS.filter(x => x.model), efforts = T3.EFFORTS.filter(e => e.id !== 'low');
+    const list = T3.AGENTS.filter(x => x.model), efforts = T3.EFFORTS.filter(e => e.id !== 'low');
     const set = put => { put(); persistSoon(); tellWatcher(); if (Settings.isOpen()) Settings.refresh(); };   // the other place follows
     const hour = h('input', { type: 'time', id: pre + 'Hour', class: 'set-time', value: DB.city.cafeHour, 'aria-label': 'When Claude writes the cafe\u2019s talk', onchange: e => { const v = e.target.value; if (/^\d\d:\d\d$/.test(v)) set(() => { DB.city.cafeHour = v; }); } });
-    const pick = (id, words, key, options) => h('select', { id: pre + id, class: 'set-select', 'aria-label': words, onchange: e => { const v = e.target.value; set(() => { DB.city.cafeAgent = { ...DB.city.cafeAgent, [key]: v }; }); } }, ...options);
-    return { hour,
-      model: pick('Model', 'The model that writes it', 'model', list.map(x => h('option', { value: x.model, selected: x.model === a.model }, x.short))),
-      effort: pick('Effort', 'Its effort', 'effort', efforts.map(x => h('option', { value: x.id, selected: x.id === a.effort }, x.label))) };
+    const model = h('span', { class: 'bt-pick', id: pre + 'Bot' });
+    arrowKeys(model, '.oc-folder-opt');
+    const draw = (open, focus) => {
+      const a = agent(), put = (x, stay) => {
+        reopen = stay ? pre : '';                              // Settings draws its rows again: the list is open there too
+        set(() => { DB.city.cafeAgent = { ...DB.city.cafeAgent, ...x }; });
+        reopen = '';
+        if (model.isConnected) draw(stay);
+        const f = $('#' + pre + 'Bot ' + (stay ? '.oc-folder-opt.on' : '.bt-chip'));
+        if (f) f.focus({ preventScroll: true });
+      };
+      const btn = Bots.button({ model: a.model, effort: a.effort }, { id: pre + 'Model', open, of: 'The model that writes it', words: a.label + (T3.effortName(a.effort) ? ', ' + T3.effortName(a.effort) : ''), name: a.label, onclick: () => draw(!open, open ? '.bt-chip' : '.oc-folder-opt.on') });
+      model.replaceChildren(btn, ...(open ? [Bots.float(T3.agentCols({ keys: pre + '-', rows: list.map(x => ({ id: x.model, label: x.short, title: x.label })), on: a.model, efforts, effort: a.effort,
+        onModel: m => put({ model: m }, true), onEffort: e => put({ effort: e }, false) }), btn, back => draw(false, back ? '.bt-chip' : ''))] : []));
+      const f = focus && model.querySelector(focus);
+      if (f) f.focus({ preventScroll: true });
+    };
+    draw(reopen === pre);
+    return { hour, model };
   }
   function settingsRows() {
     if (!built()) return [];
     const c = controls('cafe');
     return [h('section', { class: 'set-group', id: 'cafeSet' }, h('h3', { class: 'set-h' }, name()),
-      h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeHour' }, 'Claude writes its talk at'), c.hour, h('span', null, 'on'), c.model, c.effort),
+      h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeHour' }, 'Claude writes its talk at'), c.hour, h('span', null, 'on'), c.model),
       h('p', { class: 'note' }, WHEN))];
   }
 

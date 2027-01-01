@@ -498,7 +498,7 @@ const Reviews = (() => {
 
   /* ---------- 14. Review it, by hand ---------- */
   const asking = new Map();                                  // a run and a key -> when it was asked, until the watcher says it has it
-  const agentOf = p => { const own = kit().ownAgent(p, 'review'), b = T3.agentOf(p), e = b.provider ? T3.effortOf(p) : null; return own ? kit().agentDoc(own) : b.provider ? { provider: b.provider, model: b.model, ...(e ? { effort: e.id } : {}) } : {}; };
+  const agentOf = p => { const own = kit().ownAgent(p, 'review'), q = T3.ownPick(p, 'attack'), b = T3.agentOf(q), e = b.provider ? T3.effortOf(q) : null; return own ? kit().agentDoc(own) : b.provider ? { provider: b.provider, model: b.model, ...(e ? { effort: e.id } : {}) } : {}; };
   const canAsk = () => !phone() && looking() && !T3.why();
   function send(p, doc, id, fail = () => {}) {
     asking.set(id, Date.now()); setTimeout(() => { if (asking.delete(id)) refreshAll(); }, 60e3);

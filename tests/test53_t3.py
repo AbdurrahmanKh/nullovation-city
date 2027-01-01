@@ -7,7 +7,7 @@ nothing is ever sent to a real T3; then the city with a Claude folder held in me
 wrote and its answer put back, as the folder on disk would carry it."""
 import json, os, pathlib, shutil, subprocess, sys, tempfile, time
 from playwright.sync_api import sync_playwright
-from testkit import SOME, FILE, ROOT, SHOTS, TEST_CITY, choose, work_dir, ready
+from testkit import bot_words, SOME, FILE, ROOT, SHOTS, TEST_CITY, choose, work_dir, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -294,7 +294,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         ok('with the Claude folder, the T3 tile is on, naming its agent: T3\'s default', not ts[0]['off'] and ts[0]['note'] == 'default' and str(garden) in ts[0]['title'], ts[0])
         ok('the focus starts on Build it, as before, and the first tile it reaches is T3', ev("() => document.activeElement.id") == 'ocTabBuild'
            and ev("() => document.querySelector('.oc-panel .oc-tile:not(.off)').dataset.kind") == 't3')
-        line = lambda: ev("() => document.querySelector('#ocAgentPick').textContent")
+        line = lambda: bot_words(pg, '#ocAgentPick')
         listed = lambda: ev("() => !!document.querySelector('.oc-agents')")
         pg.click('#ocAgentPick'); pg.wait_for_timeout(150)
         cols = ev("""() => ({ models: [...document.querySelectorAll('.oc-agents [data-agent]')].map(e => [e.dataset.agent, e.textContent, e.getAttribute('aria-selected')]),
@@ -323,6 +323,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
            and 'with Ultracode' in tiles()[0]['title'], (line(), ultra()))
         pg.screenshot(path=str(SHOTS / '536-t3-ultracode.png'))
         ev("() => { window.__opened.length = 0; }")
+        pg.keyboard.press('Escape')                          # the list lies over the tiles until it is closed
         pg.click('.oc-panel .oc-tile[data-kind="t3"]'); pg.wait_for_timeout(300)
         s = ev("() => [...window.__sub].filter(([k]) => /^t3\\/send-/.test(k)).map(([k, f]) => JSON.parse(f.text))[0]")
         ok('the send names Ultracode, and the toast says it', s.get('ultracode') is True, (s, said()))
@@ -420,7 +421,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         pg.click('.oc-agents [data-agent="default"]'); pg.wait_for_timeout(100)
         ok('picking T3\'s default back forgets the model, and keeps the effort for when a model is picked again', ev("() => JSON.parse(localStorage.getItem('nullovation-city:t3Agent'))") == {}
            and ev("() => JSON.parse(localStorage.getItem('nullovation-city:t3Effort'))") == {gp: 'high'} and ev("() => document.querySelector('.oc-efforts').classList.contains('off')"), tiles()[0]['title'])
-        pg.screenshot(path=str(SHOTS / '535-t3-effort-off.png'))
+        pg.screenshot(path=str(SHOTS / '535-t3-effort-off.png')); pg.keyboard.press('Escape')
         pg.click('.oc-panel .oc-tile[data-kind="t3"]'); pg.wait_for_timeout(300)
         s = ev("() => [...window.__sub].filter(([k]) => /^t3\\/send-/.test(k)).map(([k, f]) => JSON.parse(f.text))[0]")
         ok('a send on T3\'s default names no agent, model or effort', 'provider' not in s and 'model' not in s and 'effort' not in s and said() == 'Sending ' + task + ' to T3.', s)

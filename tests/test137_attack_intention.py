@@ -10,7 +10,7 @@ by side, and an i says what Extra review is. Played with the Claude folder held 
 by hand; the watcher's own part, the minute and the "done" it sends, is in test98."""
 import json
 from playwright.sync_api import sync_playwright
-from testkit import SOME, FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large
+from testkit import bot_words, SOME, FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:500] + ')'))
@@ -80,15 +80,16 @@ with sync_playwright() as p:
     # ---------- picking: the models side by side, and the i ----------
     watch()
     ev(f"() => {{ Attack.open(); Attack._test.pick('{gp}', []); }}"); pg.wait_for_timeout(200)
-    ok('what the tasks and the merges run on sit side by side, the same box (13)', texts('.atk-model b') == ['Tasks:', 'Merges:'] and len(texts('.atk-model .atk-agent')) == 2 and not there('#atkAgent'), texts('.atk-model'))
+    withIt = lambda btn: ev("b => [...document.querySelector(b).closest('.atk-box').querySelectorAll('.atk-agent')].map(e => e.dataset.key.slice(3))", btn)
+    ok('each thing to press has a box of its own, with the models it runs on (Pick the Model, Round 2, B1)', (withIt('#atkAnalyze'), withIt('#atkReview'), withIt('#atkGo')) == (['read', 'least'], [], ['all', 'merge']), (withIt('#atkAnalyze'), withIt('#atkReview'), withIt('#atkGo')))
     pg.click('#atkReview'); pg.wait_for_timeout(120)
-    y = ev("() => [...document.querySelectorAll('.atk-model .atk-agent')].map(e => Math.round(e.getBoundingClientRect().top))")
-    ok('with Extra review ticked the reviews are third, in the same line', texts('.atk-model b') == ['Tasks:', 'Merges:', 'Reviews:'] and len(set(y)) == 1 and not there('.atk-extra .atk-agent'), (texts('.atk-model b'), y))
+    y = ev("() => ['all', 'read', 'review'].map(k => Math.round(document.querySelector('[data-key=\"ag-' + k + '\"]').getBoundingClientRect().top))")
+    ok('with Extra review awake its box says what the reviews run on, the three boxes\' models in one line', withIt('#atkReview') == ['review'] and len(set(y)) == 1, (withIt('#atkReview'), y))
     pg.click('[data-key="ag-all"]'); pg.wait_for_timeout(120)
     ok('the tasks\' opens the list a task\'s does, with T3\'s default and no Ultracode', 'default' in texts('.atk-agents .oc-folder-opt')[0] and not there('.atk-agents .oc-ultra'), texts('.atk-agents .oc-folder-opt'))
     pg.click('.atk-agents [data-agent*="opus"]'); pg.wait_for_timeout(100); pg.click('.atk-agents [data-effort="medium"]'); pg.wait_for_timeout(120)
-    ok(f'a model, then an effort, kept as the building\'s T3 pick ({text("[data-key=ag-all]")})', text('[data-key="ag-all"]').endswith(', Medium') and 'Opus' in text('[data-key="ag-all"]') and ev(f"() => T3.effortOf(getProject('{gp}')).id") == 'medium' and not there('.atk-agents'))
-    ok('the merges follow it until they have one of their own', text('[data-key="ag-merge"]') == text('[data-key="ag-all"]'), text('[data-key="ag-merge"]'))
+    ok(f'a model, then an effort, kept as the attack\'s own, the building\'s staying ({bot_words(pg, "[data-key=ag-all]")})', bot_words(pg, '[data-key="ag-all"]') == 'Opus 5.6, Medium' and ev(f"() => [T3.agentOf(getProject('{gp}')).id, T3.agentOf({{ id: '{gp}:attack' }}).id, T3.effortOf({{ id: '{gp}:attack' }}).id]") == ['default', 'claude-opus-5-6', 'medium'] and not there('.atk-agents'))
+    ok('the merges follow it until they have one of their own', bot_words(pg, '[data-key="ag-merge"]') == bot_words(pg, '[data-key="ag-all"]'), bot_words(pg, '[data-key="ag-merge"]'))
     ok('Extra review says nothing until its ? is pressed (C1)', not there('.atk-says') and there('[data-key="more-extra"]'))
     pg.click('[data-key="more-extra"]'); pg.wait_for_timeout(100)
     ok('then what it is, in a few plain lines, the focus still on it', ev("() => document.activeElement.dataset.key") == 'more-extra', text('.atk-foot .atk-says'))

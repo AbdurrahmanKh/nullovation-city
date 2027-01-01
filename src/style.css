@@ -699,6 +699,33 @@ a.oc-tile:hover, a.oc-tile:focus-visible, button.oc-tile:hover, button.oc-tile:f
 .oc-folder-opt.on { box-shadow: inset 2px 0 0 0 var(--accent); }
 .oc-folder-name { font-size: 13px; }
 .oc-folder-full { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; }
+/* The model as a bot (32-bots.js; Pick the Model, Rounds 1 and 2): one size everywhere, the bot in the middle of its place
+   and out of the button only by its own size, its list over everything at it */
+.bt, .bt-kid, .bt-bars { display: block; }
+.bt-chip { position: relative; flex: none; display: inline-flex; align-items: center; width: 128px; height: 28px; margin: 0; padding: 0 9px 0 45px; border: 0; font: 500 13px/1 var(--f-body); color: var(--ink); background: var(--panel); box-shadow: var(--px-edge); cursor: pointer; white-space: nowrap; text-align: left; }
+.bt-chip:hover, .bt-chip:focus-visible, .bt-chip.open { background: var(--hover); outline: none; }
+.bt-chip:focus-visible, .bt-chip.open { box-shadow: 0 -2px 0 0 var(--accent), 0 2px 0 0 var(--accent), -2px 0 0 0 var(--accent), 2px 0 0 0 var(--accent); }
+.bt-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.bt-b { flex: none; margin-left: 3px; }
+.bt-at { position: absolute; isolation: isolate; pointer-events: none; }
+.bt-at.loose { position: relative; flex: none; display: inline-block; }
+.bt-kid { position: absolute; z-index: -1; bottom: 1px; left: -5px; }
+.bt-kid + .bt-kid { left: auto; right: -4px; }
+@keyframes bt-buzz { 0%, 100% { transform: none; } 25% { transform: translate(1px, 0); } 50% { transform: translate(0, 1px); } 75% { transform: translate(-1px, 0); } }
+.bt-at.mad .bt { animation: bt-buzz .22s steps(1) infinite; }
+.m-still .bt-at.mad .bt { animation: none; }
+@media (prefers-reduced-motion: reduce) { .bt-at.mad .bt { animation: none; } }
+@media (pointer: coarse) { .bt-chip { height: 30px; } .bt-chip .bt-at { margin-top: 1px; } }
+.bt-i { flex: none; display: inline-grid; place-items: center; width: 34px; height: 30px; }
+.bt-list { display: block; position: fixed; inset: auto; z-index: 90; box-sizing: border-box; width: min(420px, calc(100vw - 16px)); margin: 0; padding: 0; border: 0; color: var(--ink); background: #1D1930; box-shadow: var(--px-edge), 6px 8px 0 0 rgba(0, 0, 0, .45); overflow: auto; }
+.bt-list.oc-folders { display: grid; }
+.bt-list.oc-folders, .bt-list .oc-folders { padding: 6px; }
+.bt-list .oc-folders { box-shadow: none; }
+.oc-agents .oc-folder-opt { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 2px 8px; }
+.oc-agents .oc-folder-name { min-width: 0; line-height: 1.25; }
+.bt-line { display: flex; }
+.bt-pick { display: inline-flex; align-items: center; gap: 8px; }
+.bt-w { flex: none; font-size: 13px; color: var(--ink-soft); white-space: nowrap; }
 /* The T3 agent list: the models on the left, the effort on the right, greyed while T3's default is picked (0.2.11) */
 .oc-two { grid-template-columns: 1.15fr 1fr; gap: 4px; max-height: none; }
 .oc-col { display: grid; gap: 2px; align-content: start; min-width: 0; }
@@ -2269,6 +2296,7 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .t3-thread-text { display: grid; gap: 1px; min-width: 0; }
 .t3-thread-title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t3-thread-where { font-size: 11.5px; color: var(--muted); }
+.t3-thread-where:has(.bt-at) { display: flex; align-items: center; gap: 8px; margin: 3px 0 2px; }
 .t3-thread-last { font-size: 12px; color: var(--ink-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; margin-top: 2px; }
 .t3-more { margin-left: -6px; }
 /* Where Claude added the task: a line at the panel's foot, its conversation's name the link that opens it. */
@@ -2900,9 +2928,7 @@ button.sl-to:hover { color: var(--ink); }
 .sl-times { max-width: 380px; margin-top: 8px; background: #2F2847; box-shadow: 0 0 0 1px #5B5278; }
 .sl-late { grid-column: 1 / -1; margin: 4px 2px 0; font-size: 12px; color: var(--muted); text-align: end; }
 .ch-agent { position: relative; margin-top: 7px; font-size: 12.5px; }
-.ch-agent .oc-agent { width: fit-content; max-width: 100%; }
-.ch-agent .oc-folder-pick { width: auto; max-width: calc(100% + 12px); }
-.ch-agent .oc-folders { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 6; width: min(420px, 100%); box-shadow: var(--px-edge), 6px 8px 0 0 rgba(0, 0, 0, .45); }
+.ch-agent .bt-line { padding-left: 2px; }
 .ch-why-not { margin: 0; }
 /* T3 closed: said over the box, which goes on taking what you write */
 .ch-shut { display: flex; align-items: center; gap: 9px; margin: 0 0 9px; padding: 7px 8px 7px 10px; font-size: 13px; line-height: 1.35; color: #FFD9DE; background: color-mix(in srgb, #FF4D5E 14%, #1D182C); }
@@ -3505,22 +3531,32 @@ h4.atk-none-h { margin: 0; font: 400 14px/1.2 var(--f-pixel); font-variant-ligat
 .atk-wait { display: inline-flex; align-items: flex-start; gap: 5px; font-size: 12.5px; line-height: 1.35; color: var(--muted); }
 .atk-wait .ic { flex: none; display: inline-flex; margin-top: 2px; }
 .atk-wait.warn { color: var(--soon); }
-.atk-agent { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 0; font: 500 12.5px/1 var(--f-body); color: var(--muted); background: transparent; cursor: pointer; white-space: nowrap; }
-.atk-agent.own { color: var(--ink); background: var(--panel); box-shadow: var(--px-edge); }
-.atk-agent .ic { display: inline-flex; opacity: .7; }
-.atk-agent:hover, .atk-agent:focus-visible, .atk-agent.open { color: var(--ink); background: var(--hover); }
-.atk-agents { flex: 1 1 100%; min-width: 0; }
-.atk-agents .oc-folders { max-width: 420px; margin: 2px 0 4px; }
-.atk-models { display: flex; flex-wrap: wrap; gap: 6px 18px; }
-.atk-model { display: inline-flex; align-items: center; gap: 6px; }
-.atk-model .atk-agent { color: var(--ink); background: var(--panel); box-shadow: var(--px-edge); }
+/* the foot's boxes, one for each thing to press, with the models it runs on (Pick the Model, Round 2, B1: "A box for each
+   action"), and the least an analysis may suggest, what it would not struck through */
+.atk-boxes { display: grid; grid-template-columns: minmax(0, 1.14fr) repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.atk-boxes.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.atk-box { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px 10px; background: color-mix(in srgb, var(--panel) 55%, transparent); box-shadow: inset 0 0 0 2px var(--line); }
+.atk-box-b { display: flex; align-items: center; gap: 10px; min-height: 50px; }
+.atk-box-b > .btn { flex: 1; min-width: 0; height: 44px; justify-content: center; }
+.atk-box-b > .rvb { flex: 1; min-width: 0; padding: 0 8px 0 77px; }
+.atk-box .bt-pick { gap: 6px; }
+.atk-box .bt-pick .bt-w:first-child { min-width: 76px; }
+.bt-list .oc-folder-opt.out .oc-folder-name { text-decoration: line-through; color: #77708F; }
+.bt-list .oc-folder-opt.out .bt-i, .bt-list .oc-folder-opt.out .bt-b { filter: grayscale(1) brightness(.55); }
+.atk-least-says { margin: 0; padding: 4px 14px 10px; font-size: 12.5px; line-height: 1.4; color: var(--ink-soft); }
+.atk-foot { container-type: inline-size; }
+@container (max-width: 780px) {      /* a narrower panel: Attack under the other two, its models beside it */
+  .atk-boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .atk-boxes:not(.two) .atk-box:last-child { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+  .atk-boxes:not(.two) .atk-box:last-child .atk-box-b { flex: 1 1 220px; }
+  .atk-boxes:not(.two) .atk-box:last-child .bt-w:first-child { min-width: 0; }
+}
+@container (max-width: 540px) { .atk-boxes, .atk-boxes.two { grid-template-columns: minmax(0, 1fr); } }
 .atk-add-btn { display: inline-flex; align-items: center; gap: 7px; }
 .atk-add-btn .ic { display: inline-flex; }
 .atk-analyze { display: inline-flex; align-items: center; gap: 7px; }
 /* Extra review (1.0.24): the box beside Attack with what the reviews run on, what a review came to on its task's row, in the
    task's panel and in Past attacks, and its report */
-.atk-analyzes { display: inline-flex; align-items: center; gap: 6px; }
-.atk-least { margin-left: 4px; font-size: 13.5px; color: var(--muted); }
 .atk-extra { display: inline-flex; align-items: center; gap: 8px; }
 .atk-extra label { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
 .atk-extra .cb { margin: 0; }
@@ -3549,7 +3585,6 @@ a.rv-place { color: #FFD27A; text-decoration: underline dotted; text-underline-o
 .rv-face { flex: none; display: inline-grid; line-height: 0; }
 .rv-face .ld-face { --ld-ring: color-mix(in srgb, var(--ld) 60%, #0A0812); }
 /* its button, its leader a little out of it */
-.atk-foot .atk-go-row:has(.rvb) { margin-top: 16px; }
 .rvb { position: relative; display: inline-flex; align-items: center; min-width: 214px; height: 50px; padding: 0 16px 0 82px; border: 0; font: inherit; text-align: left; color: var(--ink-soft); background: var(--field); box-shadow: var(--px-edge); cursor: pointer; }
 .rvb:hover, .rvb:focus-visible { background: var(--hover); }
 .rvb-pic { position: absolute; left: 8px; bottom: 0; width: 68px; height: 68px; overflow: hidden; pointer-events: none; filter: grayscale(.85) brightness(.5); }
@@ -3684,8 +3719,7 @@ a.rv-place { color: #FFD27A; text-decoration: underline dotted; text-underline-o
 button.atk-row-title { cursor: pointer; }
 button.atk-row-title:hover, button.atk-row-title:focus-visible { text-decoration: underline; outline: none; }
 .atk-row-top { display: flex; align-items: center; justify-content: space-between; gap: 0 10px; width: 100%; }
-.atk-row-side { position: relative; flex: none; display: inline-flex; align-items: center; min-height: 22px; }
-.atk-row-side .atk-agent { height: 22px; padding: 0 6px; }
+.atk-row-side { position: relative; flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 22px; }
 .atk-now b { font-weight: 600; color: var(--ink); }
 .atk-row.found { box-shadow: 0 0 0 2px #FFD27A; }
 /* the last step, at the list's foot from the start: not a task, so an outline until it is at it */
@@ -3714,6 +3748,7 @@ button.atk-tile:hover .atk-tile-t3, button.atk-tile:focus-visible .atk-tile-t3 {
 .atk-row.t-let { --t: #8EC8FF; }
 .atk-row.t-let .atk-dot { background: transparent; box-shadow: inset 0 0 0 2px #8EC8FF; }
 .atk-row.t-let .atk-row-title { color: var(--ink-soft); }
+.atk-row-side .bt-chip { margin: -4px 0; }
 .atk-row-side .atk-let { position: absolute; right: 100%; top: 50%; translate: 0 -50%; opacity: 0; background: var(--field); white-space: nowrap; }
 .atk-row:hover .atk-let, .atk-row .atk-let:focus-visible { opacity: 1 !important; }
 .atk-stop { flex: none; }
@@ -4121,8 +4156,7 @@ textarea.field.mt-topic { min-height: 58px; background: var(--field); border-col
 .mt-who .ld-tile { gap: 4px; padding: 7px 2px 5px; }
 .mt-who .ld-tile:disabled { opacity: .45; cursor: default; }
 .mt-who .ld-tile-name { font-size: 11.5px; }
-.mt-agent { display: grid; gap: 6px; padding: 2px 6px; }
-.mt-agent .oc-folder { font-size: 14px; }
+.mt-agent { padding: 4px 2px; }
 .mt-foot { display: flex; align-items: center; gap: 14px; }
 .mt-foot .btn { flex: none; margin: 0; }
 .mt-foot .btn:disabled { opacity: .5; }

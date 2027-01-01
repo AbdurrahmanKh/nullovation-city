@@ -414,6 +414,12 @@ class Helper:
     def again(self, message): return self._of(message)[1]
 
 
+def bot_words(pg, sel):
+    """What a model's bot (32-bots.js) says it is, whole: 'Opus 5.6, High', or None with no such button. The button itself
+    shows only the bot, a short name and its bars."""
+    return pg.evaluate("s => { const b = document.querySelector(s); return b ? b.getAttribute('aria-label').split(': ').pop() : null; }", sel)
+
+
 def round_news(pg, pid, tid, title, undo=False):
     """A wizard round Claude attached to a task, and its news, as the inbox brings them: the task holds the round, since a
     message whose round is gone goes with it (1.1.9). The news's id."""

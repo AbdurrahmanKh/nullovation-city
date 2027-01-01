@@ -110,7 +110,7 @@ with sync_playwright() as p:
     js(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: uid('l'), label: '', url: 'C:\\\\Users\\\\me\\\\garden', icon: 'folder', shortcut: true }});
       const l = blankLeader({{ name: 'Ahmed Saleh', role: 'Mine Supervisor', color: '#7FD6B5' }}); DB.leaders.push(l); p.leader = l.id; persistNow(); }}""")
     box = lambda: js("""() => { const c = document.querySelector('#pvLeader'), T = q => (c.querySelector(q) || {}).textContent || '', t = c.querySelector('#chText-mid'); if (!t) return null;
-      return { shown: !c.querySelector('.ch-box').hidden, head: T('.ch-newhead'), place: t.placeholder, off: t.disabled, why: T('.ch-why-not'), agent: T('#chAgent-mid'), words: t.value, focus: document.activeElement && document.activeElement.id }; }""")
+      return { shown: !c.querySelector('.ch-box').hidden, head: T('.ch-newhead'), place: t.placeholder, off: t.disabled, why: T('.ch-why-not'), agent: (c.querySelector('#chAgent-mid') || { getAttribute: () => '' }).getAttribute('aria-label'), words: t.value, focus: document.activeElement && document.activeElement.id }; }""")
     sends = lambda: js("() => [...window.__sub.keys()].filter(k => k.startsWith('t3/send-')).map(k => window.__subjson(k))")
 
     # ---------- before the Claude folder: no writing, and why ----------
@@ -135,7 +135,7 @@ with sync_playwright() as p:
     js(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(700)
     t = box()
     ok('with the Claude folder and a folder link he can write', t and not t['off'] and t['why'] == '', t)
-    ok('the building\'s own agent and effort under it', t and t['agent'].startswith('T3 agent:') and "T3's default" in t['agent'], t)
+    ok('the building\'s own agent and effort under it', t and "T3's default" in t['agent'], t)
     pg.screenshot(path=str(SH / '1030-talk-box.png'), clip=pg.query_selector('#pvLeader').bounding_box())
     pg.click('#chAgent-mid'); pg.wait_for_timeout(200)
     models = js("() => [...document.querySelectorAll('#pvLeader .oc-agents [data-agent]')].map(x => x.dataset.agent)")

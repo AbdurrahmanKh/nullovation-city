@@ -9,7 +9,7 @@ skill's checker reads the change. Played with the Claude folder held in memory a
 what the helper does with it is test114's."""
 import json, pathlib, re, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import SOME, FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, work_dir, large, ready
+from testkit import bot_words, SOME, FILE, ROOT, SHOTS, TEST_CITY, open_settings, close_settings, work_dir, large, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
@@ -68,7 +68,7 @@ with sync_playwright() as p:
     focus = lambda: ev("() => document.activeElement.dataset.key || document.activeElement.id")
     plan = lambda: ev(f"() => JSON.parse(JSON.stringify(getProject('{gp}').attackPlan || null))")
     row = lambda t: ev(f"""() => {{ const r = document.querySelector('.atk-task[data-id="{ids[t]}"]'), q = s => {{ const e = r && r.querySelector(s); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }};
-      return r && {{ model: q('.atk-agent'), own: !!r.querySelector('.atk-agent.own'), wait: q('.atk-wait'), warn: !!r.querySelector('.atk-wait.warn') }}; }}""")
+      return r && {{ model: (b => (b ? b.getAttribute('aria-label').split(': ').pop() : null))(r.querySelector('.atk-agent')), own: !!r.querySelector('.atk-agent.own'), wait: q('.atk-wait'), warn: !!r.querySelector('.atk-wait.warn') }}; }}""")
     ON = {'going': 1, 'letting': 1, 'using': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'chats': 1, 'env': 'env-1'}
     def watch(attacks=None, threads=None, **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.17', 'threads': threads or [], 'attacking': 1,
@@ -84,7 +84,7 @@ with sync_playwright() as p:
         ev("([n, d]) => window.__subput('inbox/' + n + '.json', d)", [f'2026-12-26-18{n_in[0]:02d}-garden', {'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'summary': 'What goes together', 'changes': changes, **kw}])
         ev("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(300)
 
-    ev(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: uid('l'), label: 'Garden repo', url: {json.dumps(FOLDER)}, icon: 'folder', shortcut: true }}); T3.keepAgent(p, 'claude-sonnet-5-6'); T3.keepEffort(p, 'high'); persistNow(); }}""")
+    ev(f"""() => {{ const p = getProject('{gp}'); p.links.push({{ id: uid('l'), label: 'Garden repo', url: {json.dumps(FOLDER)}, icon: 'folder', shortcut: true }}); for (const q of [p, T3.ownPick(p, 'attack'), T3.ownPick(p, 'analyze')]) {{ T3.keepAgent(q, 'claude-sonnet-5-6'); T3.keepEffort(q, 'high'); }} persistNow(); }}""")
     open_settings(pg, 'links'); pg.click('#btnClaudeConnect'); pg.wait_for_timeout(500); close_settings(pg)
     watch()
 
@@ -106,7 +106,7 @@ with sync_playwright() as p:
     before = ev(f"() => getProject('{gp}').updatedAt")
     pg.click('#atkAnalyze'); pg.wait_for_timeout(300)
     s = (files(r'^t3/send-') or [{}])[0]; m = s.get('message', '')
-    ok('it goes to T3 as a send, in the building\'s folder, on the building\'s agent', s.get('folder') == FOLDER and s.get('title') == 'Attack analysis: Garden planner' and (s.get('model'), s.get('effort')) == ('claude-sonnet-5-6', 'high') and 'thread' not in s, {k: v for k, v in s.items() if k != 'message'})
+    ok('it goes to T3 as a send, in the building\'s folder, on Analyze\'s own pick, which started as the building\'s stood', s.get('folder') == FOLDER and s.get('title') == 'Attack analysis: Garden planner' and (s.get('model'), s.get('effort')) == ('claude-sonnet-5-6', 'high') and 'thread' not in s, {k: v for k, v in s.items() if k != 'message'})
     ok('it names the skill\'s file, to be read only then, and that nothing is built', m.startswith('# Attack analysis: Garden planner') and 'references/analysis.md' in m, m[:600])
     ok('every task with its milestone and its description, one too long cut short and saying where the rest is', all('### ' + t in m for t in (T1, T2, T3t, T4, T5)) and 'Milestone: First release' in m, len(m))
     ok('the models T3 offers, strongest first, each with its efforts', re.search(r'- claude-fable-5-2 \(Fable 5\.2\): medium, high, xhigh, max\n- claude-opus-5-6', m) and 'ultrathink' not in m, m[m.find('## Models'):][:300])
@@ -125,7 +125,7 @@ with sync_playwright() as p:
     # ---------- the least Claude may pick (Minimum Allowed Model, Round 1) ----------
     least = lambda: ev("() => JSON.parse(JSON.stringify(DB.city.analyzeMin))")
     told = lambda: ev("() => Attack._test.told(getProject('" + gp + "'))")
-    ok('beside Analyze, the least Claude may pick: every model, none on low (A1)', least() == {'model': '', 'effort': 'medium'}, (text('.atk-analyzes'), least()))
+    ok('beside Analyze, the least Claude may pick: every model, none on low (A1)', least() == {'model': '', 'effort': 'medium'}, (text('.atk-box'), least()))
     ok('Claude is given no low, and the least by its name', ': low' not in m, m[m.find('## Models'):][:500])
     pg.click('[data-key="ag-least"]'); pg.wait_for_timeout(120)
     ok('its list opens at the foot: the lightest model, the lowest effort, all to pick from', texts('.atk-foot .oc-col-head') == ['Lightest model', 'Lowest effort'] and texts('.atk-foot .oc-efforts .oc-folder-opt')[0] == 'Low' and focus() == 'al-m-claude-haiku-5-5', (texts('.atk-foot .oc-col-head'), focus()))
@@ -136,7 +136,7 @@ with sync_playwright() as p:
     ok('an effort picked closes it, the focus back beside Analyze', not has('.atk-foot .atk-agents') and focus() == 'ag-least', (focus(), text('[data-key="ag-least"]')))
     ok('Claude is then told of nothing lighter', 'claude-haiku' not in told(), told()[:1500])
     inbox([{'do': 'attack-groups', 'groups': [{'name': 'One', 'tasks': [{'task': T1, 'model': 'claude-haiku-5-5', 'effort': 'low'}, {'task': T2, 'model': 'claude-sonnet-5-6', 'effort': 'medium'}, {'task': T4, 'model': 'claude-opus-5-6', 'effort': 'max'}, {'task': T3t, 'model': 'claude-opus-5-6'}]}], 'merge': {'model': 'claude-haiku-5-5', 'effort': 'max'}}])
-    ok('what Claude still picks under it is raised, the merges too, and what is over it stays', [row(t)['model'] for t in (T1, T2, T4, T3t)] == ['Sonnet 5.6, High', 'Sonnet 5.6, High', 'Opus 5.6, Max', 'Opus 5.6, High'], ([row(t) for t in (T1, T2, T4, T3t)], text('.atk-model:nth-child(2)')))
+    ok('what Claude still picks under it is raised, the merges too, and what is over it stays', [row(t)['model'] for t in (T1, T2, T4, T3t)] == ['Sonnet 5.6, High', 'Sonnet 5.6, High', 'Opus 5.6, Max', 'Opus 5.6, High'], ([row(t) for t in (T1, T2, T4, T3t)], bot_words(pg, '[data-key="ag-merge"]')))
     o = files(r'^t3/organize-')
     ok('the waves in, the city is done with the analysis: its conversation is asked to settle', [(x['settle'], x['unsettle'], x.get('stop')) for x in o] == [(['mcp:read-1'], [], None)], o)
     pg.click(f'[data-key="ag-{ids[T1]}"]'); pg.click('.atk-agents [data-agent="claude-haiku-5-5"]'); pg.click('.atk-agents [data-effort="low"]'); pg.wait_for_timeout(120)
@@ -171,7 +171,7 @@ with sync_playwright() as p:
     ok('each task wears the model picked for it', row(T1)['model'] == 'Opus 5.6, High' and row(T1)['own'] and row(T4)['model'] == 'Haiku 5.5, Medium', (row(T1), row(T4)))
     ok('one T3 no longer lists is the newest of its kind', row(T2)['model'] == 'Opus 5.6, Medium', row(T2))
     ok('one it picked none for wears nothing until picked', row(T3t)['model'] is None, row(T3t))
-    ok('the merges run on the strongest', 'Fable 5.2, Max' in text('.atk-model:nth-child(2)'), text('.atk-model:nth-child(2)'))
+    ok('the merges run on the strongest', 'Fable 5.2, Max' in bot_words(pg, '[data-key="ag-merge"]'), bot_words(pg, '[data-key="ag-merge"]'))
     pg.wait_for_timeout(1800)
     pg.screenshot(path=str(SHOTS / 'test113_groups.png'))
 
@@ -199,8 +199,8 @@ with sync_playwright() as p:
     ev(f"() => Attack._test.pick('{gp}', ['{ids[T3t]}'])"); pg.wait_for_timeout(120)
     ok('a task picked with no model of its own says the attack\'s, quietly', row(T3t) and row(T3t)['model'] == 'Sonnet 5.6, High' and not row(T3t)['own'], row(T3t))
     pg.click(f'[data-key="ag-{ids[T3t]}"]'); pg.wait_for_timeout(120)
-    ok('its list opens under the row: as the attack, then T3\'s models, the efforts greyed until one is picked', texts('.atk-agents .oc-col:first-child .oc-folder-opt') == [SOME, 'Claude Fable 5.2', 'Claude Opus 5.6', 'Claude Sonnet 5.6', 'Claude Haiku 5.5']
-       and has('.atk-agents .oc-efforts.off') and focus() == 'al-m-', (texts('.atk-agents .oc-col:first-child .oc-folder-opt'), focus()))
+    ok('its list opens at it: as the attack, then T3\'s models, the efforts live with the attack\'s own marked', texts('.atk-agents .oc-col:first-child .oc-folder-opt') == [SOME, 'Claude Fable 5.2', 'Claude Opus 5.6', 'Claude Sonnet 5.6', 'Claude Haiku 5.5']
+       and not has('.atk-agents .oc-efforts.off') and ev("() => document.querySelector('.atk-agents [data-effort].on').dataset.effort") == 'high' and focus() == 'al-m-', (texts('.atk-agents .oc-col:first-child .oc-folder-opt'), focus()))
     pg.keyboard.press('ArrowDown'); a1 = focus(); pg.keyboard.press('ArrowDown'); a2 = focus(); pg.keyboard.press('ArrowRight'); a3 = focus()
     ok('the arrow keys move in it', (a1, a2) == ('al-m-claude-fable-5-2', 'al-m-claude-opus-5-6') and a3.startswith('al-e-'), (a1, a2, a3))
     pg.click('.atk-agents [data-agent="claude-opus-5-6"]'); pg.wait_for_timeout(120)
@@ -286,7 +286,7 @@ with sync_playwright() as p:
                 'merge': {'on': {'model': 'claude-fable-5-2', 'effort': 'max'}}, 'finish': {}, 'tasks': rows, **({'then': rest} if rest else {}), **kw}
     O = {T1: {'on': {'model': 'claude-opus-5-6', 'effort': 'high'}}}
     watch([view({}, on=O)], [th('mcp:old-4', 'running')])
-    rrow = lambda t: ev(f"() => {{ const r = document.querySelector('.atk-row[data-row=\"{k[t]}\"] .atk-agent'); return r ? r.textContent.trim() : null; }}")
+    rrow = lambda t: ev(f"() => {{ const r = document.querySelector('.atk-row[data-row=\"{k[t]}\"] .atk-agent'); return r ? r.getAttribute('aria-label').split(': ').pop() : null; }}")
     ok('each row says what it runs on: as the watcher says, else what T3 has for its conversation', rrow(T1) == 'Opus 5.6, High' and rrow(T4) == 'Opus 5.5', (rrow(T1), rrow(T4)))
     ok('the waves after it show, each starting by itself', texts('.atk-rwave-say') == ['0 of 2 merged', SOME, SOME] and texts('.atk-later .atk-row-title') == [T2, T3t, T5], texts('.atk-rwave-say'))
     pg.click(f'.atk-row[data-row="{k[T4]}"] .atk-agent'); pg.wait_for_timeout(120)
@@ -299,9 +299,9 @@ with sync_playwright() as p:
     quiet(); watch([view({}, on=O, extra={T4: {'agentWhy': 'T3 could not change its model: x.', 'agentAt': ev('() => Date.now()') + 1000}})], [th('mcp:old-4', 'running')])
     ok('T3 not taking it is said, and the row says what it has', rrow(T4) == 'Opus 5.5', (toast(), rrow(T4)))
     watch([view({T1: 'merged'}, on=O, merge={'thread': 'mcp:mg', 'state': 'idle', 'on': {'model': 'claude-fable-5-2', 'effort': 'max'}})], [th('mcp:old-4', 'running')])
-    ok('a merged one has none to change; the merges have, on the last row', rrow(T1) is None and text('.atk-last .atk-agent') == 'Fable 5.2, Max', (rrow(T1), text('.atk-last')))
+    ok('a merged one has none to change; the merges have, on the last row', rrow(T1) is None and bot_words(pg, '.atk-last .atk-agent') == 'Fable 5.2, Max', (rrow(T1), text('.atk-last')))
 
-    pg.click('.atk-last .atk-agent'); pg.wait_for_timeout(120); pg.click('.atk-agents [data-ultra]'); pg.wait_for_timeout(250)
+    pg.keyboard.press('Escape'); pg.click('.atk-last .atk-agent'); pg.wait_for_timeout(120); pg.click('.atk-agents [data-ultra]'); pg.wait_for_timeout(250)
     t = [x for x in files(r'^t3/tune-') if x.get('ultracode')]
     ok('ticked on the running merges, the watcher is asked for it, and the row says it', len(t) == 1 and t[0]['key'] == 'merge' and t[0]['effort'] == 'max', (t, text('.atk-last')))
     pg.keyboard.press('Escape')

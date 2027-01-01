@@ -714,6 +714,33 @@ a.oc-tile:hover, a.oc-tile:focus-visible, button.oc-tile:hover, button.oc-tile:f
 .oc-folder-opt.on { box-shadow: inset 2px 0 0 0 var(--accent); }
 .oc-folder-name { font-size: 13px; }
 .oc-folder-full { font-size: 11px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; }
+/* The model as a bot (32-bots.js; Pick the Model, Rounds 1 and 2): one size everywhere, the bot in the middle of its place
+   and out of the button only by its own size, its list over everything at it */
+.bt, .bt-kid, .bt-bars { display: block; }
+.bt-chip { position: relative; flex: none; display: inline-flex; align-items: center; width: 128px; height: 28px; margin: 0; padding: 0 9px 0 45px; border: 0; font: 500 13px/1 var(--f-body); color: var(--ink); background: var(--panel); box-shadow: var(--px-edge); cursor: pointer; white-space: nowrap; text-align: left; }
+.bt-chip:hover, .bt-chip:focus-visible, .bt-chip.open { background: var(--hover); outline: none; }
+.bt-chip:focus-visible, .bt-chip.open { box-shadow: 0 -2px 0 0 var(--accent), 0 2px 0 0 var(--accent), -2px 0 0 0 var(--accent), 2px 0 0 0 var(--accent); }
+.bt-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; line-height: 1.3; }
+.bt-b { flex: none; margin-left: 3px; }
+.bt-at { position: absolute; isolation: isolate; pointer-events: none; }
+.bt-at.loose { position: relative; flex: none; display: inline-block; }
+.bt-kid { position: absolute; z-index: -1; bottom: 1px; left: -5px; }
+.bt-kid + .bt-kid { left: auto; right: -4px; }
+@keyframes bt-buzz { 0%, 100% { transform: none; } 25% { transform: translate(1px, 0); } 50% { transform: translate(0, 1px); } 75% { transform: translate(-1px, 0); } }
+.bt-at.mad .bt { animation: bt-buzz .22s steps(1) infinite; }
+.m-still .bt-at.mad .bt { animation: none; }
+@media (prefers-reduced-motion: reduce) { .bt-at.mad .bt { animation: none; } }
+@media (pointer: coarse) { .bt-chip { height: 30px; } .bt-chip .bt-at { margin-top: 1px; } }
+.bt-i { flex: none; display: inline-grid; place-items: center; width: 34px; height: 30px; }
+.bt-list { display: block; position: fixed; inset: auto; z-index: 90; box-sizing: border-box; width: min(420px, calc(100vw - 16px)); margin: 0; padding: 0; border: 0; color: var(--ink); background: #1D1930; box-shadow: var(--px-edge), 6px 8px 0 0 rgba(0, 0, 0, .45); overflow: auto; }
+.bt-list.oc-folders { display: grid; }
+.bt-list.oc-folders, .bt-list .oc-folders { padding: 6px; }
+.bt-list .oc-folders { box-shadow: none; }
+.oc-agents .oc-folder-opt { display: flex; align-items: center; gap: 9px; min-height: 36px; padding: 2px 8px; }
+.oc-agents .oc-folder-name { min-width: 0; line-height: 1.25; }
+.bt-line { display: flex; }
+.bt-pick { display: inline-flex; align-items: center; gap: 8px; }
+.bt-w { flex: none; font-size: 13px; color: var(--ink-soft); white-space: nowrap; }
 /* The T3 agent list: the models on the left, the effort on the right, greyed while T3's default is picked (0.2.11) */
 .oc-two { grid-template-columns: 1.15fr 1fr; gap: 4px; max-height: none; }
 .oc-col { display: grid; gap: 2px; align-content: start; min-width: 0; }
@@ -2284,6 +2311,7 @@ li.at-row.t3-waits.t3t-stripes { --t3-wait: #453719; }                          
 .t3-thread-text { display: grid; gap: 1px; min-width: 0; }
 .t3-thread-title { font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .t3-thread-where { font-size: 11.5px; color: var(--muted); }
+.t3-thread-where:has(.bt-at) { display: flex; align-items: center; gap: 8px; margin: 3px 0 2px; }
 .t3-thread-last { font-size: 12px; color: var(--ink-soft); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; overflow-wrap: anywhere; margin-top: 2px; }
 .t3-more { margin-left: -6px; }
 /* Where Claude added the task: a line at the panel's foot, its conversation's name the link that opens it. */
@@ -2915,9 +2943,7 @@ button.sl-to:hover { color: var(--ink); }
 .sl-times { max-width: 380px; margin-top: 8px; background: #2F2847; box-shadow: 0 0 0 1px #5B5278; }
 .sl-late { grid-column: 1 / -1; margin: 4px 2px 0; font-size: 12px; color: var(--muted); text-align: end; }
 .ch-agent { position: relative; margin-top: 7px; font-size: 12.5px; }
-.ch-agent .oc-agent { width: fit-content; max-width: 100%; }
-.ch-agent .oc-folder-pick { width: auto; max-width: calc(100% + 12px); }
-.ch-agent .oc-folders { position: absolute; left: 0; bottom: calc(100% + 6px); z-index: 6; width: min(420px, 100%); box-shadow: var(--px-edge), 6px 8px 0 0 rgba(0, 0, 0, .45); }
+.ch-agent .bt-line { padding-left: 2px; }
 .ch-why-not { margin: 0; }
 /* T3 closed: said over the box, which goes on taking what you write */
 .ch-shut { display: flex; align-items: center; gap: 9px; margin: 0 0 9px; padding: 7px 8px 7px 10px; font-size: 13px; line-height: 1.35; color: #FFD9DE; background: color-mix(in srgb, #FF4D5E 14%, #1D182C); }
@@ -3520,22 +3546,32 @@ h4.atk-none-h { margin: 0; font: 400 14px/1.2 var(--f-pixel); font-variant-ligat
 .atk-wait { display: inline-flex; align-items: flex-start; gap: 5px; font-size: 12.5px; line-height: 1.35; color: var(--muted); }
 .atk-wait .ic { flex: none; display: inline-flex; margin-top: 2px; }
 .atk-wait.warn { color: var(--soon); }
-.atk-agent { flex: none; display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 8px; border: 0; font: 500 12.5px/1 var(--f-body); color: var(--muted); background: transparent; cursor: pointer; white-space: nowrap; }
-.atk-agent.own { color: var(--ink); background: var(--panel); box-shadow: var(--px-edge); }
-.atk-agent .ic { display: inline-flex; opacity: .7; }
-.atk-agent:hover, .atk-agent:focus-visible, .atk-agent.open { color: var(--ink); background: var(--hover); }
-.atk-agents { flex: 1 1 100%; min-width: 0; }
-.atk-agents .oc-folders { max-width: 420px; margin: 2px 0 4px; }
-.atk-models { display: flex; flex-wrap: wrap; gap: 6px 18px; }
-.atk-model { display: inline-flex; align-items: center; gap: 6px; }
-.atk-model .atk-agent { color: var(--ink); background: var(--panel); box-shadow: var(--px-edge); }
+/* the foot's boxes, one for each thing to press, with the models it runs on (Pick the Model, Round 2, B1: "A box for each
+   action"), and the least an analysis may suggest, what it would not struck through */
+.atk-boxes { display: grid; grid-template-columns: minmax(0, 1.14fr) repeat(2, minmax(0, 1fr)); gap: 12px; margin-top: 12px; }
+.atk-boxes.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.atk-box { display: flex; flex-direction: column; gap: 12px; min-width: 0; padding: 12px 10px; background: color-mix(in srgb, var(--panel) 55%, transparent); box-shadow: inset 0 0 0 2px var(--line); }
+.atk-box-b { display: flex; align-items: center; gap: 10px; min-height: 50px; }
+.atk-box-b > .btn { flex: 1; min-width: 0; height: 44px; justify-content: center; }
+.atk-box-b > .rvb { flex: 1; min-width: 0; padding: 0 8px 0 77px; }
+.atk-box .bt-pick { gap: 6px; }
+.atk-box .bt-pick .bt-w:first-child { min-width: 76px; }
+.bt-list .oc-folder-opt.out .oc-folder-name { text-decoration: line-through; color: #77708F; }
+.bt-list .oc-folder-opt.out .bt-i, .bt-list .oc-folder-opt.out .bt-b { filter: grayscale(1) brightness(.55); }
+.atk-least-says { margin: 0; padding: 4px 14px 10px; font-size: 12.5px; line-height: 1.4; color: var(--ink-soft); }
+.atk-foot { container-type: inline-size; }
+@container (max-width: 780px) {      /* a narrower panel: Attack under the other two, its models beside it */
+  .atk-boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .atk-boxes:not(.two) .atk-box:last-child { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
+  .atk-boxes:not(.two) .atk-box:last-child .atk-box-b { flex: 1 1 220px; }
+  .atk-boxes:not(.two) .atk-box:last-child .bt-w:first-child { min-width: 0; }
+}
+@container (max-width: 540px) { .atk-boxes, .atk-boxes.two { grid-template-columns: minmax(0, 1fr); } }
 .atk-add-btn { display: inline-flex; align-items: center; gap: 7px; }
 .atk-add-btn .ic { display: inline-flex; }
 .atk-analyze { display: inline-flex; align-items: center; gap: 7px; }
 /* Extra review (1.0.24): the box beside Attack with what the reviews run on, what a review came to on its task's row, in the
    task's panel and in Past attacks, and its report */
-.atk-analyzes { display: inline-flex; align-items: center; gap: 6px; }
-.atk-least { margin-left: 4px; font-size: 13.5px; color: var(--muted); }
 .atk-extra { display: inline-flex; align-items: center; gap: 8px; }
 .atk-extra label { display: inline-flex; align-items: center; gap: 8px; font-size: 14px; color: var(--ink); cursor: pointer; }
 .atk-extra .cb { margin: 0; }
@@ -3564,7 +3600,6 @@ a.rv-place { color: #FFD27A; text-decoration: underline dotted; text-underline-o
 .rv-face { flex: none; display: inline-grid; line-height: 0; }
 .rv-face .ld-face { --ld-ring: color-mix(in srgb, var(--ld) 60%, #0A0812); }
 /* its button, its leader a little out of it */
-.atk-foot .atk-go-row:has(.rvb) { margin-top: 16px; }
 .rvb { position: relative; display: inline-flex; align-items: center; min-width: 214px; height: 50px; padding: 0 16px 0 82px; border: 0; font: inherit; text-align: left; color: var(--ink-soft); background: var(--field); box-shadow: var(--px-edge); cursor: pointer; }
 .rvb:hover, .rvb:focus-visible { background: var(--hover); }
 .rvb-pic { position: absolute; left: 8px; bottom: 0; width: 68px; height: 68px; overflow: hidden; pointer-events: none; filter: grayscale(.85) brightness(.5); }
@@ -3699,8 +3734,7 @@ a.rv-place { color: #FFD27A; text-decoration: underline dotted; text-underline-o
 button.atk-row-title { cursor: pointer; }
 button.atk-row-title:hover, button.atk-row-title:focus-visible { text-decoration: underline; outline: none; }
 .atk-row-top { display: flex; align-items: center; justify-content: space-between; gap: 0 10px; width: 100%; }
-.atk-row-side { position: relative; flex: none; display: inline-flex; align-items: center; min-height: 22px; }
-.atk-row-side .atk-agent { height: 22px; padding: 0 6px; }
+.atk-row-side { position: relative; flex: none; display: inline-flex; align-items: center; gap: 4px; min-height: 22px; }
 .atk-now b { font-weight: 600; color: var(--ink); }
 .atk-row.found { box-shadow: 0 0 0 2px #FFD27A; }
 /* the last step, at the list's foot from the start: not a task, so an outline until it is at it */
@@ -3729,6 +3763,7 @@ button.atk-tile:hover .atk-tile-t3, button.atk-tile:focus-visible .atk-tile-t3 {
 .atk-row.t-let { --t: #8EC8FF; }
 .atk-row.t-let .atk-dot { background: transparent; box-shadow: inset 0 0 0 2px #8EC8FF; }
 .atk-row.t-let .atk-row-title { color: var(--ink-soft); }
+.atk-row-side .bt-chip { margin: -4px 0; }
 .atk-row-side .atk-let { position: absolute; right: 100%; top: 50%; translate: 0 -50%; opacity: 0; background: var(--field); white-space: nowrap; }
 .atk-row:hover .atk-let, .atk-row .atk-let:focus-visible { opacity: 1 !important; }
 .atk-stop { flex: none; }
@@ -4136,8 +4171,7 @@ textarea.field.mt-topic { min-height: 58px; background: var(--field); border-col
 .mt-who .ld-tile { gap: 4px; padding: 7px 2px 5px; }
 .mt-who .ld-tile:disabled { opacity: .45; cursor: default; }
 .mt-who .ld-tile-name { font-size: 11.5px; }
-.mt-agent { display: grid; gap: 6px; padding: 2px 6px; }
-.mt-agent .oc-folder { font-size: 14px; }
+.mt-agent { padding: 4px 2px; }
 .mt-foot { display: flex; align-items: center; gap: 14px; }
 .mt-foot .btn { flex: none; margin: 0; }
 .mt-foot .btn:disabled { opacity: .5; }
@@ -4204,7 +4238,7 @@ textarea.field.mt-topic { min-height: 58px; background: var(--field); border-col
   <aside id="menu" aria-label="Projects menu">
     <header class="brand">
       <span class="brand-mark" id="brandMark" aria-hidden="true"></span>
-      <div class="brand-text"><h1 class="brand-name">Nullovation City</h1><span class="app-version" id="appVersion" title="Nullovation City version">v1.3.14</span></div>
+      <div class="brand-text"><h1 class="brand-name">Nullovation City</h1><span class="app-version" id="appVersion" title="Nullovation City version">v1.3.15</span></div>
       <button id="menuClose" class="icon-btn menu-close" type="button" aria-label="Close menu"></button>
     </header>
 
@@ -7572,7 +7606,8 @@ function readAttacks(r) {
    the waves are his to make and change too: hand says whose they are, made (his from the start) or changed (Claude's,
    changed by him), and was keeps his while Claude's have taken their place, to bring back. A wave with no name of its own
    goes by its number, and one with no task waits for some. Until then they were kept as groups, still read. Since 1.0.24
-   also Extra review, ticked or not, as you left it, and what the reviews run on (reviewer); what it looks at (looks, by the
+   also Extra review, ticked or not, as you left it, and what the reviews run on (reviewer); what the tasks you add to its
+   running attack run on (adder, to: that attack); what it looks at (looks, by the
    task's id, and final for the result of it all: on or not, what the analysis said of it and why, and own once you changed it; a wave's
    is look on the wave), with a task it says nothing of looked at; and I read the code first
    (readFirst), which has each merge wait in the building's folder, not committed, until you have read it. */
@@ -7595,13 +7630,13 @@ function readAttackPlan(r) {
     ...(Array.isArray(x.asked.tasks) && x.asked.tasks.length ? { tasks: x.asked.tasks.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 400) } : {}),
     ...(x.asked.one && ATTACK_ID.test(x.asked.one.id) && ONE_KINDS.includes(x.asked.one.kind) ? { one: { id: x.asked.one.id, kind: x.asked.one.kind } } : {}),       // its leader reads them for an attack of its own
     ...(typeof x.asked.add === 'string' && ATTACK_ID.test(x.asked.add) ? { add: x.asked.add } : {}) } : null;                   // what is added to its running attack, read for that attack's waves to come
-  const merge = agent(x.merge), reviewer = agent(x.reviewer);
+  const merge = agent(x.merge), reviewer = agent(x.reviewer), adder = x.adder && typeof x.adder.to === 'string' && ATTACK_ID.test(x.adder.to) ? agent(x.adder) : null;
   const looks = Object.fromEntries(Object.entries(x.looks && typeof x.looks === 'object' ? x.looks : {}).filter(([, v]) => v && typeof v.on === 'boolean').slice(0, 400)
     .map(([k, v]) => [k.slice(0, 80), { on: v.on, ...(str(v.why, 300) ? { why: str(v.why, 300) } : {}), ...(typeof v.said === 'boolean' ? { said: v.said } : {}), ...(v.own === true ? { own: true } : {}) }]));
   /* what an analysis sorted for a running attack, until it is in that attack's waves to come: the tasks, among the waves above */
   const adds = x.adds && typeof x.adds === 'object' && typeof x.adds.attack === 'string' && ATTACK_ID.test(x.adds.attack) && Array.isArray(x.adds.tasks) && now ? { attack: x.adds.attack, at: num(x.adds.at), tasks: x.adds.tasks.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 400) } : null;
   const out = { ...(now || {}), ...(was ? { was } : {}), ...(adds && adds.tasks.length ? { adds } : {}), ...(Object.keys(agents).length ? { agents } : {}), ...(merge ? { merge } : {}), ...(x.auto === true ? { auto: true } : {}), ...(q ? { asked: q } : {}), ...(threadSlug(x.off) ? { off: threadSlug(x.off) } : {}),
-    ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}), ...(Object.keys(looks).length ? { looks } : {}), ...(x.readFirst === true ? { readFirst: true } : {}) };
+    ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}), ...(adder ? { adder: { ...adder, to: x.adder.to } } : {}), ...(Object.keys(looks).length ? { looks } : {}), ...(x.readFirst === true ? { readFirst: true } : {}) };
   return Object.keys(out).length ? { attackPlan: out } : {};
 }
 /* A building's own commands, in its leader's Commands list (Your Own Commands, Round 1; 77-commands.js): a name, what
@@ -9244,7 +9279,7 @@ const SPECIALS = [
 ];
 
 /* Generated by build.py from src/setup and src/VERSION. */
-const APP_VERSION = "1.3.14";
+const APP_VERSION = "1.3.15";
 const SKILL_VERSION = "0.1.36";
 const FOLDER_SETUP_PS1 = "<#\nNullovation City: folder links that open in File Explorer.\n\nBrowsers do not let a web page open File Explorer, so this teaches Windows one new\nkind of link, nullovation-folder:, and a small helper that opens it. Run it once on\nthis PC: right-click this file and choose Run with PowerShell. No admin rights needed;\nit only touches your own user account.\n\nWhat the helper accepts: a folder or a file on a drive or a network share, nothing\nelse. A folder opens in File Explorer; a file opens its folder with the file selected; a\nweb page on a drive of this PC (.html, .htm) opens in your browser, as a double-click on it\nwould. It never runs or opens any other file, so a link from any other website can do no\nmore than open a folder window or a web page you already have.\n\nOr run it from a normal PowerShell window (no admin needed), in the folder where you saved it:\n  powershell -ExecutionPolicy Bypass -File .\\nullovation-folder-links.ps1\n\nTo undo it: run this file again with -Uninstall, for example:\n  powershell -ExecutionPolicy Bypass -File .\\nullovation-folder-links.ps1 -Uninstall\n\nIt waits for Enter before closing, so the result stays on screen; add -NoPause to skip that.\n#>\nparam([switch]$Uninstall, [switch]$NoPause)\n$ErrorActionPreference = 'Stop'\n\nfunction Finish([string]$message, [int]$code = 0) {\n    if ($code -eq 0) { Write-Host $message -ForegroundColor Green } else { Write-Host $message -ForegroundColor Red }\n    if (-not $NoPause) { Read-Host 'Press Enter to close' | Out-Null }\n    exit $code\n}\n\ntry {\n\n$scheme  = 'nullovation-folder'\n$key     = \"HKCU:\\Software\\Classes\\$scheme\"\n$dir     = Join-Path $env:LOCALAPPDATA 'Nullovation City'\n$handler = Join-Path $dir 'open-folder.ps1'\n\nif ($Uninstall) {\n    if (Test-Path -LiteralPath $key) { Remove-Item -LiteralPath $key -Recurse -Force }\n    if (Test-Path -LiteralPath $handler) { Remove-Item -LiteralPath $handler -Force }\n    Finish 'Removed. Folder links open in the browser again.'\n}\n\nNew-Item -ItemType Directory -Path $dir -Force | Out-Null\n@'\nparam([string]$Link)\n# Opens a Nullovation City folder link in File Explorer. Only paths on a drive (C:\\...) or a\n# network share (\\\\server\\share\\...) are accepted. A folder opens; a file opens its folder with\n# the file selected, and a web page (.html, .htm) on a drive opens in the browser. Nothing else is ever opened or run. Each click is noted in last-link.txt beside this file.\n$log = Join-Path $PSScriptRoot 'last-link.txt'\nfunction Note([string]$t) { try { Set-Content -LiteralPath $log -Value ((Get-Date -Format s) + \"`r`n\" + $t + \"`r`nReceived: \" + $Link) -Encoding UTF8 } catch { } }\nfunction Say([string]$t) { try { (New-Object -ComObject WScript.Shell).Popup($t, 10, 'Nullovation City', 48) | Out-Null } catch { } }\n$path = $Link -replace '^nullovation-folder:(//)?', ''\nfor ($k = 0; $k -lt 3 -and $path -match '%[0-9A-Fa-f]{2}'; $k++) {           # decoded until plain, even if the browser encoded it twice\n    try { $path = [System.Uri]::UnescapeDataString($path) } catch { break }\n}\n$path = $path.Trim().Trim('\"').Replace('/', '\\')\nif ($path.Length -gt 3) { $path = $path.TrimEnd('\\') }\nif ($path -notmatch '^(?:[A-Za-z]:\\\\|\\\\\\\\[^\\\\]+\\\\[^\\\\]+)') {\n    Note ('Could not read it as a folder path: ' + $path)\n    Say ('Nullovation City could not read this folder link as a path:' + \"`n`n\" + $path)\n    exit 1\n}\n$explorer = Join-Path $env:SystemRoot 'explorer.exe'\n# The browser Windows opens web links with, asked by name: .html files may belong to an editor.\nfunction Get-Browser {\n    try {\n        $id = (Get-ItemProperty -LiteralPath 'HKCU:\\Software\\Microsoft\\Windows\\Shell\\Associations\\UrlAssociations\\https\\UserChoice').ProgId\n        $cmd = (Get-Item -LiteralPath \"Registry::HKEY_CLASSES_ROOT\\$id\\shell\\open\\command\").GetValue('')\n        if ($cmd -match '^\\s*(?:\"([^\"]+\\.exe)\"|(\\S+\\.exe))') { $exe = if ($Matches[1]) { $Matches[1] } else { $Matches[2] }; if (Test-Path -LiteralPath $exe) { return $exe } }\n    } catch { }\n    return $null\n}\nif ($path -match '^[A-Za-z]:\\\\.*\\.html?$' -and (Test-Path -LiteralPath $path -PathType Leaf)) {\n    $browser = Get-Browser\n    if ($browser) {\n        Note ('Opened in the browser: ' + $path)\n        Start-Process -FilePath $browser -ArgumentList ('\"{0}\"' -f ([System.Uri]$path).AbsoluteUri)\n        exit 0\n    }\n}\nif (Test-Path -LiteralPath $path -PathType Container) {\n    Note ('Opened: ' + $path)\n    Start-Process -FilePath $explorer -ArgumentList ('\"{0}\"' -f $path)\n} elseif (Test-Path -LiteralPath $path -PathType Leaf) {\n    Note ('Opened its folder, with the file selected: ' + $path)\n    Start-Process -FilePath $explorer -ArgumentList ('/select,\"{0}\"' -f $path)\n} else {\n    Note ('Not found: ' + $path)\n    Say ('This folder was not found:' + \"`n`n\" + $path)\n    exit 1\n}\nStart-Sleep -Milliseconds 700                                                   # bring the new window to the front\ntry { (New-Object -ComObject WScript.Shell).AppActivate((Split-Path $path -Leaf)) | Out-Null } catch { }\n'@ | Set-Content -LiteralPath $handler -Encoding UTF8\n\n$ps = Join-Path $env:SystemRoot 'System32\\WindowsPowerShell\\v1.0\\powershell.exe'\nNew-Item -Path \"$key\\shell\\open\\command\" -Force | Out-Null\nSet-ItemProperty -Path $key -Name '(default)' -Value 'URL:Nullovation City folder link'\nNew-ItemProperty -Path $key -Name 'URL Protocol' -Value '' -PropertyType String -Force | Out-Null\n$command = '\"{0}\" -NoProfile -NonInteractive -ExecutionPolicy Bypass -WindowStyle Hidden -File \"{1}\" \"%1\"' -f $ps, $handler\nSet-ItemProperty -Path \"$key\\shell\\open\\command\" -Name '(default)' -Value $command\n\nWrite-Host 'The first time you click a folder link, your browser asks to open Windows PowerShell: that is this helper. Allow it.'\nFinish 'Done. In Nullovation City, open Tools in the side bar and turn on Folder links open in File Explorer.'\n} catch {\n    Finish ('The setup did not finish: ' + $_.Exception.Message) 1\n}\n";
 const CLAUDE_SETUP_PY = "\"\"\"Nullovation City: Claude Code at work.\n\nLets the city show a bubble over a building while Claude Code works in one of its folders, and when it needs you or\nhas finished. Claude Code runs this script from hooks in your user settings (~/.claude/settings.json), which apply in\nthe terminal, in VS Code and JetBrains, and in the Code tab of the Claude desktop app. Each hook writes one small\nJSON file per session into a folder; the city reads that folder, once you connect it in Settings, Links.\n\n    double-click it                                               ask which folder, then add the hooks\n    python nullovation-claude-status.py --install --folder PATH   add the hooks, writing to that folder\n    python nullovation-claude-status.py --install                 the same, keeping the folder already set\n    python nullovation-claude-status.py --install --update        the same, only where the hooks are set up already\n    python nullovation-claude-status.py --uninstall               take the hooks out again\n    python nullovation-claude-status.py --status                  list what the folder holds now\n\nThe notes for whoever works on this script are left out of this copy. They are in the source, in src/setup.\n\"\"\"\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\n\nimport datetime, json, os, pathlib, re, shutil, sys, time\n\nAPP = 'nullovation-city'\nSETUP = 2\nNAME = 'nullovation-city-status.py'\nSTALE_DAYS = 3\n\n\nHOOKS = {\n    'SessionStart': [(None, 'start')],\n    'UserPromptSubmit': [(None, 'working')],\n    'PreToolUse': [('AskUserQuestion', 'waiting')],\n    'PostToolUse': [(None, 'working')],\n    'PermissionRequest': [(None, 'waiting')],\n    'Notification': [('permission_prompt|elicitation_dialog', 'waiting'), ('idle_prompt', 'idle')],\n    'Stop': [(None, 'done')],\n    'StopFailure': [(None, 'failed')],\n    'SessionEnd': [(None, 'ended')],\n}\nSTATES = {'start', 'working', 'waiting', 'done', 'failed', 'idle', 'ended'}\nMARK = 'README-nullovation-city.txt'\n\n\ndef home():\n    return pathlib.Path(os.path.expanduser('~'))\n\n\ndef default_folder():\n    return home() / 'Nullovation City' / 'Claude'\n\n\ndef settings_path():\n    return home() / '.claude' / 'settings.json'\n\n\ndef installed_path():\n    return home() / '.claude' / 'hooks' / NAME\n\n\ndef config_path():\n\n\n    return home() / '.claude' / 'nullovation-city.json'\n\n\ndef current_folder():\n\n    try:\n        hooks = load_settings(settings_path()).get('hooks') or {}\n        for groups in hooks.values():\n            for g in groups if isinstance(groups, list) else []:\n                for h in (g.get('hooks') or []) if isinstance(g, dict) else []:\n                    if ours(h) and len(h.get('args') or []) >= 4:\n                        return pathlib.Path(h['args'][3])\n    except Exception:\n        pass\n    return None\n\n\ndef ask_folder(start):\n\n\n    print('Which folder should Claude Code write its session notes to?')\n    print('Pick the folder Nullovation City watches (Settings, Links, Claude Code at work), or a new one.')\n    if not os.environ.get('NULLOVATION_NO_GUI'):\n        try:\n            import tkinter\n            from tkinter import filedialog\n            root = tkinter.Tk()\n            root.withdraw()\n            root.attributes('-topmost', True)\n            got = filedialog.askdirectory(parent=root, initialdir=str(start), mustexist=False,\n                                          title='Nullovation City: the folder for Claude Code\\'s session notes')\n            root.destroy()\n            return pathlib.Path(got) if got else None\n        except Exception:\n            pass\n    try:\n        typed = input('Paste the folder\\'s path, or press Enter for ' + str(start) + ': ').strip().strip('\"')\n    except (EOFError, KeyboardInterrupt):\n        return None\n    return pathlib.Path(typed) if typed else pathlib.Path(start)\n\n\ndef now_ms():\n    return int(time.time() * 1000)\n\n\ndef one_line(text, n):\n    for line in str(text or '').splitlines():\n        line = ' '.join(line.split())\n        if line:\n            return line if len(line) <= n else line[:n - 3].rstrip() + '...'\n    return ''\n\n\ndef read_copy(prompt):\n\n\n    lines = str(prompt or '').splitlines()[:12]\n    task = project = ident = head_of = ''\n    for line in lines:\n        s = line.strip()\n        for head in ('# Task:', '# Note:', '# Milestone:'):\n            if not task and s.startswith(head):\n                task, head_of = one_line(s[len(head):], 160), head\n        if not project and s.startswith('Project:'):\n            project = one_line(s[len('Project:'):], 160)\n        if not ident and head_of == '# Task:' and s.startswith('Task id:') and re.match(r'^[A-Za-z0-9_-]{1,60}$', s[len('Task id:'):].strip()):\n            ident = s[len('Task id:'):].strip()\n    return project, task, ident\n\n\nCOPY_MARKS = ('# Task:', '# Note:', '# Milestone:')\n\n\ndef ask_line(prompt):\n\n\n\n    lines = str(prompt or '').splitlines()\n    i = 0\n    while i < len(lines) and (not lines[i].strip() or re.match(r'\\s*((Project|Leader):|\\[T3 Code: )', lines[i])):\n        i += 1\n    return one_line('\\n'.join(lines[i:]), 160) or one_line(prompt, 160)\n\n\ndef copy_in(transcript):\n\n\n\n\n    path = pathlib.Path(str(transcript or ''))\n    if not transcript or not path.is_file():\n        return '', '', ''\n    project = task = ident = ''\n    with open(path, encoding='utf-8', errors='replace') as f:\n        for line in f:\n            if not any(m in line for m in COPY_MARKS):\n                continue\n            try:\n                e = json.loads(line)\n            except Exception:\n                continue\n            if not isinstance(e, dict) or e.get('type') != 'user' or e.get('isMeta') or e.get('isCompactSummary'):\n                continue\n            c = (e.get('message') or {}).get('content')\n            if isinstance(c, list):\n                c = next((b.get('text') for b in c if isinstance(b, dict) and b.get('type') == 'text'), None)\n            if not isinstance(c, str) or re.match(r'\\s*<[a-zA-Z][\\w-]*[\\s>]', c):\n                continue\n            p, t, i = read_copy(c)\n            if t:\n                project, task, ident = p, t, i\n    return project, task, ident\n\n\n\n\n\n\n\n\n\n\n\n\n\nBG_DEFAULT_MS = 30 * 60 * 1000\nBG_MAX_MS = 2 * 3600 * 1000\nBG_MARGIN_MS = 2 * 60 * 1000\nBG_MARKS = ('backgroundTaskId', '\"taskId\"', 'run_in_background', '\"Monitor\"', 'task-notification', 'TaskStop', 'KillShell', 'async_launched')\n\n\nBG_TYPES = {'shell': BG_DEFAULT_MS, 'monitor': BG_DEFAULT_MS, 'MCP task': BG_DEFAULT_MS, 'subagent': BG_MAX_MS, 'workflow': BG_MAX_MS}\n\n\ndef stamp_ms(text):\n    try:\n        return int(datetime.datetime.fromisoformat(str(text).replace('Z', '+00:00')).timestamp() * 1000)\n    except Exception:\n        return 0\n\n\ndef notice_text(e):\n\n\n    kind, s = e.get('type'), None\n    if kind == 'queue-operation':\n        s = e.get('content')\n    elif kind == 'attachment':\n        a = e.get('attachment')\n        s = a.get('prompt') if isinstance(a, dict) and a.get('type') == 'queued_command' else None\n    elif kind == 'user':\n        c = (e.get('message') or {}).get('content')\n        if isinstance(c, list):\n            c = next((b.get('text') for b in c if isinstance(b, dict) and b.get('type') == 'text'), None)\n        s = c\n    return s if isinstance(s, str) and s.lstrip().startswith('<task-notification>') else ''\n\n\ndef still_running(transcript, now):\n\n    path = pathlib.Path(str(transcript or ''))\n    if not transcript or not path.is_file():\n        return {}\n    uses, deadline, ended = {}, {}, set()\n    with open(path, encoding='utf-8', errors='replace') as f:\n        for line in f:\n            if not any(m in line for m in BG_MARKS):\n                continue\n            try:\n                e = json.loads(line)\n            except Exception:\n                continue\n            if not isinstance(e, dict) or e.get('isSidechain'):\n                continue\n            text = notice_text(e)\n            if text:\n                m = re.search(r'<task-id>\\s*([\\w-]+)\\s*</task-id>', text)\n                if m and '<status>' in text:\n                    ended.add(m.group(1))\n                continue\n            c = (e.get('message') or {}).get('content')\n            for b in c if isinstance(c, list) else []:\n                if not isinstance(b, dict):\n                    continue\n                if b.get('type') == 'tool_use':\n                    i = b.get('input') if isinstance(b.get('input'), dict) else {}\n                    name = str(b.get('name') or '')\n                    if name in ('TaskStop', 'KillShell'):\n                        ended.update(v for k, v in i.items() if k in ('task_id', 'shell_id', 'id') and isinstance(v, str))\n                    elif i.get('run_in_background') is True or name == 'Monitor':\n                        uses[b.get('id')] = (name, i)\n                elif b.get('type') == 'tool_result' and not b.get('is_error'):\n                    r = e.get('toolUseResult')\n                    if not isinstance(r, dict):\n                        continue\n                    name, i = uses.get(b.get('tool_use_id')) or ('', {})\n                    if r.get('status') == 'async_launched':\n                        task, wait = r.get('taskId') or r.get('agentId'), BG_MAX_MS\n                    else:\n                        task = r.get('backgroundTaskId') or (r.get('taskId') if name == 'Monitor' else None)\n                        wait = BG_MAX_MS if r.get('persistent') else r.get('timeoutMs') if name == 'Monitor' else i.get('timeout')\n                    if not isinstance(task, str) or not task:\n                        continue\n                    if not isinstance(wait, (int, float)) or isinstance(wait, bool) or wait <= 0:\n                        wait = BG_DEFAULT_MS\n                    deadline[task] = (stamp_ms(e.get('timestamp')) or now) + min(wait, BG_MAX_MS) + BG_MARGIN_MS\n    return {t: d for t, d in deadline.items() if t not in ended}\n\n\ndef left_running(event, now):\n\n\n    known, listed = still_running(event.get('transcript_path'), now), event.get('background_tasks')\n    if isinstance(listed, list):\n        out = []\n        for t in listed:\n            limit = BG_TYPES.get(t.get('type')) if isinstance(t, dict) else None\n            if limit == BG_MAX_MS:\n                out.append(now + limit + BG_MARGIN_MS)\n            elif limit:\n                out.append(known.get(t.get('id')) or now + limit + BG_MARGIN_MS)\n    else:\n        out = list(known.values())\n    return sorted(d for d in out if d > now)\n\n\n\n\ndef log_error(folder, message):\n    try:\n        path = pathlib.Path(folder) / 'hook-errors.log'\n        if path.exists() and path.stat().st_size > 64 * 1024:\n            path.unlink()\n        with open(path, 'a', encoding='utf-8') as f:\n            f.write(time.strftime('%Y-%m-%d %H:%M:%S') + ' ' + message + '\\n')\n    except Exception:\n        pass\n\n\ndef write_atomic(path, data):\n    tmp = path.with_name(path.name + '.' + str(os.getpid()) + '.tmp')\n    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding='utf-8')\n    for attempt in range(8):\n        try:\n            os.replace(str(tmp), str(path))\n            return\n        except PermissionError:\n            time.sleep(0.05 * (attempt + 1))\n    try:\n        tmp.unlink()\n    except Exception:\n        pass\n    raise PermissionError('could not replace ' + path.name)\n\n\ndef prune(folder):\n    cutoff = time.time() - STALE_DAYS * 86400\n    for f in pathlib.Path(folder).iterdir():\n        try:\n            if f.suffix == '.json' and f.stat().st_mtime < cutoff:\n                f.unlink()\n            elif f.name.endswith('.tmp') and f.stat().st_mtime < time.time() - 3600:\n                f.unlink()\n        except Exception:\n            pass\n\n\nTHOUGHT_MAX = 240\nTHOUGHT_TAIL = 512 * 1024\n\n\n\ndef gist(text):\n    t = ' '.join(str(text).split())\n    if len(t) <= THOUGHT_MAX:\n        return t\n    tail = t[-THOUGHT_MAX:]\n    m = re.search(r'(?<=[.!?])\\s+', tail)\n    return chr(0x2026) + (tail[m.end():] if m and m.end() < len(tail) - 40 else tail.lstrip())\n\n\n\n\ndef latest_thought(path):\n    if not path:\n        return ''\n    p = pathlib.Path(path)\n    size = p.stat().st_size\n    with open(p, 'rb') as f:\n        f.seek(max(0, size - THOUGHT_TAIL))\n        lines = f.read().decode('utf-8', 'replace').splitlines()\n    if size > THOUGHT_TAIL:\n        lines = lines[1:]\n    for line in reversed(lines):\n        if '\"thinking\"' not in line:\n            continue\n        try:\n            d = json.loads(line)\n        except Exception:\n            continue\n        if not isinstance(d, dict) or d.get('type') != 'assistant' or d.get('isSidechain'):\n            continue\n        content = d['message'].get('content') if isinstance(d.get('message'), dict) else None\n        for c in reversed(content if isinstance(content, list) else []):\n            if isinstance(c, dict) and c.get('type') == 'thinking' and str(c.get('thinking') or '').strip():\n                return gist(c['thinking'])\n    return ''\n\n\ndef hook(state, folder):\n    at = now_ms()\n    folder = pathlib.Path(folder)\n    try:\n        raw = sys.stdin.buffer.read().decode('utf-8', 'replace')\n        event = json.loads(raw) if raw.strip() else {}\n        session = str(event.get('session_id') or '').strip()\n        if not session or any(c in session for c in '/\\\\:*?\"<>|') or state not in STATES:\n            log_error(folder, 'skipped an event without a usable session id: ' + one_line(raw, 200))\n            return\n        folder.mkdir(parents=True, exist_ok=True)\n        if state == 'start':\n            prune(folder)\n        running = []\n        if state == 'done':\n            try:\n                running = left_running(event, at)\n            except Exception as e:\n                log_error(folder, 'reading the transcript: ' + type(e).__name__ + ': ' + str(e))\n            if running:\n                state = 'background'\n        path = folder / (session + '.json')\n        old = {}\n        if path.exists():\n            try:\n                old = json.loads(path.read_text(encoding='utf-8'))\n            except Exception:\n                old = {}\n        if isinstance(old.get('at'), (int, float)) and old['at'] > at:\n            return\n        was = old.get('state')\n\n\n\n        agent, asker = str(event.get('agent_id') or ''), old.get('asker') if was == 'waiting' else None\n        if agent:\n            if state not in ('working', 'waiting') or was in ('done', 'failed', 'ended') and state == 'working':\n                return\n            if was == 'waiting' and asker is not None and asker != agent:\n                return\n            if state == 'working' and was in ('background', 'idle'):\n                state = 'background'\n        if state == 'start':\n            state = was if was in ('working', 'waiting', 'background') else 'idle'\n        elif state == 'idle' and was not in ('working', 'waiting'):\n            state = was or 'idle'\n        data = dict(old)\n        data.update({'v': 1, 'setup': SETUP, 'app': APP, 'kind': 'claude-session', 'session': session, 'state': state,\n                     'event': str(event.get('hook_event_name') or ''), 'at': at})\n        data.setdefault('started', at)\n        if (state != was and not {state, was} <= {'working', 'background'}) or 'since' not in data:\n            data['since'] = at\n        if state == 'background' and running:\n            data['until'] = running[-1]\n        elif state == 'background' and agent:\n            data['until'] = max(old.get('until') or 0, at + BG_DEFAULT_MS + BG_MARGIN_MS)\n        elif state != 'background':\n            data.pop('until', None)\n        name = str(event.get('hook_event_name') or '')\n        if state == 'working' and name == 'PostToolUse':\n            try:\n                thought = latest_thought(event.get('transcript_path'))\n            except Exception as e:\n                thought = ''\n                log_error(folder, 'reading a thought: ' + type(e).__name__ + ': ' + str(e))\n            if thought:\n                data['thought'], data['thoughtAt'] = thought, at\n        if state not in ('working', 'background') or name == 'UserPromptSubmit':\n            data.pop('thought', None)\n            data.pop('thoughtAt', None)\n        if state == 'waiting':\n            name, kind = str(event.get('hook_event_name') or ''), str(event.get('notification_type') or '')\n            data['wait'] = ('question' if name == 'PreToolUse' else 'form' if kind == 'elicitation_dialog'\n                            else 'approval' if name == 'PermissionRequest' or kind == 'permission_prompt' else data.get('wait') or 'approval')\n\n            data['asker'] = asker if name == 'Notification' else agent\n        else:\n            data.pop('wait', None)\n            data.pop('asker', None)\n        if event.get('cwd') and not (agent and old.get('cwd')):\n            data['cwd'] = str(event['cwd'])\n        entry = os.environ.get('CLAUDE_CODE_ENTRYPOINT')\n        if entry:\n            data['entry'] = entry\n        thread = os.environ.get('T3CODE_THREAD_ID') or ''\n        if re.match(r'^[A-Za-z0-9._:-]{1,80}$', thread):\n            data['thread'] = thread\n        prompt = event.get('prompt') if name == 'UserPromptSubmit' and not agent else None\n        if prompt and re.match(r'\\s*<[a-zA-Z][\\w-]*[\\s>]', prompt):\n            prompt = None\n        if prompt:\n            project, task, ident = read_copy(prompt)\n            if project:\n                data['project'] = project\n            if task:\n                data['task'] = task\n                data.pop('taskId', None)\n                if ident:\n                    data['taskId'] = ident\n            data['ask'] = ask_line(prompt)\n            data.pop('reply', None)\n        if not old and not data.get('task'):\n            try:\n                project, task, ident = copy_in(event.get('transcript_path'))\n            except Exception as e:\n                project = task = ident = ''\n                log_error(folder, 'reading the copy: ' + type(e).__name__ + ': ' + str(e))\n            if task:\n                data['task'] = task\n                if ident:\n                    data['taskId'] = ident\n                if project and not data.get('project'):\n                    data['project'] = project\n        if state in ('done', 'background') and event.get('last_assistant_message'):\n            data['reply'] = one_line(event['last_assistant_message'], 240)\n        write_atomic(path, data)\n    except Exception as e:\n        log_error(folder, state + ': ' + type(e).__name__ + ': ' + str(e))\n\n\n\n\ndef ours(handler):\n    if not isinstance(handler, dict):\n        return False\n    parts = [str(handler.get('command') or '')] + [str(a) for a in (handler.get('args') or [])]\n    return any(p.replace('\\\\', '/').endswith('/' + NAME) or p == NAME for p in parts)\n\n\ndef strip_ours(hooks):\n\n    out = {}\n    for event, groups in hooks.items():\n        if not isinstance(groups, list):\n            out[event] = groups\n            continue\n        kept = []\n        for g in groups:\n            if isinstance(g, dict) and isinstance(g.get('hooks'), list):\n                hs = [h for h in g['hooks'] if not ours(h)]\n                if hs:\n                    kept.append(dict(g, hooks=hs))\n                elif not g['hooks']:\n                    kept.append(g)\n            else:\n                kept.append(g)\n        if kept:\n            out[event] = kept\n    return out\n\n\ndef load_settings(path):\n    if not path.exists():\n        return {}\n    text = path.read_text(encoding='utf-8-sig')\n    if not text.strip():\n        return {}\n    data = json.loads(text)\n    if not isinstance(data, dict):\n        raise ValueError('it does not hold a JSON object')\n    return data\n\n\ndef save_settings(path, data):\n    path.parent.mkdir(parents=True, exist_ok=True)\n    tmp = path.with_name(path.name + '.nullovation-tmp')\n    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + '\\n', encoding='utf-8')\n    os.replace(str(tmp), str(path))\n\n\ndef handler(state, script, folder):\n    return {'type': 'command', 'command': sys.executable, 'args': [str(script), 'hook', state, str(folder)],\n            'async': True, 'timeout': 10}\n\n\ndef install(folder, quiet=False):\n    folder = pathlib.Path(folder).expanduser().resolve()\n    path = settings_path()\n    try:\n        settings = load_settings(path)\n    except Exception as e:\n        print('Your Claude Code settings file could not be read, so nothing changed:')\n        print('  ' + str(path))\n        print('  ' + type(e).__name__ + ': ' + str(e))\n        print('Fix the file (it must be valid JSON), then run this again.')\n        return 1\n    if path.exists():\n        shutil.copy2(str(path), str(path.with_name(path.name + '.nullovation-backup')))\n    script = installed_path()\n    script.parent.mkdir(parents=True, exist_ok=True)\n    if pathlib.Path(__file__).resolve() != script.resolve():\n        shutil.copyfile(__file__, str(script))\n    folder.mkdir(parents=True, exist_ok=True)\n    try:\n        (folder / MARK).write_text(\n            'Claude Code writes here for Nullovation City: one small file per session, from the hooks the setup\\n'\n            'added to ' + str(path) + '.\\n\\n'\n            'In Nullovation City, Settings, Links, Claude Code at work watches this folder.\\n'\n            'To write somewhere else, double-click the setup again and pick another folder.\\n'\n            'To take the hooks out: python \"' + str(script) + '\" --uninstall\\n', encoding='utf-8')\n    except Exception:\n        pass\n    try:\n        save_settings(config_path(), {'app': APP, 'kind': 'claude-folder', 'folder': str(folder),\n                                      'summary': str(folder / 'city' / 'summary.json'), 'inbox': str(folder / 'inbox')})\n    except Exception:\n        pass\n    try:\n        write_atomic(folder / 'claude-setup.json', {'app': APP, 'kind': 'claude-setup', 'setup': SETUP, 'at': now_ms()})\n    except Exception:\n        pass\n    hooks = settings.get('hooks') if isinstance(settings.get('hooks'), dict) else {}\n    hooks = strip_ours(hooks)\n    for event, pairs in HOOKS.items():\n        groups = hooks.setdefault(event, [])\n        for matcher, state in pairs:\n            g = {'hooks': [handler(state, script, folder)]}\n            if matcher:\n                g = {'matcher': matcher, **g}\n            groups.append(g)\n    settings['hooks'] = hooks\n    save_settings(path, settings)\n    print('Claude Code at work is set up.')\n    print('  Hooks added to ' + str(path) + ' (the old file is beside it as settings.json.nullovation-backup).')\n    print('  The hooks run ' + str(script))\n    print('  Sessions are written to this folder:')\n    print('    ' + str(folder))\n    print('In Nullovation City, Settings, Links, Claude Code at work must watch that same folder.')\n    if os.name == 'nt' and not quiet:\n        try:\n            import subprocess\n            subprocess.run(['clip'], input=str(folder).encode('utf-16-le'), check=True)\n            print('The folder\\'s path is on your clipboard: paste it into the picker\\'s address bar.')\n        except Exception:\n            pass\n    print('Claude Code picks the hooks up by itself; sessions already open may need a restart.')\n    return 0\n\n\ndef uninstall():\n    path = settings_path()\n    try:\n        settings = load_settings(path)\n    except Exception as e:\n        print('Your Claude Code settings file could not be read, so nothing changed: ' + type(e).__name__ + ': ' + str(e))\n        return 1\n    hooks = settings.get('hooks')\n    if isinstance(hooks, dict):\n        hooks = strip_ours(hooks)\n        if hooks:\n            settings['hooks'] = hooks\n        else:\n            settings.pop('hooks', None)\n        save_settings(path, settings)\n    script = installed_path()\n    if script.exists() and pathlib.Path(__file__).resolve() != script.resolve():\n        script.unlink()\n    if config_path().exists():\n        config_path().unlink()\n    print('Took the Nullovation City hooks out of ' + str(path) + '. Every other setting is as it was.')\n    print('The folder of session files stays; delete it if you like.')\n    return 0\n\n\ndef status(folder):\n    folder = pathlib.Path(folder).expanduser()\n    files = sorted(folder.glob('*.json')) if folder.is_dir() else []\n    if not files:\n        print('No sessions in ' + str(folder) + ' yet.')\n        return 0\n    for f in files:\n        try:\n            d = json.loads(f.read_text(encoding='utf-8'))\n        except Exception:\n            continue\n        ago = max(0, (now_ms() - int(d.get('at') or 0)) // 60000)\n        print('%-8s %4d min ago  %s  %s' % (d.get('state'), ago, d.get('cwd', ''), d.get('task') or d.get('ask') or ''))\n    return 0\n\n\ndef main(argv):\n    if argv[:1] == ['hook']:\n        if len(argv) >= 3:\n            hook(argv[1], argv[2])\n        return 0\n    folder = current_folder() or default_folder()\n    if '--folder' in argv:\n        i = argv.index('--folder')\n        if i + 1 >= len(argv):\n            print('--folder needs a path.')\n            return 2\n        folder = pathlib.Path(argv[i + 1])\n    if '--help' in argv or '-h' in argv:\n        print('\\n\\n'.join(part for part in __doc__.strip().split('\\n\\n') if 'nullovation-claude-status.py' in part))\n        return 0\n    if '--uninstall' in argv:\n        code = uninstall()\n    elif '--status' in argv:\n        code = status(folder)\n    elif '--update' in argv and current_folder() is None:\n        print('Claude Code at work is not set up on this PC, so there is nothing to update.')\n        code = 1\n    else:\n        asking = '--ask' in argv or (not argv and sys.stdin is not None and sys.stdin.isatty())\n        picked = ask_folder(folder) if asking else folder\n        if picked is None:\n            print('Nothing changed.')\n            code = 0\n        else:\n            code = install(picked, quiet='--update' in argv)\n    if '--no-pause' not in argv and sys.stdin is not None and sys.stdin.isatty():\n        try:\n            input('\\nPress Enter to close.')\n        except (EOFError, KeyboardInterrupt):\n            pass\n    return code\n\n\nif __name__ == '__main__':\n    sys.exit(main(sys.argv[1:]))\n";
@@ -10062,6 +10097,150 @@ const Art = (() => {
     try { return await set(id, url); } catch (e) { return null; }
   }
   return { set, load, probe, indexAt, nextIn, draw, onLoad: fn => listeners.push(fn), get: id => cache.get(id) || null, drop: id => { cache.delete(id); MapView.dropCache(id); }, MAX_W };
+})();
+
+/* ---------- the model, as a bot (his task "The pick model is all over the place": "we need an icon for the thing I
+   believe, its everywhere in the app. a bot or something that shows the model on it"; Pick the Model, Rounds 1 and 2)
+   ----------
+   Claude's drone in four bodies, each with a color of its own: Haiku gray and the smallest, Sonnet green, Opus orange,
+   Fable red, half its brain under glass. Everywhere a model is picked the same button shows it, one size: the bot, a short
+   name, and five bars for the effort, all in that effort's color. At Max, Opus and Fable have angry eyes and a small shake;
+   with Ultracode two small ones stand behind. What is picked is in the button's own words too, for its tooltip and a
+   screen reader. Its list opens at it, over whatever is there, and moves nothing. */
+const Bots = (() => {
+  const COL = {                                            // its line, lit, middle and shade
+    haiku: ['#494263', '#E8E4F3', '#B7AFCD', '#8C84A8'], sonnet: ['#1F5B3E', '#C3F5C6', '#72D08A', '#48A56B'],
+    opus: ['#7F3B33', '#F8CDB4', '#F2956B', '#C56E52'], fable: ['#6A1730', '#FFB3AC', '#E8505A', '#B5324A'],
+    '': ['#3B3456', '#8B82A8', '#6A6188', '#544C70'] };    // a model that is not known: dim, its eyes shut
+  const BRAIN_COL = { o: '#8A3A66', L: '#FFD3E4', m: '#F59FC2', s: '#CF6F9C' }, FACE = '#2A2440', CYAN = '#74F0FF', HOT = '#FFD95A', LAMP = '#FFE27A';
+  const MAD = { 3: ['#..', '##.', '###'], 4: ['#...', '###.', '####', '.###'] };      // the left eye, its brow cut down to the middle
+  const BRAIN = ['.....oooooooo.....', '...ooLLLooLLLoo...', '..oLLLLLooLLLLLo..', '.oLLooLLooLLooLmo.', '.oLoLLLmoomLLLomo.', 'oLLLLoomoomooLLLmo', 'oLooLLLmoomLLLoomo', 'oLLLomLsoosmLomLso'];
+  function grid(w, h) {
+    const m = new Map(), put = (x, y, c) => { if (x >= 0 && y >= 0 && x < w && y < h && c) m.set(y * 100 + x, c); }, g = { w, h, m, put };
+    g.box = (x, y, W, H, c) => { for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) put(x + i, y + j, c); return g; };
+    /* a rounded body: a dark line round it, lit from the top left. r: the corner's steps, one cut a row */
+    g.body = (x, y, W, H, r, [k, L, c, s]) => {
+      const cut = j => r[j] ?? r[H - 1 - j] ?? 0;
+      for (let j = 0; j < H; j++) {
+        const a = cut(j), up = j ? cut(j - 1) : 99, dn = j < H - 1 ? cut(j + 1) : 99;
+        for (let i = a; i < W - a; i++) {
+          const edge = i === a || i === W - 1 - a || j === 0 || j === H - 1 || i < up || i >= W - up || i < dn || i >= W - dn;
+          put(x + i, y + j, edge ? k : j <= 1 || (i <= a + 1 && j < H * 0.6) || (j === 2 && i < W * 0.55) ? L : j >= H - 2 || (i >= W - a - 3 && j > 2) || (j === H - 3 && i > W * 0.5) ? s : c);
+        }
+      }
+      return g;
+    };
+    g.face = (x, y, W, H) => {
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (!((i === 0 || i === W - 1) && (j === 0 || j === H - 1))) put(x + i, y + j, FACE);
+      put(x + 1, y + 1, '#4A4168'); put(x + 2, y + 1, '#4A4168');
+      return g;
+    };
+    g.rotor = (x, y, W, st) => {
+      for (let i = 0; i < W; i++) put(x + i, y, i === 0 || i === W - 1 ? '#BDB4D8' : '#F1ECFF');
+      const c = x + (W >> 1);
+      for (let j = 1; j <= st; j++) { put(c, y + j, '#9A91B8'); if (W % 2 === 0) put(c - 1, y + j, '#C9C1E0'); }
+      return g;
+    };
+    g.eyes = (x, x2, y, W, H, mad) => {
+      for (const [e, right] of [[x, false], [x2, true]]) for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) if (!mad || MAD[W][j][right ? W - 1 - i : i] === '#') put(e + i, y + j, mad ? HOT : CYAN);
+      return g;
+    };
+    return g;
+  }
+  const BODY = {
+    haiku: c => grid(15, 15).rotor(2, 0, 11, 2).body(1, 3, 13, 12, [4, 2, 1, 1], c).face(3, 7, 9, 4).eyes(5, 8, 8, 2, 2),
+    sonnet: c => grid(24, 18).rotor(0, 2, 8, 3).rotor(16, 2, 8, 3).body(3, 3, 18, 14, [5, 3, 2, 1, 1], c).face(6, 7, 12, 6).eyes(8, 13, 8, 3, 3).box(10, 16, 4, 1, LAMP),
+    opus: (c, mad) => grid(32, 24).rotor(0, 4, 9, 3).rotor(23, 4, 9, 3).rotor(5, 0, 9, 4).rotor(18, 0, 9, 4).body(0, 8, 9, 9, [1, 1], c).body(23, 8, 9, 9, [1, 1], c)
+      .body(5, 4, 22, 19, [2, 1], c).box(8, 7, 16, 1, c[3]).face(8, 9, 16, 7).eyes(10, 18, 11, 4, 4, mad).box(11, 18, 10, 1, c[0]).box(11, 20, 10, 1, c[0]),
+    fable: (c, mad) => {                                   // half a brain under a glass dome, its glints over it
+      const g = grid(30, 30).body(4, 0, 22, 15, [6, 4, 2, 1, 1], ['#6E86A8', '#EAF8FF', '#5D5C86', '#4B4870']);
+      BRAIN.forEach((r, j) => [...r].forEach((x, i) => g.put(6 + i, 3 + j, BRAIN_COL[x])));
+      g.put(8, 3, '#FFFFFF'); g.put(7, 4, '#FFFFFF'); g.put(7, 5, '#CFEFFF');
+      return g.rotor(0, 11, 8, 4).rotor(22, 11, 8, 4).body(2, 11, 26, 14, [3, 1], c).body(7, 20, 16, 10, [1, 1], c).face(6, 15, 18, 8).eyes(8, 18, 17, 4, 4, mad).box(11, 25, 8, 1, c[0]).box(11, 27, 8, 1, c[0]);
+    },
+    '': c => grid(24, 18).rotor(0, 2, 8, 3).rotor(16, 2, 8, 3).body(3, 3, 18, 14, [5, 3, 2, 1, 1], c).face(6, 7, 12, 6).box(8, 10, 3, 1, '#8B82A8').box(13, 10, 3, 1, '#8B82A8') };
+  const KINDS = ['haiku', 'sonnet', 'opus', 'fable'], WILD = ['opus', 'fable'];
+  /* The kind of a model, by its id or its name: claude-opus-5-6, Opus 5.6; none for one the city does not know. */
+  const kindOf = s => KINDS.find(k => String(s || '').toLowerCase().includes(k)) || '';
+  const svgOf = (w, h, cls, rects) => '<svg class="' + cls + '" viewBox="0 0 ' + w + ' ' + h + '" width="' + w + '" height="' + h + '" shape-rendering="crispEdges" aria-hidden="true">'
+    + rects.map(([x, y, W, H, c]) => '<rect x="' + x + '" y="' + y + '" width="' + W + '" height="' + H + '" fill="' + c + '"/>').join('') + '</svg>';
+  const drawn = new Map();                                  // each picture, drawn once
+  const once = (k, make) => { if (!drawn.has(k)) drawn.set(k, make()); return drawn.get(k); };
+  function pic(kind, mad = false) {
+    return once(kind + (mad ? '!' : ''), () => {
+      const g = BODY[kind](COL[kind], mad), rects = [];
+      for (let y = 0; y < g.h; y++) for (let x = 0; x < g.w;) {
+        const c = g.m.get(y * 100 + x);
+        let n = 1;
+        if (c) { while (x + n < g.w && g.m.get(y * 100 + x + n) === c) n++; rects.push([x, y, n, 1, c]); }
+        x += n;
+      }
+      return { w: g.w, h: g.h, svg: svgOf(g.w, g.h, 'bt', rects) };
+    });
+  }
+  /* the small ones that come with Ultracode */
+  const KID = ['.kkkkkkkk.', 'kLLLLLLmsk', 'kLFFFFFFsk', 'kmFcFFcFsk', 'kmFFFFFFsk', 'kmmmmmsssk', '.kkkkkkkk.'];
+  const kid = kind => once('kid:' + kind, () => { const [k, L, m, s] = COL[kind], c = { k, L, m, s, F: FACE, c: CYAN }; return svgOf(10, 7, 'bt-kid', KID.flatMap((r, y) => [...r].map((q, x) => [x, y, 1, 1, c[q]]).filter(z => z[4]))); });
+
+  /* ---------- the effort's bars ---------- */
+  const LEVELS = ['low', 'medium', 'high', 'xhigh', 'max'], HUE = ['#79CF92', '#B5CF7C', '#E6CB74', '#E8A26C', '#E4707A'], OFF = '#4B4268';
+  const barsSvg = effort => once('bars:' + effort, () => { const n = LEVELS.indexOf(effort) + 1; return svgOf(19, 11, 'bt-bars', LEVELS.map((x, i) => [i * 4, 8 - i * 2, 3, 3 + i * 2, i < n ? HUE[n - 1] : OFF])); });
+  const bars = effort => h('span', { class: 'bt-b', 'aria-hidden': 'true', html: barsSvg(effort || '') });
+
+  /* ---------- the bot itself ---------- */
+  const isWild = (model, effort) => effort === 'max' && WILD.includes(kindOf(model));
+  const BOX = { w: 44, h: 28 };                             // its place in the button: it stands in the middle of it, and out of it only by its size
+  function bot({ model, effort = '', code = false }, loose = false) {
+    const kind = kindOf(model), mad = isWild(model, effort), g = pic(kind, mad), at = loose ? '' : 'left:' + Math.round((BOX.w - g.w) / 2) + 'px;top:' + Math.floor((BOX.h - g.h) / 2) + 'px;';
+    return h('span', { class: 'bt-at' + (loose ? ' loose' : '') + (mad ? ' mad' : ''), 'data-bot': kind || 'none', 'aria-hidden': 'true', style: at + 'width:' + g.w + 'px;height:' + g.h + 'px', html: (code ? kid(kind) + kid(kind) : '') + g.svg });
+  }
+  const icon = model => h('span', { class: 'bt-i', 'data-bot': kindOf(model) || 'none', 'aria-hidden': 'true', html: pic(kindOf(model)).svg });
+  const shortName = (model, name) => { const k = kindOf(model); return k ? k[0].toUpperCase() + k.slice(1) : String(name || 'Default').split(/[ (]/)[0]; };
+  /* The button, the same size everywhere. words: what is picked, whole, for the tooltip and a screen reader (of: whose).
+     x: { model, effort, code }; the rest of o goes on the button as it is (id, data-key, class). */
+  function button(x, { words, of = 'The model', more = 'Click to change it', open = false, name = '', onclick, cls = '', ...o }) {
+    return h('button', { class: 'bt-chip' + (open ? ' open' : '') + (cls ? ' ' + cls : ''), type: 'button', 'aria-haspopup': 'true', 'aria-expanded': String(!!open), 'aria-label': of + ': ' + words, title: words + '. ' + more, 'data-effort-now': x.effort || '', onclick, ...o },
+      bot(x), h('span', { class: 'bt-n', dir: 'auto' }, shortName(x.model, name)), bars(x.effort));
+  }
+
+  /* ---------- a list that opens at its bot ----------
+     Over everything, at the button and nothing moved for it (B1: "Over the panel, at the bot"): under it, or over it where
+     there is more room. It stays where it was in the page, so the keyboard and the panel's own keys go on working, and is
+     only lifted to the top. Esc, or a click anywhere else, closes it: shut(true) brings the focus back to the button. */
+  let live = null;
+  const up = m => !!m && m.el.isConnected;
+  function place(m) {
+    const r = m.btn.getBoundingClientRect(), s = m.el.style, gap = 6, edge = 8;
+    s.maxHeight = '';
+    const w = m.el.offsetWidth, tall = m.el.offsetHeight, below = innerHeight - r.bottom - gap - edge, above = r.top - gap - edge, under = tall <= below || below >= above, room = Math.max(120, under ? below : above);
+    if (tall > room) s.maxHeight = Math.floor(room) + 'px';
+    const hh = Math.min(tall, room);
+    s.left = Math.round(Math.max(edge, Math.min(r.left, innerWidth - w - edge))) + 'px';
+    s.top = Math.round(Math.max(edge, Math.min(under ? r.bottom + gap : r.top - gap - hh, innerHeight - hh - edge))) + 'px';
+  }
+  function float(el, btn, shut) {
+    const m = { el, btn, shut, key: btn.id || btn.dataset.key || '' };
+    el.classList.add('bt-list');
+    if ('popover' in el) el.popover = 'manual';
+    queueMicrotask(() => {
+      if (!el.isConnected) return;
+      live = m;
+      if (el.showPopover) try { el.showPopover(); } catch (e) { /* it shows where it stands */ }
+      place(m);
+    });
+    return el;
+  }
+  const again = () => { if (up(live) && live.btn.isConnected) place(live); };
+  addEventListener('scroll', e => { if (live && e.target !== live.el) again(); }, true);
+  addEventListener('resize', again);
+  addEventListener('keydown', e => { if (e.key !== 'Escape' || !up(live)) return; e.preventDefault(); e.stopPropagation(); const m = live; live = null; m.shut(true); }, true);
+  document.addEventListener('click', e => {
+    const m = live;
+    if (!up(m) || m.el.contains(e.target) || m.btn.contains(e.target)) return;
+    setTimeout(() => { if (up(live) && live.key === m.key) { const now = live; live = null; now.shut(false); } });      // what was clicked does its own first
+  }, true);
+
+  return { kindOf, isWild, bot, icon, bars, button, float, LEVELS };
 })();
 
 /* The art style (0.3.22, "make the entire city uses the buildings art style"): what moves in the city, and its streets,
@@ -15945,7 +16124,7 @@ const Cafe = (() => {
     if (App.selectedId === 'cafe') MapView.deselect();
     const c = controls('cafeOwn'), use = usageWords();
     const talk = h('div', null, h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeOwnHour' }, 'Claude writes it at'), c.hour),
-      h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeOwnModel' }, 'On'), c.model, c.effort),
+      h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeOwnModel' }, 'On'), c.model),
       Explain.line('cafe', WHEN), use ? h('p', { class: 'cafe-usage', id: 'cafeUsage' }, use) : null);
     const sec = h('section', null, h('div', { class: 'set-hrow' }, h('h3', { class: 'set-h' }, 'Its talk')), talk);
     Explain.mark(talk, 'cafe', 'its talk');
@@ -15956,21 +16135,37 @@ const Cafe = (() => {
 
   /* ---------- Settings, T3: when Claude writes, and on what ---------- */
   const WHEN = 'Every morning, by itself, once T3 is open. A run while no Claude session is going starts your 5 hour session.';
-  /* the hour, the model and the effort, the same in Settings, T3 and in its own settings */
+  /* the hour, and the model with its effort as its bot, the same in Settings, T3 and in its own settings */
+  let reopen = '';
   function controls(pre) {
-    const a = agent(), list = T3.AGENTS.filter(x => x.model), efforts = T3.EFFORTS.filter(e => e.id !== 'low');
+    const list = T3.AGENTS.filter(x => x.model), efforts = T3.EFFORTS.filter(e => e.id !== 'low');
     const set = put => { put(); persistSoon(); tellWatcher(); if (Settings.isOpen()) Settings.refresh(); };   // the other place follows
     const hour = h('input', { type: 'time', id: pre + 'Hour', class: 'set-time', value: DB.city.cafeHour, 'aria-label': 'When Claude writes the cafe\u2019s talk', onchange: e => { const v = e.target.value; if (/^\d\d:\d\d$/.test(v)) set(() => { DB.city.cafeHour = v; }); } });
-    const pick = (id, words, key, options) => h('select', { id: pre + id, class: 'set-select', 'aria-label': words, onchange: e => { const v = e.target.value; set(() => { DB.city.cafeAgent = { ...DB.city.cafeAgent, [key]: v }; }); } }, ...options);
-    return { hour,
-      model: pick('Model', 'The model that writes it', 'model', list.map(x => h('option', { value: x.model, selected: x.model === a.model }, x.short))),
-      effort: pick('Effort', 'Its effort', 'effort', efforts.map(x => h('option', { value: x.id, selected: x.id === a.effort }, x.label))) };
+    const model = h('span', { class: 'bt-pick', id: pre + 'Bot' });
+    arrowKeys(model, '.oc-folder-opt');
+    const draw = (open, focus) => {
+      const a = agent(), put = (x, stay) => {
+        reopen = stay ? pre : '';                              // Settings draws its rows again: the list is open there too
+        set(() => { DB.city.cafeAgent = { ...DB.city.cafeAgent, ...x }; });
+        reopen = '';
+        if (model.isConnected) draw(stay);
+        const f = $('#' + pre + 'Bot ' + (stay ? '.oc-folder-opt.on' : '.bt-chip'));
+        if (f) f.focus({ preventScroll: true });
+      };
+      const btn = Bots.button({ model: a.model, effort: a.effort }, { id: pre + 'Model', open, of: 'The model that writes it', words: a.label + (T3.effortName(a.effort) ? ', ' + T3.effortName(a.effort) : ''), name: a.label, onclick: () => draw(!open, open ? '.bt-chip' : '.oc-folder-opt.on') });
+      model.replaceChildren(btn, ...(open ? [Bots.float(T3.agentCols({ keys: pre + '-', rows: list.map(x => ({ id: x.model, label: x.short, title: x.label })), on: a.model, efforts, effort: a.effort,
+        onModel: m => put({ model: m }, true), onEffort: e => put({ effort: e }, false) }), btn, back => draw(false, back ? '.bt-chip' : ''))] : []));
+      const f = focus && model.querySelector(focus);
+      if (f) f.focus({ preventScroll: true });
+    };
+    draw(reopen === pre);
+    return { hour, model };
   }
   function settingsRows() {
     if (!built()) return [];
     const c = controls('cafe');
     return [h('section', { class: 'set-group', id: 'cafeSet' }, h('h3', { class: 'set-h' }, name()),
-      h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeHour' }, 'Claude writes its talk at'), c.hour, h('span', null, 'on'), c.model, c.effort),
+      h('div', { class: 'cafe-set-row' }, h('label', { for: 'cafeHour' }, 'Claude writes its talk at'), c.hour, h('span', null, 'on'), c.model),
       h('p', { class: 'note' }, WHEN))];
   }
 
@@ -16889,11 +17084,14 @@ const Meeting = (() => {
   }
   function pickAgent(patch) { const a = agent(); st.agent = { model: a.on.model, effort: a.effort.id, ...patch }; save(); }
   function agentEl() {
-    const a = agent();
-    return h('div', { class: 'mt-agent' }, h('div', { class: 'oc-folder oc-agent' }, h('button', { id: 'mtAgent', class: 'oc-folder-pick', type: 'button', 'aria-expanded': String(modelOpen), title: 'Pick the model and effort Claude writes it on',
-      onclick: () => { modelOpen = !modelOpen; draw(); } }, h('b', null, 'Written on:'), ' ', h('span', { class: 'oc-folder-path' }, a.on.short + ', ' + a.effort.label), h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, modelOpen ? '\u2228' : '>'))),
-      modelOpen ? T3.agentCols({ keys: 'mt-', rows: a.list.map(x => ({ id: x.model, label: x.short, title: x.label })), on: a.on.model, efforts: a.efforts, effort: a.effort.id,
-        onModel: model => { pickAgent({ model }); draw(); }, onEffort: effort => { pickAgent({ effort }); modelOpen = false; draw(); const b = $('#mtAgent'); if (b) b.focus(); } }) : null);
+    const a = agent(), shut = back => { modelOpen = false; draw(); const b = back && $('#mtAgent'); if (b) b.focus(); };
+    const btn = Bots.button({ model: a.on.model, effort: a.effort.id }, { id: 'mtAgent', open: modelOpen, words: a.on.short + ', ' + a.effort.label, more: 'Click to pick the model and effort Claude writes it on',
+      onclick: () => { modelOpen = !modelOpen; draw(); const b = modelOpen && $('.mt-agent .oc-folder-opt.on'); if (b) b.focus({ preventScroll: true }); } });
+    const box = h('div', { class: 'mt-agent' }, btn,
+      modelOpen ? Bots.float(T3.agentCols({ keys: 'mt-', rows: a.list.map(x => ({ id: x.model, label: x.short, title: x.label })), on: a.on.model, efforts: a.efforts, effort: a.effort.id,
+        onModel: model => { pickAgent({ model }); draw(); }, onEffort: effort => { pickAgent({ effort }); shut(true); } }), btn, shut) : null);
+    arrowKeys(box, '.oc-folder-opt');
+    return box;
   }
   function tile(l) {
     const on = draft.who.includes(l.id), full = !on && draft.who.length >= MOST;
@@ -24923,14 +25121,14 @@ const OpenInClaude = (() => {
       }
       /* The agent and model a T3 send runs on, kept per building as its folder is (A2); a thread gone on in keeps its own.
          Since 0.2.11 the effort too, in the same list (T3 Models and Effort, Round 1, E1): the models on the left, the
-         effort on the right, the line naming both ("T3 agent: Claude Fable 5.2, High"). A model picked keeps the list
-         open for its effort; an effort picked closes it. T3's default names no model, so T3 keeps its own effort, and the
-         column stays, greyed, saying so (E3). Since 1.0.13 the models and each one's efforts are T3's own, and T3's default
-         names its model between brackets: "T3's default (Opus 5.5)". */
+         effort on the right. A model picked keeps the list open for its effort; an effort picked closes it. Since 1.0.13 the
+         models and each one's efforts are T3's own, and T3's default names its model between brackets: "T3's default (Opus
+         5.5)". The line is the model's bot, and the list floats at it (Pick the Model, Rounds 1 and 2). */
       if (withT3 && !t3why && !on) {
         const focusOn = sel => { const b = $(sel, panel); if (b) b.focus(); };
         kids.push(...T3.agentEls(p, f, { id: 'ocAgentPick', open: st.agents,
-          toggle: () => { st.agents = !st.agents; st.listing = false; render(); focusOn('#ocAgentPick'); },
+          toggle: () => { st.agents = !st.agents; st.listing = false; render(); focusOn(st.agents ? '.oc-agents .oc-folder-opt.on' : '#ocAgentPick'); },
+          shut: back => { st.agents = false; render(); if (back) focusOn('#ocAgentPick'); },
           onModel: id => { render(); focusOn('.oc-agents [data-agent="' + id + '"]'); },
           onEffort: () => { st.agents = false; render(); focusOn('#ocAgentPick'); },
           onCode: () => { render(); focusOn('.oc-agents [data-ultra]'); } }));
@@ -25897,6 +26095,11 @@ const T3 = (() => {
       title: hereTitle(p, t, th), html: L ? workingMark(L) : W ? parkedMark(W) : iconSvg('t3', 12),
       onclick: e => { e.stopPropagation(); openHere(p, th, t); } });
   }
+  /* The bot of what a thread runs on, before its words; none for one on a model the city does not know. */
+  function threadBot(th) {
+    const model = [th.agent, (watchedThread(th.id) || {}).model].find(m => Bots.kindOf(m));
+    return model ? Bots.bot({ model, effort: th.effort || '', code: !!th.ultracode }, true) : null;
+  }
   /* A task's threads in its panel, newest first: each says where it lands and opens it. Since 0.2.10 the head has Link
      a thread, which finds one of Claude's threads the watcher sees and links it, and each row an x that unlinks it; an
      archived task's are to read. The section shows with no thread while a thread can be linked: T3 in use and the
@@ -25908,7 +26111,7 @@ const T3 = (() => {
     const open = canLink && !!pick && pick.tid === t.id;
     const row = th => h('div', { class: 't3-thread-row' }, h('button', { class: 't3-thread', type: 'button', 'data-thread': th.id, title: hereTitle(p, t, th), onclick: () => openHere(p, th, t) },
       h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('t3', 14) }),
-      h('span', { class: 't3-thread-text' }, h('span', { class: 't3-thread-title', dir: 'auto' }, th.title || t.text), h('span', { class: 't3-thread-where' }, whereOf(p, t, th)),
+      h('span', { class: 't3-thread-text' }, h('span', { class: 't3-thread-title', dir: 'auto' }, th.title || t.text), h('span', { class: 't3-thread-where' }, threadBot(th), whereOf(p, t, th)),
         /* its latest message, while the watcher sees it (W2c) */
         lastOf(watchedThread(th.id)) ? h('span', { class: 't3-thread-last', dir: 'auto' }, (typeof News !== 'undefined' ? News.plainReply(lastOf(watchedThread(th.id))) : lastOf(watchedThread(th.id)))) : null)),
       t.archived ? null : h('button', { class: 'icon-btn t3-unlink', type: 'button', 'data-thread': th.id, 'aria-label': 'Unlink ' + (th.title || 'this T3 thread') + ' from this task',
@@ -26176,35 +26379,59 @@ const T3 = (() => {
   }
   const talkOf = id => (id && talks.get(String(id))) || null;
 
-  /* The agent, model and effort a send runs on (A2; the effort since 0.2.11; T3's own models since 1.0.13): the line
-     naming them, and while open the list, the models on the left and the efforts on the right. T3's default names no
-     model, so T3 keeps its own effort and the column stays greyed, saying so (E3). Open in Claude's panel and the talk
-     box share it; each says what a pick does next (onModel, onEffort). */
-  function agentEls(p, folder, { id, open, toggle, onModel, onEffort, onCode }) {
-    const agent = agentOf(p), effort = agent.provider ? effortOf(p) : null, code = ultracodeOf(p, agent);
-    const line = h('div', { class: 'oc-folder oc-agent' }, h('button', { id, class: 'oc-folder-pick', type: 'button', 'aria-expanded': String(!!open),
-      title: 'Pick the agent, model and effort T3 runs it on', onclick: toggle },
-      h('b', null, 'T3 agent:'), ' ', h('span', { class: 'oc-folder-path' }, agentLabel(agent, folder) + (effort ? ', ' + effort.label : '') + (code ? ', Ultracode' : '')),
-      h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, open ? '∨' : '>')));
-    if (!open) return [line];
-    return [line, agentCols({ rows: AGENTS.map(x => ({ id: x.id, label: agentLabel(x, folder), title: agentHint(x, folder) })), on: agent.id, efforts: effortsOf(agent), effort: effort ? effort.id : '',
-      off: effort ? null : { head: "Effort: T3's setting", why: "T3's default keeps the effort T3's settings give it: pick a model to pick one" },
-      code: !agent.provider ? { off: 'Pick a model to use it' } : offersCode(agent) ? { on: code, set: v => { if (v) codeOn.add(p.id); else codeOn.delete(p.id); onCode(); } } : null,
-      onModel: x => { keepAgent(p, x); onModel(x); }, onEffort: x => { keepEffort(p, x); onEffort(x); } })];
+  /* What a pick runs on, whole: the model and effort picked, or on T3's default the model and effort it has now (by), where
+     T3 has said them. label: all of it in words. */
+  function pickOf(p, folder) {
+    const agent = agentOf(p), d = agent.provider ? null : defaultFor(folder), by = d ? AGENTS.find(a => a.provider && a.model === d.model) || null : null;
+    const effort = agent.provider ? effortOf(p) : d ? EFFORTS.find(x => x.id === d.effort) || null : null, code = ultracodeOf(p, agent), on = agent.provider ? agent : by;
+    const name = agentLabel(agent, folder) + (effort ? ', ' + effort.label : '') + (code ? ', Ultracode' : '');
+    return { agent, by, a: on, effort, code, label: name, short: name.replace(/^Claude /, ''), x: { model: on ? on.model : d ? d.model : '', effort: effort ? effort.id : '', code } };
   }
-  /* The list itself: the models on the left, the efforts on the right, greyed with why while there is none to pick. An
-     attack's rows open the same list for one task (1.0.23), each button with a name of its own there (keys). heads: the
-     columns' names, for the least an analysis may pick. */
+  /* The bot that says it, and while open its list, which floats at it: the models on the left and the efforts on the right.
+     Open in Claude's panel, a leader's and an attack share it; each says what a pick does next (onModel, onEffort). */
+  function agentEls(p, folder, { id, open, toggle, shut, ...on }) {
+    const at = pickOf(p, folder), btn = Bots.button(at.x, { id, open, words: at.label, more: 'Click to pick the model and effort T3 runs it on', name: at.agent.short, onclick: toggle });
+    return [h('div', { class: 'bt-line' }, btn), open ? Bots.float(pickCols(p, folder, on), btn, shut) : null].filter(Boolean);
+  }
+  /* The list of a pick. On T3's default the efforts stand as T3 has them, and one pressed takes the default's model with it
+     ("let me change the effort if I do, the Opus will be picked downthere (and no longer be the default)"); greyed only
+     while T3 has not said its default. */
+  function pickCols(p, folder, { keys = '', onModel, onEffort, onCode = null }) {      // with no onCode, no Ultracode
+    const { agent, by, a, effort, code } = pickOf(p, folder), own = () => { if (by) { keepAgent(p, by.id); keepEffort(p, effort ? effort.id : EFFORT_DEF); } };
+    return agentCols({ keys, rows: AGENTS.map(x => ({ id: x.id, label: agentLabel(x, folder), title: agentHint(x, folder), bot: x.provider ? x.model : (defaultFor(folder) || {}).model || '' })), on: agent.id, efforts: effortsOf(a), effort: effort ? effort.id : '',
+      off: a ? null : { head: "Effort: T3's setting", why: "T3's default keeps the effort T3's settings give it: pick a model to pick one" },
+      code: !onCode ? null : !a ? { off: 'Pick a model to use it' } : offersCode(a) ? { on: code, set: v => { own(); if (v) codeOn.add(p.id); else codeOn.delete(p.id); onCode(); } } : null,
+      onModel: x => { keepAgent(p, x); onModel(x); }, onEffort: x => { own(); keepEffort(p, x); onEffort(x); } });
+  }
+  /* What an attack's tasks and its analysis run on, each a pick of its own (his note: "The Analayze model should be its own,
+     and then the review model should be its own, and the attack default should be its own each associate with its
+     action"), kept in this browser beside the building's. They start as the building's stood when they came (once). */
+  const ownPick = (p, what) => ({ id: p.id + ':' + what, name: p.name });
+  (() => {
+    const FLAG = 'nullovation-city:t3OwnPicks';
+    try {
+      if (localStorage.getItem(FLAG)) return;
+      for (const [key, v] of [[AGENT_KEY, saved()], [EFFORT_KEY, savedEfforts()]]) {
+        for (const [id, x] of Object.entries(v)) if (!id.includes(':') && id !== 'secretary') for (const what of ['attack', 'analyze']) v[id + ':' + what] = x;
+        if (Object.keys(v).length) localStorage.setItem(key, JSON.stringify(v));
+      }
+      localStorage.setItem(FLAG, '1');
+    } catch (e) { /* they start on T3's default */ }
+  })();
+  /* The list itself: the models on the left, each with its bot, the efforts on the right, each with its bars, greyed with why
+     while there is none to pick. An attack's rows open the same list for one task (1.0.23), each button with a name of its own
+     there (keys). bot: the model whose bot a row wears, when it is no model itself. heads: the columns' names, for the least
+     an analysis may pick. */
   function agentCols({ rows, on, efforts, effort, heads = ['Model', 'Effort'], off = null, code = null, keys = '', onModel, onEffort }) {
     return h('div', { class: 'oc-folders oc-agents oc-two' },
       h('div', { class: 'oc-col', role: 'listbox', 'aria-label': heads[0] === 'Model' ? 'T3 agents' : heads[0] }, h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, heads[0]), rows.map(x =>
         h('button', { class: 'oc-folder-opt' + (x.id === on ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(x.id === on), 'data-agent': x.id, 'data-key': keys ? keys + 'm-' + x.id : null, title: x.title,
-          onclick: () => onModel(x.id) }, h('span', { class: 'oc-folder-name' }, x.label)))),
+          onclick: () => onModel(x.id) }, Bots.icon(x.bot === undefined ? x.id : x.bot), h('span', { class: 'oc-folder-name' }, x.label)))),
       h('div', { class: 'oc-col oc-efforts' + (off ? ' off' : ''), role: 'listbox', 'aria-label': off ? off.head : heads[1], 'aria-disabled': off ? 'true' : null },
         h('span', { class: 'oc-col-head', 'aria-hidden': 'true' }, off ? off.head : heads[1]), efforts.map(x =>
           h('button', { class: 'oc-folder-opt' + (!off && x.id === effort ? ' on' : ''), type: 'button', role: 'option', 'aria-selected': String(!off && x.id === effort),
             'aria-disabled': off ? 'true' : null, 'data-effort': x.id, 'data-key': keys ? keys + 'e-' + x.id : null, title: off ? off.why : x.label + ': ' + x.hint,
-            onclick: () => { if (!off) onEffort(x.id); } }, h('span', { class: 'oc-folder-name' }, x.label)))),
+            onclick: () => { if (!off) onEffort(x.id); } }, Bots.bars(off ? '' : x.id), h('span', { class: 'oc-folder-name' }, x.label)))),
       /* Ultracode, a row across both columns (A2a, B): apart from the efforts, saying what it costs */
       code ? h('div', { class: 'oc-ultra' + (code.off ? ' off' : '') },
         h('label', { title: code.off || 'T3\u2019s Ultracode: Claude plans workflows of many agents for bigger work, at the effort picked' },
@@ -26218,7 +26445,7 @@ const T3 = (() => {
      starting one; a task's send names the task, so the thread it lands in is kept on it. A talk (kind 'talk') names
      its question (ask), which its thread is kept with. later: when it goes, for the watcher to send it then. A talk
      with the secretary (secretary) names no folder: the helper keeps hers, and starts it there. */
-  async function send({ project: p, folder, text, title, agent, effort, ultracode, task = null, thread = null, kind = 'build', ask = '', files = null, tasks = null, onThread = null, failed = null, on = null, later = null, secretary = false }) {
+  async function send({ project: p, folder, text, title, agent, effort, ultracode, task = null, thread = null, kind = 'build', ask = '', files = null, tasks = null, onThread = null, failed = null, on = null, later = null, secretary = false, as = null }) {
     const no = why();
     if (no) { if (on) on({ ok: false, error: no + '.' }); else toast(no + '.', 'error'); return false; }
     if (!folder && !thread && !secretary) {
@@ -26226,8 +26453,8 @@ const T3 = (() => {
       if (on) on({ ok: false, error: words }); else toast(words, 'error');
       return false;
     }
-    const a = agent || agentOf(p), e = !thread && a.provider ? effort || effortOf(p) : null, id = newId(), name = String(title || '').trim() || 'the task';
-    const u = !thread && offersCode(a) && (ultracode === undefined ? ultracodeOf(p, a) : ultracode);
+    const w = as || p, a = agent || agentOf(w), e = !thread && a.provider ? effort || effortOf(w) : null, id = newId(), name = String(title || '').trim() || 'the task';
+    const u = !thread && offersCode(a) && (ultracode === undefined ? ultracodeOf(w, a) : ultracode);
     const doc = { app: 'nullovation-city', kind: 't3-send', version: 1, id, at: Date.now(), project: p && !secretary ? p.name : '', folder: secretary ? '' : folder, title: name.slice(0, 80), message: text, ...(secretary ? { secretary: true } : {}), ...(files && files.length ? { files: ChatFiles.wire(files), ...(kind === 'talk' && !ask ? { untitled: true } : {}) } : {}),      // a talk with no words: T3 names it
       ...(thread ? { thread: thread.id } : a.provider ? { provider: a.provider, model: a.model, effort: e.id, ...(u ? { ultracode: true } : {}) } : {}), ...(later ? { later } : {}) };
     try { await ClaudeWork.write(SUB + '/send-' + id + '.json', JSON.stringify(doc)); } catch (e) {
@@ -26236,7 +26463,7 @@ const T3 = (() => {
       return false;
     }
     follow('nullovation-t3:send/' + id);
-    if (u && ultracode === undefined) codeOn.delete(p.id);          // off again after the send (A2b)
+    if (u && ultracode === undefined) codeOn.delete(w.id);          // off again after the send (A2b)
     const tname = task ? task.text : name;
     pending.set(id, { p, title: name, at: Date.now(), test: false, taken: false, name: tname, kind, ask, onThread, failed, on, secretary, thread: thread ? thread.id : '',
       agent: thread ? thread.agent : a.short, effort: thread ? thread.effort || '' : e ? e.id : '', ultracode: thread ? !!thread.ultracode : u,
@@ -26583,7 +26810,7 @@ const T3 = (() => {
     closed: () => !!(watchLive() && !watched.running), stopped, watching: () => watchLive(), heardAt: () => (watched ? watched.at : 0),
     fromUpdate, workedOn, onlyAdded, link, unlink, keepers, addedIn, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
     attack, lookAt, looksSaid: () => (watched && watched.looks) || [], checkFolders, folderState, keepThread, follow, goOn, letGo, tune, askOne, resolve, agentCols, agentFor, askWatcher,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
-    talkOf, settleThread, stopThread, agentEls,                                          // talking to a leader with no task (1.0.15)
+    talkOf, settleThread, stopThread, agentEls, pickOf, pickCols, ownPick,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), several: () => !!(watchLive() && watched.several),      // it runs several attacks at once (1.0.25)
     watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [], picturesOf, able: what => !!(watched && watched[what]),   // its last word on them, and what it can do, the watcher away or not
     MARKS, TASK_LOOKS, LOOK_DEF, look, setLook, isWorking, waitsOnYou, dressRow, sample,   // T3 at work (0.2.9)
@@ -31194,15 +31421,19 @@ const Attack = (() => {
   const PARTS = {
     merge: { at: 'merge', as: 'As the tasks', tip: 'The merges run on the attack\u2019s agent', runs: 'The merges run as the tasks do. ' },
     review: { at: 'reviewer', as: 'As the tasks', tip: 'The reviews run on the attack\u2019s agent', runs: 'The reviews run as the tasks do. ' },
+    add: { at: 'adder', as: 'As the attack', tip: 'What you add runs on the attack\u2019s agent', runs: 'What you add runs as the whole attack does. ' },      // only for the attack it was picked in
   };
   /* The model and effort picked for a task, for the merges or the reviews: by you, or by the analysis. A model T3 no longer
      lists is the newest of its kind, as a building's own is. */
   function ownAgent(p, key) {
     const x = PARTS[key] ? planOf(p)[PARTS[key].at] : (planOf(p).agents || {})[key], a = x ? T3.resolve(x.model) : null;
-    if (!a || !a.provider) return null;
-    return { a, effort: T3.effortsOf(a).find(e => e.id === x.effort) || T3.effortOf(p, a), code: !!x.ultracode && T3.offersCode(a), own: !!x.own };
+    if (!a || !a.provider || (key === 'add' && !(here() && here().a.id === x.to))) return null;
+    return { a, effort: T3.effortsOf(a).find(e => e.id === x.effort) || T3.effortOf(forTasks(p), a), code: !!x.ultracode && T3.offersCode(a), own: !!x.own };
   }
   const agentDoc = o => (o ? { provider: o.a.provider, model: o.a.model, ...(o.effort ? { effort: o.effort.id } : {}), ...(o.code ? { ultracode: true } : {}) } : {});
+  /* What every task of an attack runs on but those with a model of their own, and what an analysis runs on: each a pick of its
+     own, which changes neither the other nor Claude's panel (Pick the Model, Round 2, D1). */
+  const forTasks = p => T3.ownPick(p, 'attack'), forRead = p => T3.ownPick(p, 'analyze'), PICKS = { all: forTasks, read: forRead };
   const nameOn = (short, effort, code) => short + (effort ? ', ' + effort : '') + (code ? ', Ultracode' : '');
   /* Ultracode in an attack is picked by hand, on a task, the merges or the reviews (A2c), for this attack alone: once T3
      has it, it is off again (A2b). */
@@ -31214,65 +31445,62 @@ const Attack = (() => {
   }
   function dropCode(p, ids) {
     const plan = planOf(p), has = x => !!(x && x.ultracode);
-    if (!(has(plan.merge) || has(plan.reviewer) || ids.some(id => has((plan.agents || {})[id])))) return;
-    setPlan(p, x => { for (const o of [x.merge, x.reviewer, ...ids.map(id => (x.agents || {})[id])]) if (o) delete o.ultracode; });
+    if (!(has(plan.merge) || has(plan.reviewer) || has(plan.adder) || ids.some(id => has((plan.agents || {})[id])))) return;
+    setPlan(p, x => { for (const o of [x.merge, x.reviewer, x.adder, ...ids.map(id => (x.agents || {})[id])]) if (o) delete o.ultracode; });
   }
-  /* What a row says it runs on, before the attack: the model of its own, else the one its conversation has, else the
-     attack's. adding: the running attack's own. */
+  /* What a row says it runs on, before the attack: the model of its own, else (restOn) the one its conversation has, else the
+     attack's. adding: the running attack's own, or what is picked for all you add. x: what its bot shows. */
   function runsAs(p, key, t, adding) {
     const own = ownAgent(p, key);
-    if (own) return { label: nameOn(own.a.short, own.effort && own.effort.label, own.code), own: true, model: own.a.id, effort: own.effort ? own.effort.id : '', title: (own.own ? 'You picked it. ' : 'Claude\u2019s analysis picked it. ') + 'Click to change it' };
+    return own ? { label: nameOn(own.a.short, own.effort && own.effort.label, own.code), own: true, x: { model: own.a.model, effort: own.effort ? own.effort.id : '', code: own.code }, title: own.own ? 'You picked it. Click to change it' : 'Claude\u2019s analysis picked it. Click to change it' } : restOn(p, key, t, adding);
+  }
+  function restOn(p, key, t, adding) {
     const th = t ? goesOnIn(p, t) : null;
     if (th) {
       const w = T3.watchedThread(th.id), m = (w && T3.agentFor(w.model)) || (th.agent && th.agent !== 'default' ? th.agent : '');
-      return { label: m ? nameOn(m, th.effort ? T3.effortName(th.effort) : '', th.ultracode) : 'Its own model', title: 'Its conversation goes on with the model it has. Click to pick another: it keeps all it knows' };
+      return { label: m ? nameOn(m, th.effort ? T3.effortName(th.effort) : '', th.ultracode) : 'Its own model', x: { model: (w && w.model) || m, effort: th.effort || '', code: !!th.ultracode }, title: 'Its conversation goes on with the model it has. Click to pick another: it keeps all it knows' };
     }
-    const v = adding ? viewOf(here().a) : null, on = (v && v.on) || {}, b = T3.agentOf(p), f = OpenInClaude.folderFor(p), d = T3.defaultFor(f);
-    const label = v ? (on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort), on.ultracode) : 'T3\u2019s default') : b.provider ? nameOn(b.short, (T3.effortOf(p) || {}).label)
-      : d ? nameOn(T3.agentFor(d.model), T3.effortName(d.effort)) : 'T3\u2019s default';
-    return { label, title: (PARTS[key] ? PARTS[key].runs : 'It runs as the whole attack does. ') + 'Click to pick a model of its own' };
+    const title = (PARTS[key] ? PARTS[key].runs : 'It runs as the whole attack does. ') + 'Click to pick a model of its own';
+    if (adding && key !== 'add' && ownAgent(p, 'add')) return { ...runsAs(p, 'add', null, true), own: false, title };
+    const v = adding ? viewOf(here().a) : null, on = (v && v.on) || {};
+    if (v) return { label: on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort), on.ultracode) : 'T3\u2019s default', x: on.model ? { model: on.model, effort: on.effort || '', code: !!on.ultracode } : { ...T3.pickOf(null, here().a.folder).x }, title };
+    const at = T3.pickOf(forTasks(p), OpenInClaude.folderFor(p));
+    return { label: at.short, x: at.x, title };
   }
-  function agentChip(key, r, name) {
-    const on = st.agent === key;
-    return h('button', { class: 'atk-agent' + (r.own ? ' own' : '') + (on ? ' open' : ''), type: 'button', 'aria-expanded': String(on), 'data-key': 'ag-' + key, title: r.title, 'aria-label': 'The model of ' + name + ': ' + r.label,
-      onclick: () => { st.agent = on ? '' : key; draw(); if (!on) { focusIn('.atk-agents .oc-folder-opt.on') || focusIn('.atk-agents .oc-folder-opt'); reveal('.atk-agents'); } } },
-      h('span', { dir: 'auto' }, r.label), h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg(on ? 'caretD' : 'caretR', 8) }));
+  /* A model on a row or in the foot: its bot, and while open its list, floating at it. */
+  const chipOf = (key, r, name) => { const on = st.agent === key; return Bots.button(r.x || {}, { open: on, 'data-key': 'ag-' + key, cls: 'atk-agent' + (r.own ? ' own' : ''), of: 'The model of ' + name, words: r.label, name: r.label, more: r.title,
+    onclick: () => { st.agent = on ? '' : key; draw(); if (!on) focusIn('.atk-agents .oc-folder-opt.on') || focusIn('.atk-agents .oc-folder-opt'); } }); };
+  function agentChip(key, r, name, list = null) {
+    const btn = chipOf(key, r, name), box = st.agent === key && list ? list() : null;
+    return [btn, box ? Bots.float(box, btn, back => { if (back) closeAgent(key); else { st.agent = ''; draw(); } }) : null];
   }
   const closeAgent = key => { st.agent = ''; draw(); focusIn('[data-key="ag-' + CSS.escape(key) + '"]'); };
-  /* The list under its row: the models, then the efforts, as Open in Claude's. A model picked leaves it open for its effort;
-     Esc closes it before the panel. */
-  function agentList(key, cols) {
-    const box = h('div', { class: 'atk-agents', onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAgent(key); } } }, T3.agentCols({ keys: 'al-', ...cols }));
+  /* The list: the models, then the efforts, as Open in Claude's. A model picked leaves it open for its effort. */
+  function agentList(cols) {
+    const box = h('div', { class: 'atk-agents' }, cols.nodeType ? cols : T3.agentCols({ keys: 'al-', ...cols }));
     arrowKeys(box, '.oc-folder-opt');                          // the lists move with the arrows, as Open in Claude's do
     return box;
   }
-  /* What every task runs on but those with a model of their own: the building's own T3 pick, as Open in Claude keeps it,
-     beside the merges' and the reviews', the same box and the same list (M2, 13). */
-  function allRunsOn(p) {
-    const b = T3.agentOf(p), e = b.provider ? T3.effortOf(p) : null, d = T3.defaultFor(OpenInClaude.folderFor(p));
-    return { label: b.provider ? nameOn(b.short, e && e.label) : d ? nameOn(T3.agentFor(d.model), T3.effortName(d.effort)) : 'T3\u2019s default', title: 'What every task runs on, but those with a model of their own. Click to change it' };
+  /* What every task runs on (all), and what Claude reads on (read): a pick as Open in Claude's, kept for the attack alone. */
+  function pickChip(p, key, name) {
+    const q = PICKS[key](p), f = OpenInClaude.folderFor(p), at = T3.pickOf(q, f);
+    return agentChip(key, { label: at.short, x: at.x, title: (key === 'all' ? 'What every task runs on, but those with a model of their own. ' : 'What Claude reads them on. ') + 'Click to change it' }, name, () => agentList(T3.pickCols(q, f, { keys: 'al-',
+      onModel: () => { if (T3.agentOf(q).provider) draw(); else closeAgent(key); }, onEffort: () => closeAgent(key) })));
   }
-  function allList(p) {
-    const f = OpenInClaude.folderFor(p), b = T3.agentOf(p), e = b.provider ? T3.effortOf(p) : null;
-    return agentList('all', { rows: T3.AGENTS.map(a => ({ id: a.id, label: T3.agentLabel(a, f), title: a.hint })), on: b.id, efforts: T3.effortsOf(b), effort: e ? e.id : '',
-      off: e ? null : { head: 'Effort: T3\u2019s setting', why: 'T3\u2019s default keeps the effort T3\u2019s settings give it' },
-      onModel: id => { T3.keepAgent(p, id); if (T3.agentOf(p).provider) draw(); else closeAgent('all'); }, onEffort: id => { T3.keepEffort(p, id); closeAgent('all'); } });
-  }
-  function modelsEl(p) {
-    const part = (name, chip) => h('span', { class: 'atk-model' }, h('b', null, name + ':'), chip);
-    return h('div', { class: 'atk-line atk-models' }, part('Tasks', agentChip('all', allRunsOn(p), 'the tasks')), part('Merges', agentChip('merge', runsAs(p, 'merge', null, false), 'the merges')),
-      boxOn(p, null) && reviewing() ? part('Reviews', agentChip('review', runsAs(p, 'review', null, false), 'the reviews')) : null);
-  }
-  function pickList(p, key, t) {
-    const own = ownAgent(p, key), rows = T3.AGENTS.filter(a => a.provider), th = t ? goesOnIn(p, t) : null;
-    const none = PARTS[key] ? { id: '', label: PARTS[key].as, title: PARTS[key].tip } : th ? { id: '', label: 'As it is', title: 'Its conversation keeps the model it has' } : { id: '', label: 'As the attack', title: 'It runs on the attack\u2019s agent' };
-    const put = x => setPlan(p, plan => { if (PARTS[key]) { if (x) plan[PARTS[key].at] = x; else delete plan[PARTS[key].at]; } else { plan.agents = plan.agents || {}; if (x) plan.agents[key] = x; else delete plan.agents[key]; } });
-    const code = own && own.code ? { ultracode: true } : {};
-    return agentList(key, { rows: [none, ...rows.map(a => ({ id: a.id, label: a.label, title: a.hint }))], on: own ? own.a.id : '', efforts: T3.effortsOf(own ? own.a : null), effort: own && own.effort ? own.effort.id : '',
-      off: own ? null : { head: 'Effort', why: 'Pick a model first' },
-      code: codeRow(own && own.a, !!(own && own.code), v => { put({ model: own.a.id, effort: own.effort ? own.effort.id : '', own: true, ...(v ? { ultracode: true } : {}) }); draw(); focusIn('.atk-agents [data-ultra]'); }),
-      onModel: id => { put(id ? { model: id, effort: own && own.effort ? own.effort.id : (T3.effortOf(p, T3.resolve(id)) || {}).id, own: true, ...code } : null); if (id) draw(); else closeAgent(key); },
-      onEffort: id => { put({ model: own.a.id, effort: id, own: true, ...code }); closeAgent(key); } });
+  /* A bot in the foot, between the words that say what it is for. */
+  const pairOf = (word, chip, after = '') => h('span', { class: 'bt-pick' }, h('span', { class: 'bt-w' }, word), chip, after ? h('span', { class: 'bt-w' }, after) : null);
+  /* A task's own, or the merges', the reviews' or what you add: as the rest first, then the models. An effort pressed first
+     takes the model it runs on now with it. */
+  function pickList(p, key, t, adding = false) {
+    const own = ownAgent(p, key), rest = restOn(p, key, t, adding), now = own ? own.a : T3.resolve((rest.x || {}).model || ''), a = now.provider ? now : null, at = own ? (own.effort ? own.effort.id : '') : (rest.x || {}).effort || '';
+    const label = PARTS[key] ? PARTS[key].as : t && goesOnIn(p, t) ? 'As it is' : 'As the attack', tip = PARTS[key] ? PARTS[key].tip : label === 'As it is' ? 'Its conversation keeps the model it has' : 'It runs on the attack\u2019s agent';
+    const put = x => setPlan(p, plan => { if (x && key === 'add') x.to = here().a.id; if (PARTS[key]) { if (x) plan[PARTS[key].at] = x; else delete plan[PARTS[key].at]; } else { plan.agents = plan.agents || {}; if (x) plan.agents[key] = x; else delete plan.agents[key]; } });
+    const code = own && own.code ? { ultracode: true } : {}, fit = m => (T3.effortsOf(m).some(e => e.id === at) ? at : (T3.effortOf(forTasks(p), m) || {}).id);
+    return agentList({ rows: [{ id: '', label, title: tip, bot: (rest.x || {}).model || '' }, ...T3.AGENTS.filter(y => y.provider).map(y => ({ id: y.id, label: y.label, title: y.hint }))], on: own ? own.a.id : '', efforts: T3.effortsOf(a), effort: at,
+      off: a ? null : { head: 'Effort', why: 'Pick a model first' },
+      code: codeRow(a, !!(own && own.code), v => { put({ model: a.id, ...(at ? { effort: at } : {}), own: true, ...(v ? { ultracode: true } : {}) }); draw(); focusIn('.atk-agents [data-ultra]'); }),
+      onModel: id => { put(id ? { model: id, effort: fit(T3.resolve(id)), own: true, ...code } : null); if (id) draw(); else closeAgent(key); },
+      onEffort: id => { put({ model: a.id, effort: id, own: true, ...code }); closeAgent(key); } });
   }
 
   /* A row of the running attack, or its merges: what it runs on, changed there (F1: "The model on the row works for every
@@ -31283,21 +31511,20 @@ const Attack = (() => {
     if (z && z.on && z.on.model) return { model: z.on.model, effort: z.on.effort || '', ultracode: !!z.on.ultracode };
     return { model: (w && w.model) || '', effort: '', ultracode: false };
   }
-  function runChip(key, z, name) {
+  function runChip(p, r, key, z, name, told) {
     const on = runningOnModel(key, z);
-    return agentChip('run:' + key, { label: on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort), on.ultracode) : 'T3\u2019s default', title: 'What it runs on. Click to change it: its conversation goes on with it from its next turn' }, name);
+    return agentChip('run:' + key, { label: on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort), on.ultracode) : 'T3\u2019s default', x: on.model ? { model: on.model, effort: on.effort, code: on.ultracode } : T3.pickOf(null, r.a.folder).x,
+      title: 'What it runs on. Click to change it: its conversation goes on with it from its next turn' }, name, () => runList(p, r, key, z, told));
   }
   function runList(p, r, key, z, name) {
-    const id = 'run:' + key;
-    if (st.agent !== id) return null;
-    const on = runningOnModel(key, z), a = on.model ? T3.resolve(on.model) : null, cur = a && a.provider ? a : null;
+    const id = 'run:' + key, on = runningOnModel(key, z), a = on.model ? T3.resolve(on.model) : null, cur = a && a.provider ? a : null;
     const send = async (m, e, done, code = on.ultracode && T3.offersCode(m)) => {
       if (!await T3.tune(runId(r.a), { do: 'agent', key, provider: m.provider, model: m.model, ...(e ? { effort: e } : {}), ...(code ? { ultracode: true } : {}) })) return;
       tuned.set(inOne(runId(r.a), key), { model: m.model, effort: e || '', ultracode: !!code, at: Date.now(), name });
       if (done) closeAgent(id); else draw();
     };
-    const list = T3.effortsOf(cur), fit = m => { const es = T3.effortsOf(m); return (es.find(e => e.id === on.effort) || es.find(e => e.id === (T3.effortOf(p, m) || {}).id) || es[0] || {}).id || ''; };
-    return agentList(id, { rows: T3.AGENTS.filter(x => x.provider).map(x => ({ id: x.id, label: x.label, title: x.hint })), on: cur ? cur.id : '', efforts: list, effort: on.effort,
+    const list = T3.effortsOf(cur), fit = m => { const es = T3.effortsOf(m); return (es.find(e => e.id === on.effort) || es.find(e => e.id === (T3.effortOf(forTasks(p), m) || {}).id) || es[0] || {}).id || ''; };
+    return agentList({ rows: T3.AGENTS.filter(x => x.provider).map(x => ({ id: x.id, label: x.label, title: x.hint })), on: cur ? cur.id : '', efforts: list, effort: on.effort,
       off: cur ? null : { head: 'Effort', why: 'Pick a model first' }, code: codeRow(cur, !!on.ultracode, v => send(cur, on.effort, false, v)), onModel: x => { const m = T3.resolve(x); send(m, fit(m), false); }, onEffort: e => send(cur, e, true) });
   }
   /* The watcher's word on a model asked for: on it now, or why T3 would not, said once. */
@@ -31349,7 +31576,7 @@ const Attack = (() => {
     if (!p || whyNotRead(p)) return;
     const list = toRead(p);
     ticks.set(p.id, [...st.picked]); switched = Date.now(); st.agent = '';
-    sendRead({ project: p, folder: OpenInClaude.folderFor(p), text: analysisText(p, list), title: 'Attack analysis: ' + p.name, kind: 'analysis', tasks: list.map(t => t.id) });
+    sendRead({ project: p, folder: OpenInClaude.folderFor(p), text: analysisText(p, list), title: 'Attack analysis: ' + p.name, kind: 'analysis', tasks: list.map(t => t.id), as: forRead(p) });
   }
   /* The analysis goes to T3, its building locked from here: pressed, or sent again once T3 is open (Send it, on one held
      while it was closed). */
@@ -31379,7 +31606,7 @@ const Attack = (() => {
      until the watcher says which of them it took (takeRuns). Its own branches end with the attack's name, so a second one on
      the same day never meets those of the first. */
   async function sendTake(p, { kind, tasks, read }) {
-    const pid = p.id, folder = OpenInClaude.folderFor(p), id = newRun(), tail = '-' + id.slice(-4), agent = T3.agentOf(p), effort = agent.provider ? T3.effortOf(p) : null;
+    const pid = p.id, folder = OpenInClaude.folderFor(p), id = newRun(), tail = '-' + id.slice(-4), agent = T3.agentOf(forTasks(p)), effort = agent.provider ? T3.effortOf(forTasks(p)) : null;
     if (!tasks.length || lockOf(p) || runningOn(p)) return false;
     const s = { at: Date.now(), ids: tasks.map(t => t.id), one: { id, kind } }, merge = ownAgent(p, 'merge');
     const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, ...(effort ? { effort: effort.id } : {}) } : {}), ...(merge ? { merge: agentDoc(merge) } : {}),
@@ -31542,10 +31769,23 @@ const Attack = (() => {
     return e ? { model: up ? b.id : x.model, effort: e.id } : { model: up ? b.id : x.model, ...(ok[0] ? { effort: ok[0].id } : {}) };
   }
   const leastWords = () => nameOn(least().a.short, T3.effortName(least().effort));
+  /* Its list: what Claude may not suggest is gray and struck through, as the pointer or the focus moves and as it is picked,
+     with the same in words under it (his note: "so when I hover on the model, everything else that won't be suggested must
+     be strike through and gray"). */
   function leastList() {
-    const m = least(), put = x => { DB.city.analyzeMin = { ...DB.city.analyzeMin, ...x }; persistSoon(); };
-    return agentList('least', { heads: ['Lightest model', 'Lowest effort'], rows: models().map(a => ({ id: a.id, label: a.label, title: 'Claude picks nothing lighter than ' + a.short })), on: m.a.id, efforts: T3.EFFORTS, effort: m.effort,
+    const m = least(), put = x => { DB.city.analyzeMin = { ...DB.city.analyzeMin, ...x }; persistSoon(); }, all = models(), and = (l, w) => (l.length > 1 ? l.slice(0, -1).join(', ') + ' ' + w + ' ' + l[l.length - 1] : l[0]);
+    const box = agentList({ heads: ['Lightest model', 'Lowest effort'], rows: all.map(a => ({ id: a.id, label: a.label, title: 'Claude picks nothing lighter than ' + a.short })), on: m.a.id, efforts: T3.EFFORTS, effort: m.effort,
       onModel: id => { put({ model: id }); draw(); }, onEffort: id => { put({ effort: id }); closeAgent('least'); } });
+    const says = h('p', { class: 'atk-least-says' }), name = a => a.short.replace(/ [\d.]+$/, '');
+    const show = at => {
+      const a = (at && at.dataset.agent && all.find(x => x.id === at.dataset.agent)) || m.a, e = (at && at.dataset.effort) || m.effort, i = all.indexOf(a), k = step(e), last = T3.EFFORTS.length - 1, never = all.slice(i + 1);
+      for (const b of $$('.oc-folder-opt', box)) b.classList.toggle('out', b.dataset.agent ? all.findIndex(x => x.id === b.dataset.agent) > i : step(b.dataset.effort) < k);
+      says.textContent = 'Claude may suggest ' + and(all.slice(0, i + 1).map(name), 'or') + ', at ' + (k === last ? 'Max only' : k ? T3.effortName(e) + ' or higher' : 'any effort') + '.' + (never.length ? ' Never ' + and(never.map(name), 'or') + ', at any effort.' : '');
+    };
+    const on = e => show(e.target.closest('.oc-folder-opt'));
+    box.append(says); box.addEventListener('mouseover', on); box.addEventListener('focusin', on); box.addEventListener('mouseleave', () => show(null));
+    show(null);
+    return box;
   }
   /* What Claude is asked: enough by itself for a skill from before this version, whose references/analysis.md says more.
      r: the running attack these are added to (his task "Make the attacks always waves": "I would love to be able to analyze
@@ -31673,7 +31913,7 @@ const Attack = (() => {
     const { p, a } = r, list = readMore(r);
     ticks.set(p.id, [...st.picked]); switched = Date.now(); st.agent = '';
     for (const t of list) st.picked.delete(t.id);                // what Claude reads is not added by a press meanwhile
-    sendRead({ project: p, folder: a.folder, text: analysisText(p, list, r), title: 'Attack analysis: ' + p.name, kind: 'analysis', tasks: list.map(t => t.id), add: a.id });
+    sendRead({ project: p, folder: a.folder, text: analysisText(p, list, r), title: 'Attack analysis: ' + p.name, kind: 'analysis', tasks: list.map(t => t.id), add: a.id, as: forRead(p) });
   }
   /* Cancel: Claude stops, its conversation settles, and the rows are as they were, ticks and all. */
   function cancelMore(r) {
@@ -31782,12 +32022,11 @@ const Attack = (() => {
   const boxOn = (p, r) => !!(r ? r.a.review : planOf(p).review);
   function reviewBox(p, r) {
     const v = r ? viewOf(r.a) : null;
-    return h('span', { class: 'atk-extra' }, Reviews.button(p, r, boxAt), moreBtn('extra', '?', 'What Extra review is'), boxOn(p, r) && reviewing() && v ? runChip('review', { on: v.reviewer }, 'the reviews') : null);
+    return h('span', { class: 'atk-extra' }, Reviews.button(p, r, boxAt), moreBtn('extra', '?', 'What Extra review is'), boxOn(p, r) && reviewing() && v ? runChip(p, r, 'review', { on: v.reviewer }, 'the reviews', 'The next review') : null);
   }
   /* a small round button that opens what it explains, in place */
   const moreBtn = (what, sign, name) => h('button', { class: 'set-more', type: 'button', 'data-key': 'more-' + what, 'aria-expanded': String(opened.has(what)), 'aria-label': name, title: name, onclick: () => flip(what) }, sign);
   const flip = what => { if (!opened.delete(what)) opened.add(what); draw(); return opened.has(what); };
-  const reviewList = (p, r) => (!boxOn(p, r) || !reviewing() ? null : r ? (viewOf(r.a) ? runList(p, r, 'review', { on: viewOf(r.a).reviewer }, 'The next review') : null) : null);
 
   /* A place in the code, in the building's folder: a click opens it as a folder link does. Anything that is not a plain path
      in there stays words. */
@@ -31929,11 +32168,12 @@ const Attack = (() => {
   /* A run starts: an attack's first wave or a later one, or, adding, more tasks for the one at work. had: its tasks' rows in the
      wave they waited in. */
   async function start(p, a, tasks, adding = false, had = []) {
-    const id = runId(a), folder = a.folder, agent = T3.agentOf(p), effort = agent.provider ? T3.effortOf(p) : null;
+    const id = runId(a), folder = a.folder, agent = T3.agentOf(forTasks(p)), effort = agent.provider ? T3.effortOf(forTasks(p)) : null;
     const next = !adding && a.auto && tuning() ? laterOf(a).filter(w => waveTasks(p, w).some(pickable)) : [];
     const ask = asker(p, folder, [...tasks, ...next.flatMap(w => waveTasks(p, w))], new Set(a.tasks.map(x => x.key)), [...laterOf(a).flatMap(w => w.tasks), ...had]);
-    const asked = ask(tasks), then = carried(p, a, next, ask), whole = !adding && Reviews.looking() ? Reviews.wholeOf(p, a) : '';
+    const asked = ask(tasks), all = adding ? ownAgent(p, 'add') : null, then = carried(p, a, next, ask), whole = !adding && Reviews.looking() ? Reviews.wholeOf(p, a) : '';
     if (adding && a.waves) for (const x of asked) x.from = pull(a, x.t.id);     // one dragged in from a wave to come leaves it
+    if (all) for (const x of asked) if (!x.own && !x.thread) x.own = all;       // what you add, on the model picked for it; one with a conversation goes on with its own
     const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, ...(effort ? { effort: effort.id } : {}) } : {}),
       ...(!adding && ownAgent(p, 'merge') ? { merge: agentDoc(ownAgent(p, 'merge')) } : {}),
       ...(!adding && ownAgent(p, 'review') ? { reviewer: agentDoc(ownAgent(p, 'review')) } : {}), ...(!adding && a.review ? { review: true } : {}), ...(whole ? { whole } : {}), ...(!adding && id !== a.id ? { since: a.id } : {}), ...(!adding && a.readFirst ? { readFirst: true } : {}), tasks: asked.map(docOf),
@@ -32678,9 +32918,10 @@ const Attack = (() => {
           h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('close', 12) }), 'Cancel'));
     }
     const no = whyNotMore(r), list = no ? [] : readMore(r), some = list.some(t => st.picked.has(t.id));
-    return h('button', { class: 'btn btn-small atk-analyze', type: 'button', 'data-key': 'more-read', 'aria-disabled': String(!!no),
+    return h('span', { class: 'bt-pick atk-more-an' }, h('button', { class: 'btn btn-small atk-analyze', type: 'button', 'data-key': 'more-read', 'aria-disabled': String(!!no),
       title: no ? no + '.' : 'Claude reads ' + (list.length === 1 ? (some ? 'the ticked task' : 'this task') : (some ? 'the ' + list.length + ' ticked tasks' : 'these ' + list.length + ' tasks')) + ' with what the attack builds, in T3, and sorts ' + (list.length === 1 ? 'it' : 'them') + ' into its waves to come. It starts nothing',
-      onclick: () => { if (twice()) return; const why = whyNotMore(r); if (why) toast(why + '.', 'error'); else analyzeMore(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 13) }), 'Analyze');
+      onclick: () => { if (twice()) return; const why = whyNotMore(r); if (why) toast(why + '.', 'error'); else analyzeMore(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 13) }), 'Analyze'),
+      h('span', { class: 'bt-w' }, 'runs on'), pickChip(p, 'read', 'the analysis'));
   }
   /* What Claude sorted for an attack that starts its waves by itself, until he adds it: one press puts them in the waves to
      come and tells the watcher, which a file in the Claude folder alone never does. */
@@ -32799,10 +33040,9 @@ const Attack = (() => {
     const title = h('button', { class: 'atk-task-text', type: 'button', dir: 'auto', 'data-key': 't-' + t.id, title: 'Open this task', onclick: () => openTask(p, t) }, t.text);
     const meta = off ? h('span', { class: 'atk-task-meta' }, shiftTag(t, '', true), 'Done away from the screen') : leftMark(t);   // work an attack left on a branch: picked, it goes on from there (1.0.21)
     /* what it runs on, on a task picked and on one with a model of its own; its list opens under the row (1.0.23) */
-    const chip = !off && (on || ownAgent(p, t.id) || st.agent === t.id) ? agentChip(t.id, runsAs(p, t.id, t, adding), t.text) : null, who = Reviews.by(p, t, 20);
+    const chip = !off && (on || ownAgent(p, t.id) || st.agent === t.id) ? agentChip(t.id, runsAs(p, t.id, t, adding), t.text, () => pickList(p, t.id, t, adding)) : null, who = Reviews.by(p, t, 20);
     return h('li', { class: 'atk-task' + (on ? ' on' : '') + (off ? ' off' : ''), 'data-id': t.id }, box, wave ? h('span', { class: 'atk-g-n', title: 'In wave ' + wave.n + (wave.own ? ', ' + wave.own : ''), role: 'img', 'aria-label': 'In wave ' + wave.n }, String(wave.n)) : null,
-      h('span', { class: 'atk-task-body' }, who ? h('span', { class: 'rv-t' }, who, title) : title, meta, off ? null : waitEl(p, t, on)), chip, off ? null : roundCell(p, t),
-      chip && st.agent === t.id ? pickList(p, t.id, t) : null);
+      h('span', { class: 'atk-task-body' }, who ? h('span', { class: 'rv-t' }, who, title) : title, meta, off ? null : waitEl(p, t, on)), chip, off ? null : roundCell(p, t));
   }
   /* A task the analysis has waiting for another that is not built: which, and why. In gold once the order is against it, and
      nothing stops you: the other is in the same wave or a later one, or is not coming at all. */
@@ -32860,20 +33100,25 @@ const Attack = (() => {
       : h('button', { id: 'atkAnalyze', class: 'btn atk-analyze', type: 'button', 'aria-disabled': String(!!cantRead),
         title: cantRead ? cantRead + '.' : 'Claude reads ' + (n ? 'the ' + nRead + ' picked tasks' : 'all ' + nRead + ' open tasks') + ' together, in T3, and says which should wait for others. It starts nothing and changes nothing',
         onclick: () => { if (twice()) return; const no = whyNotRead(p); if (no) $('#atkWhy', view()).textContent = no + '.'; else if (planOf(p).hand && wavesOf(p).length) ask('read'); else analyze(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }), 'Analyze');
-    const el = h('div', { class: 'atk-foot' + (lock ? ' locked' : '') }, folderLine, stays ? h('p', { class: 'atk-line atk-stays' }, stays) : null, adding ? null : modelsEl(p), adding ? null : st.agent === 'all' ? allList(p) : st.agent === 'merge' || (st.agent === 'review' && boxOn(p, null)) ? pickList(p, st.agent, null) : null, Usage.attackLine(),   // where Claude's session stands (1.0.18, D1)
-      h('div', { class: 'atk-go-row' },
-        h('button', { id: 'atkGo', class: 'btn btn-accent atk-go', type: 'button', 'aria-disabled': String(!!why), 'aria-describedby': 'atkWhy',
-          onclick: () => { if (!why) go(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('attack', 16, '#FFFFFF') }),
-          nums(adding ? (n ? 'Add ' + plural(n, 'task', 'tasks') : 'Add') + (several(here().a) ? ' to wave ' + waveNow(here().a).n : n ? '' : ' to the attack')
-            : sets.length > 1 ? 'Attack in ' + sets.length + ' waves' : sets.length && !sets[0].plain ? 'Attack wave ' + sets[0].n : sets.length ? 'Attack with ' + plural(sets[0].todos.length, 'task', 'tasks') : 'Attack')),
-        ...(adding && here().a.one ? [] : [reviewBox(p, adding ? here() : null), readBox(p, adding ? here() : null)]),
-        adding ? null : h('span', { class: 'atk-analyzes' }, read,
-          h('span', { class: 'atk-least' }, 'may pick'), agentChip('least', { label: leastWords() + ' and up', title: 'The lightest model and lowest effort Claude may pick when it analyzes. What you pick yourself can be anything. Click to change it' }, 'the least Claude may pick')),
-        h('p', { id: 'atkWhy', class: 'note atk-why', role: 'status' }, why || [order, also].filter(Boolean).join(' '))), adding && here().a.one ? null : Reviews.says(p, adding ? here() : null, opened.has('extra')),
+    /* A box for each thing to press, with the models it runs on in it (Pick the Model, Round 2, B1): Analyze, Extra review and
+       Attack, or for a running attack Extra review and Add. */
+    const goBtn = h('button', { id: 'atkGo', class: 'btn btn-accent atk-go', type: 'button', 'aria-disabled': String(!!why), 'aria-describedby': 'atkWhy',
+      onclick: () => { if (!why) go(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('attack', 16, '#FFFFFF') }),
+      nums(adding ? (n ? 'Add ' + plural(n, 'task', 'tasks') : 'Add') + (several(here().a) ? ' to wave ' + waveNow(here().a).n : n ? '' : ' to the attack')
+        : sets.length > 1 ? 'Attack in ' + sets.length + ' waves' : sets.length && !sets[0].plain ? 'Attack wave ' + sets[0].n : sets.length ? 'Attack with ' + plural(sets[0].todos.length, 'task', 'tasks') : 'Attack'));
+    const r = adding ? here() : null, one = !!r && !!r.a.one, v = r ? viewOf(r.a) : null, box = (head, ...rest) => h('div', { class: 'atk-box' }, h('div', { class: 'atk-box-b' }, head), rest);
+    const part = (key, name) => agentChip(key, runsAs(p, key, null, adding), name, () => pickList(p, key, null, adding));
+    const el = h('div', { class: 'atk-foot' + (lock ? ' locked' : '') }, folderLine, stays ? h('p', { class: 'atk-line atk-stays' }, stays) : null, Usage.attackLine(),   // where Claude's session stands (1.0.18, D1)
+      h('div', { class: 'atk-boxes' + (adding ? ' two' : '') },
+        adding ? null : box(read, pairOf('runs on', pickChip(p, 'read', 'the analysis')),
+          pairOf('may suggest', agentChip('least', { label: leastWords() + ' and up', x: { model: least().a.model, effort: least().effort }, title: 'The lightest model and lowest effort Claude may suggest when it analyzes. What you pick yourself can be anything. Click to change it' }, 'the least Claude may suggest', leastList), 'and up')),
+        one ? null : box([Reviews.button(p, r, boxAt), moreBtn('extra', '?', 'What Extra review is')],
+          !boxOn(p, r) || !reviewing() ? null : !r ? pairOf('runs on', part('review', 'the reviews')) : v ? pairOf('runs on', runChip(p, r, 'review', { on: v.reviewer }, 'the reviews', 'The next review')) : null),
+        box(goBtn, adding ? pairOf('runs on', part('add', 'what you add')) : [pairOf('tasks', pickChip(p, 'all', 'the tasks')), pairOf('merges', part('merge', 'the merges'))], one ? null : readBox(p, r))),
+      h('p', { id: 'atkWhy', class: 'note atk-why', role: 'status' }, why || [order, also].filter(Boolean).join(' ')), one ? null : Reviews.says(p, r, opened.has('extra')),
       /* waves of his own: a warning first (B2, his note) */
-      !adding && sure === 'read' && !cantRead ? sureEl('read', 'Claude sorts them all again, and its waves take the place of yours. You can bring yours back.', 'Analyze', () => { sure = ''; analyze(); draw(); focusIn('#atkAnalyze'); }, '#atkAnalyze') : null,
-      adding && here().a.one ? null : reviewList(p, adding ? here() : null), !adding && st.agent === 'least' ? leastList() : null);
-    if (lock) for (const e of $$(':scope > *, .atk-go-row > *, .atk-analyzes > *', el)) if (!e.contains(read)) e.inert = true;
+      !adding && sure === 'read' && !cantRead ? sureEl('read', 'Claude sorts them all again, and its waves take the place of yours. You can bring yours back.', 'Analyze', () => { sure = ''; analyze(); draw(); focusIn('#atkAnalyze'); }, '#atkAnalyze') : null);
+    if (lock) for (const e of $$(':scope > *, .atk-box, .atk-box > *', el)) if (!e.contains(read) && !e.parentNode.closest('[inert]')) e.inert = true;
     return el;
   }
 
@@ -32907,7 +33152,7 @@ const Attack = (() => {
   function rowEl(r, { x, s, t }, v, env = v && v.env) {
     const { p, a } = r, vt = v && v.tasks.find(y => y.key === x.key), src = v && (v.merge || {}).current === x.key ? v.merge : vt;
     const canTune = tuning() && !!vt && !x.merged && !x.let && !['merged', 'let', 'letting', 'failed', 'merging'].includes(vt.state) && !stopping(v);
-    const acts = [actBtn(x.key, s, src), s.notes ? notesBtn(p, a, x, v) : null, skipBtn(a, x.key, s, src)].filter(Boolean), lets = letBtn(a, x, s, v, vt), chip = canTune ? runChip(x.key, vt, x.title) : null, mag = Reviews.rowMag(r, x, vt), it = Reviews.askBtn(p, a, x);
+    const acts = [actBtn(x.key, s, src), s.notes ? notesBtn(p, a, x, v) : null, skipBtn(a, x.key, s, src)].filter(Boolean), lets = letBtn(a, x, s, v, vt), chip = canTune ? runChip(p, r, x.key, vt, x.title, x.title) : null, mag = Reviews.rowMag(r, x, vt), it = Reviews.askBtn(p, a, x);
     const waits = s.round && t && t.round, ticked = s.tone === 'merged' && !!t && t.done;
     if (looking && t && looking === t.id && !waits) looking = '';
     return h('li', { class: 'atk-row t-' + s.tone + (ticked ? ' ticked' : ''), 'data-row': x.key },
@@ -32915,7 +33160,7 @@ const Attack = (() => {
       h('span', { class: 'atk-row-text' },
         h('span', { class: 'atk-row-top' }, t ? h('button', { class: 'atk-row-title', type: 'button', dir: 'auto', 'data-key': 'r-' + t.id, title: (ticked ? 'Ticked off. ' : '') + 'Open this task. Its branch: ' + x.branch, onclick: () => openTask(p, t) }, x.title)
           : h('span', { class: 'atk-row-title', dir: 'auto', title: 'Its branch: ' + x.branch }, x.title), lets || chip || mag || it ? h('span', { class: 'atk-row-side' }, lets, chip, mag, it) : null),
-        chip ? runList(p, r, x.key, vt, x.title) : null, nowEl(s),
+        nowEl(s),
         s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, s.then ? h('span', { class: 'atk-state-why atk-state-then', dir: 'auto' }, s.then) : null, Reviews.rowLine(p, a, x), acts.length ? h('span', { class: 'atk-acts' }, acts) : null,
         sure === x.key && vt && !x.let && !x.merged ? sureEl(x.key, letWords(a, x, s, v), 'Let it go', () => letGo(x.key, src), '[data-key="let-' + CSS.escape(x.key) + '"]')
           : sure === x.key && v && a.one && x.merged && !x.out ? sureEl(x.key, OneClick.outWords(a), 'Take it out', () => { sure = ''; OneClick.press(r, 'out', x.key); draw(); view().focus({ preventScroll: true }); }, '[data-key="let-' + CSS.escape(x.key) + '"]') : null),
@@ -33027,8 +33272,7 @@ const Attack = (() => {
       const fs = v.state === 'finishing' ? finishState(v) : null, n = unpushed(a).length, tune = tuning(), title = Reviews.lastTitle(p, a), mag = !fs && Reviews.lastRun(p, a) ? Reviews.finalMag(r) : null;
       const s = { ...atRest(a, fs || { word: many ? 'After its last task' : 'After the last task', tone: 'wait', icon: 'clock' }), thread: m.thread };
       return h('li', { class: 'atk-row atk-last t-' + s.tone, 'data-row': 'finish' }, h('span', { class: 'atk-dot', 'aria-hidden': 'true' }),
-        h('span', { class: 'atk-row-text' }, h('span', { class: 'atk-row-top' }, h('span', { class: 'atk-row-title' }, nums(title)), tune || mag ? h('span', { class: 'atk-row-side' }, tune ? runChip('merge', m, 'the merges') : null, mag) : null),
-          tune ? runList(p, r, 'merge', m, 'The merge conversation') : null,
+        h('span', { class: 'atk-row-text' }, h('span', { class: 'atk-row-top' }, h('span', { class: 'atk-row-title' }, nums(title)), tune || mag ? h('span', { class: 'atk-row-side' }, tune ? runChip(p, r, 'merge', m, 'the merges', 'The merge conversation') : null, mag) : null),
           h('span', { class: 'atk-state-why' }, n ? 'Nothing is pushed yet: ' + (n === 1 ? '1 commit waits' : n + ' commits wait') + ' on this PC' + (title === PLAIN_LAST ? '.' : ', for the tests and the review.') : 'Nothing is pushed before that.'),
           nowEl(s), Reviews.lastLine(p, a), s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, s.why) : null, s.act ? h('span', { class: 'atk-acts' }, actBtn('finish', s, f)) : null),
         tileOf(p, { key: 'finish', title: 'the merges' }, s, env));
@@ -33056,7 +33300,7 @@ const Attack = (() => {
   /* its foot while nothing is being added: where Claude's session stands, the button for more, and the attack's two boxes. A
      task of a wave to come dropped here leaves the attack. */
   function runFoot(r, rest) {
-    const { p, a } = r, foot = h('div', { class: 'atk-foot' }, a.one ? null : addsEl(r), Usage.attackLine(), h('div', { class: 'atk-go-row' }, addBtn(r), ...(rest || a.one ? [] : [reviewBox(p, r), readBox(p, r)])), ...(rest || a.one ? [] : [Reviews.says(p, r, opened.has('extra')), reviewList(p, r)]));       // both stay off for one its leader made: its branch waits for you anyway
+    const { p, a } = r, foot = h('div', { class: 'atk-foot' }, a.one ? null : addsEl(r), Usage.attackLine(), h('div', { class: 'atk-go-row' }, addBtn(r), ...(rest || a.one ? [] : [reviewBox(p, r), readBox(p, r)])), ...(rest || a.one ? [] : [Reviews.says(p, r, opened.has('extra'))]));       // both stay off for one its leader made: its branch waits for you anyway
     return a.waves && canSort(a) ? dropZone(foot, p, 'none') : foot;
   }
   /* All its waves, in order (A2): one that is done folded, with a tick; the one at work with how many of its tasks are merged
@@ -33153,7 +33397,7 @@ const Attack = (() => {
     b.addEventListener('click', () => toggle());
     view().addEventListener('pointerover', e => overRows(!!e.target.closest('.atk-rows, .atk-wall, .tk')));
     view().addEventListener('pointerleave', () => overRows(false));
-    view().addEventListener('focusin', e => { if (!drawing && e.target !== view() && e.target.matches(':focus-visible') && !e.target.closest('.atk-foot')) reveal(e.target); });     // Tab never ends under the foot (Attack UX: Methodical, Round 1, 12)
+    view().addEventListener('focusin', e => { if (!drawing && e.target !== view() && e.target.matches(':focus-visible') && !e.target.closest('.atk-foot, .bt-list')) reveal(e.target); });     // Tab never ends under the foot (Attack UX: Methodical, Round 1, 12)
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
@@ -34165,7 +34409,7 @@ const Reviews = (() => {
 
   /* ---------- 14. Review it, by hand ---------- */
   const asking = new Map();                                  // a run and a key -> when it was asked, until the watcher says it has it
-  const agentOf = p => { const own = kit().ownAgent(p, 'review'), b = T3.agentOf(p), e = b.provider ? T3.effortOf(p) : null; return own ? kit().agentDoc(own) : b.provider ? { provider: b.provider, model: b.model, ...(e ? { effort: e.id } : {}) } : {}; };
+  const agentOf = p => { const own = kit().ownAgent(p, 'review'), q = T3.ownPick(p, 'attack'), b = T3.agentOf(q), e = b.provider ? T3.effortOf(q) : null; return own ? kit().agentDoc(own) : b.provider ? { provider: b.provider, model: b.model, ...(e ? { effort: e.id } : {}) } : {}; };
   const canAsk = () => !phone() && looking() && !T3.why();
   function send(p, doc, id, fail = () => {}) {
     asking.set(id, Date.now()); setTimeout(() => { if (asking.delete(id)) refreshAll(); }, 60e3);
@@ -36874,16 +37118,16 @@ const Chat = (() => {
     swap(v);
     grow(v);
   }
-  /* The model and effort, under the box: the building's own pick for a new talk, T3's own for a going conversation (Round
-     2, M2, 15, his note: "make me able to switch model like in T3"), its list opening over the line. */
+  /* The model and effort, under the box, as a bot: the building's own pick for a new talk, T3's own for a going conversation
+     (Round 2, M2, 15, his note: "make me able to switch model like in T3"), its list opening at it. */
   function drawAgent(v, p, c, no) {
-    const toggle = () => { v.agents = !v.agents; v.menu = false; draw(v); const f = v.agents ? v.under.querySelector('.oc-folder-opt.on, .oc-folder-opt') : v.under.querySelector('.oc-folder-pick'); if (f) f.focus({ preventScroll: true }); };
-    const models = T3.AGENTS.map(a => [a.id, a.label]), shutIt = () => { v.agents = false; draw(v); const b = v.under.querySelector('.oc-folder-pick'); if (b) b.focus({ preventScroll: true }); };
+    const toggle = () => { v.agents = !v.agents; v.menu = false; draw(v); const f = v.agents ? v.under.querySelector('.oc-folder-opt.on, .oc-folder-opt') : v.under.querySelector('.bt-chip'); if (f) f.focus({ preventScroll: true }); };
+    const models = T3.AGENTS.map(a => [a.id, a.label]), shut = back => { v.agents = false; draw(v); const b = back && v.under.querySelector('.bt-chip'); if (b) b.focus({ preventScroll: true }); };
     if (no && no !== 'x') { v.agents = false; fill(v, 'under', no, () => [h('p', { class: 'note ch-why-not' }, no + '.')]); return; }        // why nothing can be sent from here
     if (!c) {
-      const f = folderOf(p), a = T3.agentOf(p), e = T3.effortOf(p);
-      fill(v, 'under', no ? '' : JSON.stringify(['new', v.agents, f, a.id, T3.agentLabel(a, f), e ? e.id : '', T3.ultracodeOf(p, a), v.agents ? models : 0]), () => T3.agentEls(p, f, { id: 'chAgent-' + v.size, open: v.agents, toggle,
-        onModel: () => draw(v), onEffort: shutIt, onCode: () => draw(v) }));
+      const f = folderOf(p);
+      fill(v, 'under', no ? '' : JSON.stringify(['new', v.agents, f, T3.agentOf(p).id, T3.pickOf(p, f).label, v.agents ? models : 0]), () => T3.agentEls(p, f, { id: 'chAgent-' + v.size, open: v.agents, toggle, shut,
+        onModel: () => draw(v), onEffort: () => shut(true), onCode: () => draw(v) }));
       return;
     }
     const a = no ? null : runsOn(c);
@@ -36892,10 +37136,9 @@ const Chat = (() => {
     fill(v, 'under', !a ? '' : JSON.stringify([c.key, v.agents, a, own, T3.accountName(own), v.agents ? pool.map(x => [x.id, x.label]) : 0]), () => {
       const row = pool.find(x => x.model === a.model), rows = pool.map(x => ({ id: x.id, label: x.label, title: x.hint }));
       if (!row) rows.unshift({ id: a.model, label: 'Claude ' + T3.shortOf(a.model), title: 'What it runs on now' });
-      const line = h('div', { class: 'oc-folder oc-agent' }, h('button', { id: 'chAgent-' + v.size, class: 'oc-folder-pick', type: 'button', 'aria-expanded': String(v.agents), title: 'Pick the model and effort this conversation goes on with, from Claude’s next turn', onclick: toggle },
-        h('b', null, 'T3 agent:'), ' ', h('span', { class: 'oc-folder-path' }, agentWords(a) + T3.onAccount(own)), h('span', { class: 'oc-folder-more', 'aria-hidden': 'true' }, v.agents ? '\u2228' : '>')));
-      return [line, v.agents ? T3.agentCols({ rows, heads: ['Model' + T3.onAccount(own), 'Effort'], on: row ? row.id : a.model, efforts: row ? T3.effortsOf(row) : T3.EFFORTS, effort: a.effort, code: !row || T3.offersCode(row) ? { on: a.ultracode, set: x => pickAgent(c, { ultracode: x }) } : null,
-        onModel: x => { const r = pool.find(y => y.id === x); if (r) pickAgent(c, { model: r.model, provider: r.provider }); }, onEffort: x => { v.agents = false; pickAgent(c, { effort: x }); const b = v.under.querySelector('.oc-folder-pick'); if (b) b.focus({ preventScroll: true }); } }) : null];
+      const btn = Bots.button({ model: a.model, effort: a.effort, code: a.ultracode }, { id: 'chAgent-' + v.size, open: v.agents, words: agentWords(a) + T3.onAccount(own), name: T3.agentFor(a.model), more: 'Click to pick what this conversation goes on with, from Claude’s next turn', onclick: toggle });
+      return [h('div', { class: 'bt-line' }, btn), v.agents ? Bots.float(T3.agentCols({ rows, heads: ['Model' + T3.onAccount(own), 'Effort'], on: row ? row.id : a.model, efforts: row ? T3.effortsOf(row) : T3.EFFORTS, effort: a.effort, code: !row || T3.offersCode(row) ? { on: a.ultracode, set: x => pickAgent(c, { ultracode: x }) } : null,
+        onModel: x => { const r = pool.find(y => y.id === x); if (r) pickAgent(c, { model: r.model, provider: r.provider }); }, onEffort: x => { v.agents = false; pickAgent(c, { effort: x }); const b = v.under.querySelector('.bt-chip'); if (b) b.focus({ preventScroll: true }); } }), btn, shut) : null];
     });
   }
   /* Send, or Stop while Claude works and nothing is typed (Round 2, M2, 14). */

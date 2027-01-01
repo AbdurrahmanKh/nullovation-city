@@ -235,7 +235,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         pg.click('#ocThreadSwap'); pg.wait_for_timeout(100)
         ok('which it does', tile()['note'] == 'its thread')
         pg.click('#ocThreadMore'); pg.click('#ocThreadSwap'); pg.wait_for_timeout(100)
-        pg.click('#ocAgentPick'); pg.click('.oc-agents [data-agent="claude-sonnet-5-6"]'); pg.wait_for_timeout(100)
+        pg.click('#ocAgentPick'); pg.click('.oc-agents [data-agent="claude-sonnet-5-6"]'); pg.wait_for_timeout(100); pg.keyboard.press('Escape')
         pg.click('.oc-panel .oc-tile[data-kind="t3"]'); pg.wait_for_timeout(300)
         s = sends()[0]
         ok('a new thread names no thread, and its agent, at the building\'s effort: Extra high, where a building starts (0.2.11)', 'thread' not in s and s['model'] == 'claude-sonnet-5-6' and s['effort'] == 'xhigh', s)

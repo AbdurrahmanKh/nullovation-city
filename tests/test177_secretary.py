@@ -3,7 +3,7 @@ you say, the leader your words belong to, your own + Task in her box, and what s
 no building's. Against a T3 held in memory; what came while you were away is test180."""
 import datetime, json
 from playwright.sync_api import sync_playwright
-from testkit import FILE, ROOT, SH, SOME, TEST_CITY, open_settings, close_settings, until
+from testkit import bot_words, FILE, ROOT, SH, SOME, TEST_CITY, open_settings, close_settings, until
 
 errors = []
 NOON = datetime.datetime.combine(datetime.date.today(), datetime.time(12))
@@ -92,7 +92,7 @@ with sync_playwright() as p:
     ok('the key left of 1 opens her panel at the right edge, the cursor in its box', is_on() and where() == 'chText-side' and s['r'] == 1920 and s['w'] == 440, [where(), s])
     ok('and the map ends where it begins', m['r'] == s['x'], [m, s])
     ok('a new talk shows no words of her own, only the box', text_in('.ch-text') == [] and text_in('.ch-acts') == [], text_in('.ch-in'))
-    ok('under the box + Task, and the agent a talk with her starts on', js("() => !!document.querySelector('#sidePanel #spTask')") and 'Sonnet 5.6' in ' '.join(text_in('.ch-agent')), text_in('.ch-agent'))
+    ok('under the box + Task, and the agent a talk with her starts on', js("() => !!document.querySelector('#sidePanel #spTask')") and 'Sonnet 5.6' in bot_words(pg, '#chAgent-side'), bot_words(pg, '#chAgent-side'))
     key()
     ok('with nothing typed the key closes it, and the focus goes back where it was', not is_on() and where() == 'btnAttack' and until(pg, "() => !document.querySelector('#sidePanel')", 2000) and box('#mapWrap')['r'] == 1920, [is_on(), where(), box('#mapWrap')])
     key(); pg.keyboard.type('a'); key()

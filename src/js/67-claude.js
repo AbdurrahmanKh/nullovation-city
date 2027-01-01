@@ -194,14 +194,14 @@ const OpenInClaude = (() => {
       }
       /* The agent and model a T3 send runs on, kept per building as its folder is (A2); a thread gone on in keeps its own.
          Since 0.2.11 the effort too, in the same list (T3 Models and Effort, Round 1, E1): the models on the left, the
-         effort on the right, the line naming both ("T3 agent: Claude Fable 5.2, High"). A model picked keeps the list
-         open for its effort; an effort picked closes it. T3's default names no model, so T3 keeps its own effort, and the
-         column stays, greyed, saying so (E3). Since 1.0.13 the models and each one's efforts are T3's own, and T3's default
-         names its model between brackets: "T3's default (Opus 5.5)". */
+         effort on the right. A model picked keeps the list open for its effort; an effort picked closes it. Since 1.0.13 the
+         models and each one's efforts are T3's own, and T3's default names its model between brackets: "T3's default (Opus
+         5.5)". The line is the model's bot, and the list floats at it (Pick the Model, Rounds 1 and 2). */
       if (withT3 && !t3why && !on) {
         const focusOn = sel => { const b = $(sel, panel); if (b) b.focus(); };
         kids.push(...T3.agentEls(p, f, { id: 'ocAgentPick', open: st.agents,
-          toggle: () => { st.agents = !st.agents; st.listing = false; render(); focusOn('#ocAgentPick'); },
+          toggle: () => { st.agents = !st.agents; st.listing = false; render(); focusOn(st.agents ? '.oc-agents .oc-folder-opt.on' : '#ocAgentPick'); },
+          shut: back => { st.agents = false; render(); if (back) focusOn('#ocAgentPick'); },
           onModel: id => { render(); focusOn('.oc-agents [data-agent="' + id + '"]'); },
           onEffort: () => { st.agents = false; render(); focusOn('#ocAgentPick'); },
           onCode: () => { render(); focusOn('.oc-agents [data-ultra]'); } }));

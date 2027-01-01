@@ -7,7 +7,7 @@ asks Claude for a new one, Conversations shows the past ones. With a Claude fold
 file written by hand."""
 import json, re
 from playwright.sync_api import sync_playwright
-from testkit import FILE, TESTS, SHOTS, TEST_CITY, SAMPLE, until, open_settings, close_settings, ready
+from testkit import bot_words, FILE, TESTS, SHOTS, TEST_CITY, SAMPLE, until, open_settings, close_settings, ready
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:600] + ')'))
@@ -100,7 +100,7 @@ with sync_playwright() as p:
     ok('Conversations opens its panel: nothing said yet, no arrows, and none of its settings', has('#cafePanel') and bool(text('#cafePanelState')) and not has('.cafe-nav') and not has('.modal #pvSignOn') and not has('.modal #cafeTakeDown'))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
     click_cafe('right'); pg.click('.wheel .wheel-item[data-act="Settings"]'); pg.wait_for_timeout(400)
-    ok('Settings opens its own: the hour, the model and the effort, its sign, and Take it down', ev("() => document.querySelector('#cafeOwnHour').value") == '08:00' and ev("() => document.querySelector('#cafeOwnModel').value") == 'claude-sonnet-5-6' and has('#cafeSettings #pvSignOn') and has('#cafeSettings #cafeTakeDown'))
+    ok('Settings opens its own: the hour, the model and the effort, its sign, and Take it down', ev("() => document.querySelector('#cafeOwnHour').value") == '08:00' and bot_words(pg, '#cafeOwnModel') == 'Sonnet 5.6, Medium' and has('#cafeSettings #pvSignOn') and has('#cafeSettings #cafeTakeDown'))
     pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
 
     # ---------- New project's picker has them too, folded ----------
@@ -318,8 +318,13 @@ with sync_playwright() as p:
 
     # ---------- Settings, T3: the hour and the model ----------
     open_settings(pg, 't3'); pg.wait_for_timeout(300)
-    ok('Settings, T3 has the cafe: when Claude writes its talk, and on what', has('#cafeSet') and ev("() => document.querySelector('#cafeHour').value") == '08:00' and ev("() => document.querySelector('#cafeModel').value") == 'claude-sonnet-5-6' and ev("() => [...document.querySelectorAll('#cafeEffort option')].map(o => o.textContent)") == ['Medium', 'High', 'Extra high', 'Max'])
-    pg.fill('#cafeHour', '07:30'); pg.dispatch_event('#cafeHour', 'change'); pg.select_option('#cafeModel', 'claude-haiku-5-5'); pg.select_option('#cafeEffort', 'high'); pg.wait_for_timeout(500)
+    ok('Settings, T3 has the cafe: when Claude writes its talk, and on what', has('#cafeSet') and ev("() => document.querySelector('#cafeHour').value") == '08:00' and bot_words(pg, '#cafeModel') == 'Sonnet 5.6, Medium')
+    pg.click('#cafeModel'); pg.wait_for_timeout(100)
+    ok('its bot opens the list, with no Low', ev("() => [...document.querySelectorAll('#cafeBot [data-effort]')].map(b => b.dataset.effort)") == ['medium', 'high', 'xhigh', 'max'])
+    pg.fill('#cafeHour', '07:30'); pg.dispatch_event('#cafeHour', 'change'); pg.keyboard.press('Escape'); pg.click('#cafeModel'); pg.click('#cafeBot [data-agent="claude-haiku-5-5"]'); pg.wait_for_timeout(150)
+    ok('a model picked keeps the list open for its effort, though Settings drew its rows again', ev("() => document.activeElement.dataset.agent") == 'claude-haiku-5-5')
+    pg.click('#cafeBot [data-effort="high"]'); pg.wait_for_timeout(500)
+    ok('an effort closes it, the focus back on the bot', not has('#cafeBot .oc-agents') and ev("() => document.activeElement.id") == 'cafeModel')
     told = files(r'^t3/cafe\.json$')[0]
     ok('a change is kept with the city and told to the watcher', ev("() => DB.city.cafeHour") == '07:30' and ev("() => DB.city.cafeAgent") == {'model': 'claude-haiku-5-5', 'effort': 'high'} and (told['hour'], told['model'], told['effort']) == ('07:30', 'claude-haiku-5-5', 'high'), told)
     pg.screenshot(path=str(SHOTS / 'test148_settings.png'))
@@ -331,9 +336,9 @@ with sync_playwright() as p:
     pg.reload(); ready(pg, 2400)
     ok('after a reload the cafe stands where it stood, with its talks, the hour, and what was heard', ev("() => DB.city.cafe && DB.city.cafe.plot") == was and ev("() => DB.city.cafeTalks.length") == n and ev("() => DB.city.cafeHour") == '07:30' and state()['heard'] == heard and ev("() => getLeader('ld_hana').talks") == 'Short sentences. Never gushes.', state())
     ev("() => MapView.select('cafe')"); pg.wait_for_timeout(500); pg.click('#cafeGear'); pg.wait_for_timeout(400)
-    ok('the gear on its card opens its settings, with what Settings, T3 changed', ev("() => [document.querySelector('#cafeOwnHour').value, document.querySelector('#cafeOwnModel').value, document.querySelector('#cafeOwnEffort').value]") == ['07:30', 'claude-haiku-5-5', 'high'])
+    ok('the gear on its card opens its settings, with what Settings, T3 changed', ev("() => document.querySelector('#cafeOwnHour').value") == '07:30' and bot_words(pg, '#cafeOwnModel') == 'Haiku 5.5, High')
     pg.screenshot(path=str(SHOTS / 'test148_own_settings.png'))
-    pg.fill('#cafeOwnHour', '09:15'); pg.dispatch_event('#cafeOwnHour', 'change'); pg.select_option('#cafeOwnEffort', 'max')
+    pg.fill('#cafeOwnHour', '09:15'); pg.dispatch_event('#cafeOwnHour', 'change'); pg.click('#cafeOwnModel'); pg.click('#cafeOwnBot [data-effort="max"]')
     ok('and a change there is kept the same way', ev("() => [DB.city.cafeHour, DB.city.cafeAgent.effort]") == ['09:15', 'max'])
     pg.click('#cafeTakeDown'); pg.wait_for_timeout(500)
     ok('Take it down takes it off the map, its conversations kept, with Undo', ev("() => DB.city.cafe === null") and ev("() => DB.city.cafeTalks.length") == n and not has('#cafeSettings'), toast())

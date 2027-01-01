@@ -10,7 +10,7 @@ read. The conversations are files the T3 watcher writes (test142 has the watcher
 by hand, with the Claude folder held in memory."""
 import datetime, importlib.util, json, pathlib, re, sys
 from playwright.sync_api import sync_playwright
-from testkit import SOME, FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until, work_dir
+from testkit import bot_words, SOME, FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until, work_dir
 
 errors = []
 NOON = datetime.datetime.combine(datetime.date.today(), datetime.time(12))
@@ -314,7 +314,7 @@ with sync_playwright() as p:
 
     # ---------- the model a conversation goes on with (M2, 15) ----------
     pick('t:mcp:beds'); clear()
-    line = lambda w='mid': js("w => { const b = document.querySelector('#chAgent-' + w); return b && b.textContent.replace(/\\s+/g, ' ').trim(); }", w)
+    line = lambda w='mid': bot_words(pg, '#chAgent-' + w)
     ok(f'under the box, what the conversation runs on ({line()})', 'Opus 5.6, High' in line(), line())
     pg.click('#chAgent-mid'); pg.wait_for_timeout(80)
     opts = js("() => [...document.querySelectorAll('#pvLeader .ch-agent .oc-folder-opt')].map(b => [b.textContent.replace(/\\s+/g, ' ').trim(), b.classList.contains('on')])")
@@ -340,7 +340,7 @@ with sync_playwright() as p:
     js("() => [...document.querySelectorAll('#pvLeader .oc-folder-opt')].find(b => b.textContent.trim() === 'Max').click()"); until(pg, "() => [...window.__sub.keys()].some(k => k.startsWith('t3/chat-ask-'))", 3000)
     a = sends('chat-ask')
     ok('a model picked for it names its own account, never the one the city is on', len(a) == 1 and (a[0].get('provider'), a[0].get('model')) == ('claudeAgent', 'claude-sonnet-5-6'), a)
-    chat('mcp:beds', BEDS, beds3, 'running', 2, asked={'id': a[0]['id'], 'do': 'agent', 'ok': False, 'at': now, 'why': 'It runs on something else.'}); until(pg, "() => /Opus 5.6, High/.test(document.querySelector('#chAgent-mid').textContent)", 4000)
+    chat('mcp:beds', BEDS, beds3, 'running', 2, asked={'id': a[0]['id'], 'do': 'agent', 'ok': False, 'at': now, 'why': 'It runs on something else.'}); until(pg, "() => /Opus 5.6, High/.test(document.querySelector('#chAgent-mid').getAttribute('aria-label'))", 4000)
     watch(threads()); until(pg, "() => !T3.account()", 4000)
     ok('with one Claude in T3 again, no account is named', 'Atlas' not in line() and 'Opus 5.6, High' in line() and js("() => T3.AGENTS.filter(a => a.provider).length") == 3, line())
 

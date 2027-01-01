@@ -1075,15 +1075,19 @@ const Attack = (() => {
   const PARTS = {
     merge: { at: 'merge', as: 'As the tasks', tip: 'The merges run on the attack\u2019s agent', runs: 'The merges run as the tasks do. ' },
     review: { at: 'reviewer', as: 'As the tasks', tip: 'The reviews run on the attack\u2019s agent', runs: 'The reviews run as the tasks do. ' },
+    add: { at: 'adder', as: 'As the attack', tip: 'What you add runs on the attack\u2019s agent', runs: 'What you add runs as the whole attack does. ' },      // only for the attack it was picked in
   };
   /* The model and effort picked for a task, for the merges or the reviews: by you, or by the analysis. A model T3 no longer
      lists is the newest of its kind, as a building's own is. */
   function ownAgent(p, key) {
     const x = PARTS[key] ? planOf(p)[PARTS[key].at] : (planOf(p).agents || {})[key], a = x ? T3.resolve(x.model) : null;
-    if (!a || !a.provider) return null;
-    return { a, effort: T3.effortsOf(a).find(e => e.id === x.effort) || T3.effortOf(p, a), code: !!x.ultracode && T3.offersCode(a), own: !!x.own };
+    if (!a || !a.provider || (key === 'add' && !(here() && here().a.id === x.to))) return null;
+    return { a, effort: T3.effortsOf(a).find(e => e.id === x.effort) || T3.effortOf(forTasks(p), a), code: !!x.ultracode && T3.offersCode(a), own: !!x.own };
   }
   const agentDoc = o => (o ? { provider: o.a.provider, model: o.a.model, ...(o.effort ? { effort: o.effort.id } : {}), ...(o.code ? { ultracode: true } : {}) } : {});
+  /* What every task of an attack runs on but those with a model of their own, and what an analysis runs on: each a pick of its
+     own, which changes neither the other nor Claude's panel (Pick the Model, Round 2, D1). */
+  const forTasks = p => T3.ownPick(p, 'attack'), forRead = p => T3.ownPick(p, 'analyze'), PICKS = { all: forTasks, read: forRead };
   const nameOn = (short, effort, code) => short + (effort ? ', ' + effort : '') + (code ? ', Ultracode' : '');
   /* Ultracode in an attack is picked by hand, on a task, the merges or the reviews (A2c), for this attack alone: once T3
      has it, it is off again (A2b). */
@@ -1095,65 +1099,62 @@ const Attack = (() => {
   }
   function dropCode(p, ids) {
     const plan = planOf(p), has = x => !!(x && x.ultracode);
-    if (!(has(plan.merge) || has(plan.reviewer) || ids.some(id => has((plan.agents || {})[id])))) return;
-    setPlan(p, x => { for (const o of [x.merge, x.reviewer, ...ids.map(id => (x.agents || {})[id])]) if (o) delete o.ultracode; });
+    if (!(has(plan.merge) || has(plan.reviewer) || has(plan.adder) || ids.some(id => has((plan.agents || {})[id])))) return;
+    setPlan(p, x => { for (const o of [x.merge, x.reviewer, x.adder, ...ids.map(id => (x.agents || {})[id])]) if (o) delete o.ultracode; });
   }
-  /* What a row says it runs on, before the attack: the model of its own, else the one its conversation has, else the
-     attack's. adding: the running attack's own. */
+  /* What a row says it runs on, before the attack: the model of its own, else (restOn) the one its conversation has, else the
+     attack's. adding: the running attack's own, or what is picked for all you add. x: what its bot shows. */
   function runsAs(p, key, t, adding) {
     const own = ownAgent(p, key);
-    if (own) return { label: nameOn(own.a.short, own.effort && own.effort.label, own.code), own: true, model: own.a.id, effort: own.effort ? own.effort.id : '', title: (own.own ? 'You picked it. ' : 'Claude\u2019s analysis picked it. ') + 'Click to change it' };
+    return own ? { label: nameOn(own.a.short, own.effort && own.effort.label, own.code), own: true, x: { model: own.a.model, effort: own.effort ? own.effort.id : '', code: own.code }, title: own.own ? 'You picked it. Click to change it' : 'Claude\u2019s analysis picked it. Click to change it' } : restOn(p, key, t, adding);
+  }
+  function restOn(p, key, t, adding) {
     const th = t ? goesOnIn(p, t) : null;
     if (th) {
       const w = T3.watchedThread(th.id), m = (w && T3.agentFor(w.model)) || (th.agent && th.agent !== 'default' ? th.agent : '');
-      return { label: m ? nameOn(m, th.effort ? T3.effortName(th.effort) : '', th.ultracode) : 'Its own model', title: 'Its conversation goes on with the model it has. Click to pick another: it keeps all it knows' };
+      return { label: m ? nameOn(m, th.effort ? T3.effortName(th.effort) : '', th.ultracode) : 'Its own model', x: { model: (w && w.model) || m, effort: th.effort || '', code: !!th.ultracode }, title: 'Its conversation goes on with the model it has. Click to pick another: it keeps all it knows' };
     }
-    const v = adding ? viewOf(here().a) : null, on = (v && v.on) || {}, b = T3.agentOf(p), f = OpenInClaude.folderFor(p), d = T3.defaultFor(f);
-    const label = v ? (on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort), on.ultracode) : 'T3\u2019s default') : b.provider ? nameOn(b.short, (T3.effortOf(p) || {}).label)
-      : d ? nameOn(T3.agentFor(d.model), T3.effortName(d.effort)) : 'T3\u2019s default';
-    return { label, title: (PARTS[key] ? PARTS[key].runs : 'It runs as the whole attack does. ') + 'Click to pick a model of its own' };
+    const title = (PARTS[key] ? PARTS[key].runs : 'It runs as the whole attack does. ') + 'Click to pick a model of its own';
+    if (adding && key !== 'add' && ownAgent(p, 'add')) return { ...runsAs(p, 'add', null, true), own: false, title };
+    const v = adding ? viewOf(here().a) : null, on = (v && v.on) || {};
+    if (v) return { label: on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort), on.ultracode) : 'T3\u2019s default', x: on.model ? { model: on.model, effort: on.effort || '', code: !!on.ultracode } : { ...T3.pickOf(null, here().a.folder).x }, title };
+    const at = T3.pickOf(forTasks(p), OpenInClaude.folderFor(p));
+    return { label: at.short, x: at.x, title };
   }
-  function agentChip(key, r, name) {
-    const on = st.agent === key;
-    return h('button', { class: 'atk-agent' + (r.own ? ' own' : '') + (on ? ' open' : ''), type: 'button', 'aria-expanded': String(on), 'data-key': 'ag-' + key, title: r.title, 'aria-label': 'The model of ' + name + ': ' + r.label,
-      onclick: () => { st.agent = on ? '' : key; draw(); if (!on) { focusIn('.atk-agents .oc-folder-opt.on') || focusIn('.atk-agents .oc-folder-opt'); reveal('.atk-agents'); } } },
-      h('span', { dir: 'auto' }, r.label), h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg(on ? 'caretD' : 'caretR', 8) }));
+  /* A model on a row or in the foot: its bot, and while open its list, floating at it. */
+  const chipOf = (key, r, name) => { const on = st.agent === key; return Bots.button(r.x || {}, { open: on, 'data-key': 'ag-' + key, cls: 'atk-agent' + (r.own ? ' own' : ''), of: 'The model of ' + name, words: r.label, name: r.label, more: r.title,
+    onclick: () => { st.agent = on ? '' : key; draw(); if (!on) focusIn('.atk-agents .oc-folder-opt.on') || focusIn('.atk-agents .oc-folder-opt'); } }); };
+  function agentChip(key, r, name, list = null) {
+    const btn = chipOf(key, r, name), box = st.agent === key && list ? list() : null;
+    return [btn, box ? Bots.float(box, btn, back => { if (back) closeAgent(key); else { st.agent = ''; draw(); } }) : null];
   }
   const closeAgent = key => { st.agent = ''; draw(); focusIn('[data-key="ag-' + CSS.escape(key) + '"]'); };
-  /* The list under its row: the models, then the efforts, as Open in Claude's. A model picked leaves it open for its effort;
-     Esc closes it before the panel. */
-  function agentList(key, cols) {
-    const box = h('div', { class: 'atk-agents', onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeAgent(key); } } }, T3.agentCols({ keys: 'al-', ...cols }));
+  /* The list: the models, then the efforts, as Open in Claude's. A model picked leaves it open for its effort. */
+  function agentList(cols) {
+    const box = h('div', { class: 'atk-agents' }, cols.nodeType ? cols : T3.agentCols({ keys: 'al-', ...cols }));
     arrowKeys(box, '.oc-folder-opt');                          // the lists move with the arrows, as Open in Claude's do
     return box;
   }
-  /* What every task runs on but those with a model of their own: the building's own T3 pick, as Open in Claude keeps it,
-     beside the merges' and the reviews', the same box and the same list (M2, 13). */
-  function allRunsOn(p) {
-    const b = T3.agentOf(p), e = b.provider ? T3.effortOf(p) : null, d = T3.defaultFor(OpenInClaude.folderFor(p));
-    return { label: b.provider ? nameOn(b.short, e && e.label) : d ? nameOn(T3.agentFor(d.model), T3.effortName(d.effort)) : 'T3\u2019s default', title: 'What every task runs on, but those with a model of their own. Click to change it' };
+  /* What every task runs on (all), and what Claude reads on (read): a pick as Open in Claude's, kept for the attack alone. */
+  function pickChip(p, key, name) {
+    const q = PICKS[key](p), f = OpenInClaude.folderFor(p), at = T3.pickOf(q, f);
+    return agentChip(key, { label: at.short, x: at.x, title: (key === 'all' ? 'What every task runs on, but those with a model of their own. ' : 'What Claude reads them on. ') + 'Click to change it' }, name, () => agentList(T3.pickCols(q, f, { keys: 'al-',
+      onModel: () => { if (T3.agentOf(q).provider) draw(); else closeAgent(key); }, onEffort: () => closeAgent(key) })));
   }
-  function allList(p) {
-    const f = OpenInClaude.folderFor(p), b = T3.agentOf(p), e = b.provider ? T3.effortOf(p) : null;
-    return agentList('all', { rows: T3.AGENTS.map(a => ({ id: a.id, label: T3.agentLabel(a, f), title: a.hint })), on: b.id, efforts: T3.effortsOf(b), effort: e ? e.id : '',
-      off: e ? null : { head: 'Effort: T3\u2019s setting', why: 'T3\u2019s default keeps the effort T3\u2019s settings give it' },
-      onModel: id => { T3.keepAgent(p, id); if (T3.agentOf(p).provider) draw(); else closeAgent('all'); }, onEffort: id => { T3.keepEffort(p, id); closeAgent('all'); } });
-  }
-  function modelsEl(p) {
-    const part = (name, chip) => h('span', { class: 'atk-model' }, h('b', null, name + ':'), chip);
-    return h('div', { class: 'atk-line atk-models' }, part('Tasks', agentChip('all', allRunsOn(p), 'the tasks')), part('Merges', agentChip('merge', runsAs(p, 'merge', null, false), 'the merges')),
-      boxOn(p, null) && reviewing() ? part('Reviews', agentChip('review', runsAs(p, 'review', null, false), 'the reviews')) : null);
-  }
-  function pickList(p, key, t) {
-    const own = ownAgent(p, key), rows = T3.AGENTS.filter(a => a.provider), th = t ? goesOnIn(p, t) : null;
-    const none = PARTS[key] ? { id: '', label: PARTS[key].as, title: PARTS[key].tip } : th ? { id: '', label: 'As it is', title: 'Its conversation keeps the model it has' } : { id: '', label: 'As the attack', title: 'It runs on the attack\u2019s agent' };
-    const put = x => setPlan(p, plan => { if (PARTS[key]) { if (x) plan[PARTS[key].at] = x; else delete plan[PARTS[key].at]; } else { plan.agents = plan.agents || {}; if (x) plan.agents[key] = x; else delete plan.agents[key]; } });
-    const code = own && own.code ? { ultracode: true } : {};
-    return agentList(key, { rows: [none, ...rows.map(a => ({ id: a.id, label: a.label, title: a.hint }))], on: own ? own.a.id : '', efforts: T3.effortsOf(own ? own.a : null), effort: own && own.effort ? own.effort.id : '',
-      off: own ? null : { head: 'Effort', why: 'Pick a model first' },
-      code: codeRow(own && own.a, !!(own && own.code), v => { put({ model: own.a.id, effort: own.effort ? own.effort.id : '', own: true, ...(v ? { ultracode: true } : {}) }); draw(); focusIn('.atk-agents [data-ultra]'); }),
-      onModel: id => { put(id ? { model: id, effort: own && own.effort ? own.effort.id : (T3.effortOf(p, T3.resolve(id)) || {}).id, own: true, ...code } : null); if (id) draw(); else closeAgent(key); },
-      onEffort: id => { put({ model: own.a.id, effort: id, own: true, ...code }); closeAgent(key); } });
+  /* A bot in the foot, between the words that say what it is for. */
+  const pairOf = (word, chip, after = '') => h('span', { class: 'bt-pick' }, h('span', { class: 'bt-w' }, word), chip, after ? h('span', { class: 'bt-w' }, after) : null);
+  /* A task's own, or the merges', the reviews' or what you add: as the rest first, then the models. An effort pressed first
+     takes the model it runs on now with it. */
+  function pickList(p, key, t, adding = false) {
+    const own = ownAgent(p, key), rest = restOn(p, key, t, adding), now = own ? own.a : T3.resolve((rest.x || {}).model || ''), a = now.provider ? now : null, at = own ? (own.effort ? own.effort.id : '') : (rest.x || {}).effort || '';
+    const label = PARTS[key] ? PARTS[key].as : t && goesOnIn(p, t) ? 'As it is' : 'As the attack', tip = PARTS[key] ? PARTS[key].tip : label === 'As it is' ? 'Its conversation keeps the model it has' : 'It runs on the attack\u2019s agent';
+    const put = x => setPlan(p, plan => { if (x && key === 'add') x.to = here().a.id; if (PARTS[key]) { if (x) plan[PARTS[key].at] = x; else delete plan[PARTS[key].at]; } else { plan.agents = plan.agents || {}; if (x) plan.agents[key] = x; else delete plan.agents[key]; } });
+    const code = own && own.code ? { ultracode: true } : {}, fit = m => (T3.effortsOf(m).some(e => e.id === at) ? at : (T3.effortOf(forTasks(p), m) || {}).id);
+    return agentList({ rows: [{ id: '', label, title: tip, bot: (rest.x || {}).model || '' }, ...T3.AGENTS.filter(y => y.provider).map(y => ({ id: y.id, label: y.label, title: y.hint }))], on: own ? own.a.id : '', efforts: T3.effortsOf(a), effort: at,
+      off: a ? null : { head: 'Effort', why: 'Pick a model first' },
+      code: codeRow(a, !!(own && own.code), v => { put({ model: a.id, ...(at ? { effort: at } : {}), own: true, ...(v ? { ultracode: true } : {}) }); draw(); focusIn('.atk-agents [data-ultra]'); }),
+      onModel: id => { put(id ? { model: id, effort: fit(T3.resolve(id)), own: true, ...code } : null); if (id) draw(); else closeAgent(key); },
+      onEffort: id => { put({ model: a.id, effort: id, own: true, ...code }); closeAgent(key); } });
   }
 
   /* A row of the running attack, or its merges: what it runs on, changed there (F1: "The model on the row works for every
@@ -1164,21 +1165,20 @@ const Attack = (() => {
     if (z && z.on && z.on.model) return { model: z.on.model, effort: z.on.effort || '', ultracode: !!z.on.ultracode };
     return { model: (w && w.model) || '', effort: '', ultracode: false };
   }
-  function runChip(key, z, name) {
+  function runChip(p, r, key, z, name, told) {
     const on = runningOnModel(key, z);
-    return agentChip('run:' + key, { label: on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort), on.ultracode) : 'T3\u2019s default', title: 'What it runs on. Click to change it: its conversation goes on with it from its next turn' }, name);
+    return agentChip('run:' + key, { label: on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort), on.ultracode) : 'T3\u2019s default', x: on.model ? { model: on.model, effort: on.effort, code: on.ultracode } : T3.pickOf(null, r.a.folder).x,
+      title: 'What it runs on. Click to change it: its conversation goes on with it from its next turn' }, name, () => runList(p, r, key, z, told));
   }
   function runList(p, r, key, z, name) {
-    const id = 'run:' + key;
-    if (st.agent !== id) return null;
-    const on = runningOnModel(key, z), a = on.model ? T3.resolve(on.model) : null, cur = a && a.provider ? a : null;
+    const id = 'run:' + key, on = runningOnModel(key, z), a = on.model ? T3.resolve(on.model) : null, cur = a && a.provider ? a : null;
     const send = async (m, e, done, code = on.ultracode && T3.offersCode(m)) => {
       if (!await T3.tune(runId(r.a), { do: 'agent', key, provider: m.provider, model: m.model, ...(e ? { effort: e } : {}), ...(code ? { ultracode: true } : {}) })) return;
       tuned.set(inOne(runId(r.a), key), { model: m.model, effort: e || '', ultracode: !!code, at: Date.now(), name });
       if (done) closeAgent(id); else draw();
     };
-    const list = T3.effortsOf(cur), fit = m => { const es = T3.effortsOf(m); return (es.find(e => e.id === on.effort) || es.find(e => e.id === (T3.effortOf(p, m) || {}).id) || es[0] || {}).id || ''; };
-    return agentList(id, { rows: T3.AGENTS.filter(x => x.provider).map(x => ({ id: x.id, label: x.label, title: x.hint })), on: cur ? cur.id : '', efforts: list, effort: on.effort,
+    const list = T3.effortsOf(cur), fit = m => { const es = T3.effortsOf(m); return (es.find(e => e.id === on.effort) || es.find(e => e.id === (T3.effortOf(forTasks(p), m) || {}).id) || es[0] || {}).id || ''; };
+    return agentList({ rows: T3.AGENTS.filter(x => x.provider).map(x => ({ id: x.id, label: x.label, title: x.hint })), on: cur ? cur.id : '', efforts: list, effort: on.effort,
       off: cur ? null : { head: 'Effort', why: 'Pick a model first' }, code: codeRow(cur, !!on.ultracode, v => send(cur, on.effort, false, v)), onModel: x => { const m = T3.resolve(x); send(m, fit(m), false); }, onEffort: e => send(cur, e, true) });
   }
   /* The watcher's word on a model asked for: on it now, or why T3 would not, said once. */
@@ -1230,7 +1230,7 @@ const Attack = (() => {
     if (!p || whyNotRead(p)) return;
     const list = toRead(p);
     ticks.set(p.id, [...st.picked]); switched = Date.now(); st.agent = '';
-    sendRead({ project: p, folder: OpenInClaude.folderFor(p), text: analysisText(p, list), title: 'Attack analysis: ' + p.name, kind: 'analysis', tasks: list.map(t => t.id) });
+    sendRead({ project: p, folder: OpenInClaude.folderFor(p), text: analysisText(p, list), title: 'Attack analysis: ' + p.name, kind: 'analysis', tasks: list.map(t => t.id), as: forRead(p) });
   }
   /* The analysis goes to T3, its building locked from here: pressed, or sent again once T3 is open (Send it, on one held
      while it was closed). */
@@ -1260,7 +1260,7 @@ const Attack = (() => {
      until the watcher says which of them it took (takeRuns). Its own branches end with the attack's name, so a second one on
      the same day never meets those of the first. */
   async function sendTake(p, { kind, tasks, read }) {
-    const pid = p.id, folder = OpenInClaude.folderFor(p), id = newRun(), tail = '-' + id.slice(-4), agent = T3.agentOf(p), effort = agent.provider ? T3.effortOf(p) : null;
+    const pid = p.id, folder = OpenInClaude.folderFor(p), id = newRun(), tail = '-' + id.slice(-4), agent = T3.agentOf(forTasks(p)), effort = agent.provider ? T3.effortOf(forTasks(p)) : null;
     if (!tasks.length || lockOf(p) || runningOn(p)) return false;
     const s = { at: Date.now(), ids: tasks.map(t => t.id), one: { id, kind } }, merge = ownAgent(p, 'merge');
     const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, ...(effort ? { effort: effort.id } : {}) } : {}), ...(merge ? { merge: agentDoc(merge) } : {}),
@@ -1423,10 +1423,23 @@ const Attack = (() => {
     return e ? { model: up ? b.id : x.model, effort: e.id } : { model: up ? b.id : x.model, ...(ok[0] ? { effort: ok[0].id } : {}) };
   }
   const leastWords = () => nameOn(least().a.short, T3.effortName(least().effort));
+  /* Its list: what Claude may not suggest is gray and struck through, as the pointer or the focus moves and as it is picked,
+     with the same in words under it (his note: "so when I hover on the model, everything else that won't be suggested must
+     be strike through and gray"). */
   function leastList() {
-    const m = least(), put = x => { DB.city.analyzeMin = { ...DB.city.analyzeMin, ...x }; persistSoon(); };
-    return agentList('least', { heads: ['Lightest model', 'Lowest effort'], rows: models().map(a => ({ id: a.id, label: a.label, title: 'Claude picks nothing lighter than ' + a.short })), on: m.a.id, efforts: T3.EFFORTS, effort: m.effort,
+    const m = least(), put = x => { DB.city.analyzeMin = { ...DB.city.analyzeMin, ...x }; persistSoon(); }, all = models(), and = (l, w) => (l.length > 1 ? l.slice(0, -1).join(', ') + ' ' + w + ' ' + l[l.length - 1] : l[0]);
+    const box = agentList({ heads: ['Lightest model', 'Lowest effort'], rows: all.map(a => ({ id: a.id, label: a.label, title: 'Claude picks nothing lighter than ' + a.short })), on: m.a.id, efforts: T3.EFFORTS, effort: m.effort,
       onModel: id => { put({ model: id }); draw(); }, onEffort: id => { put({ effort: id }); closeAgent('least'); } });
+    const says = h('p', { class: 'atk-least-says' }), name = a => a.short.replace(/ [\d.]+$/, '');
+    const show = at => {
+      const a = (at && at.dataset.agent && all.find(x => x.id === at.dataset.agent)) || m.a, e = (at && at.dataset.effort) || m.effort, i = all.indexOf(a), k = step(e), last = T3.EFFORTS.length - 1, never = all.slice(i + 1);
+      for (const b of $$('.oc-folder-opt', box)) b.classList.toggle('out', b.dataset.agent ? all.findIndex(x => x.id === b.dataset.agent) > i : step(b.dataset.effort) < k);
+      says.textContent = 'Claude may suggest ' + and(all.slice(0, i + 1).map(name), 'or') + ', at ' + (k === last ? 'Max only' : k ? T3.effortName(e) + ' or higher' : 'any effort') + '.' + (never.length ? ' Never ' + and(never.map(name), 'or') + ', at any effort.' : '');
+    };
+    const on = e => show(e.target.closest('.oc-folder-opt'));
+    box.append(says); box.addEventListener('mouseover', on); box.addEventListener('focusin', on); box.addEventListener('mouseleave', () => show(null));
+    show(null);
+    return box;
   }
   /* What Claude is asked: enough by itself for a skill from before this version, whose references/analysis.md says more.
      r: the running attack these are added to (his task "Make the attacks always waves": "I would love to be able to analyze
@@ -1554,7 +1567,7 @@ const Attack = (() => {
     const { p, a } = r, list = readMore(r);
     ticks.set(p.id, [...st.picked]); switched = Date.now(); st.agent = '';
     for (const t of list) st.picked.delete(t.id);                // what Claude reads is not added by a press meanwhile
-    sendRead({ project: p, folder: a.folder, text: analysisText(p, list, r), title: 'Attack analysis: ' + p.name, kind: 'analysis', tasks: list.map(t => t.id), add: a.id });
+    sendRead({ project: p, folder: a.folder, text: analysisText(p, list, r), title: 'Attack analysis: ' + p.name, kind: 'analysis', tasks: list.map(t => t.id), add: a.id, as: forRead(p) });
   }
   /* Cancel: Claude stops, its conversation settles, and the rows are as they were, ticks and all. */
   function cancelMore(r) {
@@ -1663,12 +1676,11 @@ const Attack = (() => {
   const boxOn = (p, r) => !!(r ? r.a.review : planOf(p).review);
   function reviewBox(p, r) {
     const v = r ? viewOf(r.a) : null;
-    return h('span', { class: 'atk-extra' }, Reviews.button(p, r, boxAt), moreBtn('extra', '?', 'What Extra review is'), boxOn(p, r) && reviewing() && v ? runChip('review', { on: v.reviewer }, 'the reviews') : null);
+    return h('span', { class: 'atk-extra' }, Reviews.button(p, r, boxAt), moreBtn('extra', '?', 'What Extra review is'), boxOn(p, r) && reviewing() && v ? runChip(p, r, 'review', { on: v.reviewer }, 'the reviews', 'The next review') : null);
   }
   /* a small round button that opens what it explains, in place */
   const moreBtn = (what, sign, name) => h('button', { class: 'set-more', type: 'button', 'data-key': 'more-' + what, 'aria-expanded': String(opened.has(what)), 'aria-label': name, title: name, onclick: () => flip(what) }, sign);
   const flip = what => { if (!opened.delete(what)) opened.add(what); draw(); return opened.has(what); };
-  const reviewList = (p, r) => (!boxOn(p, r) || !reviewing() ? null : r ? (viewOf(r.a) ? runList(p, r, 'review', { on: viewOf(r.a).reviewer }, 'The next review') : null) : null);
 
   /* A place in the code, in the building's folder: a click opens it as a folder link does. Anything that is not a plain path
      in there stays words. */
@@ -1810,11 +1822,12 @@ const Attack = (() => {
   /* A run starts: an attack's first wave or a later one, or, adding, more tasks for the one at work. had: its tasks' rows in the
      wave they waited in. */
   async function start(p, a, tasks, adding = false, had = []) {
-    const id = runId(a), folder = a.folder, agent = T3.agentOf(p), effort = agent.provider ? T3.effortOf(p) : null;
+    const id = runId(a), folder = a.folder, agent = T3.agentOf(forTasks(p)), effort = agent.provider ? T3.effortOf(forTasks(p)) : null;
     const next = !adding && a.auto && tuning() ? laterOf(a).filter(w => waveTasks(p, w).some(pickable)) : [];
     const ask = asker(p, folder, [...tasks, ...next.flatMap(w => waveTasks(p, w))], new Set(a.tasks.map(x => x.key)), [...laterOf(a).flatMap(w => w.tasks), ...had]);
-    const asked = ask(tasks), then = carried(p, a, next, ask), whole = !adding && Reviews.looking() ? Reviews.wholeOf(p, a) : '';
+    const asked = ask(tasks), all = adding ? ownAgent(p, 'add') : null, then = carried(p, a, next, ask), whole = !adding && Reviews.looking() ? Reviews.wholeOf(p, a) : '';
     if (adding && a.waves) for (const x of asked) x.from = pull(a, x.t.id);     // one dragged in from a wave to come leaves it
+    if (all) for (const x of asked) if (!x.own && !x.thread) x.own = all;       // what you add, on the model picked for it; one with a conversation goes on with its own
     const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, ...(effort ? { effort: effort.id } : {}) } : {}),
       ...(!adding && ownAgent(p, 'merge') ? { merge: agentDoc(ownAgent(p, 'merge')) } : {}),
       ...(!adding && ownAgent(p, 'review') ? { reviewer: agentDoc(ownAgent(p, 'review')) } : {}), ...(!adding && a.review ? { review: true } : {}), ...(whole ? { whole } : {}), ...(!adding && id !== a.id ? { since: a.id } : {}), ...(!adding && a.readFirst ? { readFirst: true } : {}), tasks: asked.map(docOf),
@@ -2559,9 +2572,10 @@ const Attack = (() => {
           h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('close', 12) }), 'Cancel'));
     }
     const no = whyNotMore(r), list = no ? [] : readMore(r), some = list.some(t => st.picked.has(t.id));
-    return h('button', { class: 'btn btn-small atk-analyze', type: 'button', 'data-key': 'more-read', 'aria-disabled': String(!!no),
+    return h('span', { class: 'bt-pick atk-more-an' }, h('button', { class: 'btn btn-small atk-analyze', type: 'button', 'data-key': 'more-read', 'aria-disabled': String(!!no),
       title: no ? no + '.' : 'Claude reads ' + (list.length === 1 ? (some ? 'the ticked task' : 'this task') : (some ? 'the ' + list.length + ' ticked tasks' : 'these ' + list.length + ' tasks')) + ' with what the attack builds, in T3, and sorts ' + (list.length === 1 ? 'it' : 'them') + ' into its waves to come. It starts nothing',
-      onclick: () => { if (twice()) return; const why = whyNotMore(r); if (why) toast(why + '.', 'error'); else analyzeMore(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 13) }), 'Analyze');
+      onclick: () => { if (twice()) return; const why = whyNotMore(r); if (why) toast(why + '.', 'error'); else analyzeMore(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 13) }), 'Analyze'),
+      h('span', { class: 'bt-w' }, 'runs on'), pickChip(p, 'read', 'the analysis'));
   }
   /* What Claude sorted for an attack that starts its waves by itself, until he adds it: one press puts them in the waves to
      come and tells the watcher, which a file in the Claude folder alone never does. */
@@ -2680,10 +2694,9 @@ const Attack = (() => {
     const title = h('button', { class: 'atk-task-text', type: 'button', dir: 'auto', 'data-key': 't-' + t.id, title: 'Open this task', onclick: () => openTask(p, t) }, t.text);
     const meta = off ? h('span', { class: 'atk-task-meta' }, shiftTag(t, '', true), 'Done away from the screen') : leftMark(t);   // work an attack left on a branch: picked, it goes on from there (1.0.21)
     /* what it runs on, on a task picked and on one with a model of its own; its list opens under the row (1.0.23) */
-    const chip = !off && (on || ownAgent(p, t.id) || st.agent === t.id) ? agentChip(t.id, runsAs(p, t.id, t, adding), t.text) : null, who = Reviews.by(p, t, 20);
+    const chip = !off && (on || ownAgent(p, t.id) || st.agent === t.id) ? agentChip(t.id, runsAs(p, t.id, t, adding), t.text, () => pickList(p, t.id, t, adding)) : null, who = Reviews.by(p, t, 20);
     return h('li', { class: 'atk-task' + (on ? ' on' : '') + (off ? ' off' : ''), 'data-id': t.id }, box, wave ? h('span', { class: 'atk-g-n', title: 'In wave ' + wave.n + (wave.own ? ', ' + wave.own : ''), role: 'img', 'aria-label': 'In wave ' + wave.n }, String(wave.n)) : null,
-      h('span', { class: 'atk-task-body' }, who ? h('span', { class: 'rv-t' }, who, title) : title, meta, off ? null : waitEl(p, t, on)), chip, off ? null : roundCell(p, t),
-      chip && st.agent === t.id ? pickList(p, t.id, t) : null);
+      h('span', { class: 'atk-task-body' }, who ? h('span', { class: 'rv-t' }, who, title) : title, meta, off ? null : waitEl(p, t, on)), chip, off ? null : roundCell(p, t));
   }
   /* A task the analysis has waiting for another that is not built: which, and why. In gold once the order is against it, and
      nothing stops you: the other is in the same wave or a later one, or is not coming at all. */
@@ -2741,20 +2754,25 @@ const Attack = (() => {
       : h('button', { id: 'atkAnalyze', class: 'btn atk-analyze', type: 'button', 'aria-disabled': String(!!cantRead),
         title: cantRead ? cantRead + '.' : 'Claude reads ' + (n ? 'the ' + nRead + ' picked tasks' : 'all ' + nRead + ' open tasks') + ' together, in T3, and says which should wait for others. It starts nothing and changes nothing',
         onclick: () => { if (twice()) return; const no = whyNotRead(p); if (no) $('#atkWhy', view()).textContent = no + '.'; else if (planOf(p).hand && wavesOf(p).length) ask('read'); else analyze(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('claude', 14) }), 'Analyze');
-    const el = h('div', { class: 'atk-foot' + (lock ? ' locked' : '') }, folderLine, stays ? h('p', { class: 'atk-line atk-stays' }, stays) : null, adding ? null : modelsEl(p), adding ? null : st.agent === 'all' ? allList(p) : st.agent === 'merge' || (st.agent === 'review' && boxOn(p, null)) ? pickList(p, st.agent, null) : null, Usage.attackLine(),   // where Claude's session stands (1.0.18, D1)
-      h('div', { class: 'atk-go-row' },
-        h('button', { id: 'atkGo', class: 'btn btn-accent atk-go', type: 'button', 'aria-disabled': String(!!why), 'aria-describedby': 'atkWhy',
-          onclick: () => { if (!why) go(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('attack', 16, '#FFFFFF') }),
-          nums(adding ? (n ? 'Add ' + plural(n, 'task', 'tasks') : 'Add') + (several(here().a) ? ' to wave ' + waveNow(here().a).n : n ? '' : ' to the attack')
-            : sets.length > 1 ? 'Attack in ' + sets.length + ' waves' : sets.length && !sets[0].plain ? 'Attack wave ' + sets[0].n : sets.length ? 'Attack with ' + plural(sets[0].todos.length, 'task', 'tasks') : 'Attack')),
-        ...(adding && here().a.one ? [] : [reviewBox(p, adding ? here() : null), readBox(p, adding ? here() : null)]),
-        adding ? null : h('span', { class: 'atk-analyzes' }, read,
-          h('span', { class: 'atk-least' }, 'may pick'), agentChip('least', { label: leastWords() + ' and up', title: 'The lightest model and lowest effort Claude may pick when it analyzes. What you pick yourself can be anything. Click to change it' }, 'the least Claude may pick')),
-        h('p', { id: 'atkWhy', class: 'note atk-why', role: 'status' }, why || [order, also].filter(Boolean).join(' '))), adding && here().a.one ? null : Reviews.says(p, adding ? here() : null, opened.has('extra')),
+    /* A box for each thing to press, with the models it runs on in it (Pick the Model, Round 2, B1): Analyze, Extra review and
+       Attack, or for a running attack Extra review and Add. */
+    const goBtn = h('button', { id: 'atkGo', class: 'btn btn-accent atk-go', type: 'button', 'aria-disabled': String(!!why), 'aria-describedby': 'atkWhy',
+      onclick: () => { if (!why) go(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('attack', 16, '#FFFFFF') }),
+      nums(adding ? (n ? 'Add ' + plural(n, 'task', 'tasks') : 'Add') + (several(here().a) ? ' to wave ' + waveNow(here().a).n : n ? '' : ' to the attack')
+        : sets.length > 1 ? 'Attack in ' + sets.length + ' waves' : sets.length && !sets[0].plain ? 'Attack wave ' + sets[0].n : sets.length ? 'Attack with ' + plural(sets[0].todos.length, 'task', 'tasks') : 'Attack'));
+    const r = adding ? here() : null, one = !!r && !!r.a.one, v = r ? viewOf(r.a) : null, box = (head, ...rest) => h('div', { class: 'atk-box' }, h('div', { class: 'atk-box-b' }, head), rest);
+    const part = (key, name) => agentChip(key, runsAs(p, key, null, adding), name, () => pickList(p, key, null, adding));
+    const el = h('div', { class: 'atk-foot' + (lock ? ' locked' : '') }, folderLine, stays ? h('p', { class: 'atk-line atk-stays' }, stays) : null, Usage.attackLine(),   // where Claude's session stands (1.0.18, D1)
+      h('div', { class: 'atk-boxes' + (adding ? ' two' : '') },
+        adding ? null : box(read, pairOf('runs on', pickChip(p, 'read', 'the analysis')),
+          pairOf('may suggest', agentChip('least', { label: leastWords() + ' and up', x: { model: least().a.model, effort: least().effort }, title: 'The lightest model and lowest effort Claude may suggest when it analyzes. What you pick yourself can be anything. Click to change it' }, 'the least Claude may suggest', leastList), 'and up')),
+        one ? null : box([Reviews.button(p, r, boxAt), moreBtn('extra', '?', 'What Extra review is')],
+          !boxOn(p, r) || !reviewing() ? null : !r ? pairOf('runs on', part('review', 'the reviews')) : v ? pairOf('runs on', runChip(p, r, 'review', { on: v.reviewer }, 'the reviews', 'The next review')) : null),
+        box(goBtn, adding ? pairOf('runs on', part('add', 'what you add')) : [pairOf('tasks', pickChip(p, 'all', 'the tasks')), pairOf('merges', part('merge', 'the merges'))], one ? null : readBox(p, r))),
+      h('p', { id: 'atkWhy', class: 'note atk-why', role: 'status' }, why || [order, also].filter(Boolean).join(' ')), one ? null : Reviews.says(p, r, opened.has('extra')),
       /* waves of his own: a warning first (B2, his note) */
-      !adding && sure === 'read' && !cantRead ? sureEl('read', 'Claude sorts them all again, and its waves take the place of yours. You can bring yours back.', 'Analyze', () => { sure = ''; analyze(); draw(); focusIn('#atkAnalyze'); }, '#atkAnalyze') : null,
-      adding && here().a.one ? null : reviewList(p, adding ? here() : null), !adding && st.agent === 'least' ? leastList() : null);
-    if (lock) for (const e of $$(':scope > *, .atk-go-row > *, .atk-analyzes > *', el)) if (!e.contains(read)) e.inert = true;
+      !adding && sure === 'read' && !cantRead ? sureEl('read', 'Claude sorts them all again, and its waves take the place of yours. You can bring yours back.', 'Analyze', () => { sure = ''; analyze(); draw(); focusIn('#atkAnalyze'); }, '#atkAnalyze') : null);
+    if (lock) for (const e of $$(':scope > *, .atk-box, .atk-box > *', el)) if (!e.contains(read) && !e.parentNode.closest('[inert]')) e.inert = true;
     return el;
   }
 
@@ -2788,7 +2806,7 @@ const Attack = (() => {
   function rowEl(r, { x, s, t }, v, env = v && v.env) {
     const { p, a } = r, vt = v && v.tasks.find(y => y.key === x.key), src = v && (v.merge || {}).current === x.key ? v.merge : vt;
     const canTune = tuning() && !!vt && !x.merged && !x.let && !['merged', 'let', 'letting', 'failed', 'merging'].includes(vt.state) && !stopping(v);
-    const acts = [actBtn(x.key, s, src), s.notes ? notesBtn(p, a, x, v) : null, skipBtn(a, x.key, s, src)].filter(Boolean), lets = letBtn(a, x, s, v, vt), chip = canTune ? runChip(x.key, vt, x.title) : null, mag = Reviews.rowMag(r, x, vt), it = Reviews.askBtn(p, a, x);
+    const acts = [actBtn(x.key, s, src), s.notes ? notesBtn(p, a, x, v) : null, skipBtn(a, x.key, s, src)].filter(Boolean), lets = letBtn(a, x, s, v, vt), chip = canTune ? runChip(p, r, x.key, vt, x.title, x.title) : null, mag = Reviews.rowMag(r, x, vt), it = Reviews.askBtn(p, a, x);
     const waits = s.round && t && t.round, ticked = s.tone === 'merged' && !!t && t.done;
     if (looking && t && looking === t.id && !waits) looking = '';
     return h('li', { class: 'atk-row t-' + s.tone + (ticked ? ' ticked' : ''), 'data-row': x.key },
@@ -2796,7 +2814,7 @@ const Attack = (() => {
       h('span', { class: 'atk-row-text' },
         h('span', { class: 'atk-row-top' }, t ? h('button', { class: 'atk-row-title', type: 'button', dir: 'auto', 'data-key': 'r-' + t.id, title: (ticked ? 'Ticked off. ' : '') + 'Open this task. Its branch: ' + x.branch, onclick: () => openTask(p, t) }, x.title)
           : h('span', { class: 'atk-row-title', dir: 'auto', title: 'Its branch: ' + x.branch }, x.title), lets || chip || mag || it ? h('span', { class: 'atk-row-side' }, lets, chip, mag, it) : null),
-        chip ? runList(p, r, x.key, vt, x.title) : null, nowEl(s),
+        nowEl(s),
         s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, s.then ? h('span', { class: 'atk-state-why atk-state-then', dir: 'auto' }, s.then) : null, Reviews.rowLine(p, a, x), acts.length ? h('span', { class: 'atk-acts' }, acts) : null,
         sure === x.key && vt && !x.let && !x.merged ? sureEl(x.key, letWords(a, x, s, v), 'Let it go', () => letGo(x.key, src), '[data-key="let-' + CSS.escape(x.key) + '"]')
           : sure === x.key && v && a.one && x.merged && !x.out ? sureEl(x.key, OneClick.outWords(a), 'Take it out', () => { sure = ''; OneClick.press(r, 'out', x.key); draw(); view().focus({ preventScroll: true }); }, '[data-key="let-' + CSS.escape(x.key) + '"]') : null),
@@ -2908,8 +2926,7 @@ const Attack = (() => {
       const fs = v.state === 'finishing' ? finishState(v) : null, n = unpushed(a).length, tune = tuning(), title = Reviews.lastTitle(p, a), mag = !fs && Reviews.lastRun(p, a) ? Reviews.finalMag(r) : null;
       const s = { ...atRest(a, fs || { word: many ? 'After its last task' : 'After the last task', tone: 'wait', icon: 'clock' }), thread: m.thread };
       return h('li', { class: 'atk-row atk-last t-' + s.tone, 'data-row': 'finish' }, h('span', { class: 'atk-dot', 'aria-hidden': 'true' }),
-        h('span', { class: 'atk-row-text' }, h('span', { class: 'atk-row-top' }, h('span', { class: 'atk-row-title' }, nums(title)), tune || mag ? h('span', { class: 'atk-row-side' }, tune ? runChip('merge', m, 'the merges') : null, mag) : null),
-          tune ? runList(p, r, 'merge', m, 'The merge conversation') : null,
+        h('span', { class: 'atk-row-text' }, h('span', { class: 'atk-row-top' }, h('span', { class: 'atk-row-title' }, nums(title)), tune || mag ? h('span', { class: 'atk-row-side' }, tune ? runChip(p, r, 'merge', m, 'the merges', 'The merge conversation') : null, mag) : null),
           h('span', { class: 'atk-state-why' }, n ? 'Nothing is pushed yet: ' + (n === 1 ? '1 commit waits' : n + ' commits wait') + ' on this PC' + (title === PLAIN_LAST ? '.' : ', for the tests and the review.') : 'Nothing is pushed before that.'),
           nowEl(s), Reviews.lastLine(p, a), s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, s.why) : null, s.act ? h('span', { class: 'atk-acts' }, actBtn('finish', s, f)) : null),
         tileOf(p, { key: 'finish', title: 'the merges' }, s, env));
@@ -2937,7 +2954,7 @@ const Attack = (() => {
   /* its foot while nothing is being added: where Claude's session stands, the button for more, and the attack's two boxes. A
      task of a wave to come dropped here leaves the attack. */
   function runFoot(r, rest) {
-    const { p, a } = r, foot = h('div', { class: 'atk-foot' }, a.one ? null : addsEl(r), Usage.attackLine(), h('div', { class: 'atk-go-row' }, addBtn(r), ...(rest || a.one ? [] : [reviewBox(p, r), readBox(p, r)])), ...(rest || a.one ? [] : [Reviews.says(p, r, opened.has('extra')), reviewList(p, r)]));       // both stay off for one its leader made: its branch waits for you anyway
+    const { p, a } = r, foot = h('div', { class: 'atk-foot' }, a.one ? null : addsEl(r), Usage.attackLine(), h('div', { class: 'atk-go-row' }, addBtn(r), ...(rest || a.one ? [] : [reviewBox(p, r), readBox(p, r)])), ...(rest || a.one ? [] : [Reviews.says(p, r, opened.has('extra'))]));       // both stay off for one its leader made: its branch waits for you anyway
     return a.waves && canSort(a) ? dropZone(foot, p, 'none') : foot;
   }
   /* All its waves, in order (A2): one that is done folded, with a tick; the one at work with how many of its tasks are merged
@@ -3034,7 +3051,7 @@ const Attack = (() => {
     b.addEventListener('click', () => toggle());
     view().addEventListener('pointerover', e => overRows(!!e.target.closest('.atk-rows, .atk-wall, .tk')));
     view().addEventListener('pointerleave', () => overRows(false));
-    view().addEventListener('focusin', e => { if (!drawing && e.target !== view() && e.target.matches(':focus-visible') && !e.target.closest('.atk-foot')) reveal(e.target); });     // Tab never ends under the foot (Attack UX: Methodical, Round 1, 12)
+    view().addEventListener('focusin', e => { if (!drawing && e.target !== view() && e.target.matches(':focus-visible') && !e.target.closest('.atk-foot, .bt-list')) reveal(e.target); });     // Tab never ends under the foot (Attack UX: Methodical, Round 1, 12)
     view().addEventListener('keydown', e => { if (/^Arrow/.test(e.key)) e.stopPropagation(); });   // the map's arrow keys would move the map
   }
 
