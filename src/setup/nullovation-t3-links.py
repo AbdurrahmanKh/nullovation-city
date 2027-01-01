@@ -220,7 +220,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, contextlib, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 26                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 27                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name

@@ -1,5 +1,16 @@
 # Changelog
 
+## 1.3.13 (2027-01-02)
+
+Pick which Claude account the city uses, in the Claude menu (his task "Let me pick which Claude account the city uses", Claude Account, Round 1).
+- **Claude account:** where T3 has two Claudes, the Claude menu, which opens from the gauge on the map's bar and from the airship, names the account the city is on, by T3's name. One press moves to the next one, at once.
+- **Everything the city starts follows it:** a send, a talk with a leader, your secretary, an attack's tasks, merges and reviews, Send later and the cafe. T3's default runs there too, with the default's model and effort.
+- **The model list** shows one of each kind for that account only. Until you pick, the city stays on T3's first Claude.
+- **A conversation that runs stays on the account it started on,** also when you go on in it or change its model. Its row and its model line say which.
+- **Usage:** each account's session and week are kept apart. The city shows those of the account it is on, and the other is one small line in the menu.
+- **The city never switches by itself,** and with one Claude in T3 nothing changes and no choice shows.
+- **The T3 setup has to run once more on the PC (27).**
+
 ## 1.3.12 (2027-01-02)
 
 A review tells how a big feature was built (his task "How it was built: explain a finished task the right way", How it was built, Rounds 1 and 2).

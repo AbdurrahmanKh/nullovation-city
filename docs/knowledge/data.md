@@ -67,8 +67,8 @@ Where the city is kept, the data model, storage keys, the data file, backups.
 | `nullovation-city:rockets` | Since 1.0.36, the push rockets waiting for their buildings, and the pushes that already had one (200 at most) |
 | `nullovation-city:t3Agent` | The agent and model a T3 send uses, by building, when it is not T3's default (0.1.87) |
 | `nullovation-city:t3Effort` | The effort a T3 send on a model uses, by building, when it is not Extra high (0.2.11) |
-| `nullovation-city:t3Models` | The Claude models T3 offers and its default models, as the watcher last said them, for when it is away (1.0.13); since 2 January 2027 T3's Claudes too, by name |
-| `nullovation-city:t3Account` | The Claude account the city is on, where T3 has two, as last picked or heard from the watcher; the pick itself is `t3/account.json` in the Claude folder (2 January 2027) |
+| `nullovation-city:t3Models` | The Claude models T3 offers and its default models, as the watcher last said them, for when it is away (1.0.13); since 1.3.13 T3's Claudes too, by name |
+| `nullovation-city:t3Account` | The Claude account the city is on, where T3 has two, as last picked or heard from the watcher; the pick itself is `t3/account.json` in the Claude folder (1.3.13) |
 | `nullovation-city:usage` | How much of Claude is used, as the T3 watcher last said it, for the next opening (1.0.18) |
 | `nullovation-city:t3Held` | Sends held while T3 is closed, by their id: the building's and task's ids, the folder, the message, the agent, effort and thread (0.3.32), and the tasks an analysis reads |
 | `nullovation-city:attackView` | `list` or `tracks`, how the Attack panel shows an attack |
