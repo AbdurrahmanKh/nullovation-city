@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.4 (2027-01-01)
+
+Each firefly is one small picture (his task "Draw each firefly as one small picture").
+- **One ready picture each,** where every firefly was four see-through squares drawn again every frame. The map takes about a third fewer drawing steps after dark.
+- **The glow** looks the same at 2x and 4x zoom, and differs by a shade at the others. Below 2x the picture is smoothed, so its bright middle does not drop out.
+
 ## 1.3.3 (2027-01-01)
 
 Which model an attack's push runs on (his task "Is the full test, then the push always on fable?").

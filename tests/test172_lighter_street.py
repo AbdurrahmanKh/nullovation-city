@@ -6,13 +6,13 @@ goes on where it stopped, with everything else still coming (C1). And the ceilin
 counted by its drawing calls, and the pass fails when a change takes it past the ceiling or brings a blend back.
 
 The ceilings are the test city's frame as this was built, with a third of room: about 600 drawing calls by day and
-1,130 at night with the whole city in view (1.2.0 drew about 1,030 and 1,550 with the map as it opens). Raise one
+790 at night (1,130 before each firefly was one picture) with the whole city in view (1.2.0 drew about 1,030 and 1,550 with the map as it opens). Raise one
 only knowingly, for something worth its cost."""
 import random
 from playwright.sync_api import sync_playwright
 from testkit import FILE, SH, TEST_CITY, SAMPLE, until, ready, fast_clock, pass_time, open_settings, close_settings
 
-CEILING_DAY, CEILING_NIGHT = 800, 1500               # drawing calls in one frame, the whole test city in view
+CEILING_DAY, CEILING_NIGHT = 800, 1050               # drawing calls in one frame, the whole test city in view
 BLENDS = 2                                           # the garbage truck's and the airship's shadows, one each, are all that may multiply
 
 errors = []
@@ -109,6 +109,9 @@ with sync_playwright() as p:
     ok(f'one frame at night stays under its ceiling: {night} drawing calls of at most {CEILING_NIGHT} (over {n} frames)', n >= 20 and 0 < night <= CEILING_NIGHT, night)
     ok(f'with no more multiplies than by day ({blends})', blends.get('multiply', 0) <= BLENDS, blends)
     pg.screenshot(path=str(SH / 't172-night.png'))
+    flies = ev("""() => { const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d'), all = Traffic.items().filter(q => q.kind === 'firefly');
+      const was = window.__n.calls; for (const q of all) q.draw(g); return [all.length, window.__n.calls - was]; }""")
+    ok(f'each firefly is one picture: {flies[1]} drawing calls for {flies[0]} of them', flies[0] > 0 and flies[1] == flies[0], flies)
 
     # ---------- A1: a shadow is a plain tint, the multiply's color on the sidewalk ----------
     SHADOW = """() => { const walk = worldColor('walk'), at = draw => { const c = document.createElement('canvas'); c.width = 40; c.height = 20; const g = c.getContext('2d', { willReadFrequently: true });

@@ -107,7 +107,27 @@ const Critters = (() => {
   }
 
   /* ---------- fireflies: after dark, a dozen over every park, drifting and blinking in gold ---------- */
-  const FLIES = 12, DUSK = 0.35;
+  const FLIES = 12, DUSK = 0.35, SHADES = 32;
+  /* One ready picture for each firefly, where each was four see-through squares drawn again every frame (1.3.3 and
+     before): two pixels to a map pixel, its middle at (3, 3), made once for each of 32 strengths of glow. */
+  const glows = [];
+  function glowArt(n) {
+    if (glows[n]) return glows[n];
+    const [c, g] = mkCanvas(7, 7), al = n / SHADES;
+    g.fillStyle = '#FFE38A';
+    g.globalAlpha = al * 0.16; g.fillRect(0, 1, 7, 5); g.fillRect(1, 0, 5, 7);
+    g.globalAlpha = al * 0.4; g.fillRect(2, 2, 3, 3);
+    g.globalAlpha = al; g.fillStyle = '#FFF8D6'; g.fillRect(3, 3, 1, 1);
+    return glows[n] = c;
+  }
+  /* Below two screen pixels to a map pixel the picture is smoothed: taken pixel by pixel, its bright middle, half a map
+     pixel wide, would drop out on the way down. */
+  function drawGlow(g, n, x, y) {
+    const was = g.imageSmoothingEnabled, t = g.getTransform();
+    g.imageSmoothingEnabled = Math.abs(t.a) < 2;
+    g.drawImage(glowArt(n), Math.round(x * 2) / 2 - 1.5, Math.round(y * 2) / 2 - 1.5, 3.5, 3.5);
+    g.imageSmoothingEnabled = was;
+  }
   function fireflies(L, now) {
     if (Light.t < DUSK) return [];
     const out = [], s = now / 1000, k0 = hashOf(L), dark = Math.min(1, (Light.t - DUSK) / (1 - DUSK) * 1.4);
@@ -116,15 +136,10 @@ const Critters = (() => {
       const a = 2 + 1.55 * Math.sin(s * (0.11 + k * 0.013) + ph), b = 2 + 1.55 * Math.sin(s * (0.087 + k * 0.011) + ph * 1.7);
       const alt = 5 + 3 * Math.sin(s * 0.7 + ph * 2.3), glow = Math.max(0, Math.sin(s * (1.1 + k * 0.17) + ph * 3)) ** 2;
       if (glow < 0.04) continue;
+      const shade = Math.round(glow * dark * SHADES);
+      if (!shade) continue;
       const [i, j] = lotPt(L, a, b);
-      out.push(item('firefly', i, j, 2, alt + 2, (g, x, y) => {
-        const X = Math.round(x * 2) / 2, Y = Math.round((y - alt) * 2) / 2, al = glow * dark;
-        g.fillStyle = '#FFE38A';
-        g.globalAlpha = al * 0.16; g.fillRect(X - 1.5, Y - 1, 3.5, 2.5); g.fillRect(X - 1, Y - 1.5, 2.5, 3.5);
-        g.globalAlpha = al * 0.4; g.fillRect(X - 0.5, Y - 0.5, 1.5, 1.5);
-        g.globalAlpha = al; g.fillStyle = '#FFF8D6'; g.fillRect(X, Y, 0.5, 0.5);
-        g.globalAlpha = 1;
-      }));
+      out.push(item('firefly', i, j, 2, alt + 2, (g, x, y) => drawGlow(g, shade, x, y - alt)));
     }
     return out;
   }
