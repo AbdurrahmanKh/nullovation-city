@@ -332,6 +332,7 @@ function addTaskLine(r) {
   const t = Object.assign(todo(r.title, msId), { due: r.due });
   if (r.repeat) t.repeat = r.repeat;
   if (r.shift) t.shift = r.shift;
+  if (r.description) t.description = r.description;
   p.todos.push(t);
   normalizeOrder(p);
   logActivity(p, 'Added todo: ' + t.text);

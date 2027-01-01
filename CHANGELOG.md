@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.5 (2027-01-01)
+
+Cafe meetings suggest only new tasks, each a whole one (his task "the tasks they suggest are stupid").
+- **Never a task you have:** Claude reads every task of the project first, open and done, and leaves out one in other words, a part of one, or one cut into steps. The skill's checker turns down one that reads like a task you have, and the city leaves out one by the same title.
+- **A description** stands under each next step, and the task made of it keeps it, also through the line over the map.
+- **Where it goes:** the next steps stand under their building, then each under its milestone with the pink flag. A press opens either one, and Make it a task puts the task there.
+- **The city's skill** is 0.1.35.
+
 ## 1.3.4 (2027-01-01)
 
 Each firefly is one small picture (his task "Draw each firefly as one small picture").

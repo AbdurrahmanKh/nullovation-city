@@ -12,6 +12,9 @@
    plays whole, once, when you go for a coffee (B1), before any break; the cafe plays it (46-cafe.js). A strip at the
    map's foot says how far it is, with the line before, Pause, the next line and an x (M1, 6). Over its lines then stands
    what came of it (A1): what they agree on, what they don't, and what they would do next, each with Make it a task (A1a).
+   A next step is a whole task (his task "the tasks they suggest are stupid"): a title, a description and the milestone it
+   goes into, shown under its building and that milestone. Never one the project has: Claude reads its tasks first, the
+   skill's checker turns down one that reads like one of them, and take leaves out one by the same title.
    The one Claude writes now, and the model used last, are kept in this browser (nullovation-city:cafeMeeting). */
 const Meeting = (() => {
   const KEY = 'nullovation-city:cafeMeeting', MOST = TALK_MAX.who, WAIT_MS = 40 * 60e3;
@@ -95,9 +98,11 @@ const Meeting = (() => {
       'For a skill that says nothing of a meeting, this is all of it:',
       '- At most ' + TALK_MAX.meeting + ' lines in all, each one or two short sentences under 200 characters, each by one leader. Stop earlier once there is no more to say.',
       '- Each speaks in its own voice, from its howItTalks, and each line brings a point: they answer each other, disagree where there is a reason to, and get somewhere. Never a report, and no list read aloud.',
-      '- Then what came of it, for me to read: agree, what they agree on; not, what they do not and who says what; next, what they would do next, each written as a task\'s title. At most 4 of each, one plain sentence each, and an empty list where there is nothing.',
-      '- The file: {"app": "nullovation-city", "kind": "cafe-meeting", "version": 1, "id": "' + m.id + '", "topic": "...", "project": "<the project it is about, by its name in the summary, or empty>", "lines": [{"by": "<a leader\'s name, exactly>", "text": "..."}], "agree": ["..."], "not": ["..."], "next": ["..."]}. Name it <YYYY-MM-DD-HHMM>-meeting.json. No em dash and no en dash.',
-      '- If the checker does not know a cafe-meeting file, write it into the inbox yourself: first as <name>.part, then rename it to <name>.json.', '',
+      '- Then what came of it, for me to read: agree, what they agree on; not, what they do not and who says what; next, what they would do next, each a new task for me. At most 4 of each, and an empty list where there is nothing.',
+      '- Before you write next, read every task of that project in the summary, open and done, with its description. Leave out a step that is one of them in other words, a part of one, or one turned into smaller steps' + (from ? ', the task this meeting comes from first of all' : '') + '. What they say about a task I have goes in agree or not, by its title. One new task, or none, is better than four I know.',
+      '- Each next has text, a title that starts with a verb; description, what is wrong now and what I would get, in 1 to 3 plain sentences that make sense to someone who never heard the meeting, with nothing made up; and milestone, the one of that project it fits best, by its exact name in the summary, or empty.',
+      '- The file: {"app": "nullovation-city", "kind": "cafe-meeting", "version": 1, "id": "' + m.id + '", "topic": "...", "project": "<the project it is about, by its name in the summary, or empty>", "lines": [{"by": "<a leader\'s name, exactly>", "text": "..."}], "agree": ["..."], "not": ["..."], "next": [{"text": "...", "description": "...", "milestone": "..."}]}. Name it <YYYY-MM-DD-HHMM>-meeting.json. No em dash and no en dash.',
+      '- If the checker does not know a cafe-meeting file, or wants each next as a plain sentence, write it into the inbox yourself: first as <name>.part, then rename it to <name>.json.', '',
       'Reply in one short line.'].join('\n');
   }
   async function start() {
@@ -137,13 +142,18 @@ const Meeting = (() => {
     if (Date.now() - m.over > QUIET_MS) { T3.settleThread(m.thread, true, 'the meeting'); failed(); }
   }
 
+  const same = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  /* What they would do next: a whole task each, a title alone from a skill of before. One the project has by that title, done or not, is none.
+     A picture the meeting's own task holds comes back by its full path, and is named as the city keeps it. */
+  const nextOf = (raw, p) => (Array.isArray(raw) ? raw : []).map(x => (typeof x === 'string' ? { text: x } : x && typeof x === 'object' ? { text: x.text, description: typeof x.description === 'string' ? Pictures.fromClaude(x.description) : '', milestone: x.milestone } : {}))
+    .filter(x => !(p && p.todos.some(t => same(t.text) === same(x.text))));
   /* A meeting from Claude, through the inbox: its speakers found by name, waiting at the cafe from then on. */
   function take(data) {
     const m = st.now && data.id === st.now.id ? st.now : null, byName = new Map(DB.leaders.map(l => [leaderName(l).trim().toLowerCase(), l.id]));
     const lines = (Array.isArray(data.lines) ? data.lines : []).map(l => ({ by: byName.get(String((l && l.by) || '').trim().toLowerCase()) || '', text: l && l.text })).filter(l => l.by);
     const from = m && taskNow(m), about = from ? from.p : DB.projects.find(p => p.name.trim().toLowerCase() === String(data.project || '').trim().toLowerCase());
     const got = readTalks([{ id: 'm' + Date.now().toString(36), at: Date.now(), exchanges: [{ lines }], meeting: { topic: m ? m.topic : data.topic, who: [...new Set(lines.map(l => l.by))], project: about ? about.id : '', task: from ? from.t.id : '',
-      came: { agree: data.agree, not: data.not, next: (Array.isArray(data.next) ? data.next : []).map(text => ({ text })) } } }]);
+      came: { agree: data.agree, not: data.not, next: nextOf(data.next, about) } } }]);
     if (!got.length || !got[0].meeting) return false;
     DB.city.cafeTalks = readTalks(DB.city.cafeTalks.concat(got));
     if (m) { if (m.thread) T3.settleThread(m.thread, true, 'the meeting'); st.now = null; save(); draft = blank(); }
@@ -181,23 +191,44 @@ const Meeting = (() => {
   }
 
   /* ---------- to read: what came of it, then their lines ---------- */
+  /* The task made of a next step, while it is there. */
+  const madeOf = x => { const p = x.task ? getProject(x.project) : null, t = p && p.todos.find(y => y.id === x.task); return t ? { p, t } : null; };
+  /* The milestone a next step goes into: the one Claude named, else the one of the task the meeting came from, else the
+     one at work now. Once it is a task, the one it is in. */
+  function homeOf(t, p, x) {
+    const made = madeOf(x); if (made) return made.p.milestones.find(m => m.id === made.t.milestoneId) || null;
+    const live = liveMilestones(p), from = p.todos.find(y => y.id === t.meeting.task), id = defaultMilestone(p);
+    return (x.milestone && live.find(m => same(m.name) === same(x.milestone))) || (from && live.find(m => m.id === from.milestoneId)) || live.find(m => m.id === id) || null;
+  }
   function makeTask(t, x) {
-    const p = getProject(t.meeting.project), from = p && p.todos.find(y => y.id === t.meeting.task);
-    if (!p) { Panel.close(); QuickAdd.open({ text: x.text }); return; }        // about no project: the line over the map, to say whose it is
-    const ms = from && liveMilestones(p).find(m => m.id === from.milestoneId), was = snapProject(p);
-    const made = addTaskLine({ p, msId: ms ? ms.id : defaultMilestone(p), title: x.text, due: '' });
+    const p = getProject(t.meeting.project);
+    if (!p) { Panel.close(); QuickAdd.open({ text: x.text, description: x.description }); return; }        // about no project: the line over the map, to say whose it is
+    const ms = homeOf(t, p, x), was = snapProject(p);
+    const made = addTaskLine({ p, msId: ms ? ms.id : null, title: x.text, description: x.description, due: '' });
     const keep = task => { const m = talk(t.id), y = m && m.meeting.came.next.find(z => z.text === x.text); if (y) { delete y.task; delete y.project; if (task) { y.task = task; y.project = p.id; } } persistSoon(); drawOpen(); };
     keep(made.id);
     toast('Task added: ' + made.text + '.', '', [{ label: 'Open', run: () => { Panel.close(); FullView.openTask(p.id, made.id); } }, { label: 'Undo', run: () => { restoreProject(p, was); changed(p); keep(''); toast('Took back the task.'); } }], { lead: Leaders.toastLead(p) });
   }
+  /* The next steps as the tasks Claude adds are shown (Milestone of an Added Task, Round 1): each milestone once, over its
+     own, and over them all, here where no building is open, the building they go to. Each opens on a press. */
+  function nextEls(t, row) {
+    const p = getProject(t.meeting.project), next = t.meeting.came.next;
+    if (!p) return [h('ul', null, ...next.map(row))];
+    const inMs = new Map([[null, []]]);
+    for (const x of next) { const m = homeOf(t, p, x); if (!inMs.has(m)) inMs.set(m, []); inMs.get(m).push(x); }
+    const head = (cls, icon, name, title, run) => h('button', { class: 'lc-att-ms ' + cls, type: 'button', title, onclick: () => { Panel.close(); run(); } }, icon, h('span', { dir: 'auto' }, name));
+    return [head('mt-home', null, p.name, 'Open this building', () => FullView.open(p.id)),
+      ...[...inMs].filter(([, xs]) => xs.length).flatMap(([m, xs]) => [m ? head('', h('span', { class: 'ms-flag', 'aria-hidden': 'true', html: iconSvg('flag', 12) }), m.name, 'Open this milestone', () => FullView.openMilestone(p.id, m.id)) : null, h('ul', null, ...xs.map(row))]).filter(Boolean)];
+  }
   function cameEl(t) {
     const c = t.meeting.came;
-    const part = (head, items, act) => (items.length ? [h('h4', null, head), h('ul', null, ...items.map(x => h('li', null, h('span', { dir: 'auto' }, act ? x.text : x), act ? act(x) : null)))] : []);
+    const part = (head, items) => (items.length ? [h('h4', null, head), h('ul', null, ...items.map(x => h('li', null, h('span', { dir: 'auto' }, x))))] : []);
     const btn = x => {
-      const p = x.task ? getProject(x.project) : null, there = p && p.todos.some(y => y.id === x.task);
-      return there ? h('button', { class: 'btn btn-small btn-quiet mt-task', type: 'button', onclick: () => { Panel.close(); FullView.openTask(p.id, x.task); } }, 'Open the task') : h('button', { class: 'btn btn-small mt-task', type: 'button', onclick: () => makeTask(t, x) }, 'Make it a task');
+      const there = madeOf(x), k = String(c.next.indexOf(x));
+      return there ? h('button', { class: 'btn btn-small btn-quiet mt-task', type: 'button', 'data-k': k, onclick: () => { Panel.close(); FullView.openTask(there.p.id, x.task); } }, 'Open the task') : h('button', { class: 'btn btn-small mt-task', type: 'button', 'data-k': k, onclick: () => makeTask(t, x) }, 'Make it a task');
     };
-    const kids = [...part('They agree', c.agree), ...part('They don\u2019t agree', c.not), ...part('What they would do next', c.next, btn)];
+    const row = x => h('li', null, h('div', { class: 'mt-next' }, h('span', { dir: 'auto' }, x.text), x.description ? h('p', { dir: 'auto' }, Pictures.without(x.description)) : null), btn(x));
+    const kids = [...part('They agree', c.agree), ...part('They don\u2019t agree', c.not), ...(c.next.length ? [h('h4', null, 'What they would do next'), ...nextEls(t, row)] : [])];
     return kids.length ? h('section', { class: 'mt-came' }, h('h3', null, 'What came of it'), ...kids) : null;
   }
   /* on a page of Conversations the day is between its arrows already */
@@ -210,7 +241,7 @@ const Meeting = (() => {
   }
   function open(id) { const t = talk(id); if (t) Panel.open('The meeting', [h('div', { class: 'cafe-panel mt-read' }, el(t))], 'cr cafe-pop'); }
   /* drawn again where it stands, in its own panel or among Conversations */
-  function drawOpen() { for (const s of $$('.cafe-talk')) { const t = talk(s.dataset.id); if (!t) continue; const a = document.activeElement, had = a && s.contains(a), n = el(t, !!s.closest('.cafe-page')); s.replaceWith(n); if (had) { const b = $('.mt-task', n); if (b) b.focus({ preventScroll: true }); } } }
+  function drawOpen() { for (const s of $$('.cafe-talk')) { const t = talk(s.dataset.id); if (!t) continue; const a = document.activeElement, had = a && s.contains(a), k = had && a.dataset.k, n = el(t, !!s.closest('.cafe-page')); s.replaceWith(n); if (had) { const b = $('.mt-task[data-k="' + k + '"]', n) || $('.mt-task', n); if (b) b.focus({ preventScroll: true }); } } }
 
   /* Hold a meeting about this, in a task's panel (E1) */
   const taskButton = (p, t) => (Cafe.built() && isOpenTask(t) ? h('button', { id: 'pvTaskMeet', class: 'btn btn-small btn-plain', type: 'button', title: 'Call leaders to the Nullovation Cafe to talk about it', onclick: () => form({ p, t }) }, iconEl('leader', 14), 'Hold a meeting about this') : null);

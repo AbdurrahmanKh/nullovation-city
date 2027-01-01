@@ -127,7 +127,7 @@ function readCafe(raw) {
    a leader (its id). The last 30 are kept, for Past conversations. */
 /* A meeting you called (Meetings at the Cafe, Round 1) is one talk more: all its lines in one exchange, 20 at most (B2),
    with what it was about, who came, the task it came from, and what came of it (A1); heard once it has played. */
-const TALK_MAX = { talks: 30, exchanges: 8, lines: 16, text: 280, meeting: 20, who: 6, topic: 400 };
+const TALK_MAX = { talks: 30, exchanges: 8, lines: 16, text: 280, meeting: 20, who: 6, topic: 400, desc: 2000 };
 function readMeeting(raw) {
   if (!raw || typeof raw !== 'object') return null;
   const id = v => (typeof v === 'string' ? v.slice(0, 80) : ''), words = (v, n) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, n) : '');
@@ -136,7 +136,7 @@ function readMeeting(raw) {
   if (!topic) return null;
   return { topic, who: [...new Set((Array.isArray(raw.who) ? raw.who : []).filter(x => typeof x === 'string' && x).map(id))].slice(0, TALK_MAX.who), project: id(raw.project), task: id(raw.task),
     came: { agree: list(came.agree).map(x => words(x, 300)).filter(Boolean), not: list(came.not).map(x => words(x, 300)).filter(Boolean),
-      next: list(came.next).map(x => ({ text: words(x && x.text, 200), ...(x && id(x.task) ? { project: id(x.project), task: id(x.task) } : {}) })).filter(x => x.text) } };
+      next: list(came.next).map(x => ({ text: words(x && x.text, 200), ...(x && typeof x.description === 'string' && x.description.trim() ? { description: x.description.trim().slice(0, TALK_MAX.desc) } : {}), ...(words(x && x.milestone, 120) ? { milestone: words(x.milestone, 120) } : {}), ...(x && id(x.task) ? { project: id(x.project), task: id(x.task) } : {}) })).filter(x => x.text) } };
 }
 function readTalks(raw) {
   const out = [], seen = new Set();

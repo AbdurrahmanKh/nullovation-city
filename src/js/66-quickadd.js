@@ -292,8 +292,9 @@ const QuickAdd = (() => {
     const r = taskLineHint(hint, input.value, opts());
     if (!r.ok) { if (!input.value.trim()) close(); return; }
     const text = input.value, p = r.p, had = new Set(p.milestones.map(m => m.id)), was = p.updatedAt, at = host;
+    if (extra && extra.title === r.title) { r.description = extra.description; extra = null; }
     const t = addTaskLine(r);
-    const info = { text, newMs: had.has(t.milestoneId) ? null : t.milestoneId, was };
+    const info = { text, newMs: had.has(t.milestoneId) ? null : t.milestoneId, was, more: r.description ? { title: t.text, description: r.description } : null };
     if (stay) {
       input.value = r.project ? '/' + markWord(p.name) + ' ' : '';
       input.setSelectionRange(input.value.length, input.value.length);
@@ -330,6 +331,7 @@ const QuickAdd = (() => {
     if (FullView.shows(p.id)) FullView.render();
     if (isOpen() && input.value.trim() && input.value !== info.stayValue) return;     // something new is being typed: leave it
     open({ text: info.text, host: at });
+    if (info.more) extra = info.more;
   }
 
   /* ---------- the box ---------- */
@@ -375,8 +377,10 @@ const QuickAdd = (() => {
      starts on it; Esc clears it, and adding uses it up (UX inspection, F4.5). A line that holds only what it opened
      with is no draft. */
   let draft = '', opened = '';
-  function open({ text = null, host: at = null } = {}) {
+  let extra = null;                                            // { title, description }: what a next step of a meeting says more, for as long as its title stays
+  function open({ text = null, host: at = null, description = '' } = {}) {
     if (!box) build();
+    if (description) extra = { title: text.trim(), description };
     if (box.isConnected && host !== at) close(false);         // open in the other place: what was typed comes along
     if (!box.isConnected) { host = at; prevFocus = at ? null : document.activeElement; (at ? at.el : $('#mapWrap')).append(box); thumbs.clear(); }
     if (typeof Wheel !== 'undefined') Wheel.close();

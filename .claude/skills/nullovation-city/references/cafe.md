@@ -80,8 +80,14 @@ A message that begins `# Cafe meeting` is one the user called: they say what it 
 2. **Who speaks:** everyone the message names, and nobody else. When it names nobody, pick 3 to 5 with something to say on it, by their role and buildings.
 3. **How they talk:** as themselves, from `howItTalks`, jokes and all, but each line brings a point. They answer each other, disagree where there is a reason to, and get somewhere. Never a report read aloud, and never everyone agreeing out of politeness.
 4. **Its length:** 20 lines at most, each one or two short sentences under 200 characters. Stop when there is no more to say.
-5. **What came of it,** which the user reads after: `agree`, what they agree on; `not`, what they don't and who says what; `next`, what they would do next, each worded as a task's title, since the user can turn it into one with a press. At most 4 of each, one plain sentence each; an empty list where there is nothing. Only what was said in the meeting.
-6. **The file:** `id` exactly as the message gives it, and `project` the project it is about, by its name in the summary (its tasks go there), or empty.
+5. **What came of it,** which the user reads after: `agree`, what they agree on; `not`, what they don't and who says what; `next`, what they would do next, each a new task the user can add with a press. At most 4 of each, `agree` and `not` one plain sentence each; an empty list where there is nothing. Only what was said in the meeting.
+6. **What goes in `next`:** the user's worst complaint is a suggestion they already have as a task.
+   - **Look first.** Before you write it, read every task of that project in `city/summary.json`, open and done, in every milestone, with its description.
+   - **Leave out** a step that is one of them in other words, a part of one, or one cut into smaller steps; with a meeting called from a task, that task first of all. What the leaders say about a task the user has goes in `agree` or `not`, by its title. The leaders know those tasks too: in their lines nobody brings one up as a new idea.
+   - **One new task, or none, is better than four they know.**
+   - **Each one whole:** `text`, a title that starts with a verb, under about 80 characters; `description`, as SKILL.md's Task descriptions says: what is wrong now and what the user would get, in 1 to 3 plain sentences that make sense to someone who never heard the meeting, with nothing made up and no leader quoted; `milestone`, the one of that project it fits best, by its exact name in the summary, or empty when none fits.
+   - The checker turns down one that reads like a task the project has. Leave it out; reword it only when it truly is other work.
+7. **The file:** `id` exactly as the message gives it, and `project` the project it is about, by its name in the summary (its tasks go there), or empty.
 
 ```json
 {
@@ -97,7 +103,9 @@ A message that begins `# Cafe meeting` is one the user called: they say what it 
   ],
   "agree": ["The beds sit on a grid."],
   "not": ["How wide the paths are. Gus Grimsby wants room for a barrow."],
-  "next": ["Try the grid on one bed first"]
+  "next": [
+    { "text": "Try the grid on one bed first", "description": "Nobody knows yet if a grid leaves room for the big plants. Plant one bed on it before the rest are moved, so a mistake costs one bed.", "milestone": "Layout" }
+  ]
 }
 ```
 

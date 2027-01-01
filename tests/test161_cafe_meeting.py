@@ -13,7 +13,8 @@ FAKE = re.search(r'FAKE = """(.*?)"""', (TESTS / 'test113_analyze.py').read_text
 CAFE_DIR = 'C:\\Claude\\cafe'
 LINES = [['Hana Harrow', 'Seeds like a line. A grid is many lines that get along.'], ['Gus Grimsby', 'Easier to sweep.'], ['Quill', 'Wide paths, or narrow ones?'], ['Gus Grimsby', 'Wide. I have a barrow.'], ['Hana Harrow', 'Then one bed first, and we look at it.']]
 MEET = {'app': 'nullovation-city', 'kind': 'cafe-meeting', 'version': 1, 'id': '', 'topic': 'From Claude', 'project': SAMPLE, 'lines': [{'by': a, 'text': t} for a, t in LINES],
-        'agree': ['The beds sit on a grid.'], 'not': ['How wide the paths are.'], 'next': ['Try the grid on one bed', 'Measure the barrow']}
+        'agree': ['The beds sit on a grid.'], 'not': ['How wide the paths are.'], 'next': [{'text': 'Try the grid on one bed', 'description': 'One bed first, so a mistake costs one bed.', 'milestone': 'Cafe walk'}, {'text': 'Measure the barrow', 'description': 'The paths have to let it by.', 'milestone': ''}]}
+HAD = 'Draw every bed from above'
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome')
@@ -36,13 +37,13 @@ with sync_playwright() as p:
     P = f"DB.projects.find(p => p.name === '{SAMPLE}')"
     ev(f"""() => {{ const p = {P}; const l = sanitizeLeaders([{{ id: 'ld_hana', name: 'Hana Harrow', role: 'Head Grower', color: '#74C997' }}])[0]; DB.leaders.push(l); p.leader = l.id;
       for (let k = 0; k < 6; k++) DB.leaders.push(sanitizeLeaders([{{ id: 'ld_x' + k, name: 'Extra ' + k }}])[0]);
-      const t = p.todos.find(t => !t.done); t.description = 'Beds of 4 by 6.'; DB.city.cafe = readCafe({{ plot: freePlots()[0] }}); persistNow(); MapView.invalidate(); }}""")
+      const t = p.todos.find(t => !t.done); t.description = 'Beds of 4 by 6.'; p.milestones.push({{ id: 'ms_walk', name: 'Cafe walk', collapsed: false }}); p.todos.push(Object.assign(todo('{HAD}', 'ms_walk'), {{ done: true, doneAt: 5 }})); DB.city.cafe = readCafe({{ plot: freePlots()[0] }}); persistNow(); MapView.invalidate(); }}""")
 
     # ---------- read back with care ----------
-    t = ev("""() => readTalks([{ id: 'm1', at: 1, heard: 'x', meeting: { topic: '  A   topic ', who: ['a', 'a', 7, 'b'], came: { agree: ['one', '', 4], next: [{ text: 'do it', task: 't9', project: 'p1' }, 'no'] } }, exchanges: [{ lines: Array.from({ length: 30 }, (_, k) => ({ by: 'a', text: 'l' + k })) }, { lines: [{ by: 'a', text: 'second' }] }] },
+    t = ev("""() => readTalks([{ id: 'm1', at: 1, heard: 'x', meeting: { topic: '  A   topic ', who: ['a', 'a', 7, 'b'], came: { agree: ['one', '', 4], next: [{ text: 'do it', task: 't9', project: 'p1' }, 'no', { text: 'more', description: ' why ', milestone: ' The  end ' }, { text: 'odd', description: 7, milestone: {} }] } }, exchanges: [{ lines: Array.from({ length: 30 }, (_, k) => ({ by: 'a', text: 'l' + k })) }, { lines: [{ by: 'a', text: 'second' }] }] },
       { id: 'm2', at: 2, meeting: { topic: '' }, exchanges: [{ lines: [{ by: 'a', text: 'x' }] }] }])""")
     ok('a meeting is read back with care: 20 lines in one exchange, its leaders once each, what came of it, not heard yet', len(t[0]['exchanges']) == 1 and len(t[0]['exchanges'][0]['lines']) == 20 and t[0]['meeting']['topic'] == 'A topic' and t[0]['meeting']['who'] == ['a', 'b'] and t[0]['heard'] is False
-       and t[0]['meeting']['came'] == {'agree': ['one'], 'not': [], 'next': [{'text': 'do it', 'project': 'p1', 'task': 't9'}]}, t[0])
+       and t[0]['meeting']['came'] == {'agree': ['one'], 'not': [], 'next': [{'text': 'do it', 'project': 'p1', 'task': 't9'}, {'text': 'more', 'description': 'why', 'milestone': 'The end'}, {'text': 'odd'}]}, t[0])
     ok('one with no topic is a plain talk', 'meeting' not in t[1], t[1])
 
     # ---------- the Claude folder, and a watcher ----------
@@ -93,12 +94,14 @@ with sync_playwright() as p:
     ev("""() => { DB.city.cafeTalks = readTalks([{ id: 'talk1', at: 5, exchanges: [{ lines: [{ by: 'gus', text: 'A break of theirs.' }, { by: 'quill', text: 'Is it?' }] }] }]); persistNow(); MapView.deselect(); const a = MapView.camState(); MapView.setCam({ x: a.x, y: a.y, z: 1 }); Cafe.tick(); }""")
     until(pg, lambda: state()['phase'] == 'gather', 5000)
     ok('a break gathers meanwhile', state()['phase'] == 'gather' and state()['meeting'] is None and 'cafe' in bub(), state())
-    ev("([d]) => { window.__subput('inbox/2026-12-31-2300-meeting.json', d); }", [{**MEET, 'id': now_()['id']}]); quiet(); ev("() => ClaudeWork.pollNow()")
+    ev("([d]) => { window.__subput('inbox/2026-12-31-2300-meeting.json', d); }", [{**MEET, 'id': now_()['id'], 'next': MEET['next'] + [{'text': HAD.upper() + '.', 'description': 'x', 'milestone': ''}, 'A title alone', {'text': 'Patch the bed', 'description': 'It leaks here: ![picture](<C:\\Claude\\pictures\\p-abcdef12.png>)'}]}]); quiet(); ev("() => ClaudeWork.pollNow()")
     until(pg, lambda: state()['meeting'], 5000)
     ok('the meeting arrives: its bubble takes the break\'s place, and the mug goes', state()['phase'] == 'gather' and bool(state()['meeting']) and bub() == ['meeting'], [state(), bub()])
     ok('its file is put away, its conversation asked to settle, and it says so', len(files(r'^inbox/done/')) == 1 and until(pg, lambda: any('th-1' in (x.get('settle') or []) for x in files(r'^t3/organize-')), 4000) and 'Hana' in toast(), toast())
     ok('the topic is the one he wrote, its building the one Claude named', ev("() => { const m = DB.city.cafeTalks.find(t => t.meeting).meeting; return [m.topic, getProject(m.project).name, m.who.length]; }") == ['Is a grid worth it?', SAMPLE, 3])
-    ev("() => Cafe.openPanel()"); pg.wait_for_timeout(300)
+    ok('a next step the project has as a task is left out, and a title alone is still taken', ev("() => DB.city.cafeTalks.find(t => t.meeting).meeting.came.next.map(x => x.text)") == [x['text'] for x in MEET['next']] + ['A title alone', 'Patch the bed'])
+    ok('a picture in a description comes back by its short name', ev("() => DB.city.cafeTalks.find(t => t.meeting).meeting.came.next[3].description") == 'It leaks here: ![picture](pictures/p-abcdef12.png)')
+    ev("() => { DB.city.cafeTalks.find(t => t.meeting).meeting.came.next.length = 2; Cafe.openPanel(); }"); pg.wait_for_timeout(300)
     ok('not heard yet, Conversations keeps its lines back, with a way to read it', ev("() => document.querySelectorAll('.cafe-talk .mt-came').length") == 0 and has('.mt-wait .linkish'))
     ok('it is a page of Conversations, named a meeting in the list of days', ev("() => document.querySelector('#cafePick').selectedOptions[0].textContent").endswith('meeting') and ev("() => document.querySelectorAll('#cafePanel .cafe-talk').length") == 1); pg.keyboard.press('Escape')
 
@@ -122,17 +125,29 @@ with sync_playwright() as p:
 
     # ---------- what came of it ----------
     pg.click('#mtCame'); pg.wait_for_timeout(400)
-    got = ev("() => [...document.querySelectorAll('.mt-came li > span')].map(e => e.textContent)")
-    ok('What came of it: what they agree on, what they do not, and what they would do next, over their lines', got == MEET['agree'] + MEET['not'] + MEET['next'] and ev("() => document.querySelectorAll('.mt-read .cafe-line').length") == 5 and not has('#mtStrip'), got)
+    got = ev("() => [...document.querySelectorAll('.mt-came li > span, .mt-next > span')].map(e => e.textContent)")
+    ok('What came of it: what they agree on, what they do not, and what they would do next, over their lines', got == MEET['agree'] + MEET['not'] + [x['text'] for x in MEET['next']] and ev("() => document.querySelectorAll('.mt-read .cafe-line').length") == 5 and not has('#mtStrip'), got)
     pg.screenshot(path=str(SHOTS / '1612-came.png'))
-    n = ev(f"() => {P}.todos.length"); quiet(); pg.click('.mt-task >> nth=0'); pg.wait_for_timeout(300)
+    home = ev(f"() => {{ const p = {P}, m = p.milestones.find(m => m.id === defaultMilestone(p)); return m.name; }}")
+    ok('the next steps stand under their building, then each under its milestone: the one Claude named, else the one at work', ev("() => [...document.querySelectorAll('.mt-came .lc-att-ms')].map(b => b.textContent)") == [SAMPLE, 'Cafe walk', home] and ev("() => [...document.querySelectorAll('.mt-next p')].map(e => e.textContent)") == [x['description'] for x in MEET['next']], ev("() => [...document.querySelectorAll('.mt-came .lc-att-ms')].map(b => b.textContent)"))
+    n = ev(f"() => {P}.todos.length"); quiet(); pg.click('.mt-task >> nth=1'); pg.wait_for_timeout(300)
+    ok('the second one made, the focus stays on its row', ev("() => [...document.querySelectorAll('.mt-task')].indexOf(document.activeElement)") == 1)
+    pg.evaluate("() => [...document.querySelectorAll('#toast .toast-act')].pop().click()"); pg.wait_for_timeout(300); quiet()
+    pg.click('.mt-task >> nth=0'); pg.wait_for_timeout(300)
     ok('Make it a task adds it to its building', ev(f"() => {P}.todos.length") == n + 1 and ev(f"() => {P}.todos.some(t => t.text === 'Try the grid on one bed')") and 'Try the grid' in toast(), toast())
+    ok('with its description, in the milestone it stood under', ev(f"() => {{ const t = {P}.todos.find(t => t.text === 'Try the grid on one bed'); return [t.description, t.milestoneId]; }}") == [MEET['next'][0]['description'], 'ms_walk'])
     ok('its row then opens it, the focus kept', ev("() => DB.city.cafeTalks.find(t => t.meeting).meeting.came.next[0].task") == ev(f"() => {P}.todos.find(t => t.text === 'Try the grid on one bed').id") and ev("() => document.activeElement.classList.contains('mt-task')"))
     pg.evaluate("() => [...document.querySelectorAll('#toast .toast-act')].pop().click()"); pg.wait_for_timeout(300)
     ok('Undo takes it back', ev(f"() => {P}.todos.length") == n and 'task' not in ev("() => DB.city.cafeTalks.find(t => t.meeting).meeting.came.next[0]"))
     ev("() => { DB.city.cafeTalks.find(t => t.meeting).meeting.project = ''; }"); pg.click('.mt-task >> nth=1'); pg.wait_for_timeout(400)
     ok('about no building, it goes on the line over the map, to say whose it is', ev("() => QuickAdd.isOpen ? QuickAdd.isOpen() : !!document.querySelector('.qa, #quickAdd')") and 'Measure the barrow' in ev("() => [...document.querySelectorAll('#mapWrap input')].map(i => i.value).join('|')"))
-    pg.keyboard.press('Escape'); pg.keyboard.press('Escape')
+    pg.click('#quickAddIn'); pg.keyboard.press('End'); pg.keyboard.type(' /' + SAMPLE.split()[0]); pg.wait_for_timeout(200); pg.keyboard.press('Enter'); pg.wait_for_timeout(200)
+    if has('#quickAddIn'): pg.keyboard.press('Enter'); pg.wait_for_timeout(300)
+    ok('and keeps its description there', ev("() => DB.projects.flatMap(p => p.todos).filter(t => t.text === 'Measure the barrow').map(t => t.description)") == [MEET['next'][1]['description']])
+    ev("() => { const t = DB.city.cafeTalks.find(t => t.meeting); t.meeting.project = " + P + ".id; Meeting.open(t.id); }"); pg.wait_for_timeout(300)
+    pg.click('.mt-came .lc-att-ms >> nth=1'); pg.wait_for_timeout(500)
+    ok('a press on a milestone opens it in its building', ev("() => FullView.isOpen()") and not has('.mt-came') and ev("() => [...document.querySelectorAll('input, textarea')].some(i => i.value === 'Cafe walk')"))
+    ev("() => FullView.close()")
     ev("() => { persistNow(); }"); pg.wait_for_timeout(400); pg.reload(); ready(pg, 1500)
     ok('after a reload it is there, heard, with what came of it', ev("() => { const t = DB.city.cafeTalks.find(t => t.meeting); return t && t.heard && t.meeting.came.next.length; }") == 2)
     ev("() => { Cafe._test.times(400, 6e5, 7e5, 0.3); }")
@@ -173,13 +188,14 @@ with sync_playwright() as p:
 d = pathlib.Path(work_dir('nc-meet-')); home = d / 'home'; city = d / 'Claude'
 (home / '.claude').mkdir(parents=True); (city / 'inbox').mkdir(parents=True); (city / 'city').mkdir()
 (home / '.claude' / 'nullovation-city.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 'claude-folder', 'folder': str(city), 'summary': str(city / 'city' / 'summary.json'), 'inbox': str(city / 'inbox')}), encoding='utf-8')
-(city / 'city' / 'summary.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 'city-summary', 'version': 1, 'leaders': [{'name': n} for n in ('Hana Harrow', 'Gus Grimsby', 'Quill')], 'projects': [{'name': SAMPLE}]}), encoding='utf-8')
+(city / 'city' / 'summary.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 'city-summary', 'version': 1, 'leaders': [{'name': n} for n in ('Hana Harrow', 'Gus Grimsby', 'Quill')], 'projects': [{'name': SAMPLE, 'milestones': [{'name': 'Cafe walk', 'open': [{'task': 'The pick model is all over the place'}], 'done': [HAD]}]}]}), encoding='utf-8')
 env = {**os.environ, 'HOME': str(home), 'USERPROFILE': str(home), 'PYTHONUTF8': '1'}
 def check(x, *a):
     f = d / 'm.json'; f.write_text(json.dumps(x), encoding='utf-8')
     r = subprocess.run([sys.executable, str(SKILLS / 'nullovation-city' / 'scripts' / 'check_plan.py'), *a, str(f)], capture_output=True, text=True, env=env, encoding='utf-8'); return r.returncode, r.stdout
 good = {**MEET, 'id': 'mt1'}
 ok('the checker takes a meeting', check(good)[0] == 0, check(good))
-bad = {'no id': {'id': ''}, 'a stranger': {'lines': good['lines'] + [{'by': 'Mayor Nobody', 'text': 'x'}]}, '21 lines': {'lines': good['lines'] * 5}, 'one line': {'lines': good['lines'][:1]}, 'no next': {'next': None}, 'five of one': {'agree': ['a'] * 5}, 'a long line': {'lines': good['lines'] + [{'by': 'Quill', 'text': 'x' * 281}]}, 'a dash': {'topic': 'a \u2014 b'}}
+bad = {'no id': {'id': ''}, 'a stranger': {'lines': good['lines'] + [{'by': 'Mayor Nobody', 'text': 'x'}]}, '21 lines': {'lines': good['lines'] * 5}, 'one line': {'lines': good['lines'][:1]}, 'no next': {'next': None}, 'five of one': {'agree': ['a'] * 5}, 'a next of a title alone': {'next': ['Measure the barrow']}, 'one with no description': {'next': [{'text': 'Measure the barrow'}]}, 'a milestone nobody has': {'next': [{**MEET['next'][0], 'milestone': 'Elsewhere'}]},
+       'a task it has, in other words': {'next': [{'text': 'Give picking a model one mark all over the city', 'description': 'x'}]}, 'one it has done': {'next': [{'text': HAD, 'description': 'x'}]}, 'a long line': {'lines': good['lines'] + [{'by': 'Quill', 'text': 'x' * 281}]}, 'a dash': {'topic': 'a \u2014 b'}}
 ok('and refuses ' + ', '.join(bad), all(check({**good, **v})[0] == 1 for v in bad.values()), {k: check({**good, **v}) for k, v in bad.items() if check({**good, **v})[0] != 1})
 ok('--send puts it in the inbox', check(good, '--send')[0] == 0 and len(list((city / 'inbox').glob('*.json'))) == 1)

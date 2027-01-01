@@ -702,6 +702,38 @@ def leader_names():
         return None
 
 
+def project_tasks(name):
+    """A project's tasks and milestones, from the city's summary: (every task's title, the milestones' names), or None
+    when it cannot be read or has no such project."""
+    try:
+        d = json.load(open(inbox_folder().parent / 'city' / 'summary.json', encoding='utf-8'))
+        p = next(p for p in d['projects'] if p['name'].strip().lower() == name.strip().lower())
+        ms = p.get('milestones') or []
+        return [t['task'] for m in ms for k in ('open', 'waiting') for t in m.get(k) or []] + [t for m in ms for t in m.get('done') or []], [m['name'] for m in ms if m['name'] != 'No milestone']
+    except Exception:
+        return None
+
+
+SMALL = set("a an the to of for in on at it its i my me when from and or with is be one all by as that this so let make give add new not every each up off out into which".split())
+
+
+def title_words(title):
+    """What a title is about: its words without the small ones and without their endings."""
+    return {re.sub(r'(ing|ed|es|s)$', '', w) for w in re.findall(r'\w+', title.lower().replace("'s", '').replace('\u2019s', '')) if w not in SMALL and len(w) > 1}
+
+
+def task_like(title, tasks):
+    """The task a title says again in other words, or None: the same title, or 3 words or more in common that are three
+    quarters of the shorter one's. Measured on the first 5 meetings: it finds the 4 they repeated, and nothing else."""
+    a = title_words(title)
+    for t in tasks:
+        b = title_words(t)
+        both = len(a & b)
+        if title.strip().lower() == t.strip().lower() or (both >= 3 and both >= 0.75 * min(len(a), len(b))):
+            return t
+    return None
+
+
 CAFE = {'meeting': 20, 'who': 6, 'came': 4, 'lines': 16, 'exchange': (2, 4), 'text': 280, 'talks': 700}
 
 
@@ -775,12 +807,31 @@ def check_meeting(data, errors, warnings):
         errors.append(f'{len(who)} leaders talk: {CAFE["who"]} at most')
     for k in ('agree', 'not', 'next'):
         v = data.get(k)
-        if not isinstance(v, list) or any(not isinstance(x, str) or not x.strip() for x in v):
-            errors.append(f'it needs "{k}", a list of plain sentences, empty when there is nothing')
+        if not isinstance(v, list):
+            errors.append(f'it needs "{k}", a list, empty when there is nothing')
+            continue
+        if k != 'next' and any(not isinstance(x, str) or not x.strip() for x in v):
+            errors.append(f'"{k}" is a list of plain sentences')
         elif len(v) > CAFE['came']:
             errors.append(f'"{k}" has {len(v)}: {CAFE["came"]} at most')
-    if not isinstance(data.get('project', ''), str):
+    project = data.get('project', '')
+    if not isinstance(project, str):
         errors.append('"project" is a project\'s name, or empty')
+        project = ''
+    has = project_tasks(project) if project.strip() else None
+    for i, x in enumerate(data['next'] if isinstance(data.get('next'), list) else []):
+        w = f'next {i + 1}'
+        if not isinstance(x, dict) or any(not isinstance(x.get(f), str) or not x[f].strip() for f in ('text', 'description')):
+            errors.append(f'{w} needs a "text", the task\'s title, and a "description", what it is and what it is for')
+            continue
+        ms = x.get('milestone', '')
+        if not isinstance(ms, str):
+            errors.append(f'{w}: "milestone" is a milestone\'s name, or empty')
+        elif has and ms.strip() and ms.strip().lower() not in {m.strip().lower() for m in has[1]}:
+            errors.append(f'{w}: "{ms}" is no milestone of {project}: use one exactly as the summary gives it, or leave it empty')
+        like = task_like(x['text'], has[0]) if has else None
+        if like:
+            errors.append(f'{w}, "{x["text"]}", reads like a task {project} already has, "{like}": leave it out, or reword it if it truly is other work')
     return report(errors, warnings, f'A cafe meeting: {len(lines)} lines, {len(who)} leaders.')
 
 

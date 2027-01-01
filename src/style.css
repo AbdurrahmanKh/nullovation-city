@@ -4101,6 +4101,10 @@ textarea.field.mt-topic { min-height: 58px; background: var(--field); border-col
 .mt-came li { position: relative; display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; padding-left: 12px; font-size: 14px; line-height: 1.45; overflow-wrap: anywhere; }
 .mt-came li::before { content: ''; position: absolute; left: 0; top: 8px; width: 4px; height: 4px; background: var(--soon); }
 .mt-task { flex: none; margin: 0; }
+.mt-next { min-width: 0; }
+.mt-next p { margin: 2px 0 0; font-size: 13px; line-height: 1.45; color: var(--ink-soft); white-space: pre-line; }
+.mt-came .lc-att-ms { margin: 8px 0 5px; }
+.mt-came .lc-att-ms.mt-home { margin: 2px 0 0; font-weight: 600; color: var(--ink); }
 .cafe-panel.mt-read { max-height: 74vh; }
 @media (max-width: 640px) { .mt-who { grid-template-columns: repeat(4, minmax(0, 1fr)); } .mt-foot { flex-wrap: wrap; } }
 /* How it talks, in a leader's editor */
