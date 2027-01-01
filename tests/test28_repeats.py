@@ -76,7 +76,7 @@ with sync_playwright() as p:
     ms = ev(f"() => milestoneForClaude(getProject('{gp}'), getProject('{gp}').milestones[0])")
     ok('and the milestone’s copy too, not among its open tasks', '### Tune the watering reminders' not in ms)
     sm = ev(f"() => ClaudeWork.citySummary().projects.find(p => p.name === 'Garden planner').milestones.find(m => m.name === 'First release')")
-    ok(f"the city summary for Claude lists it as waiting, with the day it comes back ({sm.get('waiting')})", sm.get('waiting') == [{'task': 'Tune the watering reminders', 'repeat': 'Every 7 days', 'back': iso(today + timedelta(days=7))}]
+    ok(f"the city summary for Claude lists it as waiting, with the day it comes back ({sm.get('waiting')})", [{k: v for k, v in w.items() if k != 'id'} for w in sm.get('waiting')] == [{'task': 'Tune the watering reminders', 'repeat': 'Every 7 days', 'back': iso(today + timedelta(days=7))}]
        and all(o['task'] != 'Tune the watering reminders' for o in sm['open']))
     ev(f"() => {{ const p = getProject('{gp}'); p.urgency = {{ system: 'finish', days: 1, lastWorked: Date.now() - 3 * 86400000, pickedAt: Date.now() - 4 * 86400000 }}; p.todos.forEach(t => {{ if (!t.repeat) {{ t.done = true; t.doneAt = Date.now() - 3 * 86400000; }} }}); changed(p); }}")
     ok('with only a waiting repeat left, Work until finished asks nothing', ev(f"() => urgencyOf(getProject('{gp}')).color") is None)

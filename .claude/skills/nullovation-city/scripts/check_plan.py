@@ -11,6 +11,10 @@ With --send, an update with no errors goes into the city's inbox, and the file g
 is sent. Write the update anywhere but the inbox, then send it this way: the city takes a file from its inbox within a
 few seconds, so one written there by hand is taken before it can be checked, and one it cannot read is put aside with
 an error the user sees.
+
+An update names a task by its id, "taskId", as the city's summary and every copy give it, with its title beside it. Where
+the summary can be read, a project or a task the city does not have is an error, so it is fixed here and the user never
+sees it; and the update is sent with each task's id written in, whichever way it was named.
 """
 import datetime, json, os, pathlib, re, sys
 
@@ -297,13 +301,117 @@ OLD_KINDS = ['status', 'plan']                             # the city still read
 NOTE_ICONS = ['sticky', 'bulb', 'book', 'blueprint']
 
 
+class City:
+    """A project's tasks as the city has them, from its summary: the ids of the open ones and of repeats that wait, and
+    every title that is not in the archive. With them, the tasks an update added since the summary was written (one sent a
+    moment ago, or while the city is closed), which have no id yet and go by their title. `found` is False when the summary
+    cannot be read, and nothing is checked then; `project` is None when the city has no project by that name."""
+    def __init__(self, project):
+        self.found, self.project, self.names = False, None, []
+        self.ids, self.titles, self.new = {}, {}, set()      # id: (title, state); title: [(id, state)]; titles added since
+        inbox = inbox_folder()
+        try:
+            path = inbox.parent / 'city' / 'summary.json'
+            d, written = json.load(open(path, encoding='utf-8')), path.stat().st_mtime
+            projects = [p for p in d['projects'] if isinstance(p, dict) and isinstance(p.get('name'), str)]
+        except Exception:
+            return
+        self.found, self.names = True, [p['name'] for p in projects]
+        self.project = next((p for p in projects if key(p['name']) == key(project)), None)
+        if self.project is None:
+            return
+        for m in self.project.get('milestones') or []:
+            for state in ('open', 'waiting', 'done'):
+                for t in m.get(state) or []:
+                    title, ident = (t.get('task'), t.get('id')) if isinstance(t, dict) else (t, None)
+                    if not isinstance(title, str):
+                        continue
+                    if isinstance(ident, str) and ident:
+                        self.ids[ident] = (title, state)
+                    self.titles.setdefault(key(title), []).append((ident if isinstance(ident, str) else '', state))
+        for folder in (inbox, inbox / 'done'):               # what an update added since: not in the summary yet
+            try:
+                files = [x for x in folder.iterdir() if x.suffix == '.json' and x.stat().st_mtime >= written - 5]
+            except Exception:
+                continue
+            for x in files:
+                try:
+                    self.adds(json.load(open(x, encoding='utf-8')))
+                except Exception:
+                    pass
+
+    def adds(self, data):
+        """The titles of the tasks an update adds to this project."""
+        if not isinstance(data, dict) or key(data.get('project')) != key((self.project or {}).get('name')) or not isinstance(data.get('changes'), list):
+            return
+        for c in data['changes']:
+            if not isinstance(c, dict):
+                continue
+            tasks = c.get('tasks') if c.get('do') == 'add-tasks' else None
+            if c.get('do') == 'replace-plan' and isinstance(c.get('plan'), dict):
+                tasks = [t for m in c['plan'].get('milestones') or [] if isinstance(m, dict) for t in m.get('tasks') or []]
+            self.new |= {key(t['text']) for t in tasks or [] if isinstance(t, dict) and isinstance(t.get('text'), str)}
+
+    def find(self, ident, title):
+        """The task something names: (its id, its title, its state), by its id first, then its title, any case, with an
+        id written where the title goes still its id. Its id is '' and its state 'new' for one added since the summary was
+        written; None when the city has no such task."""
+        for v in (ident, title):
+            if isinstance(v, str) and v.strip() in self.ids:
+                return (v.strip(), *self.ids[v.strip()])
+        rows = self.titles.get(key(title)) if isinstance(title, str) else None
+        if rows:
+            ident, state = next((r for r in rows if r[1] == 'open'), rows[0])
+            return ident, next((t for i, (t, _) in self.ids.items() if i == ident), title.strip()), state
+        if isinstance(title, str) and key(title) in self.new:
+            return '', title.strip(), 'new'
+        return None
+
+
+key = lambda s: str(s or '').strip().lower()
+
+
+def check_named(x, where, city, errors, need=False, stamp=True):
+    """The task a part of an update names, by its "taskId" and its "task": shaped right, and, where the summary can be
+    read, a task the city has. Returns what was found (its id, title and state), and writes the id into the part, so the
+    city finds the task by it whatever it is called when the update is read."""
+    ident, title = x.get('taskId'), x.get('task')
+    if 'taskId' in x and (not isinstance(ident, str) or not re.match(r'^[A-Za-z0-9_-]{1,60}$', ident.strip())):
+        errors.append(f'{where}: "taskId", when given, is the task\'s id, as the summary and its copy give it')
+        return None
+    if 'task' in x and (not isinstance(title, str) or not title.strip()):
+        errors.append(f'{where}: "task", when given, is the task\'s title, as in the summary; its id goes in "taskId"')
+        return None
+    if not ident and not title:
+        if need:
+            errors.append(f'{where} needs "taskId": the task\'s id, as the summary and its copy give it, with its title in "task"')
+        return None
+    if city is None or not city.found or city.project is None:
+        return None
+    got = city.find(ident, title)
+    if got is None:
+        said = ' and '.join(x for x in ((f'"{title.strip()}"' if title else ''), (f'the id {ident.strip()}' if ident else '')) if x)
+        errors.append(f'{where}: the city has no task {said} in {city.project["name"]}, so it could not tell which task is meant. Name it by its id, "taskId", as the '
+                      'summary gives it under the project\'s open tasks; when the task is gone, ticked off and archived or deleted, leave this out')
+        return None
+    if stamp and got[0]:
+        x['taskId'] = got[0]
+        if not title or title.strip() == got[0]:
+            x['task'] = got[1]                      # its title beside it, for a reader and as the backup
+    return got
+
+
 def check_change(data, errors, warnings):
     if data.get('app') != 'nullovation-city' or data.get('version') != 1:
         errors.append('the top level needs "app": "nullovation-city", "kind": "change", "version": 1')
     if not isinstance(data.get('project'), str) or not data['project'].strip():
         errors.append('a change needs "project": the project name, exactly as in the city summary')
-    if 'task' in data and (not isinstance(data['task'], str) or not data['task'].strip()):
-        errors.append('"task", when given, is the title of the task this update reports on, exactly as in the summary')
+    city = City(data.get('project')) if isinstance(data.get('project'), str) else None
+    if city is not None and city.found and city.project is None:
+        errors.append(f'the city has no project "{data["project"].strip()}", so it would put the update aside with an error the user sees. Its projects: ' + '; '.join(city.names))
+    if city is not None and city.found and city.project is not None:
+        city.adds(data)                             # a task this update adds can be named in it at once
+    check_named(data, 'the update', city, errors)
     if 'thread' in data and (not isinstance(data['thread'], str) or not re.match(r'^[A-Za-z0-9._:-]{1,80}$', data['thread'])):
         errors.append('"thread", when given, is the T3 thread id from T3CODE_THREAD_ID, as it is; leave it out outside T3')
     changes = data.get('changes')
@@ -318,8 +426,10 @@ def check_change(data, errors, warnings):
             continue
         do = c['do']
         kinds.append(do)
-        if do in ('done', 'edit-description', 'add-round') and (not isinstance(c.get('task'), str) or not c['task'].strip()):
-            errors.append(f'{where} ({do}) needs "task": the task title, exactly as in the summary')
+        if do in ('done', 'edit-description', 'add-round'):
+            got = check_named(c, f'{where} ({do})', city, errors, need=True)
+            if got and do == 'done' and got[2] == 'done':
+                warnings.append(f'{where} (done): "{got[1]}" is ticked off already, so the city leaves this out')
         if do == 'edit-description' and (not isinstance(c.get('description'), str) or not c['description'].strip()):
             errors.append(f'{where} (edit-description) needs the whole new "description"')
         elif do == 'edit-description':
@@ -328,6 +438,8 @@ def check_change(data, errors, warnings):
         if do == 'add-note' and not (str(c.get('title') or '').strip() or str(c.get('text') or '').strip()):
             errors.append(f'{where} (add-note) is empty')
         if do == 'add-note':
+            if 'task' in c or 'taskId' in c:
+                check_named(c, f'{where} (add-note)', city, errors)
             if c.get('kind') in OLD_KINDS:
                 errors.append(f'{where} (add-note): the skill no longer sends a {c["kind"]} note; a task\'s history and Claude\'s plans stay in the conversation, and notes are for the user to read')
             elif 'kind' in c and c['kind'] not in NOTE_KINDS:
@@ -341,17 +453,16 @@ def check_change(data, errors, warnings):
                 warnings.append(f'{where} (add-note) names no "kind": the city keeps it with the user\'s notes as a new note. Name decision, mocks, attachments or how, or send "icon": "bulb" for an idea the user picked to keep.')
             elif c['kind'] == 'how':
                 warnings.append(f'{where} (add-note): send how something works only when the user asked for it; the city is not a knowledge base')
-            elif not str(c.get('task') or data.get('task') or '').strip():
-                errors.append(f'{where} (add-note): a {c["kind"]} note names no task. It goes on the task it is about, never with the user\'s notes, and the city leaves it out: name the task, exactly as in the summary, or send none')
+            elif not str(c.get('task') or c.get('taskId') or data.get('task') or data.get('taskId') or '').strip():
+                errors.append(f'{where} (add-note): a {c["kind"]} note names no task. It goes on the task it is about, never with the user\'s notes, and the city leaves it out: name the task, by its id as in the summary, or send none')
             else:
-                key = (str(c.get('task') or data.get('task')).strip().lower(), c['kind'])
-                if key in task_notes:
-                    errors.append(f'{where} (add-note): a second {c["kind"]} note for the same task as {task_notes[key]}. A task keeps one {c["kind"]} note: send one, with every line it held and what is new')
-                task_notes[key] = where
+                own = c if str(c.get('task') or c.get('taskId') or '').strip() else data
+                nk = (str(own.get('taskId') or '').strip() or key(own.get('task')), c['kind'])      # by its id once found, which check_named wrote in
+                if nk in task_notes:
+                    errors.append(f'{where} (add-note): a second {c["kind"]} note for the same task as {task_notes[nk]}. A task keeps one {c["kind"]} note: send one, with every line it held and what is new')
+                task_notes[nk] = where
             if 'icon' in c and c['icon'] not in NOTE_ICONS:
                 errors.append(f'{where} (add-note): "icon", when given, is one of {", ".join(NOTE_ICONS)}')
-            if 'task' in c and (not isinstance(c['task'], str) or not c['task'].strip()):
-                errors.append(f'{where} (add-note): "task", when given, is the title of the task the note is about, exactly as in the summary')
             text = str(c.get('text') or '')
             if len([x for x in text.splitlines() if x.strip()]) > 8:
                 warnings.append(f'{where} (add-note) runs over 8 lines: a note is a few lines for the user to read; the rest belongs in the project\'s own files')
@@ -381,7 +492,7 @@ def check_change(data, errors, warnings):
         if do == 'committed':
             check_committed(c, where, errors)
         if do == 'attack-groups':
-            check_groups(c, where, errors, warnings, open_titles(data.get('project')))
+            check_groups(c, where, errors, warnings, city)
         if do == 'replace-plan' and not isinstance(c.get('plan'), dict):
             errors.append(f'{where} (replace-plan) needs a "plan" object with the About, milestones and tasks')
     if kinds.count('commit') > 1:
@@ -405,28 +516,31 @@ def check_linked(t, tw, data, errors, warnings):
         warnings.append(f'{tw} is linked to this conversation: only when the user asked for it; a new task has none')
 
 
-def open_titles(project):
-    """The titles of the project's open tasks, from the city's summary; None when it cannot be read or has no such project."""
-    inbox = inbox_folder()
-    try:
-        d = json.load(open(inbox.parent / 'city' / 'summary.json', encoding='utf-8'))
-        p = next(p for p in d['projects'] if p['name'].strip().lower() == str(project).strip().lower())
-        return {t['task'].strip().lower() for m in p['milestones'] for t in m.get('open') or []}
-    except Exception:
-        return None
-
-
-def check_groups(c, where, errors, warnings, known):
+def check_groups(c, where, errors, warnings, city):
     """What goes together in a building's attacks (references/analysis.md): waves in the order to build them, each with its
     name, why it needs the one before it, and its tasks. A task is in the first wave it can be built in: wave 1 when it waits
-    for nothing, else the one right after the last it waits for, unless every wave between is full."""
+    for nothing, else the one right after the last it waits for, unless every wave between is full. A task is named by its
+    id, "taskId", with its title, and what it waits for by id or title: the two ways mean the same task here."""
     groups = c.get('groups')
     if not isinstance(groups, list) or not groups:
         errors.append(f'{where} (attack-groups) needs a non-empty "groups" list: {{ "name", "needs", "tasks" }} each')
         return
     if len(groups) > 20:
         errors.append(f'{where} (attack-groups): at most 20 waves')
-    key = lambda s: str(s).strip().lower()
+    sure = city is not None and city.found and city.project is not None
+    known = {i for i, (_, state) in city.ids.items() if state == 'open'} | {key(t) for t, rows in city.titles.items() if any(st == 'open' for _, st in rows)} if sure else None
+
+    rows = [t for g in groups if isinstance(g, dict) and isinstance(g.get('tasks'), list) for t in g['tasks'] if isinstance(t, dict)]
+    alias = {key(t['taskId']): key(t['task']) for t in rows if isinstance(t.get('taskId'), str) and isinstance(t.get('task'), str) and t['task'].strip()}
+
+    def one(ident, title):
+        """A task's own key, the same however it is named: its id when the city has it, else its title, which a row that
+        gives both ties to its id."""
+        got = city.find(ident, title) if sure else None
+        if got and got[0]:
+            return got[0]
+        k = key(title) if isinstance(title, str) and title.strip() else key(ident)
+        return alias.get(k, k)
 
     def agent(x, w):
         model, effort = x.get('model'), x.get('effort')
@@ -435,7 +549,8 @@ def check_groups(c, where, errors, warnings, known):
         if effort is not None and (model is None or effort not in ('low', 'medium', 'high', 'xhigh', 'max')):
             errors.append(f'{w}: "effort" is low, medium, high, xhigh or max, and goes with a "model"')
 
-    placed = {key(t['task']) for g in groups if isinstance(g, dict) and isinstance(g.get('tasks'), list) for t in g['tasks'] if isinstance(t, dict) and isinstance(t.get('task'), str)}
+    named = lambda t: isinstance(t, dict) and (isinstance(t.get('task'), str) and t['task'].strip() or isinstance(t.get('taskId'), str) and t['taskId'].strip())
+    placed = {one(t.get('taskId'), t.get('task')) for g in groups if isinstance(g, dict) and isinstance(g.get('tasks'), list) for t in g['tasks'] if named(t)}
     before, seen, sizes = {}, {}, []           # before: each task placed so far, by its wave's place
     for i, g in enumerate(groups):
         w = f'{where} (wave {i + 1})'
@@ -459,25 +574,27 @@ def check_groups(c, where, errors, warnings, known):
         here = set()
         for j, t in enumerate(tasks):
             tw = f'{w}, task {j + 1}'
-            if not isinstance(t, dict) or not isinstance(t.get('task'), str) or not t['task'].strip():
-                errors.append(f'{tw} needs "task": its title, exactly as in the message')
+            if not named(t):
+                errors.append(f'{tw} needs "taskId": its id, as the message gives it, with its title in "task"')
                 continue
-            k = key(t['task'])
+            k, name = one(t.get('taskId'), t.get('task')), str(t.get('task') or t.get('taskId')).strip()
             if k in seen:
-                errors.append(f'{tw}: "{t["task"]}" is in {seen[k]} already; a task goes in one wave')
+                errors.append(f'{tw}: "{name}" is in {seen[k]} already; a task goes in one wave')
             seen[k] = w
             here.add(k)
             if known is not None and k not in known:
-                errors.append(f'{tw}: "{t["task"]}" is not an open task of this project in the city\'s summary, so the city would leave it out')
+                errors.append(f'{tw}: "{name}" is not an open task of this project in the city\'s summary, so the city would leave it out')
+            elif sure and city.find(t.get('taskId'), t.get('task'))[0]:
+                t['taskId'] = city.find(t.get('taskId'), t.get('task'))[0]
             after = t.get('after') or []
-            after = after if isinstance(after, list) else [after]
-            for a in after:
-                if key(a) not in before and (key(a) in placed or known is None or key(a) not in known):
-                    errors.append(f'{tw} waits for "{a}", which is not in an earlier wave' + ('' if key(a) in placed else ' nor an open task you were not given'))
-            first = max([before[key(a)] + 1 for a in after if key(a) in before], default=0)      # the first wave it can be built in
+            after = [one(a, a) for a in (after if isinstance(after, list) else [after])]
+            for a, said in zip(after, t.get('after') if isinstance(t.get('after'), list) else [t.get('after')]):
+                if a not in before and (a in placed or known is None or a not in known):
+                    errors.append(f'{tw} waits for "{said}", which is not in an earlier wave' + ('' if a in placed else ' nor an open task you were not given'))
+            first = max([before[a] + 1 for a in after if a in before], default=0)      # the first wave it can be built in
             room = next((n for n in range(first, i) if sizes[n] < 20), None)
-            if room is not None and all(key(a) in before or key(a) not in placed for a in after):
-                errors.append(f'{tw}: "{t["task"]}" ' + ('waits for nothing in an earlier wave' if not first else f'waits for nothing after wave {first}') + f', so it goes in wave {room + 1}')
+            if room is not None and all(a in before or a not in placed for a in after):
+                errors.append(f'{tw}: "{name}" ' + ('waits for nothing in an earlier wave' if not first else f'waits for nothing after wave {first}') + f', so it goes in wave {room + 1}')
             if after and not (isinstance(t.get('why'), str) and t['why'].strip()):
                 errors.append(f'{tw} waits, so it needs "why", in a few plain words')
             if FILES.search(str(t.get('why') or '')):

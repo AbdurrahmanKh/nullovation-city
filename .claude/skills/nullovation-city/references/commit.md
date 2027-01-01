@@ -45,7 +45,7 @@ However a push was asked, by the button or in his own words, tell the city once 
 2. **Check the folder still holds the work:** `git status`. If those files have nothing left to commit (the user committed them by hand), commit nothing, say so in one line, and send no update.
 3. **Commit each one in order:** `git add -- <its files>`, then `git commit -m "<Summary>" -m "<Description>"`.
 4. **Check them** (rule 5), then **push** (rule 7).
-5. **Tell the city:** send an update, as this skill says, with the copy's `task` and your `thread`, its `summary` one line ("Committed and pushed Beds on a grid (1.0.4)"), and one `committed` change. Its leader says it, and your page shows each commit with its id:
+5. **Tell the city:** send an update, as this skill says, with the copy's `taskId` and `task` and your `thread`, its `summary` one line ("Committed and pushed Beds on a grid (1.0.4)"), and one `committed` change. Its leader says it, and your page shows each commit with its id:
 
 ```json
 { "do": "committed", "commits": [{ "id": "<the full id, from git rev-parse HEAD>", "summary": "Beds on a grid (1.0.4)" }], "branch": "main", "pushed": true }

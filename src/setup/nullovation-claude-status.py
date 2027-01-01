@@ -41,6 +41,8 @@ Each file is <session id>.json:
     project  the "Project:" line of a copy from the city, when the prompt was one
     task     the title of that copy (# Task:, # Note:, # Milestone:), kept for the whole session, read again from the
              transcript when the file is made again after it was cleared
+    taskId   the id of that task, from the "Task id:" line of a task's copy (the city's 1.2): the city finds the task by
+             it, whatever the task is called by then
     ask      the first line of the latest prompt
     reply    the start of Claude's last reply
     entry    where Claude Code was started, from CLAUDE_CODE_ENTRYPOINT (t3-code in T3 Code)
@@ -51,7 +53,7 @@ Each file is <session id>.json:
 import datetime, json, os, pathlib, re, shutil, sys, time
 
 APP = 'nullovation-city'
-SETUP = 1                                          # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 2                                          # raise it when a PC has to run this setup again: the city then says the one there is old
 NAME = 'nullovation-city-status.py'              # the installed copy's name, which marks the hooks as ours
 STALE_DAYS = 3                                   # session files older than this are cleared at the next session start
 
@@ -145,17 +147,20 @@ def one_line(text, n):
 
 
 def read_copy(prompt):
-    """The project and title of a copy from the city: '# Task: <title>' then 'Project: <name>' near the top."""
+    """The project, title and id of a copy from the city: '# Task: <title>', then 'Project: <name>' and, on a task's own
+    copy, 'Task id: <id>' near the top. The id is '' on a note's or a milestone's copy, and on one from before 1.2."""
     lines = str(prompt or '').splitlines()[:12]
-    task = project = ''
+    task = project = ident = head_of = ''
     for line in lines:
         s = line.strip()
         for head in ('# Task:', '# Note:', '# Milestone:'):
             if not task and s.startswith(head):
-                task = one_line(s[len(head):], 160)
+                task, head_of = one_line(s[len(head):], 160), head
         if not project and s.startswith('Project:'):
             project = one_line(s[len('Project:'):], 160)
-    return project, task
+        if not ident and head_of == '# Task:' and s.startswith('Task id:') and re.match(r'^[A-Za-z0-9_-]{1,60}$', s[len('Task id:'):].strip()):
+            ident = s[len('Task id:'):].strip()
+    return project, task, ident
 
 
 COPY_MARKS = ('# Task:', '# Note:', '# Milestone:')
@@ -173,14 +178,14 @@ def ask_line(prompt):
 
 
 def copy_in(transcript):
-    """The project and title of the latest copy from the city among a session's prompts, read from its transcript, for
+    """The project, title and id of the latest copy from the city among a session's prompts, read from its transcript, for
     a session whose file is new: after three quiet days a new session clears it, and the next prompt made it again
     with no task, so the city named that prompt in place of the task (0.1.97, found on Check T3, Round 1). Lines that
     name no copy are skipped unread, so a long transcript is read in a moment."""
     path = pathlib.Path(str(transcript or ''))
     if not transcript or not path.is_file():
-        return '', ''
-    project = task = ''
+        return '', '', ''
+    project = task = ident = ''
     with open(path, encoding='utf-8', errors='replace') as f:
         for line in f:
             if not any(m in line for m in COPY_MARKS):
@@ -196,10 +201,10 @@ def copy_in(transcript):
                 c = next((b.get('text') for b in c if isinstance(b, dict) and b.get('type') == 'text'), None)
             if not isinstance(c, str) or re.match(r'\s*<[a-zA-Z][\w-]*[\s>]', c):
                 continue
-            p, t = read_copy(c)
+            p, t, i = read_copy(c)
             if t:                                    # the latest copy names the task, as each prompt's does
-                project, task = p, t
-    return project, task
+                project, task, ident = p, t, i
+    return project, task, ident
 
 
 # ---------- what a session left running in the background ----------
@@ -488,21 +493,26 @@ def hook(state, folder):
         if prompt and re.match(r'\s*<[a-zA-Z][\w-]*[\s>]', prompt):
             prompt = None                          # a turn Claude Code starts by itself, such as a background task's notice
         if prompt:
-            project, task = read_copy(prompt)
+            project, task, ident = read_copy(prompt)
             if project:
                 data['project'] = project
             if task:
                 data['task'] = task
+                data.pop('taskId', None)           # the id is the copy's own: never an earlier copy's on a later one
+                if ident:
+                    data['taskId'] = ident
             data['ask'] = ask_line(prompt)
             data.pop('reply', None)
         if not old and not data.get('task'):      # a new file: the session's copy, if it began on one, is in its transcript
             try:
-                project, task = copy_in(event.get('transcript_path'))
+                project, task, ident = copy_in(event.get('transcript_path'))
             except Exception as e:
-                project = task = ''
+                project = task = ident = ''
                 log_error(folder, 'reading the copy: ' + type(e).__name__ + ': ' + str(e))
             if task:
                 data['task'] = task
+                if ident:
+                    data['taskId'] = ident
                 if project and not data.get('project'):
                     data['project'] = project
         if state in ('done', 'background') and event.get('last_assistant_message'):

@@ -385,6 +385,30 @@ function taskNotesForClaude(t) {
   }
   return L;
 }
+/* The task something names (his task "Find a task by its id, not by its name, when Claude updates the city": "One missing
+   full stop, or a task I rename while Claude works on it, and the city can't find it"). Everything Claude gets about a
+   task carries its id (TASK_ID_LINE in a copy, `id` in the summary, a line in an attack's messages), Claude sends it back
+   as taskId, and this is the one place a task is found by what was sent: its id first, then its name, any case, which
+   stays only as a backup, for older updates and for chats that never saw the id. An id this project has is the answer
+   by itself: when that task is not in the state asked for, nothing is, and never another task of the same name, as a
+   repeat's copies are. ref is { id, name }, or a string that is either. want: 'open', 'live' (any not in the archive),
+   or 'any' (one in the archive too, a live one first). Of several tasks by one name, an open one is found first. */
+function findTask(p, ref, want = 'live') {
+  if (!p || ref == null) return null;
+  const r = typeof ref === 'string' ? { id: ref, name: ref } : ref, ok = t => (want === 'open' ? isOpenTask(t) : want === 'any' || !t.archived);
+  for (const id of [r.id, r.name]) {                          // an id written where the name goes is still its id
+    const t = typeof id === 'string' && id.trim() ? p.todos.find(x => x.id === id.trim()) : null;
+    if (t) return ok(t) ? t : null;
+  }
+  const k = typeof r.name === 'string' ? r.name.trim().toLowerCase() : '';
+  if (!k) return null;
+  const named = p.todos.filter(t => t.text.trim().toLowerCase() === k);
+  return named.find(t => ok(t) && isOpenTask(t)) || named.find(t => ok(t) && !t.archived) || named.find(ok) || null;     // of several by one name, an open one first
+}
+/* What names a task in something Claude sent: its taskId and its task. */
+const taskRef = x => ({ id: x && typeof x.taskId === 'string' ? x.taskId.trim().slice(0, 60) : '', name: x && typeof x.task === 'string' ? x.task.trim().slice(0, 500) : '' });
+/* A task's id in a copy for Claude: the line under its title, which the hooks read too. */
+const TASK_ID_LINE = 'Task id: ';
 /* Every copy for Claude ends with this line, so work started from the city reports back by itself (Even Better Claude
    Connections, Round 1, A2: from the copy). The nullovation-city skill writes the change into the city's inbox. */
 const REPORT_LINE = 'When you finish, send Nullovation City an update with the nullovation-city skill.';
@@ -398,6 +422,7 @@ function taskForClaude(p, t, now = Date.now(), { kind = '', ask = false } = {}) 
   const g = ms ? groupsOf(p).find(x => x.ms && x.ms.id === ms.id) : null;
   L.push('# Task: ' + t.text);
   L.push('Project: ' + p.name);
+  L.push(TASK_ID_LINE + t.id);                                // what Claude sends back as taskId, and the hooks keep (findTask)
   if (leaderLine(p)) L.push(leaderLine(p));
   if (ms) L.push('Milestone: ' + ms.name + ' (' + g.todos.filter(x => x.done).length + '/' + countedTasks(g.todos).length + ' done)');
   const d = dueInfo(t, now);
@@ -422,7 +447,7 @@ function noteForClaude(p, n) {
   const title = noteHead(n);
   const body = n.title.trim() ? n.text.trim() : n.text.trim().split('\n').slice(1).join('\n').trim();
   const t = noteTask(p, n.id);
-  const L = ['# Note: ' + title, 'Project: ' + p.name, ...(leaderLine(p) ? [leaderLine(p)] : []), ...(t ? ['Task: ' + t.text] : []),
+  const L = ['# Note: ' + title, 'Project: ' + p.name, ...(leaderLine(p) ? [leaderLine(p)] : []), ...(t ? ['Task: ' + t.text, TASK_ID_LINE + t.id] : []),
     'Written: ' + fmtStamp(n.at) + (byClaude(n) ? ', by Claude' : '') + (n.updatedAt ? '; brought up to date ' + fmtStamp(n.updatedAt) : ''), '', '## Note', body || (n.title.trim() ? 'No text yet.' : title), '', REPORT_LINE];
   return L.join('\n');
 }
@@ -439,7 +464,7 @@ function milestoneForClaude(p, m, now = Date.now()) {
   if (!open.length) L.push('None: every task here is done.');
   for (const t of open) {
     const d = dueInfo(t, now);
-    L.push('', '### ' + t.text);
+    L.push('', '### ' + t.text, TASK_ID_LINE + t.id);
     if (d) L.push(d.text);
     if (t.repeat) L.push('Repeats: ' + repeatText(t.repeat));
     if (t.shift) L.push('Shift: ' + shiftName(t.shift));

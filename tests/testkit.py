@@ -240,6 +240,14 @@ def work_dir(prefix='nc-', dir=None):
     return path
 
 
+def no_city():
+    """The environment to run the skill's checker in when the pass has no city of its own: a home folder with nothing in
+    it, so the checker finds no summary and checks the file alone. Without it the checker reads the summary of the city
+    on this PC, and refuses a task or a project that one does not have."""
+    home = work_dir(prefix='nc-home-')
+    return dict(os.environ, HOME=home, USERPROFILE=home, PYTHONUTF8='1')
+
+
 _FAST = []                                           # the browser contexts whose clock the pass moves
 
 

@@ -162,7 +162,7 @@ const ClaudeWork = (() => {
     const ask = /^\s*(<[a-z][\w-]*[\s>]|\[T3 Code: )/i.test(str(d.ask)) ? '' : str(d.ask);
     return { session: str(d.session), state, ended: str(d.state) === 'ended', at: d.at, since: typeof d.since === 'number' ? d.since : d.at,
       started: typeof d.started === 'number' ? d.started : 0,                // when the session began: an update written since is its (0.1.95)
-      cwd: str(d.cwd), project: str(d.project), task: str(d.task), ask, reply: str(d.reply), ...(bg ? { bg, until } : {}), entry: str(d.entry),
+      cwd: str(d.cwd), project: str(d.project), task: str(d.task), taskId: str(d.taskId).trim().slice(0, 60), ask, reply: str(d.reply), ...(bg ? { bg, until } : {}), entry: str(d.entry),
       thread: threadSlug(d.thread),                                          // the T3 thread it runs in, from the hooks since 0.2.10
       /* what a waiting session waits for (0.1.91): approval, question or form, from the hooks since then */
       ...(state === 'waiting' && /^(approval|question|form)$/.test(str(d.wait)) ? { wait: str(d.wait) } : {}),
@@ -307,9 +307,9 @@ const ClaudeWork = (() => {
   const quoted = s => '“' + cutWord(s, ASK_MAX) + '”';     // cut at a word since 1.0.15 (Talk Without a Task, Round 2)
   function what(p, s) {
     if (!s) return 'a task';
-    if (s.task) return s.task;
+    if (s.task) { const own = s.taskId && p ? findTask(p, { id: s.taskId }) : null; return own ? own.text : s.task; }   // as it is named now, when its copy gave its id
     const ask = String(s.ask || '').replace(/\s+/g, ' ').trim();
-    const k = ask.toLowerCase(), t = ask && p && p.todos.find(x => !x.archived && x.text.trim().toLowerCase() === k);
+    const t = ask && p && findTask(p, { name: ask });
     if (t) return t.text;
     /* its thread's title, the thread it was paired with too once the watcher no longer lists it, so its name stays */
     const w = p && typeof T3 !== 'undefined' ? T3.sessionThread(p, s) || T3.pairedOf(s) : null, title = w && w.title ? String(w.title).replace(/\s+/g, ' ').trim() : '';
@@ -319,12 +319,14 @@ const ClaudeWork = (() => {
     if (title) return quoted(title);
     return ask ? quoted(ask) : 'a task';
   }
-  /* The open task a city copy started, in this project, found by its title. */
+  /* The open task a city copy started, in this project: by the id its copy gave, which the hooks keep as taskId, else by
+     its title as the copy had it (findTask), so a task renamed while Claude works on it is still its task. */
   function taskOf(p, s) {
     if (!s || !s.task) return null;
+    const byId = s.taskId ? p.todos.find(t => t.id === s.taskId) : null;
+    if (byId) return isOpenTask(byId) ? byId : null;
     if (s.project && s.project.trim().toLowerCase() !== p.name.trim().toLowerCase()) return null;
-    const key = s.task.trim().toLowerCase();
-    return p.todos.find(t => isOpenTask(t) && t.text.trim().toLowerCase() === key) || null;
+    return findTask(p, { name: s.task }, 'open');
   }
   /* The session at work on a task, for its row in All tasks (All Tasks, Round 4, C1, "Claude at work on its row": Now):
      one a city copy started on it (taskOf), or one in a T3 thread the task keeps, named by its hooks or paired by the
@@ -382,7 +384,8 @@ const ClaudeWork = (() => {
 
   /* ---------- the city for Claude: city/summary.json, the city without its art ---------- */
   /* Everything Claude needs to name projects and tasks exactly and to see what is next: about a tenth of the data
-     file, which is mostly building art. Rewritten a moment after every change, by the tab that writes the data file. */
+     file, which is mostly building art. Rewritten a moment after every change, by the tab that writes the data file.
+     An open task and a repeat that waits carry their id, which Claude sends back as taskId (findTask). */
   function citySummary(now = Date.now()) {
     const iso = ts => (ts ? new Date(ts).toISOString().slice(0, 10) : null);
     /* a note: who wrote it, and for one of Claude's, its kind and when it was last brought up to date (0.1.71) */
@@ -399,12 +402,12 @@ const ClaudeWork = (() => {
           urgency: { system: urgencyName(p), state: u.color || 'calm', reasons: u.reasons, ...(asleep(p, now) ? { asleep: sleepUntil(p) } : {}) },
           next: next ? next.text : null,
           milestones: groupsOf(p).filter(g => !(g.ms && milestoneArchived(p, g.ms))).map(g => ({ name: g.ms ? g.ms.name : 'No milestone',   // the archive stays out (A3)
-            open: g.todos.filter(t => isOpenTask(t, now)).map(t => ({ task: t.text, description: t.description || '', due: t.due || null, ...(t.repeat ? { repeat: repeatText(t.repeat) } : {}), ...(t.shift ? { shift: shiftName(t.shift) } : {}),
+            open: g.todos.filter(t => isOpenTask(t, now)).map(t => ({ id: t.id, task: t.text, description: t.description || '', due: t.due || null, ...(t.repeat ? { repeat: repeatText(t.repeat) } : {}), ...(t.shift ? { shift: shiftName(t.shift) } : {}),
               ...(t.round ? { round: { title: t.round.title, kind: isBrainstorm(t.round) ? 'brainstorm' : 'round', file: ROUNDS_DIR + '/' + t.round.file, state: roundWords(roundState(t)) } } : {}),   // its wizard round (0.1.55)
               ...(needsMock(t) ? { needsMock: true } : {}),                                                            // marked Needs a mock
               ...(needsRound(t) ? { needsRound: true } : {}),                                                          // marked Needs a round (0.3.25)
               ...(t.notes && t.notes.length ? { notes: t.notes.map(summaryNote) } : {}) })),   // its notes, Claude's status, plan and decisions among them (0.1.71)
-            ...(g.todos.some(t => isWaiting(t, now)) ? { waiting: g.todos.filter(t => isWaiting(t, now)).map(t => ({ task: t.text, repeat: repeatText(t.repeat), back: t.due, ...(isSchedule(t) ? { copies: true } : {}) })) } : {}),
+            ...(g.todos.some(t => isWaiting(t, now)) ? { waiting: g.todos.filter(t => isWaiting(t, now)).map(t => ({ id: t.id, task: t.text, repeat: repeatText(t.repeat), back: t.due, ...(isSchedule(t) ? { copies: true } : {}) })) } : {}),
             done: g.todos.filter(t => t.done && !t.archived).map(t => t.text) })),
           notes: p.notes.map(summaryNote),
           links: p.links.map(l => ({ label: l.label || suggestLabel(l.url), url: l.url })) };

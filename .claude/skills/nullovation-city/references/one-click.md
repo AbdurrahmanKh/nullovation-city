@@ -49,11 +49,11 @@ Ask the user nothing, start nothing yourself and send the city nothing. Write yo
 
 ```json
 { "result": "picked",
-  "tasks": [ { "task": "Draw the beds on a grid", "model": "claude-opus-5-6", "effort": "high" } ],
+  "tasks": [ { "task": "Draw the beds on a grid", "taskId": "t_k3v9qa1b2c3", "model": "claude-opus-5-6", "effort": "high" } ],
   "merge": { "model": "claude-opus-5-6", "effort": "high" } }
 ```
 
-- `task`: its title, exactly as listed. Anything else is left out.
+- `taskId`: its id, as listed under its title (`Task id:`), with its title in `task`. It is found by its id; a title alone works only when it is exactly as listed. Anything else is left out.
 - Nothing there you can finish: `{ "result": "none", "why": "Every open task needs an account the project does not have." }`. The leader says that line to the user, so write it for them.
 
 Each task you took then starts by itself, in a conversation and a copy of its own, from the branch you are on.

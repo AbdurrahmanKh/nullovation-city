@@ -1370,12 +1370,12 @@ const Attack = (() => {
     L.push('', '## The tasks');
     for (const t of list) {
       const ms = p.milestones.find(m => m.id === t.milestoneId), d = (t.description || '').trim(), own = hand(ownAgent(p, t.id));
-      L.push('', '### ' + t.text, ...(ms ? ['Milestone: ' + ms.name] : []), ...(t.round ? ['Its wizard round, ' + t.round.title + ': ' + roundWords(roundState(t)) + (t.round.file ? ', in ' + t.round.file : '')] : []),
+      L.push('', '### ' + t.text, TASK_ID_LINE + t.id, ...(ms ? ['Milestone: ' + ms.name] : []), ...(t.round ? ['Its wizard round, ' + t.round.title + ': ' + roundWords(roundState(t)) + (t.round.file ? ', in ' + t.round.file : '')] : []),
         ...(needWords(t) ? [needWords(t)] : []), ...(leftWork(t) ? [leftForClaude(t)] : []), ...(own ? ['Its model: ' + own + '.'] : []),
         d ? (d.length > cap ? d.slice(0, cap) + ' \u2026 (cut short here: the city\'s summary has the whole of it)' : d) : 'No description yet.');
     }
-    L.push('', '## When you finish', 'Send Nullovation City an update with the nullovation-city skill, holding one attack-groups change, which carries the waves, every title exactly as above:', '',
-      '{ "do": "attack-groups", "groups": [ { "name": "<what the wave gives, in a few words>", "needs": "<why it needs the wave before it, in one plain sentence>", "tasks": [ { "task": "<title>", "after": ["<the title of a task in an earlier wave it waits for>"], "why": "<why it waits, in a few plain words>", "model": "<an id from the list>", "effort": "<one of its efforts>" } ] } ], "merge": { "model": "<id>", "effort": "<effort>" } }', '',
+    L.push('', '## When you finish', 'Send Nullovation City an update with the nullovation-city skill, holding one attack-groups change, which carries the waves, every task by its id as above, with its title:', '',
+      '{ "do": "attack-groups", "groups": [ { "name": "<what the wave gives, in a few words>", "needs": "<why it needs the wave before it, in one plain sentence>", "tasks": [ { "task": "<title>", "taskId": "<its id>", "after": ["<the id of a task in an earlier wave it waits for>"], "why": "<why it waits, in a few plain words>", "model": "<an id from the list>", "effort": "<one of its efforts>" } ] } ], "merge": { "model": "<id>", "effort": "<effort>" } }', '',
       'Leave out needs on the first wave, and after and why on a task that waits for nothing. Every task above goes in one wave. No other change in the update, and no commit message. Say in your reply, in a few lines, what made you put them this way.');
     return L.join('\n');
   }
@@ -1384,13 +1384,13 @@ const Attack = (() => {
      model you picked by hand stays yours. Null when nothing fits, or when a reading you cancelled sent them. */
   function takeWaves(p, c, thread = '') {
     if (thread && planOf(p).off === thread) return null;
-    const find = x => ClaudeInbox.taskNamed(p, x), seen = new Set(), agents = {}, waves = [];
+    const find = x => ClaudeInbox.taskNamed(p, x), seen = new Set(), agents = {}, waves = [];     // by its id, else its title; what it waits for names either
     for (const [id, x] of Object.entries(planOf(p).agents || {})) { const t = p.todos.find(y => y.id === id); if (t && x.own && !t.done) agents[id] = x; }
     const asked = x => (x && typeof x.model === 'string' && x.model ? atLeast({ model: x.model.trim(), effort: x.effort }) : null);
     for (const g of (Array.isArray(c.groups) ? c.groups : []).slice(0, WAVES_MAX)) {
       const tasks = [];
       for (const x of g && Array.isArray(g.tasks) ? g.tasks : []) {
-        const row = typeof x === 'string' ? { task: x } : x || {}, t = find(row.task);
+        const row = typeof x === 'string' ? { task: x } : x || {}, t = find(row);
         if (!t || seen.has(t.id)) continue;
         seen.add(t.id);
         const after = [].concat(row.after || []).map(find).filter(y => y && y !== t).map(y => y.id);

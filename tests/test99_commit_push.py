@@ -11,7 +11,8 @@ commit's turn ends. With no T3 thread, the message shows with No alone. A newer 
 older. The skill's checker takes a commit and a committed change and refuses what breaks the rules. PC only (P1)."""
 import json, pathlib, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import SOME, FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings, work_dir, panel, panel_row
+from testkit import SOME, FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings, work_dir, panel, panel_row, no_city
+NO_CITY = no_city()                                # the checker with no city to read: the file alone
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:300] + ')'))
@@ -23,7 +24,7 @@ def check(changes, **top):
     d = {'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'task': 'Draw the beds on a grid', 'summary': 'Beds drawn', 'changes': changes, **top}
     f = pathlib.Path(work_dir(dir=str(DATA))) / 'change.json'
     f.write_text(json.dumps(d), encoding='utf-8')
-    r = subprocess.run([sys.executable, str(CHECK), str(f)], capture_output=True, timeout=60)
+    r = subprocess.run([sys.executable, str(CHECK), str(f)], capture_output=True, timeout=60, env=NO_CITY)
     return r.returncode, r.stdout.decode('utf-8', 'replace')
 COMMIT = {'summary': 'Beds on a grid (1.0.4)', 'description': '- Beds: drawn on a grid of 4 by 6, each bed its own box\n- Paths: the middle path kept wide', 'files': ['src/js/beds.js', 'CHANGELOG.md']}
 SHA = '3f2a1b7c9d0e4f5a6b7c8d9e0f1a2b3c4d5e6f70'

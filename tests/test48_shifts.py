@@ -4,7 +4,8 @@ line over the map, Open in Claude opening a Think task on Think, and the city sk
 import json, subprocess, sys
 from datetime import date, timedelta
 from playwright.sync_api import sync_playwright
-from testkit import SOME, FILE, ROOT, SHOTS, TEST_CITY, ready
+from testkit import SOME, FILE, ROOT, SHOTS, TEST_CITY, ready, no_city
+NO_CITY = no_city()                                # the checker with no city to read: the file alone
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got) + ')'))
@@ -217,7 +218,7 @@ with sync_playwright() as p:
        and 'version: "0.1.0"' not in skill)
     def check(data):
         f = ROOT / 'tests' / 'data' / 'shift-check.json'; f.parent.mkdir(parents=True, exist_ok=True); f.write_text(json.dumps(data), encoding='utf-8')
-        return subprocess.run([sys.executable, str(chk), str(f)], capture_output=True, text=True)
+        return subprocess.run([sys.executable, str(chk), str(f)], capture_output=True, text=True, env=NO_CITY)
     t = lambda **o: dict({'text': 'Buy seed trays', 'description': 'Buy two seed trays.'}, **o)
     ok('its checker takes a shift in a tasks file', check({'app': 'nullovation-city', 'kind': 'tasks', 'version': 1, 'tasks': [t(shift='errand')]}).returncode == 0)
     ok('and in an update\'s add-tasks', check({'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'summary': 'x',

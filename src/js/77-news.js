@@ -468,7 +468,8 @@ const News = (() => {
   function sessionFor(p, rep, named) {
     if (typeof ClaudeWork === 'undefined') return null;
     let all = ClaudeWork.sessionsOf(p);
-    const k = tkey(rep.task), now = Date.now();
+    const k = tkey(rep.task), now = Date.now(), rt = repTask(p, rep);
+    const onIt = s => tkey(s.task || s.ask) === k || (!!rt && ClaudeWork.taskOf(p, s) === rt);      // by its name as the copy had it, or by its id
     const busy = s => s.state === 'working' || s.state === 'waiting';
     const best = list => [...list].sort((a, b) => busy(b) - busy(a) || b.at - a.at)[0] || null;
     /* An update that names its thread came from the session in that thread, and never from one known to run in another
@@ -481,7 +482,7 @@ const News = (() => {
     }
     let ss = all;
     if (k) {
-      const m = all.filter(s => tkey(s.task || s.ask) === k && (busy(s) || (s.state === 'done' && now - s.at < FIN_NEAR)));
+      const m = all.filter(s => onIt(s) && (busy(s) || (s.state === 'done' && now - s.at < FIN_NEAR)));
       if (m.length) return best(m);
       if (named) ss = all.filter(s => !s.task);
     }
@@ -498,17 +499,17 @@ const News = (() => {
      report. Its session still working, it waits for the finish; finished, it is said under the finish; with no session,
      it is said on its own, as before: what it added, each round, and what it asks. Said once the poll that brought it
      is done (claude), so what it asks is read by then. */
-  function report(p, { task = '', named = false, thread = '', summary = '', undo = null, entry = '', written = 0, commits = [] } = {}) {
+  function report(p, { task = '', tid = '', named = false, thread = '', summary = '', undo = null, entry = '', written = 0, commits = [] } = {}) {
     if (!p) return null;
     /* a rushed attack says nothing while it is left to its leader: what one of its tasks sends, its round too, is only there */
-    if (!entry && task && typeof Attack !== 'undefined' && Attack.hushed(p, taskNamed(p, task))) return null;
+    if (!entry && task && typeof Attack !== 'undefined' && Attack.hushed(p, findTask(p, { id: tid, name: task }, 'any'))) return null;
     const th = threadSlug(thread);
     const upd = undo && Array.isArray(undo.updated) ? undo.updated : [];
     const add = undo && (undo.todos.length || undo.notes.length || undo.links.length || upd.length || undo.groups) ? { todos: [...undo.todos], notes: [...undo.notes], links: [...undo.links], updated: upd.map(w => w.id),
       ...(undo.groups ? { groups: undo.groups.at, tasks: undo.groups.tasks } : {}) } : null;     // what goes together in its attacks (1.0.23), by when it came
     const rounds = (undo && undo.rounds || []).map(r => { const t = p.todos.find(x => x.id === r.id); return { tid: r.id, title: t && t.round ? t.round.title : '' }; });
     if (!add && !rounds.length && !entry && !commits.length) return null;
-    const rep = { id: uid('rp'), pid: p.id, task, summary, at: Date.now(), written: written || 0, sid: '', fin: 0, reply: '', alone: false, entry, add, rounds,
+    const rep = { id: uid('rp'), pid: p.id, task, ...(tid ? { tid } : {}), summary, at: Date.now(), written: written || 0, sid: '', fin: 0, reply: '', alone: false, entry, add, rounds,
       ...(th ? { thread: th } : {}),               // the T3 thread it came from, which its pages' Check T3 opens
       ...(th && typeof T3 !== 'undefined' && T3.mergeChat(th) ? { merge: true } : {}),   // an attack's merge chat: the task's own is opened
       ...(commits.length ? { commits } : {}) };   // what Claude committed when Commit and push asked, said under its finish (R1, r8)
@@ -532,10 +533,8 @@ const News = (() => {
      Done should be removed. It is not done."): a turn not over on the task, or, for a task with no conversation of its
      own, the turn that sent the ask. A task merged in an attack has its own, so the merge thread at work on the next one
      never holds back its Tick it. */
-  function stillAt(p, title, entry = '') {
-    if (typeof ClaudeWork === 'undefined') return false;
-    const t = taskNamed(p, title);
-    if (!t) return false;
+  function stillAt(p, t, entry = '') {
+    if (typeof ClaudeWork === 'undefined' || !t) return false;
     const rep = entry ? st.reports.find(r => r.entry === entry) : null, own = typeof T3 !== 'undefined' && T3.latest(t);
     return ClaudeWork.sessionsOf(p).some(s => (s.state === 'working' || s.state === 'waiting')
       && (ClaudeWork.isOn(p, s, t) || (!s.task && !own && !!rep && rep.sid === s.session)));
@@ -572,7 +571,7 @@ const News = (() => {
      of the task's own conversation, under what Claude says it built (The Leader's Terminal, Round 2, C1, 7), and the
      merges' own conversation keeps the merges alone: the task and its thread, or null when the task has none. */
   function builtAt(p, rep) {
-    const t = rep && rep.task && rep.thread && typeof T3 !== 'undefined' && (rep.merge || T3.mergeChat(rep.thread)) ? taskNamed(p, rep.task) : null, th = t ? T3.latest(t) : null;
+    const t = rep && rep.task && rep.thread && typeof T3 !== 'undefined' && (rep.merge || T3.mergeChat(rep.thread)) ? repTask(p, rep) : null, th = t ? T3.latest(t) : null;
     return th && th.env ? { t, th } : null;
   }
   /* A report's pages, each its own item: what it asks, each round, and what Claude added. Under a finish, every update of
@@ -1083,7 +1082,19 @@ const News = (() => {
     const name = it.ref && it.ref.task || it.v && it.v.task;
     return name ? taskNamed(p, name) : null;
   }
-  const taskNamed = (p, name) => { const k = String(name).trim().toLowerCase(); return p.todos.find(t => !t.archived && t.text.trim().toLowerCase() === k) || p.todos.find(t => t.text.trim().toLowerCase() === k) || null; };
+  /* A task by the name a line, a finish or an update has for it. That name is as Claude or the copy had it, so the id
+     that came with it goes first (findTask): an update that named the task by its id says which task its words mean,
+     and so does a session whose copy gave it, though the task was renamed since, or Claude wrote it a letter off. */
+  function idNamed(p, name) {
+    const k = tkey(name);
+    if (!k) return '';
+    for (let i = st.reports.length - 1; i >= 0; i--) { const r = st.reports[i]; if (r.tid && r.pid === p.id && tkey(r.task) === k) return r.tid; }
+    const s = typeof ClaudeWork !== 'undefined' ? ClaudeWork.sessionsOf(p).find(x => x.taskId && tkey(x.task) === k) : null;
+    return s ? s.taskId : '';
+  }
+  const taskNamed = (p, name) => findTask(p, { id: idNamed(p, name), name: String(name) }, 'any');
+  /* The task an update reports on: by the id it named, kept on its report. */
+  const repTask = (p, rep) => (rep && (rep.tid || rep.task) ? findTask(p, { id: rep.tid || idNamed(p, rep.task), name: rep.task }, 'any') : null);
   /* A line as nodes: the words, and the task in its own color, a click opening it in its project. From the bubble,
      going to the task is acting on the news: it is read and the bubble closes, as Open does; what else it held waits. */
   function sayNodes(p, moment, v, t, where, it = null) {
@@ -1569,15 +1580,15 @@ const News = (() => {
   /* One change Claude asks about: its words, what goes under them, and its buttons: Tick it and No for a tick (B3), Read,
      Apply and No for a description or a plan (X1a: Dismiss is No). */
   function askOf(p, e, i, own, pg, where, go = null) {
-    const c = e.changes[i], r = ClaudeInbox.readable(p, c), mine = !!own && tkey(c.task) === tkey(own);
-    const name = t => (t ? taskLink(p, t, where, pg) : h('bdi', null, lineTitle(String(c.task || '').trim())));
+    const c = e.changes[i], r = ClaudeInbox.readable(p, c), its = findTask(p, taskRef(c), 'any'), mine = !!own && (its ? its === own : tkey(c.task) === tkey(own.text));
+    const name = t => (t ? taskLink(p, t, where, pg) : h('bdi', null, ClaudeInbox.titleOf(p, c)));
     const no = title => act(p, pg, where, 'No', 'btn-quiet b-claude-dismiss', title, () => ClaudeInbox.dismiss(e, i), true);
     const ok = (label, cls, title) => act(p, pg, where, label, cls, title, () => ClaudeInbox.apply(e, i), true);
     if (c.do === 'done') {
       const on = r.ok && r.t.repeat ? ', on to its next date' : '';
       const text = mine ? ['Tick this task off' + on] : ['Tick ', name(r.ok ? r.t : null), ' off' + on];
       if (!r.ok) {
-        const was = p.todos.some(t => t.done && tkey(t.text) === tkey(c.task));
+        const was = !!its && its.done;
         return { text: [...text, was ? '. It is ticked off already.' : '. It is not open here.'], acts: [no('Put it away: nothing changes')] };
       }
       return { text: [...text, '.'], acts: [ok('Tick it', 'b-claude-tick', 'Tick off ' + r.t.text + (on ? ': it moves on to its next date' : '')), no('Leave ' + r.t.text + ' open')] };
@@ -1615,7 +1626,7 @@ const News = (() => {
     const opens = () => { const all = names.map(entryOf).filter(Boolean).flatMap(e => ClaudeInbox.askIdx(e).map(i => ({ e, i }))), isC = x => x.e.changes[x.i].do === 'commit';
       return [...all.filter(isC), ...all.filter(x => !isC(x))]; };      // a commit before a tick (A3)
     const o0 = opens(), one = o0.length === 1 ? o0[0].e.changes[o0[0].i] : null;
-    const t = own ? taskNamed(p, own) : one && one.task ? taskNamed(p, one.task) : null;
+    const t = own ? taskNamed(p, own) : one ? findTask(p, taskRef(one), 'any') : null;
     /* its news, wherever it was said: under this turn's finish, an earlier one's (0.2.13, C2: it still waits), or alone */
     const said = st.items.filter(x => x.pid === p.id && x.moment === 'asks' && entriesOf(x).some(n => names.includes(n))).map(x => x.key);
     const pg = mkPage(p, { keys: [key, ...names.map(n => 'asks:' + n), ...said, it ? it.key : ''], it, moment: 'asks', type: 'approval', t, reps });
@@ -1630,7 +1641,7 @@ const News = (() => {
         more: (reps.length ? reps.filter(r => r.alone) : [null]).map(r => wordsEl(r ? r.summary : first.summary, true)).filter(Boolean), acts: [] };
     };
     /* a part of a joined page (0.2.13): each change on a line of its own, with its buttons */
-    pg.part = where => { const mine = (pg.top && pg.top.t) || t, go = t3GoFor(p, mine, reps); return opens().map(({ e, i }) => { const a = askOf(p, e, i, mine ? mine.text : '', pg, where, go); return partBox('approval', a.text, a.acts, a.extra || []); }); };
+    pg.part = where => { const mine = (pg.top && pg.top.t) || t, go = t3GoFor(p, mine, reps); return opens().map(({ e, i }) => { const a = askOf(p, e, i, mine || null, pg, where, go); return partBox('approval', a.text, a.acts, a.extra || []); }); };
     return pg;
   }
   /* A part of a joined page: its type's icon, its words, what goes under them and its buttons (0.2.13, Leaders Main

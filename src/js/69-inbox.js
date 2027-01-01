@@ -36,7 +36,17 @@ const ClaudeInbox = (() => {
   /* What Claude committed when the button asked: each commit's id and Summary, the branch, and whether it pushed. */
   const readCommitted = c => ({ commits: (Array.isArray(c && c.commits) ? c.commits : []).slice(0, 10).map(x => ({ id: str(x && x.id, 40), summary: str(x && x.summary, 200) }))
     .filter(x => /^[0-9a-f]{7,40}$/i.test(x.id)), branch: str(c && c.branch, 200), pushed: !!(c && c.pushed === true), why: str(c && c.why, 300) });
-  const taskNamed = (p, text, open = true) => p.todos.find(t => (open ? isOpenTask(t) : !t.archived) && keyOf(t.text) === keyOf(text)) || null;   // never one in the archive
+  /* The task a change, or the update itself, names: by its taskId, else by its name (findTask, the one place), never one in
+     the archive. x is the change, or a name alone. */
+  const taskNamed = (p, x, open = true) => findTask(p, typeof x === 'string' ? { name: x } : taskRef(x), open ? 'open' : 'live');
+  const sameRef = (p, x, t) => !!t && taskNamed(p, x, false) === t;
+  /* The id of the task each part of an update names, written into it as it comes in: found once, by whatever Claude
+     sent, and by its id from then on, so a task renamed while its change waits is still the one it asks about. */
+  function stamp(p, x) {
+    if (!x || typeof x !== 'object') return;
+    const t = findTask(p, taskRef(x), 'any');
+    if (t) x.taskId = t.id;
+  }
 
   async function sub(dir, path) {
     let d = dir;
@@ -122,19 +132,23 @@ const ClaudeInbox = (() => {
       return;
     }
     const now = data.changes.filter(c => c && AT_ONCE.has(c.do)), later = data.changes.filter(c => c && ASK.has(c.do));
-    for (const c of later) if (c.do === 'commit' && !str(c.task, 500)) c.task = str(data.task, 500);   // a commit is the update's task's, for the newer to replace the older (A2)
+    for (const c of later) if (c.do === 'commit' && !str(c.task, 500) && !str(c.taskId, 60)) { c.task = str(data.task, 500); if (str(data.taskId, 60)) c.taskId = str(data.taskId, 60); }   // a commit is the update's task's, for the newer to replace the older (A2)
+    stamp(p, data);
+    for (const c of data.changes) if (c && (c.do !== 'add-note' || str(c.task, 500) || str(c.taskId, 60))) stamp(p, c);   // a note that names no task is the update's
     const made = data.changes.filter(c => c && c.do === 'committed').map(readCommitted).filter(m => m.commits.length);
     let undo = null;
     for (const c of now) if (c.do === 'add-round') c._got = await Rounds.fromChange(dir, c);   // its round, read from wizard-rounds
-    if (now.length) undo = applyNow(p, now, str(data.summary, 300), str(data.task, 500), str(data.thread, 80));
+    if (now.length) undo = applyNow(p, now, str(data.summary, 300), data, str(data.thread, 80));
+    if (now.some(c => c.do === 'add-tasks')) { stamp(p, data); for (const c of data.changes) if (c && c.do !== 'add-note') stamp(p, c); }   // one it added and names at once
     if (later.length) await put(await sub(dir, 'inbox/pending'), name, JSON.stringify({ app: 'nullovation-city', kind: 'change', version: 1, project: p.name, summary: str(data.summary, 300), changes: later, received: Date.now(), written: written || Date.now() }, null, 1));
     await move(inbox, name, await sub(dir, 'inbox/done'), text);
     if (typeof Traffic !== 'undefined') Traffic.mail(p);              // a Copter brings it, with the new art (0.3.22)
     /* Its leader says it, in place of the toast (Leader UX, T1): one report, under the finish of the task it reports on
        (A1, 0.1.68). The task is the one the update names, else the one a tick, a description or a round is for. */
-    const named = c => (c && (c.do === 'done' || c.do === 'edit-description' || c.do === 'add-round') ? str(c.task, 500) : '');
+    const named = c => (c && (c.do === 'done' || c.do === 'edit-description' || c.do === 'add-round') && (str(c.task, 500) || str(c.taskId, 60)) ? c : null);
+    const about = str(data.task, 500) || str(data.taskId, 60) ? data : data.changes.map(named).find(Boolean) || null, aboutT = about ? findTask(p, taskRef(about), 'any') : null;
     /* and the T3 thread it came from, which the skill names (0.2.10): the conversation its pages' Check T3 opens */
-    const rep = News.report(p, { task: str(data.task, 500) || data.changes.map(named).find(Boolean) || '', named: !!str(data.task, 500), thread: str(data.thread, 80),
+    const rep = News.report(p, { task: (about && str(about.task, 500)) || (aboutT ? aboutT.text : ''), tid: aboutT ? aboutT.id : '', named: about === data, thread: str(data.thread, 80),
       summary: str(data.summary, 300), undo: undo && undo.what ? undo : null, entry: later.length ? name : '', written,
       commits: made.flatMap(m => m.commits.map(x => ({ ...x, branch: m.branch, pushed: m.pushed, why: m.why }))) });
     /* The tasks it added are new, with no T3 linked but on one he asked to link to this conversation (his task "Proper T3
@@ -145,11 +159,11 @@ const ClaudeInbox = (() => {
     if (typeof T3 !== 'undefined') {
       const from = { thread: str(data.thread, 80), session: rep && rep.sid ? rep.sid : '' };
       if (undo && undo.todos.length) T3.fromUpdate(p, undo.todos, { ...from, own: undo.own });
-      const names = [...data.changes.filter(c => c && c.do === 'done').map(c => str(c.task, 500)), data.changes.some(c => c && (c.do === 'commit' || c.do === 'committed')) ? str(data.task, 500) : ''];
-      T3.workedOn(p, names.filter(Boolean).map(n => taskNamed(p, n, false)).filter(Boolean), from);
+      const names = [...data.changes.filter(c => c && c.do === 'done'), data.changes.some(c => c && (c.do === 'commit' || c.do === 'committed')) ? data : null];
+      T3.workedOn(p, names.filter(Boolean).map(n => taskNamed(p, n, false)).filter((t, i, a) => t && a.indexOf(t) === i), from);
       for (const r of undo ? undo.rounds : []) r.tied = T3.workedOn(p, p.todos.filter(t => t.id === r.id), from);   // which its Undo takes back too
     }
-    if (made.length) committed(p, made, str(data.thread, 80), str(data.task, 500));
+    if (made.length) committed(p, made, str(data.thread, 80), data);
     for (const m of made) sameCommits(p, m);
     /* a push sends a rocket up from the building, the newest version its Summaries name in its smoke */
     const pushed = made.filter(m => m.pushed).flatMap(m => m.commits);
@@ -165,14 +179,18 @@ const ClaudeInbox = (() => {
     const w = thread && typeof T3 !== 'undefined' ? T3.watchedThread(thread) : null;
     const lead = typeof Leaders !== 'undefined' ? Leaders.toastLead(p) : null;
     toast(words, '', w && w.env ? [{ label: 'Check T3', run: () => T3.openWatched(w) }] : [], { lead });
-    const t = task ? taskNamed(p, task, false) : null;
+    const t = taskNamed(p, task, false);
     if (t && thread && typeof T3 !== 'undefined') T3.resettle(p, t, thread);
   }
   /* A newer ask replaces the one still waiting for the same thing (0.2.7): a description for the same task, a tick of the
      same task, a plan for the same building. Applying both leaves only the last one applied, so only the newest asks; two
      rows saying "A new description for this task." could not say which came first. The older is marked replaced in its
      pending file, which moves to inbox/done once nothing in it waits. Only the tab that takes new files does it. */
-  const askKey = (project, c) => (c && !c._settled && ASK.has(c.do) ? keyOf(project) + '\n' + c.do + '\n' + (c.do === 'replace-plan' ? '' : keyOf(c.task)) : '');
+  const askKey = (project, c) => {
+    if (!c || c._settled || !ASK.has(c.do)) return '';
+    const p = c.do === 'replace-plan' ? null : projectNamed(project), t = p ? taskNamed(p, c, false) : null;      // the same task, however each names it
+    return keyOf(project) + '\n' + c.do + '\n' + (c.do === 'replace-plan' ? '' : t ? 'id:' + t.id : keyOf(c.task));
+  };
   async function replaceOlder(pend, done, list) {
     const last = new Map(), hit = new Set();
     list.forEach((e, n) => e.changes.forEach((c, i) => { const k = askKey(e.project, c); if (k) last.set(k, n + ':' + i); }));
@@ -190,7 +208,7 @@ const ClaudeInbox = (() => {
      which moves to inbox/done once nothing in it waits. Ticked anywhere, it goes at once (ticked, from tickTask); one that
      comes for a task already done never shows (in the read). Until 0.2.12 it stayed, saying "tick this task off" with No
      alone, and the building showed Claude waiting. Only the tab that takes new files writes the files. */
-  const doneHere = (p, c) => c && !c._settled && c.do === 'done' && !taskNamed(p, c.task) && p.todos.some(t => !t.archived && (t.done || (typeof isWaiting === 'function' && isWaiting(t))) && keyOf(t.text) === keyOf(c.task));
+  const doneHere = (p, c) => { const t = c && !c._settled && c.do === 'done' && !taskNamed(p, c) ? taskNamed(p, c, false) : null; return !!t && (t.done || (typeof isWaiting === 'function' && isWaiting(t))); };
   async function settleTicked(pend, done, list) {
     const hit = new Set();
     for (const e of list) { const p = projectNamed(e.project); if (p) e.changes.forEach(c => { if (doneHere(p, c)) { c._settled = 'ticked'; hit.add(e); } }); }
@@ -206,9 +224,10 @@ const ClaudeInbox = (() => {
     return hit.size > 0;
   }
   function ticked(p, t) {
-    const hit = pending.filter(e => keyOf(e.project) === keyOf(p.name) && e.changes.some(c => c && !c._settled && c.do === 'done' && keyOf(c.task) === keyOf(t.text)));
+    const its = c => c && !c._settled && c.do === 'done' && sameRef(p, c, t);
+    const hit = pending.filter(e => keyOf(e.project) === keyOf(p.name) && e.changes.some(its));
     if (!hit.length) return;
-    for (const e of hit) e.changes.forEach(c => { if (c && !c._settled && c.do === 'done' && keyOf(c.task) === keyOf(t.text)) c._settled = 'ticked'; });
+    for (const e of hit) e.changes.forEach(c => { if (its(c)) c._settled = 'ticked'; });
     const dir = typeof ClaudeWork !== 'undefined' ? ClaudeWork.folder() : null, writer = typeof DataFile === 'undefined' || DataFile.isWriter();
     if (!dir || !writer) { gen++; pendingSig = ''; return; }
     for (const e of hit) keep(dir, e);
@@ -282,7 +301,7 @@ const ClaudeInbox = (() => {
   }
 
   /* ---------- what applies at once: adding, never removing ---------- */
-  function applyNow(p, changes, summary, task = '', thread = '') {
+  function applyNow(p, changes, summary, task = null, thread = '') {
     const before = { todos: new Set(p.todos.map(t => t.id)), ms: new Set(p.milestones.map(m => m.id)) };
     const added = { notes: [], links: [], rounds: [], updated: [], own: [] };   // own: the tasks he asked to link to the conversation
     let tasks = 0;
@@ -308,7 +327,7 @@ const ClaudeInbox = (() => {
            a status or a plan naming none goes with your notes, one per kind and title. Claude only ever changes a note
            of its own. Its icon is the one it sends, else its kind's. */
         const kind = NOTE_KINDS.includes(c.kind) ? c.kind : '';
-        const named = str(c.task, 500) || task;
+        const named = str(c.task, 500) || str(c.taskId, 60) ? c : task;
         const t = kind && kind !== 'how' && named ? taskNamed(p, named) || taskNamed(p, named, false) : null;
         if (!t && TASK_KINDS.includes(kind)) continue;
         /* its mock came, so Needs a mock comes off by itself (Needs a Mock, Round 1, B1); taking that note back out, with
@@ -333,7 +352,7 @@ const ClaudeInbox = (() => {
         p.links.push(l); added.links.push(l.id);
       } else if (c.do === 'add-round') {
         /* a wizard round for a task (0.1.55, W1): it replaces any round the task had (W6) */
-        const t = taskNamed(p, c.task) || taskNamed(p, c.task, false), got = c._got;
+        const t = taskNamed(p, c) || taskNamed(p, c, false), got = c._got;
         if (!t || !got) continue;
         const was = giveRound(t, makeRound(got.w, got.file));    // and answers Needs a round (0.3.25)
         if (was.round) was.round = JSON.parse(JSON.stringify(was.round));
@@ -411,8 +430,8 @@ const ClaudeInbox = (() => {
   /* What a change would do: ok when it can, with the task it names (an edit may name a done task, never one in the
      archive) or the plan read. */
   function readable(p, c) {
-    if (c.do === 'done') { const t = taskNamed(p, c.task); return { ok: !!t, t, why: t ? '' : 'not open in this project' }; }
-    if (c.do === 'edit-description') { const t = taskNamed(p, c.task, false); return { ok: !!t, t, why: t ? '' : 'no task by that name' }; }
+    if (c.do === 'done') { const t = taskNamed(p, c); return { ok: !!t, t, why: t ? '' : 'not open in this project' }; }
+    if (c.do === 'edit-description') { const t = taskNamed(p, c, false); return { ok: !!t, t, why: t ? '' : 'no task by that name' }; }
     if (c.do === 'commit') { const commits = readCommits(c); return { ok: commits.length > 0, commits, why: commits.length ? '' : 'no commit message' }; }
     if (c.do === 'replace-plan') {
       try { return { ok: true, plan: readPlan(c.plan) }; }
@@ -425,7 +444,7 @@ const ClaudeInbox = (() => {
   const openIdx = entry => entry.changes.map((c, i) => (c && !c._settled ? i : -1)).filter(i => i >= 0);
   /* Those that ask you now: Claude's ask to tick a task off waits while Claude is still at that task ("While the task is
      working, the Done should be removed. It is not done."), and asks again once the turn is over. */
-  const askIdx = entry => { const p = projectNamed(entry.project); return openIdx(entry).filter(i => !(p && entry.changes[i].do === 'done' && News.stillAt(p, entry.changes[i].task, entry.name))); };
+  const askIdx = entry => { const p = projectNamed(entry.project); return openIdx(entry).filter(i => !(p && entry.changes[i].do === 'done' && News.stillAt(p, taskNamed(p, entry.changes[i]), entry.name))); };
   /* The entry as the city holds it now: each read of the pending folder makes new ones, so a button drawn before the
      last read would mark one the city no longer holds, and the change would stay on its card until the next (0.1.95). */
   const current = entry => pending.find(x => x.name === entry.name) || entry;
@@ -472,7 +491,7 @@ const ClaudeInbox = (() => {
     const which = openIdx(entry).filter(k => i == null || k === i);
     for (const k of which) entry.changes[k]._settled = 'dismissed';
     await keep(dir, entry);
-    const c = i != null && which.length ? entry.changes[which[0]] : null, task = c ? lineTitle(str(c.task, 200)) : '';
+    const c = i != null && which.length ? entry.changes[which[0]] : null, task = c ? titleOf(projectNamed(entry.project), c) : '';
     toast(!c ? 'Dismissed what Claude asked.' : c.do === 'done' ? 'Left ' + task + ' open.' : c.do === 'edit-description' ? 'Kept the description of ' + task + '.'
       : c.do === 'commit' ? 'Left it uncommitted.'
       : c.do === 'replace-plan' ? 'Kept the plan of ' + entry.project + '.' : 'Dismissed what Claude asked.');
@@ -500,17 +519,20 @@ const ClaudeInbox = (() => {
 
   /* What waits for this building: its leader says it in its status card and its bubble (Leader UX, 0.1.59). */
   const forProject = p => pending.filter(x => keyOf(x.project) === keyOf(p.name));
-  /* A change in a few words, its task's title cut short as a leader's line cuts it. */
-  const changeWords = c => (c.do === 'done' ? 'tick off ' + lineTitle(str(c.task, 200)) : c.do === 'edit-description' ? 'a new description for ' + lineTitle(str(c.task, 200))
+  /* The title of the task a change names, as it is now, cut short as a leader's line cuts it; as Claude wrote it when
+     the city has no such task. */
+  const titleOf = (p, c) => { const t = p ? taskNamed(p, c, false) : null; return lineTitle(t ? t.text : str(c.task, 200) || 'a task'); };
+  /* A change in a few words. */
+  const changeWords = (p, c) => (c.do === 'done' ? 'tick off ' + titleOf(p, c) : c.do === 'edit-description' ? 'a new description for ' + titleOf(p, c)
     : c.do === 'replace-plan' ? 'a new plan' : c.do === 'commit' ? 'a commit and push' : 'a change');
   /* The change Claude asks about, for the leader's line (0.1.68): the change itself, or how many wait. Claude's summary
      is its own words, said on a line of its own (C2), never as the change. */
   function gist(p, entry) {
     const open = askIdx(entry), c = open.length === 1 ? entry.changes[open[0]] : null;
     if (!c) return plural(open.length || entry.changes.length, 'change', 'changes');
-    const t = c.do === 'done' ? taskNamed(p, c.task) : null;
-    return changeWords(c) + (t && t.repeat ? ', on to its next date' : '');
+    const t = c.do === 'done' ? taskNamed(p, c) : null;
+    return changeWords(p, c) + (t && t.repeat ? ', on to its next date' : '');
   }
-  return { poll, gist, readable, openIdx, askIdx, taskNamed, planSize: plan => plural(plan.milestones.length, 'milestone', 'milestones') + ' and ' + plural(plan.milestones.reduce((n, m) => n + m.tasks.length, 0), 'task', 'tasks'),
+  return { poll, gist, readable, openIdx, askIdx, taskNamed, titleOf, planSize: plan => plural(plan.milestones.length, 'milestone', 'milestones') + ' and ' + plural(plan.milestones.reduce((n, m) => n + m.tasks.length, 0), 'task', 'tasks'),
     apply, dismiss, commit, madeByHand, ticked, readCommits, undo: undoNow, unmock, count: p => forProject(p).filter(e => askIdx(e).length).length, total: () => pending.filter(e => askIdx(e).length).length, pending: () => pending, AT_ONCE, ASK };
 })();

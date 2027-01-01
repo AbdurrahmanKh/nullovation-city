@@ -2,8 +2,8 @@
 name: nullovation-city
 description: For Nullovation City, the user's pixel-city project tracker. Writes tasks or a whole plan as a JSON file the tool loads with Load plan or tasks, sends an update straight into the city's inbox from Claude Code, or designs a project's building as three concepts with image and animation prompts. Use it whenever the user says "create nullovation tasks", "nullovation tasks", "add this to nullovation", "update the city", or "nullovation-city"; when a copy from the city ends with "When you finish, send Nullovation City an update"; asks to build, plan, set up, or restructure a project for their city; pastes a project export (app "nullovation-city", kind "project") or a builder card; or asks for a building, block, or block art for a project, a redesign, or describes the building they want, even without naming the skill; and when a message says it is part of an attack. Not for changes to the city tool's own code, Asana tasks (create-asana-task), or to-do lists not meant for the city.
 metadata:
-  version: "0.1.29"
-compatibility: Nullovation City 0.1.36 or later for updates, 0.1.53 shifts, 0.1.55 wizard rounds, 0.1.68 an update's task, 0.1.71 notes in a task, 0.2.10 an update's T3 thread, 0.2.17 mocks, attachments, decisions notes, 0.3.24 those on their task, 1.0.0 attacks, 1.0.7 Commit and push, 1.0.21 letting go, 1.0.22 early tries, 1.0.23 attack waves, 1.0.24 Extra review, 1.0.32 reading its code, 1.0.35 Needs a mock, 1.0.36 push rockets, 1.1.13 the cafe, 1.1.26 leaving, 1.1.29 cafe meetings, 1.1.34 Take it from here
+  version: "0.1.30"
+compatibility: Nullovation City 0.1.36 or later for updates, 0.1.53 shifts, 0.1.55 wizard rounds, 0.1.68 an update's task, 0.1.71 notes in a task, 0.2.10 an update's T3 thread, 0.2.17 mocks, attachments, decisions, 0.3.24 on their task, 1.0.0 attacks, 1.0.7 Commit and push, 1.0.21 letting go, 1.0.22 early tries, 1.0.23 attack waves, 1.0.24 Extra review, 1.0.32 reading code, 1.0.35 Needs a mock, 1.0.36 push rockets, 1.1.13 the cafe, 1.1.26 leaving, 1.1.29 cafe meetings, 1.1.34 Take it from here, 1.2.4 task ids
 ---
 
 # Nullovation City
@@ -136,7 +136,9 @@ Every copy from the city (a task, a note, a milestone, a project's status, the s
 
 **Find the city.** Read `~/.claude/nullovation-city.json` (on Windows, `%USERPROFILE%\.claude\nullovation-city.json`). It names `summary`, the city as it is now, and `inbox`, the folder to write to. If it is missing, look in `~/.claude/settings.json` for the hooks whose `args` hold `nullovation-city-status.py`: the folder is the fourth argument, the summary is `city/summary.json` in it, and the inbox is `inbox/` in it. If neither exists, or you cannot reach the user's files (as on claude.ai), write a tasks file or a plan as above instead, and say how to load it.
 
-**Read the summary first.** `summary.json` lists every project with its milestones, open tasks (with descriptions, due dates and their notes), done tasks, notes, links and folders. A note you wrote says `by: "Claude"` with its `kind`. Use its names exactly: the city matches the project by name and a task by its title. If the work is not clearly about one project, or a task you mean is not in the summary, ask rather than guess.
+**Read the summary first.** `summary.json` lists every project with its milestones, open tasks (with descriptions, due dates and their notes), done tasks, notes, links and folders. A note you wrote says `by: "Claude"` with its `kind`. Use a project's name exactly: the city matches the project by name. If the work is not clearly about one project, or a task you mean is not in the summary, ask rather than guess.
+
+**Name a task by its id.** Every open task in the summary has an `id`, and everything else the city gives you about a task carries it: a task's copy on its `Task id:` line, an attack's messages on `Its id:`. Wherever an update names a task, send that id as `taskId`, with the title beside it as `task`. The city finds the task by its id, so a title you wrote a letter off, or one the user changed while you worked, still reaches it. The title alone works only as a backup, when you never saw the id: a task in a chat with no summary, or one ticked off, which the summary lists by title. The checker refuses a task the city does not have and says so: fix it and send again, so the user never sees it.
 
 **What to send, only what you know.** The rule above holds here too.
 - `done`: a task the work finished. Only when it is really finished; the user approves it before it counts. For the task the copy named, it is what offers the user Tick it on your finish: an update without it says work is left.
@@ -157,13 +159,13 @@ Every copy from the city (a task, a note, a milestone, a project's status, the s
 - `how`: how something works or where something is, only when the user asks for one. It goes with the user's notes, one per topic by its title.
 - An idea the user picked to keep, as when a round offers Idea beside Add and No: a note of its own with the user's notes, `"icon": "bulb"` and no `kind`, its title the idea and its text what it is about. Never an idea they did not pick.
 
-A decision, mocks and attachments go only in the task they are about (the note's `task`, else the update's), never with the user's notes: with no task in the summary to name, send none, and the city leaves out one naming a task it does not have. A task keeps one of each, never a second: to add a decision or a mock, send the note again with its title and kind, and the city brings it up to date. So send the whole note, every line it held and what is new; an open task's notes are in the summary, under the task. One note of a kind per task in an update.
+A decision, mocks and attachments go only in the task they are about (the note's `taskId` and `task`, else the update's), never with the user's notes: with no task in the summary to name, send none, and the city leaves out one naming a task it does not have. A task keeps one of each, never a second: to add a decision or a mock, send the note again with its title and kind, and the city brings it up to date. So send the whole note, every line it held and what is new; an open task's notes are in the summary, under the task. One note of a kind per task in an update.
 
 Never send a status or a plan note. Never write a note on what a session did (your summary under the finish says it), on a round's answers, or for a correction or a fact found. The city gives a decision the idea bulb, mocks the blueprint, and attachments and how something works the book; send `icon` (`sticky`, `bulb`, `book` or `blueprint`) only when another fits better. The user can change it. The city never lets you change a note the user wrote.
 
 Adding tasks, notes, links and a round applies at once, with an Undo; ticking tasks, editing descriptions, replacing the plan and a commit wait on the building for the user to apply. Send one file per update, for one project.
 
-When a copy from the city started the work, set `task` to the copy's task (its `# Task:` title, exactly). The city shows the update under that task's finish as one report, with your `summary` as your own words, so write the summary as one plain line for the city, not markdown.
+When a copy from the city started the work, set `taskId` to the copy's `Task id:` and `task` to its `# Task:` title. The city shows the update under that task's finish as one report, with your `summary` as your own words, so write the summary as one plain line for the city, not markdown.
 
 In T3 Code, set `thread` to the T3 thread you run in: T3 starts you with its id in the environment variable `T3CODE_THREAD_ID` (read it with a shell command: `echo $T3CODE_THREAD_ID`, or `$env:T3CODE_THREAD_ID` in PowerShell). It is the conversation your page in the city opens. Leave it out when the variable is empty or you are not in T3.
 
@@ -175,20 +177,21 @@ The tasks an update adds are new: the city links none of them to this conversati
   "kind": "change",
   "version": 1,
   "project": "The project's name, exactly as in the summary",
-  "task": "Optional: the task this update reports on, exactly as in the summary",
+  "task": "Optional: the title of the task this update reports on",
+  "taskId": "Its id, as its copy or the summary gives it",
   "thread": "Optional, in T3 Code: the value of T3CODE_THREAD_ID",
   "summary": "One line: what this update is about",
   "changes": [
-    { "do": "done", "task": "The task's title, exactly" },
-    { "do": "add-note", "kind": "decision, mocks, attachments, or how when asked", "task": "The task it is about, exactly as in the summary, else the update's task; none for how", "title": "Important decisions, Mocks, or Important attachments", "text": "1. A few lines\n2. A numbered list, then bullets" },
+    { "do": "done", "task": "The task's title", "taskId": "Its id" },
+    { "do": "add-note", "kind": "decision, mocks, attachments, or how when asked", "task": "The task it is about", "taskId": "Its id; with neither, the update's task; none for how", "title": "Important decisions, Mocks, or Important attachments", "text": "1. A few lines\n2. A numbered list, then bullets" },
     { "do": "add-tasks", "milestone": "Optional: a milestone's name; a new name makes a new milestone", "tasks": [{ "text": "Start with a verb", "description": "Plain sentences, as above", "due": "Optional, YYYY-MM-DD", "shift": "Optional: create, think or errand" }] },
-    { "do": "edit-description", "task": "The task's title, exactly", "description": "The whole new description" },
+    { "do": "edit-description", "task": "The task's title", "taskId": "Its id", "description": "The whole new description" },
     { "do": "add-link", "label": "Short name", "url": "https://...", "icon": "doc, code, github, claude, chat, folder, or web" },
     { "do": "replace-plan", "plan": { "description": "The About", "milestones": [{ "name": "...", "tasks": [{ "text": "...", "description": "...", "shift": "..." }] }], "ideas": [], "links": [] } },
-    { "do": "add-round", "task": "The task's title, exactly", "file": "2026-10-22-draw-the-beds-round1.json" },
+    { "do": "add-round", "task": "The task's title", "taskId": "Its id", "file": "2026-10-22-draw-the-beds-round1.json" },
     { "do": "commit", "commits": [{ "summary": "One line, with the version where the history has it", "description": "- Bullet points, one per change", "files": ["path/as/git/names/it"] }] },
     { "do": "committed", "commits": [{ "id": "The full commit id", "summary": "Its Summary" }], "branch": "main", "pushed": true },
-    { "do": "attack-groups", "groups": [{ "name": "...", "needs": "...", "tasks": [{ "task": "The task's title, exactly", "after": ["A task in an earlier wave"], "why": "..." }] }] }
+    { "do": "attack-groups", "groups": [{ "name": "...", "needs": "...", "tasks": [{ "task": "The task's title", "taskId": "Its id", "after": ["The id of a task in an earlier wave"], "why": "..." }] }] }
   ]
 }
 ```
@@ -209,7 +212,7 @@ With Make a brainstorming round ticked, it ends with "Explore this task with a b
 
 Then attach it to the task:
 
-- **In Claude Code, with the city found as above:** write the round as `wizard-rounds/<YYYY-MM-DD>-<topic>-round<N>.json` in the city's folder (the folder that holds `inbox/`; make `wizard-rounds/` if it is missing), not in the project's own `wizard-rounds/`. In its `config`, set `project` to the task's project, by its name in the summary (a Mammoth Expedition task's round says `Mammoth Expedition`; a City Hall task's says `Nullovation City`, as the city's own rounds always have), and `folder` to the full path of that `wizard-rounds` folder, as the d-wizard skill describes. The folder only says where the answers are saved: a round about another project never names `Nullovation City` because it is written in the city's folder. Then send a change file with `{ "do": "add-round", "task": "<the task's title, exactly>", "file": "<the round's file name>" }`. The city attaches it to the task at once, with an Undo; the user answers it in their wizard, which saves the answers into the same file, and the city reads them back into the task. A new round replaces the task's old one.
+- **In Claude Code, with the city found as above:** write the round as `wizard-rounds/<YYYY-MM-DD>-<topic>-round<N>.json` in the city's folder (the folder that holds `inbox/`; make `wizard-rounds/` if it is missing), not in the project's own `wizard-rounds/`. In its `config`, set `project` to the task's project, by its name in the summary (a Mammoth Expedition task's round says `Mammoth Expedition`; a City Hall task's says `Nullovation City`, as the city's own rounds always have), and `folder` to the full path of that `wizard-rounds` folder, as the d-wizard skill describes. The folder only says where the answers are saved: a round about another project never names `Nullovation City` because it is written in the city's folder. Then send a change file with `{ "do": "add-round", "task": "<the task's title>", "taskId": "<its id>", "file": "<the round's file name>" }`. The city attaches it to the task at once, with an Undo; the user answers it in their wizard, which saves the answers into the same file, and the city reads them back into the task. A new round replaces the task's old one.
 - **Anywhere else, as on claude.ai:** deliver the round as a file, and tell the user to drop it on the task's panel in the city.
 
 A copy of a task with a round carries it under "Wizard round", or "Brainstorm, round 1" or "round 2": in Claude Code it names the round's file, so read the questions or cards and their answers there; in a chat the answers are written in. Act on the answers as the d-wizard skill says: what was picked, typed or noted is decided. In the city summary, a task's `round` has `kind`, `round` or `brainstorm`.

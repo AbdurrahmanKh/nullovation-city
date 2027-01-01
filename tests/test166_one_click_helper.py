@@ -402,7 +402,7 @@ ok('the skill\'s front page points to it by the message that begins one', '`refe
 ok('and the messages that name a part of it name one that is there', sent and all(x in heads for m in sent for x in re.findall(r'one-click\.md says under (\w[\w ]+?):', m)), [x for m in sent for x in re.findall(r'one-click\.md says under (\w[\w ]+?):', m)])
 ok('every result the watcher reads of one is in it', all('"result": "' + w + '"' in ref for w in ('picked', 'none', 'tested', 'out', 'stuck')) and all('`' + w + '`' in ref for w in ('pushed', 'committed', 'waiting', 'round')))
 blocks = [json.loads(x) for x in re.findall(r'(?s)```json\n(.+?)```', ref)]
-ok('its example of a pick has the shape the watcher takes', len(blocks) == 1 and blocks[0]['result'] == 'picked' and set(blocks[0]['tasks'][0]) == {'task', 'model', 'effort'} and set(blocks[0]['merge']) == {'model', 'effort'}, blocks)
+ok('its example of a pick has the shape the watcher takes', len(blocks) == 1 and blocks[0]['result'] == 'picked' and set(blocks[0]['tasks'][0]) == {'task', 'taskId', 'model', 'effort'} and set(blocks[0]['merge']) == {'model', 'effort'}, blocks)
 done = json.loads(re.search(r'(?s)```json\n(\{ "result": "done".+?)```', attack_md)[1])
 ok('and a task\'s part of the report is in the attack\'s file, for every attack', set(done['report']) == {'text', 'decisions'} and set(done['report']['decisions'][0]) <= {'what', 'why', 'hard'}, done.get('report'))
 ok('with the command that answers a round, and where only that attack uses it', '--set' in ref and '"yours": true' in ref and 'one-click.md' in attack_md)

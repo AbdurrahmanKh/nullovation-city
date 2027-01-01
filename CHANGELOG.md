@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.4 (2027-01-01)
+
+Claude names a task by its id, and the city finds it by it (his task "Find a task by its id, not by its name, when Claude updates the city").
+- **Every task's id goes to Claude:** in the copy of a task, a note or a milestone, the city's summary, the attack analysis, Take it from here and an attack's merge messages.
+- **Claude sends it back,** beside the title, and the city looks there first. A task you rename while Claude works on it, or a title a letter off, is still found. The title alone works as a backup, for older updates and for chats that never saw the id.
+- **A merged task's tick** shows in the task's own conversation, never in the merges.
+- **The checker Claude sends through** refuses a task or a project the city does not have, so Claude fixes it before you see it.
+- **Both setups are newer:** Claude Code's (2), which remembers a task's id, and T3's (19). Run them again from the line under the logo, or let them update themselves.
+- **The city's skill** (0.1.30) names a task by its id in its updates, the analysis and an attack's steps.
+
 ## 1.2.3 (2027-01-01)
 
 The setups on your PC update themselves, once you allow it (his task "Let the T3 and Claude Code setups update themselves").

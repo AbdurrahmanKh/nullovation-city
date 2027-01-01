@@ -8,7 +8,8 @@ finish; one with no finish to sit under is said on its own. Tick it shows only w
 (B3). The city opens with a Claude folder held in memory, as in test24."""
 import json, pathlib, subprocess, sys, tempfile
 from playwright.sync_api import sync_playwright
-from testkit import SOME, FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings, work_dir
+from testkit import SOME, FILE, ROOT, SH, DATA, SKILLS, TEST_CITY, open_settings, close_settings, work_dir, no_city
+NO_CITY = no_city()                                # the checker with no city to read: the file alone
 
 errors = []
 def ok(label, cond): print(('PASS ' if cond else 'FAIL ') + label)
@@ -18,7 +19,7 @@ CHECK = SKILLS / 'nullovation-city' / 'scripts' / 'check_plan.py'
 def check(d):
     f = pathlib.Path(work_dir(dir=str(DATA))) / 'change.json'
     f.write_text(json.dumps(d), encoding='utf-8')
-    r = subprocess.run([sys.executable, str(CHECK), str(f)], capture_output=True, timeout=60)
+    r = subprocess.run([sys.executable, str(CHECK), str(f)], capture_output=True, timeout=60, env=NO_CITY)
     return r.returncode, r.stdout.decode('utf-8', 'replace')
 base = {'app': 'nullovation-city', 'kind': 'change', 'version': 1, 'project': 'Garden planner', 'summary': 'Beds drawn', 'changes': [{'do': 'add-note', 'title': 'Beds', 'text': 'Drawn.'}]}
 rc, out = check({**base, 'task': 'Draw the beds on a grid'})

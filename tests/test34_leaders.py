@@ -382,11 +382,11 @@ with sync_playwright() as p:
     # ---------- Claude knows the leader ----------
     cl = ev(f"""() => {{ const p = getProject('{gp}'), t = p.todos.find(t => !t.done), m = p.milestones[0];
         const n = {{ id: 'n1', title: 'Idea', text: 'Some text', at: Date.now() }};
-        return {{ task: taskForClaude(p, t).split('\\n').slice(0, 3), note: noteForClaude(p, n).split('\\n').slice(0, 3), ms: milestoneForClaude(p, m).split('\\n').slice(0, 3),
+        return {{ task: taskForClaude(p, t).split('\\n').slice(0, 4), note: noteForClaude(p, n).split('\\n').slice(0, 3), ms: milestoneForClaude(p, m).split('\\n').slice(0, 3),
           status: projectStatus(p).split('\\n').slice(0, 2), brief: statusBrief().includes('## Garden planner\\nLeader: Gus Grimsby, Chief of the cleanup crew.'),
           other: [taskForClaude(getProject('{nc}'), getProject('{nc}').todos[0]), projectStatus(getProject('{nc}'))].some(s => s.includes('Leader:')) }}; }}""")
     LINE = 'Leader: Gus Grimsby, Chief of the cleanup crew'
-    ok(f'Copy task names the leader after the project ({cl["task"][1:]})', cl['task'][2] == LINE and cl['task'][1] == 'Project: Garden planner')
+    ok(f'Copy task names the leader after the project ({cl["task"][1:]})', cl['task'][3] == LINE and cl['task'][1] == 'Project: Garden planner')
     ok('so do a note\'s and a milestone\'s copies', cl['note'][2] == LINE and cl['ms'][2] == LINE)
     ok(f'the project\'s status, and so the status brief ({cl["status"]})', cl['status'] == ['## Garden planner', LINE + '.'] and cl['brief'])
     ok('a building with no leader has no Leader line', cl['other'] is False)

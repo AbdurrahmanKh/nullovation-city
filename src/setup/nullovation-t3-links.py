@@ -196,7 +196,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 18                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 19                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -1615,26 +1615,59 @@ def branch_work(folder, branch, base):
     return {'there': True, 'work': (int(n) if code == 0 and n.isdigit() else 0) + changes, 'changes': changes, 'path': path}
 
 
-def left_behind(run, ticked):
+def left_behind(run, says):
     """The tasks an attack has let go of, in this wave and the ones before it, that are still to be built, {id: title}: not
     one merged after all, nor one ticked off since. A record from before tasks had an id goes by its key."""
     rows = [(t.get('id') or k, t) for k, t in run['tasks'].items()]
     left = {**(run.get('left') or {}), **{i: t['title'] for i, t in rows if t['state'] == 'let'}}
     built = {i for i, t in rows if t['state'] == 'merged'}
-    return {i: title for i, title in left.items() if i not in built and title not in ticked}
+    return {i: title for i, title in left.items() if i not in built and not says.gone({'id': i, 'title': title})}
 
 
-def city_says(claude, project):
-    """How a building's tasks stand in the city now, by its summary: ({title: an open task}, the titles of those not open any
-    more, ticked off or a repeat that waits for its date). Both empty when the summary cannot be read."""
-    d, one = load_json(claude / 'city' / 'summary.json') or {}, lambda v, n: re.sub(r'\s+', ' ', v if isinstance(v, str) else '').strip()[:n]     # cut as an ask's names are
-    rows = lambda x, k: x[k] if isinstance(x, dict) and isinstance(x.get(k), list) else []
-    p = next((x for x in rows(d, 'projects') if isinstance(x, dict) and one(x.get('name'), 120) == project), {})
-    now, gone = {}, set()
-    for m in rows(p, 'milestones'):
-        now.update({one(x.get('task'), 200): x for x in rows(m, 'open') if isinstance(x, dict)})
-        gone |= {one(x, 200) for x in rows(m, 'done')} | {one(x.get('task'), 200) for x in rows(m, 'waiting') if isinstance(x, dict)}
-    return now, gone - set(now)
+class CitySays:
+    """How a building's tasks stand in the city now, by its summary: which are open, and which are not open any more, ticked
+    off or a repeat that waits for its date. A task is found by its id, which the summary gives for one that is open or waits
+    (the city's 1.2, his task "Find a task by its id, not by its name, when Claude updates the city"), so one renamed since
+    its wave was set up is still the same task, and one whose id the summary no longer has is not open, whatever became of
+    it. By its title where there is no id: a summary from before, or a record from before tasks had one. Nothing is open and
+    nothing gone when the summary cannot be read."""
+    def __init__(self, claude, project):
+        d, one = load_json(claude / 'city' / 'summary.json') or {}, lambda v, n: re.sub(r'\s+', ' ', v if isinstance(v, str) else '').strip()[:n]     # cut as an ask's names are
+        rows = lambda x, k: x[k] if isinstance(x, dict) and isinstance(x.get(k), list) else []
+        p = next((x for x in rows(d, 'projects') if isinstance(x, dict) and one(x.get('name'), 120) == project), {})
+        self.ids, self.now, self.away, self.past = {}, {}, set(), set()      # by id: (its row, open or not); by title: open, waiting, ticked off
+        for m in rows(p, 'milestones'):
+            for kind in ('open', 'waiting'):
+                for x in rows(m, kind):
+                    if not isinstance(x, dict):
+                        continue
+                    if isinstance(x.get('id'), str) and x['id']:
+                        self.ids[x['id']] = (x, kind == 'open')
+                    if kind == 'open':
+                        self.now[one(x.get('task'), 200)] = x
+                    else:
+                        self.away.add(one(x.get('task'), 200))
+            self.past |= {one(x, 200) for x in rows(m, 'done')}
+
+    def open(self, t):
+        """The open task's row in the summary, or None."""
+        if self.ids and t.get('id'):
+            known = self.ids.get(t['id'])
+            return known[0] if known and known[1] else None
+        return self.now.get(t['title'])
+
+    def gone(self, t):
+        """Whether it is not open any more: ticked off, or a repeat that waits for its date."""
+        if self.ids and t.get('id'):
+            known = self.ids.get(t['id'])
+            return not (known and known[1])
+        return t['title'] not in self.now and (t['title'] in self.past or t['title'] in self.away)
+
+
+def task_id(t):
+    """The line that gives a task's id in a message about it: what Claude sends the city back as taskId, so the city finds
+    the task whatever it is called by then. None for a record from before tasks had an id."""
+    return ['- Its id: ' + t['id']] if t.get('id') else []
 
 
 def copied_at(t, run, results):
@@ -1642,7 +1675,8 @@ def copied_at(t, run, results):
     at = time.localtime(t['asOf'] / 1000)
     hour = '%d:%02d %s' % (at.tm_hour % 12 or 12, at.tm_min, 'AM' if at.tm_hour < 12 else 'PM')   # the 12 hour clock, as the city writes every time
     return ('The copy above is from ' + time.strftime('%d %b, ', at) + hour + ', when its wave was set to start by itself, and the task may have '
-            'changed since. How it stands now is in ' + str(results.parents[1] / 'city' / 'summary.json') + ', under ' + run['project'] + ', by its title, which may have changed too.')
+            'changed since. How it stands now is in ' + str(results.parents[1] / 'city' / 'summary.json') + ', under ' + run['project'] + ', by its id'
+            + (', ' + t['id'] if t.get('id') else '') + ': its title may have changed too.')
 
 
 # What every task says for the report the user reads once the attack is over (The One-Click Attack, Round 2, R1, "What goes in
@@ -1693,7 +1727,7 @@ def pick_message(run, read, results):
         'Ask the user nothing, and send the city nothing: each task you take starts by itself, in a conversation of its own. This conversation then merges them, one prompt per task, '
         'into ' + one['branch'] + ', the branch you are on, in this copy of the folder. The user\'s own folder, ' + run['home']['folder'] + ', stays as it is.', '',
         '- Your result file: ' + str(results / PICK_FILE), '',
-        'Write it last, as JSON, then end your turn: { "result": "picked", "tasks": [ { "task": "<its title, exactly>", "model": "<model>", "effort": "<effort>" } ], "merge": { "model": '
+        'Write it last, as JSON, then end your turn: { "result": "picked", "tasks": [ { "task": "<its title>", "taskId": "<its id>", "model": "<model>", "effort": "<effort>" } ], "merge": { "model": '
         '"<model>", "effort": "<effort>" } }, or { "result": "none", "why": "<one line the user reads>" }.'])
 
 
@@ -1928,7 +1962,7 @@ def merge_prompt(run, t, key, results, again=False):
                       *(['Go on with this merge: it did not end. Look at the folder as it is now first. What an earlier try of yours left there is yours to go on '
                          'from, and a branch that is merged already only needs its result written.', ''] if again else []),
                       '- Merge this branch now: ' + t['branch'],
-                      '- Its task: ' + t['title'],
+                      '- Its task: ' + t['title'], *task_id(t),
                       '- Your result file: ' + str(results / ('merge-' + key + '.json')),
                       *(['', LEFT_THERE] if not run.get('home') else []),
                       *(['', *READ_FIRST] if run.get('readFirst') else [])])
@@ -1968,7 +2002,7 @@ def commit_prompt(run, t, key, results):
                       'by the commit rules, never crediting Claude, the city told with done for the task, and the result { "result": "merged", "commit": "<the commit\'s full '
                       'id>", "version": "<its version>" }. Push nothing.', '',
                       '- The branch: ' + t['branch'],
-                      '- Its task: ' + t['title'],
+                      '- Its task: ' + t['title'], *task_id(t),
                       '- Your result file: ' + str(results / ('merge-' + key + '.json'))])
 
 
@@ -2095,7 +2129,7 @@ def out_prompt(run, t, key, results, again=False):
                       'The user tried this branch and takes one task out of it. As the nullovation-city skill\'s references/one-click.md says under Taking a task out: drop its commit from ' + run['base']
                       + ' (nothing of this branch was ever pushed), settle what the other tasks\' work needs so all of it stays, keep their versions and Summaries as they are, run the full '
                       'tests again, fix what fails as one more commit, and leave everything committed.', '',
-                      '- The task to take out: ' + t['title'],
+                      '- The task to take out: ' + t['title'], *task_id(t),
                       '- Its commit: ' + str(t.get('commit') or ''),
                       '- Its own branch keeps its work: ' + t['branch'] + '. Never touch it.',
                       '- Your result file: ' + str(results / ('out-' + key + '.json')), '',
@@ -2416,7 +2450,7 @@ def back_prompt(run, t, key, results):
     return '\n'.join(['# Attack merge: ' + run['project'], 'Project: ' + run['project'], '',
                       why + ': take back what ' + ('you had begun of this merge' if t else 'you had begun of finishing it') + ' in ' + run['folder'] + ', as the nullovation-city skill\'s '
                       'references/attack.md says under Taking it back. Undo only your own changes, leave every other one exactly as it is, and push nothing.', '',
-                      *(['- The branch, which keeps the work: ' + t['branch'], '- Its task: ' + t['title']] if t else []),
+                      *(['- The branch, which keeps the work: ' + t['branch'], '- Its task: ' + t['title'], *task_id(t)] if t else []),
                       '- Your result file: ' + str(results / ('back-' + key + '.json'))])
 
 
@@ -4182,19 +4216,19 @@ class Watcher:
         come is no longer let go of. Its tasks are as the city last told them, so one ticked off since is left out, and a wave
         with no other; the rest are told to read how they stand now (asOf; Attack UX: Methodical, Round 1, 11). One he dragged into
         the wave at work since, which T3 started there, is not started again, whether it is at work there or let go of since."""
-        then, (still, gone) = run.pop('then'), city_says(self.folder, run['project'])
+        then, says = run.pop('then'), CitySays(self.folder, run['project'])
         joined = {k for k, t in run['tasks'].items() if t.get('state') != 'failed'}      # in this wave already, so in none to come
         then = [{**g, 'tasks': [t for t in g['tasks'] if t['key'] not in joined]} for g in then]
-        while then and all(t['title'] in gone for t in then[0]['tasks']):
+        while then and all(says.gone(t) for t in then[0]['tasks']):
             then = then[1:]
         if run.get('stopped') or not then or then[0]['attack'] in runs:
             return None
         if not all(t['state'] in ('merged', 'let') for t in run['tasks'].values()):
             run['held'] = 'A task of the wave before it is not merged.'
             return None
-        left = left_behind(run, gone)
+        left = left_behind(run, says)
         coming = {t.get('id') or t['key'] for w in then for t in w['tasks']}
-        wait = next(((t['title'], left[i]) for t in then[0]['tasks'] if t['title'] not in gone for i in t.get('after') or [] if i in left and i not in coming), None)
+        wait = next(((t['title'], left[i]) for t in then[0]['tasks'] if not says.gone(t) for i in t.get('after') or [] if i in left and i not in coming), None)
         if wait:
             cut = lambda s: s if len(s) <= 60 else s[:57].rstrip() + '...'
             run['held'] = '\u201c' + cut(wait[0]) + '\u201d waits for \u201c' + cut(wait[1]) + '\u201d, which you let go of.'
@@ -4213,7 +4247,7 @@ class Watcher:
         if (run.get('away') or {}).get('at'):     # left to its leader, the next wave is too; what was answered still holds the push
             nxt['away'] = {**{k: run['away'][k] for k in ('at', 'back') if run['away'].get(k)}, **({'carried': answered_for(run)} if answered_for(run) else {})}
         asked = run.get('thenAt') or run.get('started') or now
-        nxt['queue'] = [{**t, 'asOf': asked, **({'kind': 'think' if still[t['title']].get('needsRound') is True else 'build'} if t['title'] in still else {})} for t in g['tasks'] if t['title'] not in gone]
+        nxt['queue'] = [{**t, 'asOf': asked, **({'kind': 'think' if says.open(t).get('needsRound') is True else 'build'} if says.open(t) else {})} for t in g['tasks'] if not says.gone(t)]
         for t in nxt['queue']:
             nxt['order'].append(t['key'])
             nxt['tasks'][t['key']] = {'title': t['title'], 'branch': t['branch'], 'kind': t['kind'], 'thread': '', 'state': 'starting', 'since': now, **({'id': t['id']} if t.get('id') else {}),
@@ -5103,14 +5137,25 @@ class Watcher:
     def picked(self, run, r):
         """What the leader took, out of the tasks the click brought and no more than it may: (the tasks, the merges' agent).
         Each goes on the model the leader picked when it is one the user allows, and on one the user picked himself first."""
-        one, pool = run['one'], {plain(t['title'], 200).lower(): t for t in run['pool']}
+        one, pool = run['one'], list(run['pool'])
+
+        def find(x):
+            """The task of the pool an entry names: by its id, else by its title (an id written where the title goes too)."""
+            x = x if isinstance(x, dict) else {'task': x}
+            for v in (x.get('taskId'), x.get('task')):
+                t = next((t for t in pool if isinstance(v, str) and v.strip() and t.get('id') == v.strip()), None)
+                if t:
+                    return t
+            return next((t for t in pool if plain(t['title'], 200).lower() == plain(x.get('task'), 200).lower()), None)
 
         def agent(x):
             m = next((m for m in one['models'] if m['model'] == x.get('model')), None) if isinstance(x, dict) else None
             return {'provider': m['provider'], 'model': m['model'], 'effort': x['effort'] if x.get('effort') in m['efforts'] else 'high' if 'high' in m['efforts'] else ''} if m else None
         took = []
         for x in r['tasks'] if isinstance(r.get('tasks'), list) else []:
-            t = pool.pop(plain(x.get('task') if isinstance(x, dict) else x, 200).lower(), None)
+            t = find(x)
+            if t:
+                pool.remove(t)
             if t and len(took) < one['most']:
                 own = t.get('agent') or agent(x)
                 took.append({**t, **({'agent': own} if own else {})})

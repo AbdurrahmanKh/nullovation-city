@@ -83,7 +83,7 @@ When your message says your branch starts from an earlier one, that one's copy o
 
 ### A copy from before
 
-A wave can start by itself, hours after the user set it up. Your message then says when your copy was made. Before anything else, read how the task stands now in the city's summary, at the path the message gives, under the building, by the task's title (it may have been renamed since), and go by that in place of the copy: its description, its notes and its round.
+A wave can start by itself, hours after the user set it up. Your message then says when your copy was made. Before anything else, read how the task stands now in the city's summary, at the path the message gives, under the building, by the task's id, which your copy gives on its `Task id:` line (its title may have changed since; by its title only when the summary has no ids), and go by that in place of the copy: its description, its notes and its round.
 
 - An answered round is settled: read its file and build with the answers.
 - Write a round first only when `needsRound` is true there, and make a mock first only when `needsMock` is, whatever the copy asks.
@@ -138,7 +138,7 @@ Each prompt names one branch. Merge it, and only it:
 5. **One commit for the task, written by the rules in `references/commit.md`:** a Summary, one line saying what the task changed, with the version after it the way the repository's history has it ("Beds on a grid (1.0.1)"), and a Description of bullet points, one per change, each saying what it is and what it does, with no test counts: `git add -- <files>` for those of the merge's files not staged yet, then `git commit -m "<Summary>" -m "<Description>" -- <the merge's files>`, naming only the files this merge changed, so nothing of the user's goes in with it.
 6. **Never credit Claude,** as `references/commit.md` says: no `Co-Authored-By` line, no "Generated with" line, never Claude as the author or committer; the author is the repository's own git user. Check with `git log -1 --format=%an%n%ae%n%cn%n%ce%n%B` before you write the result. The watcher refuses a commit that credits Claude and sends it back to be fixed.
 7. **The result:** `{ "result": "merged", "commit": "<the commit's full id>", "version": "1.0.1" }`. When it cannot be merged without the user, write `stuck` with why, ask in your reply, and once it is settled, commit and write `merged`.
-8. **Tell the city:** send Nullovation City an update with `done` for the task, as this skill says, and no `commit`; it waits on the building for the user's Tick it.
+8. **Tell the city:** send Nullovation City an update with `done` for the task, as this skill says, and no `commit`; it waits on the building for the user's Tick it. Name the task by its id, which the prompt gives on `Its id:`, as `taskId` on the update and on the `done`, with its title in `task`: the city then puts the tick in the task's own conversation, whatever the task is called by now.
 9. **Never push here:** the watcher asks for that once every task is merged. Keep your reply short: what merged, and its version, and when files of the user's are still uncommitted there, one line naming them ("Still uncommitted in your folder, left as they were: Environment.asset and 2 more.").
 
 ### Reading it first

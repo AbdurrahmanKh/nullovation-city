@@ -142,7 +142,7 @@ const OneClick = (() => {
       '## You may take (' + take.length + ')',
       ...take.flatMap(t => {
         const ms = p.milestones.find(m => m.id === t.milestoneId), d = (t.description || '').trim();
-        return ['', '### ' + t.text, ...(ms ? ['Milestone: ' + ms.name] : []), ...(t.due && dueInfo(t) ? [endStop(dueInfo(t).text)] : []),
+        return ['', '### ' + t.text, TASK_ID_LINE + t.id, ...(ms ? ['Milestone: ' + ms.name] : []), ...(t.due && dueInfo(t) ? [endStop(dueInfo(t).text)] : []),
           ...(t.round ? ['Its wizard round, ' + t.round.title + ': ' + roundWords(roundState(t)) + ', in ' + t.round.file] : []), ...(needWords(t) ? [needWords(t)] : []), ...own(t),
           d ? (d.length > most ? d.slice(0, most) + ' \u2026 (cut short here: the summary has the whole of it)' : d) : 'No description yet.'];
       }),

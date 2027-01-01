@@ -72,14 +72,14 @@ One update, as SKILL.md says under Sending an update straight to the city, holdi
 { "do": "attack-groups",
   "groups": [
     { "name": "Two players in one match",
-      "tasks": [ { "task": "Build the multiplayer engine", "model": "claude-opus-5-6", "effort": "high" } ] },
+      "tasks": [ { "task": "Build the multiplayer engine", "taskId": "t_k3v9qa1b2c3", "model": "claude-opus-5-6", "effort": "high" } ] },
     { "name": "A whole turn, played together", "needs": "A turn is played over the engine, and there is none before it.",
-      "tasks": [ { "task": "Play a turn", "after": ["Build the multiplayer engine"], "why": "it sends its moves through it", "model": "claude-sonnet-5-6", "effort": "medium" } ] }
+      "tasks": [ { "task": "Play a turn", "taskId": "t_p7m2xd4e5f6", "after": ["t_k3v9qa1b2c3"], "why": "it sends its moves through it", "model": "claude-sonnet-5-6", "effort": "medium" } ] }
   ],
   "merge": { "model": "claude-opus-5-6", "effort": "high" } }
 ```
 
-- Titles exactly as in the message, or in the city's summary.
+- Each task by its id, `taskId`, as the message gives it under the task's title (`Task id:`) or the city's summary does, with its title in `task`; `after` lists the ids of the tasks it waits for. The city finds each by its id. A title alone works only where you were given no id.
 - `model` is an id from the message's list, and `effort` one of its efforts. Asked in the user's own words, with no list, leave both out.
 - The waves replace the ones before. The user's own can be brought back.
 
