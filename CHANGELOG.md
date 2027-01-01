@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.11 (2027-01-02)
+
+Every attack is in waves, and Analyze for the tasks added to one (his task "Make the attacks always waves").
+- **Pick some tasks and attack:** they start at once, as before, and are wave 1, so a wave can follow it from the first moment. An attack still running from before is read as one wave.
+- **A task in no wave can be ticked,** and starts with the first wave. A task that leaves its wave loses its tick.
+- **Analyze, in Add more of its tasks:** Claude reads the ticked tasks there, or all of them, with what the attack builds, and puts them in the waves to come, never in the one at work.
+- **Only those rows are locked** while Claude reads, blue, with two drones running a beam over them. The rest of the panel stays yours, and Cancel brings the ticks back.
+- **Where the waves start by themselves,** what Claude sorted waits for Add them.
+
 ## 1.3.10 (2027-01-02)
 
 The leader of reviews stamps every review (his task "Create the leader of reviews", The Leader of Reviews, Round 1).

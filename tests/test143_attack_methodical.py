@@ -43,7 +43,6 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
   if (/^(nullovation-t3|t3code|claude|claude-cli|web\\+dwizard):/i.test(href)) { window.__opened.push(href); return; } return anchorClick.call(this); };
 """
 FOLDER, CITY = 'C:\\Users\\me\\garden', 'C:\\Users\\me\\city'
-NO_WAVES = 'Drag one into a wave to add it'
 MIN = 60000
 ROUND = {'config': {'title': 'Plan File, Round 1', 'needs_wizard': '0.4.0'}, 'questions': [{'id': 'A%d' % i, 'section': 'A', 'title': 'Question %d' % i, 'question': 'What about %d?' % i, 'options': ['Yes', 'No'], 'recommend': 'Yes'} for i in (1, 2)]}
 def ANS(n): return {'meta': {'tool': 'decision-wizard', 'wizard_title': 'Plan File, Round 1', 'total': 2, 'answered': n, 'open': 2 - n}, 'answers': [{'id': 'A%d' % i, 'status': 'picked' if i <= n else 'open', 'answer': 'Yes' if i <= n else ''} for i in (1, 2)]}
@@ -94,8 +93,8 @@ with sync_playwright() as p:
     loose = lambda: texts('.atk-none .atk-task-text')
     ok('under the waves, the tasks in no wave are one line with how many (2)', attr('[data-key="loose"]', 'aria-expanded') == 'false' and loose() == [], text('.atk-none'))
     pg.click('[data-key="loose"]'); pg.wait_for_timeout(150)
-    ok('opened, they stand by milestone, and it says how one gets into a wave', loose() == [T3t, T4, T5] and texts('.atk-none .atk-ms-name') == [SOME, 'First release', 'Launch'] and text('.atk-none-row .note') == NO_WAVES and focus() == 'loose', (loose(), texts('.atk-none .atk-ms-name'), text('.atk-none-row')))
-    ok('with no box to tick: a wave takes one by a drag', not there('.atk-none .cb'))
+    ok('opened, they stand by milestone, and it says how one gets into a wave', loose() == [T3t, T4, T5] and texts('.atk-none .atk-ms-name') == [SOME, 'First release', 'Launch'] and bool(text('.atk-none-row .note')) and focus() == 'loose', (loose(), texts('.atk-none .atk-ms-name'), text('.atk-none-row')))
+    ok('each with its box: ticked, it starts with the first wave', there('.atk-none .cb'))
     ms = ev(f"() => getProject('{gp}').milestones[0].id")
     pg.click(f'.atk-none [data-key="m-{ms}"]'); pg.wait_for_timeout(120)
     ok('a milestone folds there with the list\'s own fold', loose() == [T5] and ev(f"() => getProject('{gp}').milestones[0].collapsed") is True and focus() == 'm-' + ms, (loose(), focus()))

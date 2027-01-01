@@ -165,7 +165,8 @@ with sync_playwright() as p:
     FOUND = {'thread': 'mcp:lk', 'at': T0, 'critical': [{'title': 'A plan saved twice is lost', 'why': 'The second save empties the first.'}], 'rest': [{'title': 'The two lists scroll apart'}], 'read': []}
     watch([fin('fixing')], [look('fixing', step='fix', fixer='mcp:fix', review=FOUND)])
     ok('a real problem in it is being fixed, and nothing is asked of you', last()[:2] == ['t-work', False] and not has('.atk-btn-dot'), last())
-    ok('its review is on the record already, as of everything together', rec()['whole']['by'] == 'whole' and rec()['whole']['going'] is True and [x['title'] for x in rec()['whole']['critical']] == ['A plan saved twice is lost'], rec().get('whole'))
+    whole = lambda: rec()['waves'][-1].get('whole') or {}       # on its wave, the attack's one wave being its last
+    ok('its review is on the record already, as of everything together', whole().get('by') == 'whole' and whole().get('going') is True and [x['title'] for x in whole().get('critical', [])] == ['A plan saved twice is lost'], rec())
     watch([fin()], [look('stopped', why='Its turn ended without a review.')])
     ok('stopped, the attack waits for you, with a way on and a way around', last()[1:] == [True, 3] and has('.atk-btn-dot'), last())
     pg.screenshot(path=str(SHOTS / 'test182_stopped.png'))
@@ -174,7 +175,7 @@ with sync_playwright() as p:
     ok('Go on without it too', (s['do'], s['attack'], s['key']) == ('skip', aid, 'whole'), s)
     watch([fin()], [look('stopped', why='x', back=now() + 3600000)]); ok('out of usage in it asks nothing of you', not has('.atk-btn-dot'))
     watch([run(a, IN, C, state='finished', ended=now(), pushed=True, whole='final')], [look('done', step='fix', ended=now(), review={**FOUND, 'fixedAt': T0 + 1000})])
-    w = rec()['whole']; ok('fixed, it is over: the record says so, and one message waits in News', w.get('fixedAt') and not w.get('going') and len(told()) == 1, (w, told()))
+    w = whole(); ok('fixed, it is over: the record says so, and one message waits in News', w.get('fixedAt') and not w.get('going') and len(told()) == 1, (w, told()))
     ev(f"() => Reviews.open(getProject('{gp}'), getProject('{gp}').attacks[0])"); pg.wait_for_timeout(300)
     ok('it is in the report with the others, open at it', ev("() => [...document.querySelectorAll('.arep [data-rv]')].map(l => [l.dataset.rv, !!l.querySelector('.rvi-body')])") == [['whole-' + aid, True]], ev("() => [...document.querySelectorAll('.arep [data-rv]')].map(l => l.dataset.rv)"))
     pg.screenshot(path=str(SHOTS / 'test182_report.png')); pg.keyboard.press('Escape'); pg.wait_for_timeout(150)

@@ -70,6 +70,7 @@
   ClaudeWork.init();
   Attack.init();                                           // Attack, at the side bar's top (1.0.0)
   Analyzing.init();                                        // the case board while Claude reads an attack's tasks
+  Scanning.init();                                         // the scan over the rows Claude reads for a running attack
   Sync.init();                                             // the shared copy on GitHub, and the other tabs following (0.1.73)
   Secretary.init();                                        // the secretary's button, and the panel beside the map
   /* The leaders' news starts once, with all it goes by: the Claude folder read, and the leaders' portraits. Started

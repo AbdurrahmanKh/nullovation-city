@@ -34,8 +34,8 @@ const Analyzing = (() => {
 
   /* ---------- Claude's drones, as they fly on the map ---------- */
   const art = new Map();
-  function visor(d, t) {
-    const f = Math.floor(t / (d.hover ? 125 : 62)) % 4, mood = d.poke > 0 ? 'done' : S.ask ? 'ask' : '', lean = d.poke > 0 ? 0 : d.lean;
+  function visor(d, t, ask = S.ask) {
+    const f = Math.floor(t / (d.hover ? 125 : 62)) % 4, mood = d.poke > 0 ? 'done' : ask ? 'ask' : '', lean = d.poke > 0 ? 0 : d.lean;
     const k = [f, lean, d.hover, mood, Math.floor(t / 140) % 30 === 0, lean ? '' : Math.floor(t / 900) % 6, d.hover ? (Math.floor(t / 90) % 5 < 2) + ':' + Math.floor(t / 450) % 2 : ''].join();
     if (!art.has(k)) { if (art.size > 400) art.clear(); art.set(k, ArtStyle.inDay(() => ArtStyle.drone('visor', 'claude', null, f, t, lean, d.hover, ArtStyle.tone, mood ? { mood } : {}))); }
     return art.get(k);
@@ -324,7 +324,7 @@ const Analyzing = (() => {
       if (d) { d.poke = 0.8; spark(d.x, d.y - 4, 8, ['#FFE38A', '#FFFFFF', '#F4A3C3'], 40); }
     });
   }
-  return { init, begin, board, drawn, over, under, busy, drop,
+  return { init, begin, board, drawn, over, under, busy, drop, visor, fly,     // its drones, for the scan too (75-scanning.js)
     _test: { state: () => S && { key: S.key, phase: S.phase, notes: S.N ? S.N.filter(n => n.id).map(n => n.id) : null, ask: S.ask, open: S.open, strings: strings.map(s => ({ from: s.a.id, to: s.b ? s.b.id : '', real: !!s.real })),
       drones: (S.drones || []).map(d => ({ x: V ? V.left + d.x * PX : 0, y: V ? V.top + d.y * PX : 0, poked: d.poke > 0 })) }, canvas: () => !!cv } };
 })();

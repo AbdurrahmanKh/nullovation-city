@@ -688,9 +688,12 @@ function readAttacks(r) {
     if (!a || !ATTACK_ID.test(a.id) || seen.has(a.id) || typeof a.at !== 'number' || !isFinite(a.at)) continue;
     seen.add(a.id);
     const keys = new Set();
-    /* groups that would start by themselves, as an attack kept them before waves, are its waves to come */
-    const then = Array.isArray(a.then) && a.then.length ? a.then : null, waves = [], ids = new Set();
-    for (const w of Array.isArray(a.waves) ? a.waves : then ? [{ id: a.id, at: a.at }, ...then] : []) {
+    /* groups that would start by themselves, as an attack kept them before waves, are its waves to come. Every attack is in
+       waves (his task "Make the attacks always waves"): one still running from before that is read as its first, so more
+       can follow; one a building's leader made by itself has none, and one that is over stays as it was */
+    const then = Array.isArray(a.then) && a.then.length ? a.then : null, waves = [], ids = new Set(), over = typeof a.end === 'number' && isFinite(a.end);
+    const alone = !Array.isArray(a.waves) && !then && !over && !ONE_KINDS.includes(a.one);
+    for (const w of Array.isArray(a.waves) ? a.waves : then ? [{ id: a.id, at: a.at }, ...then] : alone ? [{ id: a.id, at: a.at, track: a.track, whole: a.whole }] : []) {
       if (!w || !ATTACK_ID.test(w.id) || ids.has(w.id) || waves.length >= WAVES_MAX) continue;
       ids.add(w.id);
       const at = !waves.length ? a.at : num(w.at) ? w.at : 0;
@@ -703,7 +706,7 @@ function readAttacks(r) {
         ...(typeof t.merged === 'number' && isFinite(t.merged) ? { merged: t.merged } : {}), ...(str(t.version, 30) ? { version: str(t.version, 30) } : {}), ...(/^[0-9a-f]{7,40}$/.test(t.commit) ? { commit: t.commit } : {}),
         ...(typeof t.let === 'number' && isFinite(t.let) ? { let: t.let } : {}), ...(t.soon === true ? { soon: true } : {}), ...(t.out === true ? { out: true } : {}), ...(safeRoundFile(t.led) ? { led: safeRoundFile(t.led) } : {}),
         ...(t.stays && typeof t.stays === 'object' && str(t.stays.as, 20) ? { stays: { as: str(t.stays.as, 20), ...(str(t.stays.why, 300) ? { why: str(t.stays.why, 300) } : {}) } } : {}), ...readTrack(t), ...readReview(t), ...readReport(t) }));
-    out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}), ...(str(a.base, 80) ? { base: str(a.base, 80) } : {}), ...readTrack(a), ...readWhole(a),
+    out.push({ id: a.id, at: a.at, ...(typeof a.end === 'number' && isFinite(a.end) ? { end: a.end } : {}), folder: str(a.folder, 500), ...(a.pushed === true ? { pushed: true } : {}), ...(str(a.base, 80) ? { base: str(a.base, 80) } : {}), ...(alone ? {} : { ...readTrack(a), ...readWhole(a) }),
       ...(ONE_KINDS.includes(a.one) ? { one: a.one, ...(str(a.branch, 80) ? { branch: str(a.branch, 80) } : {}), ...(a.kept === true ? { kept: true } : a.thrown === true ? { thrown: true } : {}), ...(a.untested === true ? { untested: true } : {}), ...(num(a.back) ? { back: a.back } : {}) } : {}),
       ...(a.stopped === true ? { stopped: true } : {}), ...(a.review === true ? { review: true } : {}), ...(a.final === true ? { final: true } : {}), ...(a.tab === true ? { tab: true } : {}), ...(a.readFirst === true ? { readFirst: true } : {}), ...(typeof a.dirty === 'number' && a.dirty > 0 ? { dirty: Math.round(a.dirty) } : {}),
       ...(waves.length ? { waves, ...(a.auto === true || (then && !a.waves) ? { auto: true } : {}) } : {}), tasks });
@@ -741,11 +744,14 @@ function readAttackPlan(r) {
   const agents = Object.fromEntries(Object.entries(x.agents && typeof x.agents === 'object' ? x.agents : {}).slice(0, 400).map(([k, v]) => [k.slice(0, 80), agent(v)]).filter(([, v]) => v));
   const q = x.asked && typeof x.asked === 'object' && num(x.asked.at) ? { at: x.asked.at, n: Math.round(num(x.asked.n)), thread: threadSlug(x.asked.thread), env: threadSlug(x.asked.env), ...(num(x.asked.began) ? { began: x.asked.began } : {}),
     ...(Array.isArray(x.asked.tasks) && x.asked.tasks.length ? { tasks: x.asked.tasks.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 400) } : {}),
-    ...(x.asked.one && ATTACK_ID.test(x.asked.one.id) && ONE_KINDS.includes(x.asked.one.kind) ? { one: { id: x.asked.one.id, kind: x.asked.one.kind } } : {}) } : null;       // its leader reads them for an attack of its own
+    ...(x.asked.one && ATTACK_ID.test(x.asked.one.id) && ONE_KINDS.includes(x.asked.one.kind) ? { one: { id: x.asked.one.id, kind: x.asked.one.kind } } : {}),       // its leader reads them for an attack of its own
+    ...(typeof x.asked.add === 'string' && ATTACK_ID.test(x.asked.add) ? { add: x.asked.add } : {}) } : null;                   // what is added to its running attack, read for that attack's waves to come
   const merge = agent(x.merge), reviewer = agent(x.reviewer);
   const looks = Object.fromEntries(Object.entries(x.looks && typeof x.looks === 'object' ? x.looks : {}).filter(([, v]) => v && typeof v.on === 'boolean').slice(0, 400)
     .map(([k, v]) => [k.slice(0, 80), { on: v.on, ...(str(v.why, 300) ? { why: str(v.why, 300) } : {}), ...(typeof v.said === 'boolean' ? { said: v.said } : {}), ...(v.own === true ? { own: true } : {}) }]));
-  const out = { ...(now || {}), ...(was ? { was } : {}), ...(Object.keys(agents).length ? { agents } : {}), ...(merge ? { merge } : {}), ...(x.auto === true ? { auto: true } : {}), ...(q ? { asked: q } : {}), ...(threadSlug(x.off) ? { off: threadSlug(x.off) } : {}),
+  /* what an analysis sorted for a running attack, until it is in that attack's waves to come: the tasks, among the waves above */
+  const adds = x.adds && typeof x.adds === 'object' && typeof x.adds.attack === 'string' && ATTACK_ID.test(x.adds.attack) && Array.isArray(x.adds.tasks) && now ? { attack: x.adds.attack, at: num(x.adds.at), tasks: x.adds.tasks.filter(i => typeof i === 'string' && i).map(i => i.slice(0, 80)).slice(0, 400) } : null;
+  const out = { ...(now || {}), ...(was ? { was } : {}), ...(adds && adds.tasks.length ? { adds } : {}), ...(Object.keys(agents).length ? { agents } : {}), ...(merge ? { merge } : {}), ...(x.auto === true ? { auto: true } : {}), ...(q ? { asked: q } : {}), ...(threadSlug(x.off) ? { off: threadSlug(x.off) } : {}),
     ...(x.review === true ? { review: true } : {}), ...(reviewer ? { reviewer } : {}), ...(Object.keys(looks).length ? { looks } : {}), ...(x.readFirst === true ? { readFirst: true } : {}) };
   return Object.keys(out).length ? { attackPlan: out } : {};
 }

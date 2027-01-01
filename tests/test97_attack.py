@@ -371,7 +371,7 @@ with sync_playwright() as p:
     # ---------- the record travels with the city, and is read back as written ----------
     back = ev(f"() => JSON.parse(JSON.stringify(sanitizeProjects([JSON.parse(JSON.stringify(getProject('{gp}')))])[0].p.attacks))")
     ok('a building\'s attacks are read back as kept', back == proj()['attacks'], back)
-    ok('the record holds only what Past attacks needs', set(proj()['attacks'][-1]) <= {'id', 'at', 'end', 'folder', 'pushed', 'tasks'} and all(set(x) <= {'id', 'key', 'title', 'branch', 'merged', 'version', 'commit', 'ra'} for x in proj()['attacks'][-1]['tasks']))
+    ok('the record holds only what Past attacks needs, and its one wave', set(proj()['attacks'][-1]) <= {'id', 'at', 'end', 'folder', 'pushed', 'tasks', 'waves'} and len(proj()['attacks'][-1]['waves']) == 1 and all(set(x) <= {'id', 'key', 'title', 'branch', 'merged', 'version', 'commit', 'ra', 'w'} for x in proj()['attacks'][-1]['tasks']), proj()['attacks'][-1])
 
     # ---------- a round answered before its task joined: the attack never waits on it (his note: "the done answering in the
     # side round panel after an attack appeared even though it was already done") ----------

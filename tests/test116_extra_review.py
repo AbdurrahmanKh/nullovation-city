@@ -101,8 +101,8 @@ with sync_playwright() as p:
     ok('an attack started so asks for no review', 'review' not in d and 'review' not in rec(), list(d))
 
     # ---------- on the rows ----------
-    ev(f"""(ks) => {{ const p = getProject('{gp}'), now = Date.now(); p.attacks = [{{ id: 'aX', at: now - 38 * 60000, folder: {json.dumps(FOLDER)},
-      tasks: Object.entries(ks).map(([t, k]) => ({{ id: p.todos.find(x => x.text === t).id, key: k, title: t, branch: 'attack/x-' + k, ra: '' }})) }}]; changed(p, {{ touch: false }}); }}""", KEYS)
+    ev(f"""(ks) => {{ const p = getProject('{gp}'), now = Date.now(); p.attacks = [{{ id: 'aX', at: now - 38 * 60000, folder: {json.dumps(FOLDER)}, waves: [{{ id: 'aX', n: 1, name: '', at: now - 38 * 60000 }}],
+      tasks: Object.entries(ks).map(([t, k]) => ({{ id: p.todos.find(x => x.text === t).id, key: k, title: t, branch: 'attack/x-' + k, ra: '', w: 'aX' }})) }}]; changed(p, {{ touch: false }}); }}""", KEYS)
     ev(f"() => {{ const a = getProject('{gp}').attacks[0]; a.review = true; }}")
     PNG = "async () => { const c = document.createElement('canvas'); c.width = 900; c.height = 560; const x = c.getContext('2d'); x.fillStyle = '#8CC084'; x.fillRect(0, 0, 900, 560); x.fillStyle = '#7A4E3A'; for (let i = 0; i < 4; i++) for (let j = 0; j < 3; j++) x.fillRect(70 + i * 200, 60 + j * 160, 160, 110); const b = await new Promise(r => c.toBlob(r, 'image/png')); window.__sub.set('t3/attack-aX/review-k1.png', { text: b, t: Date.now() }); }"
     ev(PNG)
@@ -168,7 +168,7 @@ with sync_playwright() as p:
     ok('the button at the foot adds all that is not answered, and not the one you said No to', waves()[1][2] == ['Undo for moving a bed', 'Say how big a square is'] and not has('[data-key="rv-all"]'), waves())
     pg.screenshot(path=str(SHOTS / 'test116_wave.png'))
     for i in (2, 0): pg.click(f'[data-key="b-aX-k1-r{i}"]'); pg.wait_for_timeout(120)
-    ok('taken back, the wave made for them goes, and the attack is as it was', waves() == [] and not ev(f"() => getProject('{gp}').attacks[0].tasks.some(t => 'w' in t)"), waves())
+    ok('taken back, the wave made for them goes, and the attack is as it was', waves() == [[1, True, []]], waves())
     for i in (0, 2): pg.click(f'[data-key="t-aX-k1-r{i}"]'); pg.wait_for_timeout(120)
     ev("() => persistNow()"); pg.keyboard.press('Escape'); pg.wait_for_timeout(150)
     ok('Esc closes it, the focus back where it was opened', not has('.modal.rv') and ev("() => document.activeElement.dataset.key") == 'rv-aX-k1', ev("() => document.activeElement.dataset.key"))

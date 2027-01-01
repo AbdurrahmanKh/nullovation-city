@@ -1,6 +1,7 @@
 ---
 paths:
   - "src/js/75-analyzing.js"
+  - "src/js/75-scanning.js"
   - ".claude/skills/nullovation-city/references/analysis.md"
 ---
 
