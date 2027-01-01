@@ -1,6 +1,6 @@
 # An attack
 
-An attack works on many tasks of one building at once (Nullovation City 1.0.0; the plan is `docs/attack-plan.md` in the city's repository). It may go in waves, one after another: to you each wave is an attack of its own, merged, tested and pushed before the next one starts. The city starts every task in its own T3 thread, each in its own copy of the building's folder (a git worktree T3 made) on its own branch. With Extra review ticked, a second Claude reviews each finished task first (`references/review.md`). The T3 watcher has each finished task tried with what is merged already, in the task's own copy, then puts it in line, in the order the tasks finish, and sends one merge at a time into the attack's merge thread, which works in the building's folder itself. With I read the code first ticked, each merge waits in that folder, not committed, until the user has read it. Once every task is merged, it asks the merge thread to finish: the full tests, then the push.
+An attack works on many tasks of one building at once (Nullovation City 1.0.0; the plan is `docs/attack-plan.md` in the city's repository). It may go in waves, one after another: to you each wave is an attack of its own, merged, tested and pushed before the next one starts. The city starts every task in its own T3 thread, each in its own copy of the building's folder (a git worktree T3 made) on its own branch. With Extra review ticked, a second Claude reviews each finished task first (`references/review.md`). The T3 watcher puts each finished task in line, in the order the tasks finish, and sends one merge at a time into the attack's merge thread, which works in the building's folder itself and joins each task there with what is merged already. With I read the code first ticked, each merge waits in that folder, not committed, until the user has read it. Once every task is merged, it asks the merge thread to finish: the full tests, then the push.
 
 A building's leader can make an attack by itself too, when the user presses Take it from here. All of that one goes on a branch of its own, which comes back to the user instead of being pushed. Its messages name `references/one-click.md`: read that file with this one.
 
@@ -23,8 +23,7 @@ The watcher never takes your word alone: it reads your result file only once you
 - `round`: you attached a wizard round and wait for the user's answers. Name its file in `wizard-rounds/` with it, `{ "result": "round", "round": "<its file name>" }`: the watcher reads the answers there as they come.
 - `waiting`, with `why`: you stopped to ask something only the user can decide. Ask it in your reply too.
 - `fixed`: what a review found is fixed, below.
-- `fits`, or `clash`: a finished task tried with what is merged, below.
-- `merged`, `ready`, `stuck`, `tested`, `pushed`, `committed`, `back`: the merge thread's, below; `picked`, `none` and `out` too, in an attack a leader made (`references/one-click.md`).
+- `merged`, `ready`, `stuck`, `clash`, `tested`, `pushed`, `committed`, `back`: the merge thread's, below; `picked`, `none` and `out` too, in an attack a leader made (`references/one-click.md`).
 
 ## When the user is away
 
@@ -101,25 +100,13 @@ With Extra review ticked for the attack, a second Claude that never saw your wor
 
 When only the user can say how a problem should be fixed, write `waiting` with why, and ask it in your reply.
 
-### Trying it with what is merged
+### When your task and a merged one disagree
 
-Once your task is done and something was merged meanwhile that your branch does not have, the watcher asks you to try the two together. So a clash is found now, by the one who knows the work, and never in the building's folder:
+Nobody tries your finished task with what is merged: the merge thread joins the two at its merge. When it finds that your task and a merged one want opposite things, your task steps aside and the user decides. They may come to your conversation and say what they want. Then:
 
-1. **In your own copy:** `git merge <base>`, the base your message names. Settle what clashes, keeping the work of both. `git log <your branch>..<base>` says what came in, and each commit's Description what its task wanted.
-2. **Look past git:** two tasks that touched different lines merge clean and can still break each other. Read what the merged tasks changed near your own work, run the tests for what changed (in Nullovation City, `python tests/run_tests.py --changed`), and fix what fails.
-3. **Commit, then write `{ "result": "fits" }`** in the try's own result file, `try-<key>.json`. Leave the shared bookkeeping as the base has it, and bring `task-<key>.json` up to date only if your task's changes now read differently. Reply in a few words: the user does not follow this.
-4. **Two tasks that want opposite things** are the one case for the user: both cannot stay, and which one wins changes what they get, not how the code is joined. Do not pick one. Take back a merge you had begun (`git merge --abort`), write the clash, say the same in your reply, and end your turn:
-
-   ```json
-   { "result": "clash", "with": "Draw the beds on a grid", "why": "The grid gives every bed one size. This task lets you drag a bed to any size.", "settle": "Keep the grid, and let a bed take several squares." }
-   ```
-
-   - `with`: the other task's title, as your message lists it.
-   - `why`: what each of the two does, in one or two short sentences, as someone using it would say it. No file, function or branch names.
-   - `settle`: how you would settle it, in one plain sentence, when there is a way that keeps what both are for. Leave it empty when only the user can say.
-5. **When the user agrees** with your way, a message says so: settle it that way, finish the try, and write `fits`. When they say what they want in the conversation instead, do that, the same way.
-
-A later merge can clash too: then you are asked again.
+1. **Bring the merged work in first:** `git merge <base>` in your copy, the base your first message names, so you settle it against what is there now.
+2. **Settle it the way they said,** on your branch, keeping everything else of both. Run the tests for what you changed, leave the shared bookkeeping as the base has it, and commit.
+3. **End your turn as after any change:** bring `task-<key>.json` up to date if your task's changes now read differently, and reply in a few words. The task goes back in line by itself.
 
 ## The merge thread
 
@@ -131,7 +118,17 @@ Each prompt names one branch. Merge it, and only it:
    - **No file on both:** merge, and leave the user's files exactly as they are. Git refuses a merge while something else is staged: take those files off the index (`git restore --staged -- <files>`, which leaves them as they are in the folder) and stage them again after the commit.
    - **A file on both:** stop before you merge, and ask in your reply what to do with it. Write `stuck` with why, naming the files, and the same files under `files`, so the merge goes on by itself once they are committed or put back: `{ "result": "stuck", "why": "Config.json is changed in your folder, and this task changes it too.", "files": ["Config.json"] }`.
    - Never discard, stash, overwrite or commit a change that is not yours unless the user tells you to, not even to get a test to pass. When a test fails only because of what they left there, say so in `stuck`.
-2. **Merge it as one change:** `git merge --squash <branch>`. The branch was tried with what is merged, so it should go in clean; fix any clash that is left, keeping both tasks' work. When two tasks want opposite things, stop: write `stuck`, its why saying in plain words what the two disagree about and whether you can settle it.
+2. **Merge it as one change:** `git merge --squash <branch>`. Nobody tried the branch with what is merged: joining the two is yours. Settle what clashes so the work of both stays. The prompt quotes what this task asked for, the prompts before it what each merged task asked for, and `git log` has what each one changed. Look past git too: two tasks that touched different lines merge clean and can still break each other, which the tests of step 4 show.
+   - **Two tasks that want opposite things** are the one case for the user: both cannot stay, and which one wins changes what they get, not how the code is joined. Pick neither. Take your merge back out of the folder, as under Taking it back, and write the clash in your result file, in place of `back`. Say the same in your reply, and end your turn:
+
+     ```json
+     { "result": "clash", "with": "Draw the beds on a grid", "why": "The grid gives every bed one size. This task lets you drag a bed to any size.", "settle": "Keep the grid, and let a bed take several squares." }
+     ```
+
+     - `with`: the merged task's title.
+     - `why`: what each of the two does, in one or two short sentences, as someone using it would say it. No file, function or branch names.
+     - `settle`: how you would settle it, in one plain sentence, when there is a way that keeps what both are for. Leave it empty when only the user can say.
+   - **The task then steps aside, and the next one merges.** When the user agrees with your way, its prompt comes again and says so: merge it, and settle it that way. When they say what they want in the task's own conversation instead, its branch comes back changed: merge it as it is then.
    - **A file another program has open there,** as Unity or an editor does, is one git cannot replace: it stops halfway, or goes on and leaves that one as it was. What `git status` then shows and your list does not have is git's doing, not the user's: put exactly that back (`git restore --staged --worktree -- <files>`, and delete the new ones), and write `stuck` with why, naming the file to close, with no `files`.
 3. **Its words:** the task's result file, `task-<key>.json` beside yours, holds its summary and changes.
 4. **The bookkeeping, for this one task,** as the project's CLAUDE.md says: in Nullovation City, the next patch in `src/VERSION`, its entry in `CHANGELOG.md`, `python build.py`, the knowledge file kept true, and `python tests/run_tests.py --changed`; in another project, its version as `references/commit.md` raises it (rule 9). Fix what fails before you commit.

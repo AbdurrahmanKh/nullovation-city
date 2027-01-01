@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.17 (2027-01-01)
+
+An attack no longer tries a finished task before its merge (his task "Analyze whether an attack should try tasks before they merge", Trying Before the Merge, Round 1: At its merge, Never).
+- **A finished task goes straight in line,** in the order the tasks finished. Nothing is sent to its own conversation, and the "Trying it out" row is gone.
+- **The merge joins it,** once: the merge thread merges the branch, settles what clashes so the work of both stays, and runs the tests. Its message quotes what the task asked for, to settle by.
+- **Two tasks that want opposite things** are found at the merge. Claude picks neither and takes that merge back out of your folder; the task steps aside, its row says what the two disagree about, and the next one merges.
+- **Settle it that way** puts the task back in line, and its merge is told you agree. One only you can settle is said in the task's own conversation, and goes back in line by itself.
+- **The line over the rows** says each finished task is merged, one at a time.
+- **An attack from before** goes on: a task that was being tried goes in line as it is. Its track keeps its tried stretches.
+- **The T3 setup** (21) runs once more on the PC. Until then the watcher there tries each task as before, and the city shows it at work.
+- **The city's skill** is 0.1.33: nobody tries a task, the merge thread joins it, and what it does when two disagree.
+
 ## 1.2.16 (2027-01-01)
 
 The test of an attack's street party no longer fails by chance. The city itself is as it was.

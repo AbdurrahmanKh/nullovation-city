@@ -53,7 +53,7 @@ with sync_playwright() as p:
     said = lambda k, words: {'id': 'mcp:th-' + k, 'env': 'env-1', 'title': k, 'status': 'running', 'folder': FOLDER, 'model': 'claude-opus-5-6', 'updated': now(), 'created': 0, 'background': 0, 'pending': 0, 'last': {'text': words, 'more': False, 'at': now()}}
     def watch(attacks, threads=None, **kw):
         d = {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': now(), 'running': True, 't3': '0.1.18', 'threads': threads or [],
-             **{k: 1 for k in ('attacking', 'going', 'letting', 'tuning', 'trying', 'reviewing', 'several', 'readFirst', 'answering', 'waving', 'pictures')},
+             **{k: 1 for k in ('attacking', 'going', 'letting', 'tuning', 'reviewing', 'several', 'readFirst', 'answering', 'waving', 'pictures')},
              'attacks': attacks, 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **kw}
         ev("(d) => window.__subput('t3/watch.json', d)", {k: v for k, v in d.items() if v is not None})
         ev("() => T3.readWatch()"); pg.wait_for_timeout(200)

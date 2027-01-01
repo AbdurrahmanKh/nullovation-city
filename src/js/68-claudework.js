@@ -229,7 +229,7 @@ const ClaudeWork = (() => {
   }
   /* Groups the sessions by project. Returns whether anything a viewer sees changed. */
   let lastSig = '';
-  const quiet = s => typeof Attack !== 'undefined' && Attack.quietTry(s);    // a finished task tried early in an attack, its turn ended well (1.0.22)
+  const quiet = s => typeof Attack !== 'undefined' && Attack.quietTurn(s);    // in an attack, a turn that is nothing to hear of: the fix of what a review found, ended well
   function place() {
     const now = Date.now(), index = folderIndex(), next = new Map(), lost = [];
     expire(now);

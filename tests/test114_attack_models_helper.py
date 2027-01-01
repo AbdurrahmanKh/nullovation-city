@@ -121,7 +121,6 @@ def merged(aid, key, version):                            # Claude merges it in 
     git(repo, 'merge', '--squash', '-q', 'attack/20261226-' + key); (repo / 'VERSION').write_text(version + '\n', encoding='utf-8')
     result(aid, 'merge-' + key + '.json', {'result': 'merged', 'commit': commit(repo, key + ' (' + version + ')'), 'version': version})
     status[view(aid)['merge']['thread']] = 'idle'; look()
-def fits(aid, key): git(copy(key), 'merge', '-q', '--no-edit', 'main'); result(aid, 'try-' + key + '.json', {'result': 'fits'})
 def later(aid, key, by=60000):                            # as if the watcher had asked a minute ago
     runs = json.loads(STATE.read_text(encoding='utf-8')); t = runs['attacks'][aid]['tasks'][key]
     for k in ('asked', 'went'): t[k] = t[k] - by if k in t else ms() - by

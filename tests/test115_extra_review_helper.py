@@ -126,7 +126,6 @@ rth = lambda aid, key: tv(aid, key)['review']['thread']
 def reviewed(aid, key, **d): result(aid, 'review-' + key + '.json', {'result': 'reviewed', **d}); status[rth(aid, key)] = 'idle'; look()
 def built(aid, key, th, text): (copy(key) / (key + '.txt')).write_text(text + '\n', encoding='utf-8'); commit(copy(key), key); done(aid, key, th)
 branches = lambda: git(repo, 'branch', '--format=%(refname:short)').split()
-def fits(aid, key): git(copy(key), 'merge', '-q', '--no-edit', 'main'); result(aid, 'try-' + key + '.json', {'result': 'fits'})
 def later(aid, key, by=60000):                            # as if the watcher had asked a minute ago
     runs = json.loads(STATE.read_text(encoding='utf-8')); t = runs['attacks'][aid]['tasks'][key]
     for k in ('asked', 'went'): t[k] = t[k] - by if k in t else ms() - by
@@ -192,10 +191,10 @@ try:
     (copy('beds') / 'beds.txt').write_text('a grid, and nothing falls off\n', encoding='utf-8'); commit(copy('beds'), 'Fix')
     n = len(starts()); result('at1', 'fix-beds.json', {'result': 'fixed', 'left': [{'title': 'the grid hides the paths', 'why': 'The paths are drawn over it.'}]}); look()
     t = tv('at1', 'beds')
-    ok('fixed, it goes on to be tried with what was merged meanwhile, as any', helper.made_by(to(th['beds'])[-1]) == 'try_prompt' and t['state'] == 'trying' and 'step' not in t, t)
+    ok('fixed, it goes on to its merge, as any, and nothing more is asked of its own conversation', t['state'] == 'merging' and 'step' not in t and len(to(th['beds'])) == 2 and helper.made_by(to(mt)[-1]) == 'merge_prompt', t)
     ok('one the builder found is no problem stays in the report, with why', t['review']['critical'][1].get('left') == 'The paths are drawn over it.' and 'left' not in t['review']['critical'][0] and abs(t['review']['fixedAt'] - ms()) < 60000, t['review'])
-    fits('at1', 'beds'); status[th['beds']] = 'idle'; look()
-    ok('and merges, with no second review', tv('at1', 'beds')['state'] == 'merging' and len(starts()) == n, len(starts()) - n)
+    look()
+    ok('with no second review', tv('at1', 'beds')['state'] == 'merging' and len(starts()) == n, len(starts()) - n)
     status[mt] = 'running'
 
     # ---------- a review that stops, asked again, and one left out ----------
@@ -207,8 +206,8 @@ try:
     ok('one out of usage says when it is back', tv('at1', 'water')['state'] == 'stopped' and tv('at1', 'water').get('back', 0) > ms(), tv('at1', 'water'))
     merged('at1', 'beds', '1.0.2'); tune('at1', do='skip', key='water'); look()
     t = tv('at1', 'water')
-    ok('left out, it goes on to its merge without a review', t['state'] == 'trying' and 'step' not in t and t['review'].get('skipped') is True and 'at' not in t['review'], t)
-    fits('at1', 'water'); status[th['water']] = 'idle'; look(); status[mt] = 'running'; merged('at1', 'water', '1.0.3')
+    ok('left out, it goes on to its merge without a review', t['state'] == 'merging' and 'step' not in t and t['review'].get('skipped') is True and 'at' not in t['review'], t)
+    status[mt] = 'running'; merged('at1', 'water', '1.0.3')
     ok('every review copy is gone by the last step', view('at1')['state'] == 'finishing' and not [b for b in branches() if b.endswith('-review')], branches())
     result('at1', 'finish.json', {'result': 'committed'}); look()
     ok('and the attack is over, its reports still said for the city', view('at1')['state'] == 'finished' and tv('at1', 'beds')['review']['tried'] == 'Dragged beds about.')

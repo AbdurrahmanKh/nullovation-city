@@ -139,7 +139,7 @@ try:
     runs = state(); runs['ga']['merge']['sent'] -= 60000; (local / 'Nullovation City' / 't3-attacks.json').write_text(json.dumps({'attacks': runs}), encoding='utf-8')
     merged('rb', 'recipes', 'soup', '1.0.1'); look()
     ok('one stuck holds back only itself', view('ga')['merge']['state'] == 'stuck' and st('rb')['soup'] == 'merged', (view('ga')['merge'], st('rb')))
-    finished('rb', 'list', rb); look(); git(copy('list'), 'merge', '-q', '--no-edit', 'main'); result('rb', 'try-list.json', {'result': 'fits'}); look(); status[mr] = 'running'; look()
+    finished('rb', 'list', rb); look(); status[mr] = 'running'; look()
     merged('rb', 'recipes', 'list', '1.0.2'); look()
     ok('the other goes on to its own full tests', helper.made_by(to(mr)[-1]) == 'finish_prompt' and view('rb')['state'] == 'finishing' and 'Recipe box' in to(mr)[-1] and not to(mg), (view('rb')['state'], to(mr)[-1:]))
     result('rb', 'finish.json', {'result': 'committed'}); status[mr] = 'idle'; look()
@@ -155,8 +155,7 @@ try:
     ok('and both go on', st('rc') == {'cake': 'working'} and st('ga')['beds'] == 'merging', (st('rc'), st('ga')))
     # the other way round: the watcher is at a merge while the helper starts one
     write('let', 't3-attack-let', {'attack': 'rc', 'do': 'let', 'key': 'cake'}); status[state()['rc']['tasks']['cake']['thread']] = 'idle'; look(2)
-    merged('ga', 'garden', 'beds', '2.0.1'); look(); finished('ga', 'water', ga); look()
-    git(copy('water'), 'merge', '-q', '--no-edit', 'main'); result('ga', 'try-water.json', {'result': 'fits'})
+    merged('ga', 'garden', 'beds', '2.0.1'); look(); finished('ga', 'water', ga)
     go = slowly(mg, look)
     a = ask('rd', 'recipes', [T('tart', 'Add a tart')]); go()
     ok('an attack started while the watcher was at a merge is not lost, nor the merge', a['ok'] and 'rd' in state() and state()['ga']['merge'].get('current') == 'water' and state()['ga']['tasks']['water']['state'] == 'merging', (a, list(state()), state()['ga']['merge']))

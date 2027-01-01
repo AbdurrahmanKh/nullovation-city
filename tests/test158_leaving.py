@@ -63,7 +63,7 @@ with sync_playwright() as p:
     files = lambda pat: ev("(p) => [...window.__sub.keys()].filter(k => new RegExp(p).test(k)).map(k => JSON.parse(window.__sub.get(k).text))", pat)
     clear = lambda pat: ev("(p) => { for (const k of [...window.__sub.keys()]) if (new RegExp(p).test(k)) window.__sub.delete(k); }", pat)
     now = lambda: ev('() => Date.now()')
-    CAN = ('attacking', 'going', 'letting', 'tuning', 'trying', 'reviewing', 'several', 'readFirst', 'answering', 'waving', 'leaving')
+    CAN = ('attacking', 'going', 'letting', 'tuning', 'reviewing', 'several', 'readFirst', 'answering', 'waving', 'leaving')
     def watch(attacks=None, threads=None, can=CAN, **kw):
         d = {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': now(), 'running': True, 't3': '0.1.18', 'threads': threads or [], **{k: 1 for k in can},
              'attacks': attacks or [], 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **kw}

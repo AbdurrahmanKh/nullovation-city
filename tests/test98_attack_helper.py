@@ -137,8 +137,6 @@ def view(attack='att1'):
 def task_view(key, attack='att1'):
     v = view(attack)
     return next((t for t in v['tasks'] if t['key'] == key), None) if v else None
-def fits(path, key, attack='att1'):                       # Claude tries a finished task with what is merged, in its own copy (1.0.22)
-    git(path, 'merge', '-q', '--no-edit', 'main'); result(attack, 'try-' + key + '.json', {'result': 'fits'})
 def commit_in(path, name, text, msg):
     (pathlib.Path(path) / name).write_text(text, encoding='utf-8')
     git(path, 'add', '.'); git(path, 'commit', '-q', '-m', msg)
@@ -280,10 +278,7 @@ try:
     look()
     ok('once its turn ends and git shows the commit on main, the task is merged, with its version and commit', task_view('t_beds')['state'] == 'merged' and task_view('t_beds')['version'] == '1.0.1' and task_view('t_beds')['commit'] == sha1, task_view('t_beds'))
     ok('its copy of the folder and its branch are gone', not wt_beds.exists() and TASKS[0]['branch'] not in git(repo, 'branch', '--list'), git(repo, 'branch', '--list'))
-    # the next in line has not been with it yet: it is tried in its own conversation first (1.0.22; test111's)
-    sends = t3_calls('send')
-    ok('the next one is tried with it first, in its own conversation, and nothing merges meanwhile', task_view('t_icon')['state'] == 'trying' and sends[-1]['args'][2] == 'mcp:old-1' and 'current' not in view()['merge'], sends[-1])
-    fits(wt_icon, 't_icon'); look()
+    # the next in line has not been with it yet: its merge joins the two, and nothing is asked of its own conversation (test111's)
     sends = t3_calls('send')
     ok('the next in line goes into the same merge thread', helper.made_by(sends[-1]['message']) == 'merge_prompt' and TASKS[2]['branch'] in sends[-1]['message'] and sends[-1]['args'][2] == 'mcp:merge-3' and view()['merge']['current'] == 't_icon', sends[-1])
     # a merge that credits Claude is sent back
@@ -307,8 +302,7 @@ try:
     wt_save = trees / TASKS[1]['branch'].replace('/', '-')
     commit_in(wt_save, 'save.txt', 'save\n', 'Save a plan'); status['mcp:th-2'] = 'idle'; result('att1', 'task-t_save.json', {'result': 'done'})
     look()
-    fits(wt_save, 't_save'); look()
-    ok('answered, built and tried with what is merged, it merges next', task_view('t_save')['state'] == 'merging' and view()['merge']['current'] == 't_save')
+    ok('answered and built, it merges next', task_view('t_save')['state'] == 'merging' and view()['merge']['current'] == 't_save')
     result('att1', 'merge-t_save.json', {'result': 'merged', 'commit': git(wt_save, 'rev-parse', 'HEAD'), 'version': '1.0.3'})
     runs = state(); runs['att1']['merge']['sent'] -= 60000; put_state(runs)
     look()
@@ -325,7 +319,7 @@ try:
     look()
     v = view()
     letters = lambda t: ''.join(c for c in t['track']['s'] if not c.isdigit() and c != ' ')
-    ok('what each task was at is kept, stretch after stretch: work, a wait for you, its tests, and all closed once it is over', letters(task_view('t_save')).startswith('whthwym')
+    ok('what each task was at is kept, stretch after stretch: work, a wait for you, its tests, and all closed once it is over', letters(task_view('t_save')).startswith('whthwm')
        and all(b[1:] for t in v['tasks'] for b in t['track']['s'].split()) and v['finish']['track']['s'].startswith('f') and v['finish']['track']['s'][1:].isdigit(), ([t['track']['s'] for t in v['tasks']], v['finish']))
     ok('on its word the attack is finished, with its end', v['state'] == 'finished' and isinstance(v.get('ended'), int) and v['finish']['state'] == 'committed' and not v.get('pushed'), v)
     left = git(repo, 'for-each-ref', '--format=%(refname:short)', 'refs/heads/attack/')

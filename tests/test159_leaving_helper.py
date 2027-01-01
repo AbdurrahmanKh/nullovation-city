@@ -229,17 +229,18 @@ try:
 
     # ---------- two tasks that want opposite things are settled Claude's way ----------
     tune('at1', do='leave'); look()
-    runs = state(); t = runs['at1']['tasks']['t_work']
-    t.update({'state': 'clash', 'trying': ms(), 'against': git(repo, 'rev-parse', 'main'), 'with': 'Size the beds', 'settle': 'Keep the grid.', 'why': 'They disagree.', 'doneAt': ms(), 'ran': 'run-1', 'handed': ms()}); put_state(runs)
-    status[th['t_work']] = 'idle'; result('at1', 'try-t_work.json', {'result': 'clash', 'with': 'Size the beds', 'why': 'They disagree.', 'settle': 'Keep the grid.'}); look(2); later('at1'); look()
-    ok('two tasks that disagree, where Claude says how it would settle them: settled that way', helper.made_by(sends(th['t_work'])[-1]['message']) == 'settle_prompt' and states('at1')['t_work'] == 'trying' and said('at1')[-1]['a'] == 'Keep the grid.', (states('at1'), said('at1')[-1]))
+    runs = state(); t = runs['at1']['tasks']['t_work']      # as its merge left it: it stepped aside, since it and a merged task want opposite things
+    t.update({'state': 'clash', 'with': 'Size the beds', 'settle': 'Keep the grid.', 'why': 'They disagree.', 'doneAt': ms(), 'ran': 'run-1', 'handed': ms()}); put_state(runs)
+    n = len(sends(th['t_work'])); status[th['t_work']] = 'idle'; look(2); later('at1'); look()
+    ok('two tasks that disagree, where Claude says how it would settle them: its leader says yes, and it is back in line for its merge', states('at1')['t_work'] == 'done' and view('at1')['line'] == ['t_work']
+       and len(sends(th['t_work'])) == n and said('at1')[-1]['a'] == 'Keep the grid.', (states('at1'), view('at1')['line'], said('at1')[-1]))
 
     # ---------- the merge: stuck on something to decide it is told; stuck on his own files it waits ----------
     for k in ('t_q', 't_r', 't_rb', 't_w', 't_m'):
         runs = state(); runs['at1']['tasks'][k].update({'state': 'let', 'letAt': ms()}); put_state(runs)
-    commit_in(copy('t_work'), 'plan.txt', 'plan\n', 'Save a plan'); result('at1', 'try-t_work.json', {'result': 'fits'}); status[th['t_work']] = 'idle'; look(3)
+    commit_in(copy('t_work'), 'plan.txt', 'plan\n', 'Save a plan'); look(3)
     mt = view('at1')['merge'].get('thread')
-    ok('the last task goes on to its merge', states('at1')['t_work'] == 'merging' and bool(mt), view('at1')['merge'])
+    ok('the last task goes on to its merge, which is told he agreed', states('at1')['t_work'] == 'merging' and bool(mt) and helper.holds(t3_calls('thread', 'start')[-1]['message'], 'AGREED'), view('at1')['merge'])
     status[mt] = 'idle'; result('at1', 'merge-t_work.json', {'result': 'stuck', 'why': 'yours.txt is changed in your folder.', 'files': ['yours.txt']}); later('at1'); look(2); later('at1'); look(2)
     ok('a merge stuck on files he changed waits for him', view('at1')['merge']['state'] == 'stuck' and 'leaderAt' not in view('at1')['merge'] and not sends(mt), view('at1')['merge'])
     status[mt] = 'running'; look(); time.sleep(0.05); status[mt] = 'idle'; result('at1', 'merge-t_work.json', {'result': 'stuck', 'why': 'Keep the old save format too?'}); later('at1', 30000); look(2)

@@ -75,7 +75,7 @@ with sync_playwright() as p:
     attr = lambda sel, name: ev(f"() => {{ const e = document.querySelector({json.dumps(sel)}); return e && e.getAttribute('{name}'); }}")
     font = lambda sel: ev(f"() => {{ const e = document.querySelector({json.dumps(sel)}); return e && getComputedStyle(e).fontFamily.split(',')[0].replace(/\"/g, ''); }}")
     READY = {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}
-    ON = {k: 1 for k in ('attacking', 'going', 'letting', 'using', 'trying', 'tuning', 'reviewing', 'several', 'ultracode', 'committing', 'readFirst', 'answering', 'waving', 'stopping', 'chats')}
+    ON = {k: 1 for k in ('attacking', 'going', 'letting', 'using', 'tuning', 'reviewing', 'several', 'ultracode', 'committing', 'readFirst', 'answering', 'waving', 'stopping', 'chats')}
     def watch(attacks=None, threads=None, at=None, **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': at or now(), 'running': True, 't3': '0.1.18', 'env': 'env-1', 'threads': threads or [],
             'attacks': attacks or [], 'folders': {FOLDER: READY, CITY: READY}, **{**ON, **kw}})

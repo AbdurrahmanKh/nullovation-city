@@ -56,7 +56,7 @@ with sync_playwright() as p:
     now = lambda: ev('() => Date.now()')
     ev(f"() => {{ getProject('{gp}').links.push({{ id: uid('l'), label: 'The repo', url: {json.dumps(FOLDER)}, icon: 'folder', shortcut: true }}); persistNow(); }}")
     open_settings(pg, 'links'); pg.click('#btnClaudeConnect'); pg.wait_for_timeout(400); close_settings(pg)
-    ON = {k: 1 for k in ('attacking', 'going', 'letting', 'using', 'trying', 'tuning', 'reviewing', 'several', 'ultracode', 'committing', 'readFirst', 'answering', 'waving', 'stopping', 'chats', 'files', 'docs', 'tracks')}
+    ON = {k: 1 for k in ('attacking', 'going', 'letting', 'using', 'tuning', 'reviewing', 'several', 'ultracode', 'committing', 'readFirst', 'answering', 'waving', 'stopping', 'chats', 'files', 'docs', 'tracks')}
     def watch(*attacks, at=None, **kw):
         ths = [{'id': 'mcp:th-' + k, 'env': 'env-1', 'title': k, 'status': 'running', 'folder': FOLDER, 'model': 'claude-opus-5-6', 'updated': now(), 'created': 0, 'background': 0, 'pending': 0, 'last': {'text': '', 'more': False, 'at': 0}} for k in keys]
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': at or now(), 'running': True, 't3': '0.1.18', 'env': 'env-1', 'threads': ths,
@@ -137,9 +137,9 @@ with sync_playwright() as p:
     pg.hover('.tk .tk-key'); watch(run('aX', A0, {'k1': ('waiting', 'w12 t8 w20 h', {'why': 'Which grid?'}), 'k2': ('working', 'w6 h40 w', {}), 'k3': ('merged', 'w10 t5 l3 y6 l1 m5', {'version': '1.0.4', 'mergedAt': A0 + 30 * MIN}), 'k4': ('done', 'w20 t10 h2 w3 l', {})}))
     held = order(); pg.mouse.move(1300, 500); pg.wait_for_timeout(150)
     ok('no line moves under the pointer; once it leaves, what waits for you is first', held == ['k2', 'k1', 'k4', 'k3', 'finish'] and order()[0] == 'k1' and lanes()['k1']['end'] == 'Needs you', (held, order()))
-    # what the list has and these do not: a review, a try's tests, the usage, a gap, one let go of
-    watch(run('aX', A0, {'k1': ('reviewing', 'w12 r8 w4 r', {}), 'k2': ('trying', 'w20 y', {'why': 'Run the tests'}), 'k3': ('merged', 'w10 t5 l3 y6 l1 m5', {'version': '1.0.4', 'mergedAt': A0 + 30 * MIN}), 'k4': ('stopped', 'w10 -15 w5 u', {'back': now() + 90 * MIN})}))
-    ok('a review, a try with its tests, and one out of usage each have their own look', kinds('k1') == ['work', 'review', 'work', 'review'] and kinds('k2') == ['work', 'try'] and kinds('k4') == ['work', 'off', 'work', 'usage'], [kinds(k) for k in keys[:4]])
+    # what the list has and these do not: a review, the usage, a gap, one let go of, and a try, which an attack from before 1.2.17 has
+    watch(run('aX', A0, {'k1': ('reviewing', 'w12 r8 w4 r', {}), 'k2': ('done', 'w20 y4 l', {}), 'k3': ('merged', 'w10 t5 l3 y6 l1 m5', {'version': '1.0.4', 'mergedAt': A0 + 30 * MIN}), 'k4': ('stopped', 'w10 -15 w5 u', {'back': now() + 90 * MIN})}))
+    ok('a review, a try from before, and one out of usage each have their own look', kinds('k1') == ['work', 'review', 'work', 'review'] and kinds('k2') == ['work', 'try', 'line'] and kinds('k4') == ['work', 'off', 'work', 'usage'], [kinds(k) for k in keys[:4]])
     ok('and time nothing ran is counted nowhere', 'off' not in key() and lanes()['k4']['tips'][1], (key(), lanes()['k4']['tips']))
     pg.screenshot(path=str(SHOTS / '1511-tracks-more.png'))
 

@@ -39,7 +39,7 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
   if (/^(nullovation-t3|t3code|claude|claude-cli|web\\+dwizard):/i.test(href)) { window.__opened.push(href); return; } return anchorClick.call(this); };
 """
 FOLDER = 'C:\\Users\\me\\garden'
-CAN = ('attacking', 'going', 'letting', 'tuning', 'trying', 'reviewing', 'several', 'readFirst', 'answering', 'waving', 'leaving', 'pictures', 'tracks', 'stopping', 'oneClick')
+CAN = ('attacking', 'going', 'letting', 'tuning', 'reviewing', 'several', 'readFirst', 'answering', 'waving', 'leaving', 'pictures', 'tracks', 'stopping', 'oneClick')
 ROUND_FILE = '2027-01-01-bed-sizes-round1.json'
 ROUND = {'config': {'title': 'Bed sizes, Round 1', 'needs_wizard': '0.4.0'}, 'questions': [
     {'id': 'A1', 'section': 'A', 'title': 'How big a bed is', 'question': 'How big?', 'options': ['Small', 'Big'], 'recommend': 'Small'},

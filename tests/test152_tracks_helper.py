@@ -1,6 +1,6 @@
 """Pass 152: what the T3 watcher keeps for an attack's tracks (his task "Show an attack as tracks, to see where its hours
 went"). Each look notes what every task is at, and only a change is written: at work, its tests, waiting for you, waiting
-its turn, tried, reviewed, merging, out of usage. With T3 closed nothing runs, and of the time the PC was off nothing is
+its turn, reviewed, merging, out of usage. With T3 closed nothing runs, and of the time the PC was off nothing is
 known, but what waits for you waits all the same. How the states of a real attack turn into stretches is in test98, test111
 and test115, where one runs; here the hours are the pass's own."""
 import json, pathlib, runpy, types
@@ -31,13 +31,13 @@ goes(4, 'background', why='Run the passes the change needs'); goes(7, 'working')
 ok('its tests stand apart, and any other command of its own is its work', mins(beds) == 'w4 t3 w', said(beds))
 goes(10, 'round'); goes(14, 'working'); goes(15, 'stopped', back=now(20)); goes(18, 'stopped', back=now(20))
 ok('a round waits for you, and one the usage limit stopped waits for the usage', mins(beds) == 'w4 t3 w3 h4 w1 u', said(beds))
-goes(21, 'stopped', back=now(20)); goes(22, 'working'); goes(25, 'done'); goes(27, 'trying'); goes(29, 'trying', why='Run the garden tests')
-ok('once it is back it waits for you; and a try with what is merged is one stretch, its tests and all', mins(beds) == 'w4 t3 w3 h4 w1 u6 h1 w3 l2 y', said(beds))
+goes(21, 'stopped', back=now(20)); goes(22, 'working'); goes(25, 'done'); goes(27, 'clash'); goes(29, 'working')
+ok('once it is back it waits for you; in line it waits its turn, and one that stepped aside at its merge waits for you', mins(beds) == 'w4 t3 w3 h4 w1 u6 h1 w3 l2 h2 w', said(beds))
 goes(33, 'done'); run['merge'] = {'current': 'beds', 'state': 'merging'}; goes(34, 'merging')
 for at, state in ((36, 'asks'), (37, 'merging'), (39, 'ready')): run['merge']['state'] = state; watch(run, at)
-ok('its merge, which waits for you while it asks or is ready to read', mins(beds).endswith('y6 l1 m2 h1 m2 h'), said(beds))
+ok('its merge, which waits for you while it asks or is ready to read', mins(beds).endswith('w4 l1 m2 h1 m2 h'), said(beds))
 run['merge'] = {'state': 'idle'}; goes(41, 'merged'); watch(run, 60)
-ok('merged, its track is over', mins(beds) == 'w4 t3 w3 h4 w1 u6 h1 w3 l2 y6 l1 m2 h1 m2 h2' and not said(beds).endswith('h'), said(beds))
+ok('merged, its track is over', mins(beds) == 'w4 t3 w3 h4 w1 u6 h1 w3 l2 h2 w4 l1 m2 h1 m2 h2' and not said(beds).endswith('h'), said(beds))
 
 # ---------- the last step ----------
 def on(a, b):

@@ -24,9 +24,11 @@
    its row, so the rest merge and get pushed without it, and Stop the attack ends all of it, both only when he says so;
    each asks first, in its place, saying what comes of it. What is merged stays, what is not keeps its branch; its task
    says so until an attack goes on from there (t.left, leftWork in 20-model.js).
-   Since 1.0.22 (his task "Try each finished task early with what is already merged") the watcher has each finished task
-   tried in its own copy with what is merged, before it joins the line: its row says so and asks nothing. Only two tasks
-   that want opposite things wait on you there, saying what they disagree about and whether Claude can settle it.
+   A finished task goes in line as it is, and its merge joins it with what is merged (his task "Analyze whether an attack
+   should try tasks before they merge"; Trying Before the Merge, Round 1, A1: "At its merge", A1a: "Never"). Only two tasks
+   that want opposite things wait on you: the merge found them, the task stepped aside and the next one merges, and its row
+   says what they disagree about and whether Claude can settle it. From 1.0.22 to 1.2.16 each finished task was tried first,
+   in its own copy (his task "Try each finished task early with what is already merged").
    Since 1.0.23 (his task "Analyze an attack's tasks before it starts, and suggest what goes together") Analyze, beside
    Attack, has Claude read the tasks together in T3, by what they are and not by the files they change; it sends back
    waves to build in order, each saying why it needs the one before it, which show in the panel in the milestones' place and
@@ -179,7 +181,7 @@ const Attack = (() => {
     if (!t || !t.round || t.done || News.roundDone(t) || !roundCame(a, x, t)) return false;
     const vt = v && v.tasks.find(y => y.key === x.key);
     if (!vt) return true;
-    if (['reviewing', 'fixing', 'trying', 'clash', 'done', 'merging', 'merged'].includes(vt.state)) return false;
+    if (['reviewing', 'fixing', 'clash', 'done', 'merging', 'merged'].includes(vt.state)) return false;
     if (!(vt.went && (t.round.at || 0) < vt.went)) return true;
     return (vt.state === 'idle' || vt.state === 'round') && !roundState(t).done;
   }
@@ -1790,7 +1792,7 @@ const Attack = (() => {
   const BACK = { label: 'Carry on', title: 'Asks Claude once more to take its merge back out of your folder' };
   const MERGE = { label: 'Merge it now', title: 'Claude goes on with this merge, in the merge conversation' };
   const COMMIT = { label: 'Commit it', title: 'You have read it: Claude commits it as it stands in your folder, with what was changed in its files since, and the next task goes in. Anything else not committed there stays as it is' };
-  const SETTLE = { label: 'Settle it that way', title: 'Claude settles it as it says here, in the same conversation, then the task goes on to its merge' };
+  const SETTLE = { label: 'Settle it that way', title: 'It goes back in line, and its merge settles it as Claude says here' };
   /* One that stopped: on an error, in T3's own words, or out of usage (row 7), which asks nothing of you until the usage is
      back; T3 then goes on by itself when its own switch is on (Settings, Threads, Resume after usage limits). */
   function stoppedState(s, v, act, word = 'Stopped') {
@@ -1850,19 +1852,19 @@ const Attack = (() => {
     return at && !s.round && ['work', 'ask', 'fail'].includes(s.tone) && !UNTIMED.test(s.word) ? { ...s, at } : s;
   }
   /* Two tasks that want opposite things (1.0.22, his words: "the row says in plain words what the two disagree about and
-     whether Claude can settle it"): Claude's own words for both, and a yes to its way of settling it. */
+     whether Claude can settle it"): Claude's own words for both, and a yes to its way of settling it. The merge finds
+     them, and the task waits aside while the next one merges; before 1.2.17 its own try found them. */
   function clashState(vt) {
     const other = vt.with ? '\u201C' + vt.with + '\u201D' : '';
     return { word: 'Waiting on you', sub: 'Two tasks disagree', tone: 'ask', icon: 'tHeadsup', why: (other ? 'It clashes with ' + other + '. ' : '') + (vt.why || 'The two want opposite things.'),
       then: vt.settle ? 'Claude can settle it: ' + vt.settle : 'Claude can\u2019t settle it by itself: say what you want in its conversation.', act: vt.settle ? SETTLE : null,
       say: 'clashes with ' + (vt.with ? lineTitle(vt.with) : 'what\u2019s merged') + '.' };
   }
-  /* A finished task's try that ends, or ended well, is nothing to hear of (his words: "I only hear of it when two tasks
-     want opposite things"): that turn's finish shows no tick on the building, chimes nothing and is no news. The task's
-     own finish came before doneAt; a try that waits on you or stopped is told as any hand-back. The same for the fix of what
-     its review found. */
-  const quietTry = s => wasCut(s) || quietOne(s) || s.state === 'done' && !!s.thread && T3.attacksSaid().some(a => a.tasks.some(t => t.thread === s.thread && t.doneAt && s.at > t.doneAt
-    && (t.state === 'trying' || t.state === 'fixing' || s.at <= Math.max(t.triedAt || 0, (t.review && t.review.fixedAt) || 0) + 5000)
+  /* A finished task's fix of what its review found, a turn that ends or ended well, is nothing to hear of: that turn's
+     finish shows no tick on the building, chimes nothing and is no news. The task's own finish came before doneAt; a fix
+     that waits on you or stopped is told as any hand-back. */
+  const quietTurn = s => wasCut(s) || quietOne(s) || s.state === 'done' && !!s.thread && T3.attacksSaid().some(a => a.tasks.some(t => t.thread === s.thread && t.doneAt && s.at > t.doneAt
+    && (t.state === 'fixing' || s.at <= ((t.review && t.review.fixedAt) || 0) + 5000)
     || t.review && t.review.thread === s.thread && !(t.step === 'review' && ['stopped', 'waiting'].includes(t.state))));     // and a review's, which its row says (1.0.24)
   /* The same for an attack its leader made by itself: its own conversation, the reading and the merges, is told by the leader
      once the branch is back. A rushed one says nothing at all while it is left to its leader (The One-Click Attack, Round 1,
@@ -1947,8 +1949,7 @@ const Attack = (() => {
       case 'stopped':
         if (vt.step === 'review') { const s = stoppedState(vt, v, CARRY, REVIEW_STOP); return { ...s, skip: s.tone !== 'out', thread: rvThread }; }
         return { ...stoppedState(vt, v, CARRY, vt.step === 'fix' ? 'Fix stopped' : 'Stopped'), thread };
-      /* finished, and tried in its own copy with what is merged already, its tests included: nothing for you to do */
-      case 'trying': return { word: 'Trying it out', tip: vt.why || 'With what is merged so far', ...WORK, thread };
+      /* its merge found that it and a merged task want opposite things: it waits aside for your word */
       case 'clash': return { ...clashState(vt), thread };
       case 'waiting':
         if (vt.step === 'review') return { ...asksState(rvThread, vt.why), skip: true, thread: rvThread };
@@ -2661,7 +2662,7 @@ const Attack = (() => {
   }
   /* What a row's end says while it runs: its tile's state in a word, opening the same, or its round's hat and count, which
      opens the round in the wizard. The buttons that move it along are in the list. */
-  const SHORT = [[/^Done, /, 'In line'], [/^Running its tests/, 'Tests'], [/^Trying/, 'Trying'], [/^Building a wizard/, 'Its round'], [/^Making a mock/, 'Its mock'], [/^Being reviewed/, 'In review'], [/^Fixing/, 'Fixing'], [/^Waits/, 'Waits'], [/^Waiting for the/, 'Starting'], [/^Out of/, 'No usage'], [/stopped|on an error/i, 'Stopped']];
+  const SHORT = [[/^Done, /, 'In line'], [/^Running its tests/, 'Tests'], [/^Building a wizard/, 'Its round'], [/^Making a mock/, 'Its mock'], [/^Being reviewed/, 'In review'], [/^Fixing/, 'Fixing'], [/^Waits/, 'Waits'], [/^Waiting for the/, 'Starting'], [/^Out of/, 'No usage'], [/stopped|on an error/i, 'Stopped']];
   function trackEnd(p, x, s, env) {
     if (['merged', 'let'].includes(s.tone)) return null;
     const t = taskOf(p, x), rs = s.round && t && t.round ? roundState(t) : null;
@@ -2711,7 +2712,7 @@ const Attack = (() => {
     const { p, a } = r, m = (v && v.merge) || {}, f = (v && v.finish) || {}, env = v && v.env;
     const rowsIn = (list, v, id) => inOrder(id, list.map(x => ({ x, s: stateOf(p, a, x, v), t: taskOf(p, x) }))).map(o => rowEl(r, o, v));     // v: the watcher's word on its wave, one that is done too
     const stops = stopping(v), rest = between(a), many = a.waves && a.waves.length > 1, still = stalled(a);
-    const into = a.one ? OneClick.about(v) : (v && v.base ? (a.review ? 'A second Claude reviews each finished task, then it is tried with what is merged and merged into ' : 'Each finished task is tried with what is merged, then merged into ') + v.base + ', one at a time.' + (a.readFirst ? ' Each waits in your folder, not committed, until you have read it.' : '') + ' ' : '')
+    const into = a.one ? OneClick.about(v) : (v && v.base ? (a.review ? 'A second Claude reviews each finished task, then it is merged into ' : 'Each finished task is merged into ') + v.base + ', one at a time.' + (a.readFirst ? ' Each waits in your folder, not committed, until you have read it.' : '') + ' ' : '')
       + 'Once every task ' + (many ? 'of a wave ' : '') + 'is merged, Claude runs the full tests, then pushes.';
     /* The last step, the list's last row from the start (M1, 4): the full tests and the push, how many commits wait for it,
        and once it is at it what it runs and what it needs, in its place. The merge conversation opens from its tile. */
@@ -2852,7 +2853,7 @@ const Attack = (() => {
 
   return { init, open, openOn, close, toggle, isOpen, building: () => { const r = here(); return r ? r.p.id : st.pid; }, shown, refresh, holds, backFrom, askLefts, openReview, reviewOf, fromWatch, live, runningOn, tally, cardButton,
     /* I'm leaving and I'm back, for the leader's commands inside a building: whether it can be told there, whether it was, and telling it */
-    leaving: p => { const r = runOf(p); return r && canTell(r, viewOf(r.a)) ? { on: toldTo(r.a), name: leadName(News.speakerOf(p)) } : null; }, tell: (p, on) => { const r = runOf(p); return r ? tell(r, on) : null; }, has, waitsOn, holdRound, sendRead, takeWaves, undoWaves, quietTry, hushed, leadName, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
+    leaving: p => { const r = runOf(p); return r && canTell(r, viewOf(r.a)) ? { on: toldTo(r.a), name: leadName(News.speakerOf(p)) } : null; }, tell: (p, on) => { const r = runOf(p); return r ? tell(r, on) : null; }, has, waitsOn, holdRound, sendRead, takeWaves, undoWaves, quietTurn, hushed, leadName, crewMood, pacing, company, waveAt: () => waveAt, paintButton,
     /* what an attack a leader made by itself shares with the rest of the panel (75-oneclick.js) */
     kit: { runOf, lockOf, blocked, folderNo: p => { const no = whyNot(p); return no === CHECKING ? '' : no; }, askChecks, sendTake, ownAgent, viewOf, rowsOf, refresh, ask, movingNow, asksState, stoppedState, finishState, atRest, nowEl, sureEl, actBtn, tileOf,
       talkBtn, overLine, saidTo, inView: a => shown() && cur === a.id },

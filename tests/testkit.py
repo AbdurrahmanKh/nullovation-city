@@ -386,7 +386,7 @@ class Helper:
                 self.made[text] = name, bool(names.bind(*a, **k).arguments.get('again'))
                 return text
             return f
-        self.says = {k: v for k, v in space.items() if k in ('READ_FIRST', 'LEFT_THERE')}
+        self.says = {k: v for k, v in space.items() if k in ('READ_FIRST', 'LEFT_THERE', 'JOIN_IT', 'AGREED')}
         for name, thing in list(space.items()):
             if callable(thing) and (name.endswith('_prompt') or name == 'task_message'):
                 space[name] = kept(name, thing)
@@ -405,7 +405,8 @@ class Helper:
         return self.made[max(found, key=len)] if found else (None, False)
 
     def holds(self, message, name):
-        """Whether the message carries one of the helper's standing instructions, by its name there (READ_FIRST, LEFT_THERE)."""
+        """Whether the message carries one of the helper's standing instructions, by its name there (READ_FIRST, LEFT_THERE,
+        JOIN_IT, AGREED)."""
         text = self.says[name]
         return ('\n'.join(text) if isinstance(text, list) else text) in message
 

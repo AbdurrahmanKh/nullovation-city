@@ -70,7 +70,7 @@ with sync_playwright() as p:
     now = lambda: ev('() => Date.now()')
     def watch(attacks=None, threads=None, **kw):
         d = {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': now(), 'running': True, 't3': '0.1.18', 'threads': threads or [],
-             **{k: 1 for k in ('attacking', 'going', 'letting', 'tuning', 'trying', 'reviewing', 'several', 'readFirst', 'answering', 'waving')},
+             **{k: 1 for k in ('attacking', 'going', 'letting', 'tuning', 'reviewing', 'several', 'readFirst', 'answering', 'waving')},
              'attacks': attacks or [], 'folders': {FOLDER: {'ok': True, 'git': True, 'branch': 'main', 'dirty': 0}}, **kw}
         ev("(d) => window.__subput('t3/watch.json', d)", d)
         ev("() => T3.readWatch()"); pg.wait_for_timeout(200)
@@ -112,14 +112,13 @@ with sync_playwright() as p:
     pg.mouse.move(5, 5)
     bg = dict(bgWait=True, waits=['Run the passes the change to the beds needs, four at a time'])
     M = {'thread': 'mcp:merge', 'state': 'merging', 'current': 'k1', 'at': started + 10 * 60000}
-    watch([view({'k1': 'merging', 'k3': 'background', 'k4': 'trying'}, merge=M, extra={'k3': {'why': bg['waits'][0]}, 'k4': {'why': bg['waits'][0]}})], [th('merge', 'running', bgWait=True, waits=['Run the tests of the beds'])])
+    watch([view({'k1': 'merging', 'k3': 'background'}, merge=M, extra={'k3': {'why': bg['waits'][0]}})], [th('merge', 'running', bgWait=True, waits=['Run the tests of the beds'])])
 
     # ---------- the last row, the merge's time, and quieter rows ----------
     ok('the full tests and the push are the last row from the start (4)', order() == ['k1', 'k2', 'k3', 'k4', 'k5', 'finish'] and (row('finish')['tone'], row('finish')['word'], row('finish')['why']) == ('t-wait', SOME, SOME), (order(), row('finish')))
     ok('its tile opens the merges\' conversation, and there is no line for it under the list', ev("() => document.querySelector('.atk-last .atk-tile').tagName") == 'BUTTON' and 'Merge thread' not in text('#attackView'))
     ok(f'a merge says for how long, and what it runs (7) ({row("k1")})', row('k1')['word'] == 'Merging, 28 min' and row('k1')['now'] == 'Now: Run the tests of the beds', row('k1'))
     ok(f'a task at its tests says only that, never the command\'s words (9) ({row("k3")})', (row('k3')['word'], row('k3')['sub'], row('k3')['now']) == (SOME, None, None), row('k3'))
-    ok('one being tried is one line too', (row('k4')['word'], row('k4')['sub']) == (SOME, None), row('k4'))
     h = ev("() => ['k2', 'k3', 'k4', 'k5'].map(k => Math.round(document.querySelector('.atk-row[data-row=\"' + k + '\"]').getBoundingClientRect().height))")
     ok(f'a row is one line high ({h})', max(h) <= 40, h)
     ok('the branch is on the title\'s tooltip, not on the row', 'attack/x-' not in text('.atk-rows'))

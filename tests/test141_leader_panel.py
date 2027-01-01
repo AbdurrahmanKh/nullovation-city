@@ -42,7 +42,7 @@ def prompts():
     run = {'id': 'a1', 'project': 'Garden planner', 'folder': str(ROOT), 'base': 'main', 'tasks': {'k': t}, 'order': ['k'], 'state': 'running'}
     out = {'merge': m.merge_prompt(run, t, 'k', r), 'merge again': m.merge_prompt(run, t, 'k', r, True), 'merge, read first': m.merge_prompt({**run, 'readFirst': True}, t, 'k', r), 'commit': m.commit_prompt(run, t, 'k', r),
            'finish': m.finish_prompt(run, r), 'finish again': m.finish_prompt(run, r, True), 'finish, held': m.finish_prompt(run, r, hold=True), 'push': m.push_prompt(run, r), 'away': m.leave_prompt(m.LEAVE_SAYS['round'], r / 'task-k.json'), 'let go': m.back_prompt(run, t, 'k', r), 'stopped': m.back_prompt({**run, 'state': 'stopping'}, None, 'finish', r),
-           'carry on': m.carry_prompt(run, t, 'k', r), 'try': m.try_prompt(run, t, 'k', r), 'try again': m.try_prompt(run, t, 'k', r, True), 'settle': m.settle_prompt(run, t, 'k', r),
+           'carry on': m.carry_prompt(run, t, 'k', r), 'merge, agreed': m.merge_prompt(run, {**t, 'agreed': True}, 'k', r),
            'review': m.review_prompt(run, t, 'k', r), 'review again': m.review_prompt(run, t, 'k', r, True), 'fix': m.fix_prompt(run, t, 'k', r), 'fix again': m.fix_prompt(run, t, 'k', r, True), 'credit': m.credit_prompt(run, 'abc123', 'k', r), 'cafe': m.cafe_prompt(ROOT),
            **{'task' + (', ' + how if how else ''): m.task_message(run, t, r, how) for how in ['', 'move', 'kept', 'from']}}
     # an attack its leader made by itself: read, and merged on a branch of its own (his task "The one-click-attack")
@@ -56,7 +56,7 @@ SAID = {'merge': 'The attack sent a branch to merge: ' + BEDS, 'merge again': 'T
         'finish, held': 'Every task is merged: the full tests. The push waits for you', 'push': 'You pressed Push it', 'away': 'You were away: its leader told Claude to go with what it recommends',
         'commit': 'You read the code of ' + BEDS + ': commit it', 'finish': 'Every task is merged: the full tests, then the push', 'finish again': 'The attack asked Claude to go on with its last step',
         'let go': 'You let go of ' + BEDS + ': take back what was begun', 'stopped': 'You stopped the attack: take back what was begun', 'carry on': 'You pressed Carry on',
-        'try': 'The attack asked Claude to try it with what is merged', 'try again': 'The attack asked Claude to try it with what is merged', 'settle': 'You said yes: Claude settles the clash its way',
+        'merge, agreed': 'The attack sent a branch to merge: ' + BEDS,
         'review': 'The attack asked for a review of ' + BEDS, 'review again': 'The attack asked Claude to go on with the review of ' + BEDS, 'fix': 'The attack sent what the review found', 'fix again': 'The attack sent what the review found',
         'credit': 'The attack sent a commit back: it credits Claude', 'cafe': 'The cafe asked Claude for a new talk', 'task': 'The attack sent Claude this task', 'task, from': 'The attack sent Claude this task', 'task, move': 'The attack goes on with this task', 'task, kept': 'The attack goes on with this task'}
 
@@ -87,11 +87,13 @@ with sync_playwright() as p:
     fold = lambda text, by='sent': js("([text, by]) => { const f = Chat._test.foldOf({ text, by, from: '' }); return f && f.words ? f.words : f; }", [text, by])
     got = {k: fold(v) for k, v in texts.items()}
     ok(f'every prompt the T3 setup writes folds to a line that says what it was ({len(got)})', got == SAID, {k: (got.get(k), SAID.get(k)) for k in {*got, *SAID} if got.get(k) != SAID.get(k)})
+    OLD = ['This task is finished. Before its turn to merge comes, try it with what is merged already.', 'Go on trying this task with what is merged.', 'The user agrees: settle the clash the way you said.']
+    ok('what an attack from before 1.2.17 asked of a task, to try it with what is merged, still folds to a line in its conversation', all(isinstance(fold(x), str) for x in OLD), [fold(x) for x in OLD])
     ones = {k: fold(v) for k, v in own.items()}; first = lambda k: ones[k.split(' again')[0].split(',')[0]]
     ok(f'so do those of an attack its leader made by itself, each step by a line of its own ({len(ones)})', all(isinstance(v, str) for v in ones.values()) and len({ones[k] for k in ('take', 'tested', 'out', 'keep', 'round')} - set(SAID.values())) == 5
        and ones['on the branch'] == got['merge'] and ones['task'] == got['task'], ones)
     ok('asked again, or with more to do, a step folds to a line too, never to his own words', all(ones[k] == first(k) or 'again' in k for k in ones), ones)
-    ok(f'and none of its prompts is left out here ({len(named)})', named == {'pick_message', 'rushed_round', 'tested_prompt', 'out_prompt', 'keep_prompt', 'merge_prompt', 'commit_prompt', 'finish_prompt', 'back_prompt', 'carry_prompt', 'try_prompt', 'settle_prompt', 'review_prompt', 'fix_prompt', 'credit_prompt', 'cafe_prompt', 'push_prompt', 'leave_prompt', 'task_message'}, named)
+    ok(f'and none of its prompts is left out here ({len(named)})', named == {'pick_message', 'rushed_round', 'tested_prompt', 'out_prompt', 'keep_prompt', 'merge_prompt', 'commit_prompt', 'finish_prompt', 'back_prompt', 'carry_prompt', 'review_prompt', 'fix_prompt', 'credit_prompt', 'cafe_prompt', 'push_prompt', 'leave_prompt', 'task_message'}, named)
     copies = js(f"""() => {{ const p = getProject('{gp}'), t = {task(BEDS)}, at = Date.now(), f = (text, by = 'sent') => (Chat._test.foldOf({{ text, by, from: '' }}) || {{}}).words || null;
       return [f(taskForClaude(p, t)), f(taskForClaude(p, t, at, {{ ask: true }})), f(taskForClaude(p, t, at, {{ ask: 'brainstorm' }})), f(projectStatusForClaude(p)), f('done'), f(T3.leftText('Beds, Round 1', 2, 'questions')),
         f(T3.commitText([{{ summary: 'Beds (0.4.2)', description: '- One', files: ['a.js'] }}])), f('Which one?'), f('done', 'you')]; }}""")
@@ -119,7 +121,7 @@ with sync_playwright() as p:
         return {'id': tid, 'env': 'env-1234', 'title': title, 'status': status, 'folder': GARDEN, 'model': 'claude-opus-5-6', 'updated': now - int(ago * M), 'created': now - 90 * M, 'background': 0, 'last': {'text': last, 'more': False, 'at': now - int(ago * M)}, 'asks': [], 'approval': False, **o}
     def watch(threads, **o):
         put('t3/watch.json', {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': js('() => Date.now()'), 'running': True, 't3': '0.1.18', 'env': 'env-1234', 'threads': threads, 'models': MODELS, 'defaults': {'global': OPUS, 'projects': []},
-            **{k: 1 for k in ['organizes', 'attacking', 'going', 'letting', 'trying', 'tuning', 'using', 'reviewing', 'several', 'ultracode', 'committing', 'readFirst', 'waving', 'stopping', 'answering', 'chats']}, **o})
+            **{k: 1 for k in ['organizes', 'attacking', 'going', 'letting', 'tuning', 'using', 'reviewing', 'several', 'ultracode', 'committing', 'readFirst', 'waving', 'stopping', 'answering', 'chats']}, **o})
         js("() => T3.readWatch()"); pg.wait_for_timeout(120)
     def session(sid, state, tid, task='', since=5, ago=1, **o):
         put(sid + '.json', {'app': 'nullovation-city', 'kind': 'claude-session', 'version': 1, 'session': sid, 'state': state, 'event': 'x', 'cwd': GARDEN, 'project': 'Garden planner', 'task': task, 'ask': task, 'reply': '', 'entry': 't3-code', 'thread': tid,

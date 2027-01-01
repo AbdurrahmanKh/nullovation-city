@@ -127,7 +127,6 @@ rth = lambda aid, key: tv(aid, key)['review']['thread']
 def reviewed(aid, key, **d): result(aid, 'review-' + key + '.json', {'result': 'reviewed', **d}); status[rth(aid, key)] = 'idle'; look()
 def built(aid, key, th, text): (copy(key) / (key + '.txt')).write_text(text + '\n', encoding='utf-8'); commit(copy(key), key); done(aid, key, th)
 branches = lambda: git(repo, 'branch', '--format=%(refname:short)').split()
-def fits(aid, key): git(copy(key), 'merge', '-q', '--no-edit', 'main'); result(aid, 'try-' + key + '.json', {'result': 'fits'})
 def later(aid, key, by=60000):                            # as if the watcher had asked a minute ago
     runs = json.loads(STATE.read_text(encoding='utf-8')); t = runs['attacks'][aid]['tasks'][key]
     for k in ('asked', 'went'): t[k] = t[k] - by if k in t else ms() - by
@@ -147,7 +146,6 @@ def says_ready(aid, key, version, **notes):
 def ready(aid, key, version, **notes): into_folder(key, version); says_ready(aid, key, version, **notes)
 def committed(aid, key, version):                         # and commits it, once told to
     result(aid, 'merge-' + key + '.json', {'result': 'merged', 'commit': commit(repo, key + ' (' + version + ')'), 'version': version}); status[mth(aid)] = 'idle'; look()
-def tried(aid, key, th): fits(aid, key); status[th[key]] = 'idle'; look()
 def took_back(aid, key):                                  # Claude puts your folder back as it was
     git(repo, 'reset', '-q', '--hard', 'HEAD'); result(aid, 'back-' + key + '.json', {'result': 'back'}); status[mth(aid)] = 'idle'; look()
 
@@ -199,13 +197,12 @@ try:
     (repo / 'app.txt').write_text((repo / 'app.txt').read_text(encoding='utf-8').replace('four\n', 'four, by hand\n'), encoding='utf-8')   # what you changed yourself goes in with it
     committed('at1', 'beds', '1.0.1')
     t = tv('at1', 'beds')
-    ok('committed, it is merged: its version, its branch gone, the merge thread free', t['state'] == 'merged' and t['version'] == '1.0.1' and 'attack/20261226-beds' not in branches() and 'ready' not in mv('at1') and 'committing' not in mv('at1')
-       and 'current' not in mv('at1') and head() != H0 and not dirty(), (t, mv('at1')))
+    ok('committed, it is merged: its version, its branch gone, the merge thread done with it', t['state'] == 'merged' and t['version'] == '1.0.1' and 'attack/20261226-beds' not in branches() and 'ready' not in mv('at1') and 'committing' not in mv('at1')
+       and mv('at1').get('current') != 'beds' and head() != H0 and not dirty(), (t, mv('at1')))
     ok('with what you changed by hand, and what Claude changed when asked', 'four, by hand' in git(repo, 'show', 'HEAD:app.txt') and 'three paths' in git(repo, 'show', 'HEAD:app.txt'))
-    ok('the next ones are tried with it first, as ever', tv('at1', 'icons')['state'] == 'trying' and tv('at1', 'water')['state'] == 'trying', view('at1'))
+    ok('the next one goes to its merge, and the one after waits in line', tv('at1', 'icons')['state'] == 'merging' and tv('at1', 'water')['state'] == 'done', view('at1'))
 
     # ---------- a word of ready that git does not bear out ----------
-    tried('at1', 'icons', th)
     ok('(the next merge is asked for)', mv('at1').get('current') == 'icons' and mv('at1')['state'] == 'merging', mv('at1'))
     (repo / 'settings.txt').write_text('Development\n', encoding='utf-8'); runs = json.loads(STATE.read_text(encoding='utf-8')); runs['attacks']['at1']['merge']['yours'] = ['settings.txt']; STATE.write_text(json.dumps(runs), encoding='utf-8')   # left there before the merge was asked for
     H1 = head(); says_ready('at1', 'icons', '1.0.2'); later_merge('at1'); look()
@@ -219,7 +216,7 @@ try:
     ok('(which is merged once it says so)', tv('at1', 'icons')['state'] == 'merged')
 
     # ---------- a commit that did not come ----------
-    tried('at1', 'water', th); ready('at1', 'water', '1.0.3', order=[{'place': 'water.txt:1'}])
+    ready('at1', 'water', '1.0.3', order=[{'place': 'water.txt:1'}])
     ok('(the third waits to be read)', mv('at1')['state'] == 'ready' and mv('at1')['ready']['size'] == {'files': 1, 'added': 1, 'removed': 0}, mv('at1'))
     H2 = head(); go('at1', 'water'); look(); n = len(to(mth('at1'))); status[mth('at1')] = 'idle'; later_merge('at1'); look()
     ok('its turn over with nothing committed: stuck, and not ready again', mv('at1')['state'] == 'stuck' and bool(mv('at1')['why']) and 'dirty' not in mv('at1') and head() == H2, mv('at1'))
@@ -236,7 +233,7 @@ try:
     ok('let go of, Claude is asked to take its merge back out of your folder', helper.made_by(back) == 'back_prompt' and tv('at1', 'water')['state'] == 'letting' and mv('at1')['state'] == 'taking' and len(to(mth('at1'))) == n + 1 and str(rfile('at1', 'back-water.json')) in back, back)
     took_back('at1', 'water'); look()
     t = tv('at1', 'water')
-    ok('then it is out: your folder as it was, its branch keeping the work', t['state'] == 'let' and t['work'] == 2 and not dirty() and head() == H2 and 'attack/20261226-water' in branches() and 'ready' not in mv('at1'), (t, mv('at1')))
+    ok('then it is out: your folder as it was, its branch keeping the work', t['state'] == 'let' and t['work'] == 1 and not dirty() and head() == H2 and 'attack/20261226-water' in branches() and 'ready' not in mv('at1'), (t, mv('at1')))
     ok('and the rest goes on to the full tests and the push', helper.made_by(to(mth('at1'))[-1]) == 'finish_prompt' and view('at1')['state'] == 'finishing', view('at1')['state'])
     result('at1', 'finish.json', {'result': 'committed'}); status[mth('at1')] = 'idle'; look()
     ok('(the attack ends)', view('at1')['state'] == 'finished')

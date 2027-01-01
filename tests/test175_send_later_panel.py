@@ -51,7 +51,7 @@ with sync_playwright() as p:
         put('t3/chats/' + t.replace(':', '_') + '.json', {'app': 'nullovation-city', 'kind': 't3-chat', 'version': 1, 'at': js('() => Date.now()'), 'id': t, 'env': 'env-1234', 'title': title, 'folder': GARDEN, 'status': status, 'updated': items[-1]['at'], 'turn': turn, 'agent': HIGH, 'items': items})
     item = lambda n, by, ago, text, **o: {'n': n, 'by': by, 'at': now - int(ago * M), 'run': 1, 'text': text, **({} if by == 'claude' else {'m': f'm{n}', 'read': True}), **o}
     thread = lambda t, title, status='completed', ago=20, **o: {'id': t, 'env': 'env-1234', 'title': title, 'status': status, 'folder': GARDEN, 'model': 'claude-opus-5-6', 'updated': now - int(ago * M), 'created': now - 90 * M, 'background': 0, 'last': {'text': 'x', 'more': False, 'at': now - int(ago * M)}, 'asks': [], 'approval': False, **o}
-    BASE = {k: 1 for k in ['organizes', 'attacking', 'going', 'letting', 'trying', 'tuning', 'using', 'reviewing', 'several', 'ultracode', 'committing', 'readFirst', 'waving', 'stopping', 'answering', 'chats', 'files', 'sendsLater']}
+    BASE = {k: 1 for k in ['organizes', 'attacking', 'going', 'letting', 'tuning', 'using', 'reviewing', 'several', 'ultracode', 'committing', 'readFirst', 'waving', 'stopping', 'answering', 'chats', 'files', 'sendsLater']}
     later, sent, busy = [], [], False                                          # what the watcher holds
     def watch(**o):
         put('t3/watch.json', {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': js('() => Date.now()'), 'running': True, 't3': '0.1.18', 'env': 'env-1234',

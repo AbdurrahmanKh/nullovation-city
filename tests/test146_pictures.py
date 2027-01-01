@@ -25,7 +25,7 @@ GARDEN = 'C:\\Work\\Garden planner'
 BEDS, ICONS = 'Draw the beds on a grid', 'Add plant icons'
 OPUS = {'provider': 'claudeAgent', 'model': 'claude-opus-5-6', 'effort': 'high', 'ultracode': False}
 ASK = {'request': 'req-1', 'questions': [{'id': 'q1', 'header': 'Path', 'question': 'Which path do you mean?', 'multi': False, 'custom': True, 'options': [{'label': 'The wide one', 'description': ''}, {'label': 'The narrow one', 'description': ''}]}]}
-ABLE = ['organizes', 'attacking', 'going', 'letting', 'trying', 'tuning', 'using', 'reviewing', 'several', 'ultracode', 'committing', 'readFirst', 'waving', 'stopping', 'answering', 'chats', 'files']
+ABLE = ['organizes', 'attacking', 'going', 'letting', 'tuning', 'using', 'reviewing', 'several', 'ultracode', 'committing', 'readFirst', 'waving', 'stopping', 'answering', 'chats', 'files']
 M = 60_000
 
 with sync_playwright() as p:

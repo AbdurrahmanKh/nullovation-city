@@ -1,10 +1,11 @@
-"""Pass 112: each finished task tried early with what is already merged, as the Attack panel says it (1.0.22, his task "Try
-each finished task early with what is already merged": "I only hear of it when two tasks want opposite things. Then the
-row says in plain words what the two disagree about and whether Claude can settle it."). A task being tried says so on its
-tile and asks nothing: no red dot, no leader's word. One that clashes waits on you in its own row, with Claude's own words
-and, when Claude can settle it, a button for your yes, asked of the watcher as t3/go-<id>.json; one only you can settle
-says where to say it. Played with the Claude folder held in memory and the watcher's file written by hand; the watcher's
-side is test111's."""
+"""Pass 112: two tasks that want opposite things, found at the merge, as the Attack panel says it (his task "Analyze
+whether an attack should try tasks before they merge"; Trying Before the Merge, Round 1, A1: "At its merge", A1a:
+"Never"; the row is the one of 1.0.22: "the row says in plain words what the two disagree about and whether Claude can
+settle it"). A finished task waits in line and is tried by nobody: its row says its place and asks nothing. One whose
+merge found that it and a merged task disagree waits on you in its own row while the rest merge on, with Claude's own
+words and, when Claude can settle it, a button for your yes, asked of the watcher as t3/go-<id>.json; one only you can
+settle says where to say it. Played with the Claude folder held in memory and the watcher's file written by hand; the
+watcher's side is test111's."""
 import json
 from playwright.sync_api import sync_playwright
 from testkit import SOME, FILE, SHOTS, TEST_CITY, open_settings, close_settings, large, ready
@@ -57,7 +58,7 @@ with sync_playwright() as p:
     text = lambda sel: ev(f"() => {{ const e = document.querySelector({json.dumps(sel)}); return e ? e.textContent.replace(/\\s+/g, ' ').trim() : null; }}")
     has = lambda sel: ev(f"() => !!document.querySelector({json.dumps(sel)})")
     files = lambda pat: ev("(p) => [...window.__sub.keys()].filter(k => new RegExp(p).test(k)).map(k => JSON.parse(window.__sub.get(k).text))", pat)
-    ON = {'going': 1, 'letting': 1, 'using': 1, 'trying': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'chats': 1, 'env': 'env-1'}
+    ON = {'going': 1, 'letting': 1, 'using': 1, 'tuning': 1, 'reviewing': 1, 'several': 1, 'ultracode': 1, 'committing': 1, 'readFirst': 1, 'answering': 1, 'waving': 1, 'stopping': 1, 'chats': 1, 'env': 'env-1'}
     def watch(states, extra=None, merge=None, line=(), **kw):
         ts = [{'key': k, 'title': t, 'branch': 'attack/x-' + k, 'kind': 'build', 'thread': 'mcp:th-' + k, 'state': states.get(k, 'working'), **(extra or {}).get(k, {})} for t, k in KEYS.items()]
         a = {'id': 'aX', 'project': 'Garden planner', 'folder': FOLDER, 'base': 'main', 'started': 0, 'state': 'running', 'env': 'env-1', 'line': list(line), 'merge': merge or {'thread': 'mcp:merge', 'state': 'idle'}, 'finish': {}, 'tasks': ts}
@@ -72,50 +73,44 @@ with sync_playwright() as p:
       return {{ tone: [...r.classList].find(c => /^t-/.test(c)), word: q('.atk-state'), sub: q('.atk-tile-sub'), why: q('.atk-state-why:not(.atk-state-then)'), then: q('.atk-state-then'), act: q('.atk-act') }}; }}""")
     V1 = {'k1': {'version': '1.0.1'}}
 
-    # ---------- being tried: said, and nothing asked ----------
+    # ---------- in line: its place, and nothing asked ----------
     ev("() => { Attack.open(); }"); pg.mouse.move(1400, 20)
-    watch({'k1': 'merged', 'k2': 'trying', 'k3': 'trying', 'k4': 'done', 'k5': 'working'}, extra={**V1, 'k3': {'why': 'Run the garden tests'}}, line=['k4'])
+    watch({'k1': 'merged', 'k2': 'merging', 'k3': 'done', 'k4': 'done', 'k5': 'working'}, extra=V1, merge={'thread': 'mcp:merge', 'state': 'merging', 'current': 'k2'}, line=['k3', 'k4'])
     ok('the line over the rows says how it goes', bool(pg.click('[data-key="more-about"]') or text('.atk-says')), text('.atk-says'))
-    ok('a finished task being tried says so on its tile, at work', row('k2') == {'tone': 't-work', 'word': SOME, 'sub': None, 'why': None, 'then': None, 'act': None}, row('k2'))
-    ok('while its tests run its tooltip says what runs, the row no more than before', (row('k3')['word'], row('k3')['sub']) == (SOME, None) and ev("() => document.querySelector('.atk-row[data-row=\"k3\"] .atk-tile').title").startswith('Run the garden tests.'), row('k3'))
-    ok('it asks nothing of you: no red dot, no ! on the leader, and its line counts it as at work', not has('.atk-btn-dot') and not has('.atk-lead-alert'), text('#atkLeadLine'))
-    ev("() => document.querySelector('[data-key=\"k-k2\"]').click()"); k = large(pg)
-    ok('its tile opens its own conversation', k == 't:mcp:th-k2', k)
-    ok('a round it had answered never waits while it is tried', ev(f"""() => {{ const p = getProject('{gp}'), t = p.todos.find(x => x.text === 'Save a plan as a file');
-      t.round = {{ title: 'Save, Round 1', file: 'r.json', folder: '', q: {{ config: {{ title: 'Save, Round 1' }}, questions: [{{ id: 'A1', question: 'Which?', type: 'choice', options: ['A', 'B'] }}] }}, a: null, marked: false, at: Date.now() - 60000 }};
-      Attack.refresh(); const side = document.querySelector('.atk-rt'); delete t.round; return side === null; }}"""))
-    pg.screenshot(path=str(SHOTS / 'test112_trying.png'))
+    ok('finished tasks wait in line, each saying its place, and nothing is tried meanwhile', [row(k)['tone'] for k in ('k3', 'k4')] == ['t-done', 't-done'] and row('k3')['word'] != row('k4')['word']
+       and row('k3')['act'] is None and row('k2')['tone'] == 't-work', (row('k2'), row('k3'), row('k4')))
+    ok('they ask nothing of you: no red dot, no ! on the leader', not has('.atk-btn-dot') and not has('.atk-lead-alert'), text('#atkLeadLine'))
+    watch({'k1': 'merged', 'k2': 'merging', 'k3': 'trying', 'k4': 'done', 'k5': 'working'}, extra={**V1, 'k3': {'why': 'Run the garden tests'}}, merge={'thread': 'mcp:merge', 'state': 'merging', 'current': 'k2'}, line=['k4'])
+    ok('a watcher from before that still tries a task: its row is at work, and asks nothing', row('k3') == {'tone': 't-work', 'word': SOME, 'sub': None, 'why': None, 'then': None, 'act': None} and not has('.atk-btn-dot'), row('k3'))
 
     # ---------- two tasks that want opposite things ----------
     CLASH = {'k5': {'with': 'Draw the beds on a grid', 'why': 'The grid gives every bed one size. This task lets you drag a bed to any size.', 'settle': 'Keep the grid, and let a bed take several squares.'}}
     MERGING = {'thread': 'mcp:merge', 'state': 'merging', 'current': 'k4'}
-    watch({'k1': 'merged', 'k2': 'trying', 'k3': 'done', 'k4': 'merging', 'k5': 'clash'}, extra={**V1, **CLASH}, merge=MERGING, line=['k3'])
+    watch({'k1': 'merged', 'k2': 'merged', 'k3': 'done', 'k4': 'merging', 'k5': 'clash'}, extra={**V1, 'k2': {'version': '1.0.2'}, **CLASH}, merge=MERGING, line=['k3'])
     r = row('k5')
-    ok('its row waits on you, saying which task it clashes with and what the two disagree about', r['tone'] == 't-ask' and (r['word'], r['sub']) == (SOME, SOME), r)
-    ok('letting go of it stays beside it', text('.atk-row[data-row="k5"] .atk-let') == 'Let go')
-    ok('the rest go on: one merging, one in line', row('k4')['word'] == 'Merging', (row('k4'), row('k3')))
-    ok('now you hear of it: the red dot, the !, and the leader says which two', has('.atk-btn-dot') and has('.atk-lead-alert'), text('#atkLeadLine'))
+    ok('its row waits on you, saying which task it clashes with and what the two disagree about', r['tone'] == 't-ask' and (r['word'], r['sub']) == (SOME, SOME) and all(x in r['why'] for x in ('Draw the beds on a grid', 'drag a bed to any size')), r)
+    ok('with how Claude would settle it, and a button for your yes', 'several squares' in r['then'] and r['act'] == SOME, r)
+    ok('letting go of it stays beside it', has('.atk-row[data-row="k5"] .atk-let'))
+    ok('the rest go on: one merging, one in line', row('k4')['tone'] == 't-work' and row('k3')['tone'] == 't-done', (row('k4'), row('k3')))
+    ok('now you hear of it: the red dot, the !, and the leader says which two', has('.atk-btn-dot') and has('.atk-lead-alert') and 'Draw the beds on a grid' in (text('#atkLeadLine') or ''), text('#atkLeadLine'))
     g = ev("""() => { const r = document.querySelector('.atk-row[data-row="k5"]'), b = r.getBoundingClientRect(), t = r.querySelector('.atk-row-text').getBoundingClientRect(), i = r.querySelector('.atk-tile').getBoundingClientRect();
       return [t.right <= i.left + 1, Math.round(i.height) === Math.round(b.height), r.scrollWidth <= r.clientWidth]; }""")
     ok(f'the words keep to their side of the tile, which is as tall as the row ({g})', all(g), g)
     pg.screenshot(path=str(SHOTS / 'test112_clash.png'))
+    ev("() => document.querySelector('[data-key=\"k-k5\"]').click()"); k = large(pg)
+    ok('its tile opens the task\'s own conversation, where you can say what you want instead', k == 't:mcp:th-k5', k)
     pg.click('[data-key="go-k5"]'); pg.wait_for_timeout(250)
     f = files('^t3/go-')
     ok('Settle it that way asks the watcher, naming only the attack and the task', len(f) == 1 and set(f[0]) == {'app', 'kind', 'version', 'id', 'at', 'attack', 'key'} and (f[0]['kind'], f[0]['attack'], f[0]['key']) == ('t3-attack-go', 'aX', 'k5'), f)
-    ok('and says so at once', row('k5')['word'] == 'Going on' and row('k5')['act'] is None and not has('.atk-btn-dot'), row('k5'))
-    watch({'k1': 'merged', 'k2': 'trying', 'k3': 'done', 'k4': 'merging', 'k5': 'trying'}, extra=V1, merge=MERGING, line=['k3'])
-    watch({'k1': 'merged', 'k2': 'trying', 'k3': 'done', 'k4': 'merging', 'k5': 'clash'}, extra={**V1, 'k5': {'with': 'Draw the beds on a grid', 'why': 'Both want the same corner.'}}, merge=MERGING, line=['k3'])
+    ok('and says so at once', row('k5')['tone'] == 't-work' and row('k5')['act'] is None and not has('.atk-btn-dot'), row('k5'))
+    watch({'k1': 'merged', 'k2': 'merged', 'k3': 'done', 'k4': 'merging', 'k5': 'done'}, extra={**V1, 'k2': {'version': '1.0.2'}}, merge=MERGING, line=['k5', 'k3'])
+    ok('taken, it is back in line for its merge, and asks nothing', row('k5')['tone'] == 't-done' and row('k5')['act'] is None and row('k5')['why'] is None and not has('.atk-btn-dot'), row('k5'))
+    watch({'k1': 'merged', 'k2': 'merged', 'k3': 'done', 'k4': 'merging', 'k5': 'clash'}, extra={**V1, 'k2': {'version': '1.0.2'}, 'k5': {'with': 'Draw the beds on a grid', 'why': 'Both want the same corner.'}}, merge=MERGING, line=['k3'])
     r = row('k5')
-    ok('one Claude cannot settle says so, and where to say what you want, with no button', r['act'] is None and r['tone'] == 't-ask', r)
+    ok('one Claude cannot settle says so, and where to say what you want, with no button', r['act'] is None and r['tone'] == 't-ask' and r['then'] == SOME, r)
     pg.screenshot(path=str(SHOTS / 'test112_yours.png'))
-    watch({'k1': 'merged', 'k5': 'clash'}, extra=V1)
-    watch({'k1': 'merged', 'k5': 'stopped'}, extra={**V1, 'k5': {'why': 'Its turn ended without saying whether it fits with what is merged.'}})
-    ok('a try that stopped has Carry on, as any', row('k5')['word'] == 'Stopped' and row('k5')['act'] == 'Carry on', row('k5'))
-    Q = lambda n: {'back': ev('() => Date.now()') + n}
-    watch({'k1': 'merged', 'k5': 'stopped'}, extra={**V1, 'k5': Q(3600000)})
-    ok('out of usage in it asks nothing', row('k5')['act'] is None and not has('.atk-btn-dot'), row('k5'))
 
-    # ---------- a try that ends well is nothing to hear of ----------
+    # ---------- what is told of a finished task's own conversation ----------
     ev("() => { Attack.close(); window.__heard = []; const f = Sound.claude; Sound.claude = (st, p) => { window.__heard.push(st); return f(st, p); }; }")
     now = lambda: ev('() => Date.now()')
     def session(state, at, **o):
@@ -126,21 +121,9 @@ with sync_playwright() as p:
     watch({'k1': 'merged'}, extra=V1); session('done', T0 - 3000, reply='Built.')
     ok('the task handed back is told as ever: a tick, the chime, the news', told() == {'tick': 1, 'news': 1, 'heard': 1, 'title': True}, told())
     D = {'doneAt': T0 - 2000}
-    session('working', T0 - 1500); watch({'k1': 'merged', 'k2': 'trying'}, extra={**V1, 'k2': D})
-    ok('Claude at the try shows as at work', ev(f"() => ClaudeWork.mapStatus(getProject('{gp}')).working") == 1)
-    session('done', T0 - 1000, reply='It fits.')
-    ok('its turn over, before the watcher has read what it wrote: nothing is told', told() == {'tick': 0, 'news': 0, 'heard': 1, 'title': False}, told())
-    watch({'k1': 'merged', 'k2': 'done'}, extra={**V1, 'k2': {**D, 'triedAt': T0}}, line=['k2']); ev("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(150)
-    ok('it fits, and nothing is told', told() == {'tick': 0, 'news': 0, 'heard': 1, 'title': False}, told())
-    session('done', now() + 20000, reply='Yes, it saves as JSON.')
-    ok('a talk with Claude there after that is told as any', told()['tick'] == 1 and told()['news'] == 1, told())
-    session('working', now() + 21000); watch({'k1': 'merged', 'k2': 'trying'}, extra={**V1, 'k2': {**D, 'triedAt': T0}}); n = told()['heard']; session('done', now() + 22000, reply='The two disagree.')
-    ok('a try that ends is quiet until it is known how', told()['tick'] == 0 and told()['heard'] == n, told())
-    watch({'k1': 'merged', 'k2': 'clash'}, extra={**V1, 'k2': {**D, 'triedAt': T0, 'with': 'Draw the beds on a grid', 'why': 'x'}}); ev("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(150)
-    ok('two tasks that disagree: told, the tick, the chime and the news', told()['tick'] == 1 and told()['heard'] == n + 1 and told()['news'] == 1, told())
-
-    # ---------- a watcher from before ----------
-    watch({'k1': 'merged'}, extra=V1, trying=0)
+    watch({'k1': 'merged', 'k2': 'clash'}, extra={**V1, 'k2': {**D, 'with': 'Draw the beds on a grid', 'why': 'x'}})
+    session('working', now() + 20000); session('done', now() + 21000, reply='Changed, as you said.')
+    ok('a talk with Claude there after it finished, as when two tasks disagree, is told as any', told()['tick'] == 1 and told()['heard'] == 2, told())
     bad = [e for e in errors if 'favicon' not in e]
     ok('no console errors', not bad, bad[:5])
     b.close()
