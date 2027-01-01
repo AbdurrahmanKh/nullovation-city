@@ -109,7 +109,9 @@ ok('taken from the repository: the newer of the two, by number, and where from',
 synced('skills', 'b', 'nullovation-city/SKILL.md', '0.1.2', 3000)
 ok('with two accounts, the one looked at last', account()['version'] == '0.1.2', account())
 out = pack_skill.plugin(home / 'up')
-ok('the plugin to upload: its manifest and the whole skill', json.loads((out / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))['name'] == 'nullovation-city'
+manifest = json.loads((out / '.claude-plugin' / 'plugin.json').read_text(encoding='utf-8'))
+ok(f'the plugin to upload: its manifest, with a description claude.ai takes ({len(manifest["description"])} of 500), and the whole skill',
+   manifest['name'] == 'nullovation-city' and 0 < len(manifest['description']) <= 500
    and len([p for p in (out / 'skills' / 'nullovation-city').rglob('*') if p.is_file()]) == len(pack_skill.files(pack_skill.SKILL)))
 
 # ---------- the city ----------

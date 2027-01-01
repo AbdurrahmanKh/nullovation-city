@@ -148,8 +148,14 @@ import pack_skill
 head = pack_skill.header(skill_md)
 ok('the skill keeps to claude.ai\'s limits: ' + ', '.join(f'{k} {len(head.get(k, ""))} of {most}' for k, most in pack_skill.LIMITS.items())
    + f' ({pack_skill.problems() or "nothing it would turn down"})', not pack_skill.problems() and all(head.get(k) for k in pack_skill.LIMITS))
+# and of the plugin around it (1 January 2027): it turned 0.1.30 down for a plugin description of 988, 500 at most
+ok(f'the plugin\'s own description keeps to claude.ai\'s limit: {len(pack_skill.about())} of {pack_skill.PLUGIN_MOST}', not pack_skill.plugin_problems())
 with tempfile.TemporaryDirectory() as tmp:
     tmp = pathlib.Path(tmp)
+    def plugin_says(n):
+        (tmp / 'market.json').write_text(json.dumps({'plugins': [{'name': 'x', 'description': 'x' * n}]}), encoding='utf-8')
+        return len(pack_skill.plugin_problems(tmp / 'market.json'))
+    ok('a plugin description of 500 passes; one of 501, and none at all, are caught', [plugin_says(n) for n in (500, 501, 0)] == [0, 1, 1])
     good = '---\nname: a-skill\ndescription: What it does.\nmetadata:\n  version: "0.1.0"\ncompatibility: Any\n---\n\n# A skill\n'
     def says(text):
         (tmp / 'SKILL.md').write_text(text, encoding='utf-8', newline='\n')

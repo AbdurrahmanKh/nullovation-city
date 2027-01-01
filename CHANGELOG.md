@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.8 (2027-01-01)
+
+Update with Claude can save the city's skill to claude.ai again. claude.ai turned 0.1.30 down, because a plugin's description is at most 500 characters and it was given the skill's own, 988 long.
+- **The plugin has a short description of its own,** 80 characters, kept in `.claude-plugin/marketplace.json`. The skill's own description is as it was.
+- **The 500 is a rule now:** `tools/pack_skill.py` packs nothing past it, and the tests check it with claude.ai's other limits.
+
 ## 1.2.7 (2027-01-01)
 
 A message to a leader can be sent later (his task "send the prompt after a time", Send Later, Round 1).

@@ -9,15 +9,19 @@
 
 The rules are the ones Anthropic's own skill-creator checks before an upload: only the header keys it knows, a name of
 at most 64 characters, a description of at most 1,024 with no angle brackets, a compatibility line of at most 500, and
-one SKILL.md. tests/test17_source.py checks them too, so a header that grew too long fails there first.
+one SKILL.md. The plugin around it has a description of its own, at most 500: it is the short one in
+.claude-plugin/marketplace.json, never the skill's. tests/test17_source.py checks them all too, so one that grew too
+long fails there first.
 On Windows, use `python` for `python3`."""
 import json, pathlib, re, sys, zipfile
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]          # the source folder: this script sits in tools/
 SKILL = ROOT / '.claude' / 'skills' / 'nullovation-city'
+MARKET = ROOT / '.claude-plugin' / 'marketplace.json'         # the plugin, as claude.ai takes it from this repository
 OUT = ROOT.parent / 'AI-nullovation-city'                    # where Abdurrahman uploads it from
 KEYS = {'name', 'description', 'license', 'allowed-tools', 'metadata', 'compatibility'}
 LIMITS = {'name': 64, 'description': 1024, 'compatibility': 500}
+PLUGIN_MOST = 500                                            # a plugin's own description, half of what a skill's may be
 
 
 def header(text):
@@ -55,6 +59,19 @@ def problems(folder=SKILL):
     return found
 
 
+def about(market=MARKET):
+    """The plugin's own description, kept once, in the marketplace file."""
+    return json.loads(pathlib.Path(market).read_text(encoding='utf-8'))['plugins'][0].get('description', '')
+
+
+def plugin_problems(market=MARKET):
+    """What claude.ai would turn the plugin around the skill down for, in words."""
+    n = len(about(market))
+    if not n:
+        return ['the plugin has no description, in .claude-plugin/marketplace.json']
+    return [f'the plugin\'s description is {n} characters, {n - PLUGIN_MOST} over the {PLUGIN_MOST} claude.ai takes'] if n > PLUGIN_MOST else []
+
+
 def content(p):
     """A file as it goes up: a text file with LF line ends."""
     data = p.read_bytes()
@@ -69,7 +86,7 @@ def plugin(dest, folder=SKILL):
         sys.exit(f'{out} is there already: name a new folder.')
     head = header((folder / 'SKILL.md').read_text(encoding='utf-8'))
     (out / '.claude-plugin').mkdir(parents=True)
-    (out / '.claude-plugin' / 'plugin.json').write_text(json.dumps({'name': head['name'], 'description': head['description']}, indent=2) + '\n', encoding='utf-8')
+    (out / '.claude-plugin' / 'plugin.json').write_text(json.dumps({'name': head['name'], 'description': about()}, indent=2) + '\n', encoding='utf-8')
     for p in files(folder):
         to = out / 'skills' / folder.name / p.relative_to(folder)
         to.parent.mkdir(parents=True, exist_ok=True)
@@ -90,11 +107,11 @@ def pack(folder=SKILL, dest=OUT):
 
 if __name__ == '__main__':
     args = sys.argv[1:]
-    wrong = problems()
+    wrong = problems() + plugin_problems()
     if wrong:
         sys.exit('Not packed, claude.ai would turn it down:\n' + '\n'.join(f'- {w}' for w in wrong))
     head = header((SKILL / 'SKILL.md').read_text(encoding='utf-8'))
-    print('ready for claude.ai: ' + ', '.join(f'{k} {len(head.get(k, ""))} of {most}' for k, most in LIMITS.items()))
+    print('ready for claude.ai: ' + ', '.join(f'{k} {len(head.get(k, ""))} of {most}' for k, most in LIMITS.items()) + f', the plugin\'s description {len(about())} of {PLUGIN_MOST}')
     if args[:1] == ['--plugin']:
         if len(args) != 2:
             sys.exit('Name the folder to write the plugin into: --plugin <folder>')
