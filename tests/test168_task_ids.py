@@ -8,6 +8,9 @@ whatever the task is called by then. The skill's checker reads the city's summar
 city does not have, and sends the update with each task's id written in. What an attack's merge conversation asks about
 a task then always lands in the task's own conversation.
 
+An id that was given is never written over: a ticked or archived copy of a repeating task keeps its own, and never
+hands its tick or its note to the open copy of the same title.
+
 The checker and the hooks run in a home folder made for the pass; the city opens with a Claude folder held in memory, as
 in test24."""
 import importlib.util, json, os, pathlib, subprocess, sys
@@ -61,7 +64,19 @@ got = sent()
 ok('and an id with no title at all', rc == 0 and got and got[0]['changes'][0] == {'do': 'done', 'task': SAVE, 'taskId': 't_save'}, (out, got))
 rc, out = check(tick(task=SAVE, taskId='t_wrong'), send=True)
 got = sent()
-ok('an id the city does not have falls back on the title, and the right id is sent', rc == 0 and got and got[0]['changes'][0]['taskId'] == 't_save', (out, got))
+ok('an id the summary does not have is sent as it is given, for the city to find', rc == 0 and got and got[0]['changes'][0]['taskId'] == 't_wrong', (out, got))
+TURN = 'Turn the compost'                                     # a repeat's copies: the one ticked has no id in the summary, the newer one is open
+for where, done in (('ticked', [TURN]), ('in the archive', [])):
+    summary([{'name': 'Garden planner', 'milestones': [{'name': 'Beds', 'open': [{'id': 't_new', 'task': TURN}], 'done': done}]}])
+    rc, out = check(tick(task=TURN, taskId='t_old') + [{'do': 'add-note', 'kind': 'decision', 'task': TURN, 'taskId': 't_old', 'title': 'Important decisions', 'text': '1. x'}],
+                    send=True, task=TURN, taskId='t_old')
+    got = sent()
+    ok(f'a copy {where} keeps its id on the update, its tick and its note, never the open copy\'s', rc == 0 and len(got) == 1
+       and [got[0].get('taskId'), *(c.get('taskId') for c in got[0]['changes'])] == ['t_old'] * 3, (out, got))
+rc, out = check([{'do': 'attack-groups', 'groups': [{'name': 'A', 'tasks': [{'task': TURN, 'taskId': 't_old'}]}]}], send=True)
+got = sent()
+ok('and so on a wave', rc == 0 and got and got[0]['changes'][0]['groups'][0]['tasks'][0]['taskId'] == 't_old', (out, got))
+summary()
 rc, out = check([{'do': 'edit-description', 'task': SEEDS, 'description': 'Plant them in rows.'}])
 ok('a ticked task is known by its title: its description can be written', rc == 0 and 'ERROR' not in out, out)
 rc, out = check(tick(task=SEEDS))
@@ -239,6 +254,16 @@ with sync_playwright() as p:
     js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(400)
     twin = js(f"() => getProject('{gp}').todos.filter(t => t.id.startsWith('t_twin')).map(t => !!t.done)")
     ok('an id names its task alone: ticked already, it asks nothing, and never ticks another of the same title', not asks() and twin == [True, False], (asks(), twin))
+    js(f"""() => {{ const p = getProject('{gp}'); p.todos.push({{ id: 't_twin0', text: 'Turn the compost', description: '', done: true, doneAt: Date.now() - 30 * 86400000, archived: true, due: null,
+      milestoneId: p.milestones[0].id }}); changed(p, {{ touch: false }}); }}""")
+    send([{'do': 'done', 'task': 'Turn the compost', 'taskId': 't_twin0'}])
+    js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(400)
+    twin = js(f"() => getProject('{gp}').todos.filter(t => t.id.startsWith('t_twin')).map(t => !!t.done)")
+    ok('nor does one in the archive: its tick asks nothing', not asks() and twin == [True, False, True], (asks(), twin))
+    notes = lambda: js(f"() => {{ const p = getProject('{gp}'), on = n => (n || []).map(x => x.text); return [...['t_twin0', 't_twin1', 't_twin2'].map(i => on(p.todos.find(t => t.id === i).notes)), on(p.notes).filter(x => x.startsWith('Keep'))]; }}")
+    for k, i in (('1', 't_twin1'), ('0', 't_twin0')):
+        send([{'do': 'add-note', 'kind': 'decision', 'task': 'Turn the compost', 'taskId': i, 'title': 'Important decisions', 'text': 'Keep it ' + k}])
+    ok('a ticked copy takes its own note, and one for a copy in the archive goes on no other', notes() == [[], ['Keep it 1'], [], []], notes())
     send([{'do': 'add-note', 'kind': 'decision', 'task': 'Label all the beds', 'taskId': ID['c'], 'title': 'Important decisions', 'text': '1. Wooden labels'}])
     ok('a note goes in the task its id names', task('c')['notes'] == ['Important decisions'], task('c'))
     send([{'do': 'add-note', 'kind': 'mocks', 'title': 'Mocks', 'text': '1. labels-mock.html'}], taskId=ID['c'], task='Label the beds')

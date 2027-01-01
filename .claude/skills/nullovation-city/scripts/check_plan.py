@@ -14,7 +14,8 @@ an error the user sees.
 
 An update names a task by its id, "taskId", as the city's summary and every copy give it, with its title beside it. Where
 the summary can be read, a project or a task the city does not have is an error, so it is fixed here and the user never
-sees it; and the update is sent with each task's id written in, whichever way it was named.
+sees it; and a task named by its title alone is sent with its id written in. An id you give is never written over: the
+summary lists no id for a ticked task, so the id of a ticked copy stays its own, never the open copy's of the same title.
 """
 import datetime, json, os, pathlib, re, sys
 
@@ -373,8 +374,10 @@ key = lambda s: str(s or '').strip().lower()
 
 def check_named(x, where, city, errors, need=False, stamp=True):
     """The task a part of an update names, by its "taskId" and its "task": shaped right, and, where the summary can be
-    read, a task the city has. Returns what was found (its id, title and state), and writes the id into the part, so the
-    city finds the task by it whatever it is called when the update is read."""
+    read, a task the city has. Returns what was found (its id, title and state), and writes the id into a part that gave
+    none, so the city finds the task by it whatever it is called when the update is read. An id that was given stays as
+    it is, found or not: the summary has none for a ticked or archived task, which the city still knows by its id, and
+    the title beside it may be a newer copy's. The city takes one it does not have by the title itself."""
     ident, title = x.get('taskId'), x.get('task')
     if 'taskId' in x and (not isinstance(ident, str) or not re.match(r'^[A-Za-z0-9_-]{1,60}$', ident.strip())):
         errors.append(f'{where}: "taskId", when given, is the task\'s id, as the summary and its copy give it')
@@ -394,7 +397,7 @@ def check_named(x, where, city, errors, need=False, stamp=True):
         errors.append(f'{where}: the city has no task {said} in {city.project["name"]}, so it could not tell which task is meant. Name it by its id, "taskId", as the '
                       'summary gives it under the project\'s open tasks; when the task is gone, ticked off and archived or deleted, leave this out')
         return None
-    if stamp and got[0]:
+    if stamp and got[0] and (not ident or ident.strip() == got[0]):
         x['taskId'] = got[0]
         if not title or title.strip() == got[0]:
             x['task'] = got[1]                      # its title beside it, for a reader and as the backup
@@ -584,7 +587,7 @@ def check_groups(c, where, errors, warnings, city):
             here.add(k)
             if known is not None and k not in known:
                 errors.append(f'{tw}: "{name}" is not an open task of this project in the city\'s summary, so the city would leave it out')
-            elif sure and city.find(t.get('taskId'), t.get('task'))[0]:
+            elif sure and not t.get('taskId') and city.find(t.get('taskId'), t.get('task'))[0]:
                 t['taskId'] = city.find(t.get('taskId'), t.get('task'))[0]
             after = t.get('after') or []
             after = [one(a, a) for a in (after if isinstance(after, list) else [after])]

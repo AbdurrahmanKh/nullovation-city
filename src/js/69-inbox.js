@@ -206,9 +206,10 @@ const ClaudeInbox = (() => {
   /* Claude's ask to tick a task off goes once the task is ticked (0.2.13, his task "Clear Claude's tick request once the
      task is ticked": "if the task is ticked it should not show in the first place"): marked ticked in its pending file,
      which moves to inbox/done once nothing in it waits. Ticked anywhere, it goes at once (ticked, from tickTask); one that
-     comes for a task already done never shows (in the read). Until 0.2.12 it stayed, saying "tick this task off" with No
-     alone, and the building showed Claude waiting. Only the tab that takes new files writes the files. */
-  const doneHere = (p, c) => { const t = c && !c._settled && c.do === 'done' && !taskNamed(p, c) ? taskNamed(p, c, false) : null; return !!t && (t.done || (typeof isWaiting === 'function' && isWaiting(t))); };
+     comes for a task already done never shows (in the read), one in the archive too, as an old copy of a repeating task
+     is. Until 0.2.12 it stayed, saying "tick this task off" with No alone, and the building showed Claude waiting. Only
+     the tab that takes new files writes the files. */
+  const doneHere = (p, c) => { const t = c && !c._settled && c.do === 'done' && !taskNamed(p, c) ? findTask(p, taskRef(c), 'any') : null; return !!t && (t.done || (typeof isWaiting === 'function' && isWaiting(t))); };
   async function settleTicked(pend, done, list) {
     const hit = new Set();
     for (const e of list) { const p = projectNamed(e.project); if (p) e.changes.forEach(c => { if (doneHere(p, c)) { c._settled = 'ticked'; hit.add(e); } }); }

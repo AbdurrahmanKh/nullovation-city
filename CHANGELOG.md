@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.13 (2027-01-01)
+
+An update stays on the ticked copy of a repeating task (his task "Keep an update on the right copy of a repeating task").
+- **The update checker** never writes over a task id Claude gave, so the tick or note of a ticked copy no longer moves to the newer open copy of the same title.
+- **A late tick** for a copy already in the archive asks nothing, as for any ticked task.
+- **The city's skill** is 0.1.31.
+
 ## 1.2.12 (2027-01-01)
 
 A setup's first failed try to update itself stays quiet (his task "Keep a first failed try quiet").
