@@ -1,7 +1,8 @@
 """The City Council (0.2.15, Gus and Proxima as Leaders, Rounds 1 to 3): Gus, Proxima and Quill are leaders like the
 others, seated once in every city, each with a position given out in the City Council from the Leaders panel; whoever
 holds a position says its lines; an empty one goes unsaid, but for wizard rounds (the building's own leader) and the
-buildings with no leader (the Worker)."""
+buildings with no leader (the Worker). The secretary's desk (1.3.0) is one more: Proxima's, given once to a city seated
+before it."""
 import json
 from playwright.sync_api import sync_playwright
 from testkit import SOME, FILE, SHOTS, DATA, TEST_CITY, until, round_news, ready
@@ -26,16 +27,16 @@ with sync_playwright() as p:
     got = ev("() => DB.leaders.map(l => [l.id, l.name, l.role, l.color, l.ships, l.positions, l.portrait])")
     ok(f'a new city starts with Gus, Proxima and Quill as leaders, each with its position ({got})', got == [
         ['gus', 'Gus Grimsby', 'Garbage Man', '#F29A74', 'gus', ['garbage'], True],
-        ['proxima', 'Proxima Pace', 'Productivity Inspector', '#8FD0F7', 'proxima', ['reports', 'noleader'], True],
+        ['proxima', 'Proxima Pace', 'Productivity Inspector', '#8FD0F7', 'proxima', ['reports', 'noleader', 'secretary'], True],
         ['quill', 'Quill', 'The Pocket Wizard', '#8E5A9E', 'quill', ['rounds'], True]])
     ok('the city remembers it seated them', ev("() => DB.city.council") is True)
     ok('their own portraits are in the art store, as any leader\'s', ev("""async () => [await Store.getArt('leader:gus') === PORTRAITS.gus, await Store.getArt('leader:proxima') === PORTRAITS.proxima,
         await Store.getArt('leader:quill') === PORTRAITS.quill].every(Boolean)"""))
-    ok('the four positions, in order, held as seated', holders() == ['gus', 'proxima', 'quill', 'proxima'])
-    ok('the positions are named as the mock drew them', ev("() => POSITIONS.map(x => x.name)") == ['The garbage', 'The reports', 'Wizard rounds', SOME])
+    ok('the five positions, in order, held as seated', holders() == ['gus', 'proxima', 'quill', 'proxima', 'proxima'])
+    ok('the positions are named as the mock drew them', ev("() => POSITIONS.map(x => x.name)") == ['The garbage', 'The reports', 'Wizard rounds', SOME, SOME])
     ok('their own voices, now as leaders', ev("() => ['gus', 'proxima', 'quill'].every(k => JSON.stringify(Sound.voices.of('ld:' + k)) === JSON.stringify(Sound.voices.of(k)))"))
     pg.reload(); ready(pg); pg.evaluate("() => News._test.whole(true)")
-    ok('a reload seats no one again', ev("() => DB.leaders.length") == 3 and holders() == ['gus', 'proxima', 'quill', 'proxima'])
+    ok('a reload seats no one again', ev("() => DB.leaders.length") == 3 and holders() == ['gus', 'proxima', 'quill', 'proxima', 'proxima'])
 
     # ---------- the Leaders panel: one row for the council (Round 3, K1, 1 and 2) and the tooltip (Round 2, K1, 5) ----------
     ev("() => { Leaders.open(); Leaders.renderSection(); }"); pg.wait_for_timeout(300)
@@ -52,11 +53,12 @@ with sync_playwright() as p:
     # ---------- the council: the positions side by side (Round 3, K1, 3) ----------
     pg.click('#ldCouncil'); pg.wait_for_timeout(300)
     seats = ev("() => [...document.querySelectorAll('.cc-seat')].map(s => [s.dataset.pos, s.querySelector('.cc-pos').textContent, s.querySelector('.cc-name').textContent, s.querySelector('.cc-what').textContent])")
-    ok(f'a popup, The City Council, with the four positions side by side ({seats})', seats == [
+    ok(f'a popup, The City Council, with the five positions side by side ({seats})', seats == [
         ['garbage', 'The garbage', 'Gus Grimsby', SOME],
         ['reports', 'The reports', 'Proxima Pace', SOME],
         ['rounds', 'Wizard rounds', 'Quill', SOME],
-        ['noleader', SOME, 'Proxima Pace', 'Their news.']])
+        ['noleader', SOME, 'Proxima Pace', 'Their news.'],
+        ['secretary', SOME, 'Proxima Pace', SOME]])
     tops = ev("() => [...document.querySelectorAll('.cc-seat')].map(s => Math.round(s.getBoundingClientRect().top))")
     ok(f'side by side: one line of positions ({tops})', len(set(tops)) == 1)
     ok('the focus is on the first position', ev("() => document.activeElement.dataset.pos") == 'garbage')
@@ -163,7 +165,7 @@ with sync_playwright() as p:
 
     # ---------- for Claude: the summary names each leader's positions ----------
     s = ev("() => ClaudeWork.citySummary().leaders.filter(l => l.positions)")
-    ok(f'the city summary lists each leader\'s positions ({s})', s == [{'name': 'Proxima Pace', 'role': 'Productivity Inspector', 'projects': [], 'positions': ['The reports', SOME]},
+    ok(f'the city summary lists each leader\'s positions ({s})', s == [{'name': 'Proxima Pace', 'role': 'Productivity Inspector', 'projects': [], 'positions': ['The reports', SOME, SOME]},
         {'name': 'Quill', 'role': 'The Pocket Wizard', 'projects': [], 'positions': ['Wizard rounds']}])
 
     # ---------- the data: kept and checked ----------
@@ -178,6 +180,13 @@ with sync_playwright() as p:
     pg.click('.confirm-actions .btn-danger'); pg.wait_for_timeout(1200)
     got = ev("() => DB.leaders.map(l => [l.id, l.ships || '', l.positions || []])")
     ok(f'a backup from before 0.2.15 is seated: its Quill takes his position, Gus and Proxima after its leaders ({got})',
-       got == [['ld_q', 'quill', ['rounds']], ['ld_t', '', []], ['gus', 'gus', ['garbage']], ['proxima', 'proxima', ['reports', 'noleader']]] and ev("() => DB.city.council") is True)
+       got == [['ld_q', 'quill', ['rounds']], ['ld_t', '', []], ['gus', 'gus', ['garbage']], ['proxima', 'proxima', ['reports', 'noleader', 'secretary']]] and ev("() => DB.city.council && DB.city.secretary") is True)
+
+    # ---------- a city seated before the secretary's desk: it goes to Proxima once (The Secretary, Brainstorm 1) ----------
+    before = lambda leaders: ev("""ls => { const was = [DB.leaders, DB.city.secretary]; DB.leaders = sanitizeLeaders(ls); DB.city.secretary = false;
+        const first = Leaders.seat(), got = DB.leaders.map(l => l.positions || []), again = Leaders.seat(), flag = DB.city.secretary; [DB.leaders, DB.city.secretary] = was; return [first, got, again, flag]; }""", leaders)
+    PRO = {'id': 'proxima', 'name': 'Whatever', 'ships': 'proxima', 'positions': ['reports']}
+    ok('a city seated before it gives the desk to Proxima, whatever her name, and once', before([PRO]) == [True, [['reports', 'secretary']], False, True])
+    ok('not where someone holds it, and to no one where she was deleted', before([PRO, {'id': 'a', 'name': 'A', 'positions': ['secretary']}])[1] == [['reports'], ['secretary']] and before([{'id': 'a', 'name': 'A'}])[1] == [[]])
     b.close()
 print(errors or 'no console errors')

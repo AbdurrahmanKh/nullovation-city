@@ -22,6 +22,7 @@
           <button id="btnNew" class="btn btn-accent" type="button"><span id="plusIcon" aria-hidden="true"></span>New project</button>
           <button id="btnTask" class="btn" type="button" aria-label="Add a task" title="Add a task (T)"><span id="taskPlusIcon" aria-hidden="true"></span>Task</button>
           <button id="btnAttack" class="btn btn-attack" type="button" title="Attack: work on many of a building's tasks at once, in T3" aria-controls="attackView"><span id="attackIcon" aria-hidden="true"></span>Attack</button>
+          <button id="btnSide" class="btn sp-btn" type="button" aria-controls="sidePanel" aria-expanded="false" hidden></button>
         </div>
         <div id="newWrap" hidden>
           <label class="sr-only" for="newName">New project name</label>
@@ -87,7 +88,8 @@
           <dt>Add a task</dt><dd>+ Task, Enter on the map, or T, anywhere; /project names the building</dd>
           <dt>Search</dt><dd>/ goes to the field; the arrows pick a match and Enter opens it</dd>
           <dt>All tasks</dt><dd>L opens and closes the list</dd>
-          <dt>Leaders</dt><dd>The key left of 1 opens a building&rsquo;s conversations large, and closes them</dd>
+          <dt>Your secretary</dt><dd>The key left of 1 opens and closes the secretary&rsquo;s panel, and P opens it; Ctrl+Alt and the key left of 1 does from any window of this PC</dd>
+          <dt>Leaders</dt><dd>Shift and the key left of 1 opens a building&rsquo;s conversations large, and closes them</dd>
           <dt>Rounds</dt><dd>H opens and closes the rounds that wait for you</dd>
           <dt>Reports</dt><dd>R opens and closes them</dd>
           <dt>Settings</dt><dd>The comma key opens and closes them</dd>
@@ -457,7 +459,7 @@
       <button id="btnSpecial" class="btn btn-small" type="button" title="Buildings that are no project, such as the Nullovation Cafe">Special buildings</button>
       <button id="btnEditDone" class="btn btn-accent btn-small" type="button">Done</button>
     </div>
-    <div class="keyhint" aria-hidden="true"><kbd>Q</kbd><kbd>E</kbd><span>previous or next</span><span class="kh-sep">·</span><kbd>?</kbd><span>all keys</span></div>
+    <div class="keyhint" aria-hidden="true"><kbd>Q</kbd><kbd>E</kbd><span>previous or next</span><span class="kh-p" hidden><span class="kh-sep">·</span><kbd class="kh-tick">`</kbd><span id="khSide"></span></span><span class="kh-sep">·</span><kbd>?</kbd><span>all keys</span></div>
     <div class="map-tools">
       <button id="btnUsage" class="btn cu-btn" type="button" aria-haspopup="dialog" aria-expanded="false" hidden><span id="usageIcon" aria-hidden="true"></span><span id="usageMini" class="cu-mini" aria-hidden="true"><i></i><i></i></span><span id="usageNum" class="cu-num"></span></button>
       <button id="btnTraffic" class="btn" type="button" title="Traffic"><span id="trafficIcon" aria-hidden="true"></span><span id="trafficLabel" class="mt-label">Traffic</span></button>

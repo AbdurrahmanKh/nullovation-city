@@ -52,7 +52,7 @@ PASSES = ['test02_map', 'test04_seed_data', 'test05_bubble_art', 'test06_generic
           'test158_leaving', 'test159_leaving_helper', 'test160_attack_section',
           'test161_cafe_meeting', 'test163_search', 'test166_one_click_helper', 'test167_one_click', 'test168_task_ids',
           'test172_lighter_street', 'test173_attack_party', 'test174_send_later', 'test175_send_later_panel', 'test176_note_from_large',
-          'test179_quill_screen', 'test181_news_opening']
+          'test177_secretary', 'test178_secretary_helper', 'test179_quill_screen', 'test180_while_away', 'test181_news_opening']
 # Passes that cannot share the machine, run alone after the rest. None at 0.2.12: test13 (cars against seconds) and
 # test49 (sounds in windows of seconds), which measure time as it passes, held up beside eight others.
 SOLO = []
@@ -83,6 +83,8 @@ COVERS = [
     ('src/js/46-parade.js', (126, 13)),                                  # Saturday's parade, down the traffic's front avenue
     ('src/js/41-marquee.js', (6, 7, 64, 92)),                           # the signs: drawn on the map, in the Building panel, at night
     ('src/js/70-search.js', (2, 23, 72, 163)),                          # search, its matches under the field
+    ('src/js/79-away.js', (180, 177)),                                   # back after hours: her bubble and the list in her panel
+    ('src/js/79-secretary.js', (177, 180, 141)),                         # the secretary's panel, a third size of the leader's
     ('src/js/69-setups.js', (139, 62)),                                  # an old setup: under the logo, and Proxima's word
     ('src/js/69-inbox.js', (24, 37, 43, 44, 45, 60, 61, 62, 65, 67, 68, 99, 113, 129)),   # they write change files into the inbox
     ('src/VERSION', (14, 15, 16, 17)),                                   # the version under the logo, the changelog
@@ -95,8 +97,8 @@ COVERS = [
     ('src/js/75-attack.js', (97, 102, 108, 110, 112, 113, 116, 151, 153, 158, 167)),              # the Attack popup (1.0.0)
     ('src/js/75-oneclick.js', (167,)),                                   # Take it from here, the one-click attack
     ('src/js/75-report.js', (167,)),                                     # the report every attack has
-    ('src/setup/nullovation-t3-links.py', (53, 55, 56, 58, 59, 63, 65, 98, 101, 106, 109, 111, 114, 115, 119, 129, 139, 141, 142, 149, 152, 154, 159, 166)),
-    ('tests/fake_t3.py', (142, 149, 154)),                                       # the T3 held in memory
+    ('src/setup/nullovation-t3-links.py', (53, 55, 56, 58, 59, 63, 65, 98, 101, 106, 109, 111, 114, 115, 119, 129, 139, 141, 142, 149, 152, 154, 159, 166, 178)),
+    ('tests/fake_t3.py', (142, 149, 154, 178)),                                       # the T3 held in memory
     ('src/js/46-airship.js', (106,)), ('src/js/71-usage.js', (106,)), ('src/air/', (106, 17)),   # how much of Claude is used (1.0.18)
     ('src/setup/nullovation-folder-links.ps1', (12,)),
     ('.claude/skills/', (11, 17, 43, 45, 113, 119, 130, 149, 166)),

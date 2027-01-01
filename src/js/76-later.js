@@ -166,7 +166,8 @@ const SendLater = (() => {
     }
     for (const s of sent) if (s.new && s.thread && !met.has(s.id)) {
       met.add(s.id);
-      if (!T3.talkOf(s.thread)) T3.keepTalk(s.thread, { pid: s.pid || '', ask: s.ask || '', env: s.env || '', at: s.at });
+      if (s.pid === Secretary.ID) Secretary.keep({ id: s.thread, env: s.env || '', title: s.ask || '', at: s.at, fresh: true });
+      else if (!T3.talkOf(s.thread)) T3.keepTalk(s.thread, { pid: s.pid || '', ask: s.ask || '', env: s.env || '', at: s.at });
     }
   }
   function ticked(t) { for (const x of T3.laterSaid().waits) if (x.tid === t.id && !x.off) ask(x, 'tick', {}, true); }

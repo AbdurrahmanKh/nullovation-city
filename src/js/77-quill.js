@@ -234,7 +234,7 @@ const QuillScreen = (() => {
   function goBack() { if (pop && reading && narrowScreen()) { toList(); return true; } return close(); }
   function typing(t) { return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); }
   /* Inside it: H closes, / goes to the field, the arrows move in the list, Esc empties the field and then closes. No other
-     key of the city's acts behind it. */
+     key of the city's acts behind it, but the secretary's. */
   function onKey(e) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const inField = e.target.id === 'qsFind', rows = [...pop.querySelectorAll('.qs-lists .qs-row')], i = rows.indexOf(e.target.closest('.qs-row'));
@@ -247,6 +247,7 @@ const QuillScreen = (() => {
     else if (inField) return;
     else if (e.code === 'KeyH' && !e.repeat) { e.preventDefault(); e.stopPropagation(); close(); }
     else if (e.key === '/') { e.preventDefault(); e.stopPropagation(); $('#qsFind').focus(); }
+    else if (e.code === 'Backquote' && !e.shiftKey) return;    // the secretary's key: her panel takes its place (79-secretary.js)
     else if (e.key.length === 1 && e.key !== ' ' || e.key.startsWith('Arrow')) e.stopPropagation();
   }
 

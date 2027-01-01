@@ -154,8 +154,12 @@ const ClaudeInbox = (() => {
     const named = c => (c && (c.do === 'done' || c.do === 'edit-description' || c.do === 'add-round') && (str(c.task, 500) || str(c.taskId, 60)) ? c : null);
     const about = str(data.task, 500) || str(data.taskId, 60) ? data : data.changes.map(named).find(Boolean) || null, aboutT = about ? findTask(p, taskRef(about), 'any') : null;
     /* and the T3 thread it came from, which the skill names (0.2.10): the conversation its pages' Check T3 opens */
+    /* What the secretary added shows under its own answer (The Secretary, Round 1, B1), so the building's leader does not
+       tell it a second time; what it sent past that, a round or something to OK, is the leader's as from any other. */
+    const hers = Secretary.has(threadSlug(data.thread)), none = { todos: [], ms: [], notes: [], links: [], updated: [] };
+    if (hers && undo) Secretary.took(threadSlug(data.thread), p, { ...undo, updated: undo.updated.map(w => w.id) }, written || Date.now());
     const rep = News.report(p, { task: (about && str(about.task, 500)) || (aboutT ? aboutT.text : ''), tid: aboutT ? aboutT.id : '', named: about === data, thread: str(data.thread, 80),
-      summary: str(data.summary, 300), undo: undo && undo.what ? undo : null, entry: later.length ? name : '', written,
+      summary: str(data.summary, 300), undo: !undo || !undo.what ? null : hers ? { ...undo, ...none } : undo, entry: later.length ? name : '', written,
       commits: made.flatMap(m => m.commits.map(x => ({ ...x, branch: m.branch, pushed: m.pushed, why: m.why }))) });
     /* The tasks it added are new, with no T3 linked but on one he asked to link to this conversation (his task "Proper T3
        linking"); the thread it came from, the one it names, else its session's, is only where they came from. Then one that
@@ -541,5 +545,5 @@ const ClaudeInbox = (() => {
     return changeWords(p, c) + (t && t.repeat ? ', on to its next date' : '');
   }
   return { poll, gist, readable, openIdx, askIdx, taskNamed, titleOf, planSize: plan => plural(plan.milestones.length, 'milestone', 'milestones') + ' and ' + plural(plan.milestones.reduce((n, m) => n + m.tasks.length, 0), 'task', 'tasks'),
-    apply, dismiss, commit, madeByHand, ticked, readCommits, undo: undoNow, unmock, count: p => forProject(p).filter(e => askIdx(e).length).length, total: () => pending.filter(e => askIdx(e).length).length, pending: () => pending, known: () => known, AT_ONCE, ASK };
+    apply, dismiss, commit, madeByHand, ticked, readCommits, undo: undoNow, unmock, pendingFor: forProject, count: p => forProject(p).filter(e => askIdx(e).length).length, total: () => pending.filter(e => askIdx(e).length).length, pending: () => pending, known: () => known, AT_ONCE, ASK };
 })();

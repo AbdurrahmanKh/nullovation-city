@@ -176,6 +176,8 @@ const POSITIONS = [
     gone: 'Each building\'s leader says its wizard rounds.' },
   { id: 'noleader', name: 'Buildings with no leader', what: 'Their news.', empty: 'No one holds it: the Worker says their news.',
     gone: 'The Worker brings the news of the buildings with no leader.' },
+  { id: 'secretary', name: 'Your secretary', words: "the secretary's desk", what: 'Your side panel: what you tell it, and what you missed.', empty: 'No one holds it: the side panel stays closed.',
+    gone: 'The side panel stays closed.' },
 ];
 const POSITION_IDS = POSITIONS.map(x => x.id);
 const positionOf = id => POSITIONS.find(x => x.id === id) || null;
@@ -187,8 +189,8 @@ function setHolder(pos, id) {
   const l = getLeader(id);
   if (l) l.positions = POSITION_IDS.filter(x => x === pos || (l.positions || []).includes(x));
 }
-/* A position's name inside a sentence: "the garbage", "wizard rounds". */
-const positionWords = id => { const n = positionOf(id).name; return n.charAt(0).toLowerCase() + n.slice(1); };
+/* A position's name inside a sentence: "the garbage", "wizard rounds", "the secretary's desk". */
+const positionWords = id => { const { name: n, words } = positionOf(id); return words || n.charAt(0).toLowerCase() + n.slice(1); };
 /* What a leader holds, for its tooltip (Round 2, K1, 5): "Holds the garbage." or "Holds the reports and buildings with no
    leader."; nothing when it holds none. */
 function holdsLine(l) {
@@ -201,7 +203,7 @@ function holdsLine(l) {
    1, P1); a leader named Quill is him, and takes his position (A2). One deleted does not come back (D1a). */
 const SHIPS = {
   gus: { name: 'Gus Grimsby', role: 'Garbage Man', color: '#F29A74', positions: ['garbage'] },
-  proxima: { name: 'Proxima Pace', role: 'Productivity Inspector', color: '#8FD0F7', positions: ['reports', 'noleader'] },
+  proxima: { name: 'Proxima Pace', role: 'Productivity Inspector', color: '#8FD0F7', positions: ['reports', 'noleader', 'secretary'] },
   quill: { name: 'Quill', role: 'The Pocket Wizard', color: '#8E5A9E', positions: ['rounds'] },
 };
 /* The Worker (Round 3, N1, his words: "The card shows normally with a sellouite of a leader. it says worker. the leader

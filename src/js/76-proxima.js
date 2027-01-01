@@ -587,6 +587,7 @@ const Proxima = (() => {
     const word = use ? notices().find(y => y.key === x.key) || {} : null, says = use ? word.line || '' : '';
     typed(use ? 'headsup' : 'news');
     const box = $('#pxSay'), act = $('#pxSayRead');
+    Away.yieldTo();
     if (!was) { if (T) T.hush(); $('#pxSayText').replaceChildren(...(use ? [says] : party ? [r.line] : proximaLineNodes(r.parts))); }
     who(l);
     const where = $('#pxSayWhere'), p = party ? getProject(r.pid) : null;
@@ -646,6 +647,12 @@ const Proxima = (() => {
     if (had) { const f = $('#newsList .news-face'); if (f) f.focus({ preventScroll: true }); }
     if (typeof News !== 'undefined') setTimeout(() => News.pump(), 400);
   }
+  /* What she would still open by herself waits in News: the secretary told what you missed in place of everyone (79-away.js). */
+  function rest() {
+    clearTimeout(usageT);
+    const all = queue.filter(x => x.kind === 'usage' && !state.usage[x.key]);
+    if (all.length) { for (const x of all) state.usage[x.key] = 'shown'; save(); }
+  }
   /* Gus cuts in: her bubble goes; her pages wait in News. */
   function yieldToGus() { if (saying) hush(); }
   /* A finished milestone's street party: a page of hers in News; Go to it glides the map to the building, into the
@@ -689,7 +696,7 @@ const Proxima = (() => {
     if (state.parties.length) newsAgain();
     setInterval(() => { refresh(); check(); usage(); }, 60000);        // a new day, week or month while the city stays open
   }
-  return { init, refresh, renderCard, renderDot, usage, yieldToGus, openReport, check, hush, announce, holder, open, dismiss, isSaying: () => !!saying, saying: () => saying && saying.kind, report: proximaReport,
+  return { init, refresh, renderCard, renderDot, usage, yieldToGus, openReport, check, hush, rest, announce, holder, open, dismiss, isSaying: () => !!saying, saying: () => saying && saying.kind, report: proximaReport,
     busy: () => !!saying, waiting: () => (holder() ? queue.filter(stands).length : 0), redraw: () => draw(),
     _test: { sayMs: ms => { sayMs = ms; }, state: () => JSON.parse(JSON.stringify(state)), forget: () => { state = { read: {}, spoke: {}, parties: [], usage: {} }; save(); queue = []; }, queue: () => [...queue] } };
 })();

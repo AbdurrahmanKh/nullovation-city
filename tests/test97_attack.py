@@ -83,7 +83,7 @@ with sync_playwright() as p:
 
     # ---------- the button ----------
     order = ev("() => [...document.querySelectorAll('#newBtns > button')].map(b => b.id)")
-    ok(f'Attack sits at the side bar\'s top, after + New project and + Task ({order})', order == ['btnNew', 'btnTask', 'btnAttack'])
+    ok(f'Attack sits at the side bar\'s top, after + New project and + Task, and your secretary\'s button beside it ({order})', order == ['btnNew', 'btnTask', 'btnAttack', 'btnSide'])
     ok('it wears its bolt', ev("() => !!document.querySelector('#btnAttack #attackIcon svg[data-ic=\"attack\"]')"))
     ok('it sits just under them, inside the side bar, left-aligned with New project', ev("""() => { const [n, t, a] = [...document.querySelectorAll('#newBtns > button')].map(b => b.getBoundingClientRect());
       const m = document.querySelector('#menu').getBoundingClientRect(); return n.top === t.top && a.top > n.bottom && a.top - n.bottom < 12 && a.left === n.left && a.right <= m.right - 4; }"""))

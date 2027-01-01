@@ -23,7 +23,7 @@ const ClaudeWork = (() => {
   let dir = null, state = supported ? 'off' : 'unsupported', timer = 0, busy = false;
   let canWrite = false, summaryAt = 0, summaryErr = '';   // write access, and when the summary was last written
   const files = new Map();                  // file name -> { stamp, s: the session }
-  let byProject = new Map(), unplaced = [], lastHeard = 0, marked = true;   // marked: the setup's README is in the folder
+  let byProject = new Map(), unplaced = [], hers = [], lastHeard = 0, marked = true;   // hers: the secretary's own (79-secretary.js); marked: the setup's README is in the folder
   let seen = (() => { try { const v = JSON.parse(localStorage.getItem(SEEN_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } })();
 
   /* The folder's first word: kept once it was read whole, with Claude's updates, the rounds' answers and the T3 watcher's
@@ -159,7 +159,7 @@ const ClaudeWork = (() => {
       lastState.set(s.session, s.state);
       /* a session closed after it finished is no news: it finished already */
       if (!primed || s.ended || !['done', 'waiting', 'failed'].includes(s.state) || now - s.at > 120e3) continue;
-      const p = owner(s, index);
+      const p = Secretary.owns(s) ? (Secretary.can() ? Secretary.home : null) : owner(s, index);
       if (p && !LeaderVoice.session(p, s)) Sound.claude(s.state, p);      // inside that building its leader calls instead (77-voice.js)
     }
     for (const k of [...lastState.keys()]) if (!keep.has(k)) lastState.delete(k);
@@ -237,7 +237,7 @@ const ClaudeWork = (() => {
   const STOP_GRACE = 20e3;
   function stopped(p, s, now) {
     if (s.state !== 'working' || s.bg || typeof T3 === 'undefined' || !T3.sessionThread) return false;
-    const w = T3.sessionThread(p, s), st = w && T3.T3_STATE[w.status];
+    const w = p.desk ? T3.watchedThread(s.thread) : T3.sessionThread(p, s), st = w && T3.T3_STATE[w.status];
     if (!st || st === 'working' || st === 'waiting') return false;
     const at = w.updated || 0;
     return at > s.at && now - at > STOP_GRACE;
@@ -246,12 +246,13 @@ const ClaudeWork = (() => {
   let lastSig = '';
   const quiet = s => typeof Attack !== 'undefined' && Attack.quietTurn(s);    // in an attack, a turn that is nothing to hear of: the fix of what a review found, ended well
   function place() {
-    const now = Date.now(), index = folderIndex(), next = new Map(), lost = [];
+    const now = Date.now(), index = folderIndex(), next = new Map(), lost = [], desk = [];
     expire(now);
     lastHeard = 0;
     for (const { s } of files.values()) {
       if (!s) continue;
       lastHeard = Math.max(lastHeard, s.at);
+      if (Secretary.owns(s)) { if (live(s, now) && !stopped(Secretary.home, s, now)) desk.push(s); continue; }      // the secretary's: no building's, and only its own panel shows it
       const p = owner(s, index);
       if (!p && typeof Cafe !== 'undefined' && Cafe.owns(s)) continue;       // Claude writing the cafe's talk: no building's, and nothing is said of it
       if (!p) { if (now - s.at <= LASTS.done) lost.push(s); continue; }
@@ -259,8 +260,8 @@ const ClaudeWork = (() => {
       if (!next.has(p.id)) next.set(p.id, []);
       next.get(p.id).push(s);
     }
-    byProject = next; unplaced = lost.sort((a, b) => b.at - a.at);
-    const sig = [...next].map(([id, ss]) => id + ':' + ss.map(s => s.session + s.state + s.at + (isSeen(s) ? 's' : '')).join(',')).join(';') + '|' + lost.map(s => s.session + s.at).join(',');
+    byProject = next; unplaced = lost.sort((a, b) => b.at - a.at); hers = desk;
+    const sig = [...next, [Secretary.ID, desk]].map(([id, ss]) => id + ':' + ss.map(s => s.session + s.state + s.at + (isSeen(s) ? 's' : '')).join(',')).join(';') + '|' + lost.map(s => s.session + s.at).join(',');
     const moved = sig !== lastSig;
     lastSig = sig;
     return moved;
@@ -307,7 +308,7 @@ const ClaudeWork = (() => {
   function waitingCount() {
     let n = 0;
     for (const p of DB.projects) { const ss = (byProject.get(p.id) || []).filter(s => !isSeen(s)); n += ss.filter(s => s.state === 'waiting' || s.state === 'done' || s.state === 'failed').length; }
-    return n + (typeof ClaudeInbox !== 'undefined' ? ClaudeInbox.total() : 0);
+    return n + (typeof ClaudeInbox !== 'undefined' ? ClaudeInbox.total() : 0) + Secretary.waiting();
   }
   function title() {
     const n = waitingCount(), t = n ? '(' + n + ') ' + TITLE : TITLE;
@@ -557,7 +558,7 @@ const ClaudeWork = (() => {
 
   /* The sessions placed again, when the T3 watcher says something new (0.2.13): a thread that stopped ends its work. */
   const replace = () => { if (place()) redraw(); };
-  return { init, poll, pollNow, render, redraw, replace, setupHere, folderName: () => (state === 'on' && dir ? dir.name : ''), statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, folderIndex, folderOwner: (cwd, index = folderIndex()) => owner({ cwd, thread: '', project: '' }, index), taskOf, onTask, isOn, what, cityChanged, citySummary, writeSummary, waitingCount,
+  return { init, title, hers: () => hers, poll, pollNow, render, redraw, replace, setupHere, folderName: () => (state === 'on' && dir ? dir.name : ''), statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, folderIndex, folderOwner: (cwd, index = folderIndex()) => owner({ cwd, thread: '', project: '' }, index), taskOf, onTask, isOn, what, cityChanged, citySummary, writeSummary, waitingCount,
     firstWord, blind, canWrite: () => canWrite, folder: () => (state === 'on' && canWrite ? dir : null), state: () => state,
     read: readFile, file: fileAt, write: writeIn, remove: removeFile,
     sessions: () => [...files.values()].map(f => f.s).filter(Boolean), unplaced: () => unplaced, LASTS };

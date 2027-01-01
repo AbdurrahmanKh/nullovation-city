@@ -199,9 +199,9 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
         if args[:3] == ['auth', 'session', 'revoke']:
             self.sessions.pop(args[3], None)
             return 0, 'Revoked.', ''
-        if args[:2] == ['thread', 'start']:              # a new thread in a folder one of its projects holds, Claude at work on it at once
+        if args[:2] == ['thread', 'start']:              # a new thread in a project, by its id or a folder one of them holds, Claude at work on it at once
             folder = pathlib.Path(args[2])
-            mine = [q for q in self.projects if folder == pathlib.Path(q['workspaceRoot']) or pathlib.Path(q['workspaceRoot']) in folder.parents]
+            mine = [q for q in self.projects if q['id'] == args[2]] or [q for q in self.projects if folder == pathlib.Path(q['workspaceRoot']) or pathlib.Path(q['workspaceRoot']) in folder.parents]
             if not mine: return 1, '', 'No T3 Code project matches ' + args[2]
             if 'start' in self.refuse: return 1, '', self.refuse['start']
             self.n += 1
@@ -213,19 +213,13 @@ sys.stdout.buffer.write((got['out'] + '\\n').encode('utf-8')); print(got['err'],
             self.cli[-1]['ok'] = True
             return 0, json.dumps({'threadId': tid, 'projectId': mine[0]['id'], 'runId': self.rid(tid, 1)}), ''
         if args[:2] == ['project', 'add']:
-            self.projects.append({'id': 'p-%d' % (len(self.projects) + 1), 'workspaceRoot': args[2]})
+            if 'add' in self.refuse: return 1, '', self.refuse['add']
+            title = args[args.index('--title') + 1] if '--title' in args else ''
+            self.projects.append({'id': 'p-%d' % (len(self.projects) + 1), 'workspaceRoot': next(a for a in args[2:] if a not in ('--title', title)), **({'title': title} if title else {})})
             return 0, 'Added.', ''
         if args[:2] == ['thread', 'send']:
             if args[2] not in self.threads: return 1, '', 'Thread ' + args[2] + ' was not found.'
             return 0, json.dumps(self.send(args[2], data, 'queue')), ''
-        if args[:2] == ['thread', 'start']:
-            tid = 'mcp:new-%d' % (len(self.threads) + 1)
-            self.thread(tid, args[args.index('--title') + 1] if '--title' in args else '')
-            self.send(tid, data, 'auto')
-            return 0, json.dumps({'threadId': tid, 'projectId': 'p-g', 'runId': self.rid(tid, 1)}), ''
-        if args[:2] == ['project', 'add']:
-            self.projects.append({'id': 'p-%d' % len(self.projects), 'workspaceRoot': args[2]})
-            return 0, 'Added.', ''
         if args[:2] == ['thread', 'configure']:
             if 'configure' in self.refuse: return 1, '', self.refuse['configure']
             opts = [args[i + 1].split('=') for i, x in enumerate(args) if x == '--option']

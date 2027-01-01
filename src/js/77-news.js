@@ -758,7 +758,7 @@ const News = (() => {
   let bub = null, waitT = 0;                                 // { list, i, auto, k, from }
   const box = () => $('#ldSay');
   function blocked() {
-    return (typeof Gus !== 'undefined' && Gus.isSaying()) || (typeof Proxima !== 'undefined' && Proxima.isSaying())
+    return (typeof Gus !== 'undefined' && Gus.isSaying()) || (typeof Proxima !== 'undefined' && Proxima.isSaying()) || Away.isShowing()
       || Panel.isOpen() || Confirm.isOpen() || !sayRoom();
   }
   /* ---------- the bubble's pages (0.2.13): an entry for each page, found again by its building and group ---------- */
@@ -901,6 +901,7 @@ const News = (() => {
     if (first) first.focus({ preventScroll: true });
   }
   function show(list, { auto, k = null }) {
+    Away.yieldTo();
     bub = { list, i: 0, auto, k, from: auto ? null : document.activeElement };
     popped(list);
     const b = box();
@@ -2122,7 +2123,7 @@ const News = (() => {
   function insideEl(p, rest, open) {
     const n = k => rest.filter(pg => kindOf(pg) === k).length, you = n('you'), work = n('work'), news = n('news');
     const bits = [you ? you + (you === 1 ? ' needs you' : ' need you') : '', work ? work + ' working' : '', news ? news + ' news' : ''].filter(Boolean);
-    const btn = open && Chat.can() ? h('button', { id: 'lcOpen', class: 'btn btn-small btn-quiet lc-open', type: 'button', title: 'Open the conversations large (the key left of 1)', onclick: e => { e.stopPropagation(); open(); } }, iconEl('expand', 12), 'Open') : null;
+    const btn = open && Chat.can() ? h('button', { id: 'lcOpen', class: 'btn btn-small btn-quiet lc-open', type: 'button', title: 'Open the conversations large (Shift and the key left of 1)', onclick: e => { e.stopPropagation(); open(); } }, iconEl('expand', 12), 'Open') : null;
     if (!bits.length && !btn) return null;
     return h('div', { class: 'lc-inside' + (work ? ' lc-work' : '') }, work ? h('span', { class: 'lc-ticon', 'aria-hidden': 'true', html: iconSvg('t3', 12) }) : null, h('span', null, bits.length ? bits.join(', ') + ' inside' : ''), btn);
   }
@@ -2214,7 +2215,7 @@ const News = (() => {
       title: pg.ask ? 'Take it off here: it waits inside the building until you answer it' : pg.closes ? 'Close it: it goes, and its T3 thread settles' : 'Take it away',
       html: iconSvg('close', 12), onclick: e => { e.stopPropagation(); xOut(p, pg, where); } });
     const mini = say ? h('button', { id: 'ldSayMin', class: 'icon-btn lc-min', type: 'button', 'aria-label': 'Minimize', title: 'Minimize: it waits in News', html: iconSvg('minus', 12), onclick: e => { e.stopPropagation(); minimize(); } }) : null;
-    const wide = say && talk && Chat.can() ? h('button', { id: 'ldSayWide', class: 'icon-btn lc-wide', type: 'button', 'aria-label': 'Open the conversation large', title: 'Open the conversation large (the key left of 1)', html: iconSvg('expand', 12),
+    const wide = say && talk && Chat.can() ? h('button', { id: 'ldSayWide', class: 'icon-btn lc-wide', type: 'button', 'aria-label': 'Open the conversation large', title: 'Open the conversation large (Shift and the key left of 1)', html: iconSvg('expand', 12),
       onclick: e => { e.stopPropagation(); hide(); Chat.openPage(p, pg.gk); } }) : null;
     const gap = () => (pager ? h('span', { class: 'lc-xgap', 'aria-hidden': 'true' }) : null);      // a button's place on a page without it, so the arrows never move
     const news = work && !say && pg.type === 'news';         // at work and nothing else to say: Working, not News; the bubble's are News, with the mark beside
@@ -2302,7 +2303,7 @@ const News = (() => {
       [...add.notes, ...add.updated].forEach(id => newer.add(id)); return { id: r.id, at: r.at, add }; };
     return { said, added: mine.filter(r => r.add).reverse().map(once).reverse().filter(x => addLive(p, x.add)), committed: mine.filter(r => r.commits && r.commits.length).map(r => ({ id: r.id, at: r.at, els: () => committedEls([r]) })) };
   }
-  return { init, start, check, claude, ticked, add, report, sentRound, madeByHand, stillAt, commitsSince, renderSection, take, release, card, cardPages, openFace, reportFace, yieldTo, hide, pump, redraw, plainReply, typer, speakerOf, speakerFor, faceOf,
+  return { init, start, check, claude, ticked, add, report, sentRound, madeByHand, stillAt, commitsSince, renderSection, take, release, card, cardPages, openFace, reportFace, yieldTo, hide, pump, rest: () => popped(dueEntries()), redraw, plainReply, typer, speakerOf, speakerFor, faceOf,
     /* for the leader's panel: a building's pages, what waits on each, its own news, and a page's x */
     pagesFor: p => cardList(p, 'view'), kindOf, isClaudes, partsOf, linesOf, greeting, leftIn, addedTiles: (p, add) => addedTiles(p, add, null, 'view'), unseenPg, sawPg, workOn, sureThread, sessOf,
     close: (p, pg) => xOut(p, pg, 'view'),

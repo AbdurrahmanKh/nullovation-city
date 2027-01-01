@@ -127,8 +127,9 @@ const Leaders = (() => {
      its own voice. A leader named Quill is him and takes his position (A2). Seated, a city never seats them again, so
      one deleted does not come back (D1a). Resolves whether it seated any. ---------- */
   function seat() {
-    if (!DB.city || DB.city.council) return false;
-    DB.city.council = true;
+    if (!DB.city) return false;
+    if (DB.city.council) return seatSecretary();
+    DB.city.council = DB.city.secretary = true;
     const added = [];
     for (const [k, s] of Object.entries(SHIPS)) {
       let l = DB.leaders.find(x => x.ships === k) || (k === 'quill' ? DB.leaders.find(x => !x.ships && leaderName(x).toLowerCase() === 'quill') : null);
@@ -145,6 +146,15 @@ const Leaders = (() => {
       for (const l of added) if (l.portrait) { await Store.putArt(portraitKey(l.id), PORTRAITS[l.ships]); await measure(PORTRAITS[l.ships]); }
       if (added.length) refreshSoon();
     })();
+    return true;
+  }
+  /* The secretary's desk came later (The Secretary, Brainstorm 1: "I think no need for a new character proxima is the
+     seceratry for now"): a city seated before it gives it to Proxima once, where no one holds it. */
+  function seatSecretary() {
+    if (DB.city.secretary) return false;
+    DB.city.secretary = true;
+    const l = DB.leaders.find(x => x.ships === 'proxima');
+    if (l && !holderOf('secretary')) setHolder('secretary', l.id);
     return true;
   }
   /* A position changed hands: everyone who says one hears of it. */
@@ -313,6 +323,7 @@ const Leaders = (() => {
     if (typeof News !== 'undefined') { News.renderSection(); News.redraw(); }   // the faces in News and its bubble, once portraits load (0.1.60)
     Bubble.refresh();
     if (typeof FullView !== 'undefined') FullView.render();
+    Chat.refresh();                                          // and the secretary's panel and her button
   }
 
   /* ---------- the leader panel: add one, or edit one (changes apply at once) ---------- */

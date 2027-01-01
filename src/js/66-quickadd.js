@@ -11,6 +11,8 @@
    - Shift+Enter adds and stays open on the same project; Ctrl+Enter adds and opens the task (I1).
    - The toast is the building's leader's: "Task added: <task>.", with Open and Undo, which takes the task back out
      and reopens the line with what was typed (I1, and the chat on 23 October 2026).
+   In the secretary's panel (The Secretary, Round 1, B4) + Task opens the same line in the box there (host), and what it
+   adds shows in the conversation, with its Undo, in place of the toast.
    On a phone (0.1.76, The City on a Phone, Round 2), where marks are hard to type: + Task in the menu opens it (A2), four
    mark keys under it write a mark and open its list (A1, on a touch screen only, A1a), and the date list ends with
    Pick a date, the phone's own calendar (A4). */
@@ -18,6 +20,7 @@ const QuickAdd = (() => {
   let box = null, input = null, paint = null, list = null, keys = null, shifts = null, hint = null, prevFocus = null;
   let sug = null, lit = null, bare = -1;                     // bare: where a mark key wrote its sign, while nothing follows it
   const thumbs = new Map();                                  // a project's picture, drawn once each time the line opens
+  let host = null;                                           // where it stands when not over the map: { el, added, closed }
   const target = () => getProject((FullView.isOpen() && FullView.currentId()) || App.selectedId);
   const opts = () => ({ project: target(), cityWide: true });
   const markWord = name => String(name).trim().replace(/\s+/g, '-');
@@ -288,7 +291,7 @@ const QuickAdd = (() => {
     dropBare();
     const r = taskLineHint(hint, input.value, opts());
     if (!r.ok) { if (!input.value.trim()) close(); return; }
-    const text = input.value, p = r.p, had = new Set(p.milestones.map(m => m.id)), was = p.updatedAt;
+    const text = input.value, p = r.p, had = new Set(p.milestones.map(m => m.id)), was = p.updatedAt, at = host;
     const t = addTaskLine(r);
     const info = { text, newMs: had.has(t.milestoneId) ? null : t.milestoneId, was };
     if (stay) {
@@ -299,7 +302,7 @@ const QuickAdd = (() => {
     } else close(true, false);
     if (FullView.shows(p.id)) FullView.render();
     Sound.task('added', p);
-    added(p, t, info);
+    if (at) at.added(p, t, info); else added(p, t, info);
     if (open) FullView.openTask(p.id, t.id, { write: true });                 // ready for a description
   }
   function added(p, t, info) {
@@ -310,7 +313,7 @@ const QuickAdd = (() => {
   }
   /* Undo: the task back out, with its Activity line and a milestone made for it, and the line open again with what
      was typed, to edit and add again. */
-  function undo(p, t, info) {
+  function undo(p, t, info, at = null) {
     if (FullView.isOpen()) FullView.closeTaskOf(t.id);
     const i = p.todos.findIndex(x => x.id === t.id);
     if (i >= 0) p.todos.splice(i, 1);
@@ -326,7 +329,7 @@ const QuickAdd = (() => {
     if (info.was) p.updatedAt = info.was;
     if (FullView.shows(p.id)) FullView.render();
     if (isOpen() && input.value.trim() && input.value !== info.stayValue) return;     // something new is being typed: leave it
-    open({ text: info.text });
+    open({ text: info.text, host: at });
   }
 
   /* ---------- the box ---------- */
@@ -372,9 +375,10 @@ const QuickAdd = (() => {
      starts on it; Esc clears it, and adding uses it up (UX inspection, F4.5). A line that holds only what it opened
      with is no draft. */
   let draft = '', opened = '';
-  function open({ text = null } = {}) {
+  function open({ text = null, host: at = null } = {}) {
     if (!box) build();
-    if (!box.isConnected) { prevFocus = document.activeElement; $('#mapWrap').append(box); thumbs.clear(); }
+    if (box.isConnected && host !== at) close(false);         // open in the other place: what was typed comes along
+    if (!box.isConnected) { host = at; prevFocus = at ? null : document.activeElement; (at ? at.el : $('#mapWrap')).append(box); thumbs.clear(); }
     if (typeof Wheel !== 'undefined') Wheel.close();
     let v = text != null ? text : draft;
     if (text == null && !draft && !target()) { const lp = lastProject(); if (lp) v = '/' + markWord(lp.name) + ' '; }
@@ -393,6 +397,9 @@ const QuickAdd = (() => {
     if (lit !== null) { lit = null; MapView.light(null); }
     if (refocus && prevFocus && document.contains(prevFocus) && prevFocus.focus) prevFocus.focus({ preventScroll: true });
     prevFocus = null;
+    const at = host;
+    host = null;
+    if (at) at.closed();
     return true;
   }
   const isOpen = () => !!box && box.isConnected;
@@ -409,6 +416,6 @@ const QuickAdd = (() => {
     e.preventDefault();
     open();
   });
-  return { open, close, isOpen, back, rankOf, lastProject, byRecent,
+  return { open, close, undo, isOpen, back, rankOf, lastProject, byRecent,
     _list: () => (sug ? { mark: sug.mark, index: sug.index, items: sug.items.map(x => ({ ...x })) } : null) };   // for the tests
 })();

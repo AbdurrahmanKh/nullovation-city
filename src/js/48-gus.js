@@ -120,6 +120,7 @@ const Gus = (() => {
     saying = true;
     if (typeof Proxima !== 'undefined') Proxima.yieldToGus();   // never both at once: she says hers after him
     if (typeof News !== 'undefined') News.yieldTo();            // nor a leader: its news waits for him
+    Away.yieldTo();
     const box = $('#gusSay');
     who(l);
     box.hidden = false;
@@ -174,6 +175,8 @@ const Gus = (() => {
     if (had) { const f = $('#newsList .news-face'); if (f) f.focus({ preventScroll: true }); }
     if (typeof News !== 'undefined') setTimeout(() => News.pump(), 400);
   }
+  /* The secretary told what you missed in place of everyone (79-away.js): what he held for a break stays with his face. */
+  function rest() { clearTimeout(waitT); if (waiting) { waiting = null; render(); } }
   const today = () => ymd(Date.now());
   /* On every change to the garbage: the alarms as the total climbs, and the clean city when the last piece goes. */
   function changed() {
@@ -223,6 +226,6 @@ const Gus = (() => {
     }
     setInterval(render, 60000);                                // a new day or a late task's new day, quietly
   }
-  return { init, loaded, render, report, reportLine, fixLine, fill, LINES, say, hush, heard, open, dismiss, shows, holder, isSaying: () => saying, line: () => line, waiting: () => !!waiting, clean: () => clean,
+  return { init, loaded, render, report, reportLine, fixLine, fill, LINES, say, hush, rest, heard, open, dismiss, shows, holder, isSaying: () => saying, line: () => line, waiting: () => !!waiting, clean: () => clean,
     _test: { sayMs: ms => { sayMs = ms; }, days: () => ({ ...days }), forget: () => { days = {}; saveDays(); } } };
 })();

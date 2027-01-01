@@ -71,9 +71,11 @@
   Attack.init();                                           // Attack, at the side bar's top (1.0.0)
   Analyzing.init();                                        // the case board while Claude reads an attack's tasks
   Sync.init();                                             // the shared copy on GitHub, and the other tabs following (0.1.73)
+  Secretary.init();                                        // the secretary's button, and the panel beside the map
   /* The leaders' news starts once, with all it goes by: the Claude folder read, and the leaders' portraits. Started
      before, it took what was not read yet for gone. */
-  Promise.all([ClaudeWork.firstWord, portraits.catch(() => {})]).then(News.start);
+  const told = Promise.all([ClaudeWork.firstWord, portraits.catch(() => {})]).then(News.start);
+  Away.init(told);                                         // what came while you were away, once the news knows it
 
   /* Esc backs out of one layer at a time: a leader's editor, the project view, the Attack panel, All tasks, then the
      side bar's panels.
@@ -101,6 +103,7 @@
     if (Settings.close()) return;
     if (Reports.close()) return;
     if (Leaders.escape()) return;                          // the list closes (0.1.61)
+    if (Secretary.isOpen()) { Secretary.esc(); return; }     // the secretary's panel, which stays while you work on the map beside it
     Menu.closeDrawer();
   });
   /* A phone's back (0.1.75, G2): Android's back gesture or button closes what is open, one layer at a time, as Esc does,

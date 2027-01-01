@@ -16,7 +16,7 @@ const LeaderVoice = (() => {
   const who = sp => 'ld:' + (sp.l ? sp.l.id : WORKER.id);
   const inside = p => !!p && (FullView.shows(p.id) || Chat.isIn(p.id));
   let cur = null, T = null, mouthAt = 0, bobT = 0;            // the words being said, their typer, and when a call ends
-  const bigFaces = () => $$('.ch-who .ld-face').filter(f => f.offsetParent);
+  const bigFaces = () => $$('.ch-who .ld-face, .sp-face .ld-face').filter(f => f.offsetParent);
 
   /* ---------- words ---------- */
   /* find gives the words' element, again after the panel is drawn; face the small one beside them. */
@@ -71,7 +71,7 @@ const LeaderVoice = (() => {
   /* ---------- a toast its leader says ---------- */
   let toasts = 0;
   function toasted(el, lead) {
-    const p = lead ? getProject(lead.dataset.pid) : null, msg = $('.toast-msg', el);
+    const p = lead ? getProject(lead.dataset.pid) || (lead.dataset.pid === Secretary.ID ? Secretary.home : null) : null, msg = $('.toast-msg', el);
     if (inside(p) && msg) say('toast:' + (++toasts), News.speakerOf(p), () => (msg.isConnected ? msg : null), () => $('.ld-face', lead)); else check();
   }
 

@@ -36,7 +36,7 @@ The file imported above is short: the rules that hold everywhere, and the list o
 
 ## Every change to the tool
 
-- Bump the patch in `src/VERSION`: 1.2.1, 1.2.2, and so on, and add the version to `CHANGELOG.md`. The minor goes up only when Abdurrahman says so (0.2.0 on 28 November 2026, after 0.1.99; 0.3.0 on 6 December 2026, after 0.2.19). 1.0.0 is the attack system's build, at his word (18 December 2026, "I want the city to be 1.0.0 after this"); 1.1.0 came at his word on 29 December 2026, after 1.0.52, and 1.2.0 on 1 January 2027, after 1.1.34; patches go on from there. The version shows as very small text under the side bar logo.
+- Bump the patch in `src/VERSION`: 1.3.1, 1.3.2, and so on, and add the version to `CHANGELOG.md`. The minor goes up only when Abdurrahman says so (0.2.0 on 28 November 2026, after 0.1.99; 0.3.0 on 6 December 2026, after 0.2.19). 1.0.0 is the attack system's build, at his word (18 December 2026, "I want the city to be 1.0.0 after this"); 1.1.0 came at his word on 29 December 2026, after 1.0.52, 1.2.0 on 1 January 2027, after 1.1.34, and 1.3.0 the same day, after 1.2.23; patches go on from there. The version shows as very small text under the side bar logo.
 - When a change to a script in `src/setup/` needs a PC to run that setup again, raise its `SETUP` number: the city then says the one on the PC is old, under the logo and through whoever holds the reports (`src/js/69-setups.js`).
 - Back every change with tests: add checks for new behavior, run `--changed` after each edit while working, then run all passes once before calling the work done, and fix or explain every failure.
 - Look before presenting: open the screenshots of what changed, and for art, show side-by-side comparisons.

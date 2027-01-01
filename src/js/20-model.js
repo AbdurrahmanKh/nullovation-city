@@ -97,6 +97,7 @@ function sanitizeCity(raw, crowdFallback = null) {
   out.analyzeMin = { model: typeof least.model === 'string' && MODEL_ID.test(least.model) ? least.model : '', effort: ['low', 'medium', 'high', 'xhigh', 'max'].includes(least.effort) ? least.effort : 'medium' };
   out.oneMost = Number.isInteger(r.oneMost) ? clamp(r.oneMost, ONE_MOST.min, ONE_MOST.max) : ONE_MOST.def;       // Take it from here: the most tasks its leader takes
   out.council = r.council === true;                         // the city's own three seated in it once (0.2.15)
+  out.secretary = r.secretary === true;                     // and the secretary's desk given out once, in a city seated before it
   /* the Nullovation Cafe: where it stands, its talks, and when and on what Claude writes them */
   out.cafe = readCafe(r.cafe);
   out.cafeTalks = readTalks(r.cafeTalks);

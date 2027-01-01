@@ -313,11 +313,13 @@ const T3 = (() => {
     const k = kindOf(id).kind;
     return AGENTS.find(a => a.id === id) || AGENTS.find(a => a.provider && kindOf(a.id).kind === k) || AGENTS[0];
   }
-  const agentOf = p => resolve(p ? saved()[p.id] : '');
+  /* A building starts on T3's default; who starts on something of its own says so (starts: { agent, effort }), as the
+     secretary does, and there a pick of T3's default is kept like any other. */
+  const agentOf = p => resolve(p ? saved()[p.id] || (p.starts && p.starts.agent) || '' : '');
   function keepAgent(p, id) {
     if (!p) return;
     const v = saved();
-    if (id && id !== AGENTS[0].id && AGENTS.some(a => a.id === id)) v[p.id] = id; else delete v[p.id];
+    if (id && (id !== AGENTS[0].id || p.starts) && AGENTS.some(a => a.id === id)) v[p.id] = id; else delete v[p.id];
     try { localStorage.setItem(AGENT_KEY, JSON.stringify(v)); } catch (e) { /* this visit only */ }
   }
   /* How hard Claude thinks on a new thread (0.2.11, T3 Models and Effort, Round 1): T3's levels, picked beside the model in
@@ -333,7 +335,7 @@ const T3 = (() => {
     { id: 'xhigh', label: 'Extra high', hint: 'Thinks harder: where a building starts' },
     { id: 'max', label: 'Max', hint: 'Thinks as long as it needs' },
   ];
-  const EFFORT_DEF = 'xhigh';
+  const EFFORT_DEF = 'xhigh', effortStart = p => (p && p.starts && p.starts.effort) || EFFORT_DEF;
   function savedEfforts() { try { const v = JSON.parse(localStorage.getItem(EFFORT_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch (e) { return {}; } }
   /* The efforts a model takes are the ones T3 offers for it (1.0.13); the building keeps its pick where the model offers
      it, else Extra high, else the model's own default. A model T3 gives no effort for takes none. */
@@ -341,12 +343,12 @@ const T3 = (() => {
   function effortOf(p, a) {
     a = a || agentOf(p);
     const list = effortsOf(a), want = p ? savedEfforts()[p.id] : '';
-    return list.find(x => x.id === want) || list.find(x => x.id === EFFORT_DEF) || list.find(x => x.id === a.effort) || list[0] || null;
+    return list.find(x => x.id === want) || list.find(x => x.id === effortStart(p)) || list.find(x => x.id === EFFORT_DEF) || list.find(x => x.id === a.effort) || list[0] || null;
   }
   function keepEffort(p, id) {
     if (!p) return;
     const v = savedEfforts();
-    if (id && id !== EFFORT_DEF && EFFORTS.some(x => x.id === id)) v[p.id] = id; else delete v[p.id];
+    if (id && id !== effortStart(p) && EFFORTS.some(x => x.id === id)) v[p.id] = id; else delete v[p.id];
     try { localStorage.setItem(EFFORT_KEY, JSON.stringify(v)); } catch (e) { /* this visit only */ }
   }
   /* A thread started on Ultrathink before the city left it out still says so. */
@@ -415,7 +417,7 @@ const T3 = (() => {
         if (models && (!watched || watched.msig !== msig) && setModels(models, defs || {})) {
           try { localStorage.setItem(MODELS_KEY, JSON.stringify({ at: d.at, models, defaults: defs || {} })); } catch (e) { /* this visit only */ }
         }
-        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.tracks, d.leaving, d.oneClick, d.setup, d.updating, d.updated, d.updateFailed, d.skill, d.sendsLater, d.later, d.laterSent]]);
+        const sig = JSON.stringify([d.running, d.error || '', d.organizeError || '', threads, attacks, folders, branches, msig, [d.going, d.letting, d.tuning, d.reviewing, d.several, d.ultracode, d.committing, d.readFirst, d.waving, d.stopping, d.answering, d.chats, d.files, d.docs, d.pictures, d.tracks, d.leaving, d.oneClick, d.setup, d.updating, d.updated, d.updateFailed, d.skill, d.sendsLater, d.later, d.laterSent, d.secretary]]);
         moved = !watched || watched.sig !== sig;
         watched = { at: d.at, setup: d.setup, running: !!d.running, error: typeof d.error === 'string' ? d.error : '', t3: typeof d.t3 === 'string' ? d.t3 : '', threads, sig,
           byId: new Map(threads.map(x => [x.id, x])), organizes: d.organizes === 1, organizeError: typeof d.organizeError === 'string' ? d.organizeError : '',
@@ -429,6 +431,7 @@ const T3 = (() => {
         watched.sendsLater = d.sendsLater === 1;                             // it holds a message for its hour (76-later.js)
         watched.later = { waits: laterRows(d.later), sent: (Array.isArray(d.laterSent) ? d.laterSent : []).filter(x => x && typeof x.id === 'string' && typeof x.thread === 'string' && typeof x.at === 'number') };
         watched.cafe = d.cafe === 1;                                         // it writes the cafe's talks
+        watched.secretary = d.secretary && typeof d.secretary.folder === 'string' ? { folder: d.secretary.folder.slice(0, 400), key: str(d.secretary.key, 20) } : null;      // it knows the secretary: her folder, and the key that calls her from any window
         if (typeof Cafe !== 'undefined') Cafe.fromWatch(d.cafe === 1 ? d.cafeState || {} : null, d.at, !!d.running);
         if (typeof Usage !== 'undefined') Usage.fromWatch(d.usage);           // how much of Claude is used (1.0.18)
         if (moved) { fillKept(); keepSettled(threads); }
@@ -436,6 +439,7 @@ const T3 = (() => {
       staleAt = watchLive() ? 0 : staleAt || Date.now();
       const as = watchLive() ? 'live' : stopped() ? 'stopped' : 'stale';     // gone quiet, or heard again with nothing new: what it says shows otherwise
       if (moved || (watched && as !== heardAs)) { heardAs = as; watchMoved(); }
+      if (typeof Secretary !== 'undefined') Secretary.called();           // her key, pressed in another window
     }
     watchT = setTimeout(readWatch, WATCH_EVERY);
   }
@@ -487,6 +491,7 @@ const T3 = (() => {
   function watchMoved() {
     if (typeof ClaudeWork !== 'undefined' && ClaudeWork.replace) ClaudeWork.replace();   // a thread that stopped ends Claude at work (0.2.13)
     if (typeof SendLater !== 'undefined') SendLater.tend();             // the messages that wait for their hour
+    if (typeof Secretary !== 'undefined') Secretary.tend();             // her conversations, and her folder
     if (typeof FullView !== 'undefined' && FullView.live()) FullView.refreshThreads();
     if (typeof AllTasks !== 'undefined') AllTasks.refresh();
     if (typeof Bubble !== 'undefined') Bubble.refresh();
@@ -578,9 +583,10 @@ const T3 = (() => {
     clearTimeout(chatT);
     chatT = setTimeout(readChats, CHAT_EVERY);
   }
-  /* The conversations in view, two at most; none, and the reading rests. */
+  /* The conversations in view, three at most (the large panel's, the one inside the building, the secretary's); none, and
+     the reading rests. */
   function viewChats(ids) {
-    const next = ids.filter((x, i, a) => threadSlug(x) && a.indexOf(x) === i).slice(0, 2);
+    const next = ids.filter((x, i, a) => threadSlug(x) && a.indexOf(x) === i).slice(0, 3);
     if (next.join(' ') === viewing.join(' ')) return;
     viewing = next;
     readChats();
@@ -589,11 +595,12 @@ const T3 = (() => {
   function watchWords() {
     if (!watched) return 'Watcher: not heard from on this PC. Run the T3 setup again to start it, then keep T3 open.';
     if (!watchLive()) return 'Watcher: last heard from ' + relAgo(watched.at) + '. It starts when you sign in; the T3 setup starts it again.';
-    if (!watched.running) return 'Watcher: T3 is closed, so it rests.';
+    const taken = watched.secretary && watched.secretary.key === 'taken' && Secretary.can() ? ' Another program has Ctrl+Alt and the key left of 1, so it does not call your secretary.' : '';
+    if (!watched.running) return 'Watcher: T3 is closed, so it rests.' + taken;
     if (watched.error) return 'Watcher: T3 is open, but its last look failed: ' + watched.error;
     const n = watched.threads.length;
     return 'Watcher: sees ' + plural(n, 'Claude thread', 'Claude threads') + (watched.t3 ? ' in T3 v' + watched.t3 : ' in T3') + ', looking every few seconds.'
-      + (watched.organizeError ? ' Settling threads failed: ' + watched.organizeError : '')
+      + (watched.organizeError ? ' Settling threads failed: ' + watched.organizeError : '') + taken
       + (!watched.using ? " Run the T3 setup again, and it reads Claude's usage too." : !watched.tuning ? ' Run the T3 setup again, and in an attack each task runs on a model of its own.'
         : !watched.reviewing ? ' Run the T3 setup again, and in an attack a second Claude can review each finished task.' : !watched.several ? ' Run the T3 setup again, and several attacks can run at once.' : !watched.ultracode ? ' Run the T3 setup again, and Ultracode reaches T3.' : !watched.committing ? ' Run the T3 setup again, and a commit you make yourself leaves the leader’s card.'
         : !watched.readFirst ? ' Run the T3 setup again, and in an attack you can read each task\u2019s code before it is committed.' : !watched.stopping ? ' Run the T3 setup again, and Cancel stops an analysis in T3.' : watched.waving ? (!watched.answering ? ' Run the T3 setup again, and in an attack a round you answered goes on by itself.' : !watched.chats ? ' Run the T3 setup again, and a leader\u2019s panel shows its conversations whole.' : Setups.isOld('t3') ? ' It is from an older setup: run the T3 setup again.' : '') : ' Run the T3 setup again, and the waves of an attack that start by themselves can be changed until they do.');
@@ -1141,18 +1148,19 @@ const T3 = (() => {
   /* Writes the send, then follows its link while the click still counts as the user's, as a browser asks before it
      opens a link type of the PC's. With a thread, the helper sends it into that thread (t3 thread send) rather than
      starting one; a task's send names the task, so the thread it lands in is kept on it. A talk (kind 'talk') names
-     its question (ask), which its thread is kept with. later: when it goes, for the watcher to send it then. */
-  async function send({ project: p, folder, text, title, agent, effort, ultracode, task = null, thread = null, kind = 'build', ask = '', files = null, tasks = null, onThread = null, failed = null, on = null, later = null }) {
+     its question (ask), which its thread is kept with. later: when it goes, for the watcher to send it then. A talk
+     with the secretary (secretary) names no folder: the helper keeps hers, and starts it there. */
+  async function send({ project: p, folder, text, title, agent, effort, ultracode, task = null, thread = null, kind = 'build', ask = '', files = null, tasks = null, onThread = null, failed = null, on = null, later = null, secretary = false }) {
     const no = why();
     if (no) { if (on) on({ ok: false, error: no + '.' }); else toast(no + '.', 'error'); return false; }
-    if (!folder && !thread) {
+    if (!folder && !thread && !secretary) {
       const words = "T3 starts a thread in the building's folder: add a link to a folder on this computer.";
       if (on) on({ ok: false, error: words }); else toast(words, 'error');
       return false;
     }
     const a = agent || agentOf(p), e = !thread && a.provider ? effort || effortOf(p) : null, id = newId(), name = String(title || '').trim() || 'the task';
     const u = !thread && offersCode(a) && (ultracode === undefined ? ultracodeOf(p, a) : ultracode);
-    const doc = { app: 'nullovation-city', kind: 't3-send', version: 1, id, at: Date.now(), project: p ? p.name : '', folder, title: name.slice(0, 80), message: text, ...(files && files.length ? { files: ChatFiles.wire(files), ...(kind === 'talk' && !ask ? { untitled: true } : {}) } : {}),      // a talk with no words: T3 names it
+    const doc = { app: 'nullovation-city', kind: 't3-send', version: 1, id, at: Date.now(), project: p && !secretary ? p.name : '', folder: secretary ? '' : folder, title: name.slice(0, 80), message: text, ...(secretary ? { secretary: true } : {}), ...(files && files.length ? { files: ChatFiles.wire(files), ...(kind === 'talk' && !ask ? { untitled: true } : {}) } : {}),      // a talk with no words: T3 names it
       ...(thread ? { thread: thread.id } : a.provider ? { provider: a.provider, model: a.model, effort: e.id, ...(u ? { ultracode: true } : {}) } : {}), ...(later ? { later } : {}) };
     try { await ClaudeWork.write(SUB + '/send-' + id + '.json', JSON.stringify(doc)); } catch (e) {
       const words = 'The city could not write the send into the Claude folder' + (e && e.name ? ' (' + e.name + ')' : '') + '.';
@@ -1162,7 +1170,7 @@ const T3 = (() => {
     follow('nullovation-t3:send/' + id);
     if (u && ultracode === undefined) codeOn.delete(p.id);          // off again after the send (A2b)
     const tname = task ? task.text : name;
-    pending.set(id, { p, title: name, at: Date.now(), test: false, taken: false, name: tname, kind, ask, onThread, failed, on, thread: thread ? thread.id : '',
+    pending.set(id, { p, title: name, at: Date.now(), test: false, taken: false, name: tname, kind, ask, onThread, failed, on, secretary, thread: thread ? thread.id : '',
       agent: thread ? thread.agent : a.short, effort: thread ? thread.effort || '' : e ? e.id : '', ultracode: thread ? !!thread.ultracode : u,
       ref: task && p ? { pid: p.id, tid: task.id } : null, args: { project: p, folder, text, title, agent: a, effort: e, ultracode: u, task, thread, kind, ask, tasks } });
     const runs = !thread && a.provider && e ? ', on ' + a.label + ' at ' + e.label + ' effort' + (u ? ' with Ultracode' : '') : '';
@@ -1467,7 +1475,7 @@ const T3 = (() => {
       + (noCode ? ' T3 started it without Ultracode: run the T3 setup again, in Settings, Links, so the switch reaches T3.' : '');
     if (s.ref) keepThread(s.ref, a, s);
     if (s.onThread && a.thread) s.onThread({ thread: String(a.thread), env: String(a.env || '') });   // whose waves the Attack panel waits for (1.0.23)
-    if (s.kind === 'talk' && a.thread) keepTalk(a.thread, { pid: s.p ? s.p.id : '', ask: s.ask, env: String(a.env || ''), at: Date.now() });
+    if (s.kind === 'talk' && a.thread && !s.secretary) keepTalk(a.thread, { pid: s.p ? s.p.id : '', ask: s.ask, env: String(a.env || ''), at: Date.now() });
     if (s.on) { s.on(a); if (oldHelper) toast(oldHelper.trim(), 'error'); readWatch(); return; }
     /* a send that went makes any held for the same task, or the same title, needless: they go, and their news with them */
     let gone = false;
@@ -1496,7 +1504,7 @@ const T3 = (() => {
     watched: () => (watchLive() ? watched : null), watchedThread, isSettled, settledSince, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     mergeChat, setupHere, updates, skillHere,
-    laterSaid, askLater, keepTalk,
+    laterSaid, askLater, keepTalk, secretary: () => (watched && watched.secretary) || null,      // her folder and her key, in its last word
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
     viewChats, chatOf, keepsChats, onChat: fn => chatSubs.add(fn), stopTurn, changeAgent, bringsFiles, bringFile, T3_WINDOW,          // whole conversations, in a leader's panel
     closed: () => !!(watchLive() && !watched.running), stopped, watching: () => watchLive(), heardAt: () => (watched ? watched.at : 0),

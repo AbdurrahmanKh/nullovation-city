@@ -28,6 +28,7 @@ const Commands = (() => {
 
   /* Why Claude cannot be started from this building, in a few words, or ''. */
   const cannot = p => (T3.why() ? 'Connect the Claude folder first' : !OpenInClaude.folderFor(p) ? 'T3 needs a folder link' : '');
+  const sent = t => Date.now() - (sentNow.get(t.id) || 0) < TRY_AGAIN;
   const claudeRuns = () => typeof T3 !== 'undefined' && T3.tiles() !== 'claude' && !touchScreen();
 
   /* The next task Claude can do: in the status card's order, the pinned one first, then what is due soon, then the
@@ -36,7 +37,7 @@ const Commands = (() => {
   function next(p) {
     const run = Attack.live().find(r => r.p.id === p.id), taken = new Set();
     if (run) for (const x of [...run.a.tasks.filter(y => !y.let), ...(run.a.waves || []).flatMap(w => w.tasks || [])]) taken.add(x.id);
-    const can = t => t.shift !== 'errand' && !taken.has(t.id) && !T3.latest(t) && !(t.round && !roundState(t).done) && !(Date.now() - (sentNow.get(t.id) || 0) < TRY_AGAIN);
+    const can = t => t.shift !== 'errand' && !taken.has(t.id) && !T3.latest(t) && !(t.round && !roundState(t).done) && !sent(t);
     return [...new Set([...bubbleTodos(p, Infinity).list, ...openTasks(p)])].find(can) || null;
   }
   /* A task that needs its round is thought through first, as in Claude's panel; one whose round is answered is built. */
@@ -45,7 +46,7 @@ const Commands = (() => {
     const o = OpenInClaude.forTask(p, t), think = thinks(t);
     sentNow.set(t.id, Date.now());
     T3.send({ project: p, folder: OpenInClaude.folderFor(p), text: think ? o.think('t3') : o.text('t3'), title: (think ? 'Think: ' : '') + t.text, task: t, kind: think ? 'think' : 'build',
-      onThread: x => { sentNow.delete(t.id); onThread({ id: x.thread, env: x.env, title: t.text }, t); }, failed: () => { sentNow.delete(t.id); } });
+      onThread: x => { sentNow.delete(t.id); onThread({ id: x.thread, env: x.env, title: t.text }, t); }, failed: () => { sentNow.delete(t.id); Chat.refresh(); } });
   }
 
   /* ---------- what Claude gets ---------- */
@@ -156,5 +157,6 @@ const Commands = (() => {
     const name = (m[1] || m[2]).trim(), c = ownOf(p).find(x => x.name === name);
     return { name, icon: c ? c.icon : CITYS[name] || COMMAND_SIGNS[0], words: String(text).trim().slice(m[0].length).trim(), plain: !!c || !CITYS[name] };
   }
-  return { lines, form, touched, readBack, _test: { next, checkText, suggestText, sentNow } };
+  return { lines, form, touched, readBack, startNext, cannot, thinks, sent,      // the secretary's Start on it is the same start (79-secretary.js)
+    _test: { next, checkText, suggestText, sentNow } };
 })();

@@ -10,6 +10,8 @@
      in typing is not one, so the field still open goes on holding.
    - Quiet (x2, Green's change): every bubble waits in News, the faces still counting, until it is turned off, which
      is a break too. Kept in this browser.
+   - Just back after two hours or more (The Secretary, Round 1, D1), while your secretary has it to tell: her one bubble
+     opens in place of the others (79-away.js).
    A bubble opened with a click is never held: you asked for it. */
 const Hold = (() => {
   const KEY = 'nullovation-city:quiet';
@@ -18,7 +20,7 @@ const Hold = (() => {
   /* A field being typed in: text, not a checkbox or a button, and not inside a bubble itself. */
   function typing() {
     const a = document.activeElement;
-    if (!a || a === document.body || a.closest('#ldSay, #gusSay, #pxSay')) return false;
+    if (!a || a === document.body || a.closest('#ldSay, #gusSay, #pxSay, #spSay')) return false;
     if (a.isContentEditable || a.tagName === 'TEXTAREA') return true;
     return a.tagName === 'INPUT' && !/^(checkbox|radio|button|submit|reset|range|color|file|image)$/i.test(a.type || 'text');
   }
@@ -32,7 +34,7 @@ const Hold = (() => {
   }
   const card = () => typeof Bubble !== 'undefined' && Bubble.isOpen();
   /* Why a bubble would wait now, or '' when it may open. */
-  const why = () => (quiet ? 'quiet' : doing());
+  const why = () => (quiet ? 'quiet' : doing() || (Away.holds() ? 'back' : ''));
   /* What you are at, whatever Quiet says: Saturday's parade waits for the map to be in view, and is no bubble. */
   function doing() {
     if (document.hidden) return 'away';

@@ -413,9 +413,9 @@ with sync_playwright() as p:
     pg.click('#chOpen'); pg.wait_for_timeout(100); pg.mouse.click(60, 500); pg.wait_for_timeout(100); ok('a click outside closes it', not is_full())
     pg.click('#chOpen'); pg.wait_for_timeout(100); pg.click('#chClose'); pg.wait_for_timeout(100); ok('and its x', not is_full())
     js("() => { const t = document.querySelector('#chText-mid'); t.value = ''; t.dispatchEvent(new Event('input')); document.querySelector('#pv').focus(); }")
-    pg.keyboard.press('Backquote'); pg.wait_for_timeout(150); a1 = is_full(); pg.keyboard.press('Backquote'); pg.wait_for_timeout(100)
-    ok('the key left of 1 opens it, and closes it from its empty box', a1 and not is_full())
-    pg.keyboard.press('Backquote'); pg.wait_for_timeout(100); pg.keyboard.type('a`b'); v1 = js("() => document.activeElement.value")
+    pg.keyboard.press('Shift+Backquote'); pg.wait_for_timeout(150); a1 = is_full(); pg.keyboard.press('Shift+Backquote'); pg.wait_for_timeout(100)
+    ok('Shift and the key left of 1 opens it, and closes it from its empty box', a1 and not is_full())
+    pg.keyboard.press('Shift+Backquote'); pg.wait_for_timeout(100); pg.keyboard.type('a`b'); v1 = js("() => document.activeElement.value")
     ok(f'with words in the box it types itself ({v1!r})', is_full() and v1 == 'a`b'); pg.keyboard.press('Control+a'); pg.keyboard.press('Delete')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
 
@@ -430,9 +430,9 @@ with sync_playwright() as p:
     js("() => document.querySelector('#newsWork .news-work-face').click()"); pg.wait_for_timeout(150)
     ok('a leader at work, at the head of News, opens it on that conversation', is_full() and js("() => Chat._test.view('full').c.key") == 't:mcp:beds' and js('() => window.__opened') == [])
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100)
-    pg.keyboard.press('Backquote'); pg.wait_for_timeout(100)
+    pg.keyboard.press('Shift+Backquote'); pg.wait_for_timeout(100)
     ok('on the map the key opens the building he last talked to', is_full() and js("() => Chat._test.view('full').pid") == gp); pg.keyboard.press('Escape'); pg.wait_for_timeout(80)
-    js(f"() => MapView.select('{other}', {{ glide: false }})"); pg.wait_for_timeout(100); pg.keyboard.press('Backquote'); pg.wait_for_timeout(100)
+    js(f"() => MapView.select('{other}', {{ glide: false }})"); pg.wait_for_timeout(100); pg.keyboard.press('Shift+Backquote'); pg.wait_for_timeout(100)
     ok('or the one he picked', is_full() and js("() => Chat._test.view('full').pid") == other); pg.keyboard.press('Escape'); pg.wait_for_timeout(80); js("() => MapView.deselect()")
 
     # ---------- small, on the map (M3, 16) ----------

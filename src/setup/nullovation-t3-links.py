@@ -191,6 +191,13 @@ than handing it to T3, so what goes later is what you sent with your click. The 
 as T3 is open after that: as the next turn of a busy conversation, and never while Claude waits for your answer there.
 Another time, Send now and taking it back are asks (t3/later-<id>.json) that name the message and nothing to say.
 
+The city has a secretary (his task "Idea: a secretary for the city"; The Secretary, Round 1): a side panel of its own
+conversations, in a folder of their own outside every project, %LOCALAPPDATA%\\Nullovation City\\secretary, so what he asks
+it to remember is there in the next one. Its send says only that it is for the secretary: this file makes the folder, with
+what the secretary is there for and a rule that keeps it out of his mail, and adds it to T3 as a project of its own. And
+Ctrl+Alt+` opens it from any window of the PC: the watcher holds that key, tells the city with t3/call.json, which names
+nothing, and brings the city's window to the front, or starts the installed city when none is open.
+
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
 two minutes is refused. The helper never runs anything but T3's own command. T3 Code has to be running (its app
@@ -202,7 +209,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, contextlib, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 21                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 22                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -403,8 +410,9 @@ def read_send(d, ident, folder):
     mode = d.get('mode') or 'auto'
     if action == 'reply' and mode not in ('auto', 'steer', 'queue'):
         return None, 'The reply names a way T3 would not know.'
-    where = d.get('folder')
-    if not thread and (not isinstance(where, str) or not os.path.isabs(where) or not os.path.isdir(where)):
+    hers = d.get('secretary') is True and not thread          # its folder is this file's to say, never the city's
+    where = str(secretary_dir()) if hers else d.get('folder')
+    if not thread and not hers and (not isinstance(where, str) or not os.path.isabs(where) or not os.path.isdir(where)):
         return None, 'The building\'s folder was not found on this PC: ' + str(where)
     message = d.get('message')
     if not isinstance(message, str) or not (message.strip() or (files and thread)) or len(message) > 120000:
@@ -418,7 +426,7 @@ def read_send(d, ident, folder):
     title = re.sub(r'\s+', ' ', d.get('title') if isinstance(d.get('title'), str) else '').strip()[:80]
     return {'folder': where if isinstance(where, str) else '', 'message': message, 'title': title, 'provider': str(provider), 'model': str(model),
             'effort': effort, 'thread': thread, 'action': action, 'mode': mode if action == 'reply' else '', 'files': files,
-            **({'ultracode': True} if provider and d.get('ultracode') is True else {}), **({'untitled': True} if d.get('untitled') is True else {})}, None
+            **({'ultracode': True} if provider and d.get('ultracode') is True else {}), **({'untitled': True} if d.get('untitled') is True else {}), **({'secretary': True} if hers else {})}, None
 
 
 # ---------- pictures and files in a message (his task "Pasting images in the chat"; Pictures in the Chat, Round 1) ----------
@@ -506,14 +514,14 @@ def upload(mcp, files):
     return out
 
 
-def project_of(mcp, folder):
-    """The T3 project that holds a folder, the deepest: its id, or ''."""
+def project_of(mcp, folder, exact=False):
+    """The T3 project that holds a folder, the deepest: its id, or ''. exact: only one whose folder is that very one."""
     want, best, at = os.path.normcase(os.path.abspath(folder)), ('', ''), 0
     for _ in range(20):
         got = mcp.tool('t3_project_list', {'cursor': at, 'limit': 50})
         for p in (got.get('projects') if isinstance(got, dict) else None) or []:
             root = os.path.normcase(os.path.abspath(p['workspaceRoot'])) if isinstance(p, dict) and isinstance(p.get('workspaceRoot'), str) and p['workspaceRoot'] else ''
-            if root and (want == root or want.startswith(root.rstrip(os.sep) + os.sep)) and len(root) > len(best[0]):
+            if root and (want == root or (not exact and want.startswith(root.rstrip(os.sep) + os.sep))) and len(root) > len(best[0]):
                 best = (root, str(p.get('id') or ''))
         at = got.get('nextCursor') if isinstance(got, dict) else None
         if not isinstance(at, int) or isinstance(at, bool):
@@ -525,7 +533,7 @@ def start_with_files(s, tell):
     """A new talk whose first message holds files: T3's own launch takes them with it. When T3 will not, it starts as any
     thread does, its message saying where they are saved."""
     def go(mcp):
-        pid = project_of(mcp, s['folder'])
+        pid = s.get('project') or project_of(mcp, s['folder'])
         added = False
         if not pid:
             code, _, err = run_t3(['project', 'add', s['folder']])
@@ -656,7 +664,7 @@ def configure_thread(tid, agent):
 
 def start_thread(s):
     """Runs t3 thread start; adds the folder to T3 as a project first when none holds it. Returns the answer."""
-    args = ['thread', 'start', s['folder'], '-'] + (['--title', s['title']] if s['title'] else [])
+    args = ['thread', 'start', s.get('project') or s['folder'], '-'] + (['--title', s['title']] if s['title'] else [])
     if s.get('worktree'):                         # an attack's task: its own copy of the folder, on its own branch (1.0.0)
         args += ['--worktree', s['worktree'], '--branch', s['branch']]
     effort = s.get('effort') if s['provider'] and s.get('effort') in EFFORTS else ''
@@ -701,7 +709,8 @@ def hand_over(s, tell):
         now = s['action'] == 'reply' and (s['mode'] == 'steer' or (files and s['mode'] == 'auto'))
         answer = deliver(s, tell) if now else send_to_thread({**s, 'message': with_lines(s['message'], files)})
     else:
-        answer = start_with_files(s, tell) if files else start_thread(s)
+        s, answer = at_the_desk(s) if s.get('secretary') else (s, None)
+        answer = answer or (start_with_files(s, tell) if files else start_thread(s))
     if answer and answer.get('ok') and files:
         answer = {**answer, 'files': len(files)}
     if answer:
@@ -1130,6 +1139,19 @@ class Mcp:
         if r.get('isError'):
             raise RuntimeError(name + ': ' + (data.get('message') if isinstance(data, dict) else str(data))[:200])
         return data
+
+
+def reading(rt):
+    """T3's agent tools with the read-only key; one T3 no longer knows is asked for anew."""
+    mcp = Mcp(rt['origin'], watch_token())
+    try:
+        mcp.open()
+    except Exception as e:
+        if '401' not in str(e):
+            raise
+        mcp = Mcp(rt['origin'], watch_token(force=True))
+        mcp.open()
+    return mcp
 
 
 # ---------- settling a task's threads (0.1.98, "Ticking the task also closes the T3") ----------
@@ -3574,12 +3596,12 @@ class Chats:
         c['body'] = body
 
     def open_now(self):
-        """The conversation in view in the city, while it goes on saying so."""
+        """The conversations in view in the city, three at most, while it goes on saying so."""
         d = load_json(self.ask)
         at = d.get('at') if d else None
         if not d or d.get('app') != APP or d.get('kind') != 't3-chat-open' or not isinstance(at, (int, float)) or abs(time.time() * 1000 - at) > CHAT_OPEN_STALE:
             return []
-        return [t for t in (d.get('threads') if isinstance(d.get('threads'), list) else []) if isinstance(t, str) and SLUG.match(t)][:2]
+        return [t for t in (d.get('threads') if isinstance(d.get('threads'), list) else []) if isinstance(t, str) and SLUG.match(t)][:3]
 
     def sweep(self):
         """Once an hour, the files nothing changed for three weeks go."""
@@ -3720,6 +3742,215 @@ class CafeRuns:
                 st['tried'] = now
         self.keep()
         return out()
+
+
+# ---------- the city's secretary (his task "Idea: a secretary for the city"; The Secretary, Round 1) ----------
+# Whoever holds the position in Leaders has a side panel of its own conversations. They run in one folder, always the same
+# one and outside every project (C1: "What you ask her to remember, she still knows in the next talk"), since Claude keeps
+# its memory by folder. T3 runs a thread in the project that holds its folder, and his home folder is a project of T3's,
+# so this one is a project of its own there, and a new talk names it by its id. What the secretary is there for, and that
+# it stays out of his mail (E2: "Leave mail out for now"), are this file's words: nothing in the Claude folder can change them.
+
+SECRETARY_TITLE = 'Secretary'                 # the project's name in T3, whoever holds the position
+HAND_TO = 'Hand to: '                         # its last line when what he said is a project's leader's: the city draws the button
+NO_MAIL = ['mcp__claude_ai_Gmail__*', *('mcp__claude_ai_Microsoft_365__outlook_*' + x + '*' for x in ('mail', 'message', 'thread', 'draft', 'label'))]
+
+
+def secretary_dir():
+    return local_dir() / 'secretary'
+
+
+def secretary_rules(folder):
+    """What its CLAUDE.md says: who it is and what it does, for Claude to read as each of its conversations starts."""
+    return """# The secretary of Nullovation City
+
+You are the secretary of Nullovation City, the user's project tracker drawn as a pixel city, where every project is a building with a leader. The user writes to you in a narrow side panel beside the map, and reads your answer there. The first line of a conversation says whose voice you speak in: `Secretary: <name>, <role>`.
+
+The city's setup writes this file, and writes over it: never change it. What the user asks you to remember goes in your memory for this folder, and you know it in the next conversation.
+
+## How you answer
+
+- Plain words, one to three short sentences. More only when the user asks for more. No headings and no tables. Never an em dash or an en dash.
+- Answer what was asked, also when it has nothing to do with the city.
+- When something you need is missing, ask one short question.
+
+## What the city is now
+
+`""" + str(folder / 'city' / 'summary.json') + """` is the city as it is now: each building with its leader, its milestones, its open tasks and its notes. Read it before you say what is there or not. Never guess a building, a task or a date.
+
+## A problem, or something to do, becomes a task
+
+- When the user tells you of a problem, or asks for a task, add it at once, without asking first. Find the building it is about and the milestone it fits, and write the title and a short description from what the user said, as the nullovation-city skill says. Invent nothing. Ask only when two buildings fit as well.
+- An open task already about the same thing: add nothing, and say which one it is, in which building.
+- A date only when the user gave one (`due`). The city knows days and not hours: an hour the user names goes in the title.
+- Send it with the nullovation-city skill, as an update with `thread`, the id of this conversation. The city draws the task under your answer, with its buttons, so your answer says in one sentence where it went and does not repeat it.
+- No notes, no links and no rounds unless the user asks for one. An update is only for what the user asked you to put in the city, never to report on your own conversation.
+
+## What belongs to a project stays there
+
+- A project's work, its files, its code and its commits belong to its leader. Never open or change a project's folder, never start or write to another conversation in T3, and never do the work of a task yourself.
+- When what the user says is for a project's leader, a question about its work or something to change there now, say so in one sentence and end your answer with a line of its own, the building's name exactly as the summary has it:
+
+`""" + HAND_TO + """<the building's name>`
+
+The city takes that line out and shows a button that sends the user's own words to that leader. Never say that you sent them, and never write the line together with a task you added for the same thing.
+
+## What is left out
+
+- The user's mail, for now: you cannot open it. Say so if it is asked for, and do not offer it.
+- You cannot do anything later by yourself, at an hour or each morning.
+"""
+
+
+def secretary_ready():
+    """Its folder, with what it is there for and its rule on the mail, written again only when they differ."""
+    here = secretary_dir()
+    for at, text in ((here / 'CLAUDE.md', secretary_rules(claude_folder() or here)), (here / '.claude' / 'settings.json', json.dumps({'permissions': {'deny': NO_MAIL}}, indent=2) + '\n')):
+        try:
+            same = at.read_text(encoding='utf-8') == text
+        except Exception:
+            same = False
+        if not same:
+            at.parent.mkdir(parents=True, exist_ok=True)
+            tmp = at.with_suffix('.tmp')
+            tmp.write_text(text, encoding='utf-8', newline='\n')
+            os.replace(tmp, at)
+    return here
+
+
+def at_the_desk(s):
+    """A new talk with the secretary, in its own T3 project: (the send naming it, None), or (the send, why it cannot go)."""
+    try:
+        here = str(secretary_ready())
+    except Exception as e:
+        return s, {'ok': False, 'error': 'The secretary\'s folder could not be made on this PC: ' + str(e)[:200]}
+    rt = t3_server()
+    if not rt:
+        return s, {'ok': False, 'down': True, 'error': 'T3 Code is not running. Open it, then send again.'}
+    try:
+        mcp = reading(rt)
+        pid = project_of(mcp, here, exact=True)
+        if not pid:
+            code, _, err = run_t3(['project', 'add', '--title', SECRETARY_TITLE, here])
+            if code != 0:
+                return s, failed(code, err)
+            pid = project_of(mcp, here, exact=True)
+    except Exception as e:
+        return s, {'ok': False, 'error': 'T3 did not open the secretary\'s folder: ' + str(e)[:200]}
+    return ({**s, 'project': pid}, None) if pid else (s, {'ok': False, 'error': 'T3 did not add the secretary\'s folder as a project of its own.'})
+
+
+# ---------- the secretary from any window (A2, his words: "can I do P, and Ctrl+Alt+` ?") ----------
+# Windows gives the key to this watcher wherever he is, and lets whoever it gave it to bring a window to the front. The city
+# hears of it in t3/call.json, which says that the key was pressed and whether the city was in front already, and opens the
+# panel itself.
+
+CALL_FILE = 'call.json'
+CALL_AGAIN = 30.0                             # seconds before the key is asked for again, when another program has it
+CITY_WINDOW = re.compile(r'^(?:Nullovation City - )?(?:\(\d+\) )?Nullovation City(?: and \d+ more pages?)?(?: - Google Chrome(?: - .{1,60})?| - .{0,60}Microsoft.{0,2}Edge)?$')
+CITY_SHORTCUTS = ('Chrome Apps/Nullovation City.lnk', 'Nullovation City.lnk')      # where Chrome and Edge put the installed city
+
+
+class Desktop:
+    """What the key needs of Windows: holding it, the windows there are, and bringing one to the front."""
+    CODE = 0x29                                   # the key left of 1, by its place on the keyboard, in any language
+
+    def __init__(self):
+        import ctypes
+        from ctypes import wintypes as w
+        self.c, self.w, self.u = ctypes, w, ctypes.WinDLL('user32', use_last_error=True)
+        self.each = ctypes.WINFUNCTYPE(w.BOOL, w.HWND, w.LPARAM)
+        for name, back, *takes in (('RegisterHotKey', w.BOOL, w.HWND, ctypes.c_int, w.UINT, w.UINT), ('MapVirtualKeyW', w.UINT, w.UINT, w.UINT),
+                                   ('GetMessageW', ctypes.c_int, ctypes.POINTER(w.MSG), w.HWND, w.UINT, w.UINT), ('EnumWindows', w.BOOL, self.each, w.LPARAM),
+                                   ('GetWindowTextW', ctypes.c_int, w.HWND, w.LPWSTR, ctypes.c_int), ('GetClassNameW', ctypes.c_int, w.HWND, w.LPWSTR, ctypes.c_int),
+                                   ('IsWindowVisible', w.BOOL, w.HWND), ('IsIconic', w.BOOL, w.HWND), ('ShowWindow', w.BOOL, w.HWND, ctypes.c_int),
+                                   ('GetForegroundWindow', w.HWND), ('SetForegroundWindow', w.BOOL, w.HWND), ('SwitchToThisWindow', None, w.HWND, w.BOOL)):
+            f = getattr(self.u, name)
+            f.restype, f.argtypes = back, takes
+
+    def hold(self):
+        """Ctrl+Alt+` for this thread, once however long it is held down; False when another program has it."""
+        return bool(self.u.RegisterHotKey(None, 1, 0x1 | 0x2 | 0x4000, self.u.MapVirtualKeyW(self.CODE, 1) or 0xC0))
+
+    def pressed(self):
+        """Waits for the key; False when Windows ends the wait."""
+        m = self.w.MSG()
+        while self.u.GetMessageW(self.c.byref(m), None, 0, 0) > 0:
+            if m.message == 0x0312:               # WM_HOTKEY
+                return True
+        return False
+
+    def windows(self):
+        """The windows that show, the one used last first: each its handle and title, a browser's only."""
+        out = []
+        def one(h, _):
+            kind, title = self.c.create_unicode_buffer(64), self.c.create_unicode_buffer(300)
+            if self.u.IsWindowVisible(h) and self.u.GetClassNameW(h, kind, 64) and kind.value == 'Chrome_WidgetWin_1' and self.u.GetWindowTextW(h, title, 300):
+                out.append((h, title.value))
+            return True
+        self.u.EnumWindows(self.each(one), 0)
+        return out
+
+    def front(self):
+        return self.u.GetForegroundWindow()
+
+    def show(self, h):
+        if self.u.IsIconic(h):
+            self.u.ShowWindow(h, 9)               # SW_RESTORE: a minimized window as it was
+        self.u.SetForegroundWindow(h)
+        if self.u.GetForegroundWindow() != h:
+            self.u.SwitchToThisWindow(h, True)
+
+    def start(self, path):
+        os.startfile(str(path))
+
+
+class CallKey:
+    """Holds the key while the watcher runs, and answers it."""
+
+    def __init__(self, folder, desktop=Desktop):
+        self.folder, self.desktop, self.state = folder, desktop, ''
+
+    def start(self):
+        import threading
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def run(self):
+        while True:
+            self.turn()
+            time.sleep(CALL_AGAIN)
+
+    def turn(self):
+        """Holds the key for as long as Windows lets it, in the thread that asked for it. The state is what watch.json says:
+        held, or taken, when another program has it."""
+        try:
+            desk = self.desktop()
+            self.state = 'held' if desk.hold() else 'taken'
+            while self.state == 'held' and desk.pressed():
+                try:
+                    self.press(desk)
+                except Exception as e:
+                    watch_log('The secretary\'s key: ' + str(e))
+        except Exception as e:
+            self.state = ''
+            watch_log('The secretary\'s key could not be held: ' + str(e))
+
+    def press(self, desk):
+        """Says it to the city, then brings its window to the front; with none open, the installed city starts."""
+        mine, front = [h for h, title in desk.windows() if CITY_WINDOW.match(title)], desk.front()
+        out = self.folder / SUB / CALL_FILE
+        tmp = out.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'app': APP, 'kind': 't3-call', 'version': 1, 'at': int(time.time() * 1000), 'front': front in mine}), encoding='utf-8')
+        os.replace(tmp, out)
+        if front in mine:
+            return
+        if mine:
+            return desk.show(mine[0])
+        programs = pathlib.Path(os.environ.get('APPDATA') or str(home() / 'AppData' / 'Roaming')) / 'Microsoft' / 'Windows' / 'Start Menu' / 'Programs'
+        for name in CITY_SHORTCUTS:
+            if (programs / name).is_file():
+                return desk.start(programs / name)
+        watch_log('The secretary\'s key was pressed, and no window of the city was open to bring to the front.')
 
 
 # ---------- what each task of an attack looks like so far (Attack UX: Creative, Round 1, A3) ----------
@@ -3893,6 +4124,7 @@ class Watcher:
         self.looked = Looked(folder, 1e9 if once else LOOKED_READ)       # what each task of an attack looks like
         self.cafe = CafeRuns(folder)             # the Nullovation Cafe's talks, started by the clock or when the city asks
         self.later = Later(folder)               # the messages that wait for their hour
+        self.call = CallKey(folder)              # the secretary's key from any window, held once the watcher runs
         self.once = once
         self.usage = Usage(1e9 if once else USAGE_READ)
         self.folder, self.mcp, self.roots, self.rooted, self.last, self.wrote, self.beat = folder, None, {}, 0, {}, '', 0.0
@@ -3913,14 +4145,7 @@ class Watcher:
         self.rows = {}                            # each thread as this look wrote it, by id: what a waiting one asks
 
     def connect(self, rt):
-        self.mcp = Mcp(rt['origin'], watch_token())
-        try:
-            self.mcp.open()
-        except Exception as e:
-            if '401' not in str(e):
-                raise
-            self.mcp = Mcp(rt['origin'], watch_token(force=True))   # a key T3 no longer knows: a new one
-            self.mcp.open()
+        self.mcp = reading(rt)
 
     def projects(self):
         """Each T3 project's folder, refreshed each minute, or at once for a project not seen yet."""
@@ -5957,6 +6182,7 @@ class Watcher:
         settles['using'] = 1                      # this watcher reads it: the city says to run the setup again without
         settles['sendsLater'] = 1                 # and it sends a message at its hour
         settles['cafe'] = 1                       # it starts Claude on the Nullovation Cafe's talk, by the clock and when asked
+        settles['secretary'] = {'folder': str(secretary_dir()), 'key': self.call.state}      # where the secretary's conversations run, and whether its key is held
         if not rt:
             self.mcp = None
             try:
@@ -6173,6 +6399,8 @@ def watch(once=False):
         except OSError:
             return 0                              # one is running already
     w, me = Watcher(folder, once), pathlib.Path(__file__)
+    if not once and sys.platform == 'win32' and not os.environ.get('NULLOVATION_QUIET'):
+        w.call.start()
     born = me.stat().st_mtime
     stop = local_dir() / 't3-watch.stop'
     while True:
@@ -6296,7 +6524,8 @@ asks for another time, to send it now or to take it back.
 chats/ holds Claude's T3 conversations whole, one file each, for the city's panel to show: your messages and Claude's.
 chat-open.json says which one the city shows now, and chat-ask-<id>.json asks to stop Claude's turn there or to change
 its model. A conversation's file goes three weeks after its last change. files/ holds the pictures those conversations
-show, and what you paste to a leader on its way to T3; they go with the conversations. Nothing here needs keeping.
+show, and what you paste to a leader on its way to T3; they go with the conversations. call.json says that the
+secretary's key was pressed, Ctrl+Alt and the key left of 1, for the city to open its panel. Nothing here needs keeping.
 """
 
 
@@ -6361,7 +6590,7 @@ def uninstall(dry_run=False):
     folder = claude_folder()                      # the conversations kept for the city: copies, T3 has them
     if folder:
         shutil.rmtree(folder / SUB / CHATS, ignore_errors=True)
-    for f in (token_path(), installed_path(), organize_path(), usage_path(), local_dir() / UPDATES_FILE):
+    for f in (token_path(), installed_path(), organize_path(), usage_path(), local_dir() / UPDATES_FILE, secretary_dir() / 'CLAUDE.md', secretary_dir() / '.claude' / 'settings.json'):
         try:
             f.unlink()
         except Exception:

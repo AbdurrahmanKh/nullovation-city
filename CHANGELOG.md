@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.3.0 (2027-01-01)
+
+The city has a secretary: one key opens her panel beside the map (his task "Idea: a secretary for the city", The Secretary, Round 1).
+- **Her panel** stands at the right of the map with conversations of its own, and the map stays in use beside it. The key left of 1 opens and closes it, P opens it too, and so does Ctrl+Alt with the key left of 1 from any window of the PC. A building's conversations open large with Shift and the key left of 1 now.
+- **Who she is:** Proxima, through a fifth position in the City Council, Your secretary, which any leader can hold.
+- **A problem becomes a task:** what you tell her shows as a task under her answer, in its building and milestone, with Start on it, Open Task and Delete. + Task under her box adds one yourself, with the usual marks.
+- **To the right leader:** when your words need a project's own files she names its leader, and one press sends them there as a new talk.
+- **What she suggests** over her box, with no Claude asked: a round to finish, what is due today, the task that is there already, the leader of a building you name.
+- **While you were away:** back after two hours or more, one bubble from her opens in place of the others, and Show me opens the list: where to pick up, what is finished, what to keep an eye on. A click on anything in it opens it.
+- **In T3** her conversations run in one folder of their own, outside every project, so what you ask her to remember stays known. Your mail is closed to her. The T3 setup is a new one for it.
+- **The line of keys** on the map no longer touches the bar beside it in a narrower window.
+
 ## 1.2.23 (2027-01-01)
 
 News opens with the faces that stay (his word: "when I refresh or as soon as I open the page, I see quill for a short while here, then he goes away").
