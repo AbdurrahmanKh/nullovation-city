@@ -1741,18 +1741,32 @@ const News = (() => {
     h('span', { class: 'pv-tnote-h', dir: 'auto' }, h('span', { class: 'note-ic', 'aria-hidden': 'true', html: iconSvg(noteIcon(n), 16) }), h('span', { class: 'pv-tnote-t' }, noteHead(n))),
     notePreview(n) ? h('span', { class: 'pv-tnote-b', dir: 'auto' }, notePreview(n).slice(0, 400)) : null,
     h('span', { class: 'pv-note-at' }, ...[byClaude(n) ? iconEl('claude', 12) : null, fmtStamp(n.updatedAt || n.at) + (byClaude(n) ? ' · By Claude' : '')].filter(Boolean)));
+  /* The milestone tasks went into, over them, said once however many (Milestone of an Added Task, Round 1: A1, B2). */
+  const msHead = (p, m, where) => h('button', { class: 'lc-att-ms', type: 'button', 'data-ms': m.id, title: 'Open this milestone', onclick: e => {
+    e.stopPropagation(); hold();
+    if (where === 'say') hide();
+    const big = e.currentTarget.closest('.ch-modal');        // in the large view, in its side bar, as a note and a task
+    if (big && !milestoneArchived(p, m)) return FullView.openDocked(big, p.id, { mid: m.id });
+    if (big) Chat.closeFull(false);                          // one in the archive opens in the building's
+    FullView.openMilestone(p.id, m.id);
+  } }, h('span', { class: 'ms-flag', 'aria-hidden': 'true', html: iconSvg('flag', 12) }), h('span', { dir: 'auto' }, m.name));
   function addedTiles(p, add, pg, where) {
     const a = addedOf(p, add);
     const del = (kind, id, name) => act(p, pg, where, 'Delete', 'btn-quiet ld-del', 'Delete ' + name, () => deleteAdded(p, kind, id), true);
-    const rows = [
-      ...a.ts.map(t => h('div', { class: 'lc-att' }, h('span', { class: 'lc-att-name' }, iconEl('task', 12), taskLink(p, t, where, pg)), del('task', t.id, t.text))),
+    /* each milestone's tasks together, where each is now, in the order Claude added them; one in none stays on top */
+    const inMs = new Map([[null, []]]);
+    for (const t of a.ts) { const m = p.milestones.find(x => x.id === t.milestoneId) || null; if (!inMs.has(m)) inMs.set(m, []); inMs.get(m).push(t); }
+    const task = t => h('div', { class: 'lc-att' }, h('span', { class: 'lc-att-name' }, iconEl('task', 12), taskLink(p, t, where, pg)), del('task', t.id, t.text));
+    const tasks = [...inMs].flatMap(([m, ts]) => [...(m ? [msHead(p, m, where)] : []), ...ts.map(task)]);
+    const rest = [
       ...[...a.ns, ...a.us].map(n => h('div', { class: 'lc-att lc-att-note' }, noteTile(p, n), del('note', n.id, noteHead(n)))),
       ...a.ls.map(l => { const lt = linkTarget(l); return h('div', { class: 'lc-att' }, h('span', { class: 'lc-att-name' },
         lt.href ? h('a', { class: 'lc-att-link', href: lt.href, target: lt.blank ? '_blank' : null, rel: 'noopener', dir: 'auto', title: lt.title }, lt.name) : h('b', { dir: 'auto' }, lt.name)), del('link', l.id, lt.name)); }),
       ...(a.gs.length ? [h('div', { class: 'lc-att' }, h('span', { class: 'lc-att-name' }, iconEl('attack', 12), h('a', { class: 'lc-att-link', href: '#', title: a.gs.map((g, i) => (i + 1) + '. ' + (g.name || 'Wave ' + (i + 1))).join('\n'),
         onclick: e => { e.preventDefault(); e.stopPropagation(); Chat.closeFull(); Attack.openOn(p); } }, 'Open them in Attack')), del('waves', '', 'the waves'))] : []),
     ];
-    return h('div', { class: 'lc-atts' }, ...rows);
+    if (rest.length && inMs.size > 1) rest[0].classList.add('lc-att-after');      // not one of the last milestone's
+    return h('div', { class: 'lc-atts' }, ...tasks, ...rest);
   }
   /* Delete, on what Claude added: it goes from the city, with Undo in a toast. */
   function deleteAdded(p, kind, id) {

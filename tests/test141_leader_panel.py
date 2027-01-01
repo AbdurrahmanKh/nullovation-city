@@ -510,6 +510,27 @@ with sync_playwright() as p:
     ok('and no box, since the city has no conversation to write into; New talk starts one', js("() => document.querySelector('.ch-mid .ch-box').hidden && !!document.querySelector('#chNew-mid')"))
     js("() => FullView.close()")
 
+    # ---------- a task Claude adds says its milestone ----------
+    js(f"""() => {{ const p = getProject('{gp}'), add = (id, text, milestoneId) => p.todos.push({{ id, text, description: '', done: false, doneAt: null, due: '', milestoneId }});
+        add('tms1', 'Mulch the beds', 'm_first'); add('tms2', 'Tell the neighbours', 'm_launch'); add('tms3', 'Label the rows', 'm_first'); changed(p);
+        News.report(p, {{ thread: 'mcp:talk', summary: 'Added them', undo: {{ todos: ['tms1', 'tms2', 'tms3'], ms: [], notes: [], links: [], rounds: [] }} }}); }}""")
+    js(f"() => Chat.openFull(getProject('{gp}'))"); pick('t:mcp:talk', 'full')
+    ADDED = """() => { const f = [...document.querySelectorAll('.ch-pop .ch-file')].pop(); return [[...f.querySelector('.lc-atts').children].map(e => e.matches('.lc-att-ms') ? '# ' + e.textContent : e.querySelector('.lc-att-name').textContent), f.querySelector('.ch-meta > span').textContent]; }"""
+    m = js(ADDED)
+    ok('the tasks Claude added stand under their milestone, each milestone said once', m[0] == ['# First release', 'Mulch the beds', 'Label the rows', '# Launch', 'Tell the neighbours'], m)
+    ok('and the line under them does not name the building again', 'Garden planner' not in m[1], m)
+    pg.screenshot(path=str(SH / '1414-milestones.png'))
+    js(f"() => {{ const p = getProject('{gp}'); p.todos.find(t => t.id === 'tms3').milestoneId = 'm_launch'; changed(p); Chat.refresh(); }}"); pg.wait_for_timeout(200)
+    m = js(ADDED)
+    ok('a task moved since stands under the milestone it is in now', m[0] == ['# First release', 'Mulch the beds', '# Launch', 'Tell the neighbours', 'Label the rows'], m)
+    pg.click('.ch-pop .lc-att-ms[data-ms="m_launch"]'); pg.wait_for_timeout(400)
+    side = js("() => [Chat.isFull(), (document.querySelector('.ch-modal #pvMsName') || {}).value]")
+    ok(f'a press on the milestone opens it in the side bar of the large view ({side})', side == [True, 'Launch'], side)
+    pg.screenshot(path=str(SH / '1415-milestone-beside.png'))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(300)
+    ok('Esc closes the side bar alone', js("() => Chat.isFull() && !document.querySelector('#pvSide')"))
+    js("() => { Chat.closeFull(); FullView.close(); }")
+
     # ---------- a small window, and a phone ----------
     js(f"() => FullView.open('{gp}')"); until(pg, "() => document.querySelectorAll('#pvLeader .ch-tile').length > 2"); pg.set_viewport_size({'width': 560, 'height': 900}); js("() => Menu.toggleDrawer(false)"); pg.wait_for_timeout(300)
     w = js("() => { const c = document.querySelector('#pvLeader .ch').getBoundingClientRect(), s = document.querySelector('#pvLeader .ch-side').getBoundingClientRect(), f = document.querySelector('#pvLeader .ch-who .ld-face').getBoundingClientRect(); return [c.right <= innerWidth, s.width >= c.width - 4, s.height < 130, document.documentElement.scrollWidth <= innerWidth, Math.round(f.width)]; }")

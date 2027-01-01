@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.22 (2027-01-01)
+
+Tasks Claude adds stand under their milestone (his task "Show the milestone of a task Claude adds in a conversation", Milestone of an Added Task, Round 1).
+- **The milestone** stands over the tasks that went into it, with the pink flag, said once however many there are, in the conversation and on the card over the map. A task moved since stands under the one it is in now.
+- **A press on it** opens the milestone, in the side bar when pressed in the large view.
+- **The line at the foot** says only Added and the time when a milestone stands above it.
+
 ## 1.2.21 (2027-01-01)
 
 Your own commands in a leader's list, and a pressed command that looks like one (his task "Add my own commands to a project's leader", Your Own Commands, Round 1).

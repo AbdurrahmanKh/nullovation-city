@@ -465,7 +465,8 @@ const Chat = (() => {
   function addedEl(p, sp, r) {
     const a = r.add, own = !a.todos.length && !a.links.length && [...a.notes, ...(a.updated || [])].every(id => noteTask(p, id));
     const tiles = News.addedTiles(p, a);
-    return h('div', { class: 'ch-row theirs ch-tail' }, faceEl(sp), h('div', { class: 'ch-b ch-file' + (tiles.children.length === 1 ? ' one' : '') }, tiles, h('span', { class: 'ch-meta' }, h('span', null, own ? 'Added to the task' : 'Added to ' + p.name), h('time', null, fmtTime(r.at)))));
+    const named = !!tiles.querySelector('.lc-att-ms');      // a milestone over the tasks: the building goes without saying (A1b)
+    return h('div', { class: 'ch-row theirs ch-tail' }, faceEl(sp), h('div', { class: 'ch-b ch-file' + (tiles.querySelectorAll('.lc-att').length === 1 ? ' one' : '') }, tiles, h('span', { class: 'ch-meta' }, h('span', null, own ? 'Added to the task' : named ? 'Added' : 'Added to ' + p.name), h('time', null, fmtTime(r.at)))));
   }
   /* Why the whole conversation is not here. */
   function missing(c) {

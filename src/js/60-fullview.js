@@ -1845,7 +1845,7 @@ const FullView = (() => {
     if (dock) queueMicrotask(() => { if (dock && !side) leaveDock(true); });   // nothing opened in its place, as a note's task would
   }
   /* host: the large view's box. With no view on the map, none is opened under the large view: the panel stands there alone. */
-  function openDocked(host, pid, { tid = null, nid = null } = {}) {
+  function openDocked(host, pid, { tid = null, nid = null, mid = null } = {}) {
     const p = getProject(pid); if (!p) return;
     const from = dock ? dock.from : placeOf();
     if (side) closeSide();                                // one open there, or under the large view, closes as always first
@@ -1853,12 +1853,13 @@ const FullView = (() => {
     if (root && openId !== pid) open(pid);
     const t = tid && p.todos.find(x => x.id === tid);
     if (nid && t && t.archived) { const n = (t.notes || []).find(x => x.id === nid); if (n) showNote(n); return; }
-    if (!nid && !t) return;
+    const ms = mid && p.milestones.some(x => x.id === mid);
+    if (!nid && !t && !ms) return;
     dock = { host, from, entry: null };
     openId = pid;
     host.classList.add('docked');
-    if (nid) openNote(p, nid, tid); else openTask(p, tid);
-    dock.entry = { mode: sideMode, id: nid || tid };
+    if (nid) openNote(p, nid, tid); else if (ms) openMilestone(p, mid); else openTask(p, tid);
+    dock.entry = { mode: sideMode, id: nid || mid || tid };
   }
   /* A note opened straight from the conversation: closing it goes back there, not to its task. */
   const dockedOn = id => !!(dock && dock.entry && dock.entry.mode === 'note' && dock.entry.id === id);

@@ -214,6 +214,9 @@ with sync_playwright() as p:
     dels = ev("() => [...document.querySelectorAll('#ldSay .lc-atts .ld-del')].map(x => x.textContent)")
     ok(f'its face opens it: "Claude added a task, Mulch the beds, and a note, Soil.", each with Delete in place of Undo ({s and (s["type"], s["text"], s["acts"])}, {dels})', s and s['type'] == 'attach'
        and s['acts'] == ['Noted'] and dels == ['Delete', 'Delete'])
+    ms = ev("() => [...document.querySelector('#ldSay .lc-atts').children].slice(0, 2).map(e => e.matches('.lc-att-ms') ? '# ' + e.textContent : e.textContent)")
+    ok(f'the card says the milestone over the task ({ms})', ms[0] == '# First release' and 'Mulch the beds' in ms[1], ms)
+    pg.screenshot(path=str(SHOTS / '406-news-added-milestone.png'), clip=pg.query_selector('#ldSay').bounding_box())
     pg.click('#ldSay .lc-att:not(.lc-att-note) .ld-del'); settle()
     ok('Delete takes the task out of the city; the page stays for the note', ev(f"() => !getProject('{gp}').todos.some(t => t.id === 'tnew1')") and say() is not None
        and ev("() => document.querySelectorAll('#ldSay .ld-del').length") == 1)
