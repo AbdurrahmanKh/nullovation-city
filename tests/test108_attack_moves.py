@@ -10,7 +10,7 @@ milestone's box picks all its tasks (row 9). And no "null" under Talk. Played wi
 the watcher's file written by hand; what the watcher does with an ask is test98's."""
 import json, re
 from playwright.sync_api import sync_playwright
-from testkit import SOME, FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large, ready
+from testkit import SOME, FILE, SHOTS, TEST_CITY, open_settings, close_settings, until, large, ready, panel, panel_row
 
 errors = []
 def ok(label, cond, got=None): print(('PASS ' if cond else 'FAIL ') + label + ('' if cond or got is None else '  (got ' + repr(got)[:500] + ')'))
@@ -287,6 +287,43 @@ with sync_playwright() as p:
     pg.click('.atk-rt .atk-done'); pg.wait_for_timeout(120)
     ok('a brainstorm has no list: Claude would think it through', not ev("() => !!document.querySelector('.atk-look')"), text('.atk-warn'))
     pg.click('.atk-warn button:has-text("Not yet")')
+
+    # ---------- an answered round leaves its conversation too (his task "Fix an answered wizard round that can't be dismissed in
+    # the leader's conversation"): in an attack Done Answering hides while Claude works, and Later is not offered ----------
+    def attached(task_, title):
+        r = json.loads(json.dumps(ROUND)); r['config']['title'] = title
+        a = json.loads(json.dumps(ALL)); a['meta']['wizard_title'] = title
+        ev(f"""([r, a]) => {{ const p = getProject('{gp}'), t = {task(task_)}; giveRound(t, makeRound({{ round: r, answers: a }}, 'answered.json')); changed(p, {{ touch: false }});
+          News.add(p, 'round', {{ task: t.text, round: r.config.title, size: roundSize(roundState(t)) }}, {{ ref: {{ tid: t.id }} }}); }}""", [r, a])
+    part = lambda: next((x['acts'] for x in panel(pg)['parts'] if x['t'] == 'wizard'), None)     # the round's buttons in the conversation in view
+    def in_talk(task_, shot=''):                           # the same in a task's conversation, None with no round there
+        ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(400)
+        panel_row(pg, task_)
+        got = part()
+        if shot: pg.screenshot(path=str(SHOTS / shot))
+        ev("() => FullView.close()"); pg.wait_for_timeout(300)
+        return got
+    news = lambda task_: ev(f"() => News.items().filter(it => it.moment === 'round' && it.ref.tid === {task(task_)}.id).length")
+    working = [th('k2', 'running'), th('k4', 'running'), th('k5', 'idle')]
+    watch([view({})], working)
+    attached(T4, 'Tune Watering, Round 1')
+    watch([view({})], working)
+    a = in_talk(T4, 'test108_round_stays.png')
+    ok(f'Claude still in the turn that wrote it: the answered round stays, with nothing that closes it ({a})', a is not None and 'Done Answering' not in a and 'Later' not in a and news(T4) == 1, (a, news(T4)))
+    ev(f"() => {{ const p = getProject('{gp}'); p.attacks[0].tasks.find(x => x.key === 'k4').ra = 'Tune Watering, Round 1'; changed(p, {{ touch: false }}); Attack.fromWatch(); }}")
+    a = in_talk(T4, 'test108_round_left.png')
+    ok('answered before its task joined, so its answers went with the copy: it leaves the conversation and News by itself', a is None and news(T4) == 0, (a, news(T4)))
+    attached(T2, 'Plan File, Round 5')
+    watch([view({})], working)
+    ok('answered during the attack, the same until Claude goes on with it', in_talk(T2) is not None and news(T2) == 1, (in_talk(T2), news(T2)))
+    ev(f"() => FullView.open('{gp}')"); pg.wait_for_timeout(400); panel_row(pg, T2)
+    watch([view({}, extra={'k2': {'went': ev('() => Date.now()')}})], working)
+    ok('Claude at it with your answers: gone from the open conversation and News at once', part() is None and news(T2) == 0, (part(), news(T2)))
+    ev("() => FullView.close()"); pg.wait_for_timeout(300)
+    attached(T5, 'Publish, Round 1')
+    watch([view({'k5': 'idle'}, extra={'k5': {'went': ev('() => Date.now()')}})], working)
+    a = in_talk(T5)
+    ok(f'one that rests keeps it, with Done Answering ({a})', a is not None and 'Done Answering' in a, a)
 
     # ---------- the last step (row 6 too) ----------
     done = {k: 'merged' for k in keys.values()}; ex = {k: {'version': '1.0.%d' % i, 'mergedAt': started + 60000 * i} for i, k in enumerate(keys.values(), 1)}

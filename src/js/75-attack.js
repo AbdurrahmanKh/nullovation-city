@@ -299,6 +299,13 @@ const Attack = (() => {
           else if (vt.stays) x.stays = { as: String(vt.stays).slice(0, 20), ...(vt.why ? { why: String(vt.why).slice(0, 300) } : {}) };
           keepLeft(r, v, x, vt); moved = left = true;
         }
+        /* An answered round the attack has no more use for closes in its conversation too, as on its tile (his task "Fix an
+           answered wizard round that can't be dismissed in the leader's conversation"): there Done Answering hides while
+           Claude works and Later is not offered in an attack, so it had no way out. Its answers went in the task's copy,
+           or Claude has been at it since; one that rests keeps Done Answering. */
+        const ans = x && !x.let && taskOf(r.p, x);
+        if (ans && ans.round && !News.roundDone(ans) && roundState(ans).done && !roundPending(r.a, x, ans, v)
+          && (!roundCame(r.a, x, ans) || !['round', 'waiting', 'idle', 'stopped'].includes(vt.state))) News.settleRound(r.p, ans);
       }
       if (r.a.one && v.state === 'back') {
         const one = v.one || {};

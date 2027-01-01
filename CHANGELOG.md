@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.2.18 (2027-01-01)
+
+An answered wizard round leaves the leader's conversation during an attack (his task "Fix an answered wizard round that can't be dismissed in the leader's conversation"). Done Answering hides there while Claude works and Later is not offered, so its green box had no way out.
+- **An answered round** closes by itself, in the conversation and in News, once the attack has your answers: they went with the task when it joined, or Claude has gone on with them.
+- **A task that rests** keeps its round, with Done Answering to send Claude on. A round with questions still open stays too.
+
 ## 1.2.17 (2027-01-01)
 
 An attack no longer tries a finished task before its merge (his task "Analyze whether an attack should try tasks before they merge", Trying Before the Merge, Round 1: At its merge, Never).

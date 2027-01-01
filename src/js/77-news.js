@@ -1292,6 +1292,9 @@ const News = (() => {
     readIds(also.map(x => x.id));
     for (const x of also) dropHeld(p.id, x.id);
   }
+  /* Closed with no click of yours, as a running attack does with a round it has no more use for: every place that shows it
+     is drawn again. */
+  function settleRound(p, t) { closeRound(p, t); after(); }
   /* A round open again, its answers cleared with the attack that gave them (Throw it away, 75-oneclick.js): it waits in News,
      and opens no bubble for a press of yours. */
   function reopenRound(p, t) {
@@ -2234,7 +2237,7 @@ const News = (() => {
     pagesFor: p => cardList(p, 'view'), kindOf, isClaudes, partsOf, linesOf, greeting, leftIn, addedTiles: (p, add) => addedTiles(p, add, null, 'view'), unseenPg, sawPg, workOn, sureThread, sessOf,
     close: (p, pg) => xOut(p, pg, 'view'),
     isLater, leaveRound, backRound, canLeave, tendLater, laterPart,        // a round left for later (Stuck Rounds)
-    roundDone, doneAnswering, withoutAnswers, leftOf, closeRound, reopenRound,          // a round on its task's row in the Attack panel
+    roundDone, doneAnswering, withoutAnswers, leftOf, closeRound, settleRound, reopenRound,          // a round on its task's row in the Attack panel
     isShowing: () => !!bub, isHeld: () => !!bub && !bub.auto, items: () => sortItems(shown()), lineOf, typeOf: typeOfItem,
     showing: id => !!bub && bub.list.some(e => { const pg = resolve(e); return !!pg && pg.items.some(it => it.id === id); }),
     _test: { flat: v => { flat = !!v; }, whole: v => { whole = !!v; }, sayMs: ms => { sayMs = ms; }, typeMs: ms => { typeMs = ms; }, talk: () => T.state(), state: () => JSON.parse(JSON.stringify(st)), bubble: () => bub && { ids: bub.list.map(e => e.ids[0] || e.id), gks: bub.list.map(e => e.gk), i: bub.i, auto: bub.auto },
