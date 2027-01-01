@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.16 (2027-01-01)
+
+The test of an attack's street party no longer fails by chance. The city itself is as it was.
+- **Its Copters** circle the building before the rocket goes up, as a real attack's do. Until now the test had them fly in from anywhere on the map's edge, and now and then none was there for the first bursts.
+
 ## 1.2.15 (2027-01-01)
 
 An update from Claude gets through when the city's summary is old (his task "Let an update through when the city's summary is old"). The city writes the summary only while it is open, so a task added since on the phone was refused as not there.

@@ -54,8 +54,15 @@ with sync_playwright() as p:
     ok('and it comes once', parties() == [] and not waiting())
 
     # ---------- the rocket first (P1), then a burst for each task (P2) ----------
-    attack(5, 'a3', True)
-    ok('a pushed one: its rocket goes up', until(pg, "() => Rocket._test.flights.length === 1", 4000))
+    # a real attack's Copters circle its building all along; here none ran, so they fly in from anywhere on the map's edge.
+    # Out of view they come and stay for the rocket, and only then is it looked at: a burst with no Copter there yet is
+    # the building's own, and by chance none was within reach of the first ones.
+    away(); attack(5, 'a3', True)
+    over = until(pg, """() => { const ds = Traffic._state().pdrones.filter(d => d.key === 'atk:' + KEY && !d.leaving), i = Traffic.walk.lotA0(P.plot.u) + 2, j = Traffic.walk.lotA0(P.plot.v) + 2;
+      return ds.length === 8 && ds.every(d => Math.hypot(d.i - i, d.j - j) < 2.8); }""", 15000)
+    ok('a pushed one out of view: its Copters circle the building, and neither the rocket nor the party goes yet', over and ev("() => Rocket._test.flights.length") == 0 and parties() == [] and waiting())
+    see()
+    ok('looked at, its rocket goes up', until(pg, "() => Rocket._test.flights.length === 1", 4000))
     ok('the party not yet, its drones staying for it', until(pg, "() => Traffic._state().pdrones.filter(d => d.key === 'atk:' + KEY && !d.leaving).length === 8", 1800) and parties() == [], drones())
     began = until(pg, lambda: parties() == [gp], 6000)
     at = ev("() => (performance.now() - Rocket._test.flights[0].t0) / 1000")
