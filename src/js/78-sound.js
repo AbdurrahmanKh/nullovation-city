@@ -234,6 +234,30 @@ const Sound = (() => {
     if ([2, 6, 10, 14].includes(s)) CHORDS[bar].forEach(n => note(A, tt, m2f(n), STEP * 1.2, { vol: 0.06, duty: 0.125 }));
     if (!rest && MEL[bar][s] != null) note(A, tt, m2f(MEL[bar][s]), STEP * 2.5, { vol: 0.14 });
   }
+  /* The tune of an attack's party (The Attack Celebration, Round 1, A1, his note: "different music"): a march home at 144
+     beats a minute on the same instruments. Eight bars, about 13 seconds: two of fanfare, up through F and G, A minor and
+     F, then A flat and B flat lift it back to the start. The lead is answered softly three sixteenths later; a snare rolls
+     into every fourth bar's end, and the second time round the lead is fuller. Each note is [pitch, sixteenths]. */
+  const WIN_STEP = 60 / 144 / 4;
+  const WIN_CHORDS = [[60, 64, 67], [60, 64, 67], [60, 65, 69], [59, 62, 67], [60, 64, 69], [60, 65, 69], [60, 63, 68], [62, 65, 70]], WIN_ROOTS = [48, 48, 41, 43, 45, 41, 44, 46];
+  const WIN_LEAD = [
+    { 0: [67, 2], 2: [72, 2], 4: [76, 2], 6: [79, 5], 12: [76, 2], 14: [79, 2] }, { 0: [84, 7], 8: [79, 2], 10: [76, 2], 12: [79, 4] },
+    { 0: [81, 3], 3: [81, 3], 6: [84, 2], 8: [81, 2], 10: [79, 2], 12: [77, 4] }, { 0: [79, 6], 8: [74, 2], 10: [76, 2], 12: [77, 2], 14: [79, 2] },
+    { 0: [76, 2], 2: [81, 2], 4: [84, 2], 6: [88, 5], 12: [84, 2], 14: [81, 2] }, { 0: [84, 5], 6: [81, 2], 8: [77, 2], 10: [79, 2], 12: [81, 4] },
+    { 0: [80, 2], 2: [84, 2], 4: [87, 6], 10: [84, 2], 12: [80, 4] }, { 0: [82, 2], 2: [86, 2], 4: [89, 6], 10: [86, 2], 12: [82, 2], 14: [79, 2] },
+  ];
+  function winStep(A, tt, k) {
+    const bar = Math.floor(k / 16) % 8, s = k % 16, again = Math.floor(k / 128) % 2 === 1, rolls = bar % 4 === 3 && s >= 12;
+    if (s === 0 || s === 8 || s === 10) kick(A, tt, 0.36);
+    if (s === 4 || s === 12) snare(A, tt); else if (rolls) snare(A, tt, 0.1 + 0.04 * (s - 12)); else if (s === 7 || s === 15) snare(A, tt, 0.07);
+    if (s % 4 === 2) hat(A, tt, 0.06);
+    if (s % 2 === 0) note(A, tt, m2f(WIN_ROOTS[bar] + (s % 4 === 2 ? 12 : 0)), WIN_STEP * 1.5, { vol: 0.19, chip: 'triangle' });
+    if (s % 4 === 2) WIN_CHORDS[bar].forEach(n => note(A, tt, m2f(n), WIN_STEP * 1.1, { vol: 0.05, duty: 0.125 }));
+    const q = WIN_LEAD[bar][s]; if (!q) return;
+    note(A, tt, m2f(q[0]), WIN_STEP * q[1] * 1.05, { vol: 0.115, duty: again ? 0.5 : 0.25 });
+    note(A, tt + WIN_STEP * 3, m2f(q[0]), WIN_STEP * q[1], { vol: 0.035, duty: 0.125 });
+  }
+  const TUNES = { party: { step: STEP, play: partyStep }, 'attack-party': { step: WIN_STEP, play: winStep } };
 
   /* ---------- the characters' voices, in the 8-bit chip style: a blip per letter as the line types out ----------
      Character voices (30 and 31 October 2026): every voice is this one instrument, and a voice is only its settings;
@@ -525,8 +549,9 @@ const Sound = (() => {
 
   /* The street party: the cheer, then its music for as long as it lasts, quieter once its block leaves the view. */
   const parties = new Map();
-  function party(p, ms) {
+  function party(p, ms, attack = false) {                // attack: an attack's party, with the tune of its own
     stopParty(p.id);
+    const id = attack ? 'attack-party' : 'party', tune = TUNES[id];
     if (!may('music')) return;
     const pl = placeOf(p), v = voiceFor('music', pl.pan, pl.zoom * pl.near, hash(p.id) ^ Date.now());
     const music = ctx.createGain(); music.gain.value = 0.4; music.connect(v.g);
@@ -540,14 +565,14 @@ const Sound = (() => {
       const at = placeOf(q);
       v.p.pan.setTargetAtTime(at.pan, now, 0.2);
       v.g.gain.setTargetAtTime(at.zoom * at.near, now, 0.2);
-      if (document.hidden) { pt.k = Math.max(pt.k, Math.ceil((now - pt.t0) / STEP)); return; }   // out of view: no music (C4), and none owed
-      while (pt.t0 + pt.k * STEP < Math.min(now + 0.6, pt.end - 0.2)) { const tt = pt.t0 + pt.k * STEP; if (tt >= now) partyStep(M, tt, pt.k); pt.k++; }
+      if (document.hidden) { pt.k = Math.max(pt.k, Math.ceil((now - pt.t0) / tune.step)); return; }   // out of view: no music (C4), and none owed
+      while (pt.t0 + pt.k * tune.step < Math.min(now + 0.6, pt.end - 0.2)) { const tt = pt.t0 + pt.k * tune.step; if (tt >= now) tune.play(M, tt, pt.k); pt.k++; }
     };
     music.gain.setValueAtTime(0.4, Math.max(t0, end - 1.5)); music.gain.linearRampToValueAtTime(0.0001, end);
     pump();
     pt.timer = setInterval(pump, 150);
     parties.set(p.id, pt);
-    note2log('party', 'music', pl.pan, pl.zoom * pl.near);
+    note2log(id, 'music', pl.pan, pl.zoom * pl.near);
   }
   function stopParty(pid) {
     const pt = parties.get(pid); if (!pt) return;
@@ -921,7 +946,7 @@ const Sound = (() => {
       city: () => city && { dark: Math.round(city.dark * 100) / 100, street: Math.round(STREET * city.zl * 100) / 100, work: city.zl, layers: city.layersOn, claude: !!city.power, counts: { ...counts },
         f: city.f, ahead: city.layers.map(at => Math.round((at - ctx.currentTime) * 100) / 100), relayAhead: Math.round((city.relayAt - ctx.currentTime) * 100) / 100 },
       zoomLevel: () => zoomLevel(), syllables: name => syllables(calledBy(name)), helloOf, CALLS,
-      ids: () => [...Object.keys(TASKS), ...Object.keys(ALERTS), 'liftoff', 'party', 'voice:gus', 'voice:proxima', 'voice:quill', 'voice:ld:x1', ...CITY_IDS],
+      ids: () => [...Object.keys(TASKS), ...Object.keys(ALERTS), 'liftoff', ...Object.keys(TUNES), 'voice:gus', 'voice:proxima', 'voice:quill', 'voice:ld:x1', ...CITY_IDS],
       render: async (id, secs = 6) => {
         const sr = 44100, c = new OfflineAudioContext(2, Math.ceil(sr * secs), sr), m = masterChain(c, MASTER * VOL_DEF);
         if (CITY_IDS.has(id)) {                               // the city's own, alone, at the street's level (the hum and buildings at full)
@@ -944,12 +969,12 @@ const Sound = (() => {
         /* call:<kind>:<who>, with a name for a hello: a leader's call as it sounds */
         const said = id.match(/^call:(\w+):([^|]+)\|?(.*)$/);
         if (said) { const own = voiceOf(said[2]), v = voiceFor('voices', 0, 1, hash(id), c, chain(c, m, STYLE.voices)); sing(v.A, 0.02, own, said[1] === 'hello' ? helloOf(own, said[3]) : CALLS[said[1]]); return measure(id, await c.startRendering(), sr); }
-        const group = TASKS[id] || ALERTS[id] || id === 'liftoff' ? 'alerts' : id === 'party' ? 'music' : 'voices';
+        const group = TASKS[id] || ALERTS[id] || id === 'liftoff' ? 'alerts' : TUNES[id] ? 'music' : 'voices';
         const v = voiceFor(group, 0, 1, hash(id), c, chain(c, m, STYLE[group]));
         if (TASKS[id]) TASKS[id](v.A, 0.02);
         else if (ALERTS[id]) ALERTS[id](v.A, 0.02);
         else if (id === 'liftoff') liftoffSound(v.A, 0.02);
-        else if (id === 'party') { cheer(v.A, 0.02, 0.35); const g = c.createGain(); g.gain.value = 0.4; g.connect(v.g); const M = { ...v.A, out: g }; for (let k = 0; 0.27 + k * STEP < secs - 0.3; k++) partyStep(M, 0.27 + k * STEP, k); }
+        else if (TUNES[id]) { const tune = TUNES[id]; cheer(v.A, 0.02, 0.35); const g = c.createGain(); g.gain.value = 0.4; g.connect(v.g); const M = { ...v.A, out: g }; for (let k = 0; 0.27 + k * tune.step < secs - 0.3; k++) tune.play(M, 0.27 + k * tune.step, k); }
         else talk(v.A, 0.02, voiceOf(id.slice(6)), [...'Took you long enough. 3 tasks waiting. Sound Plan for the city first.'], 0.026);
         return measure(id, await c.startRendering(), sr);
       },

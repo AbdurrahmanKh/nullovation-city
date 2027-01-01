@@ -7,7 +7,11 @@
    Finishing a milestone of 2 tasks or more (S1) throws a 30 second street party round its building (S2): the building's
    particles burst every 2 seconds or so, party lights hang over its four streets, and, with the traffic on, a crowd
    dances round the block, six party drones loop over it and a bus pulls up to watch (those three live in Traffic).
-   Proxima Pace announces it, with Go to it. A milestone throws its party once a day. Motion on Still shows none of it. */
+   Proxima Pace announces it, with Go to it. A milestone throws its party once a day. Motion on Still shows none of it.
+   An attack's party has parts and a tune of its own (The Attack Celebration, Round 1): it waits until its building is in
+   view, as a push's rocket does, and comes as that rocket writes its version; its Copters set off a burst for each
+   merged task, one after another, then turn round the building in one ring and the crew in another, each Copter lighting
+   the street under it; and the building's leader stands on its grass and waves. */
 const Celebrate = (() => {
   const KEY = 'nullovation-city:celebrate';
   const BURST_MS = 1500, BURST_N = 16, PARTY_EVERY = 2000, MIN_TASKS = 2;
@@ -99,7 +103,10 @@ const Celebrate = (() => {
 
   /* ---------- the street party ---------- */
   let parties = new Map();                                          // project id -> { pid, mid, t0, until, next }
-  let state = (() => { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); return v && typeof v === 'object' && v.ms ? v : { ms: {} }; } catch (e) { return { ms: {} }; } })();
+  /* ms: the day each milestone had its party; wait: project id -> the attack's party it is owed */
+  const load = () => { try { const v = JSON.parse(localStorage.getItem(KEY) || 'null'); if (v && typeof v === 'object' && v.ms) return { ms: v.ms, wait: v.wait && typeof v.wait === 'object' ? v.wait : {} }; } catch (e) { /* nothing kept */ } return { ms: {}, wait: {} }; };
+  let state = load();
+  window.addEventListener('storage', e => { if (e.key === KEY) { state = load(); MapView.kick(); } });   // another tab is owed one, or had it
   const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* this visit only */ } };
   /* A tick anywhere: its particles, and a party when it finished its milestone. */
   function ticked(p, t) {
@@ -116,30 +123,73 @@ const Celebrate = (() => {
     save();
     party(p, m, ts.length);
   }
-  /* An attack over with a task merged throws its street party round its building, as a finished milestone does, the
-     reports' holder saying it (Attack Experience, Round 1, L3; Round 2, M1: none when nothing merged). */
+  /* An attack over with a task merged throws its street party round its building, the reports' holder saying it at once
+     (Attack Experience, Round 1, L3; Round 2, M1: none when nothing merged). The party itself waits in this browser until
+     you would see it (The Attack Celebration, Round 1, W1), one a building: two attacks' tasks burst in the one party. */
   function attackParty(p, a) {
     const n = p && a ? a.tasks.filter(x => x.merged).length : 0;
-    if (n) party(p, { id: 'attack:' + a.id, name: 'The attack' }, n, a);
+    if (!n) return;
+    const m = { id: 'attack:' + a.id, name: 'The attack' };
+    state = load();
+    const had = state.wait[p.id];
+    state.wait[p.id] = { mid: m.id, n: n + (had ? had.n : 0), at: Date.now() };
+    save();
+    MapView.kick();
+    if (typeof Proxima !== 'undefined') Proxima.announce(p, m, n, a);
   }
-  function party(p, m, n, attack = null) {
-    const now = performance.now();
-    if (!Motion.still()) {
-      parties.set(p.id, { pid: p.id, mid: m.id, t0: now, until: now + PARTY_MS, next: now + PARTY_EVERY });
-      if (typeof Traffic !== 'undefined' && Traffic.active() && p.plot) Traffic.party(p.plot.u, p.plot.v, now + PARTY_MS, colorsOf(kindOf(p)));
-      if (typeof Sound !== 'undefined') Sound.party(p, PARTY_MS);             // its cheer and music (0.1.78)
-      MapView.kick();
+  function party(p, m, n) {
+    if (!Motion.still()) start(p, m.id);
+    if (typeof Proxima !== 'undefined') Proxima.announce(p, m, n, null);
+  }
+  /* merged: how many tasks an attack's party has a burst for; 0 for a milestone's. */
+  const BURST_GAP = 420, SALVO_MS = 4600, SALVO_AT = 500;          // the bursts' beat, quicker with many, and when the first goes
+  function start(p, mid, merged = 0) {
+    const now = performance.now(), gap = merged ? Math.min(BURST_GAP, SALVO_MS / merged) : 0, ms = PARTY_MS + merged * gap;
+    parties.set(p.id, { pid: p.id, mid, t0: now, until: now + ms, next: now + (merged ? SALVO_AT + merged * gap + 900 : PARTY_EVERY), merged, gap, done: 0 });
+    if (typeof Traffic !== 'undefined' && Traffic.active() && p.plot) Traffic.party(p.plot.u, p.plot.v, now + ms, colorsOf(kindOf(p)), merged);
+    if (typeof Sound !== 'undefined') Sound.party(p, ms, merged > 0);          // its cheer and music (0.1.78)
+    MapView.kick();
+  }
+  /* The attacks' parties that wait: each starts once its building has been in view a moment and its rocket, when it has
+     one, is up and writing its version. */
+  const SETTLE = 700;
+  const near = new Map();                                           // when each waiting building came into view
+  function begin(now) {
+    for (const pid of Object.keys(state.wait)) {
+      const p = getProject(pid);
+      if (!p || !Rocket.inSight(p)) { near.delete(pid); continue; }
+      if (!near.has(pid)) near.set(pid, now);
+      if (now - near.get(pid) < SETTLE || !Rocket.written(pid, now)) continue;
+      const w = state.wait[pid];
+      near.delete(pid);
+      state = load(); delete state.wait[pid]; save();
+      start(p, w.mid, w.n);
     }
-    if (typeof Proxima !== 'undefined') Proxima.announce(p, m, n, attack);
+  }
+  /* The attack's drones stay by the building for the party that is about to start; one not seen within a few seconds lets
+     them go, and brings drones of its own when it comes. */
+  const HOLD_MS = 12000;
+  const holds = p => { const w = p && state.wait[p.id]; return w && (Date.now() - w.at < HOLD_MS || !Rocket.written(p.id, performance.now())) && !Motion.still() ? w : null; };
+  /* One burst for each merged task, set off by the Copters one after another. */
+  function salvo(p, pt, now) {
+    while (pt.done < pt.merged && now >= pt.t0 + SALVO_AT + pt.done * pt.gap) {
+      const cs = p.plot && typeof Traffic !== 'undefined' && Traffic.active() ? Traffic.copters(p.plot.u, p.plot.v) : [], d = cs[pt.done % (cs.length || 1)];
+      const b = { pid: p.id, t0: now, parts: parts(BURST_N + 2) };
+      if (d) { const [x, y] = MapView.tileToWorld(d.i, d.j); b.at = [x, y - d.alt + 4]; }
+      bursts.push(b);
+      pt.done++;
+    }
   }
   /* Each frame: the bursts that are done go, a party bursts every 2 seconds or so, and ends after 30. True while
      anything is moving. */
   function step(now) {
     if (Motion.still()) { if (bursts.length || parties.size) { bursts = []; parties.clear(); return true; } return false; }
+    begin(now);
     bursts = bursts.filter(b => now - b.t0 < BURST_MS + 120 && getProject(b.pid));
     for (const [id, pt] of [...parties]) {
       const p = getProject(id);
       if (!p || now >= pt.until) { parties.delete(id); continue; }
+      if (pt.merged) salvo(p, pt, now);
       if (now >= pt.next) { bursts.push({ pid: id, t0: now, parts: parts() }); pt.next = now + PARTY_EVERY - 250 + R() * 500; }
     }
     return bursts.length > 0 || parties.size > 0;
@@ -185,8 +235,43 @@ const Celebrate = (() => {
         out.push({ i, j, key: i + j, light: true, box: { x0: Math.min(xa, xb) - 2, x1: Math.max(xa, xb) + 2, y0: Math.min(ya, yb) - POLE - SAG - 2, y1: Math.max(ya, yb) + 2 },
           draw: g => drawString(g, A, B, now, n) });
       });
+      if (pt.merged) lights(p, out);
     }
     return out;
+  }
+  /* Each Copter of an attack's party lights the street under it. Its light is sorted a little farther out than it flies,
+     so the building hides the ones behind it and none falls on its front. */
+  function lights(p, out) {
+    if (typeof Traffic === 'undefined' || !Traffic.active()) return;
+    const { MARGIN, PITCH, S } = WORLD, ci = MARGIN + p.plot.u * PITCH + S / 2, cj = MARGIN + p.plot.v * PITCH + S / 2;
+    Traffic.copters(p.plot.u, p.plot.v).forEach((d, n) => {
+      const [x, y] = MapView.tileToWorld(d.i, d.j), i = ci + (d.i - ci) * 1.5, j = cj + (d.j - cj) * 1.5, c = cone(BULBS[n % BULBS.length], Math.max(8, Math.round(d.alt) - 3));
+      out.push({ i, j, key: i + j, beam: true, box: { x0: x - 12, x1: x + 12, y0: y - d.alt, y1: y + 6 }, draw: g => ArtStyle.put(g, c, x, y) });
+    });
+  }
+  /* A Copter's light h map px tall, widening to a pool on the street: one picture for each color, height and light. */
+  let cones = new Map();
+  function cone(hex, h) {
+    const t = Math.round(Light.t * 10) / 10, key = [hex, h, t].join(), a = 0.2 + 0.2 * t;
+    if (cones.has(key)) return cones.get(key);
+    if (cones.size > 200) cones = new Map();
+    const W = 44, [c, g] = mkCanvas(W, h * 2 + 12), row = (y, w, k) => g.fillRect(W / 2 - w, y, w * 2, k);
+    g.fillStyle = hex;
+    g.globalAlpha = a * 0.75;
+    for (let k = 0; k < h; k++) row(k * 2, Math.round((1 + 9 * k / h) * 2), 2);
+    g.globalAlpha = a + 0.16;
+    for (let q = -10; q <= 10; q++) row(h * 2 + q, Math.round(21 * Math.sqrt(1 - q * q / 108)), 1);
+    ArtStyle.anchor(c, W / 2, h * 2);
+    cones.set(key, c);
+    return c;
+  }
+  /* The building a leader is at the party of, its party's start and its end; null with none (Locals draws it there). */
+  function hosted(id) {
+    for (const pt of parties.values()) {
+      const p = pt.merged ? getProject(pt.pid) : null, l = p && p.plot && leaderOf(p);
+      if (l && l.id === id) return { p, t0: pt.t0, until: pt.until };
+    }
+    return null;
   }
   /* The particles, over everything but the bubbles. geomOf gives a building's place on the map, or null. */
   function drawAir(g, geomOf) {
@@ -195,7 +280,7 @@ const Celebrate = (() => {
     for (const b of bursts) {
       const p = getProject(b.pid), geo = p && geomOf(b.pid);
       if (!geo) continue;
-      drawBurst(g, kindOf(p), b, geo.X, geo.top + 0.42 * (geo.base - geo.top), now);
+      drawBurst(g, kindOf(p), b, ...(b.at || [geo.X, geo.top + 0.42 * (geo.base - geo.top)]), now);
     }
   }
 
@@ -252,6 +337,7 @@ const Celebrate = (() => {
   }
   return {
     ticked, attackParty, burst, burstAt, step, items, drawAir, picker, kindOf, colorsOf, sprite,
+    waiting: () => Object.keys(state.wait).some(id => getProject(id)), holds, hosted,
     busy: () => bursts.length > 0 || parties.size > 0,
     partyOf: id => { const pt = parties.get(id); return pt ? { mid: pt.mid, left: Math.max(0, pt.until - performance.now()) } : null; },
     _test: { partyMs: ms => { PARTY_MS = ms; },
@@ -259,7 +345,7 @@ const Celebrate = (() => {
         const now = performance.now();
         for (const pt of parties.values()) pt.until = now;
         if (typeof Traffic !== 'undefined') for (const pt of Traffic._state().parties.values()) pt.until = now;
-      }, bursts: () => bursts.map(b => ({ pid: b.pid, t0: b.t0, n: b.parts.length })), parties: () => [...parties.keys()],
-      state: () => JSON.parse(JSON.stringify(state)), forget: () => { state = { ms: {} }; save(); }, strings, BURST_MS, MIN_TASKS, defs: () => Object.keys(DEFS) },
+      }, bursts: () => bursts.map(b => ({ pid: b.pid, t0: b.t0, n: b.parts.length, at: b.at || null })), parties: () => [...parties.keys()],
+      state: () => JSON.parse(JSON.stringify(state)), forget: () => { state = { ms: {}, wait: {} }; near.clear(); save(); }, strings, BURST_MS, MIN_TASKS, defs: () => Object.keys(DEFS) },
   };
 })();

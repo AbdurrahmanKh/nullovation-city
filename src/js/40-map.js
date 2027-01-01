@@ -1062,7 +1062,7 @@ const MapView = (() => {
     if (!rest && typeof Traffic !== 'undefined' && Traffic.active()) { if (Traffic.step(t)) dirty = true; due(Traffic.nextIn(t)); }
     if (!rest && Airship.on()) { if (Airship.step(t)) dirty = true; due(Airship.nextIn(t)); }
     if (!rest && typeof Garbage !== 'undefined') { if (Garbage.step(t)) dirty = true; if (Garbage.busy() && !still) due(Garbage.nextIn(t)); }
-    if (typeof Celebrate !== 'undefined' && Celebrate.step(t)) { dirty = true; more = true; }
+    if (typeof Celebrate !== 'undefined') { if (Celebrate.step(t)) { dirty = true; more = true; } else if (Celebrate.waiting() && !held) due(250); }   // an attack's party waits for its building too
     if (typeof Rocket !== 'undefined') { if (Rocket.step(t)) { dirty = true; more = true; } else if (Rocket.waiting() && !held) due(250); }   // a waiting one looks for its building
     if (typeof Lamps !== 'undefined' && Lamps.step(t)) { dirty = true; more = true; }   // a lamp just come on
     if (!rest && typeof Ghosts !== 'undefined') { if (Ghosts.step(t)) dirty = true; if (Ghosts.busy()) due(Ghosts.nextIn(t)); }

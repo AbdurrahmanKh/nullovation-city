@@ -96,6 +96,11 @@ const Rocket = (() => {
   }
   const waiting = () => Object.keys(state.wait).some(pid => getProject(pid));
 
+  /* Whether a building has no rocket still to go, and one in the air has begun to write its version: an attack's street
+     party starts then (49-celebrate.js). */
+  const WRITES = 3600;
+  const written = (pid, t) => !state.wait[pid] && !flights.some(f => f.pid === pid && t - f.t0 < WRITES);
+
   /* ---------- the art, drawn in code at the buildings' pixel size, as the approved mock drew it ---------- */
   /* 19 by 34 building pixels: a rose nose, a white body with a round window and a pink band, three fins, a nozzle. */
   const W = 19, H = 34;
@@ -202,6 +207,6 @@ const Rocket = (() => {
     for (const f of flights) drawOne(g, f, t);
   }
 
-  return { push, step, waiting, drawAir, versionOf, newest,
+  return { push, step, waiting, inSight, written, drawAir, versionOf, newest,
     _test: { flights, waits: () => ({ ...state.wait }), seen: () => [...state.seen], inSight, roof, forget: () => { state = blank(); flights.length = 0; near.clear(); save(); } } };
 })();

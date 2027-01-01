@@ -22,6 +22,7 @@ const Locals = (() => {
   const SPEED = 0.3, PIC = 30.625;                              // tiles a second on a sidewalk; picture pixels a tile, across
   const CAP = 6;                                                // how many are out for no reason at once
   let all = new Map(), lastPlan = 0, skew = 0, wkey = '';
+  const PARTY_P = 1.52, BEAT = 260;                            // at its building's party: its place along the block's loop, in sides, and the beat it waves and hops to
   const clock = () => performance.now() + skew;
   const on = () => typeof Cafe !== 'undefined' && Cafe.built() && ArtStyle.isNew();
   const cafe = () => DB.city.cafe;
@@ -274,6 +275,11 @@ const Locals = (() => {
     if (key !== wkey) { wkey = key; crossCache.clear(); all = new Map(); hideBubbles(); closeCard(); }   // the map or the cafe moved: everyone starts afresh
     const now = clock();
     if (now - lastPlan > 900) { lastPlan = now; plan(now); Cafe.tick(now); }
+    for (const L of all.values()) {
+      const was = L.party;
+      L.party = Celebrate.hosted(L.id);
+      if (was && !L.party && L.where !== 'in') { L.alpha = 0; L.fade = 1; }      // back to where it was
+    }
     for (const L of all.values()) if (L.legs.length || L.fade || (L.goal === 'work' && L.where === 'loop')) advance(L, dt, now);
     think(now);
     if (card) placeCard();
@@ -297,13 +303,25 @@ const Locals = (() => {
     ArtStyle.put(g, img, x, y - hop);
     g.globalAlpha = 1;
   }
+  /* The leader of a building whose attack is over, at its party (The Attack Celebration, Round 1, P5): on the grass by its
+     door, two waves, then two hops, wherever else it was. */
+  function partying(L, l) {
+    const { p, t0, until } = L.party, [i, j] = loopPt(p.plot.u, p.plot.v, PARTY_P * side()), [x, y] = MapView.tileToWorld(i - 0.5, j);
+    const now = performance.now(), b = Math.floor(now / BEAT) % 8, up = b > 4 && b % 2 === 1, frame = b < 4 ? 'wave' + (b % 2) : up ? 'up' : 0;
+    const a = clamp(Math.min(now - t0, until - now) / 600, 0, 1);
+    L.box = { x0: x - 4, x1: x + 4, y0: y - 12, y1: y + 2 };
+    return { kind: 'leader', party: true, i: i + 0.12, j: j + 0.12, key: i + j + 0.3, box: L.box, draw: g => {
+      g.globalAlpha = a; ArtStyle.shadow(g, x, y, 7); ArtStyle.put(g, WalkArt.figure(l, frame), x, y - (up ? 1.5 : 0)); g.globalAlpha = 1;
+    } };
+  }
   /* the leaders on the sidewalks, among the street's people */
   function items() {
     if (!on()) return [];
     const out = [], now = clock();
     for (const L of all.values()) {
-      if (L.where === 'in' || !L.pos || L.pos.x != null) continue;
+      if (!L.party && (L.where === 'in' || !L.pos || L.pos.x != null)) continue;
       const l = getLeader(L.id); if (!l) continue;
+      if (L.party) { out.push(partying(L, l)); continue; }
       const [x, y] = MapView.tileToWorld(L.pos.i, L.pos.j);
       L.box = { x0: x - 4, x1: x + 4, y0: y - 12, y1: y + 2 };
       out.push({ kind: 'leader', i: L.pos.i, j: L.pos.j, key: L.pos.i + L.pos.j, box: L.box, draw: g => draw(g, L, l, x, y, now, null) });
@@ -315,7 +333,7 @@ const Locals = (() => {
     if (!on()) return [];
     const out = [], now = clock(), sp = spots(), s = scene();
     for (const L of all.values()) {
-      if (L.where !== 'pic' || !L.pos) continue;
+      if (L.where !== 'pic' || !L.pos || L.party) continue;
       const l = getLeader(L.id); if (!l) continue;
       const q = !L.legs.length && L.spot != null ? sp[L.spot] : null;
       const [x, y] = q && q.seat ? picWorld(q.x, q.y + 3) : picWorld(L.pos.x, L.pos.y);
@@ -331,7 +349,7 @@ const Locals = (() => {
     if (!on() || !Traffic.active()) return null;
     let best = null;
     for (const L of all.values()) {
-      const b = L.box; if (L.where === 'in' || !b || L.alpha < 0.5) continue;
+      const b = L.box; if (!L.party && (L.where === 'in' || L.alpha < 0.5) || !b) continue;
       if (wx >= b.x0 - 1 && wx <= b.x1 + 1 && wy >= b.y0 - 1 && wy <= b.y1 + 1 && (!best || b.y1 > best.box.y1)) best = L;
     }
     return best;
@@ -387,10 +405,10 @@ const Locals = (() => {
   }
   function think(now) {
     els();
-    if (thinking && (now > thinking.until || !all.get(thinking.id) || !outdoors(all.get(thinking.id)))) { thinking = null; thinkEl.hidden = true; }
+    if (thinking && (now > thinking.until || !all.get(thinking.id) || !outdoors(all.get(thinking.id)) || all.get(thinking.id).party)) { thinking = null; thinkEl.hidden = true; }
     if (thinking || saying) return;
     for (const L of all.values()) {
-      if (!outdoors(L) || now < L.thinkAt || L.alpha < 1 || Cafe.calls(L.id)) continue;
+      if (!outdoors(L) || L.party || now < L.thinkAt || L.alpha < 1 || Cafe.calls(L.id)) continue;
       L.thinkAt = now + rnd(35, 90) * 1000;
       const l = getLeader(L.id), text = l && visible(L) ? thought(l) : '';
       if (!text) continue;
@@ -409,7 +427,7 @@ const Locals = (() => {
     return c.z / c.dpr >= z - 1e-6 && x > 30 && y > 40 && x < wrap.clientWidth - 30 && y < wrap.clientHeight - 20;
   }
   function over(el, L) {
-    if (!L || !L.box || L.where === 'in') { el.style.visibility = 'hidden'; return; }
+    if (!L || !L.box || (L.where === 'in' && !L.party)) { el.style.visibility = 'hidden'; return; }
     const [x, y] = MapView.worldCss((L.box.x0 + L.box.x1) / 2, L.box.y0), wrap = $('#mapWrap');
     el.style.visibility = visible(L) ? '' : 'hidden';
     const w = el.offsetWidth, hh = el.offsetHeight, left = clamp(x - w / 2, 6, Math.max(6, wrap.clientWidth - w - 6));
@@ -446,7 +464,7 @@ const Locals = (() => {
   }
   function placeCard() {
     if (!card || !cardL) return;
-    if (!cardL.box || cardL.where === 'in') { closeCard(); return; }
+    if (!cardL.box || (cardL.where === 'in' && !cardL.party)) { closeCard(); return; }
     const b = cardL.box, [cx, cy] = MapView.worldCss((b.x0 + b.x1) / 2, b.y0);
     const wrap = $('#mapWrap'), cw = card.offsetWidth, ch = card.offsetHeight;
     const left = clamp(cx - cw / 2, 8, Math.max(8, wrap.clientWidth - cw - 8)), top = Math.max(8, cy - ch - 12);
@@ -475,7 +493,7 @@ const Locals = (() => {
     release(ids, now = clock()) { for (const id of ids) { const L = all.get(id); if (L && L.where === 'pic') L.until = now + rnd(12, 45) * 1000; } },
     showing: () => on() && Traffic.active(),
     _test: {
-      list: () => [...all.values()].map(L => ({ id: L.id, where: L.where, goal: L.goal, legs: L.legs.length, spot: L.spot, alpha: L.alpha, pos: L.pos ? { ...L.pos } : null, box: L.box ? { ...L.box } : null, at: L.at ? { ...L.at } : null, talking: L.talking })),
+      list: () => [...all.values()].map(L => ({ id: L.id, where: L.where, goal: L.goal, legs: L.legs.length, spot: L.spot, alpha: L.alpha, pos: L.pos ? { ...L.pos } : null, box: L.box ? { ...L.box } : null, at: L.at ? { ...L.at } : null, talking: L.talking, party: !!L.party })),
       ahead: ms => { skew += ms; }, plan: () => { lastPlan = 0; },
       send: (id, what) => { const L = all.get(id), l = getLeader(id); if (!L || !l) return false; if (what === 'cafe') return goCafe(L); if (what === 'home') goHome(L, l); else if (what === 'stroll') stroll(L, l); else if (what === 'think') L.thinkAt = 0; return true; },
       route, crossings, thought: id => thought(getLeader(id)), thinking: () => (thinking ? { ...thinking, text: $('.lo-text', thinkEl).textContent } : null), saying: () => (saying ? { ...saying } : null),

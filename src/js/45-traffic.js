@@ -475,7 +475,7 @@ const Traffic = (() => {
   /* Under an attack the crew works until it ends, whether or not a thread is at work that second, then loops once and
      flies home (Attack Experience, Round 1, D2: "Stay until it ends"); between merges the threads rest a few seconds,
      and the crew used to fly off and come back. 'work' while one runs, 'done' for 15 seconds after it ends. */
-  const attackMood = p => (typeof Attack !== 'undefined' && Attack.crewMood ? Attack.crewMood(p) : null);
+  const attackMood = p => (Celebrate.holds(p) ? 'work' : typeof Attack !== 'undefined' && Attack.crewMood ? Attack.crewMood(p) : null);   // and until its party starts
   /* An attack's Copters (Attack Experience, Round 1, D1, his words: "I want 4 +2 per task, so an attack could be 12 (max
      is 12) but the attack gets 2 drones from the same type of the ones in the party (the rounded ones)"; Round 2, M1,
      as drawn): 2 for every task in the attack, merged ones too, so their count only grows, 12 drones at most with the
@@ -485,15 +485,21 @@ const Traffic = (() => {
   const ATTACK_MAX = 12;
   function attackCopters() {
     const want = new Map();
-    for (const r of DB.city.drones && typeof Attack !== 'undefined' ? Attack.live() : []) if (r.p.plot) want.set('atk:' + r.p.plot.u + ',' + r.p.plot.v, r);
+    for (const r of DB.city.drones && typeof Attack !== 'undefined' ? Attack.live() : []) if (r.p.plot) want.set('atk:' + r.p.plot.u + ',' + r.p.plot.v, r.a.tasks.length);
+    if (DB.city.drones) for (const p of DB.projects) {          // one just over keeps its Copters until its party starts
+      const w = p.plot && Celebrate.holds(p), key = w && 'atk:' + p.plot.u + ',' + p.plot.v;
+      if (w && !want.has(key)) want.set(key, w.n);
+    }
     for (const d of pdrones) {
       if (!d.atk || d.leaving || want.has(d.key)) continue;
       const pk = pkey(d.u, d.v);
       if (parties.has(pk)) { d.key = pk; d.atk = false; }      // the party took them on
       else { d.leaving = true; d.to = mapEdge(); d.altTo = 120 + Math.round(R() * 16); }
     }
-    for (const [key, r] of want) {
-      const { u, v } = r.p.plot, colors = Celebrate.colorsOf(Celebrate.kindOf(r.p)), most = Math.min(2 * r.a.tasks.length, ATTACK_MAX - CREW);
+    for (const [key, tasks] of want) {
+      const [u, v] = key.slice(4).split(',').map(Number), p = MapView.layout().get(u + ',' + v);
+      if (!p) continue;
+      const colors = Celebrate.colorsOf(Celebrate.kindOf(p)), most = Math.min(2 * tasks, ATTACK_MAX - CREW);
       for (let n = pdrones.filter(d => d.key === key && !d.leaving).length; n < most; n++) {
         const { i, j, alt } = crewStart(u + ',' + v);
         pdrones.push({ key, atk: true, u, v, i, j, color: colors[n % colors.length], ang: (n / most) * Math.PI * 2 + R(), r: 1.7 + R() * 0.9,
@@ -569,10 +575,25 @@ const Traffic = (() => {
   }
   function releaseBus(c) { c.party = null; c.watching = false; if (c.vNorm) c.v = c.vNorm; c.next = null; }
   function startDance(q) { q.mode = 'dance'; q.ph = R(); q.danceBack = R() < 0.25; q.talk = 0; }
-  function party(u, v, until, colors) {
+  /* An attack's party flies in two rings (The Attack Celebration, Round 1, P3): its Copters in one, evenly spaced and all
+     turning together, the crew in a smaller, lower one the other way. r: tiles from the middle; w: radians a second. */
+  const RINGS = { copters: { r: 2.25, w: 0.75, alt: 78 }, crew: { r: 1.75, w: -1, alt: 40 } }, RING_SPEED = 3.4;
+  const ofAttack = key => { const pt = parties.get(key); return !!(pt && pt.attack); };
+  function ring(d, k, n, o, dt, now) {
+    const [ci, cj] = plotMid(d.u, d.v), ang = now / 1000 * o.w + k / n * Math.PI * 2;
+    Object.assign(d, { ang, w: o.w, arriving: false, hold: 0, there: true });
+    towards(d, ci + Math.cos(ang) * o.r, cj + Math.sin(ang) * o.r, RING_SPEED, dt);
+    d.alt += (o.alt + 5 * Math.sin(now / 700 + k / n * Math.PI * 4) - d.alt) * Math.min(1, dt * 2);
+  }
+  /* The Copters over a party's block, those still flying in left out. */
+  function copters(u, v) {
+    const [ci, cj] = plotMid(u, v), key = pkey(u, v);
+    return pdrones.filter(d => d.key === key && !d.leaving && Math.hypot(d.i - ci, d.j - cj) < 3);
+  }
+  function party(u, v, until, colors, attack = 0) {             // attack: how many tasks it merged, 0 for a milestone's
     if (!ready) reset();
     const key = pkey(u, v);
-    parties.set(key, { u, v, until, colors });
+    parties.set(key, { u, v, until, colors, attack });
     let here = 0;                                               // those already on the block dance where they are
     for (const q of people) if (q.u === u && q.v === v && !q.run && !q.leaving && (q.mode === 'walk' || q.mode === 'pause')) { startDance(q); here++; }
     /* the rest walk over from the blocks across its zebras, or step out of its front, up to about 20 in all */
@@ -590,9 +611,10 @@ const Traffic = (() => {
     /* an attack's Copters, over it, stay for its party in place of the party's own (Attack Experience, Round 2, M1) */
     const joining = pdrones.filter(d => d.key === 'atk:' + key && !d.leaving);
     for (const d of joining) { d.key = key; d.atk = false; }
-    for (let k = joining.length; k < PARTY_DRONES; k++) {       // six party drones, in the colors of the building's particles
+    const most = attack ? clamp(2 * attack, PARTY_DRONES, ATTACK_MAX - CREW) : PARTY_DRONES;
+    for (let k = joining.length; k < most; k++) {               // six party drones, in the colors of the building's particles; up to eight for an attack's
       const [i, j] = mapEdge();
-      pdrones.push({ key, u, v, i, j, color: colors[k % colors.length], ang: (k / PARTY_DRONES) * Math.PI * 2, r: 1.3 + R() * 0.9,
+      pdrones.push({ key, u, v, i, j, color: colors[k % colors.length], ang: (k / most) * Math.PI * 2, r: 1.3 + R() * 0.9,
         w: (0.8 + R() * 0.5) * (k % 2 ? -1 : 1), alt: 120 + Math.round(R() * 16), base: 34 + k * 9, sp: 3.2 + R() * 0.6, spin: R() * 5, arriving: true, leaving: false });
     }
     if (DB.city.buses) {                                        // the nearest bus heads over, faster than it drives on its rounds
@@ -613,6 +635,9 @@ const Traffic = (() => {
   }
   function updateParties(dt, now) {
     for (const [k, pt] of [...parties]) if (now >= pt.until) endParty(k);
+    const rings = new Map();                                     // an attack's party: its Copters by block, in their ring
+    for (const d of pdrones) if (!d.leaving && ofAttack(d.key)) { if (!rings.has(d.key)) rings.set(d.key, []); rings.get(d.key).push(d); }
+    for (const list of rings.values()) list.forEach((d, k) => ring(d, k, list.length, RINGS.copters, dt, now));
     for (const d of pdrones) {
       d.spin += dt;
       if (d.leaving) {
@@ -621,6 +646,7 @@ const Traffic = (() => {
         if (dist <= step) d.gone = true; else { d.i += di / dist * step; d.j += dj / dist * step; }
         continue;
       }
+      if (rings.has(d.key)) continue;
       const [ci, cj] = plotMid(d.u, d.v);
       if (d.arriving) {                                         // fly in high, then settle on to the loop
         d.alt += (d.base - d.alt) * Math.min(1, dt * 0.9);
@@ -744,6 +770,7 @@ const Traffic = (() => {
       if (am === 'work') m = m === 'ask' ? 'ask' : 'work'; else if (am && !m) m = am;
       if (m) out.set(k, m);
     }
+    for (const k of parties.keys()) if (ofAttack(k)) out.set(k, 'party');   // in their ring until it ends, whatever Claude is at
     return out;
   }
   function askSpot(d) {                                         // in a row along the building's front, facing you
@@ -752,12 +779,13 @@ const Traffic = (() => {
   }
   function goHome(d, sp) { d.leaving = true; d.to = mapEdge(); d.sp = sp; d.altTo = 120 + Math.round(R() * 16); d.hold = 0; }
   function setMood(d, m) {
-    d.mood = m;
+    d.mood = m; d.ang = null;
     if (m === 'work') { d.hold = R() * 0.6; d.to = aroundPlot(d.u, d.v); d.sp = 0.6 + R() * 0.4; d.altTo = 30 + Math.round(R() * 60); }
     else if (m === 'ask') { d.hold = 0; d.to = askSpot(d); d.sp = 1; d.altTo = 40 + (d.slot % 2) * 8; }
     else if (m === 'done') { const [ci, cj] = plotMid(d.u, d.v); d.ang = Math.atan2(d.j - cj, d.i - ci); d.r = Math.min(2.4, Math.max(1.3, Math.hypot(d.i - ci, d.j - cj))); d.w = 2.2; d.loop = Math.PI * 2; d.hold = 0; d.altTo = 36 + (d.slot % 3) * 8; }
     else if (m === 'fail') { d.to = [d.i, d.j]; d.hold = 3.4 + d.slot * 0.25; d.altTo = Math.max(12, d.alt - 16); }
   }
+  const STAYS = ['work', 'ask', 'party'];                         // the moods a crew stays for
   function crewMoods(t) {                                       // once a second: crews in, their moods, home
     if (t - lastCrew < 1000) return;
     lastCrew = t;
@@ -767,7 +795,7 @@ const Traffic = (() => {
       if (d.leaving) continue;
       /* finishing: they go by themselves; but on the finish loop, Claude at work again calls them back, so a building
          never has two crews (Attack Experience, Round 1: one looping while a new one lifted off, up to 12 drones) */
-      if (d.mood === 'done' || d.mood === 'fail') { const m2 = moods.get(d.plot); if (d.mood === 'done' && (m2 === 'work' || m2 === 'ask')) setMood(d, m2); continue; }
+      if (d.mood === 'done' || d.mood === 'fail') { const m2 = moods.get(d.plot); if (m2 === 'party' || (d.mood === 'done' && (m2 === 'work' || m2 === 'ask'))) setMood(d, m2); continue; }
       const m = moods.get(d.plot);
       if ((m === 'done' || m === 'fail') && !d.there) { d.next = m; continue; }   // still on the way in: they come anyway, and finish once there
       d.next = null;
@@ -775,8 +803,8 @@ const Traffic = (() => {
       else goHome(d, 3 + R() * 0.6);
     }
     for (const [k, m] of moods) {
-      if (m !== 'work' && m !== 'ask') continue;
-      const [u, v] = k.split(',').map(Number), have = cdrones.filter(d => d.plot === k && !d.leaving && (d.mood === 'work' || d.mood === 'ask'));
+      if (!STAYS.includes(m)) continue;
+      const [u, v] = k.split(',').map(Number), have = cdrones.filter(d => d.plot === k && !d.leaving && STAYS.includes(d.mood));
       const taken = new Set(have.map(d => d.slot));
       for (let s = 0; s < CREW && have.length < CREW; s++) {
         if (taken.has(s)) continue;
@@ -787,9 +815,13 @@ const Traffic = (() => {
       }
     }
   }
-  function updateCrewMoods(dt) {
+  function updateCrewMoods(dt, now) {
+    const rings = new Map();
+    for (const d of cdrones) if (d.mood === 'party' && !d.leaving) { if (!rings.has(d.plot)) rings.set(d.plot, []); rings.get(d.plot).push(d); }
+    for (const list of rings.values()) list.forEach((d, k) => ring(d, k, list.length, RINGS.crew, dt, now));
     for (const d of cdrones) {
       d.spin += dt;
+      if (d.mood === 'party' && !d.leaving) { d.altTo = d.alt; continue; }
       d.alt += (d.altTo - d.alt) * Math.min(1, dt * 1.2);
       if (d.leaving) { if (towards(d, ...d.to, d.sp, dt)) d.gone = true; continue; }
       if (d.mood === 'done') {                                  // one loop round the building, then home
@@ -873,7 +905,7 @@ const Traffic = (() => {
       const [x, y] = toW(d.i, d.j), m = d.mood || 'work', hover = d.hold > 0 && d.there && !d.leaving;
       const bob = hover && m !== 'fail' ? half(Math.sin(d.spin * 2.1)) : 0;
       const jx = m === 'fail' && !d.leaving && Math.floor(now / 700) % 2 === 0 ? [0, 0.5, 0, -0.5, 0.5, 0][Math.floor(now / 120) % 6] : 0;   // it sputters
-      ArtStyle.drawDrone(g, 'claude', d.spin, x + jx, y - half(d.alt) + bob, null, ArtStyle.lean(d), hover, { mood: m });
+      ArtStyle.drawDrone(g, 'claude', d.spin, x + jx, y - half(d.alt) + bob, null, ArtStyle.lean(d), hover, { mood: m === 'party' ? 'done' : m });   // mint eyes at the party
     }
     for (const d of pdrones) {
       const [x, y] = toW(d.i, d.j);
@@ -1186,7 +1218,7 @@ const Traffic = (() => {
       for (let k = 1; k <= n; k++) {
         const tk = t - (n - k) * h * 1000;
         updateCars(h, tk); updatePeople(h, tk); updateRiders(h, tk); updateDrones(h);
-        if (fine) { updateCrewMoods(h); updateJobs(h, tk); } else updateCrew(h);
+        if (fine) { updateCrewMoods(h, tk); updateJobs(h, tk); } else updateCrew(h);
         updateParties(h, tk);
       }
       if (fine) crewMoods(t); else crew(t);
@@ -1199,7 +1231,7 @@ const Traffic = (() => {
   const STEP_MAX = 0.0175;
   return {
     /* Still: nothing moves, whatever the button says */
-    active: () => on && !Motion.still(), isOn: () => on, step, nextIn: toBeat, items, reset, party, PALETTE, avenueClear,
+    active: () => on && !Motion.still(), isOn: () => on, step, nextIn: toBeat, items, reset, party, copters, PALETTE, avenueClear,
     drawGround: g => { Parade.drawGround(g); (ArtStyle.isNew() ? drawGroundNew : drawGroundOld)(g); }, drawAir: g => { Parade.drawAir(g); (ArtStyle.isNew() ? drawAirNew : drawAirOld)(g); },
     /* a task ticked: a free Flutter ships it; Claude's update landed: a Copter brings it (new art only) */
     ticked: p => jShip(p), mail: p => jMail(p),

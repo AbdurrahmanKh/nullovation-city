@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.2.6 (2027-01-01)
+
+An attack ends with a street party of its own (his task "The attack celebration is a bit different from normal celeb", The Attack Celebration, Round 1). A milestone's party is as it was.
+- **It waits for you:** the party starts once you see the building, and plays once. The news of it still comes at once.
+- **The rocket first:** after a push the rocket goes up, and the party starts as it writes the version.
+- **A burst for each merged task,** set off by the Copters one after another.
+- **Two rings:** the Copters circle the building one way and the crew the other, and each Copter lights the street under it.
+- **The leader** stands by its door, waves and hops, once the cafe is built.
+- **Music of its own:** a quick march with a fanfare.
+
 ## 1.2.5 (2027-01-01)
 
 The street is lighter, and the map can rest while nobody is at the PC (his task "The City with the traffic is too heavy", Traffic Too Heavy, Round 1). With Traffic on, the city takes about two fifths less of a processor core and looks the same.

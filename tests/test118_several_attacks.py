@@ -180,7 +180,7 @@ with sync_playwright() as p:
     # ---------- one is over while the others run ----------
     ev("() => Attack.open()"); pg.wait_for_timeout(200)
     ok('with none that needs you it shows the one looked at last', shown() == 'Recipe box', tiles())
-    now = ev('() => Date.now()'); party = "(id) => { const p = getProject(id); return Traffic._state().parties.has(p.plot.u + ',' + p.plot.v); }"
+    now = ev('() => Date.now()'); party = "(id) => Celebrate._test.parties().includes(id) || id in Celebrate._test.state().wait"      # on, or waiting for its building to be in view
     view('ga', 'Garden planner', 'garden', {'ga1': {'state': 'merged', 'version': '1.0.1'}, 'ga2': {'state': 'merged', 'version': '1.0.2'}, 'ga3': {'state': 'merged', 'version': '1.0.3'}}, state='finished', ended=now, pushed=True); watch(); pg.wait_for_timeout(300)
     t = tiles()[0]
     ok('one that is over keeps its tile, with a tick, the others going on (M1, row 2)', (t['name'], t['say'], t['n'], t['on']) == ('Garden planner', 'Over, 3 merged', '', False) and shown() == 'Recipe box', (tiles(), toast()))
