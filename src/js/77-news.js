@@ -339,7 +339,7 @@ const News = (() => {
   function endTicked(p) {
     const mine = shownOf(p.id).filter(it => CLAUDE_MOMENTS.has(it.moment) && isTicked(taskFor(p, it)));
     if (!mine.length) return false;
-    const kept = new Set(sayPages(p, false).flatMap(pg => pg.items.map(it => it.id)));
+    const kept = new Set(pagesOf(p, shownOf(p.id), 'say').flatMap(pg => pg.items.map(it => it.id)));
     const ids = mine.filter(it => !kept.has(it.id)).map(it => it.id);
     if (ids.length) readIds(ids);
     return ids.length > 0;
@@ -616,9 +616,10 @@ const News = (() => {
      need you, a task at work with something of theirs on it too (A1b); a conversation at work, or one you answered that
      goes on, is Working; a task handed back with nothing to decide is News (A1a), as the rest. */
   let whole = false;                                         // the tests of every page's words have them in one line everywhere, as until 1.0.45
-  const KINDS = ['you', 'work', 'news'], KIND_NAME = { you: 'Needs you', work: 'Working', news: 'News' };
+  const KIND_NAME = { you: 'Needs you', news: 'News' };      // the bubble's tabs; what works is in the leader's panel alone
   const YOU_TYPES = new Set(['critical', 'approval', 'answer', 'wizard']);
-  const kindOf = pg => (whole ? 'news' : YOU_TYPES.has(pg.type) ? 'you' : atWork(pg) || (convOf(pg) && convOf(pg).moment === 'waiting') ? 'work' : 'news');
+  const isWork = pg => !YOU_TYPES.has(pg.type) && (atWork(pg) || (!!convOf(pg) && convOf(pg).moment === 'waiting'));
+  const kindOf = pg => (whole ? 'news' : YOU_TYPES.has(pg.type) ? 'you' : isWork(pg) ? 'work' : 'news');
   const typeOfItem = it => newsType(it.moment, it.v);
   const rankOf = it => NEWS_TYPE_ORDER.indexOf(typeOfItem(it));
   /* What opens a bubble by itself (the triggers he approved, 0.1.96): Critical, what asks, a round attached, Heads up. */
@@ -751,10 +752,13 @@ const News = (() => {
       || Panel.isOpen() || Confirm.isOpen() || !sayRoom();
   }
   /* ---------- the bubble's pages (0.2.13): an entry for each page, found again by its building and group ---------- */
-  /* A building's pages as News and the bubble have them, from its news not read yet; news: only those holding some. */
+  /* A building's pages as News and the bubble have them, from its news not read yet; news: only those holding some. What
+     Claude works on with nothing for you on it is never one (his task "Remove working from the leader mini panel": "the
+     leaders on the sides only show updates: Needs you and news"): closing it there closed it in the leader's panel too.
+     It comes back as news once Claude hands it back. */
   const shownOf = pid => shown().filter(it => it.pid === pid);
   function sayPages(p, news = true) {
-    const pages = pagesOf(p, shownOf(p.id), 'say');
+    const pages = pagesOf(p, shownOf(p.id), 'say').filter(pg => !isWork(pg));
     return news ? pages.filter(pg => pg.items.length) : pages;
   }
   const rk = type => NEWS_TYPE_ORDER.indexOf(type);
@@ -769,7 +773,8 @@ const News = (() => {
      His task "Show what is working and what needs me on the leader's card": "I should always see if the task is working.
      The idea box with what Claude is thinking, the same one as in the side bar, is good, but I also want a flashing dot,
      or something like the flashing T3". On every page whose conversation is at work, or whose task Claude works on, in
-     all three places: Working, flashing, in the head, and Claude's latest thought in the side bar's bubble by the face. */
+     all three places: Working, flashing, in the head, and Claude's latest thought in the side bar's bubble by the face.
+     In the leader's bubble such a page is one that needs you, or news on a task Claude has gone on with elsewhere. */
   function workOn(p, pg) {
     if (!pg || !pg.type || typeof ClaudeWork === 'undefined') return null;
     const top = pg.top || pg, c = convOf(top), s = c && c.moment === 'working' ? c.s : null;
@@ -779,8 +784,8 @@ const News = (() => {
     return t && typeof T3 !== 'undefined' && T3.isWorking(p, t) ? { s: null, conv: false } : null;
   }
   /* Working, with the T3 mark flashing on the beat of a task's in the lists, or Claude's own mark for a session in a
-     terminal. In News' place on a page that is only news; beside any other type's name, by the mark alone on the narrow
-     status card. */
+     terminal. On the status card in News' place on a page that is only news, and by the mark alone beside any other
+     type's name; in the bubble beside the type's name. */
   function workMark(w, alone) {
     const t3 = !w.s || !w.s.entry || w.s.entry === 't3-code', since = w.s && w.s.since ? ', started ' + relAgo(w.s.since) : '';
     return h('span', { class: 'lc-type lc-work' + (alone ? ' alone' : ''), title: 'Claude is working on it' + since },
@@ -798,15 +803,18 @@ const News = (() => {
      it is drawn again when Claude starts or stops there. */
   function freshIdea() {
     const b = box(), e = bub && bub.list[bub.i], pg = e && resolve(e);
-    if (!b || !pg) return;
+    if (!b || !e) return;
+    if (!pg) { dropCur(b.contains(document.activeElement)); return; }      // Claude went to work on it: it leaves, the focus taken from nowhere else
     const w = workOn(getProject(e.pid), pg), was = $('.lc-idea', b);
     if (!!w !== !!$('.lc-head .lc-work', b) || !!was !== !!(w && w.s && w.s.thought)) { draw(); return; }
     if (was && was.textContent !== w.s.thought) was.replaceWith(ideaEl(w, 'say'));
   }
-  /* An entry's page as it is now, or null once it has nothing left. */
+  /* An entry's page as it is now, or null once it has nothing left. One Claude went to work on stays while you are
+     writing to it in the bubble, so your words keep their box. */
+  const writing = e => { const a = document.activeElement; return !!bub && bub.list[bub.i] === e && !!a && a.id === 'chText-say' && !!a.value.trim(); };
   function resolve(e) {
     const p = e && getProject(e.pid);
-    return p ? sayPages(p, false).find(pg => pg.gk === e.gk) || null : null;
+    return p ? (writing(e) ? pagesOf(p, shownOf(p.id), 'say') : sayPages(p, false)).find(pg => pg.gk === e.gk) || null : null;
   }
   /* What opens by itself: a page holding news that opens by itself and has not shown yet, unless its x took it away. */
   function dueEntries(have = new Set()) {
@@ -868,8 +876,8 @@ const News = (() => {
     const ids = new Set(its.filter(it => !NEWS_ON_SIGHT.has(it.moment) && (!it.seen || !it.popped)).map(it => it.id));
     if (ids.size) edit(() => { for (const x of st.items) if (ids.has(x.id)) { x.seen = true; x.popped = true; } });
   }
-  /* A face: every page its leader has, its news and its conversations with Claude on the buildings it leads (0.1.94,
-     i5), each once. */
+  /* A face: every page its leader has that needs you or is news, its conversations with Claude on the buildings it leads
+     among them (0.1.94, i5), each once. */
   function openFace(k) {
     const list = [];
     for (const p of DB.projects) for (const pg of sayPages(p, false)) if (pg.sp.k === k) list.push(entryOf2(p, pg));
@@ -877,7 +885,7 @@ const News = (() => {
     const sorted = sortEntries(list);
     if (typeof Gus !== 'undefined' && Gus.isSaying()) Gus.hush();
     show(sorted, { auto: false, k });
-    const at = firstOf(['you', 'news', 'work']); if (at > 0) { bub.i = at; draw(); }      // what needs you, else the news its face waits with
+    const at = firstOf(['you', 'news']); if (at > 0) { bub.i = at; draw(); }      // what needs you, else the news its face waits with
     if (typeof Proxima !== 'undefined') Proxima.yieldToGus();       // her bubble goes, and comes back after this one
     const b = box(), first = b && ($('.ld-acts .btn', b) || $('#ldSayMin'));
     if (first) first.focus({ preventScroll: true });
@@ -891,9 +899,9 @@ const News = (() => {
     draw();
     requestAnimationFrame(() => b.classList.add('show'));
   }
-  /* The bubble's pages by tab, as the leader card's: its arrows go through the tab it is on. Tabs show once it holds more
-     than one kind of page. */
-  const kindAt = e => { const pg = e && resolve(e); return pg ? kindOf(pg) : ''; };
+  /* The bubble's pages by tab, Needs you and News: its arrows go through the tab it is on. Tabs show once it holds both. */
+  const tabOf = pg => (kindOf(pg) === 'you' ? 'you' : 'news');
+  const kindAt = e => { const pg = e && resolve(e); return pg ? tabOf(pg) : ''; };
   const firstOf = order => { const ks = bub.list.map(kindAt); return order.map(k => ks.indexOf(k)).find(i => i >= 0) ?? 0; };
   const inTab = () => { const k = kindAt(bub.list[bub.i]); return bub.list.map((e, i) => i).filter(i => kindAt(bub.list[i]) === k); };
   /* Once you act on the bubble it is yours, as one opened from a face. Since 0.1.96 none closes by itself (X2). */
@@ -904,7 +912,7 @@ const News = (() => {
     const e = bub.list[bub.i], p = e && getProject(e.pid), pg = e && resolve(e);
     if (!p || !pg) { dropCur(); return; }
     const sp = pg.sp, mine = inTab(), at = mine.indexOf(bub.i), n = mine.length, ks = bub.list.map(kindAt);
-    e.type = pg.type; bub.kind = kindOf(pg);
+    e.type = pg.type; bub.kind = tabOf(pg);
     const on = b.contains(document.activeElement) ? document.activeElement : null, keep = on && keyOf(on), caret = on && typeof on.selectionStart === 'number' ? on.selectionStart : null;
     seenPg(pg);
     b.style.setProperty('--ld', sp.color);
@@ -913,7 +921,7 @@ const News = (() => {
     const unseen = j => { const x = bub.list[j], q = x && resolve(x); return !!q && unseenPg(q); };
     const dots = [mine.slice(0, at).some(unseen), mine.slice(at + 1).some(unseen)];
     const el = pageEl(p, pg, 'say', { i: at, n, dots, go: d => { hold(); if (d < 0) prev(); else next(); } });
-    if (new Set(ks.filter(Boolean)).size > 1) el.prepend(tabsEl('say', k => ks.filter(x => x === k).length, kindOf(pg), k => { hold(); bub.i = firstOf([k]); draw(); }));
+    if (new Set(ks.filter(Boolean)).size > 1) el.prepend(tabsEl('say', k => ks.filter(x => x === k).length, tabOf(pg), k => { hold(); bub.i = firstOf([k]); draw(); }));
     b.replaceChildren(el);
     T.speak(e.id, voiceKey(sp));
     MapView.light(p.id);
@@ -940,18 +948,18 @@ const News = (() => {
     draw();
   }
   /* The page it shows is done with (its x, or acted on): it goes, and the next one shows; with none left, the bubble
-     closes. */
-  function dropCur() {
+     closes. focus: whether the next one's button takes it, which a field you type in elsewhere keeps. */
+  function dropCur(focus = !document.activeElement || document.activeElement === document.body || box().contains(document.activeElement)) {
     if (!bub) return;
     const kind = bub.kind;
     bub.list.splice(bub.i, 1);
     if (!bub.list.length) { hide(); return; }
-    /* the next page of its tab, else the one before; the tab empty, the first of what needs you, news, or working */
+    /* the next page of its tab, else the one before; the tab empty, the first of what needs you, or news */
     const ks = bub.list.map(kindAt), after = ks.findIndex((k, i) => i >= bub.i && k === kind), before = ks.lastIndexOf(kind);
-    bub.i = after >= 0 ? after : before >= 0 ? before : firstOf(['you', 'news', 'work']);
+    bub.i = after >= 0 ? after : before >= 0 ? before : firstOf(['you', 'news']);
     draw();
     const nb = $('.ld-acts .btn', box()) || $('#ldSayMin');
-    if (nb && !bub.auto) nb.focus({ preventScroll: true });
+    if (focus && bub && nb && !bub.auto) nb.focus({ preventScroll: true });
   }
   /* Minimize, or given way to Gus or Proxima: the bubble goes, and what it held waits in News (X2). */
   function hide() {
@@ -1425,7 +1433,7 @@ const News = (() => {
       if (!bub) return null;
       const i = bub.list.findIndex(e => e.pid === p.id && e.gk === top.gk);
       if (i < 0) return null;
-      const k = kindOf(top), nx = bub.list.slice(i + 1), own = nx.filter(e => kindAt(e) === k);     // the pages of its tab first
+      const k = tabOf(top), nx = bub.list.slice(i + 1), own = nx.filter(e => kindAt(e) === k);     // the pages of its tab first
       return { id: bub.list[i].id, next: [...own, ...nx.filter(e => !own.includes(e))].map(e => e.id), type: top.type };
     }
     const key = where + ':' + p.id, order = drawn.get(key) || [], i = order.findIndex(x => x.gk === top.gk);
@@ -1517,6 +1525,7 @@ const News = (() => {
      0.2.13 a page with anything on it that waits on you is an ask (Round 4, r4). In the leader's panel it is the x on a
      conversation's row, which what waits on you has none of (The Leader's Terminal, Round 2, C1, 9 and 11). */
   function xOut(p, pg, where) {
+    if (where === 'say' && isWork(pg)) { dropCur(); return; }      // gone back to work while you wrote to it: it leaves the bubble, and stays in the panel
     const closed = closeConv(p, pg);
     edit(() => { const now = Date.now(); for (const k of pg.keys) st.hidden[k] = now; });
     if (closed) setTimeout(() => closedToast(p, pg, closed), 0);
@@ -2021,17 +2030,17 @@ const News = (() => {
      ends), its page kept per building while the page stays open, by its group since 0.2.13, so the arrows always move;
      with nothing to say, the leader's greeting. A page shown on a card is seen. */
   const flipAt = new Map(), drawn = new Map();               // drawn: each card's pages as it last showed them, for where a page goes after a click
-  /* Needs you, Working, News, each with its count; Working flashes while it holds any. */
+  /* Needs you and News, each with its count. */
   function tabsEl(where, count, on, pick) {
     const pickAt = k => { pick(k); const b = $('#ldTab-' + where + '-' + k); if (b) b.focus({ preventScroll: true }); };
     return h('div', { class: 'lc-tabs', role: 'tablist', 'aria-label': 'What the leader has', onkeydown: e => {
-      const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, ks = KINDS.filter(count);
+      const d = e.key === 'ArrowLeft' ? -1 : e.key === 'ArrowRight' ? 1 : 0, ks = Object.keys(KIND_NAME).filter(count);
       if (!d) return;
       e.preventDefault(); e.stopPropagation();
       pickAt(ks[(ks.indexOf(on) + d + ks.length) % ks.length]);
-    } }, ...KINDS.map(k => { const n = count(k);
-      return h('button', { id: 'ldTab-' + where + '-' + k, class: 'lc-tab' + (k === 'work' && n ? ' lc-work' : ''), type: 'button', role: 'tab', 'data-k': k, 'aria-selected': String(k === on), tabindex: k === on ? '0' : '-1', disabled: !n,
-        onclick: e => { e.stopPropagation(); pickAt(k); } }, k === 'work' && n ? h('span', { class: 'lc-ticon', 'aria-hidden': 'true', html: iconSvg('t3', 12) }) : null, KIND_NAME[k], h('b', null, String(n))); }));
+    } }, ...Object.keys(KIND_NAME).map(k => { const n = count(k);
+      return h('button', { id: 'ldTab-' + where + '-' + k, class: 'lc-tab', type: 'button', role: 'tab', 'data-k': k, 'aria-selected': String(k === on), tabindex: k === on ? '0' : '-1', disabled: !n,
+        onclick: e => { e.stopPropagation(); pickAt(k); } }, KIND_NAME[k], h('b', null, String(n))); }));
   }
   /* On the map only what needs you shows (his note on A1: "In the city, only what needs me appear ... and a number to
      suggest how many more inside"): the rest is counted in a line at the card's foot, flashing while any of it works,
@@ -2134,7 +2143,7 @@ const News = (() => {
     const wide = say && talk && Chat.can() ? h('button', { id: 'ldSayWide', class: 'icon-btn lc-wide', type: 'button', 'aria-label': 'Open the conversation large', title: 'Open the conversation large (the key left of 1)', html: iconSvg('expand', 12),
       onclick: e => { e.stopPropagation(); hide(); Chat.openPage(p, pg.gk); } }) : null;
     const gap = () => (pager ? h('span', { class: 'lc-xgap', 'aria-hidden': 'true' }) : null);      // a button's place on a page without it, so the arrows never move
-    const news = work && pg.type === 'news';                 // at work and nothing else to say: Working, not News
+    const news = work && !say && pg.type === 'news';         // at work and nothing else to say: Working, not News; the bubble's are News, with the mark beside
     const head = ty || say ? h('div', { class: 'lc-head' }, ty && !news ? h('span', { class: 'lc-type' }, h('span', { class: 'lc-ticon', 'aria-hidden': 'true', html: iconSvg(ty.icon, 14) }), h('b', { class: 'lc-tname' }, ty.name)) : null, work ? workMark(work, news) : null,
       h('span', { class: 'lc-head-end' }, pager, wide || (say && Chat.can() ? gap() : null), mini, x || gap())) : null;
     const bits = [];

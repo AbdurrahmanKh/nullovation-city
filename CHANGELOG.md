@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.11 (2027-01-01)
+
+The leader's bubble shows only what needs you and news (his task "Remove working from the leader mini panel that opens when I click a leader bar to check for news.").
+- **No Working in the bubble:** the small panel a leader's face in News opens has two tabs, Needs you and News. What Claude is only working on is left out, so closing something there no longer closes it in the leader's panel.
+- **Back once handed back:** a conversation is news again when Claude hands it back. A task Claude works on that also asks you something still shows under Needs you.
+- **While you write:** when Claude goes back to work on the conversation open in the bubble, it leaves the bubble, but stays while there are words in its box.
+- **News says News:** news on a task Claude has gone on with in another conversation says News with Working beside it, in place of Working alone.
+- **As before:** the leader's panel keeps its Working group, and the leaders at work stay at the head of News.
+
 ## 1.2.10 (2027-01-01)
 
 The warning that the city's skill on claude.ai is old stays when Claude could not update it (his task "Keep the warning when Claude could not update the skill").

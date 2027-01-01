@@ -114,7 +114,7 @@ with sync_playwright() as p:
         if not nxt.count() or nxt.is_disabled(): break
         nxt.click(); pg.wait_for_timeout(250)
     at = [i for i, t in enumerate(seen) if t.startswith('Claude handed')], [i for i, t in enumerate(seen) if t.startswith('Claude is working')]
-    ok('and in the leader\'s bubble the same', len(at[0]) == 1 and len(at[1]) == 2 and at[0][0] < min(at[1]), seen)
+    ok('and the leader\'s bubble has it after the Heads up, with neither of the two at work', len(seen) == 2 and at == ([1], []), seen)
     js("() => { const m = document.querySelector('#ldSay:not([hidden]) .lc-min'); if (m) m.click(); }"); pg.wait_for_timeout(200)
     ok('its tick is still on the map', signs() == [['claude', '2'], ['done', '']], signs())
     js(f"() => MapView.select('{gp}')"); pg.wait_for_timeout(800)

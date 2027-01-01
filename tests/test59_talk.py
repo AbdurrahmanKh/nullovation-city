@@ -194,6 +194,23 @@ HTMLAnchorElement.prototype.click = function () { const href = this.getAttribute
         ok('the arrows: the one before off at the first, "1 / N" between (0.1.96)', ev("() => document.querySelector('#ldSayPrev').disabled") and ev("() => document.querySelector('#ldSayCount').textContent").startswith('1 / '))
         pg.screenshot(path=str(SHOTS / '593-talk-bubble.png'))
         ev("() => News.hide({ read: false })"); pg.wait_for_timeout(200)
+        # one Claude goes back to work on leaves the bubble, but not while it is being written to there
+        def run(state, **kw):
+            put('s-run.json', {**base, 'session': 's-run', 'thread': 'cli:run', 'state': state, 'cwd': str(other), 'task': '', 'ask': 'Fix the roof', **kw})
+            put('t3/watch.json', {**watch, 'at': int(time.time() * 1000), 'threads': [watch['threads'][0], {**watch['threads'][1], 'status': 'running' if state == 'working' else 'idle'}]})
+            ev("() => { T3.readWatch(); ClaudeWork.pollNow(); }"); pg.wait_for_timeout(600)
+        there = lambda: ev("() => { const b = News._test.bubble(); return !!b && b.gks[b.i] === 'c:s-run'; }")
+        run('done', reply='The roof is on.')
+        ev(f"() => News.openFace(News.speakerOf(getProject('{op}')).k)"); pg.wait_for_timeout(400)
+        ev("() => { for (let i = 0; i < 9 && News._test.bubble().gks[News._test.bubble().i] !== 'c:s-run'; i++) { const n = document.querySelector('#ldSayNext'); if (n && !n.disabled) n.click(); else { const t = document.querySelector('#ldTab-say-news'); if (t) t.click(); } } }"); pg.wait_for_timeout(200)
+        ok('a conversation handed back is in the bubble, with its box', there() and ev("() => !!document.querySelector('#chText-say')"), ev("() => News._test.bubble()"))
+        pg.click('#chText-say'); pg.keyboard.type('And the chimney')
+        run('working')
+        ok('Claude back at work while he writes to it there: it stays, his words in the box', there() and ev("() => [document.activeElement.id, document.activeElement.value]") == ['chText-say', 'And the chimney'], ev("() => News._test.bubble()"))
+        pg.keyboard.press('Control+A'); pg.keyboard.press('Delete'); ev("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(600)
+        run('working', thought='The tiles first.')
+        ok('with nothing typed any more it leaves', not there(), ev("() => News._test.bubble()"))
+        ev("() => News.hide({ read: false })"); pg.wait_for_timeout(200)
         # a leader at work opens the large view on that conversation
         put('s-run.json', {**base, 'session': 's-run', 'thread': 'cli:run', 'state': 'working', 'cwd': str(garden), 'task': '', 'ask': 'Edge the beds'})
         watch['threads'][1]['folder'] = str(garden); watch['at'] = int(time.time() * 1000)
