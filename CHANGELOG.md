@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.2.9 (2027-01-01)
+
+Check what is done gives Claude each task's id (his task "Give the task ids in Check what is done").
+- **Check what is done,** in a leader's commands: each open task is listed with its id, and Claude names the ticks it asks for by it. They reach the right task without Claude looking anything up.
+
 ## 1.2.8 (2027-01-01)
 
 Update with Claude can save the city's skill to claude.ai again. claude.ai turned 0.1.30 down, because a plugin's description is at most 500 characters and it was given the skill's own, 988 long.

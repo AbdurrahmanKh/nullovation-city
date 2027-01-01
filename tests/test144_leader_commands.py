@@ -5,7 +5,7 @@ what it would do there now, and one that cannot run is greyed with why. Start an
 building picked, or the attack that runs there; Archive done tasks puts all of them away with Undo; Start the next task
 sends the next one Claude can do; Check what is done and Suggest new tasks are each a talk of their own, folded to a line.
 On a phone there is Archive done tasks alone. The Claude folder is held in memory."""
-import json
+import json, re
 from playwright.sync_api import sync_playwright
 from testkit import SOME, FILE, ROOT, SH, TEST_CITY, open_settings, close_settings, until
 
@@ -134,7 +134,9 @@ with sync_playwright() as p:
     open_cmds(); pg.click('#chCmd-mid-check'); until(pg, lambda: len(sends()) == 3, 20000)
     doc = sends()[-1]; msg = doc.get('message', '')
     ok('Check what is done goes as a talk of its own, by its name', doc.get('title') == 'Check what is done' and msg.startswith('Project: Garden planner\nLeader: Rosa Field, Head Gardener\n') and 'thread' not in doc, doc)
-    ok('it lists every open task by milestone, an errand said to be left, no done one', '## Open tasks (5)' in msg and '### Launch\n- Save a plan as a file\n- Print a plan' in msg and 'Pick a name' not in msg, msg)
+    ok('it lists every open task by milestone, an errand said to be left, no done one', '## Open tasks (5)' in msg and re.search(r'### Launch\n- Save a plan as a file \[id \S+\]\n- Print a plan \[id \S+\]', msg) and 'Pick a name' not in msg, msg)
+    named = js(f"() => openTasks({P}).map(t => '- ' + t.text + ' [id ' + t.id + ']')")
+    ok('each line carries its task\'s id, which the ticks are asked to name it by', all(x in msg for x in named) and 'taskId' in msg, (named, msg))
     ok('and only looks, asking for the ticks', 'change nothing' in msg and '`done` change' in msg)
     m = on()
     ok('its conversation is open at once, the box ready', [r['name'] for r in m['rows'] if r['key'] == m['on']] == ['“Check what is done”'] and focus() == 'chText-mid' and js("() => [...document.querySelectorAll('#pvLeader .ch-row.mine .ch-text')].map(x => x.textContent.trim())") == ['Check what is done'], (m, focus()))

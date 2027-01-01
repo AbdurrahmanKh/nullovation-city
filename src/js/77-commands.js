@@ -50,7 +50,7 @@ const Commands = (() => {
       '1. Read what each task asks for in the city\'s summary, which the nullovation-city skill finds: its description, its notes and its round. They are listed below.',
       '2. Look for it in the project itself: its files, its history in git, what runs. Only look: change nothing, and start none of them.',
       '3. A task is done only when everything it asks for is there and you saw it. When a part is missing it is half done: say what is left. When you cannot tell from this computer, say so and do not guess.',
-      '4. Send one update with the nullovation-city skill: a `done` change for each task that is done, which asks me to tick it. Nothing else goes in it: no new tasks, no notes, no new descriptions. When none is done, send nothing.',
+      '4. Send one update with the nullovation-city skill: a `done` change for each task that is done, naming it by its id below (`taskId`) with its title, which asks me to tick it. Nothing else goes in it: no new tasks, no notes, no new descriptions. When none is done, send nothing.',
       '5. Reply in a few lines: the done ones, each with where you saw it; the half done ones, each with what is left; then how many are not started.', '',
       '## Open tasks (' + openTasks(p).length + ')'];
     const open = openTasks(p), named = new Set();
@@ -59,7 +59,7 @@ const Commands = (() => {
       if (!ts.length) continue;
       ts.forEach(t => named.add(t.id));
       L.push('', '### ' + (m ? m.name : 'No milestone'));
-      for (const t of ts) L.push('- ' + t.text + (t.shift === 'errand' ? ' (done away from the computer: leave it)' : T3.isWorking(p, t) ? ' (Claude is at work on it now: leave it)' : ''));
+      for (const t of ts) L.push('- ' + t.text + ' [id ' + t.id + ']' + (t.shift === 'errand' ? ' (done away from the computer: leave it)' : T3.isWorking(p, t) ? ' (Claude is at work on it now: leave it)' : ''));
     }
     return L.join('\n');
   }
