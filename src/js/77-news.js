@@ -381,15 +381,15 @@ const News = (() => {
           const task = ClaudeWork.what(p, s);
           if (s.state === 'waiting') {
             const key = 'waiting:' + s.session + ':' + s.since;
-            if (!wasRaised(key)) { raise(p, 'waiting', { task, ...(s.wait ? { wait: s.wait } : {}) }, { session: s.session }, key); moved = true; }
+            if (!wasRaised(key)) { raise(p, 'waiting', { task, ...(s.wait ? { wait: s.wait } : {}) }, { session: s.session, ...tidRef(p, task, s) }, key); moved = true; }
           } else if (s.state === 'failed') {                   // seen on its card or not (0.3.32): seeing is not acting
             const key = 'failed:' + s.session + ':' + s.since;
-            if (!wasRaised(key)) { raise(p, 'failed', { task }, { session: s.session }, key); moved = true; }
+            if (!wasRaised(key)) { raise(p, 'failed', { task }, { session: s.session, ...tidRef(p, task, s) }, key); moved = true; }
           } else if (s.state === 'done') {
             /* every hand-back is news (0.2.13): one said before this turn finished is said again. Until 0.2.12 a
                conversation that handed the same task back twice with no update said only the first. */
             const key = finKey(s);
-            if (!wasRaised(key) || st.raised[key] < s.at) { raise(p, 'finished', { task }, { session: s.session, task: s.task, project: s.project }, key); moved = true; }
+            if (!wasRaised(key) || st.raised[key] < s.at) { raise(p, 'finished', { task }, { session: s.session, task: s.task, project: s.project, ...tidRef(p, task, s) }, key); moved = true; }
           }
         }
         /* waiting is over once the session moves on; an error once it works again. A new turn takes the page over
@@ -469,7 +469,8 @@ const News = (() => {
     if (typeof ClaudeWork === 'undefined') return null;
     let all = ClaudeWork.sessionsOf(p);
     const k = tkey(rep.task), now = Date.now(), rt = repTask(p, rep);
-    const onIt = s => tkey(s.task || s.ask) === k || (!!rt && ClaudeWork.taskOf(p, s) === rt);      // by its name as the copy had it, or by its id
+    /* by its name as the copy had it, or by its id; two copies of one title are told apart by their ids */
+    const onIt = s => (rt && s.task && s.taskId && p.todos.some(t => t.id === s.taskId) ? s.taskId === rt.id : tkey(s.task || s.ask) === k || (!!rt && ClaudeWork.taskOf(p, s) === rt));
     const busy = s => s.state === 'working' || s.state === 'waiting';
     const best = list => [...list].sort((a, b) => busy(b) - busy(a) || b.at - a.at)[0] || null;
     /* An update that names its thread came from the session in that thread, and never from one known to run in another
@@ -558,8 +559,8 @@ const News = (() => {
     if (it) {
       const ids = repsOf(it).filter(r => r.reply === rep.reply).map(r => r.id);
       it.ref.reports = [...ids.filter(id => id !== rep.id), rep.id]; it.ref.report = rep.id;
-      if (!s.task && rep.task) it.v = { ...it.v, task: ownTask(it.v.task, s, repsOf(it)) };
-    } else raise(p, 'finished', { task }, { session: s.session, task: s.task, project: s.project, report: rep.id, reports: [rep.id] }, key);
+      if (!s.task && rep.task) { it.v = { ...it.v, task: ownTask(it.v.task, s, repsOf(it)) }; delete it.ref.tid; Object.assign(it.ref, tidRef(p, it.v.task, s, repsOf(it))); }
+    } else raise(p, 'finished', { task }, { session: s.session, task: s.task, project: s.project, report: rep.id, reports: [rep.id], ...tidRef(p, task, s, [rep]) }, key);
     parted(p, rep, key, ownTask(task, s, [rep]));
   }
   /* On its own, with no finish to sit under: the same pages. */
@@ -1083,24 +1084,39 @@ const News = (() => {
   const voiceKey = sp => 'ld:' + (sp.l ? sp.l.id : WORKER.id);
 
   /* ---------- the line: its task a link that opens it (0.1.60) ---------- */
-  /* The task an item speaks of: the one it names by id, else by its title in the building. */
+  /* The task an item speaks of: the one it names by id, else the one its reports do, else by its title in the building. */
   function taskFor(p, it) {
     const byId = it.ref && it.ref.tid ? p.todos.find(t => t.id === it.ref.tid) : null;
     if (byId) return byId;
     const name = it.ref && it.ref.task || it.v && it.v.task;
-    return name ? taskNamed(p, name) : null;
+    return turnTask(p, name, null, repsOf(it));
   }
   /* A task by the name a line, a finish or an update has for it. That name is as Claude or the copy had it, so the id
      that came with it goes first (findTask): an update that named the task by its id says which task its words mean,
-     and so does a session whose copy gave it, though the task was renamed since, or Claude wrote it a letter off. */
+     and so does a session whose copy gave it, though the task was renamed since, or Claude wrote it a letter off. An id
+     whose task is ticked off or gone says nothing while another task of that very title is open, a repeat's new copy:
+     the last copy's report took the new one's finish for its own, and that finish never showed. */
   function idNamed(p, name) {
     const k = tkey(name);
     if (!k) return '';
-    for (let i = st.reports.length - 1; i >= 0; i--) { const r = st.reports[i]; if (r.tid && r.pid === p.id && tkey(r.task) === k) return r.tid; }
-    const s = typeof ClaudeWork !== 'undefined' ? ClaudeWork.sessionsOf(p).find(x => x.taskId && tkey(x.task) === k) : null;
+    const open = findTask(p, { name: String(name) }, 'open');
+    const past = id => { const t = p.todos.find(x => x.id === id); return !!open && open.id !== id && (!t || t.archived || isTicked(t)); };
+    for (let i = st.reports.length - 1; i >= 0; i--) { const r = st.reports[i]; if (r.tid && r.pid === p.id && tkey(r.task) === k && !past(r.tid)) return r.tid; }
+    const s = typeof ClaudeWork !== 'undefined' ? ClaudeWork.sessionsOf(p).find(x => x.taskId && tkey(x.task) === k && !past(x.taskId)) : null;
     return s ? s.taskId : '';
   }
   const taskNamed = (p, name) => findTask(p, { id: idNamed(p, name), name: String(name) }, 'any');
+  /* The task a turn of Claude's is about, called name: by the id its session's copy gave, else the id its own updates
+     gave with that name, and only then by the name, which a repeat's copies share. */
+  function turnTask(p, name, s = null, reps = []) {
+    const own = s && s.task && s.taskId ? p.todos.find(t => t.id === s.taskId) : null;
+    if (own) return own;
+    if (!name) return null;
+    const r = reps.find(x => x.tid && tkey(x.task) === tkey(name));
+    return r ? findTask(p, { id: r.tid, name: String(name) }, 'any') : taskNamed(p, name);
+  }
+  /* That task's id, for a piece of news to keep: a copy made later never takes it. */
+  const tidRef = (p, name, s, reps = []) => { const t = turnTask(p, name, s, reps); return t ? { tid: t.id } : {}; };
   /* The task an update reports on: by the id it named, kept on its report. */
   const repTask = (p, rep) => (rep && (rep.tid || rep.task) ? findTask(p, { id: rep.tid || idNamed(p, rep.task), name: rep.task }, 'any') : null);
   /* A line as nodes: the words, and the task in its own color, a click opening it in its project. From the bubble,
@@ -1562,7 +1578,7 @@ const News = (() => {
   function convPage(p, { moment, v, s, it = null, reps = [] }) {
     /* a session with no task is named as it is now (F3): its thread's title once the watcher sees it */
     const named = s && !s.task && typeof ClaudeWork !== 'undefined' ? ClaudeWork.what(p, s) : v.task;
-    const task = ownTask(named, s, reps), t = taskNamed(p, task) || (s && (s.task || s.ask) ? taskNamed(p, s.task || s.ask) : null);
+    const task = ownTask(named, s, reps), t = (it && taskFor(p, it)) || turnTask(p, task, s, reps) || (s && (s.task || s.ask) ? taskNamed(p, s.task || s.ask) : null);
     const w = watchedOf(p, s), asking = !!(w && w.asks && w.asks[0] && w.asks[0].questions && w.asks[0].questions.length);
     /* once you answered, the page says so and is News, not Your Answer, until the watcher or the hooks say Claude
        moved on (UX inspection, F16.3): it said Claude waits for you over "Answered: ... Waiting for Claude." */
@@ -1631,11 +1647,11 @@ const News = (() => {
   }
   /* Need Approval: what Claude asks first, every change of a finish on one page (M2), each in a box of its own with its
      buttons. */
-  function asksPage(p, names, reps, own, key, it = null) {
+  function asksPage(p, names, reps, own, key, it = null, ownT = null) {
     const opens = () => { const all = names.map(entryOf).filter(Boolean).flatMap(e => ClaudeInbox.askIdx(e).map(i => ({ e, i }))), isC = x => x.e.changes[x.i].do === 'commit';
       return [...all.filter(isC), ...all.filter(x => !isC(x))]; };      // a commit before a tick (A3)
     const o0 = opens(), one = o0.length === 1 ? o0[0].e.changes[o0[0].i] : null;
-    const t = own ? taskNamed(p, own) : one ? findTask(p, taskRef(one), 'any') : null;
+    const t = own ? ownT : one ? findTask(p, taskRef(one), 'any') : null;
     /* its news, wherever it was said: under this turn's finish, an earlier one's (0.2.13, C2: it still waits), or alone */
     const said = st.items.filter(x => x.pid === p.id && x.moment === 'asks' && entriesOf(x).some(n => names.includes(n))).map(x => x.key);
     const pg = mkPage(p, { keys: [key, ...names.map(n => 'asks:' + n), ...said, it ? it.key : ''], it, moment: 'asks', type: 'approval', t, reps });
@@ -1669,8 +1685,7 @@ const News = (() => {
   /* Attachment: what Claude added, each whole (One Leader Card, Round 1, C1: "the full clickable note, then [Delete]"):
      a note as it shows under a task's description, a task and a link by name, each with Delete; every update of a
      finish on one page (M2). */
-  function addedPage(p, reps, own, key, it = null) {
-    const t = own ? taskNamed(p, own) : null;
+  function addedPage(p, reps, t, key, it = null) {
     const merged = () => { const live = reps.filter(r => r.add && addLive(p, r.add));
       if (!live.length) return null;
       const uniq = list => list.filter((id, i) => list.indexOf(id) === i), notes = uniq(live.flatMap(r => r.add.notes));
@@ -1787,11 +1802,12 @@ const News = (() => {
   /* The pages of a turn's updates (or one update on its own), one per type (M2): what asks, each round, what it added.
      key names the turn: its finish, or its session while it works, or the update. old are the conversation's earlier
      turns (0.2.13, Round 4, C2 and C2a): what they ask still waits, and so does a round whose Done is still to press;
-     what they added has left. A round Done was pressed for has gone. */
-  function repPages(p, reps, own, key, old = []) {
+     what they added has left. A round Done was pressed for has gone. own is the name the turn has for its task, t the
+     task itself. */
+  function repPages(p, reps, own, t, key, old = []) {
     const out = [], all = [...reps, ...old];
     const names = all.map(r => r.entry).filter((n, i, a) => n && a.indexOf(n) === i).filter(n => { const e = entryOf(n); return !!e && ClaudeInbox.askIdx(e).length > 0; });
-    if (names.length) out.push(asksPage(p, names, all.filter(r => names.includes(r.entry)), own, 'asks:' + key));
+    if (names.length) out.push(asksPage(p, names, all.filter(r => names.includes(r.entry)), own, 'asks:' + key, null, t));
     const rounds = (list, still) => { for (const rep of list) for (const r of rep.rounds) {
       const t = p.todos.find(x => x.id === r.tid);
       if (!t || !t.round || t.round.title !== r.title || roundDone(t) || isLater(t) || out.some(x => x.moment === 'round' && x.t === t)) continue;   // taken off, another round since, Done or Later
@@ -1799,7 +1815,7 @@ const News = (() => {
     } };
     rounds(reps, false); rounds(old, true);
     const adds = reps.filter(r => r.add && addLive(p, r.add));
-    if (adds.length) out.push(addedPage(p, adds, own, 'added:' + key));
+    if (adds.length) out.push(addedPage(p, adds, t, 'added:' + key));
     return out;
   }
   /* Any other piece of news: its line, and its buttons. No Check T3 on them since The Leader's Terminal (Round 2, M3, 16
@@ -1829,8 +1845,8 @@ const News = (() => {
       const s = sessOf(p, it.ref.session);
       return convPage(p, { moment: it.moment, v: it.v, s, it, reps: it.moment === 'finished' ? repsOf(it).filter(r => !builtAt(p, r)) : [] });
     }
-    if (it.moment === 'asks' && entriesOf(it).length) return asksPage(p, entriesOf(it), entriesOf(it).map(n => [...st.reports].reverse().find(r => r.entry === n)).filter(Boolean), it.v.task || '', it.key, it);
-    if (it.moment === 'added') return addedPage(p, addRepsOf(it), it.v.task || '', it.key, it);
+    if (it.moment === 'asks' && entriesOf(it).length) return asksPage(p, entriesOf(it), entriesOf(it).map(n => [...st.reports].reverse().find(r => r.entry === n)).filter(Boolean), it.v.task || '', it.key, it, taskFor(p, it));
+    if (it.moment === 'added') return addedPage(p, addRepsOf(it), taskFor(p, it), it.key, it);
     if (it.moment === 'round') return roundPage(p, reportOf(it.ref.report), taskFor(p, it), it);
     /* your answers bring the round's own page back, unread, with them counted in it (0.2.16, A1: one message that grows) */
     if (it.moment === 'answers') return roundPage(p, null, taskFor(p, it), null, it);
@@ -1908,14 +1924,14 @@ const News = (() => {
       const old = st.reports.filter(r => r.sid === x.s.session && !r.alone && !cur.includes(r) && itsOwn(r));
       const own = ownTask(x.v.task, x.s, cur), key = x.moment === 'finished' ? finKey(x.s) : 'held:' + x.s.session;
       const g = conv('c:' + x.s.session, convPage(p, { moment: x.moment, v: x.v, s: x.s, reps: cur }));
-      for (const pg of repPages(p, cur, own, key, old)) put(g.gk, pg);
+      for (const pg of repPages(p, cur, own, turnTask(p, own, x.s, cur), key, old)) put(g.gk, pg);
       sayReps(cur); sayReps(old);
     }
     /* a finish whose session the city no longer sees: its updates' pages from it */
     for (const it of items) {
       if (it.moment !== 'finished' || inVoice(it.ref.session)) continue;
       const g = conv('c:' + it.ref.session, pageOfItem(p, it)), reps = repsOf(it).filter(itsOwn);
-      if (reps.length && !reps.some(r => said.has(r.id))) { for (const pg of repPages(p, reps, it.v.task, it.key)) put(g.gk, pg); sayReps(reps); }
+      if (reps.length && !reps.some(r => said.has(r.id))) { for (const pg of repPages(p, reps, it.v.task, taskFor(p, it), it.key)) put(g.gk, pg); sayReps(reps); }
     }
     const byTask = t => (t && convs.find(g => g.t === t)) || null;
     /* what the merges sent about a task, on the page of the conversation that built it */
@@ -1923,7 +1939,7 @@ const News = (() => {
       const own = rep.pid === p.id && !said.has(rep.id) ? builtAt(p, rep) : null;
       if (!own) continue;
       const g = convs.find(x => sureThread(p, x.conv.s) === own.th.id) || byTask(own.t);
-      for (const pg of repPages(p, [rep], own.t.text, 'm:' + rep.id)) put(g ? g.gk : 'u:' + own.t.id, pg);
+      for (const pg of repPages(p, [rep], own.t.text, own.t, 'm:' + rep.id)) put(g ? g.gk : 'u:' + own.t.id, pg);
       sayReps([rep]);
     }
     for (const it of items) {
@@ -1949,7 +1965,7 @@ const News = (() => {
     for (const e of (typeof ClaudeInbox !== 'undefined' ? ClaudeInbox.pending().filter(x => tkey(x.project) === tkey(p.name)) : [])) {
       if (said.has('e:' + e.name) || !ClaudeInbox.askIdx(e).length) continue;
       const rep = [...st.reports].reverse().find(r => r.entry === e.name) || null;
-      const pg = asksPage(p, [e.name], rep ? [rep] : [], rep ? rep.task : '', 'asks:' + e.name);
+      const pg = asksPage(p, [e.name], rep ? [rep] : [], rep ? rep.task : '', 'asks:' + e.name, null, repTask(p, rep));
       const g = (rep && rep.sid && groups.get('c:' + rep.sid)) || byTask(pg.t);
       put(g ? g.gk : 'u:' + (pg.t ? pg.t.id : 'e:' + e.name), pg);
     }

@@ -319,6 +319,42 @@ with sync_playwright() as p:
     js("() => { const b = document.querySelector('#ldSay .b-claude-tick'); if (b) b.click(); }"); pg.wait_for_timeout(600)
     ok('Tick it there ticks the task off', task('a')['done'], task('a'))
 
+    # ---------- a repeat's new copy finishes while the last copy's report is still kept (his task "Show the news when a
+    # repeating task's new copy is finished"): the same title, the last one ticked off and in the archive ----------
+    R = 'Water the tomatoes'
+    def copies(sess_id, reported=True):
+        """The last copy's report and its tick, then the new copy's finish, by hooks that keep the id or not."""
+        js("() => { for (const k of [...window.__cf.keys()]) window.__cf.delete(k); for (const k of [...window.__sub.keys()]) if (k.startsWith('inbox/pending/')) window.__sub.delete(k); News._test.forget(); MapView.deselect(); }")
+        js(f"""() => {{ const p = getProject('{gp}'), m = p.milestones[0].id; p.todos = p.todos.filter(t => !t.id.startsWith('t_rep'));
+          p.todos.push({{ id: 't_rep1', text: '{R}', description: '', done: false, doneAt: null, due: null, milestoneId: m }}); changed(p, {{ touch: false }}); }}""")
+        send([{'do': 'add-note', 'kind': 'decision', 'task': R, 'taskId': 't_rep1', 'title': 'Important decisions', 'text': '1. At dawn'}], task=R, taskId='t_rep1')
+        js(f"""() => {{ const p = getProject('{gp}'), t = p.todos.find(t => t.id === 't_rep1'); t.done = true; t.doneAt = Date.now(); t.archived = true; t.archivedAt = Date.now();
+          p.todos.push({{ id: 't_rep2', text: '{R}', description: '', done: false, doneAt: null, due: null, milestoneId: t.milestoneId }}); changed(p, {{ touch: false }}); News.redraw(); }}""")
+        js(S('r2', 'working', 0, task=R, project='Garden planner', ask='# Task: ' + R, **({'taskId': sess_id} if sess_id else {})))
+        js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(300)
+        if reported: send([{'do': 'done', 'task': R, 'taskId': 't_rep2'}], task=R, taskId='t_rep2')
+        js(S('r2', 'done', 0, task=R, project='Garden planner', ask='# Task: ' + R, reply='Watered.', **({'taskId': sess_id} if sess_id else {})))
+        js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(500)
+    def finish():
+        """The new copy's finish: kept as news, and its page, with the id of the task it is about."""
+        return js(f"""() => {{ const p = getProject('{gp}'), pg = News.pagesFor(p).find(x => x.gk === 'c:r2');
+          return {{ kept: News._test.state().items.some(x => x.moment === 'finished' && x.ref.session === 'r2'), said: News._test.say('{gp}').some(x => x.gk === 'c:r2'), tid: pg && pg.t ? pg.t.id : '', tick: !!pg && (pg.subs || []).some(x => x.moment === 'asks') }}; }}""")
+    copies('t_rep2', reported=False)
+    f = finish()
+    ok('a new copy\'s finish shows though the last copy of its title, archived, was reported on', f['kept'] and f['said'] and f['tid'] == 't_rep2', f)
+    copies('t_rep2')
+    f = finish()
+    ok('and so it does with an update of its own, its tick on the same page', f['kept'] and f['said'] and f['tid'] == 't_rep2' and f['tick'], f)
+    copies('', reported=False)
+    f = finish()
+    ok('and with hooks that keep no id, by the open copy of that title', f['kept'] and f['said'] and f['tid'] == 't_rep2', f)
+    copies('t_rep2', reported=False)
+    js(f"""() => {{ const p = getProject('{gp}'), t = p.todos.find(t => t.id === 't_rep2'); tickTask(p, t); t.archived = true; t.archivedAt = Date.now();
+      p.todos.push({{ id: 't_rep3', text: '{R}', description: '', done: false, doneAt: null, due: null, milestoneId: t.milestoneId }}); changed(p, {{ touch: false }}); News.redraw(); }}""")
+    js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(400)
+    f = finish()
+    ok('ticked off in its turn, its finish is over, and never passes to the copy after it', not f['kept'] and not f['said'] and f['tid'] != 't_rep3', f)
+
     bad = [e for e in errors if 'favicon' not in e]
     ok('no console errors', not bad, bad[:5])
     b.close()

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.14 (2027-01-01)
+
+The finish of a repeating task's new copy shows in News (his task "Show the news when a repeating task's new copy is finished").
+- **News** finds the task of a finish, an OK and what Claude added by the id of Claude's own conversation, then of its own updates, and by title only when there is no id. The last copy's report no longer hides the new copy's finish.
+- **A finish keeps its task's id,** so it never passes to a copy made later.
+- **An update** goes under the finish of the copy it names, when two copies share a title.
+
 ## 1.2.13 (2027-01-01)
 
 An update stays on the ticked copy of a repeating task (his task "Keep an update on the right copy of a repeating task").
