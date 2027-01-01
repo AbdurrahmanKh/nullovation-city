@@ -377,6 +377,10 @@ with sync_playwright() as p:
         except Exception: return False
     ev(f"() => {{ const p = getProject('{gp}'); tickTask(p, p.todos[0]); changed(p); }}")
     ok('a tick on the PC shows on the phone', wait(B, f"() => getProject('{gp}').todos[0].done === true"))
+    # what Claude's inbox waits on: whether the shared copy may hold something this city has not taken in since a moment
+    since = ev("() => Date.now()")
+    ok('the shared copy may hold something since a moment until the city has looked at it again', ev(f"() => Sync.mayHold({since} + 60000)") is True)
+    ok('and not once it has', wait(A, f"() => !Sync.mayHold({since})"))
     evb(f"() => {{ const p = getProject('{gp}'); p.todos[1].text = 'Save the plan as a file'; changed(p); }}")
     ok('a task renamed on the phone shows on the PC', wait(A, f"() => getProject('{gp}').todos[1].text === 'Save the plan as a file'"))
     ok('its Done line came too', evb(f"() => getProject('{gp}').activity.some(e => e.text === 'Done: Draw the beds on a grid')"))
@@ -535,6 +539,7 @@ with sync_playwright() as p:
     # ---------- Pause and Disconnect ----------
     open_settings(A, 'saving')
     A.click('#btnSyncPause')
+    ok('paused, it waits on nothing', ev("() => Sync.mayHold(Date.now() + 60000)") is False)
     ok('paused, the city says so under the logo, with Resume, in a calm line, not red (M7)', 'calm' in A.get_attribute('#syncAlert', 'class') and ev("() => getComputedStyle(document.querySelector('#syncAlert')).backgroundColor") != 'rgb(58, 20, 38)')
     ok('Pause leaves the focus on Resume sync, in its place (f3)', ev("() => document.activeElement.id") == 'btnSyncResume', ev("() => document.activeElement.id"))
     A.screenshot(path=str(SH / '467-sync-paused.png'))

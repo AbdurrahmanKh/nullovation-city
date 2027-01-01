@@ -448,7 +448,7 @@ const Sync = (() => {
   const isWriter = () => { const w = writer(); return !!w && w.id === TAB; };
 
   /* ---------- the state, and running ---------- */
-  let state = 'off', problem = '', newer = '', msg = null, lastChecked = 0, netSince = 0, netKind = '', checkedRepo = false;
+  let state = 'off', problem = '', newer = '', msg = null, lastChecked = 0, takenAt = 0, netSince = 0, netKind = '', checkedRepo = false;
   let running = false, again = false, deferred = false, hold = false, sentAt = 0, sendTimer = null, lastEtag = '', lastHead = '';
   let newerHead = '';                                  // the commit a newer city wrote, not read again until another comes
   let gen = 1, cleanGen = 0, sends = 0, refusals = 0, receives = 0;   // gen counts this city's changes; cleanGen, the last one the shared copy has
@@ -499,6 +499,7 @@ const Sync = (() => {
       checkedRepo = true;
     }
     for (let attempt = 0; attempt <= T.retry.length; attempt++) {
+      const asked = Date.now();
       const hd = await head(c, attempt > 0);
       lastChecked = Date.now(); netSince = 0;
       if (problem === 'newer' && hd === newerHead) { render(); return; }
@@ -506,6 +507,7 @@ const Sync = (() => {
         if (busyHere()) { deferred = true; render(); return; }
         if (!(await moving('in', () => receive(c, hd)))) { render(); return; }
       }
+      takenAt = asked;                                     // the city holds the shared copy as it was then
       persistSoon.flush();
       const g = gen;
       if (cleanGen === g) { render(); return; }            // nothing changed here since the shared copy had it all
@@ -794,6 +796,9 @@ const Sync = (() => {
     try { localStorage.setItem(ART_KEY, JSON.stringify({ id, gone, at: Date.now(), n: Math.random() })); localStorage.removeItem(ART_KEY); } catch (e) { /* this tab only */ }   // heard by the other tabs, kept by none
   }
 
+  /* Whether the shared copy may hold something this city has not taken in since `since`: Claude's inbox waits on it for
+     a task the city does not have yet. Not while Sync is paused or stopped, or another tab does the syncing. */
+  const mayHold = since => { const c = cfg(); return !!c && !c.paused && !problem && state !== 'standby' && takenAt < since; };
   /* persistNow tells of every save: a change of this city's, sent 3 seconds after the last one. */
   function changed() {
     gen++;
@@ -832,7 +837,7 @@ const Sync = (() => {
     if (cfg()) setTimeout(run, 400);
   }
 
-  return { init, render, changed, artChanged, connected: () => !!cfg(), state: () => state, moves: () => ({ going, n: goes, dir: lastGo }),
+  return { init, render, changed, artChanged, mayHold, connected: () => !!cfg(), state: () => state, moves: () => ({ going, n: goes, dir: lastGo }),
     _test: {
       fast: () => { T = { check: 700, send: 250, stale: 4000, offline: 2500, retry: [150, 300, 600] }; },
       api: url => { testApi = url; editCfg(c => { c.api = url; }); },

@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.15 (2027-01-01)
+
+An update from Claude gets through when the city's summary is old (his task "Let an update through when the city's summary is old"). The city writes the summary only while it is open, so a task added since on the phone was refused as not there.
+- **The update checker:** once the summary is more than 10 minutes old, a task id it does not have is a warning in place of a refusal, and the update is sent with that id as written.
+- **Claude's inbox:** an update naming a task the city does not have waits until Sync has taken in the shared copy, so a round or a note for a task added on the phone is not left out. Other updates go on past it.
+- **The city's skill** is 0.1.32.
+
 ## 1.2.14 (2027-01-01)
 
 The finish of a repeating task's new copy shows in News (his task "Show the news when a repeating task's new copy is finished").

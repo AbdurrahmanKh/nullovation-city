@@ -11,9 +11,13 @@ a task then always lands in the task's own conversation.
 An id that was given is never written over: a ticked or archived copy of a repeating task keeps its own, and never
 hands its tick or its note to the open copy of the same title.
 
+His task "Let an update through when the city's summary is old": the city writes the summary only while it is open, so
+once it is old the checker only warns of an id it does not have, a task added since on the phone perhaps, and the city
+keeps that update in its inbox until Sync has caught up.
+
 The checker and the hooks run in a home folder made for the pass; the city opens with a Claude folder held in memory, as
 in test24."""
-import importlib.util, json, os, pathlib, subprocess, sys
+import importlib.util, json, os, pathlib, subprocess, sys, time
 from playwright.sync_api import sync_playwright
 from testkit import FILE, ROOT, SKILLS, DATA, TEST_CITY, open_settings, close_settings, work_dir, until, large
 
@@ -115,12 +119,40 @@ rc, out = check([{'do': 'attack-groups', 'groups': [g('A', {'task': BEDS, 'taskI
 ok('one task named two ways is still in two waves', rc == 1 and 'ERROR' in out, out)
 rc, out = check([{'do': 'attack-groups', 'groups': [g('A', {'task': 'A task of another building', 'taskId': 't_else'})]}])
 ok('and one the city does not have is refused', rc == 1 and 'ERROR' in out, out)
+# ---------- a summary from a while ago: the city is closed, and a task was added on the phone ----------
+def aged(minutes):
+    summary(); t = time.time() - minutes * 60
+    os.utime(city / 'city' / 'summary.json', (t, t))
+aged(3)
+rc, out = check(tick(task='Fix the gate', taskId='t_phone'), send=True)
+ok('with a summary a few minutes old, an id it does not have is still refused', rc == 1 and 'ERROR' in out and not sent(), out)
+aged(180)
+rc, out = check(tick(task='Fix the gate', taskId='t_phone'), send=True, task='Fix the gate', taskId='t_phone')
+got = sent()
+ok('once it is old, the id is only warned of, once, and the update sent as written', rc == 0 and out.count('WARNING:') == 1 and 't_phone' in out and got
+   and got[0]['taskId'] == 't_phone' and got[0]['changes'][0] == {'do': 'done', 'task': 'Fix the gate', 'taskId': 't_phone'}, (out, got))
+rc, out = check([{'do': 'add-round', 'taskId': 't_phone', 'file': 'gate-round1.json'}, {'do': 'add-note', 'kind': 'mocks', 'taskId': 't_phone', 'title': 'Mocks', 'text': '1. gate-mock.html'}], send=True)
+got = sent()
+ok('a round and a task\'s note for it go too', rc == 0 and got and [c['taskId'] for c in got[0]['changes']] == ['t_phone', 't_phone'], (out, got))
+rc, out = check(tick(task=SAVE, taskId='t_phone'), send=True)
+got = sent()
+ok('another task of the same title never takes the id\'s place', rc == 0 and got and got[0]['changes'][0]['taskId'] == 't_phone', (out, got))
+rc, out = check(tick(task=BEDS), send=True)
+got = sent()
+ok('a task the old summary has still gets its id written in, with no warning', rc == 0 and 'WARNING:' not in out and got and got[0]['changes'][0]['taskId'] == 't_beds', (out, got))
+rc, out = check(tick(task='Fix the gate'), send=True)
+ok('a title alone that it does not have is refused, however old', rc == 1 and 'ERROR' in out and not sent(), out)
+rc, out = check(tick(taskId='t_phone'), send=True, project='Garden planer')
+ok('and so is a project it does not have', rc == 1 and 'ERROR' in out and not sent(), out)
+summary()
+
 (city / 'city' / 'summary.json').unlink()
 rc, out = check(tick(task='Anything at all', taskId='t_any'), project='Any project')
 ok('with no summary to read, nothing is refused for not being there', rc == 0, out)
 (home / '.claude' / 'nullovation-city.json').unlink()
 rc, out = check([{'do': 'attack-groups', 'groups': [g('A', {'task': 'One', 'taskId': 't_1'}), g('B', {'task': 'Two', 'after': ['t_1'], 'why': 'x'})]}])
 ok('and a row that gives both ties its id to its title, so a wait by id is still met', rc == 0, out)
+
 
 # ---------- the watcher: its messages about a task give its id, and it reads the summary by it ----------
 HELPER = ROOT / 'src' / 'setup' / 'nullovation-t3-links.py'
@@ -279,6 +311,27 @@ with sync_playwright() as p:
                                             {'name': 'Then', 'needs': 'It waters what was sown.', 'tasks': [{'task': T['b'], 'after': [ID['a']], 'why': 'it waters them'}]}]}])
     plan = js(f"() => JSON.parse(JSON.stringify(getProject('{gp}').attackPlan || null))")
     ok('waves take a task by its id, and what it waits for by id', plan and [[t['id'] for t in w['tasks']] for w in plan['waves']] == [[ID['a']], [ID['b']]] and plan['waves'][1]['tasks'][0].get('after') == [ID['a']], plan)
+
+    # ---------- a task added on the phone: its update waits for Sync to bring it ----------
+    js("() => { window.__may = Sync.mayHold; Sync.mayHold = () => true; }")
+    here = lambda where, f: js(f"() => window.__sub.has('{where}/{f}')")
+    f = send([{'do': 'add-note', 'kind': 'decision', 'taskId': 't_phone168', 'title': 'Important decisions', 'text': '1. A latch, not a lock'},
+              {'do': 'done', 'taskId': 't_phone168'}])
+    ok('an update naming a task the city does not have waits in the inbox while Sync may bring it', here('inbox', f) and not here('inbox/done', f) and not asks(), asks())
+    f2 = send([{'do': 'done', 'taskId': ID['b']}])
+    ok('and holds back no other update', here('inbox/done', f2) and [x['id'] for x in asks()] == [ID['b']], asks())
+    js(f"() => {{ const p = getProject('{gp}'); p.todos.push({{ id: 't_phone168', text: 'Fix the gate', description: '', done: false, doneAt: null, due: null, milestoneId: p.milestones[0].id }}); changed(p, {{ touch: false }}); }}")
+    js("() => ClaudeWork.pollNow()"); pg.wait_for_timeout(400)
+    notes = js(f"() => (getProject('{gp}').todos.find(t => t.id === 't_phone168').notes || []).map(n => n.title)")
+    ok('once the task is here it is taken in: its note on the task, its tick asked', here('inbox/done', f) and notes == ['Important decisions']
+       and any(x['ok'] and x['id'] == 't_phone168' for x in asks()), (notes, asks()))
+    settle_all()
+    js("() => { Sync.mayHold = () => false; }")
+    f = send([{'do': 'done', 'task': 'Never was', 'taskId': 't_nowhere'}])
+    ok('with Sync caught up, or not on, nothing waits', here('inbox/done', f) and len(asks()) == 1, asks())
+    settle_all()
+    js("() => { Sync.mayHold = window.__may; }")
+    ok('a city that does not sync waits on nothing', js("() => Sync.mayHold(Date.now())") is False)
 
     # ---------- a session is its task's by the id its copy gave ----------
     js("() => { for (const k of [...window.__cf.keys()]) window.__cf.delete(k); News._test.forget(); }")

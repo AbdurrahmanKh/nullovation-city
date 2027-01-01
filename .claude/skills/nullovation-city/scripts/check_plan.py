@@ -16,8 +16,10 @@ An update names a task by its id, "taskId", as the city's summary and every copy
 the summary can be read, a project or a task the city does not have is an error, so it is fixed here and the user never
 sees it; and a task named by its title alone is sent with its id written in. An id you give is never written over: the
 summary lists no id for a ticked task, so the id of a ticked copy stays its own, never the open copy's of the same title.
+The city writes the summary only while it is open, so once it is old, an id it does not have is only a warning: the
+task may have been added since, on the phone for one.
 """
-import datetime, json, os, pathlib, re, sys
+import datetime, json, os, pathlib, re, sys, time
 
 LIMITS = {'name': 120, 'description': 8000, 'milestone': 120, 'task': 500, 'task_description': 8000, 'idea_title': 200}
 ICONS = {'doc', 'code', 'github', 'claude', 'chat', 'folder', 'web'}
@@ -43,6 +45,7 @@ def check_description(d, tw, warnings):
 
 
 NOT_SENT = 'NOT SENT: fix the file, then send it again'
+OLD_SUMMARY = 10 * 60      # seconds after which an id the summary does not have may be a task added since it was written
 
 
 def load(path):
@@ -306,9 +309,11 @@ class City:
     """A project's tasks as the city has them, from its summary: the ids of the open ones and of repeats that wait, and
     every title that is not in the archive. With them, the tasks an update added since the summary was written (one sent a
     moment ago, or while the city is closed), which have no id yet and go by their title. `found` is False when the summary
-    cannot be read, and nothing is checked then; `project` is None when the city has no project by that name."""
+    cannot be read, and nothing is checked then; `project` is None when the city has no project by that name. `age` is the
+    seconds since the summary was written, and `unknown` the ids let through because it is old."""
     def __init__(self, project):
         self.found, self.project, self.names = False, None, []
+        self.age, self.unknown = 0, []
         self.ids, self.titles, self.new = {}, {}, set()      # id: (title, state); title: [(id, state)]; titles added since
         inbox = inbox_folder()
         try:
@@ -318,6 +323,7 @@ class City:
         except Exception:
             return
         self.found, self.names = True, [p['name'] for p in projects]
+        self.age = time.time() - written
         self.project = next((p for p in projects if key(p['name']) == key(project)), None)
         if self.project is None:
             return
@@ -377,7 +383,9 @@ def check_named(x, where, city, errors, need=False, stamp=True):
     read, a task the city has. Returns what was found (its id, title and state), and writes the id into a part that gave
     none, so the city finds the task by it whatever it is called when the update is read. An id that was given stays as
     it is, found or not: the summary has none for a ticked or archived task, which the city still knows by its id, and
-    the title beside it may be a newer copy's. The city takes one it does not have by the title itself."""
+    the title beside it may be a newer copy's. The city takes one it does not have by the title itself. One an old summary
+    does not have is
+    also noted in city.unknown, to warn of it and refuse nothing: the task may have been added since."""
     ident, title = x.get('taskId'), x.get('task')
     if 'taskId' in x and (not isinstance(ident, str) or not re.match(r'^[A-Za-z0-9_-]{1,60}$', ident.strip())):
         errors.append(f'{where}: "taskId", when given, is the task\'s id, as the summary and its copy give it')
@@ -390,6 +398,10 @@ def check_named(x, where, city, errors, need=False, stamp=True):
             errors.append(f'{where} needs "taskId": the task\'s id, as the summary and its copy give it, with its title in "task"')
         return None
     if city is None or not city.found or city.project is None:
+        return None
+    if ident and city.age > OLD_SUMMARY and ident.strip() not in city.ids:
+        if ident.strip() not in city.unknown:
+            city.unknown.append(ident.strip())
         return None
     got = city.find(ident, title)
     if got is None:
@@ -498,6 +510,10 @@ def check_change(data, errors, warnings):
             check_groups(c, where, errors, warnings, city)
         if do == 'replace-plan' and not isinstance(c.get('plan'), dict):
             errors.append(f'{where} (replace-plan) needs a "plan" object with the About, milestones and tasks')
+    if city is not None and city.unknown:
+        n, unit = next((int(city.age // s), u) for s, u in ((86400, 'day'), (3600, 'hour'), (60, 'minute')) if city.age >= s)
+        warnings.append(f'the city\'s summary is {n} {unit}{"" if n == 1 else "s"} old and has no task with the id {", ".join(city.unknown)}. The city writes it only while it '
+                        'is open, so a task added since, on the phone for one, is not in it yet. The id goes as written, for the city to find: keep it in.')
     if kinds.count('commit') > 1:
         errors.append('one "commit" change an update: put every commit in its "commits" list, in order')
     if kinds.count('attack-groups') > 1:

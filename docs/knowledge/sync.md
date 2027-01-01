@@ -34,6 +34,7 @@ Part 1 of the two sync builds (section 6, Quick Sync; the plan is `docs/quick-sy
   - `art/<sha256>.<ext>`: each picture once, as its own bytes.
   - Files are written with their keys sorted, so the same thing written in another order reads alike and sends nothing.
 - **Checking:** the tab that syncs asks GitHub for the branch's latest commit every 15 seconds while in view, and on opening, coming back into view and coming online. It names the commit it has, so "nothing new" is quick and free, and asks with the browser's cache off.
+- **Claude's inbox waits on it:** `Sync.mayHold(since)` says whether the shared copy has not been taken in since a moment, for an update naming a task the city does not have yet (claude-code, A task by its id).
 - **Sending:**
   - 3 seconds after the last change, and at once on going out of view, it sends one commit on top of its base: the projects that changed, any new picture and `city.json`. Then it moves the branch to that commit.
   - GitHub refuses the move when another city wrote since; the city then reads the new copy, merges and sends again.

@@ -74,7 +74,7 @@ const ClaudeInbox = (() => {
       if (take) {
         const names = [];
         for await (const [name, fh] of inbox.entries()) if (fh.kind === 'file' && /\.json$/i.test(name)) names.push([name, fh]);
-        for (const [name, fh] of names.sort((a, b) => a[0].localeCompare(b[0]))) { await arrive(dir, inbox, name, fh); moved = true; }
+        for (const [name, fh] of names.sort((a, b) => a[0].localeCompare(b[0]))) if (await arrive(dir, inbox, name, fh) !== false) moved = true;
         if (prunedDay !== ymd()) { prunedDay = ymd(); await prune(inbox); }
       }
       const next = [], pend = await sub(dir, 'inbox/pending');
@@ -131,6 +131,11 @@ const ClaudeInbox = (() => {
       toast(data && data.kind === 'change' ? 'Claude sent changes for ' + (str(data.project, 80) || 'a project with no name') + ', which is not in the city.' : 'Claude sent a file the city could not read: ' + name + '.', 'error');
       return;
     }
+    /* A task it does not have by its id may have been added on the phone: the checker lets such an id through while the
+       summary is old. The update waits here until Sync has taken in the shared copy since it was written, or what applies
+       at once, a round or a task's note, would be left out. */
+    const here = x => { const id = taskRef(x).id; return !id || p.todos.some(t => t.id === id); };
+    if (![data, ...data.changes].every(here) && typeof Sync !== 'undefined' && Sync.mayHold(written)) return false;
     const now = data.changes.filter(c => c && AT_ONCE.has(c.do)), later = data.changes.filter(c => c && ASK.has(c.do));
     for (const c of later) if (c.do === 'commit' && !str(c.task, 500) && !str(c.taskId, 60)) { c.task = str(data.task, 500); if (str(data.taskId, 60)) c.taskId = str(data.taskId, 60); }   // a commit is the update's task's, for the newer to replace the older (A2)
     stamp(p, data);
