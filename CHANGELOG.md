@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.3 (2027-01-01)
+
+Which model an attack's push runs on (his task "Is the full test, then the push always on fable?").
+- **Written down in the knowledge:** the full tests and the push run on the merges' model, which is not always Fable. Nothing in the tool changed.
+
 ## 1.3.2 (2027-01-01)
 
 Pictures in a task's description (his task "Paste a picture into a task's description").
