@@ -187,6 +187,13 @@ with sync_playwright() as p:
     pass_time(pg, 900); shot('asks')
     d1 = board()['drones']; pg.wait_for_timeout(500); d2 = board()['drones']
     ok('the drones wait too', d1 == d2, (d1, d2))
+    size, got = pg.viewport_size, []
+    for w in (420, 360):
+        pg.set_viewport_size({'width': w, 'height': 900}); pg.wait_for_timeout(80)
+        got.append(ev("""() => { const v = document.querySelector('#attackView'), h = document.querySelector('.atk-h-row .atk-h'), a = h.getBoundingClientRect(), l = document.querySelector('.atk-lock').getBoundingClientRect();
+          return [v.scrollWidth - v.clientWidth, a.right > l.left && a.bottom > l.top && a.top < l.bottom]; }"""))
+    pg.set_viewport_size(size); pg.wait_for_timeout(300)
+    ok('in a narrow window that line goes under the heading, over nothing, and the panel does not scroll sideways', got == [[0, False], [0, False]], got)
     ok('Cancel is there all the same', usable() == ['atkAnalyze'])
     watch([th('mcp:read-1', 'running')])
     ok('answered, it reads on', board().get('ask') is False and not has('.atk-lead-alert'), head())

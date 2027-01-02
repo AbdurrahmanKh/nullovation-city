@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.25 (2027-01-02)
+
+The reading line stays inside a narrow window (his task "Keep the reading line inside a narrow window").
+- **Add more of its tasks:** in a narrow window the line with Claude is reading, its time and Cancel goes under the button and wraps there, so the Attack panel no longer scrolls sideways. Answer it, when Claude asks something, wraps the same way.
+- **Analyze and the model it runs on** wrap under the button too, where they ran past the edge before any reading started.
+- **A building locked while Claude reads:** in a narrow window its line goes under the heading, which shows the building's whole name.
+
 ## 1.3.24 (2027-01-02)
 
 A ticked task's row in an attack says its branch still has work (his task "Say on a ticked task's row that its branch still has work").

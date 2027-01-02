@@ -10,7 +10,7 @@ the rest of the panel stays his. What Claude sends goes into the waves to come, 
 starts its waves by itself it waits for one press, until its waves no longer do (his task "Put the sorted tasks in when
 Auto start waves is turned off"): turned off here or in another tab, T3 not taking the tick, or the next wave waiting for
 him. Then Cancel, T3 refusing, Claude asking, Still, the old art style and
-an attack that ended meanwhile. Played with the Claude folder held in memory and the watcher's file written by hand; the
+an attack that ended meanwhile; and a narrow window, where the line wraps. Played with the Claude folder held in memory and the watcher's file written by hand; the
 building's own analysis and its lock are test113's and test134's, the waves test136's."""
 import json, sys
 from playwright.sync_api import sync_playwright
@@ -110,6 +110,18 @@ with sync_playwright() as p:
     def drop(sel, nth=0):
         r = ev("([s, n]) => { const b = document.querySelectorAll(s)[n].getBoundingClientRect(); return [b.x + b.width / 2, b.y + Math.min(b.height / 2, 60)]; }", [sel, nth])
         pg.mouse.move(*r, steps=6); pg.wait_for_timeout(80); pg.mouse.up(); pg.wait_for_timeout(200)
+    def fits(name):
+        """At 420 and 360 px: how far the panel would scroll sideways, what of the row beside Add more is past its edge, and whether the row wrapped."""
+        size, got = pg.viewport_size, []
+        for w in (420, 360):
+            pg.set_viewport_size({'width': w, 'height': 900}); pg.wait_for_timeout(80)
+            got.append(ev("""() => { const v = document.querySelector('#attackView'), row = document.querySelector('[data-key="more-read"]').closest('.atk-h-row'); row.scrollIntoView({ block: 'center' });
+              const b = row.querySelector('.atk-add-btn').getBoundingClientRect(), edge = row.getBoundingClientRect().right;
+              return { over: v.scrollWidth - v.clientWidth, past: [...row.querySelectorAll('*')].filter(e => e.getBoundingClientRect().right > edge + 1).length, under: row.lastElementChild.getBoundingClientRect().top >= b.bottom }; }"""))
+            if w == 420 and name: pg.wait_for_timeout(400); shot(name)
+        pg.set_viewport_size(size); pg.wait_for_timeout(80)
+        return got
+    ROW = {'over': 0, 'past': 0, 'under': True}
     def press():
         """Analyze pressed in Add more of its tasks, past the moment a second press of a double click is let go; the send it wrote."""
         clear('^t3/send-'); pass_time(pg, 650); pg.click('[data-key="more-read"]')
@@ -163,6 +175,9 @@ with sync_playwright() as p:
     q = plan().get('asked', {})
     ok('T3 has it: the reading is kept with the attack it is for', q.get('thread') == 'mcp:more-1' and q.get('tasks') == [ids[T4]] and q.get('add') == r['id'] and lock()['at'] == first['at'], q)
 
+    f = fits('narrow')
+    ok('in a narrow window the line wraps under its button, whole, and the panel does not scroll sideways', f == [ROW, ROW], f)
+
     # ---------- the scan ----------
     ok('two of Claude\'s drones hold a beam over the row, on a canvas that takes no clicks', until(pg, lambda: canvas() and scan().get('lit') and scan().get('open') == 1, 8000) and len(scan()['drones']) == 2 and ev("() => getComputedStyle(document.querySelector('.scn-cv')).pointerEvents") == 'none', scan())
     box = ev(f"""() => {{ const b = document.querySelector('.atk-task.scan').getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom]; }}""")
@@ -173,6 +188,8 @@ with sync_playwright() as p:
     ok('and something is drawn', lit > 200, lit)
     watch(threads=[th('mcp:more-1', 'waiting', pending=1)])
     ok('Claude asking something, its line says so with one way to answer, and the drones wait', has('.atk-more-lock.asks [data-key="answer"]') and until(pg, lambda: scan().get('ask') is True and scan().get('open') == 0, 3000), scan())
+    f = fits('narrow_asks')
+    ok('with the button that answers it in the line too', f == [ROW, ROW], f)
     watch(threads=[th('mcp:more-1', 'running')])
     ok('answered, they read on', until(pg, lambda: scan().get('ask') is False and scan().get('open') == 1, 6000), scan())
     ev("() => Attack.close()"); pass_time(pg, 300)
@@ -193,6 +210,8 @@ with sync_playwright() as p:
     clear('^t3/organize-'); pass_time(pg, 700); pg.click('[data-key="more-read"]'); pg.wait_for_timeout(200)
     o = files('^t3/organize-')
     ok('Cancel: the row is as it was, ticked again, and Analyze is back with the focus', lock() is None and blue() == [] and picked() == [ids[T4]] and 'asked' not in plan() and focus() == 'more-read' and not ev("() => document.querySelector('[data-key=\"more-read\"]').classList.contains('atk-cancel')"), (lock(), picked(), focus()))
+    f = fits('')
+    ok('Analyze and the model it runs on wrap there the same way', f == [ROW, ROW], f)
     ok('the watcher is asked to stop Claude there and settle the thread', len(o) == 1 and o[0].get('stop') == ['mcp:more-1'] and o[0].get('settle') == ['mcp:more-1'], o)
     ok('the beam goes out and the drones fly off', until(pg, lambda: not canvas() and not scan(), 4000), scan())
     watch(threads=[])
