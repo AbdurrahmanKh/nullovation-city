@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.28 (2027-01-02)
+
+Pick the model for a task your secretary adds, right at her answer (his task "Let me pick the model before I send a task from Proxima's answer").
+- **The model at her answer:** a task she adds shows the bot of the model it will start on, at the end of its building's line. A press on it opens the same list of models and efforts as everywhere else.
+- **It is the building's own pick,** the one in Claude's panel and its leader's box. The line under her own box keeps hers.
+- **Start on it** names the model and effort it uses in its tooltip, in While you were away too.
+- **Several tasks at once:** each has Start on it on its own row, with one model over them all. A press sends that one task on what the bot shows at that moment.
+- **A task of several that went** says who has it, with the bot of the model it runs on, and the keyboard goes on to the next one.
+
 ## 1.3.27 (2027-01-02)
 
 Both of the scan's drones show whole (his task "Show both scan drones whole").

@@ -45,7 +45,7 @@ const Commands = (() => {
   function startNext(p, t, onThread) {
     const o = OpenInClaude.forTask(p, t), think = thinks(t);
     sentNow.set(t.id, Date.now());
-    T3.send({ project: p, folder: OpenInClaude.folderFor(p), text: think ? o.think('t3') : o.text('t3'), title: (think ? 'Think: ' : '') + t.text, task: t, kind: think ? 'think' : 'build',
+    return T3.send({ project: p, folder: OpenInClaude.folderFor(p), text: think ? o.think('t3') : o.text('t3'), title: (think ? 'Think: ' : '') + t.text, task: t, kind: think ? 'think' : 'build',
       onThread: x => { sentNow.delete(t.id); onThread({ id: x.thread, env: x.env, title: t.text }, t); }, failed: () => { sentNow.delete(t.id); Chat.refresh(); } });
   }
 

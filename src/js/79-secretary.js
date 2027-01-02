@@ -214,19 +214,47 @@ const Secretary = (() => {
   const did = words => h('p', { class: 'sp-did' }, iconEl('tick', 12), words);
   const thumb = p => h('span', { class: 'sp-thumb', 'aria-hidden': 'true' }, MapView.thumb(p));
   /* The task's own tile, as Claude's in a leader's panel, its milestone over it, with its building first, since hers go
-     to any of them, and what you most likely do next under it. */
+     to any of them, and what you most likely do next under it. Several at once have Start on it each, on its own row, and
+     one model over them all: they are one building's, as the pick is, and each goes on what the bot shows as you press. */
   function madeEl(x, done = null) {
-    const { p, ts, n } = still(x), t = n === 1 && ts.length === 1 ? ts[0] : null;
+    const { p, ts, n } = still(x), t = n === 1 && ts.length === 1 ? ts[0] : null, goes = ts.some(y => canStart(p, y));
     return h('div', { class: 'sp-made' }, h('div', { class: 'ch-row theirs ch-tail' }, face(), h('div', { class: 'ch-b ch-file' + (n === 1 ? ' one' : '') },
-      h('p', { class: 'sp-in' }, thumb(p), h('b', { dir: 'auto' }, p.name)),
-      News.addedTiles(p, { todos: arr(x.todos), notes: arr(x.notes), links: arr(x.links), updated: arr(x.updated) }), h('span', { class: 'ch-meta' }, h('time', null, fmtTime(x.at))))),
+      h('div', { class: 'sp-in' }, thumb(p), h('b', { dir: 'auto', title: p.name }, p.name), ...(goes ? modelEls(p, x.id) : [])),
+      News.addedTiles(p, { todos: arr(x.todos), notes: arr(x.notes), links: arr(x.links), updated: arr(x.updated) }, t ? null : y => rowStart(p, y, x.id)), h('span', { class: 'ch-meta' }, h('time', null, fmtTime(x.at))))),
     t ? h('div', { class: 'ch-acts' }, ...nextEls(p, t, x.id), done) : null);
   }
-  /* Start on it sends the task as Build it does, or for its round first when it needs one; once sent it says who has it,
-     in few words on a row (short), which names the building itself. An errand is yours: none. */
+  /* Started, a row shows the bot of what it runs on, since the one over them all may have moved on for the next. */
+  function rowStart(p, t, id) {
+    const e = startEl(p, t, id + '-' + t.id, true), th = T3.latest(t);
+    return e && h('span', { class: 'sp-go' }, e.tagName === 'BUTTON' || !th ? null : T3.threadBot(th), e);
+  }
+  /* The model Start on it uses (Let me pick the model before I send a task from Proxima's answer): the building's own pick,
+     the same one as in Claude's panel and its leader's box, as the bot, with the same list. */
+  let picking = '';                                          // what she made whose list of models is open
+  function modelEls(p, id) {
+    const at = 'spAgent-' + id, show = on => { picking = on ? id : ''; Chat.still(() => {}); }, focus = sel => { const b = document.getElementById(at), e = b && (sel ? b.closest('.sp-in').querySelector(sel) : b); if (e) e.focus({ preventScroll: true }); };
+    return T3.agentEls(p, OpenInClaude.folderFor(p), { id: at, open: picking === id,
+      toggle: () => { const on = picking !== id; show(on); focus(on ? '.oc-folder-opt.on, .oc-folder-opt' : ''); },
+      shut: back => { show(false); if (back) focus(''); },
+      onModel: m => { show(true); focus('[data-agent="' + m + '"]'); }, onEffort: () => { show(false); focus(''); }, onCode: () => { show(true); focus('[data-ultra]'); } });
+  }
+  /* Who has a task already, or what became of it; '' while nobody is on it. */
+  const standing = (p, t, short) => {
+    const at = short ? '' : ', at ' + p.name + '.', who = lead(p);
+    return T3.isTicked(t) ? 'Ticked' + (short ? '' : ' off.') : Attack.has(t) ? (short ? 'In the attack' : 'It is in the attack at ' + p.name + '.') : T3.latest(t) ? who + (T3.isWorking(p, t) ? ' is on it' : ' has it') + at : Commands.sent(t) ? (short ? 'On its way' : 'On its way to ' + who + at) : '';
+  };
+  const canStart = (p, t) => t.shift !== 'errand' && !standing(p, t) && !Commands.cannot(p);
+  /* One of several went: the focus goes on to the next of them. */
+  function onward(id) {
+    const b = document.activeElement === document.body && document.querySelector('#sidePanel .sp-go [id^="spStart-' + id.split('-')[0] + '-"]:not(:disabled)');
+    if (b) b.focus({ preventScroll: true });
+  }
+  /* Start on it sends the task as Build it does, or for its round first when it needs one, on the model its building is on;
+     once sent it says who has it, in few words on a row (short), which names the building itself. An errand is yours: none.
+     Drawn again once the send is written, as Ultracode goes off with it. */
   function startEl(p, t, id, short = false) {
-    const at = short ? '' : ', at ' + p.name + '.', who = lead(p), is = T3.isTicked(t) ? 'Ticked' + (short ? '' : ' off.') : Attack.has(t) ? (short ? 'In the attack' : 'It is in the attack at ' + p.name + '.') : T3.latest(t) ? who + (T3.isWorking(p, t) ? ' is on it' : ' has it') + at : Commands.sent(t) ? (short ? 'On its way' : 'On its way to ' + who + at) : '';
-    return is ? did(is) : t.shift === 'errand' ? null : btn('spStart-' + id, 'Start on it', 'sp-claude', 'Sends the task to ' + who + ' at ' + p.name + ', as ' + (Commands.thinks(t) ? 'Wizard it' : 'Build it') + ' does', () => { const [q, x] = live(p, t); if (x) Commands.startNext(q, x, () => Chat.refresh()); Chat.refresh(); }, { icon: 'claude', off: Commands.cannot(p) });
+    const is = standing(p, t, short), who = lead(p), no = Commands.cannot(p);
+    return is ? did(is) : t.shift === 'errand' ? null : btn('spStart-' + id, 'Start on it', 'sp-claude', 'Sends the task to ' + who + ' at ' + p.name + ', as ' + (Commands.thinks(t) ? 'Wizard it' : 'Build it') + ' does' + (no ? '' : ', on ' + T3.pickOf(p, OpenInClaude.folderFor(p)).short), () => { const [q, x] = live(p, t); if (x) Commands.startNext(q, x, () => Chat.refresh()).then(() => Chat.refresh()); Chat.refresh(); onward(id); }, { icon: 'claude', off: no });
   }
   const nextEls = (p, t, id) => [startEl(p, t, id), btn('spOpen-' + id, 'Open Task', '', 'Opens it at ' + p.name, () => openTaskIn(p, t))].filter(Boolean);
   /* A task you added yourself in her panel, with Undo while nothing changed it. */
@@ -413,6 +441,7 @@ const Secretary = (() => {
     v.list.classList.add('sp-list');
     v.root.append(v.list);
     v.chips = h('div', { class: 'sp-chips', hidden: true });
+    arrowKeys(v.flow, '.oc-folders .oc-folder-opt');        // the list of models at a task she made
     v.over.after(v.chips);
     host.el = h('div', { class: 'sp-qa' });
     v.task = h('button', { id: 'spTask', class: 'sp-task', type: 'button', onmousedown: e => e.preventDefault(), onclick: () => add(!adding) });
@@ -486,7 +515,7 @@ const Secretary = (() => {
   function close(refocus = true) {
     if (!isOn) return false;
     const had = view.root.contains(document.activeElement), root = view.root;
-    isOn = listOn = false; left.at = Date.now();
+    isOn = listOn = false; left.at = Date.now(); picking = '';
     if (adding) { adding = false; QuickAdd.close(false); }
     Chat.closeSide();
     root.classList.remove('in');

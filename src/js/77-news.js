@@ -1763,13 +1763,13 @@ const News = (() => {
     if (big) Chat.closeFull(false);                          // one in the archive opens in the building's
     FullView.openMilestone(p.id, m.id);
   } }, h('span', { class: 'ms-flag', 'aria-hidden': 'true', html: iconSvg('flag', 12) }), h('span', { dir: 'auto' }, m.name));
-  function addedTiles(p, add, pg, where) {
+  function addedTiles(p, add, pg, where, next = null) {      // next: what comes with a task on its own row, for the secretary's (79-secretary.js)
     const a = addedOf(p, add);
     const del = (kind, id, name) => act(p, pg, where, 'Delete', 'btn-quiet ld-del', 'Delete ' + name, () => deleteAdded(p, kind, id), true);
     /* each milestone's tasks together, where each is now, in the order Claude added them; one in none stays on top */
     const inMs = new Map([[null, []]]);
     for (const t of a.ts) { const m = p.milestones.find(x => x.id === t.milestoneId) || null; if (!inMs.has(m)) inMs.set(m, []); inMs.get(m).push(t); }
-    const task = t => h('div', { class: 'lc-att' }, h('span', { class: 'lc-att-name' }, iconEl('task', 12), taskLink(p, t, where, pg)), del('task', t.id, t.text));
+    const task = t => h('div', { class: 'lc-att' }, h('span', { class: 'lc-att-name' }, iconEl('task', 12), taskLink(p, t, where, pg)), next ? next(t) : null, del('task', t.id, t.text));
     const tasks = [...inMs].flatMap(([m, ts]) => [...(m ? [msHead(p, m, where)] : []), ...ts.map(task)]);
     const rest = [
       ...[...a.ns, ...a.us].map(n => h('div', { class: 'lc-att lc-att-note' }, noteTile(p, n), del('note', n.id, noteHead(n)))),
@@ -2311,7 +2311,7 @@ const News = (() => {
   }
   return { init, start, check, claude, ticked, add, report, sentRound, madeByHand, stillAt, commitsSince, renderSection, take, release, card, cardPages, openFace, reportFace, yieldTo, hide, pump, rest: () => popped(dueEntries()), redraw, plainReply, typer, speakerOf, speakerFor, faceOf,
     /* for the leader's panel: a building's pages, what waits on each, its own news, and a page's x */
-    pagesFor: p => cardList(p, 'view'), kindOf, isClaudes, partsOf, linesOf, greeting, leftIn, addedTiles: (p, add) => addedTiles(p, add, null, 'view'), unseenPg, sawPg, workOn, sureThread, sessOf,
+    pagesFor: p => cardList(p, 'view'), kindOf, isClaudes, partsOf, linesOf, greeting, leftIn, addedTiles: (p, add, next) => addedTiles(p, add, null, 'view', next), unseenPg, sawPg, workOn, sureThread, sessOf,
     close: (p, pg) => xOut(p, pg, 'view'),
     roundWaits, busyOn, roundActs, isAside, leftByHand,                    // on Quill's screen
     isLater, leaveRound, backRound, canLeave, tendLater, laterPart,        // a round left for later (Stuck Rounds)
