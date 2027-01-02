@@ -23,7 +23,8 @@
    Since 1.0.21 (his task "Let go of a task in a running attack, or stop the whole attack") a task can be let go of on
    its row, so the rest merge and get pushed without it, and Stop the attack ends all of it, both only when he says so;
    each asks first, in its place, saying what comes of it. What is merged stays, what is not keeps its branch; its task
-   says so until an attack goes on from there (t.left, leftWork in 20-model.js).
+   says so until an attack goes on from there (t.left, leftWork in 20-model.js). One ticked off while it waits is let go of
+   by the watcher when its branch is empty; with work there its row says so, with Let go in view (offState).
    A finished task goes in line as it is, and its merge joins it with what is merged (his task "Analyze whether an attack
    should try tasks before they merge"; Trying Before the Merge, Round 1, A1: "At its merge", A1a: "Never"). Only two tasks
    that want opposite things wait on you: the merge found them, the task stepped aside and the next one merges, and its row
@@ -790,7 +791,7 @@ const Attack = (() => {
   const errand = t => t.shift === 'errand';                // an errand is away from the screen (Attack System, Round 1)
   const pickable = t => isOpenTask(t) && !errand(t);
   function askChecks() {
-    const list = [...new Set(DB.projects.map(p => OpenInClaude.folderFor(p)).filter(Boolean))].slice(0, 40), left = lefts();
+    const list = [...new Set(DB.projects.map(p => OpenInClaude.folderFor(p)).filter(Boolean))].slice(0, 40), left = [...offs(), ...lefts()];
     if (list.length || left.length) T3.checkFolders(list, left);
   }
   /* A folder as its link is called, then its path (his note: "folders should show what they are called in links, +
@@ -2016,7 +2017,7 @@ const Attack = (() => {
      a round's tile, which says how many are answered, nor where nothing is timed: in line, merged, let go of, out of usage. */
   const UNTIMED = /^(Going on|Letting go$|Stopping|Did not start|Taking it out)/;
   function sinceWhen(s, src) {
-    const at = s.at || (src && (s.word === TESTING && src.runsAt ? src.runsAt : src.stateAt));
+    const at = s.at || (!s.off && src && (s.word === TESTING && src.runsAt ? src.runsAt : src.stateAt));
     return at && !s.round && ['work', 'ask', 'fail'].includes(s.tone) && !UNTIMED.test(s.word) ? { ...s, at } : s;
   }
   /* Two tasks that want opposite things (1.0.22, his words: "the row says in plain words what the two disagree about and
@@ -2078,6 +2079,31 @@ const Attack = (() => {
     if (rs.done && vt.goesAt && vt.goesAt !== stopped) return { word: goesIn(vt.goesAt), goesAt: vt.goesAt, tone: 'done', icon: 'tWizard', round: true, thread };
     return { word: 'Waiting for your answers', sub: rs.done ? (vt.held || vt.goesAt ? 'It waits until you press Done' : 'All answered') : '', questions: rs.brainstorm ? 0 : open, tone: 'ask', icon: 'tWizard', say: rs.done ? 'has your answers. Press Done and it goes on.' : 'waits for your answers.', round: true, thread };
   }
+  /* A task you ticked off while it waits on you (his task "Say on a ticked task's row that its branch still has work"). The
+     watcher lets go of it by itself when its branch has nothing on it; with work there it waits for Let go. So its row says
+     that in place of what Claude asked, which the tick has answered, and has Let go in view as all that is left to press.
+     What is on the branch is asked with the branches left behind (askChecks), and the last answer is kept, so the panel
+     opened again says it at once. One that is not in its building any more stands the same, as it does for the watcher. */
+  const HANDS = ['round', 'waiting', 'idle', 'stopped', 'clash'];      // a task whose turn is over, as the T3 helper has them (HANDED)
+  const isOff = (vt, t) => HANDS.includes(vt.state) && (!t || T3.isTicked(t)) && !(vt.state === 'waiting' && !vt.why && ownWait(vt.thread));
+  const offAt = (v, x, vt) => ({ folder: v.folder, branch: vt.branch || x.branch, base: (v.one && v.one.branch) || v.base });     // one its leader made merges into a branch of its own
+  const offs = () => live().flatMap(r => {
+    const v = viewOf(r.a), at = x => v.tasks.find(y => y.key === x.key);
+    return v && v.state === 'running' ? nowIn(r.a).filter(x => at(x) && isOff(at(x), taskOf(r.p, x))).map(x => offAt(v, x, at(x))) : [];
+  });
+  const offSaid = new Map();                                 // folder|branch -> how much waits there, by the watcher's last answer
+  function offWork({ folder, branch }) {
+    const key = folder + '|' + branch, b = ((T3.watched() || {}).branches || []).find(y => y.branch === branch && y.folder === folder);
+    if (b) offSaid.set(key, b.there ? b.work : 0);
+    return offSaid.get(key);                                   // undefined: not answered yet
+  }
+  function offState(v, x, vt, t, thread) {
+    const work = offWork(offAt(v, x, vt)) > 0, tick = t ? 'Your tick is in' : 'This task is not in the building any more';
+    return { word: t ? 'Ticked off' : 'Not here any more', sub: work ? 'Its branch has work' : '', at: (t && t.doneAt) || 0, off: true, tone: 'ask', icon: t ? 'tick' : 'branch', skip: vt.step === 'review', thread,
+      why: work ? tick + ', but its branch still has work that is not merged. Let go takes it out of the attack, and the branch keeps the work.'
+        : tick + '. With nothing on its branch, it leaves the attack by itself in a moment. If it stays, press Let go.',
+      say: (t ? 'is ticked off' : 'is not here any more') + (work ? ', but its branch still has work.' : '. Let go of it if it stays.') };
+  }
   /* Where a row stands, and since when; with T3 closed, or its watcher stopped, what was at work says what it waits for, and
      a round that counted its minute goes on after (Attack UX: Methodical, Round 1, 5 and 7). */
   function stateOf(p, a, x, v) {
@@ -2099,6 +2125,7 @@ const Attack = (() => {
     const m = v.merge || {}, src = m.current === x.key ? m : vt, press = movingNow(v.id, x.key, src);
     if (stopping(v) && vt.state !== 'merged') return { word: 'Stopping', ...WORK, thread };
     if (press) return { word: press, ...WORK, thread: src === m ? m.thread : thread };
+    if (isOff(vt, t)) return offState(v, x, vt, t, vt.step === 'review' ? rvThread : thread);
     switch (vt.state) {
       case 'starting': return { word: 'Starting', tone: 'wait', icon: 'clock' };          // of a wave that started by itself, one at a time (1.0.23)
       case 'let': return { word: 'Let go', tone: 'let', icon: 'branch', thread };
@@ -2242,13 +2269,13 @@ const Attack = (() => {
   }
 
   /* Let go of a task (his word in the brainstorm: only "when I say so"): beside the model, on the row pointed at
-     or with the keyboard on it. Not on one going into the folder at that moment, which is in
+     or with the keyboard on it, and under its words, always in view, on one you ticked off (s.off). Not on one going into the folder at that moment, which is in
      within minutes. Pressed, the row asks first, saying what comes of it. */
   function letBtn(a, x, s, v, vt) {
     const m = (v && v.merge) || {}, out = OneClick.outButton(a, x, v, sure);       // on one that is on the branch of an attack that came back: Take it out
     if (out !== undefined) return out;
     if (!v || v.state !== 'running' || stopping(v) || !vt || x.let || x.merged || vt.state === 'let' || vt.state === 'letting' || moving.has(inOne(v.id, x.key)) || (m.current === x.key && m.state === 'merging') || sure === x.key) return null;
-    return h('button', { class: 'btn btn-small btn-quiet atk-let', type: 'button', 'data-key': 'let-' + x.key, 'aria-label': 'Let go of ' + x.title, title: 'Takes this task out of the attack, so the rest go on without it. Its branch keeps the work',
+    return h('button', { class: 'btn btn-small ' + (s.off ? 'atk-act' : 'btn-quiet') + ' atk-let', type: 'button', 'data-key': 'let-' + x.key, 'aria-label': 'Let go of ' + x.title, title: 'Takes this task out of the attack, so the rest go on without it. Its branch keeps the work',
       onclick: () => ask(x.key) }, 'Let go');
   }
   function ask(key) { sure = key; draw(); focusIn('[data-key="sure-' + CSS.escape(key) + '"]'); reveal('.atk-sure'); }
@@ -2259,6 +2286,7 @@ const Attack = (() => {
         h('button', { class: 'btn btn-small atk-sure-yes', type: 'button', 'data-key': 'sure-' + key, 'aria-disabled': off ? 'true' : null, title: off ? off + '.' : null, onclick: () => { if (!off) yes(); } }, label),
         h('button', { class: 'btn btn-small btn-quiet', type: 'button', 'data-key': 'not-' + key, onclick: back }, 'Not yet')));
   }
+  const letSure = (a, x, s, v, src) => sureEl(x.key, letWords(a, x, s, v), 'Let it go', () => letGo(x.key, src), '[data-key="let-' + CSS.escape(x.key) + '"]');
   function letWords(a, x, s, v) {
     const m = (v && v.merge) || {}, rest = nowIn(a).filter(y => y !== x && !y.merged).length;
     return (m.current === x.key ? (a.one ? 'Claude takes its merge off the attack\u2019s branch again, and its own branch keeps the work. ' : 'Claude takes its merge back out of your folder, and its branch keeps the work. ') : s.tone === 'work' ? 'Claude stops where it is, and its branch keeps the work. ' : 'Its branch keeps the work. ')
@@ -2376,7 +2404,10 @@ const Attack = (() => {
     (again || view()).focus({ preventScroll: true });
     return true;
   }
-  const refresh = (pressed = false) => { if (shown()) draw(!pressed); paintButton(); AttackReport.tend(); };
+  const refresh = (pressed = false) => {
+    if (shown()) { if (offs().some(o => offWork(o) === undefined)) askChecks(); draw(!pressed); }       // one just ticked off: what is on its branch is asked at once
+    paintButton(); AttackReport.tend();
+  };
   function openTask(p, t) { MapView.light(null); FullView.openTask(p.id, t.id); }   // the project view over the panel, the task open (his note: "like the normal task view")
   /* drawn again in place, the focus kept on what had it (by its id, or its data-key), and the panel and each box that
      scrolls kept where they were (by its data-scroll; 1.0.2, his "each time I change the folder from here the
@@ -2831,7 +2862,7 @@ const Attack = (() => {
   function rowEl(r, { x, s, t }, v, env = v && v.env) {
     const { p, a } = r, vt = v && v.tasks.find(y => y.key === x.key), src = v && (v.merge || {}).current === x.key ? v.merge : vt;
     const canTune = tuning() && !!vt && !x.merged && !x.let && !['merged', 'let', 'letting', 'failed', 'merging'].includes(vt.state) && !stopping(v);
-    const acts = [actBtn(x.key, s, src), s.notes ? notesBtn(p, a, x, v) : null, skipBtn(a, x.key, s, src)].filter(Boolean), lets = letBtn(a, x, s, v, vt), chip = canTune ? runChip(p, r, x.key, vt, x.title, x.title) : null, mag = Reviews.rowMag(r, x, vt), it = Reviews.askBtn(p, a, x);
+    const goes = letBtn(a, x, s, v, vt), lets = s.off ? null : goes, acts = [s.off ? goes : null, actBtn(x.key, s, src), s.notes ? notesBtn(p, a, x, v) : null, skipBtn(a, x.key, s, src)].filter(Boolean), chip = canTune ? runChip(p, r, x.key, vt, x.title, x.title) : null, mag = Reviews.rowMag(r, x, vt), it = Reviews.askBtn(p, a, x);
     const waits = s.round && t && t.round, ticked = s.tone === 'merged' && !!t && t.done;
     if (looking && t && looking === t.id && !waits) looking = '';
     return h('li', { class: 'atk-row t-' + s.tone + (ticked ? ' ticked' : ''), 'data-row': x.key },
@@ -2841,7 +2872,7 @@ const Attack = (() => {
           : h('span', { class: 'atk-row-title', dir: 'auto', title: 'Its branch: ' + x.branch }, x.title), lets || chip || mag || it ? h('span', { class: 'atk-row-side' }, lets, chip, mag, it) : null),
         nowEl(s),
         s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, s.then ? h('span', { class: 'atk-state-why atk-state-then', dir: 'auto' }, s.then) : null, Reviews.rowLine(p, a, x), acts.length ? h('span', { class: 'atk-acts' }, acts) : null,
-        sure === x.key && vt && !x.let && !x.merged ? sureEl(x.key, letWords(a, x, s, v), 'Let it go', () => letGo(x.key, src), '[data-key="let-' + CSS.escape(x.key) + '"]')
+        sure === x.key && vt && !x.let && !x.merged ? letSure(a, x, s, v, src)
           : sure === x.key && v && a.one && x.merged && !x.out ? sureEl(x.key, OneClick.outWords(a), 'Take it out', () => { sure = ''; OneClick.press(r, 'out', x.key); draw(); view().focus({ preventScroll: true }); }, '[data-key="let-' + CSS.escape(x.key) + '"]') : null),
       waits ? roundTile(p, x, t, s, env) : tileOf(p, x, s, env, t), waits && looking === t.id && !roundState(t).done ? warnEl(p, t) : null);
   }
@@ -2922,7 +2953,7 @@ const Attack = (() => {
      a press keeps its reason and its button here too. */
   function cardEl(r, { x, s, t }, v, pics) {
     const { p, a } = r, vt = v && v.tasks.find(y => y.key === x.key), src = v && (v.merge || {}).current === x.key ? v.merge : vt, waits = s.round && t && t.round, last = pics[pics.length - 1], env = v && v.env;
-    const acts = [actBtn(x.key, s, src), s.notes ? notesBtn(p, a, x, v) : null, skipBtn(a, x.key, s, src)].filter(Boolean), said = last || waits || !s.thread ? '' : lastWords(s.thread);
+    const acts = [s.off ? letBtn(a, x, s, v, vt) : null, actBtn(x.key, s, src), s.notes ? notesBtn(p, a, x, v) : null, skipBtn(a, x.key, s, src)].filter(Boolean), asked = s.off && sure === x.key, said = last || waits || !s.thread ? '' : lastWords(s.thread);
     const large = () => ChatFiles.view(pics.map(y => y.file), pics.length - 1, { title: x.title, say: i => fmtAt(pics[i].at) });
     return h('li', { class: 'atk-card t-' + s.tone + (s.tone === 'merged' && t && t.done ? ' ticked' : ''), 'data-row': x.key },
       last ? h('button', { class: 'atk-pic', type: 'button', 'data-key': 'pic-' + x.key, title: fmtAt(last.at) + '. See it large' + (pics.length > 1 ? ', and the ones before it' : ''),
@@ -2932,7 +2963,7 @@ const Attack = (() => {
           h('span', { class: 'atk-pic-said', dir: 'auto' }, waits ? 'It asks before it builds: ' + t.round.title : said ? '\u201C' + said + '\u201D' : ['merged', 'let'].includes(s.tone) ? 'No picture' : 'No picture yet')),
       h('div', { class: 'atk-card-text' }, t ? h('button', { class: 'atk-row-title', type: 'button', dir: 'auto', 'data-key': 'r-' + t.id, title: 'Open this task. Its branch: ' + x.branch, onclick: () => openTask(p, t) }, x.title)
         : h('span', { class: 'atk-row-title', dir: 'auto', title: 'Its branch: ' + x.branch }, x.title),
-        acts.length && s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, acts.length ? h('span', { class: 'atk-acts' }, acts) : null),
+        (acts.length || asked) && s.why ? h('span', { class: 'atk-state-why', dir: 'auto' }, String(s.why)) : null, acts.length ? h('span', { class: 'atk-acts' }, acts) : null, asked ? letSure(a, x, s, v, src) : null),
       waits ? roundTile(p, x, t, s, env) : tileOf(p, x, s, env, t), waits && looking === t.id && !roundState(t).done ? warnEl(p, t) : null);
   }
   const PLAIN_LAST = 'The full tests, then the push';

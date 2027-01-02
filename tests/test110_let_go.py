@@ -97,6 +97,41 @@ with sync_playwright() as p:
     ok(f'there it sits in the row, clear of its tile and its title ({x})', row('k3')['let'] == 'shown' and x['in'] and x['clear'] and x['h'] < 62, x)
     pg.screenshot(path=str(SHOTS / 'test110_rows.png'))
 
+    # ---------- ticked off while it waits on you, with work on its branch ----------
+    tick = lambda t, off=False: (ev(f"() => {{ const p = getProject('{gp}'); {'untickTask' if off else 'tickTask'}(p, {task(t)}); changed(p); }}"), pg.wait_for_timeout(200))
+    asked = lambda: [(b['branch'], b['base']) for f in files('^t3/attack-check') for b in f['branches']]
+    B = lambda there, work, br='attack/x-k2': [{'folder': FOLDER, 'branch': br, 'there': there, 'work': work}]
+    pg.mouse.move(1400, 20); before = row('k2'); ok('before the tick nothing is asked of its branch', asked() == [], asked())
+    tick(T2); a = row('k2')
+    ok('ticked off: its row says so at once in place of what Claude asked, with Let go in view', a['word'] not in (None, before['word']) and a['why'] not in (None, before['why']) and a['let'] == 'shown' and a['tone'] == 't-ask' and a['sub'] is None, (before, a))
+    ok('what is on its branch is asked of the watcher at once', asked() == [('attack/x-k2', 'main')], asked())
+    watch([view(ST, merge=STUCK, extra=EX)], branches=B(True, 3)); c = row('k2')
+    ok('with work there it says that too, and the leader with it', c['word'] == a['word'] and c['sub'] == SOME and c['why'] not in (None, a['why'], before['why']) and c['let'] == 'shown', (a, c))
+    ok('one Let go, under its words and not beside its title', ev("""() => { const r = document.querySelector('.atk-row[data-row="k2"]'), l = r.querySelectorAll('.atk-let'); return l.length === 1 && !!l[0].closest('.atk-acts') && l[0].getBoundingClientRect().top >= r.querySelector('.atk-state-why').getBoundingClientRect().bottom; }"""))
+    ok('its tile counts from the tick, not from when Claude asked', ev(f"() => {{ {task(T2)}.doneAt = Date.now() - 7 * 60000; Attack.refresh(); return document.querySelector('.atk-row[data-row=\"k2\"] .atk-for').textContent; }}").startswith('7'))
+    watch([view(ST, merge=STUCK, extra=EX)]); ok('the last answer is kept while none comes', row('k2')['why'] == c['why'], row('k2'))
+    pg.screenshot(path=str(SHOTS / 'test110_ticked.png'))
+    watch([view({**ST, 'k5': 'working'}, extra=EX)], branches=B(True, 3)); tick(T4); d4 = row('k4')
+    ok('one that stopped has Let go in the place of Carry on', d4['let'] == 'shown' and ev("() => document.querySelectorAll('.atk-row[data-row=\"k4\"] .atk-acts button').length") == 1 and d4['act'] != 'Carry on', d4); tick(T4, off=True)
+    w3 = row('k3')
+    tick(T3t); ok('one at work is as it was, ticked off or not', row('k3') == w3 and ('attack/x-k3', 'main') not in asked(), row('k3')); tick(T3t, off=True)
+    ev("() => { [...document.querySelectorAll('.atk-see button')].find(b => b.dataset.key.startsWith('see-pictures')).click(); }"); pg.wait_for_timeout(200)
+    k2 = '.atk-card[data-row="k2"] '
+    ok('its card has both too', text(k2 + '.atk-state-why') == c['why'] and has(k2 + '.atk-acts .atk-let') and not has('.atk-card[data-row="k3"] .atk-let'), text(k2))
+    pg.click(k2 + '.atk-let'); pg.wait_for_timeout(150); ok('pressed there, it asks there', has(k2 + '.atk-sure') and ev("() => document.activeElement.dataset.key") == 'sure-k2')
+    pg.screenshot(path=str(SHOTS / 'test110_ticked_card.png'))
+    pg.keyboard.press('Escape'); pg.wait_for_timeout(100); ok('and Esc takes it back', not has('.atk-sure') and ev("() => Attack.shown() && document.activeElement.dataset.key") == 'let-k2')
+    ev("() => { [...document.querySelectorAll('.atk-see button')].find(b => b.dataset.key.startsWith('see-list')).click(); }"); pg.wait_for_timeout(150)
+    watch([view(ST, merge=STUCK, extra=EX)], branches=B(False, 0)); ok('its branch empty, or gone, it says no work is there', row('k2')['why'] == a['why'] and row('k2')['sub'] is None, row('k2'))
+    watch([view(ST, merge=STUCK, extra=EX, one={'branch': 'attack/its-own'})], branches=B(True, 3)); pg.wait_for_timeout(200); ev("() => Attack.kit.askChecks()"); pg.wait_for_timeout(200)
+    ok('an attack on a branch of its own: work there is what that branch does not have', asked() == [('attack/x-k2', 'attack/its-own')], asked())
+    tick(T2, off=True); watch([view(ST, merge=STUCK, extra=EX)], branches=B(True, 3)); pg.mouse.move(1400, 20); ev("() => document.activeElement.blur()"); pg.wait_for_timeout(120)      # one with the focus is in view too
+    ok('the tick undone, its row is as it was', row('k2') == before, (before, row('k2')))
+    ev(f"() => {{ const x = getProject('{gp}').attacks.at(-1).tasks.find(y => y.key === 'k2'); window.__id = x.id; x.id = 'gone'; Attack.refresh(); }}"); g2 = row('k2')
+    ok('one not in the building any more says that, with Let go in view', g2['let'] == 'shown' and g2['sub'] == SOME and g2['word'] not in (before['word'], c['word'], None) and not has('.atk-row[data-row="k2"] button.atk-row-title'), g2)
+    ev(f"() => {{ getProject('{gp}').attacks.at(-1).tasks.find(y => y.key === 'k2').id = window.__id; Attack.refresh(); }}")
+    quiet(); watch([view(ST, merge=STUCK, extra=EX)]); pg.evaluate("() => window.__sub.delete('t3/attack-check.json')"); pg.mouse.move(1400, 20); pg.wait_for_timeout(120)
+
     # ---------- letting go of one that waits on you ----------
     pg.click('[data-key="let-k2"]'); pg.wait_for_timeout(150)
     ok('it asks first, in its row, saying what comes of it', texts('.atk-sure button') == [SOME, 'Not yet'], text('.atk-sure'))

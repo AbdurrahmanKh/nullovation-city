@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.24 (2027-01-02)
+
+A ticked task's row in an attack says its branch still has work (his task "Say on a ticked task's row that its branch still has work").
+- **A ticked task that waits on you:** its row says your tick is in and that its branch still has work that is not merged, in place of what Claude asked. Its tile says Ticked off, and for how long.
+- **Let go** stands in view under those words, in the place of Carry on or the round, and still asks first. In Pictures the task's card says the same, and asks right there.
+- **With nothing on its branch** the row says it leaves the attack by itself in a moment, and to press Let go if it stays.
+- **A task no longer in the building:** its row says so, with Let go in view.
+
 ## 1.3.23 (2027-01-02)
 
 The copy of the folder a question brings back is deleted again (his task "Clean up the copy of the folder a question brings back").
