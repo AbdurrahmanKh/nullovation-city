@@ -173,7 +173,9 @@ with sync_playwright() as p:
     ok('nothing goes before you press it', len(sends()) == 0 or all(x['id'] == d['id'] for x in sends()), sends())
     pg.screenshot(path=str(SH / '1772-hand-over.png'))
     clear(); pg.click('#sidePanel .sp-hand button'); until(pg, "() => [...window.__sub.keys()].some(k => k.startsWith('t3/send-'))", 3000); d = sends()[0]
-    ok('the press sends your own words there as a new talk, the ones after her question too, none of hers', 'secretary' not in d and d['project'] == 'Garden planner' and SLOW in d['message'] and 'The one with all the beds.' in d['message'] and 'On which page?' not in d['message'] and 'Rosa Field' in d['message'], d)
+    told = [d['message'].find(x) for x in (SLOW, 'On which page?', 'The one with all the beds.', 'Rosa has them.')]
+    ok('the press sends the whole conversation there as a new talk, hers and yours in their order, and not the line that names the leader', 'secretary' not in d and d['project'] == 'Garden planner' and -1 not in told and told == sorted(told) and 'Hand to' not in d['message'] and d['message'].startswith('Project: Garden planner\nLeader: Rosa Field, Head Gardener\n\n'), d)
+    ok('it goes by your own words', d['title'].startswith(SLOW[:30]), d['title'])
     said(d, ok=False, error='T3 did not take it.'); js("() => Chat.refresh()"); pg.wait_for_timeout(120)
     ok('one T3 did not take says so, with the button again', len(text_in('.sp-bad')) == 1 and js("() => document.querySelectorAll('#sidePanel .sp-hand button').length") == 1, text_in('.sp-hand'))
     clear(); pg.click('#sidePanel .sp-hand button'); until(pg, "() => [...window.__sub.keys()].some(k => k.startsWith('t3/send-'))", 3000); d = sends()[0]; said(d, ok=True, thread='mcp:rosa', env='env-1')
@@ -182,10 +184,31 @@ with sync_playwright() as p:
     chat('mcp:rosa', 'Slow', [item(0, 'sent', 0, d['message'])], 'running', 1, folder=GARDEN, agent=OPUS); watch([*rows_now, thread('mcp:rosa', 'Slow', 'running', 0, folder=GARDEN)]); settle()
     pg.click('#sidePanel .sp-hand .ld-task'); until(pg, f"() => Chat._test.model('{gp}').on === 't:mcp:rosa'", 3000)
     ok('which opens that talk at its building', js(f"() => Chat._test.model('{gp}').on") == 't:mcp:rosa', js(f"() => Chat._test.model('{gp}').on"))
+    sent_on = lambda: js("() => [...document.querySelectorAll('.ch-pop .ch-in > .ch-row.mine, .ch-pop .ch-in > * > .ch-row.mine')].map(r => [r.classList.contains('ch-ran'), r.classList.contains('on'), (r.querySelector('.ch-ran-body') || {}).innerText || ''])")
+    until(pg, lambda: [x[0] for x in sent_on()] == [True], 5000); got = sent_on()
+    ok('there the conversation is one message of yours, closed', len(got) == 1 and got[0][:2] == [True, False], got)
+    pg.click('.ch-pop .ch-ran-h'); pg.wait_for_timeout(150); got = sent_on()
+    ok('which opens to all of it', got[0][1] and all(x in got[0][2] for x in (SLOW, 'On which page?', 'The one with all the beds.', 'Rosa has them.')) and 'Rosa Field' not in got[0][2], got)
+    pg.screenshot(path=str(SH / '1776-sent-on.png'))
     js("() => { Chat.closeFull(); FullView.close(); MapView.deselect(); }"); pg.wait_for_timeout(200)
     if not is_on(): js("() => Secretary.open('t:mcp:s2')"); opened()
     names = js("() => ['Hand to: Nowhere', 'Hand to: garden planner', '**Hand to:** Garden planner', 'Hand to: Garden planner\\n\\nand more'].map(s => { const h = Secretary._test.handOf('Words.\\n\\n' + s); return h ? [h.p.name, h.text] : null; })")
     ok('only a building the city has, on the last line, is one', names == [None, ['Garden planner', 'Words.'], ['Garden planner', 'Words.'], None], names)
+
+    # what goes along: pictures over several messages, a question answered, the tasks that came of it, and a talk too long to go whole
+    whole = lambda items, n, kept=None: js("([items, n, kept, pid]) => Secretary._test.whole({ doc: { id: 'mcp:w', items }, kept: kept || {} }, n, pid)", [items, n, kept, gp])
+    said1 = lambda n, by, text, files=0, at=None: {'n': n, 'by': by, 'at': now + (n if at is None else at) * 1000, 'run': 1, 'text': text, 'm': '', 'from': '', 'say': False, 'more': False, 'files': [{'name': f'picture {k + 1}.png', 'file': f'f{n}-{k}.png', 'img': True, 'size': 1} for k in range(files)]}
+    w = whole([said1(0, 'you', 'Old [1]', 1), said1(1, 'claude', 'Seen.'), said1(2, 'you', 'Four [4]', 4), said1(3, 'claude', 'Seen too.'), said1(4, 'you', 'More [1]', 4), said1(5, 'claude', 'Hers.\n\nHand to: Garden planner'), said1(6, 'you', 'Later words')], 5)
+    ok('the newest 8 pictures go, numbered on through the conversation, in the words as in their names', [f['file'] for f in w['files']] == [f'f2-{k}.png' for k in range(4)] + [f'f4-{k}.png' for k in range(4)] and [f['name'] for f in w['files']] == [f'picture {k + 1}.png' for k in range(8)] and 'Four [4]' in w['body'] and 'More [5]' in w['body'] and 'Old [' in w['body'] and 'Old [1]' not in w['body'], w)
+    ok('it ends where the leader was named', 'Hers.' in w['body'] and 'Later words' not in w['body'] and 'Hand to' not in w['body'] and 'mcp:w' not in w['body'], w['body'])
+    tid, first1 = js(f"() => getProject('{gp}').todos[0].id"), js(f"() => getProject('{gp}').todos[0].text")
+    js("at => { const k = 'nullovation-city:chatSent', v = JSON.parse(localStorage.getItem(k) || '[]'); v.push({ id: 'cs-w', pid: 'secretary', thread: 'mcp:w', kind: 'answer', request: 'r', qs: [{ head: '', q: 'Which bed?', a: 'The long one' }], answers: {}, text: '', at, st: 'one' }); localStorage.setItem(k, JSON.stringify(v)); window.dispatchEvent(new StorageEvent('storage', { key: k })); }", now + 1500)
+    w = whole([said1(1, 'you', 'Plant them'), said1(3, 'claude', 'Between.'), said1(5, 'claude', 'Hers.\n\nHand to: Garden planner')], 5, {'did': [{'id': 'd1', 'at': now + 4000, 'pid': gp, 'todos': [tid]}, {'id': 'd2', 'at': now + 4000, 'pid': gp, 'todos': ['gone']}], 'mine': []})
+    at1 = [w['body'].find(x) for x in ('Plant them', 'Which bed?', 'The long one', 'Between.', first1, 'Hers.')]
+    ok('a question you answered and a task she made stand in their places', -1 not in at1 and at1 == sorted(at1) and 'gone' not in w['body'], [at1, w['body']])
+    w = whole([said1(k, 'you' if k % 2 == 0 else 'claude', f'Word {k}. ' + 'x' * 15000) for k in range(12)], 11)
+    ok('one too long to go whole keeps its end, within what T3\'s helper takes, and names its thread', len(w['body']) < 120000 and 'Word 11.' in w['body'] and 'Word 0.' not in w['body'] and 'mcp:w' in w['body'], [len(w['body']), w['body'][:600]])
+    if not is_on(): js("() => Secretary.open('t:mcp:s2')"); opened()
 
     # ---------- your own + Task, in her box (B4) ----------
     pg.click('#spNew'); pg.click('#spTask'); pg.wait_for_timeout(120)
@@ -224,6 +247,15 @@ with sync_playwright() as p:
     clear(); pg.click('#spChip0'); until(pg, "() => [...window.__sub.keys()].some(k => k.startsWith('t3/send-'))", 3000); d = sends()[0]
     ok('and the first sends it so', d.get('secretary') is True and len(d.get('files') or []) == 1 and '[1]' in d['message'], d)
     said(d, ok=True, thread='mcp:s4', env='env-1')
+    pic = {**d['files'][0], 'size': 900}; chat('mcp:s4', 'Picture', [item(0, 'sent', 0, d['message'], files=[pic]), item(2, 'claude', 0, 'Two beds overlap there.\n\nHand to: Garden planner')]); watch([thread('mcp:s4', 'Picture', ago=0)]); settle(); until(pg, "() => !!document.querySelector('#sidePanel .sp-hand button')", 3000)
+    clear(); pg.click('#sidePanel .sp-hand button'); until(pg, "() => [...window.__sub.keys()].some(k => k.startsWith('t3/send-'))", 3000); d = sends()[0]
+    ok('sent on to a leader, its picture goes too', [f['file'] for f in d.get('files') or []] == [pic['file']] and '[1]' in d['message'] and 'Two beds overlap there.' in d['message'], d)
+    said(d, ok=True, thread='mcp:seen', env='env-1'); chat('mcp:seen', 'Picture', [item(0, 'sent', 0, d['message'], files=[pic])], 'running', 1, folder=GARDEN, agent=OPUS); watch([*rows_now, thread('mcp:seen', 'Picture', 'running', 0, folder=GARDEN)]); settle()
+    pg.click('#sidePanel .sp-hand .ld-task'); until(pg, "() => !!document.querySelector('.ch-pop .ch-ran-h')", 5000); pg.click('.ch-pop .ch-ran-h'); until(pg, "() => { const i = document.querySelector('.ch-pop .ch-ran-body .cf-shot img'); return !!i && i.naturalWidth > 0; }", 4000)
+    ok('and shows there in the conversation once it is open', js("() => document.querySelectorAll('.ch-pop .ch-ran-body .cf-shot').length") == 1)
+    pg.screenshot(path=str(SH / '1777-sent-on-picture.png'))
+    js("() => { Chat.closeFull(); FullView.close(); MapView.deselect(); }"); pg.wait_for_timeout(200)
+    if not is_on(): js("() => Secretary.open('t:mcp:s4')"); opened()
 
     # ---------- her conversations ----------
     watch([thread('mcp:s1', 'Beds', ago=5), thread('mcp:s2', 'Slow', ago=3), thread('mcp:s3', 'Water', ago=2), thread('mcp:s4', 'Picture', ago=1), thread('mcp:fix', FIX, 'running', 0, folder=GARDEN)]); settle()

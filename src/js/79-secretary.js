@@ -12,7 +12,8 @@
      any window of this PC: the T3 watcher holds it and says so in t3/call.json.
    - A problem becomes a task (B1): it shows under her answer, with Start on it, Open Task and Delete, and no news of its
      leader's tells it a second time. What is a project leader's goes there with your press alone (B3): she names the
-     building on a last line, Hand to: <building>, which shows as its leader with Send it to.
+     building on a last line, Hand to: <building>, which shows as its leader with Send it to. The whole conversation goes,
+     hers too: "send it to Talal should send the full conversation ... not resend the same message I just did".
    - + Task turns the box into the city's own line with the same marks (B4, 66-quickadd.js).
    - Done ends the conversation in view, under her last answer, and the icon of her conversations blinks while one is at
      work and wears a red dot once one is handed back (End a conversation easily, its mock, A2 and B1).
@@ -192,7 +193,7 @@ const Secretary = (() => {
     if (!k) return out;
     const end = ends(c) ? joined(c) : null;
     for (const x of k.did) if (still(x)) { const i = items.find(y => answer(y) && y.at >= x.at - 1000); out.push({ k: 'zd' + x.id, at: i ? i.at + 1 : x.at, el: () => madeEl(x, x === end ? doneEl(c) : null) }); }      // under the answer of its turn
-    for (const i of items) { const h = answer(i) ? handOf(i.text) : null; if (h) out.push({ k: 'zh' + i.n, at: i.at + 2, el: () => handEl(h.p, k.hand[i.n] || {}, () => sendOn(c, i, h.p)) }); }
+    for (const i of items) { const h = answer(i) ? handOf(i.text) : null; if (h) out.push({ k: 'zh' + i.n, at: i.at + 2, el: () => handEl(h.p, k.hand[i.n] || {}, () => sendOn(c, i, h.p), 'This whole conversation goes') }); }
     return out;
   }
   /* Done, under all that is in a conversation once she is through with it: it ends as by the x on its row. What you missed
@@ -236,38 +237,63 @@ const Secretary = (() => {
   const asIs = t => JSON.stringify([t.text, t.due, t.done, t.milestoneId, t.shift, t.description, (t.threads || []).length, !!t.round]);
 
   /* ---------- to the leader it belongs to ---------- */
-  /* x: { sent, thread, env, at }, once it went. */
-  function handEl(p, x, send) {
+  /* x: { sent, thread, env, at }, once it went; what: what the press sends. */
+  function handEl(p, x, send, what = 'Your words go') {
     const sp = News.speakerOf(p), who = lead(p), e = x.sent ? Chat.entry(x.sent) : null, bad = !!e && e.st === 'bad', no = OpenInClaude.folderFor(p) ? T3.why() : 'T3 needs a folder link at ' + p.name;
     const to = h('div', { class: 'sp-hand' }, h('span', { class: 'sp-hand-f' }, News.faceOf(sp, 44)), h('div', { class: 'sp-hand-t' }, h('b', { class: 'ld-name', dir: 'auto' }, leaderOf(p) ? sp.name : p.name), h('span', { dir: 'auto' }, leaderOf(p) ? p.name : 'No leader yet')),
       x.sent && !bad ? h('div', { class: 'sp-hand-did' }, h('p', null, iconEl(e && e.st === 'clock' ? 'clock' : 'tick', 12), e && e.st === 'clock' ? 'On its way' : 'Sent, ' + Chat.ui.when(x.at)), h('a', { href: '#', class: 'ld-task', title: 'Opens it at ' + p.name, onclick: ev => { ev.preventDefault(); follow(p, x); } }, 'Follow it there'))
-        : btn(null, 'Send it to ' + (leaderOf(p) ? who : p.name), 'sp-claude', 'Your words go to ' + who + ' as a new talk at ' + p.name, send, { icon: 'claude', off: no }));
+        : btn(null, 'Send it to ' + (leaderOf(p) ? who : p.name), 'sp-claude', what + ' to ' + who + ' as a new talk at ' + p.name, send, { icon: 'claude', off: no }));
     to.style.setProperty('--ld', sp.color);
     return h('div', { class: 'ch-row theirs sp-wide' }, face(), h('div', null, to, bad ? h('p', { class: 'sp-bad' }, 'Not sent: ' + (e.why || 'T3 did not take it.')) : null));
   }
   function follow(p0, x) { const [p] = live(p0); if (!p) return; if (x.thread) Chat.openThread(p, { id: x.thread, env: x.env || '', title: '' }); else Chat.openFull(p); }
-  /* Your own words that led to her answer, as a new talk there: your last ones, and the ones before while she only asked
-     you something in between; their pictures with them, numbered on. */
-  function wordsTo(c, answer) {
+  /* What the new talk there goes by: your own words that led to her answer, your last ones, and the ones before while she
+     only asked you something in between. */
+  function askOf(c, answer) {
     const items = c.doc.items, got = [];
     for (let j = items.findIndex(i => i.n === answer.n) - 1; j >= 0; j--) {
       const i = items[j];
       if (i.by === 'claude') { if (!i.say && got.length && !/\?[\s*_]*$/.test(i.text)) break; continue; }
       const x = Chat.held(i);
-      if (!x.fold) got.unshift(x);
+      if (!x.fold) got.unshift(x.text);
     }
-    const files = [], text = got.map(x => {
-      const n = files.length, mine = arr(x.files, f => f.file);
-      files.push(...mine.map((f, k) => ({ ...f, name: n || got.length > 1 ? f.name.replace(/^picture \d+/, 'picture ' + (n + k + 1)) : f.name })));
-      return n ? x.text.replace(/\[(\d)\]/g, (w, d) => (+d >= 1 && +d <= mine.length ? '[' + (+d + n) + ']' : w)) : x.text;
-    }).filter(Boolean).join('\n\n');
-    return { text, files: files.slice(0, 8) };
+    return got.filter(Boolean).join('\n\n');
   }
+  /* The conversation from its first word to the answer that names the leader, for that leader to go on from: who said each,
+     and when, what you picked where she asked, and the tasks that came of it. Your pictures go with it, numbered on through
+     all of it, the newest 8, T3's most. Past WHOLE characters its beginning stays out, and T3's thread of it is named. */
+  const WHOLE = 60000;
+  function wholeTo(c, answer, p) {
+    const items = c.doc.items.slice(0, c.doc.items.findIndex(i => i.n === answer.n) + 1), who = News.speakerOf(home).name, k = c.kept, parts = [];
+    const own = new Map(items.filter(i => i.by !== 'claude').map(i => [i, arr(Chat.held(i).files, f => f.file)])), all = [...own.values()].flat(), out = Math.max(0, all.length - 8), files = [];
+    let seen = 0;
+    for (const i of items) {
+      if (i.by === 'claude') { const h = handOf(i.text); parts.push({ at: i.at, by: who, text: h && h.p.id === p.id ? h.text : i.text }); continue; }
+      const x = Chat.held(i), mine = own.get(i), first = seen, no = d => first + d - out, say = d => (no(d) > 0 ? '[' + no(d) + ']' : '[an older file, not sent along]');
+      if (x.fold === 'skip') continue;
+      seen += mine.length;
+      mine.forEach((f, j) => { if (no(j + 1) > 0) files.push({ ...f, name: renamed(f.name, no(j + 1), mine.length > 1, all.length - out > 1) }); });
+      parts.push({ at: i.at, by: i.from ? 'Another conversation of Claude\u2019s' : 'Me', text: x.text ? x.text.replace(/\[(\d)\]/g, (w, d) => (+d >= 1 && +d <= mine.length ? say(+d) : w)) : mine.map((f, j) => say(j + 1)).join(' ') });
+    }
+    const added = (x, by) => { const s = x.at <= answer.at + 1000 ? still(x) : null; if (s && s.ts.length) parts.push({ at: x.at, text: '(' + by + ' added to ' + s.p.name + ': ' + s.ts.map(t => '\u201c' + t.text + '\u201d').join(', ') + ')' }); };
+    for (const x of arr(k.did)) added(x, who);
+    for (const a of arr(k.mine)) added({ ...taskIn(a), at: a.at }, 'I');
+    for (const e of Chat.answersIn(c.doc.id)) if (e.at <= answer.at) parts.push({ at: e.at, by: who + ' asked, and I answered', text: e.qs.map(q => q.q + '\n\n' + q.a).join('\n\n') });
+    const lines = parts.map((x, n) => ({ ...x, n })).sort((a, b) => a.at - b.at || a.n - b.n).filter(x => x.text.trim()).map(x => (x.by ? '**' + x.by + ', ' + (ymd(x.at) === ymd(Date.now()) ? fmtTime(x.at) : fmtStamp(x.at)) + '**\n\n' : '') + x.text.trim());
+    let from = lines.length, room = WHOLE;
+    while (from > 0 && (from === lines.length || room >= lines[from - 1].length)) room -= lines[--from].length;
+    const less = from > 0 || items.some(i => i.more);
+    return { files, body: ['# My conversation with ' + who, who + ' is my secretary in the city. We talked this over and it belongs with you, so our whole conversation is below, up to where it was handed to you. Read it first and go on from there: take up what is still open in it, do not start over, and say so where something in it is wrong.',
+      ...(less ? ['It was too long to stand here whole' + (from ? ': its beginning is left out' : '') + '. All of it is in T3, in the thread ' + c.doc.id + '.'] : []), ...lines.slice(from)].join('\n\n') };
+  }
+  /* A file's name with its new number: a pasted picture's own, and the one before a file's that came with others. */
+  const renamed = (name, n, several, many) => (/^picture \d+(?=\.)/.test(name) ? name.replace(/^picture \d+/, 'picture ' + n) : (many ? n + ' ' : '') + (several ? name.replace(/^\d /, '') : name));
   function sendOn(c, answer, p0) {
-    const { text, files } = wordsTo(c, answer), k = c.kept, was = (k.hand[answer.n] || {}).sent, [p] = live(p0);
+    const k = c.kept, was = (k.hand[answer.n] || {}).sent, [p] = live(p0);
     if (!p) return;
+    const { body, files } = wholeTo(c, answer, p);
     if (was) Chat.drop0(was);
-    const sent = Chat.write(p, null, text, '', files);
+    const sent = Chat.write(p, null, askOf(c, answer), '', files, body);
     if (!sent) return;
     edit(() => { const x = talk(k.id); if (x) { x.hand[answer.n] = { pid: p.id, sent, at: Date.now() }; x.how = { at: c.at, k: 'sent', to: p.id }; } });
     Chat.refresh();
@@ -568,5 +594,5 @@ const Secretary = (() => {
     free: () => isOn && !adding && !listOn && (!view.c || isOwn(view.c)) && !Chat.sideBox.text().trim() && !Chat.sideBox.files(),      // open, with nothing going on in it
     /* for 79-away.js: a row of its own in her list, and the pieces it is drawn with */
     own, putOwn: x => edit(() => { st.own = [...st.own.filter(y => y.id !== x.id && y.k !== x.k), x]; }), editOwn: (id, fn) => edit(() => { const x = own(id); if (x) fn(x); }), owned: k => st.own.filter(x => x.k === k), kit: { btn, did, lead, live, nameOf, openTaskIn, startEl, voiceFor },
-    _test: { store: () => JSON.parse(JSON.stringify(st)), handOf, already: t => { const x = already(t); return x ? x.t.text : ''; }, called, chips: () => chips().map(c => [c.b, c.s || '']), adding: () => adding, listing: () => listOn, forget: () => { edit(() => { st = { folder: '', gone: [], own: [], talks: [] }; }); adds = []; undos.clear(); dropped.clear(); left = { key: '', at: 0 }; } } };
+    _test: { store: () => JSON.parse(JSON.stringify(st)), handOf, whole: (c, n, pid) => wholeTo(c, c.doc.items.find(i => i.n === n), getProject(pid)), already: t => { const x = already(t); return x ? x.t.text : ''; }, called, chips: () => chips().map(c => [c.b, c.s || '']), adding: () => adding, listing: () => listOn, forget: () => { edit(() => { st = { folder: '', gone: [], own: [], talks: [] }; }); adds = []; undos.clear(); dropped.clear(); left = { key: '', at: 0 }; } } };
 })();

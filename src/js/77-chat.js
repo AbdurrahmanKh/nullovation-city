@@ -310,6 +310,7 @@ const Chat = (() => {
       return F(m(/^- Merge this branch now:/m) ? 'The attack sent a branch to merge: ' + task : 'The attack wrote to Claude');
     }
     if (m(/^(?:Project: .*\n(?:Leader: .*\n)?\n)?# Command: /)) return { ...F('You pressed ' + (name(/^# Command: (.+)$/m) || 'a command')), cmd: true };
+    if (m(/^(?:Project: .*\n(?:Leader: .*\n)?\n)?# My conversation with /)) return { ...F('You sent your conversation with ' + name(/^# My conversation with (.+)$/m)), cmd: true };
     if (m(/^# Attack analysis:/)) return F('You asked Claude to read the tasks together');
     if (m(/^# Take it from here:/)) return { ...F('You pressed Take it from here'), cmd: true };
     if (m(/^# Cafe talk/)) return F('The cafe asked Claude for a new talk');
@@ -365,7 +366,7 @@ const Chat = (() => {
     const head = [h('span', { class: 'ch-ran-ic', 'aria-hidden': 'true', html: iconSvg(cm.icon, 20) }), h('b', { dir: 'auto' }, cm.name), h('span', { class: 'ch-meta' }, time ? h('time', { title: fmtStamp(time) }, fmtTime(time)) : null, mark ? markEl(mark) : null)];
     return h('div', { class: 'ch-row mine ch-tail ch-ran' + (on ? ' on' : '') + (cls ? ' ' + cls : '') }, h('div', { class: 'ch-ran-b' },
       key ? h('button', { class: 'ch-ran-h', type: 'button', 'aria-expanded': String(on), 'data-fold': key, title: on ? null : 'See what Claude got' }, ...head) : h('div', { class: 'ch-ran-h' }, ...head),
-      on ? h('div', { class: 'ch-ran-body' + (cm.plain ? ' plain' : ''), dir: 'auto' }, ...(cm.plain ? wordsOf(cm.words) : [h('div', { class: 'md', dir: 'auto' }, md(cm.words))])) : null), foot);
+      on ? h('div', { class: 'ch-ran-body' + (cm.plain ? ' plain' : ''), dir: 'auto' }, ChatFiles.shots(cm.files || [], cm.words), ...(cm.plain ? wordsOf(cm.words) : [h('div', { class: 'md', dir: 'auto' }, md(cm.words))])) : null), foot);
   }
   const wordsOf = (text, files = []) => [ChatFiles.shots(files, text), ...(String(text).trim() || !files.length ? String(text).split('\n').map(x => h('p', { dir: 'auto' }, ...ChatFiles.line(x, files))) : [])].filter(Boolean);
   const isLong = text => text.length > 1400 || text.split('\n').length > 18;
@@ -417,7 +418,7 @@ const Chat = (() => {
       const r = all[i], dk = ymd(r.at), nx = all[i + 1], same = nx && nx.t === r.t && ymd(nx.at) === dk;
       if (dk !== day) { day = dk; const name = dayName(r.at); put('d' + dk, name, () => h('div', { class: 'ch-day' }, h('span', null, name))); }
       i++;
-      if (r.t === 'cmd') { commandBlock(r.k, Commands.readBack(p, r.i.text), r.at, r.i.read ? 'two' : 'one'); continue; }
+      if (r.t === 'cmd') { commandBlock(r.k, { ...Commands.readBack(p, r.i.text), files: ChatFiles.held(r.i) }, r.at, r.i.read ? 'two' : 'one'); continue; }
       if (r.t === 'fold') { foldLine(r.k, r.f.words, fmtTime(r.at), r.f.body ? () => [h('div', { class: 'md', dir: 'auto' }, md(r.i.text))] : null, 'mid'); continue; }
       /* what Claude says first after your words is its reply to them, so it shows as one; the rest of its notes fold */
       const first = r.t === 'note' && i > 1 && ['mine', 'cmd', 'sent', 'reply'].includes(all[i - 2].t);
@@ -447,11 +448,11 @@ const Chat = (() => {
       h('button', { class: 'icon-btn ch-forget', type: 'button', 'data-sent': e.id, 'aria-label': 'Take it back', title: 'Take it back: it is not sent', html: iconSvg('close', 10) })) : null; }
     function commandBlock(k, cm, time, mark, e = null) {
       const on = isOpen(k);
-      put(k, [cm.name, cm.icon, time, mark, on, e ? e.why : ''].join('|'), () => commandEl(cm, { time, mark, on, key: c.key + k, cls: e ? 'pending' : '', foot: badFoot(e, mark) }), null, mark === 'two' ? 'read' : 'mine');
+      put(k, [cm.name, cm.icon, time, mark, on, cm.files.length, e ? e.why : ''].join('|'), () => commandEl(cm, { time, mark, on, key: c.key + k, cls: e ? 'pending' : '', foot: badFoot(e, mark) }), null, mark === 'two' ? 'read' : 'mine');
     }
     function mineBlock(k, r, tail) {
       const cm = r.e && r.e.body ? Commands.readBack(p, r.e.body) : null;
-      if (cm) { commandBlock(k, cm, r.at, r.mark, r.e); return; }
+      if (cm) { commandBlock(k, { ...cm, files: r.files || [] }, r.at, r.mark, r.e); return; }
       const long = isLong(r.text) ? isOpen(k) : null, e = r.e || null, time = r.untimed ? 0 : r.at, files = r.files || [];
       put(k, [r.text.length, files.map(f => f.file + f.name).join(), time, r.mark, tail, long, r.queued, e ? e.why : '', r.late].join(), () => bubbleEl({ mine: true, kids: wordsOf(r.text, files), text: r.text, copy: true, time, mark: r.mark, tail, queued: r.queued, long, cls: e ? 'pending' : '',
         foot: r.mark === 'bad' ? badFoot(e, r.mark) : r.late ? h('p', { class: 'sl-late' }, r.late) : null }), null, r.mark === 'two' ? 'read' : 'mine');
@@ -585,10 +586,10 @@ const Chat = (() => {
     return ['Project: ' + p.name, l ? 'Leader: ' + leaderName(l) + (l.role ? ', ' + l.role : '') : null, '', text].filter(x => x != null).join('\n');
   }
   /* What you typed, sent: into the conversation c, as the answer to what it asks, or as a new talk with none. Returns what
-     it is kept as here (entry), or true. */
-  function write(p, c, text, how = '', files = []) {
+     it is kept as here (entry), or true. body: all Claude gets in a new talk, which goes by text alone then. */
+  function write(p, c, text, how = '', files = [], body = '') {
     text = String(text || '').trim();
-    if (!text && !files.length) return false;
+    if (!text && !files.length && !body) return false;
     if (!p.desk) talkedTo(p.id);
     if (c && c.task) News.backRound(p, c.task);              // a word in its conversation brings a round left for later back (Stuck Rounds, Round 1, A2)
     if (c && c.ask) {                                        // Ctrl+Enter and Queue answer too: the turn cannot end before it
@@ -600,7 +601,7 @@ const Chat = (() => {
     }
     const talk = idle(c);
     if (!talk && !c.th) return false;
-    const e = { id: uid('cs'), pid: p.id, thread: talk ? '' : c.th.id, kind: talk ? 'talk' : 'say', text, ...(files.length ? { files } : {}), at: Date.now(), st: 'clock', ...(how ? { how } : {}) };
+    const e = { id: uid('cs'), pid: p.id, thread: talk ? '' : c.th.id, kind: talk ? 'talk' : 'say', text, ...(talk && body ? { body } : {}), ...(files.length ? { files } : {}), at: Date.now(), st: 'clock', ...(how ? { how } : {}) };
     editSent(() => { sent.push(e); });
     if (talk) at.set(p.id, 'x:' + e.id);
     post(talk ? null : c, e);
@@ -1497,7 +1498,7 @@ const Chat = (() => {
   }
 
   return { can, card, stepIn, settle, still, ended: p => ended(p), refresh, release, openFull, closeFull, openThread, askThread, openPage, answered, ofPage, lastEl, askEl, boxEl, isFull: () => !!pop, isIn: pid => (!!pop && full.pid === pid) || (inView(side) && side.pid === pid),
-    openSide, drawSide, closeSide, writes, entry, write, held: i => ({ text: ownWords(i), files: ChatFiles.held(i), fold: foldOf(i) }), focusSide: () => focusBox(side), sideBox, closes, closeTip, drop: (pid, key) => drop(homeOf(pid), key), rows: pid => convs(homeOf(pid)),      // the secretary's side panel
+    openSide, drawSide, closeSide, writes, entry, write, held: i => ({ text: ownWords(i), files: ChatFiles.held(i), fold: foldOf(i) }), answersIn: id => sent.filter(e => e.kind === 'answer' && e.thread === id && e.st !== 'bad'), focusSide: () => focusBox(side), sideBox, closes, closeTip, drop: (pid, key) => drop(homeOf(pid), key), rows: pid => convs(homeOf(pid)),      // the secretary's side panel
     needs: c => c.kind === 'you' && !onlyTick(c) && !subs(c).some(x => x.moment === 'round'),      // it asks you something, past a tick or a round (79-away.js)
     at: pid => at.get(pid) || '', select: (pid, key) => select(homeOf(pid), key), drop0: id => forget(id), ui: { bubbleEl, wordsOf, faceEl, markEl, when },
     _test: { foldOf, ownWords, message, model: pid => { const m = model(homeOf(pid)); return { quiet: m.quiet, on: m.c ? m.c.key : at.get(pid) || '', rows: m.cs.map(c => ({ key: c.key, kind: c.kind, grp: c.grp, name: c.news ? lineText(c) : c.name, state: c.state, line: c.line, run: !!c.run, bg: !!c.bg, dot: !!c.dot })) }; },

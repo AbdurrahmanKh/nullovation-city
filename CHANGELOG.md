@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.16 (2027-01-02)
+
+Send it to a leader sends the whole conversation (his words: "send it to Talal should send the full conversation or tell the AI to read the thread, not resend the same message I just did this is useless").
+- **The whole conversation goes:** when your secretary names a leader, Send it to passes on everything said, yours and hers with who said what and when, where it was only your own words. The leader is asked to go on from there and not to start over.
+- **What goes along:** your pictures, numbered on through the conversation, the newest 8; the questions you answered with a button; and the tasks that were added on the way.
+- **At the leader's** it is one message, "Your conversation with" and your secretary's name, which opens to all that went, its pictures too.
+- **Your secretary knows it goes whole,** so the answer that names a leader says what was found out and what was not.
+- **The T3 setup has to run once more on the PC (29)** for that last one; the rest works without it.
+
 ## 1.3.15 (2027-01-02)
 
 The model is a bot, everywhere you pick one (his task "The pick model is all over the place", Pick the Model, Rounds 1 and 2).

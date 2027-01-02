@@ -150,8 +150,11 @@ const Commands = (() => {
   }
 
   /* A command as it stands in the conversation, read from what Claude got: its name, its sign, and its words without the
-     lines the city puts over them. plain: his own words, shown as typed. null for any other message. */
+     lines the city puts over them. plain: his own words, shown as typed. null for any other message. A conversation his
+     secretary's panel sent on to this building's leader stands the same way (79-secretary.js). */
   function readBack(p, text) {
+    const on = /^(?:Project: .*\n(?:Leader: .*\n)?\n)?# My conversation with (.+)(?:\n+|$)/.exec(String(text).trim());
+    if (on) return { name: 'Your conversation with ' + on[1].trim(), icon: 'chat', words: String(text).trim().slice(on[0].length).trim(), plain: false };
     const m = /^(?:Project: .*\n(?:Leader: .*\n)?\n)?# (?:Command: (.+)|(Take it from here): .*(?:\nProject: .*)?(?:\nLeader: .*)?)(?:\n+|$)/.exec(String(text).trim());
     if (!m) return null;
     const name = (m[1] || m[2]).trim(), c = ownOf(p).find(x => x.name === name);

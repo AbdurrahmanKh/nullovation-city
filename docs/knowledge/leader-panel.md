@@ -136,6 +136,7 @@ Abdurrahman's task "More Actions by the leader" in Nullovation City Hall, Leader
     - Only he writes them: nothing Claude sends adds or changes one. Writing one moves neither Updated nor urgency.
 - **What they run on:** the building's own T3 agent, as a new talk does. A talk goes by its command's name, and what Claude got folds to "You pressed Check what is done".
   - **Replaced since 1.2.21:** a pressed command stands in the conversation as a command, his own and the city's that talk to Claude (Check what is done, Suggest new tasks, Take it from here): a teal bubble at the right with its sign in a dark square at its front, its name, its time and its ticks, from the press on. A click opens it to what Claude got, without the names over it. What Claude says first after it shows, as after his own words. One of his own that was renamed or deleted since keeps its name there, with the speech bubble. On the map's card it is the same, and does not open. `readBack` in `77-commands.js`, `commandEl` in `77-chat.js`.
+    - Since 1.3.16 a conversation sent on from your secretary's panel stands so too, with its pictures over what Claude got (secretary.md, What is a leader's).
 - **Where Claude does not run,** on a phone, or with Open in Claude set to Claude only, the list has Archive done tasks alone.
 - **Take it from here,** the one-click attack, joins the list once it is built, by its own task: the wheel's name and the same warning first.
   - **Replaced since 1.1.34:** built, and in the list, under Start an attack (above).

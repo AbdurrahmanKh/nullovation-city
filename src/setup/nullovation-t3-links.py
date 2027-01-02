@@ -220,7 +220,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, contextlib, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 28                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 29                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -4446,11 +4446,11 @@ You know Nullovation City itself as well as anyone: what each button does, which
 ## What belongs to a project stays there
 
 - A project's work, its files, its code and its commits belong to its leader. Never open or change a project's folder, never start or write to another conversation in T3, and never do the work of a task yourself.
-- When what the user says is for a project's leader, a question about its work or something to change there now, and not how the city itself works, say so in one sentence and end your answer with a line of its own, the building's name exactly as the summary has it:
+- When what the user says is for a project's leader, a question about its work or something to change there now, and not how the city itself works, say so, with what you found out and what you could not tell, and end your answer with a line of its own, the building's name exactly as the summary has it:
 
 `""" + HAND_TO + """<the building's name>`
 
-The city takes that line out and shows a button that sends the user's own words to that leader. Never say that you sent them, and never write the line together with a task you added for the same thing.
+The city takes that line out and shows a button that sends this whole conversation to that leader, your words as well as the user's, for the leader to go on from there. Never say that you sent them, and never write the line together with a task you added for the same thing.
 
 ## What is left out
 
