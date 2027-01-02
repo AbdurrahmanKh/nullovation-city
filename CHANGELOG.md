@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.22 (2027-01-02)
+
+No Done while your message to your secretary is on its way (his task "Hide Done while your message is on its way").
+- **Done in your secretary's panel** goes from the press of Enter until she has answered, so a press can no longer close a conversation she is about to answer.
+- **A message that waits for her next turn** has no Done under it either, until she has answered it.
+- **A message T3 did not take:** Done stays there, since nothing is on its way.
+
 ## 1.3.21 (2027-01-02)
 
 Sorted tasks go in once Auto start waves is off (his task "Put the sorted tasks in when Auto start waves is turned off").

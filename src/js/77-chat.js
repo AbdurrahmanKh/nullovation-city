@@ -508,6 +508,9 @@ const Chat = (() => {
     return T3.keepsChats() ? 'Reading the conversation from T3.' : 'Run the T3 setup again, in Settings, Links, and the whole conversation shows here.';
   }
   const mineIn = c => (c.talk0 ? [entry(c.talk0.id)].filter(Boolean) : c.th ? sent.filter(e => e.thread === c.th.id) : []);
+  /* Words of yours Claude has yet to begin on: on their way to T3, taken a moment ago and not in the conversation yet, or
+     waiting there for its turn to end. */
+  const unheard = c => mineIn(c).some(e => e.kind !== 'answer' && (e.st === 'clock' || (e.st === 'one' && (e.queued || Date.now() - e.at < 2 * MIN)))) || !!(c.doc && c.doc.queued.length);
   /* T3 has a message in the conversation: the city's own copy of it goes. */
   function settleSent(c) {
     if (!c || !c.doc) return;
@@ -1498,7 +1501,7 @@ const Chat = (() => {
   }
 
   return { can, card, stepIn, settle, still, ended: p => ended(p), refresh, release, openFull, closeFull, openThread, askThread, openPage, answered, ofPage, lastEl, askEl, boxEl, isFull: () => !!pop, isIn: pid => (!!pop && full.pid === pid) || (inView(side) && side.pid === pid),
-    openSide, drawSide, closeSide, writes, entry, write, held: i => ({ text: ownWords(i), files: ChatFiles.held(i), fold: foldOf(i) }), answersIn: id => sent.filter(e => e.kind === 'answer' && e.thread === id && e.st !== 'bad'), focusSide: () => focusBox(side), sideBox, closes, closeTip, drop: (pid, key) => drop(homeOf(pid), key), rows: pid => convs(homeOf(pid)),      // the secretary's side panel
+    openSide, drawSide, closeSide, writes, entry, write, held: i => ({ text: ownWords(i), files: ChatFiles.held(i), fold: foldOf(i) }), answersIn: id => sent.filter(e => e.kind === 'answer' && e.thread === id && e.st !== 'bad'), focusSide: () => focusBox(side), sideBox, closes, closeTip, unheard, drop: (pid, key) => drop(homeOf(pid), key), rows: pid => convs(homeOf(pid)),      // the secretary's side panel
     needs: c => c.kind === 'you' && !onlyTick(c) && !subs(c).some(x => x.moment === 'round'),      // it asks you something, past a tick or a round (79-away.js)
     at: pid => at.get(pid) || '', select: (pid, key) => select(homeOf(pid), key), drop0: id => forget(id), ui: { bubbleEl, wordsOf, faceEl, markEl, when },
     _test: { foldOf, ownWords, message, model: pid => { const m = model(homeOf(pid)); return { quiet: m.quiet, on: m.c ? m.c.key : at.get(pid) || '', rows: m.cs.map(c => ({ key: c.key, kind: c.kind, grp: c.grp, name: c.news ? lineText(c) : c.name, state: c.state, line: c.line, run: !!c.run, bg: !!c.bg, dot: !!c.dot })) }; },

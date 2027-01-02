@@ -196,9 +196,10 @@ const Secretary = (() => {
     for (const i of items) { const h = answer(i) ? handOf(i.text) : null; if (h) out.push({ k: 'zh' + i.n, at: i.at + 2, el: () => handEl(h.p, k.hand[i.n] || {}, () => sendOn(c, i, h.p), 'This whole conversation goes') }); }
     return out;
   }
-  /* Done, under all that is in a conversation once she is through with it: it ends as by the x on its row. What you missed
-     has an x of its own. On the line of what you do next with a task she made, where that comes last. */
-  const ends = c => !!c.kept && c.kept.k !== 'away' && !c.run && !c.bg && !c.talk0 && Chat.closes(c);
+  /* Done, under all that is in a conversation once she is through with it, and no word of yours is still on its way to her:
+     it ends as by the x on its row. What you missed has an x of its own. On the line of what you do next with a task she
+     made, where that comes last. */
+  const ends = c => !!c.kept && c.kept.k !== 'away' && !c.run && !c.bg && !c.talk0 && !Chat.unheard(c) && Chat.closes(c);
   const doneEl = c => btn('spDone', 'Done', 'sp-done', Chat.closeTip(c), () => { Chat.drop(ID, c.key); Chat.focusSide(); }, { icon: 'tick' });
   const oneTask = x => { const s = still(x); return !!s && s.n === 1 && s.ts.length === 1; };
   function joined(c) {

@@ -289,6 +289,22 @@ with sync_playwright() as p:
     ok('one press ends it and leaves you in a new talk, in the box', at() == 'new' and len(rs()) == n - 1 and 'mcp:s3' not in [t['id'] for t in store()['talks']] and where() == 'chText-side' and done() == 0, [at(), rs(), where()])
     js("() => document.querySelector('#toast .toast-act').click()"); pg.wait_for_timeout(200)
     ok('Undo brings it back, in view', at() == 't:mcp:s3' and len(rs()) == n and done() == 1, [at(), rs()])
+    # no Done while words of yours are on their way to her (Hide Done while your message is on its way)
+    WATER, MORE = [item(0, 'sent', 2, 'How do I water them?'), item(2, 'claude', 1, 'In the morning.')], 'And in the winter?'
+    mark, sent = lambda: js("() => { const e = [...document.querySelectorAll('#sidePanel .mine')].pop(); return [e.innerText.includes('And in the winter?'), e.classList.contains('pending')]; }"), lambda: [(x['kind'], x['st']) for x in js("() => Chat._test.sent()") if x['thread'] == 'mcp:s3']
+    def write(): clear(); typing(MORE); key('Enter'); until(pg, "() => [...window.__sub.keys()].some(k => k.startsWith('t3/send-'))", 3000); return sends()[0]
+    d = write(); ok('from the press of Enter your words are on their way, and Done is gone', mark() == [True, True] and sent() == [('say', 'clock')] and done() == 0, [mark(), sent(), done(), text_in('.ch-in')])
+    pg.screenshot(path=str(SH / '1778-on-its-way.png'))
+    watch(others); settle(); ok('the watcher still saying she is through brings no Done back', sent() == [('say', 'clock')] and done() == 0, [sent(), done()])
+    said(d, ok=False, error='T3 did not take it.'); ok('words T3 did not take are on no way: Done is there again', sent() == [('say', 'bad')] and done() == 1, [sent(), done()])
+    clear(); pg.click('#sidePanel .ch-again'); until(pg, "() => [...window.__sub.keys()].some(k => k.startsWith('t3/send-'))", 3000); ok('sent again, it goes', sent() == [('say', 'clock')] and done() == 0, [sent(), done()])
+    said(sends()[0], ok=True, thread='mcp:s3', env='env-1'); ok('T3 has them: none yet', sent() == [('say', 'one')] and done() == 0, [sent(), done()])
+    late = [thread('mcp:s3', 'Water', ago=0) if x['id'] == 'mcp:s3' else x for x in others]; watch(late); settle()
+    ok('nor when the watcher looked just before she began', js("() => T3.watchedThread('mcp:s3').updated > Chat._test.sent().find(x => x.thread === 'mcp:s3').at") and done() == 0, [sent(), done()])
+    chat('mcp:s3', 'Water', [*WATER, item(4, 'you', 0, MORE, 2)], 'running', 2); watch([{**x, 'status': 'running'} if x['id'] == 'mcp:s3' else x for x in late]); until(pg, "() => !Chat._test.sent().some(x => x.thread === 'mcp:s3') && !!document.querySelector('#sidePanel .typing')", 4000); none = done()
+    chat('mcp:s3', 'Water', [*WATER, item(4, 'you', 0, MORE, 2), item(6, 'claude', 0, 'Once a week.', 2)], queued=[{'run': 'r3', 'text': 'And indoors?'}]); watch(late); until(pg, "() => document.querySelector('#sidePanel .ch-in').innerText.includes('And indoors?') && !document.querySelector('#sidePanel .typing')", 4000)
+    ok('none while she works, nor while words of yours wait for her next turn', none == 0 and sent() == [] and done() == 0 and 'And indoors?' in ' '.join(text_in('.mine')), [none, sent(), done(), text_in('.ch-in')])
+    chat('mcp:s3', 'Water', [*WATER, item(4, 'you', 0, MORE, 2), item(6, 'claude', 0, 'Once a week.', 2)]); watch(others); until(pg, "() => !!document.querySelector('#spDone')", 4000); ok('once she answered it stands under her answer again', done() == 1 and last(), [done(), text_in('.ch-in')])
     js("() => Chat.select('secretary', 't:mcp:s4')"); pg.wait_for_timeout(200); ok('the dot goes once you open the one handed back', sign()['dot'] is False and sign()['work'], sign())
     js("() => Chat.select('secretary', 't:mcp:s1')"); pg.wait_for_timeout(200); ok('one at work has no Done', done() == 0)
     ow = next(k for k in rs() if k.startswith('o:')); js("k => Chat.select('secretary', k)", ow); pg.wait_for_timeout(200); had = text_in('.ch-in')
