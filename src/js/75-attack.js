@@ -197,6 +197,7 @@ const Attack = (() => {
     Reviews.fromWatch();                                         // first, so a wave that is done has its last review as it is told
     for (const r of live()) {
       const got = keepUp(r);
+      putHeld(r);                                                // turned off in another tab, or the next wave waits for him
       if (got.left) leftNow = true;
       if (got.over) over = true;
       for (const x of got.fresh) fresh.push({ r, x });
@@ -1597,16 +1598,16 @@ const Attack = (() => {
   /* What it sent: only tasks it was asked about, which no wave of the attack has by now. They are kept with the building's
      waves, which say what each waits for and go on holding them should the attack end first, and are then put in the
      attack's waves to come (putMore). In an attack that starts its waves by itself they would start with no press of his,
-     on what a file in the Claude folder says: those wait in Add more for Add them. Nothing for the leader's news: the
-     panel says it, and a toast elsewhere. */
+     on what a file in the Claude folder says: those wait in Add more for Add them, until its waves no longer do (putHeld).
+     Nothing for the leader's news: the panel says it, and a toast elsewhere. */
   function takeMore(r, c) {
     const { p, a } = r, q = planOf(p).asked, ok = new Set(q.tasks || []), has = new Set([...inIt(a), ...laterOf(a).flatMap(w => w.tasks)].map(x => x.id));
     const { waves, agents, looks, seen } = sortedBy(p, c, t => pickable(t) && ok.has(t.id) && !has.has(t.id));
     if (!waves.length) return null;
     if (q.thread) T3.settleThread(q.thread, true, 'the analysis of ' + p.name);
     sending.delete(p.id); ticks.delete(p.id);
-    for (const x of [st, ...kept.values()]) if (x.pid === p.id) for (const id of seen) x.picked.delete(id);      // ticked again since it stopped: in a wave to come now, which no press of Add starts
-    const holds = !!a.auto && !between(a);
+    for (const id of seen) untick(p, id);                        // ticked again since it stopped
+    const holds = startsAlone(a);
     setPlan(p, x => {
       const had = (x.waves || []).map(w => ({ ...w, tasks: w.tasks.filter(y => !seen.has(y.id)), full: w.tasks.length })).filter(w => w.tasks.length || !w.full).map(({ full, ...w }) => w);
       x.waves = [...had, ...waves].slice(-WAVES_MAX); x.at = x.at || a.at;      // what the attack merged counts as built for them
@@ -1625,6 +1626,12 @@ const Attack = (() => {
     return null;
   }
   const seesRun = a => shown() && cur === a.id;               // the panel shows this attack
+  const startsAlone = a => !!a.auto && !between(a);           // its waves to come start with no press of his
+  const untick = (p, id) => { for (const x of [st, ...kept.values()]) if (x.pid === p.id) x.picked.delete(id); };   // in a wave to come now, which no press of Add starts, looked at or not
+  /* What was sorted waits for Add them only while the waves would start by themselves (his task "Put the sorted tasks in
+     when Auto start waves is turned off"). Turned off, here or in another tab, or with the next wave waiting for him,
+     nothing starts without his press: they go in the waves to come, as they do in any other attack. */
+  const putHeld = r => { if (!r.a.end && !startsAlone(r.a) && addsOf(r).length) putMore(r); };
   /* the waves an analysis sorted for a running attack, not put in it yet: each with its tasks still open and outside it */
   function addsOf({ p, a }) {
     const x = planOf(p).adds;
@@ -1652,7 +1659,7 @@ const Attack = (() => {
           else a.waves.push({ id: newRun(), n: Math.max(...a.waves.map(w => w.n)) + 1, name: g.name || '', ...(k && g.needs ? { needs: g.needs } : {}), tasks: [] });
         }
         a.waves[i].tasks.push({ id: t.id, title: t.text.slice(0, 200), ...outOf(p, t.id) });
-        at.set(t.id, i); to.add(a.waves[i].n); st.picked.delete(t.id);
+        at.set(t.id, i); to.add(a.waves[i].n); untick(p, t.id);
       }
     });
     if (!to.size) return [];
@@ -1869,7 +1876,7 @@ const Attack = (() => {
     changed(p, { touch: false });
     const no = () => {
       const q = getProject(p.id), x = recordsOf(q).find(y => y.id === a.id);
-      if (x && !x.end && runId(x) === id) { x.waves = [...x.waves.filter(w => w.at), ...was.waves]; if (was.auto) x.auto = true; else delete x.auto; changed(q, { touch: false }); }
+      if (x && !x.end && runId(x) === id) { x.waves = [...x.waves.filter(w => w.at), ...was.waves]; if (was.auto) x.auto = true; else delete x.auto; changed(q, { touch: false }); putHeld({ p: q, a: x }); }
       autoAt.delete(id); refresh();
     };
     if (!await T3.attack({ attack: id, project: p.name, folder: a.folder, do: 'waves', then }, got => { if (!got || !got.ok) { no(); toast(String((got && got.error) || 'T3 did not take the change.') + ' The waves to come are as they were.', 'error'); } })) no();
@@ -3014,7 +3021,10 @@ const Attack = (() => {
   async function setAuto(r, on) {
     const { p, a } = r, was = waveState(a);
     if (between(a) || on) { if (on) a.auto = true; else delete a.auto; changed(p, { touch: false }); draw(); if (!between(a)) tellWaves(r, was); return; }
-    if (await T3.tune(runId(a), { do: 'alone' })) { autoAt.set(runId(a), Date.now()); delete a.auto; changed(p, { touch: false }); }
+    if (await T3.tune(runId(a), { do: 'alone' })) {
+      const now = live().find(x => x.a.id === a.id);             // as it is by now: another city may have been taken in meanwhile
+      if (now) { autoAt.set(runId(now.a), Date.now()); delete now.a.auto; changed(now.p, { touch: false }); putHeld(now); }
+    }
     draw();
   }
 

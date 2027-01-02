@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.21 (2027-01-02)
+
+Sorted tasks go in once Auto start waves is off (his task "Put the sorted tasks in when Auto start waves is turned off").
+- **Add more of its tasks:** what Claude sorted waits for Add them only while the waves start by themselves. With Auto start waves turned off, here or in another tab, the tasks go in the waves to come and the line goes.
+- **The next wave waiting for you, or T3 not taking the tick:** the sorted tasks go in then too, and nothing starts by it.
+- **One you had ticked meanwhile** loses its tick as it goes in, looked at or not, so Add does not start it.
+
 ## 1.3.20 (2027-01-02)
 
 The model list closes when Tab leaves it (his task "Close the model list when Tab leaves it").

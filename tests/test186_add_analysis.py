@@ -7,7 +7,9 @@ will use the one with blue scanning of tasks in the mock"). Tasks picked with no
 after it while it runs; an attack kept from before is read as one wave. In Add more of its tasks, Analyze has Claude read
 the tasks added with what the attack builds: only their rows are locked, blue, two drones running a beam over them, and
 the rest of the panel stays his. What Claude sends goes into the waves to come, by what each waits for; in an attack that
-starts its waves by itself it waits for one press. Then Cancel, T3 refusing, Claude asking, Still, the old art style and
+starts its waves by itself it waits for one press, until its waves no longer do (his task "Put the sorted tasks in when
+Auto start waves is turned off"): turned off here or in another tab, T3 not taking the tick, or the next wave waiting for
+him. Then Cancel, T3 refusing, Claude asking, Still, the old art style and
 an attack that ended meanwhile. Played with the Claude folder held in memory and the watcher's file written by hand; the
 building's own analysis and its lock are test113's and test134's, the waves test136's."""
 import json, sys
@@ -265,6 +267,41 @@ with sync_playwright() as p:
     ev("() => persistNow()")
     kept = ev(f"() => sanitizeProjects([JSON.parse(JSON.stringify(getProject('{gp}')))])[0].p.attackPlan.adds")
     ok('kept with the building, it waits through a reload', kept == plan()['adds'], kept)
+
+    # ---------- its waves no longer start by themselves: nothing waits for a press, and nothing starts ----------
+    take = lambda: ev(f"() => {{ const q = getProject('{gp}'); return JSON.parse(JSON.stringify({{ attacks: q.attacks, attackPlan: q.attackPlan, todos: q.todos }})); }}")
+    def put(d):                                                # the building as it was then, the watcher's word with it
+        ev(f"(d) => {{ const q = getProject('{gp}'); Object.assign(q, JSON.parse(JSON.stringify(d))); changed(q, {{ touch: false }}); Attack.refresh(true); }}", d)
+    on_it = [g['attack'] for g in c['then']]
+    sorted_in = lambda: later() == [[T3t, T4], [T5]] and [w['name'] for w in rn()][2:] == ['Out the door'] and has(f'.atk-later[data-id="{ids[T5]}"] .atk-wait') and 'adds' not in plan() and not has('[data-key="adds-go"]')
+    held = take()
+    watch(attacks=[w1('working', then=on_it)])
+    ok('while they start by themselves the watcher\'s next word changes nothing: it still waits', later() == [[T3t, T4]] and has('[data-key="adds-go"]') and len(asks()) == n, later())
+    clear('^t3/tune-'); pg.click('[data-key="r-auto"]'); pg.wait_for_timeout(350)
+    ok('Auto start waves turned off: what Claude sorted goes in the waves to come by itself, and nothing says it waits', 'auto' not in rec() and sorted_in(), (rec().get('auto'), later(), plan().get('adds')))
+    ok('the watcher is only told to let the waves be, and the focus stays on the tick', len(asks()) == n and [t.get('do') for t in files('^t3/tune-')] == ['alone'] and focus() == 'r-auto', (len(asks()) - n, files('^t3/tune-'), focus()))
+    pass_time(pg, 300); shot('let_be')
+    put(held); pass_time(pg, 21000)
+    ok('(held again)', later() == [[T3t, T4]] and has('[data-key="adds-go"]') and rec()['auto'] is True, later())
+    watch(attacks=[w1('working')])
+    ok('turned off in another tab: the same, once the watcher says so', 'auto' not in rec() and sorted_in() and len(asks()) == n, (rec().get('auto'), later()))
+    put(held); watch(attacks=[w1('working', then=on_it)])
+    if not has('.atk-add'): pg.click('[data-key="add"]'); pg.wait_for_timeout(120)
+    pg.click(f'.atk-add [data-id="{ids[T5]}"] .cb'); on = picked(); ev("() => Attack._test.show('new')"); watch(attacks=[w1('working')])
+    ev(f"() => Attack.open(getProject('{gp}'))"); pg.wait_for_timeout(150)
+    ok('one ticked while it waited, and looked away from: in the wave to come and ticked no more, so no press starts it', on == [ids[T5]] and sorted_in() and picked() == [], (on, later(), picked()))
+    if not has('.atk-add'): pg.click('[data-key="add"]'); pg.wait_for_timeout(120)
+    late = json.loads(json.dumps(held)); adds, waves = late['attackPlan'].pop('adds'), late['attackPlan']['waves']; late['attacks'][-1].pop('auto'); put(late)
+    pg.click('[data-key="r-auto"]'); pg.wait_for_timeout(350); c = asks()[-1]
+    ev(f"(x) => {{ getProject('{gp}').attackPlan.adds = x; Attack.refresh(true); }}", adds)
+    ok('(ticked again, and the answer comes before T3 has)', c.get('do') == 'waves' and rec()['auto'] is True and has('[data-key="adds-go"]') and later() == [[T3t, T4]], (c.get('do'), later()))
+    answers('attack', c, ok=False, error='T3 is not running.')
+    ok('T3 not taking the tick, it is off again and the answer goes in', 'auto' not in rec() and sorted_in(), (rec().get('auto'), later()))
+    put(held); watch(attacks=[w1('working', then=on_it)]); n = len(asks())
+    watch(attacks=[w1('merged', state='finished', ended=now(), then=on_it, held='its folder is not ready')])
+    ok('the next wave waiting for him in spite of the tick, the answer is in the waves it stands with, and nothing started', [w['at'] for w in rn()] == ['done', 'ready', 'later'] and sorted_in() and rec()['auto'] is True and len(asks()) == n, (rn(), later()))
+    put(held); watch(attacks=[w1('working', then=on_it)]); quiet(); n = len(asks())
+    ok('(held once more)', later() == [[T3t, T4]] and has('[data-key="adds-go"]'), later())
     pg.click('[data-key="adds-go"]'); pg.wait_for_timeout(350); c = asks()[-1]
     ok('his press adds it: after the wave with the task it waits for, in a wave of its own by the name Claude gave, its row saying what it waits for', later() == [[T3t, T4], [T5]] and [w['name'] for w in rn()][2:] == ['Out the door'] and has(f'.atk-later[data-id="{ids[T5]}"] .atk-wait') and 'adds' not in plan(), (later(), rn()))
     ok('and the watcher is told then, by his click', len(asks()) == n + 1 and c.get('do') == 'waves' and [[t['title'] for t in g['tasks']] for g in c['then']] == [[T3t, T4], [T5]] and c['then'][1]['tasks'][0].get('after') == [ids[T4]], c)
