@@ -4,8 +4,9 @@ and out of it only by its size; the bars, all in the effort's color; at Max Opus
 Still, and the two small ones of Ultracode; its list over everything at it, nothing moved, in the window, Esc, a click
 elsewhere and Tab past either end closing it; an effort pressed on T3's default, which takes the default's model; the attack's tasks, Analyze, the
 merges and the reviews each with a pick of its own, started once from the building's; what you add to an attack; what the
-least strikes through; the bot on a task's conversation; and no bot with empty bars while somebody knows its effort: an attack
-on T3's default, before and after the watcher read what each conversation runs on. Played with the Claude folder held in memory."""
+least strikes through; the attack's boxes on a narrow window; the bot on a task's conversation; and no bot with empty bars
+while somebody knows its effort: an attack on T3's default, before and after the watcher read what each conversation runs
+on. Played with the Claude folder held in memory."""
 import json
 from playwright.sync_api import sync_playwright
 from testkit import bot_words, FILE, SHOTS, TEST_CITY, open_settings, close_settings, until
@@ -159,6 +160,26 @@ with sync_playwright() as p:
     pg.screenshot(path=str(SHOTS / 'test190_least.png')); pg.keyboard.press('Escape'); pg.wait_for_timeout(80)
     ok('Esc leaves the panel open', ev("() => Attack.shown()") and not there('.atk-agents'))
 
+    # ---------- a narrow window: the boxes as low as they go (his task "Make the attack's boxes shorter on a narrow window") ----------
+    LOW = """() => { const r = e => e.getBoundingClientRect(), v = document.querySelector('#attackView'), f = document.querySelector('.atk-foot'), boxes = [...document.querySelectorAll('.atk-box')], out = [];
+      for (const b of boxes) { const q = r(b), its = [...b.querySelectorAll('button, label, .bt-w')].map(r);
+        its.forEach((x, i) => { if (x.left < q.left || x.right > q.right + .5 || x.top < q.top || x.bottom > q.bottom + .5) out.push('off ' + i); its.forEach((y, k) => { if (k > i && x.left < y.right - 1 && y.left < x.right - 1 && x.top < y.bottom - 1 && y.top < x.bottom - 1) out.push(i + ' on ' + k); }); }); }
+      const say = document.querySelector('.rvb-s'); if (say && say.scrollWidth > say.clientWidth) out.push('cut ' + say.textContent);
+      return { foot: f.offsetHeight / v.clientHeight, tasks: [...v.querySelectorAll('.atk-task')].filter(e => r(e).top >= r(v).top && r(e).bottom <= r(f).top + 1).length, tops: boxes.map(b => Math.round(r(b).top - r(boxes[0]).top)), off: out, wide: v.scrollWidth - v.clientWidth }; }"""
+    def low(w, hh): pg.set_viewport_size({'width': w, 'height': hh}); pg.wait_for_timeout(200); return ev(LOW)
+    pg.click('#atkReview'); pg.wait_for_timeout(120); got = low(1000, 700)
+    ok('at 1,000 by 700 the boxes leave four tasks in view, Analyze\'s over the other two', got['tasks'] >= 4 and got['foot'] < 1 / 3 and got['tops'][0] < got['tops'][1] == got['tops'][2] and not got['off'], got)
+    pg.screenshot(path=str(SHOTS / 'test190_narrow.png'))
+    pg.focus('#atkAnalyze'); went = []
+    for _ in range(9): went.append(ev("() => { const r = document.activeElement.getBoundingClientRect(), b = document.activeElement.closest('.atk-box'); return b ? [[...document.querySelectorAll('.atk-box')].indexOf(b), Math.round((r.top + r.bottom) / 2 / 20), Math.round(r.left)] : null; }")); pg.keyboard.press('Tab')
+    ok('Tab goes through them as they read, box by box, line by line', all(went) and went == sorted(went), went)
+    ev("() => { document.querySelector('#atkGo .atk-num').textContent = '20'; }"); pg.wait_for_timeout(60); long = ev(LOW)
+    ok('the longest Attack takes no more room', long['foot'] == got['foot'] and not long['off'], long)
+    sizes = {w: low(w, 700) for w in (985, 945, 900, 850, 800)}
+    ok('narrower still, nothing is cut, over another, or off its box, and the tasks keep half the panel', all(not x['off'] and x['wide'] <= 0 and x['foot'] <= .52 for x in sizes.values()), sizes)
+    wide = low(1440, 1000); ok('at a normal size the three stand side by side', len(set(wide['tops'])) == 1 and not wide['off'], wide)
+    pg.click('#atkReview'); pg.wait_for_timeout(120)
+
     # ---------- what goes to T3 ----------
     pg.screenshot(path=str(SHOTS / 'test190_foot.png'))
     pg.click('#atkAnalyze'); until(pg, lambda: len(files('^t3/send-')) == 1, 4000); s = files('^t3/send-')[0]
@@ -184,6 +205,8 @@ with sync_playwright() as p:
     ok('picked beside Add, the tasks you add say it', bot_words(pg, '[data-key="ag-add"]') == 'Opus 5.6, High' == bot_words(pg, f'[data-key="ag-{ids[T3t]}"]'), bot_words(pg, f'[data-key="ag-{ids[T3t]}"]'))
     ok('it is kept with the building, read back with care', ev(f"() => {{ const q = readAttackPlan(JSON.parse(JSON.stringify(getProject('{gp}')))).attackPlan, bad = readAttackPlan({{ attackPlan: {{ adder: {{ model: 'claude-opus-5-6' }} }} }}); return [q.adder.model, q.adder.to === getProject('{gp}').attacks.at(-1).id, !!(bad.attackPlan || {{}}).adder]; }}") == ['claude-opus-5-6', True, False])
     pg.screenshot(path=str(SHOTS / 'test190_add.png'))
+    got = low(1000, 700); ok('adding on a narrow window, Extra review and Add side by side, as low', got['foot'] < 1 / 3 and len(got['tops']) == 2 and len(set(got['tops'])) == 1 and not got['off'], got)
+    pg.screenshot(path=str(SHOTS / 'test190_add_narrow.png')); pg.set_viewport_size({'width': 1440, 'height': 1000}); pg.wait_for_timeout(150)
     n = len(files('^t3/attack-[^/]*$')); pg.click('#atkGo'); until(pg, lambda: any(f.get('kind') == 't3-attack' and f['id'] != d['id'] for f in files('^t3/attack-[^/]*$')), 4000)
     g = [f for f in files('^t3/attack-[^/]*$') if f.get('kind') == 't3-attack'][-1]
     ok('and it goes with each of them', g['attack'] == d['attack'] and [(t['title'], t.get('model'), t.get('effort')) for t in g['tasks']] == [(T3t, 'claude-opus-5-6', 'high')], [(t['title'], t.get('model')) for t in g['tasks']])

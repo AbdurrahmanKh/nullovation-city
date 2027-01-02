@@ -3549,19 +3549,34 @@ h4.atk-none-h { margin: 0; font: 400 14px/1.2 var(--f-pixel); font-variant-ligat
 .atk-box-b { display: flex; align-items: center; gap: 10px; min-height: 50px; }
 .atk-box-b > .btn { flex: 1; min-width: 0; height: 44px; justify-content: center; }
 .atk-box-b > .rvb { flex: 1; min-width: 0; padding: 0 8px 0 77px; }
+.atk-box-on { display: flex; flex-direction: column; gap: 12px; }
 .atk-box .bt-pick { gap: 6px; }
 .atk-box .bt-pick .bt-w:first-child { min-width: 76px; }
 .bt-list .oc-folder-opt.out .oc-folder-name { text-decoration: line-through; color: #77708F; }
 .bt-list .oc-folder-opt.out .bt-i, .bt-list .oc-folder-opt.out .bt-b { filter: grayscale(1) brightness(.55); }
 .atk-least-says { margin: 0; padding: 4px 14px 10px; font-size: 12.5px; line-height: 1.4; color: var(--ink-soft); }
 .atk-foot { container-type: inline-size; }
-@container (max-width: 780px) {      /* a narrower panel: Attack under the other two, its models beside it */
-  .atk-boxes { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .atk-boxes:not(.two) .atk-box:last-child { grid-column: 1 / -1; flex-direction: row; flex-wrap: wrap; align-items: center; gap: 10px 18px; }
-  .atk-boxes:not(.two) .atk-box:last-child .atk-box-b { flex: 1 1 220px; }
-  .atk-boxes:not(.two) .atk-box:last-child .bt-w:first-child { min-width: 0; }
+@container (max-width: 780px) {      /* a narrower panel: each box as low as it goes, Analyze's in one line over the other two, so the tasks keep the panel */
+  .atk-boxes, .atk-boxes.two { grid-template-columns: minmax(0, 1fr) 396px; gap: 8px; margin-top: 0; }      /* Attack with 20 tasks, and the tick beside it */
+  .atk-boxes:not(.two) .atk-box:first-child, .atk-box:only-child { grid-column: 1 / -1; }
+  .atk-box { flex-flow: row wrap; place-content: flex-start; align-items: center; gap: 8px; padding: 7px 6px; reading-flow: flex-visual; }      /* Tab goes as it reads */
+  .atk-box-b { flex: 1 1 auto; gap: 6px; min-height: 0; }
+  .atk-box-b > .btn, .atk-box-b > .rvb { height: 40px; }
+  .atk-box-b > .btn { padding-inline: 8px; }
+  .atk-box-b > .rvb { padding: 0 4px 0 66px; }
+  .atk-box-b .rvb-pic { left: 0; height: 46px; }      /* the leader's head, and no more */
+  .atk-box-b .rvb-z { left: 54px; }
+  .atk-box-b .rvb-t { min-width: 0; }
+  .atk-box-b .rvb-s { overflow: hidden; text-overflow: ellipsis; }
+  .atk-box-on { order: 1; flex-flow: row wrap; gap: 8px 12px; }
+  .atk-box .bt-pick .bt-w:first-child { min-width: 0; }
 }
-@container (max-width: 540px) { .atk-boxes, .atk-boxes.two { grid-template-columns: minmax(0, 1fr); } }
+@container (max-width: 611px) {      /* narrower still: Attack under the other two */
+  .atk-boxes, .atk-boxes.two { grid-template-columns: 276px minmax(0, 1fr); }
+  .atk-boxes:not(.two) .atk-box:first-child { grid-column: auto; }
+  .atk-boxes:not(.two) .atk-box:last-child { grid-column: 1 / -1; }
+}
+@container (max-width: 508px) { .atk-boxes, .atk-boxes.two { grid-template-columns: minmax(0, 1fr); } }      /* each on its own */
 .atk-add-btn { display: inline-flex; align-items: center; gap: 7px; }
 .atk-add-btn .ic { display: inline-flex; }
 .atk-analyze { display: inline-flex; align-items: center; gap: 7px; }

@@ -2817,12 +2817,12 @@ const Attack = (() => {
       onclick: () => { if (!why) go(); } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg('attack', 16, '#FFFFFF') }),
       nums(adding ? (n ? 'Add ' + plural(n, 'task', 'tasks') : 'Add') + (several(here().a) ? ' to wave ' + waveNow(here().a).n : n ? '' : ' to the attack')
         : sets.length > 1 ? 'Attack in ' + sets.length + ' waves' : sets.length && !sets[0].plain ? 'Attack wave ' + sets[0].n : sets.length ? 'Attack with ' + plural(sets[0].todos.length, 'task', 'tasks') : 'Attack'));
-    const r = adding ? here() : null, one = !!r && !!r.a.one, v = r ? viewOf(r.a) : null, box = (head, ...rest) => h('div', { class: 'atk-box' }, h('div', { class: 'atk-box-b' }, head), rest);
+    const r = adding ? here() : null, one = !!r && !!r.a.one, v = r ? viewOf(r.a) : null, box = (head, on, ...rest) => h('div', { class: 'atk-box' }, h('div', { class: 'atk-box-b' }, head), on ? h('div', { class: 'atk-box-on' }, on) : null, rest);
     const part = (key, name) => agentChip(key, runsAs(p, key, null, adding), name, () => pickList(p, key, null, adding));
     const el = h('div', { class: 'atk-foot' + (lock ? ' locked' : '') }, folderLine, stays ? h('p', { class: 'atk-line atk-stays' }, stays) : null, Usage.attackLine(),   // where Claude's session stands (1.0.18, D1)
       h('div', { class: 'atk-boxes' + (adding ? ' two' : '') },
-        adding ? null : box(read, pairOf('runs on', pickChip(p, 'read', 'the analysis')),
-          pairOf('may suggest', agentChip('least', { label: leastWords() + ' and up', x: { model: least().a.model, effort: least().effort }, title: 'The lightest model and lowest effort Claude may suggest when it analyzes. What you pick yourself can be anything. Click to change it' }, 'the least Claude may suggest', leastList), 'and up')),
+        adding ? null : box(read, [pairOf('runs on', pickChip(p, 'read', 'the analysis')),
+          pairOf('may suggest', agentChip('least', { label: leastWords() + ' and up', x: { model: least().a.model, effort: least().effort }, title: 'The lightest model and lowest effort Claude may suggest when it analyzes. What you pick yourself can be anything. Click to change it' }, 'the least Claude may suggest', leastList), 'and up')]),
         one ? null : box([Reviews.button(p, r, boxAt), moreBtn('extra', '?', 'What Extra review is')],
           !boxOn(p, r) || !reviewing() ? null : !r ? pairOf('runs on', part('review', 'the reviews')) : v ? pairOf('runs on', runChip(p, r, 'review', { on: v.reviewer }, 'the reviews', 'The next review')) : null),
         box(goBtn, adding ? pairOf('runs on', part('add', 'what you add')) : [pairOf('tasks', pickChip(p, 'all', 'the tasks')), pairOf('merges', part('merge', 'the merges'))], one ? null : readBox(p, r))),

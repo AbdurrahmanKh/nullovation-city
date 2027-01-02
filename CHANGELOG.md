@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.31 (2027-01-02)
+
+The attack's boxes are shorter on a narrow window (his task "Make the attack's boxes shorter on a narrow window").
+- **An attack's boxes on a narrow window** are as low as they go, so four tasks show above them again at 1,000 by 700, where one did. They take 223 pixels, 346 until now.
+- **Analyze's box** is one line over the other two. Extra review and Attack stand side by side under it, each with what it runs on in one line under its button, and I read the code first is beside Attack.
+- **Narrower still,** Attack goes under the other two, then each box has its own line.
+- **Adding tasks to a running attack:** its two boxes are as low on a narrow window.
+- **Tab** goes through the boxes in the order they read. At normal sizes nothing changed.
+
 ## 1.3.30 (2027-01-02)
 
 Make it a task goes under the next step on a phone (his task "Put Make it a task under the text on a phone").
