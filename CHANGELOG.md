@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.20 (2027-01-02)
+
+The model list closes when Tab leaves it (his task "Close the model list when Tab leaves it").
+- **Tab past its end** closes the list and goes on to what comes after the bot, everywhere a model is picked.
+- **Shift+Tab** back past the list's start closes it with the focus on the bot, and back from the bot closes it too.
+- **A conversation's model list:** ticking Ultracode with the keyboard keeps your place on it, so the next Tab leaves the list as it should.
+
 ## 1.3.19 (2027-01-02)
 
 The Claude account that ran out is named (his task "Name the account that ran out").

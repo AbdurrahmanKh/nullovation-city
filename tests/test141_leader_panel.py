@@ -325,6 +325,12 @@ with sync_playwright() as p:
     ok('a model, then its effort: one ask to the watcher, for Claude\'s next turn', len(a) == 1 and {k: a[0].get(k) for k in ('do', 'thread', 'model', 'effort')} == {'do': 'agent', 'thread': 'mcp:beds', 'model': 'claude-sonnet-5-6', 'effort': 'max'} and 'Sonnet 5.6, Max' in line(), [a, line()])
     chat('mcp:beds', BEDS, beds3, 'running', 2, asked={'id': a[0]['id'], 'do': 'agent', 'ok': False, 'at': now, 'why': 'It runs on something else.'}); until(pg, "() => /kept the model/.test(document.querySelector('#toast').textContent)", 4000)
     ok('T3 keeping its model is said, and the line goes back', 'Opus 5.6, High' in line(), line())
+    pg.click('#chAgent-mid'); pg.wait_for_timeout(80); pg.focus('.bt-list [data-ultra]'); kept = []
+    for _ in range(2): pg.keyboard.press('Space'); pg.wait_for_timeout(200); kept.append(js("() => document.activeElement.dataset.ultra"))
+    ok('Ultracode, the last of its list, ticked and back: the focus stays on it', kept == ['1', '1'], kept)
+    pg.keyboard.press('Tab'); pg.wait_for_timeout(80)
+    ok('and Tab from it leaves the list, which closes', not js("() => !!document.querySelector('.bt-list')") and js("() => document.activeElement !== document.body && document.activeElement.id !== 'chAgent-mid'"), js("() => document.activeElement.outerHTML.slice(0, 90)"))
+    until(pg, lambda: len(sends('chat-ask')) == 2, 3000)      # what was ticked goes to the watcher a moment later: not into what follows
 
     # ---------- with two Claudes in T3, a conversation stays on the one it started on (Claude Account, Round 1, p3) ----------
     clear()

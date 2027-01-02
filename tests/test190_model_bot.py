@@ -1,8 +1,8 @@
 """Pass 190: the model as a bot, everywhere one is picked (his task "The pick model is all over the place"; Pick the Model,
 Rounds 1 and 2). The four bodies and their colors, a model that is not known dim, one button size, each bot in its middle
 and out of it only by its size; the bars, all in the effort's color; at Max Opus and Fable angry and shaking, never on
-Still, and the two small ones of Ultracode; its list over everything at it, nothing moved, in the window, Esc and a click
-elsewhere closing it; an effort pressed on T3's default, which takes the default's model; the attack's tasks, Analyze, the
+Still, and the two small ones of Ultracode; its list over everything at it, nothing moved, in the window, Esc, a click
+elsewhere and Tab past either end closing it; an effort pressed on T3's default, which takes the default's model; the attack's tasks, Analyze, the
 merges and the reviews each with a pick of its own, started once from the building's; what you add to an attack; what the
 least strikes through; the bot on a task's conversation; and no bot with empty bars while somebody knows its effort: an attack
 on T3's default, before and after the watcher read what each conversation runs on. Played with the Claude folder held in memory."""
@@ -62,6 +62,21 @@ with sync_playwright() as p:
     files = lambda pat: ev("(p) => [...window.__sub.keys()].filter(k => new RegExp(p).test(k)).map(k => JSON.parse(window.__sub.get(k).text))", pat)
     focus = lambda: ev("() => document.activeElement.dataset.key || document.activeElement.dataset.agent || document.activeElement.id")
     saved = lambda k='t3Agent': ev("k => JSON.parse(localStorage.getItem('nullovation-city:' + k) || '{}')", k)
+    spot = lambda: ev("() => { const a = document.activeElement; return [a.tagName, a.id, a.className, a.textContent.slice(0, 40)].join('|'); }")
+    def tabs(sel, where):
+        """Tab out of a bot's list, at both ends: it closes, and the focus is where the bot's own Tab goes, with no list open."""
+        def key(k, at=None):
+            if at: pg.focus(at)
+            pg.keyboard.press(k); pg.wait_for_timeout(80)
+        def opened(): pg.click(sel); pg.wait_for_timeout(120)
+        on = lambda: [there('.bt-list'), ev("s => document.activeElement === document.querySelector(s)", sel)]
+        key('Tab', sel); after = spot(); key('Shift+Tab', sel); before = spot()
+        last = ev("() => TABBABLE") ; opened()
+        ends = ev("(q) => { const f = [...document.querySelector('.bt-list').querySelectorAll(q)].filter(x => !x.disabled); f.forEach((x, i) => { x.dataset.t190 = i; }); return f.length; }", last)
+        key('Tab', '[data-t190="0"]'); ok(f'Tab inside the list keeps it open, {where}', there('.bt-list') and ev("() => document.activeElement.dataset.t190") == '1', spot())
+        key('Tab', f'[data-t190="{ends - 1}"]'); ok(f'Tab past its end closes it, the focus on what comes after the bot, {where}', not there('.bt-list') and spot() == after, (there('.bt-list'), spot(), after))
+        opened(); key('Shift+Tab', '.bt-list button'); ok(f'back past its start closes it, the focus on the bot, {where}', on() == [False, True], (on(), spot()))
+        opened(); key('Shift+Tab', sel); ok(f'back from the bot closes it too, the focus on what comes before, {where}', not there('.bt-list') and spot() == before, (there('.bt-list'), spot(), before))
     def watch(attacks=None, **kw):
         ev("(d) => window.__subput('t3/watch.json', d)", {'app': 'nullovation-city', 'kind': 't3-watch', 'version': 1, 'at': ev('() => Date.now()'), 'running': True, 't3': '0.1.18', 'threads': [],
             **{k: 1 for k in ('attacking', 'going', 'letting', 'tuning', 'reviewing', 'several', 'readFirst', 'answering', 'waving', 'ultracode')}, 'models': MODELS, 'defaults': DEFAULT,
@@ -118,6 +133,7 @@ with sync_playwright() as p:
     ok('Esc closes the list alone, the focus back on the bot', not there('.bt-list') and there('.oc-panel') and focus() == 'ocAgentPick')
     pg.click('#ocAgentPick'); pg.wait_for_timeout(100); ev("() => document.querySelector('#ocTabThink').click()"); pg.wait_for_timeout(150)
     ok('a click elsewhere closes it, and does what it was for', not there('.bt-list') and ev("() => document.querySelector('#ocTabThink').classList.contains('on')"))
+    pg.click('#ocTabBuild'); pg.wait_for_timeout(100); tabs('#ocAgentPick', 'in Claude\'s panel')
     pg.keyboard.press('Escape'); pg.wait_for_timeout(100); ev("() => { OpenInClaude.close(); FullView.close(); }"); pg.wait_for_timeout(400)
 
     # ---------- the attack: a pick for each thing ----------
@@ -125,6 +141,7 @@ with sync_playwright() as p:
     D = "T3's default (Opus 5.6), Extra high"
     bots = lambda: {k: bot_words(pg, f'[data-key="ag-{k}"]') for k in ('read', 'all', 'merge')}
     ok('Claude\'s panel\'s pick moves nothing in the attack', bots() == {'read': D, 'all': D, 'merge': D}, bots())
+    tabs('[data-key="ag-all"]', 'in the attack\'s foot'); tabs(f'[data-key="ag-{ids[T1]}"]', 'on a task\'s row'); ok('the attack\'s panel stays open', ev("() => Attack.shown()"))
     pg.click('[data-key="ag-read"]'); pg.wait_for_timeout(100); pg.click('.atk-agents [data-agent="claude-opus-5-6"]'); pg.click('.atk-agents [data-effort="max"]'); pg.wait_for_timeout(120)
     ok('Analyze\'s pick is its own', bots() == {'read': 'Opus 5.6, Max', 'all': D, 'merge': D} and focus() == 'ag-read', (bots(), focus()))
     pg.click('[data-key="ag-all"]'); pg.wait_for_timeout(100); pg.click('.atk-agents [data-agent="claude-sonnet-5-6"]'); pg.click('.atk-agents [data-effort="medium"]'); pg.wait_for_timeout(120)

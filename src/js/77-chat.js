@@ -757,7 +757,7 @@ const Chat = (() => {
     const p = homeOf(v.pid);
     if (!p) return;
     if (!document.documentElement.style.getPropertyValue('--ch-bg')) wallpaper();
-    const held = v.root.contains(document.activeElement) ? placeOf() : null, pick = held && held.el.dataset ? held.el.dataset.agent || held.el.dataset.effort || '' : '';
+    const held = v.root.contains(document.activeElement) ? placeOf() : null, pick = held && ['agent', 'effort', 'ultra'].filter(k => held.el.dataset[k]).map(k => `[data-${k}="${CSS.escape(held.el.dataset[k])}"]`)[0];      // its place in the model's list
     let m = model(p);
     if (m.c && m.c.doc) { const n = sent.length; settleSent(m.c); if (sent.length !== n) m = model(p); }
     const c = m.c, sp = News.speakerOf(p), quiet = m.quiet && v.size === 'mid';
@@ -775,7 +775,7 @@ const Chat = (() => {
     drawBox(v, p, c, quiet);
     if (waits) v.box.hidden = true; else if (v.stick) { v.flow.scrollTop = v.flow.scrollHeight; spot(v); }       // the box may have grown under them
     if (held && !v.root.contains(document.activeElement)) {
-      const same = pick && v.under.querySelector(`[data-agent="${CSS.escape(pick)}"], [data-effort="${CSS.escape(pick)}"]`);
+      const same = pick && v.under.querySelector(pick);
       if (same) same.focus({ preventScroll: true }); else backTo(held, v.root);
     }
     /* what a card shows is seen, as on the status card (Messages Stay, Round 1) */

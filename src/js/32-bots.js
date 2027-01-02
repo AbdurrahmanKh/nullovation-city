@@ -105,7 +105,8 @@ const Bots = (() => {
   /* ---------- a list that opens at its bot ----------
      Over everything, at the button and nothing moved for it (B1: "Over the panel, at the bot"): under it, or over it where
      there is more room. It stays where it was in the page, so the keyboard and the panel's own keys go on working, and is
-     only lifted to the top. Esc, or a click anywhere else, closes it: shut(true) brings the focus back to the button. */
+     only lifted to the top. Esc, a click anywhere else, or Tab past either end closes it: shut(true) brings the focus back to
+     the button. */
   let live = null;
   const up = m => !!m && m.el.isConnected;
   function place(m) {
@@ -133,6 +134,16 @@ const Bots = (() => {
   addEventListener('scroll', e => { if (live && e.target !== live.el) again(); }, true);
   addEventListener('resize', again);
   addEventListener('keydown', e => { if (e.key !== 'Escape' || !up(live)) return; e.preventDefault(); e.stopPropagation(); const m = live; live = null; m.shut(true); }, true);
+  /* Tab past its end closes it on the button first, so Tab itself then goes on from there, to what comes after the list; back
+     past its start ends on the button, and back from the button closes it too (his task "Close the model list when Tab
+     leaves it"). */
+  addEventListener('keydown', e => {
+    if (e.key !== 'Tab' || !up(live)) return;
+    const m = live, at = document.activeElement, stops = [...m.el.querySelectorAll(TABBABLE)].filter(x => !x.disabled), first = at === stops[0];
+    if (e.shiftKey ? !first && at !== m.btn : at !== stops[stops.length - 1]) return;
+    if (e.shiftKey && first) { e.preventDefault(); e.stopPropagation(); }
+    live = null; m.shut(true);
+  }, true);
   document.addEventListener('click', e => {
     const m = live;
     if (!up(m) || m.el.contains(e.target) || m.btn.contains(e.target)) return;
