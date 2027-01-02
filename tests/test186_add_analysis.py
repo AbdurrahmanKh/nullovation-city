@@ -199,6 +199,43 @@ with sync_playwright() as p:
     quiet(); s = press(); answers('send', s, ok=False, error='T3 is not running.')
     ok('T3 refusing it, the row is his again with its tick, and it is said', lock() is None and blue() == [] and picked() == [ids[T4]] and toast() != '', (lock(), picked(), toast()))
 
+    # ---------- its turn over with no waves ("the rows are free again but the ticks are gone, so you tick them all again to retry") ----------
+    boxes = lambda: [name[i] for i in ev("() => [...document.querySelectorAll('.atk-add .atk-task')].filter(r => r.querySelector('.cb') && r.querySelector('.cb').checked).map(r => r.dataset.id)")]
+    def reads(thread, *tick):
+        """These ticked and no others, and Claude at it in this conversation."""
+        quiet()
+        for t in (T4, T5):
+            if (t in boxes()) != (t in tick): pg.click(f'.atk-add [data-id="{ids[t]}"] .cb'); pg.wait_for_timeout(60)
+        s = press(); answers('send', s, ok=True, thread=thread, env='env-1', effort='high'); watch(threads=[th(thread, 'running')])
+    reads('mcp:stop-1', T4, T5)
+    ok('(both ticked, and read: nothing is ticked while Claude reads)', blue() == [T4, T5] and picked() == [], (blue(), picked()))
+    watch(threads=[th('mcp:stop-1', 'idle')])
+    ok('its turn over, the waves get a moment to come: the rows are locked still', blue() == [T4, T5] and picked() == [], (blue(), picked()))
+    ok('none came: the rows are free, each ticked as it was, and it says it stopped', until(pg, lambda: blue() == [], 9000) and boxes() == [T4, T5] and lock() is None and has('.atk-read.asks'), (boxes(), picked()))
+    told = ev("() => Attack._test.toldMore()"); shot('stopped')
+    ok('so one press reads the same tasks again', all(ids[t] in told for t in (T4, T5)) and ev("() => document.querySelector('[data-key=\"more-read\"]').getAttribute('aria-disabled')") == 'false', told[:300])
+    pg.click(f'.atk-add [data-id="{ids[T5]}"] .cb'); watch(threads=[th('mcp:stop-1', 'idle')])
+    ok('they come back once: one taken out after it stays out', boxes() == [T4], boxes())
+    watch(threads=[th('mcp:stop-1', 'running')])
+    ok('told to go on in T3, it reads again: its rows are locked, and none is ticked under the lock', blue() == [T4, T5] and picked() == [], (blue(), picked()))
+    watch(threads=[th('mcp:stop-1', 'idle', updated=now() - 120000)])
+    ok('and over again, they are as he left them', until(pg, lambda: blue() == [], 9000) and boxes() == [T4], boxes())
+    reads('mcp:stop-2', T5); pg.click('[data-key="add"]'); pg.wait_for_timeout(100)
+    watch(threads=[th('mcp:stop-2', 'idle', updated=now() - 120000)]); pg.click('[data-key="add"]'); pg.wait_for_timeout(100)
+    ok('Add more folded meanwhile: opened again, the tick is there', boxes() == [T5] and blue() == [], boxes())
+    reads('mcp:stop-3', T4); ev("() => Attack.close()")
+    watch(threads=[th('mcp:stop-3', 'idle', updated=now() - 120000)]); ev(f"() => Attack.open(getProject('{gp}'))"); pg.wait_for_timeout(150)
+    if not has('.atk-add'): pg.click('[data-key="add"]'); pg.wait_for_timeout(120)
+    ok('the panel closed meanwhile, the same', boxes() == [T4] and blue() == [], boxes())
+    ev("() => Attack._test.show('new')"); watch(threads=[th('mcp:stop-3', 'idle', updated=now() - 120000)])
+    had = later()
+    inbox([{'do': 'attack-groups', 'groups': [{'name': 'After all', 'tasks': [{'task': T4, 'taskId': ids[T4]}]}]}], thread='mcp:stop-3')
+    ev(f"() => Attack.open(getProject('{gp}'))"); pg.wait_for_timeout(150)
+    ok('waves that come after all, looked away from: the task is in the wave to come and ticked no more, so no press starts it', later() == [[T3t, T4]] and picked() == [], (later(), picked()))
+    ev(f"""() => {{ const p = getProject('{gp}'), w = p.attacks.slice(-1)[0].waves[1]; w.tasks = w.tasks.filter(t => t.id !== '{ids[T4]}'); delete p.attackPlan; changed(p, {{ touch: false }}); Attack.refresh(); }}""")
+    if not has('.atk-add'): pg.click('[data-key="add"]'); pg.wait_for_timeout(120)
+    pg.click(f'.atk-add [data-id="{ids[T4]}"] .cb'); watch(threads=[]); clear('^t3/organize-'); pg.wait_for_timeout(100)
+
     # ---------- the answer, in an attack whose waves wait for him ----------
     quiet(); s = press(); answers('send', s, ok=True, thread='mcp:more-2', env='env-1', effort='high')
     watch(threads=[th('mcp:more-2', 'running')])

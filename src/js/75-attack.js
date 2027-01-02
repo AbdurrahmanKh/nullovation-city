@@ -1230,7 +1230,7 @@ const Attack = (() => {
     const p = getProject(st.pid);
     if (!p || whyNotRead(p)) return;
     const list = toRead(p);
-    ticks.set(p.id, [...st.picked]); switched = Date.now(); st.agent = '';
+    ticks.set(p.id, { ids: [...st.picked] }); switched = Date.now(); st.agent = '';
     sendRead({ project: p, folder: OpenInClaude.folderFor(p), text: analysisText(p, list), title: 'Attack analysis: ' + p.name, kind: 'analysis', tasks: list.map(t => t.id), as: forRead(p) });
   }
   /* The analysis goes to T3, its building locked from here: pressed, or sent again once T3 is open (Send it, on one held
@@ -1243,7 +1243,7 @@ const Attack = (() => {
     /* T3 did not take it, which its toast says: the list is back. False when you cancelled it meanwhile: nothing to say. */
     const lost = () => {
       if (s.off) return false;
-      if (sending.get(pid) === s) { if (inView(pid)) Analyzing.over('lift'); sending.delete(pid); if (s.add && cur === s.add) for (const id of ticks.get(pid) || []) st.picked.add(id); refresh(); }
+      if (sending.get(pid) === s) { if (inView(pid)) Analyzing.over('lift'); sending.delete(pid); refresh(); }
       return true;
     };
     return T3.send({ ...args, failed: lost, onThread: x => {
@@ -1267,7 +1267,7 @@ const Attack = (() => {
     const doc = { attack: id, project: p.name, folder, ...(agent.provider ? { provider: agent.provider, model: agent.model, ...(effort ? { effort: effort.id } : {}) } : {}), ...(merge ? { merge: agentDoc(merge) } : {}),
       tasks: asker(p, folder, tasks, new Set())(tasks).map(x => ({ ...docOf(x), branch: x.fresh + tail })),
       one: { kind, branch: 'attack/' + dayOf() + '-' + slug(p.name) + tail, read, most: DB.city.oneMost, models: models().filter(a => !tooLight(a)).map(a => ({ provider: a.provider, model: a.id, efforts: effortsFrom(a).map(e => e.id) })) } };
-    if (st.pid === pid) { ticks.set(pid, [...st.picked]); st.agent = ''; }
+    if (st.pid === pid) { ticks.set(pid, { ids: [...st.picked] }); st.agent = ''; }
     sending.set(pid, s); after.delete(pid); switched = Date.now();
     if (inView(pid)) { Analyzing.begin(); draw(); } else refresh();
     /* the list is back, as it was; what was wrong is said by whoever knows it */
@@ -1293,7 +1293,7 @@ const Attack = (() => {
      reads"): its tasks are the case board, Analyze at the foot is Cancel, and nothing else there can be pressed. Other
      attacks and buildings stay open, and what was ticked is there on coming back. */
   const sending = new Map();                               // building id -> { at, ids }: Analyze pressed, until T3 has its conversation
-  const ticks = new Map();                                 // building id -> what was picked as it was pressed
+  const ticks = new Map();                                 // building id -> { ids, add }: what was picked as it was pressed; add, the running attack those rows are to join
   const after = new Map();                                 // building id -> { text, picks, until }: what its leader says once it is over
   const cut = new Map();                                   // the thread of a reading you cancelled -> when: the work it was at is told nowhere
   const SAID_MS = 9000, AWAY_MS = 15 * 60e3, TWICE_MS = 600;
@@ -1301,6 +1301,8 @@ const Attack = (() => {
   let showed = '';                                         // the building the panel last showed locked
   const twice = () => Date.now() - switched < TWICE_MS;    // a double click does not cancel what it just started
   const inView = pid => shown() && cur === 'new' && st.pid === pid;
+  /* A building come back to, with what was ticked in it as Analyze was pressed. */
+  const pickedIn = p => new Set(((ticks.get(p.id) || {}).ids || []).filter(id => p.todos.some(t => t.id === id && pickable(t))));
   function lockOf(p) {
     if (!p) return null;
     const s = sending.get(p.id), q = planOf(p).asked;
@@ -1566,16 +1568,29 @@ const Attack = (() => {
     const r = here();
     if (!r || r.a.one || whyNotMore(r)) return;
     const { p, a } = r, list = readMore(r);
-    ticks.set(p.id, [...st.picked]); switched = Date.now(); st.agent = '';
-    for (const t of list) st.picked.delete(t.id);                // what Claude reads is not added by a press meanwhile
+    switched = Date.now(); st.agent = '';
     sendRead({ project: p, folder: a.folder, text: analysisText(p, list, r), title: 'Attack analysis: ' + p.name, kind: 'analysis', tasks: list.map(t => t.id), add: a.id, as: forRead(p) });
   }
-  /* Cancel: Claude stops, its conversation settles, and the rows are as they were, ticks and all. */
+  /* The panel is drawn: a row Claude reads is not ticked, so no press adds it meanwhile, and once the rows are free its tick
+     is back, however the reading ended: cancelled, not taken by T3, or its turn over with no waves (his task "Give the
+     ticks back when Claude stops reading without an answer": "the rows are free again but the ticks are gone, so you tick
+     them all again to retry"). One that reads on after that, told to in T3, has them again. */
+  function moreSeen(r) {
+    const { p, a } = r, lock = moreLock(r), had = ticks.get(p.id), held = had && had.add === a.id ? had.ids : [];
+    if (lock) {
+      const on = lock.ids.filter(id => st.picked.has(id));
+      if (on.length) ticks.set(p.id, { ids: [...new Set([...held, ...on])], add: a.id });
+      for (const id of on) st.picked.delete(id);
+    } else if (held.length) {
+      for (const t of moreOf(r).flatMap(g => g.todos)) if (held.includes(t.id) && pickable(t)) st.picked.add(t.id);
+      ticks.delete(p.id);
+    }
+  }
+  /* Cancel: Claude stops, its conversation settles, and the rows are as they were, ticks and all (moreSeen). */
   function cancelMore(r) {
     const { p } = r, lock = moreLock(r), s = sending.get(p.id);
     if (!lock) return;
-    for (const id of ticks.get(p.id) || []) st.picked.add(id);
-    ticks.delete(p.id); switched = Date.now();
+    switched = Date.now();
     if (s) { s.off = true; sending.delete(p.id); } else stopRead(p, lock.thread);
     draw(); focusIn('[data-key="more-read"]');
   }
@@ -1590,6 +1605,7 @@ const Attack = (() => {
     if (!waves.length) return null;
     if (q.thread) T3.settleThread(q.thread, true, 'the analysis of ' + p.name);
     sending.delete(p.id); ticks.delete(p.id);
+    for (const x of [st, ...kept.values()]) if (x.pid === p.id) for (const id of seen) x.picked.delete(id);      // ticked again since it stopped: in a wave to come now, which no press of Add starts
     const holds = !!a.auto && !between(a);
     setPlan(p, x => {
       const had = (x.waves || []).map(w => ({ ...w, tasks: w.tasks.filter(y => !seen.has(y.id)), full: w.tasks.length })).filter(w => w.tasks.length || !w.full).map(({ full, ...w }) => w);
@@ -2289,7 +2305,7 @@ const Attack = (() => {
     if (!to || runningOn(to)) to = getProject((typeof App !== 'undefined' && App.selectedId) || '');                 // the building selected on the map, if any
     if (to && runningOn(to)) to = null;
     if (!to) to = DB.projects.find(x => !runningOn(x) && lockOf(x)) || null;
-    if (to !== had) { st.picked.clear(); st.byMs = null; st.folds.clear(); opened.delete('loose'); }
+    if (to !== had) { st.picked = to ? pickedIn(to) : new Set(); st.byMs = null; st.folds.clear(); opened.delete('loose'); }
     st.pid = to ? to.id : '';
     if (to && greyed(to)) st.grey = true;                       // a building picked among those with no folder ready shows in its group
   }
@@ -2379,6 +2395,7 @@ const Attack = (() => {
     if (x && x.a.end && shown() && !isSeen(x.a)) { markSeen(x.a); paintButton(); }      // it ended under a task's view that covered the panel
     const lp = x ? null : getProject(st.pid), lock = lockOf(lp);
     lockSeen(lp, lock);
+    if (r && !r.a.one) moreSeen(r);
     m.replaceChildren(...[
       h('div', { class: 'pv-top' }, h('h2', { id: 'atkTitle', class: 'pv-title' }, 'Attack'),
         h('button', { id: 'atkClose', class: 'icon-btn', type: 'button', 'aria-label': 'Close Attack', title: 'Close (Esc)', html: iconSvg('close', 18), onclick: () => close() })),
@@ -2496,7 +2513,7 @@ const Attack = (() => {
       const why = whyNot(b), off = greyed(b), on = p === b, reads = !!lockOf(b);
       return h('button', { class: 'atk-bld' + (on ? ' on' : '') + (off ? ' off' : ''), type: 'button', role: 'option', 'aria-selected': String(on), 'data-key': 'b-' + b.id,
         title: why ? why + '.' : b.name, 'aria-label': b.name + (reads ? ', Claude is reading its tasks' : off ? ', cannot be attacked' : ''),
-        onclick: () => { if (st.pid !== b.id) { st.pid = b.id; st.picked = new Set((ticks.get(b.id) || []).filter(id => b.todos.some(t => t.id === id && pickable(t)))); st.agent = ''; st.byMs = null; st.folds.clear(); opened.delete('loose'); sure = ''; } draw(); },
+        onclick: () => { if (st.pid !== b.id) { st.pid = b.id; st.picked = pickedIn(b); st.agent = ''; st.byMs = null; st.folds.clear(); opened.delete('loose'); sure = ''; } draw(); },
         onpointerenter: () => MapView.light(b.id), onpointerleave: () => MapView.light(null) },
         h('span', { class: 'atk-bld-pic', 'aria-hidden': 'true' }, MapView.thumb(b)), h('span', { class: 'atk-bld-name', dir: 'auto' }, b.name),
         reads ? h('span', { class: 'atk-bld-reads', 'aria-hidden': 'true', html: iconSvg('claude', 14) }) : null);

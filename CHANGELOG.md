@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.18 (2027-01-02)
+
+The ticks come back when Claude stops reading without an answer (his task "Give the ticks back when Claude stops reading without an answer").
+- **Add more of its tasks:** when Claude's turn ends with no waves, the rows it read are ticked again, as they are after Cancel, so one press of Analyze tries again.
+- **Looked away from meanwhile:** the ticks are there too with Add more folded, the panel closed or on another attack as the reading ended.
+- **A reading that goes on after it stopped:** its rows lose their ticks while they are locked, and waves that come after all take theirs out, so Add never starts a task Claude is reading or has put in a wave to come.
+- **New attack:** a building opened again from the map, after you looked at another one, has the tasks ticked that were ticked when Analyze was pressed.
+
 ## 1.3.17 (2027-01-02)
 
 No bot with empty bars while its effort is known (his words: "what is an empty opus, I bet that is the default? this is wrong").
