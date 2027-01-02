@@ -4195,7 +4195,12 @@ textarea.field.mt-topic { min-height: 58px; background: var(--field); border-col
 .mt-came .lc-att-ms { margin: 8px 0 5px; }
 .mt-came .lc-att-ms.mt-home { margin: 2px 0 0; font-weight: 600; color: var(--ink); }
 .cafe-panel.mt-read { max-height: 74vh; }
-@media (max-width: 640px) { .mt-who { grid-template-columns: repeat(4, minmax(0, 1fr)); } .mt-foot { flex-wrap: wrap; } }
+@media (max-width: 640px) {
+  .mt-who { grid-template-columns: repeat(4, minmax(0, 1fr)); } .mt-foot { flex-wrap: wrap; }
+  .mt-came li:has(> .mt-task) { flex-direction: column; gap: 7px; }   /* a next step's button under its words, which take the whole width */
+  .mt-came li:has(> .mt-task) + li { margin-top: 8px; }
+}
+@media (pointer: coarse) { .mt-task { min-height: 30px; } }
 /* How it talks, in a leader's editor */
 .ld-talks-text { width: 100%; min-height: 96px; resize: vertical; font: 400 14px/1.45 var(--f-body); padding: 8px 10px; background: var(--field); color: var(--ink); border: 2px solid var(--line); }
 .ld-talks-note { margin: 6px 0 0; font-size: 12.5px; color: var(--ink-soft); }

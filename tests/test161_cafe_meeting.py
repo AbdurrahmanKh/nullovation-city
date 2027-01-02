@@ -193,6 +193,17 @@ with sync_playwright() as p:
     pg.set_viewport_size({'width': 390, 'height': 800}); pg.wait_for_timeout(300); ev("() => Meeting.form()"); pg.wait_for_timeout(300)
     ok('on a narrow window the form is inside the screen', ev("() => { const r = document.querySelector('.mt-pop').getBoundingClientRect(), f = document.querySelector('#mtForm'); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight && f.scrollWidth <= f.clientWidth; }"))
     pg.screenshot(path=str(SHOTS / '1613-narrow.png'))
+    # a next step's button beside its words on a wide screen, under them on a phone
+    AT = "() => [...document.querySelectorAll('.mt-came li')].filter(l => l.querySelector('.mt-task')).map(l => { const r = e => e.getBoundingClientRect(), w = r(l.querySelector('.mt-next')), b = r(l.querySelector('.mt-task')), i = r(l); return { under: b.top >= w.bottom, beside: b.left >= w.right, words: Math.round(w.width / (i.width - 12) * 100), tall: Math.round(b.height), inside: b.right <= i.right + 1 }; })"
+    steps = [{'text': 'Try the grid on one bed before all the rest of them', 'description': 'One bed first, so a mistake costs one bed. Draw it at 4 by 6.'}, {'text': 'Measure the barrow, its handles and its wheel', 'description': 'The paths have to let it by, with room on each side.'}]
+    OPEN = "([next, name]) => { const p = DB.projects.find(p => p.name === name); DB.city.cafeTalks = readTalks([{ id: 'mp', at: 5, heard: true, meeting: { topic: 'x', who: ['gus'], project: p.id, came: { agree: [], not: [], next } }, exchanges: [{ lines: [{ by: 'gus', text: 'x' }] }] }]); Panel.close(); Meeting.open('mp'); }"
+    pg.set_viewport_size({'width': 1440, 'height': 900}); ev(OPEN, [steps, SAMPLE]); pg.wait_for_timeout(300); got = ev(AT)
+    ok('on a wide screen a next step has its button beside its words', len(got) == 2 and all(x['beside'] and not x['under'] for x in got), got)
+    ph = b.new_context(viewport={'width': 390, 'height': 844}, device_scale_factor=2, is_mobile=True, has_touch=True); ph.add_init_script(TEST_CITY); pp = ph.new_page()
+    pp.on('pageerror', lambda e: errors.append(str(e))); pp.goto(FILE); ready(pp); pp.evaluate(OPEN, [steps, SAMPLE]); pp.wait_for_timeout(300); got = pp.evaluate(AT)
+    ok('on a phone it is under them, a finger\'s size, and the words have the whole width', len(got) == 2 and all(x['under'] and x['words'] >= 95 and x['tall'] >= 30 and x['inside'] for x in got), got)
+    pp.screenshot(path=str(SHOTS / '1614-phone.png')); pp.tap('.mt-task >> nth=0'); pp.wait_for_timeout(300); got = pp.evaluate(AT)
+    ok('and stays there once it is a task, to open it', pp.evaluate("() => !!DB.city.cafeTalks[0].meeting.came.next[0].task") and got[0]['under'] and got[0]['tall'] >= 30, got); ph.close()
     errs = [e for e in errors if 'favicon' not in e]
     print('no console errors' if not errs else 'CONSOLE ERRORS: ' + ' | '.join(errs[:6]))
     b.close()

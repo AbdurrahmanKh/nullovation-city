@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.30 (2027-01-02)
+
+Make it a task goes under the next step on a phone (his task "Put Make it a task under the text on a phone").
+- **A meeting's next steps on a phone:** Make it a task, and Open the task once it is made, are under the title and description, which take the whole width. On a wider screen they stay beside them.
+- **The button's size by touch:** 30 px tall, as the city's other buttons on a phone.
+
 ## 1.3.29 (2027-01-02)
 
 A meeting at the cafe knows your archived tasks too (his task "Show a meeting your archived tasks too").
