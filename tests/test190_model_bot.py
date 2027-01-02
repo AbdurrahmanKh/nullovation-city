@@ -4,7 +4,8 @@ and out of it only by its size; the bars, all in the effort's color; at Max Opus
 Still, and the two small ones of Ultracode; its list over everything at it, nothing moved, in the window, Esc and a click
 elsewhere closing it; an effort pressed on T3's default, which takes the default's model; the attack's tasks, Analyze, the
 merges and the reviews each with a pick of its own, started once from the building's; what you add to an attack; what the
-least strikes through; and the bot on a task's conversation. Played with the Claude folder held in memory."""
+least strikes through; the bot on a task's conversation; and no bot with empty bars while somebody knows its effort: an attack
+on T3's default, before and after the watcher read what each conversation runs on. Played with the Claude folder held in memory."""
 import json
 from playwright.sync_api import sync_playwright
 from testkit import bot_words, FILE, SHOTS, TEST_CITY, open_settings, close_settings, until
@@ -170,10 +171,39 @@ with sync_playwright() as p:
     g = [f for f in files('^t3/attack-[^/]*$') if f.get('kind') == 't3-attack'][-1]
     ok('and it goes with each of them', g['attack'] == d['attack'] and [(t['title'], t.get('model'), t.get('effort')) for t in g['tasks']] == [(T3t, 'claude-opus-5-6', 'high')], [(t['title'], t.get('model')) for t in g['tasks']])
 
+    # ---------- an attack on T3's default: what each conversation really runs on ----------
+    lit = lambda sel: ev("s => { const b = document.querySelector(s + ' .bt-bars'); return b ? [...b.querySelectorAll('rect')].filter(r => r.getAttribute('fill') !== '#4B4268').length : null; }", sel)
+    chip = lambda k: f'[data-key="ag-run:{k}"]'
+    k0, k1 = [t['key'] for t in d['tasks']]
+    plain = {k: v for k, v in run.items() if k != 'on'}; plain['tasks'] = [{k: v for k, v in t.items() if k != 'on'} for t in run['tasks']]; plain['merge'] = {'thread': 'mcp:m', 'state': 'working'}
+    th = lambda i, model='claude-opus-5-6', **kw: {'id': i, 'env': 'env-1', 'title': 'x', 'status': 'running', 'folder': FOLDER, 'model': model, 'account': 'claudeAgent', 'updated': ev('() => Date.now()'), 'created': ev('() => Date.now()'), **kw}
+    ev(f"() => {{ for (const t of getProject('{gp}').todos) delete t.threads; }}")
+    watch([plain], threads=[th('mcp:n0'), th('mcp:n1'), th('mcp:m')]); ev("() => Attack.open()"); pg.wait_for_timeout(200)
+    got = {k: (bot_words(pg, chip(k)), lit(chip(k))) for k in (k0, k1, 'merge')}
+    ok('on T3\'s default, every row and the merges show the default\'s effort', set(got.values()) == {('Opus 5.6, Extra high', 4)}, got)
+    pg.screenshot(path=str(SHOTS / 'test190_default_run.png'))
+    watch([plain], threads=[th('mcp:n0', on={'model': 'claude-opus-5-6', 'effort': 'medium'}), th('mcp:n1', on={'model': 'claude-opus-5-6', 'effort': 'max', 'ultracode': True}), th('mcp:m', on={'model': 'claude-opus-5-6'})])
+    got = {k: (bot_words(pg, chip(k)), lit(chip(k))) for k in (k0, k1, 'merge')}
+    ok('once T3 says what each runs on, they show that, and one with no effort named its model\'s own', got == {k0: ('Opus 5.6, Medium', 2), k1: ('Opus 5.6, Max, Ultracode', 5), 'merge': ('Opus 5.6, High', 3)}, got)
+    pg.click(chip(k0)); pg.wait_for_timeout(120)
+    ok('its list marks that effort', ev("() => [...document.querySelectorAll('.atk-agents [data-effort].on')].map(b => b.dataset.effort).join()") == 'medium'); pg.keyboard.press('Escape'); pg.wait_for_timeout(80)
+    watch([plain], threads=[th('mcp:n0', 'claude-sonnet-5-6'), th('mcp:n1'), th('mcp:m')])
+    ok('on another model than the default\'s, with nobody\'s word, no effort is made up', (bot_words(pg, chip(k0)), lit(chip(k0))) == ('Sonnet 5.6', 0), bot_words(pg, chip(k0)))
+    watch([], defaults={'global': {'provider': 'claudeAgent', 'model': 'claude-opus-5-6'}, 'projects': []})
+    ok('a T3 default with no effort named shows its model\'s own', ev("() => T3.pickOf(null, '').x") == {'model': 'claude-opus-5-6', 'effort': 'high', 'code': False}, ev("() => T3.pickOf(null, '').x"))
+    watch()
+
     # ---------- a task's conversation ----------
     ev(f"() => {{ Attack.close(); getProject('{gp}').todos.find(t => t.id === '{ids[T4]}').threads = [{{ id: 'mcp:z', env: 'env-1', agent: 'Fable 5.2', effort: 'high', kind: 'build', title: 'x', at: Date.now(), last: Date.now() }}]; FullView.openTask('{gp}', '{ids[T4]}'); }}"); pg.wait_for_timeout(500)
     ok('a task\'s conversation wears the bot of its model, unframed, before its words', ev("() => { const w = document.querySelector('.t3-thread-where'); return [w.firstElementChild.dataset.bot, !w.querySelector('.bt-chip'), w.textContent.includes('Fable 5.2')]; }") == ['fable', True, True])
     pg.locator('.t3-thread-where').first.scroll_into_view_if_needed(); pg.screenshot(path=str(SHOTS / 'test190_thread.png'))
+    linked = ev(f"""async () => {{ const p = getProject('{gp}'), t = p.todos.find(t => t.id === '{ids[T4]}'); delete t.threads;
+      window.__subput('t3/watch.json', {{ ...JSON.parse(window.__sub.get('t3/watch.json').text), at: Date.now(), threads: [{json.dumps(th('mcp:q', on={'model': 'claude-opus-5-6', 'effort': 'low'}))}] }}); await T3.readWatch();
+      T3.link(p, t, T3.watchedThread('mcp:q')); return [t.threads[0].agent, t.threads[0].effort]; }}""")
+    ok('one linked by hand keeps its effort with its model, for when T3 no longer lists it', linked == ['Opus 5.6', 'low'], linked)
+    ev(f"() => {{ delete getProject('{gp}').todos.find(t => t.id === '{ids[T4]}').threads[0].effort; }}"); watch([], threads=[th('mcp:q', on={'model': 'claude-opus-5-6', 'effort': 'medium'})])
+    kept = ev(f"() => getProject('{gp}').todos.find(t => t.id === '{ids[T4]}').threads[0].effort")
+    ok('and one kept with none gets it once the watcher says it', kept == 'medium', kept)
 
     print('no console errors' if not errors else 'CONSOLE: ' + repr(errors[:5]))
     ok('no console errors', not errors, errors[:5])

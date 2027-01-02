@@ -220,7 +220,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, contextlib, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 29                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 30                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -2061,7 +2061,8 @@ def new_run(a, fs, now):
 
 
 def runs_on(agent):
-    """What a conversation runs on, for its row: the model, effort and Ultracode, or nothing on T3's default."""
+    """What a conversation runs on, for its row: the model, effort and Ultracode, or nothing where none is named, as an
+    attack on T3's default has it."""
     return {k: agent[k] for k in ('model', 'effort', 'ultracode') if agent.get(k)}
 
 
@@ -5195,6 +5196,14 @@ class Watcher:
                 break
         self.chats.sweep()
 
+    def say_on(self, rows):
+        """What each conversation of this look runs on, its effort and Ultracode too, as its own file has it from T3: T3's list
+        of them names the model alone. One not read yet says nothing of it."""
+        for r in rows:
+            agent = self.chats.held(r['id'])['agent'] or {}
+            if agent.get('model') == r['model']:
+                r['on'] = runs_on(agent)
+
     def helped(self, tid, helping):
         """Whether a conversation's helpers are others than its file says: T3 does not call it changed for an agent of a workflow."""
         c, now = self.chats.held(tid), helping.get(tid, [])
@@ -7018,6 +7027,7 @@ class Watcher:
                 self.conversations(snap['threads'])
             except Exception as e:
                 watch_log('Keeping the conversations failed: ' + str(e))
+            self.say_on(snap['threads'])
             try:
                 settles['organized'] = self.organize(rt, snap['threads'])
             except Exception as e:

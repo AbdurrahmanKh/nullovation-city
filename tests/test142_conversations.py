@@ -59,6 +59,8 @@ ok('each with its turn, the turn at work, and what Claude said between two steps
 ok('whether Claude has read yours, T3\'s name for the message, and when', d['items'][4]['read'] is True and d['items'][4]['m'] == 'message:mcp:one:6' and abs(d['items'][4]['at'] - time.time() * 1000) < 60000, d['items'][4])
 ok('its name, folder and environment, and the model it runs on', d['title'] == 'Draw the beds on a grid' and d['folder'] == str(t3.garden) and d['env'] == 'env-1234'
    and d['agent'] == {'provider': 'claudeAgent', 'model': 'claude-opus-5-6', 'effort': 'high'}, {k: v for k, v in d.items() if k != 'items'})
+rows = {r['id']: r for r in json.loads((SUB / 'watch.json').read_text(encoding='utf-8'))['threads']}
+ok('and its row in the look says the same, its effort too, which T3\'s list leaves out', rows['mcp:one'].get('on') == {'model': 'claude-opus-5-6', 'effort': 'high'}, rows['mcp:one'].get('on'))
 d = chat('cli:long')
 ok('a long conversation is read back to its first word, a page at a time', len(d['items']) == 61 and d['items'][0]['text'].startswith('Word 0.') and [i['n'] for i in d['items']] == sorted(i['n'] for i in d['items']), len(d['items']))
 ok('and a message longer than one read gives is read on, whole', d['items'][-1]['text'] == 'The whole of it: ' + 'abcdefghij' * 4500 and 'more' not in d['items'][-1], len(d['items'][-1]['text']))

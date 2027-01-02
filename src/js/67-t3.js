@@ -124,7 +124,9 @@ const T3 = (() => {
     if (at < wroteAt || id === pickedAccount() || (id && !SLUG_RE.test(id))) return;
     keepAccount(id); accountMoved();
   }
-  const readSel = x => (x && SLUG_RE.test(String(x.model)) ? { provider: SLUG_RE.test(String(x.provider)) ? String(x.provider) : '', model: String(x.model), effort: FIVE.includes(x.effort) ? x.effort : '' } : null);
+  /* A model with no effort named runs at its own, as T3 lists it. */
+  const readSel = x => (x && SLUG_RE.test(String(x.model)) ? { provider: SLUG_RE.test(String(x.provider)) ? String(x.provider) : '', model: String(x.model),
+    effort: FIVE.includes(x.effort) ? x.effort : (allModels.find(m => m.id === x.model) || {}).effort || '' } : null);
   function readDefaults(d) {
     return { global: readSel(d && d.global), projects: (d && Array.isArray(d.projects) ? d.projects : []).slice(0, 200)
       .map(x => x && typeof x.folder === 'string' && readSel(x) ? { folder: x.folder, ...readSel(x) } : null).filter(Boolean) };
@@ -845,8 +847,9 @@ const T3 = (() => {
     if (w && w.settled) words = 'settled';
     /* (settled for the tick and busy again since, in T3 itself: as it is) */
     else if (th.settled && !(w && (orgDone.get(th.id) || 0) >= th.settled)) words = st === 'working' || st === 'waiting' || st === 'approval' ? words + ', settles when its turn ends' : w ? 'settling' : 'settled';
-    /* the effort it started on, which the building's pick may no longer say (0.2.11, N1): "Fable 5.2 at High" */
-    const who = !th.agent ? '' : th.agent === 'default' ? "T3's default agent" : th.agent + (effortName(th.effort) ? ' at ' + effortName(th.effort) : '') + (th.ultracode ? ', Ultracode' : '');
+    /* the effort it runs on, which the building's pick may no longer say (0.2.11, N1): "Fable 5.2 at High" */
+    const on = runsNow(th), at = effortName(on.effort);
+    const who = !th.agent ? '' : th.agent === 'default' ? "T3's default agent" : agentFor(on.model) + (at ? ' at ' + at : '') + (on.ultracode ? ', Ultracode' : '');
     return (who ? who + onAccount(threadAccount(th)) + ', ' : '') + words;      // and the account it runs on, while T3 has two (Claude Account, Round 1, p3)
   }
   function openThread(th) { if (th && th.id && th.env) follow(threadHref(th.env, th.id)); }
@@ -893,10 +896,20 @@ const T3 = (() => {
       title: hereTitle(p, t, th), html: L ? workingMark(L) : W ? parkedMark(W) : iconSvg('t3', 12),
       onclick: e => { e.stopPropagation(); openHere(p, th, t); } });
   }
+  /* What a thread runs on, { model, effort, ultracode }, for its bot and its words, so no bot has empty bars while somebody
+     knows its effort (his word on an attack on T3's default: "what is an empty opus, I bet that is the default? this is
+     wrong"). As the watcher has it from T3 (on); until it has read it, as its start was kept (th), and for one started on
+     T3's default what the default is now, while the thread is on that model. No model when nobody knows. */
+  function runsNow(th) {
+    const w = watchedThread(th.id), on = w && readSel(w.on);
+    if (on) return { model: on.model, effort: on.effort, ultracode: w.on.ultracode === true };
+    const def = th.agent === 'default', d = def && w ? defaultFor(w.folder) : null, model = (w && w.model) || (def ? '' : th.agent || '');
+    return { model, effort: th.effort || (d && d.model === model ? d.effort : ''), ultracode: !!th.ultracode };
+  }
   /* The bot of what a thread runs on, before its words; none for one on a model the city does not know. */
   function threadBot(th) {
-    const model = [th.agent, (watchedThread(th.id) || {}).model].find(m => Bots.kindOf(m));
-    return model ? Bots.bot({ model, effort: th.effort || '', code: !!th.ultracode }, true) : null;
+    const { model, effort, ultracode } = runsNow(th);
+    return Bots.kindOf(model) ? Bots.bot({ model, effort, code: ultracode }, true) : null;
   }
   /* A task's threads in its panel, newest first: each says where it lands and opens it. Since 0.2.10 the head has Link
      a thread, which finds one of Claude's threads the watcher sees and links it, and each row an x that unlinks it; an
@@ -974,8 +987,8 @@ const T3 = (() => {
     if (!p || !t || !id) return null;
     const list = Array.isArray(t.threads) ? t.threads : [], had = list.find(x => x.id === id);
     if (had && !(isOrigin(had) && kind === 'linked')) return null;
-    const now = Date.now();
-    t.threads = readThreads({ threads: [...list.filter(x => x !== had), { id, env: threadSlug(w.env), agent: agentFor(w.model), kind,
+    const now = Date.now(), on = runsNow({ id });
+    t.threads = readThreads({ threads: [...list.filter(x => x !== had), { id, env: threadSlug(w.env), agent: agentFor(w.model), ...(on.effort ? { effort: on.effort } : {}), ...(on.ultracode ? { ultracode: true } : {}), kind,
       title: String(w.title || '').replace(/\s+/g, ' ').trim().slice(0, 120), at: now, last: now }] }).threads || [];
     changed(p, { touch: false });
     redrawList();
@@ -1046,18 +1059,20 @@ const T3 = (() => {
     if (th) th.kind = 'added';
   }
   /* A thread kept before the watcher saw it, from an update or the hooks with the watcher away: its environment, which
-     Open needs, its title and its agent, once the watcher sees it. */
+     Open needs, its title, its agent and its effort, once the watcher sees it. */
   function fillKept() {
     if (!watchLive() || !watched.running || typeof DB === 'undefined') return;
     for (const p of DB.projects) {
       let any = false;
       for (const t of p.todos) for (const th of Array.isArray(t.threads) ? t.threads : []) {
-        const w = th && (!th.env || !th.title || (!th.account && accounts.length > 1)) ? watched.byId.get(th.id) : null;
+        const w = th && (!th.env || !th.title || !th.effort || (!th.account && accounts.length > 1)) ? watched.byId.get(th.id) : null;
         if (!w) continue;
         if (!th.account && accountName(w.account)) { th.account = w.account; any = true; }      // the Claude it runs on: it stays there (Claude Account, Round 1, p3)
         if (!th.env && threadSlug(w.env)) { th.env = w.env; any = true; }
         if (!th.title && w.title) { th.title = String(w.title).replace(/\s+/g, ' ').trim().slice(0, 120); any = true; }
         if (!th.agent && agentFor(w.model)) { th.agent = agentFor(w.model); any = true; }
+        const on = w.on ? runsNow(th) : null;                  // its effort, beside the model it is kept with, for when T3 no longer lists it
+        if (on && !th.effort && on.effort && agentFor(on.model) === th.agent) { th.effort = on.effort; if (on.ultracode) th.ultracode = true; any = true; }
       }
       if (any) changed(p, { touch: false });
     }
@@ -1607,7 +1622,7 @@ const T3 = (() => {
     viewChats, chatOf, keepsChats, onChat: fn => chatSubs.add(fn), stopTurn, changeAgent, bringsFiles, bringFile, T3_WINDOW,          // whole conversations, in a leader's panel
     closed: () => !!(watchLive() && !watched.running), stopped, watching: () => watchLive(), heardAt: () => (watched ? watched.at : 0),
     fromUpdate, workedOn, onlyAdded, link, unlink, keepers, addedIn, picking: tid => !!pick && pick.tid === tid,   // linking threads (0.2.10)
-    attack, lookAt, looksSaid: () => (watched && watched.looks) || [], checkFolders, folderState, keepThread, follow, goOn, letGo, tune, askOne, resolve, agentCols, agentFor, askWatcher,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
+    attack, lookAt, looksSaid: () => (watched && watched.looks) || [], checkFolders, folderState, keepThread, follow, goOn, letGo, tune, askOne, resolve, agentCols, agentFor, runsNow, keptThread, askWatcher,      // an attack (1.0.0), what moves it along (1.0.20), and what is let go of (1.0.21)
     talkOf, settleThread, stopThread, agentEls, pickOf, pickCols, ownPick,                                          // talking to a leader with no task (1.0.15)
     attacking: () => !!(watchLive() && watched.attacking), several: () => !!(watchLive() && watched.several),      // it runs several attacks at once (1.0.25)
     watchedAttacks: () => (watchLive() && watched.attacks) || [], attacksSaid: () => (watched && watched.attacks) || [], picturesOf, able: what => !!(watched && watched[what]),   // its last word on them, and what it can do, the watcher away or not

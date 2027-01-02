@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.17 (2027-01-02)
+
+No bot with empty bars while its effort is known (his words: "what is an empty opus, I bet that is the default? this is wrong").
+- **An attack on T3's default:** its rows and its merges showed the model with no effort. They show the effort each one really runs on, which the T3 watcher now reads from T3.
+- **Until the watcher has read it,** a conversation begun on T3's default shows the default's effort.
+- **Everywhere a conversation shows its bot:** a task's T3 conversations and a task that goes on in one say what T3 says too, also after you changed the model there.
+- **No effort named:** a model then runs at its own, as T3 lists it, and its bars show that one.
+- **The T3 setup has to run once more on the PC (30).**
+
 ## 1.3.16 (2027-01-02)
 
 Send it to a leader sends the whole conversation (his words: "send it to Talal should send the full conversation or tell the AI to read the thread, not resend the same message I just did this is useless").

@@ -277,7 +277,7 @@ const Attack = (() => {
           const t = taskOf(r.p, x), on = vt.on || {};
           if (vt.branch) x.branch = String(vt.branch).slice(0, 80);
           delete x.soon; moved = true;
-          if (t) T3.keepThread({ pid: r.p.id, tid: t.id }, { thread: vt.thread, env: v.env }, { agent: T3.agentFor(on.model), effort: on.effort || '', ultracode: !!on.ultracode, repick: !!on.model, kind: vt.kind, title: (vt.kind === 'think' ? 'Think: ' : '') + x.title });
+          if (t) T3.keepThread({ pid: r.p.id, tid: t.id }, { thread: vt.thread, env: v.env }, { agent: T3.agentFor(on.model) || 'default', effort: on.effort || '', ultracode: !!on.ultracode, repick: !!on.model, kind: vt.kind, title: (vt.kind === 'think' ? 'Think: ' : '') + x.title });
         }
         if (x && Reviews.newer(x.review, vt.review)) { x.review = Reviews.taken(x.review, vt.review, v.env); moved = left = true; }       // its review is in, or what it found is fixed
         if (x && vt.commit && x.commit !== vt.commit) { x.commit = vt.commit; moved = true; }       // what it merged as, for a review asked for later
@@ -1111,8 +1111,8 @@ const Attack = (() => {
   function restOn(p, key, t, adding) {
     const th = t ? goesOnIn(p, t) : null;
     if (th) {
-      const w = T3.watchedThread(th.id), m = (w && T3.agentFor(w.model)) || (th.agent && th.agent !== 'default' ? th.agent : '');
-      return { label: m ? nameOn(m, th.effort ? T3.effortName(th.effort) : '', th.ultracode) : 'Its own model', x: { model: (w && w.model) || m, effort: th.effort || '', code: !!th.ultracode }, title: 'Its conversation goes on with the model it has. Click to pick another: it keeps all it knows' };
+      const on = T3.runsNow(th);
+      return { label: on.model ? nameOn(T3.agentFor(on.model), T3.effortName(on.effort), on.ultracode) : 'Its own model', x: { model: on.model, effort: on.effort, code: on.ultracode }, title: 'Its conversation goes on with the model it has. Click to pick another: it keeps all it knows' };
     }
     const title = (PARTS[key] ? PARTS[key].runs : 'It runs as the whole attack does. ') + 'Click to pick a model of its own';
     if (adding && key !== 'add' && ownAgent(p, 'add')) return { ...runsAs(p, 'add', null, true), own: false, title };
@@ -1160,10 +1160,11 @@ const Attack = (() => {
   /* A row of the running attack, or its merges: what it runs on, changed there (F1: "The model on the row works for every
      task. The conversation goes on with all it knows, on the model you pick"). The watcher does it in T3. */
   function runningOnModel(key, z) {
-    const s = tuned.get(inOne(runId(here().a), key)), w = z && z.thread ? T3.watchedThread(z.thread) : null;
+    const s = tuned.get(inOne(runId(here().a), key)), id = (z && z.thread) || '';
     if (s && Date.now() - s.at < MOVE_MS) return { model: s.model, effort: s.effort, ultracode: s.ultracode };
     if (z && z.on && z.on.model) return { model: z.on.model, effort: z.on.effort || '', ultracode: !!z.on.ultracode };
-    return { model: (w && w.model) || '', effort: '', ultracode: false };
+    /* none picked for it nor for the attack: what its conversation runs on, begun on T3's default unless its task says other */
+    return T3.runsNow(T3.keptThread(id) || { id, agent: 'default' });
   }
   function runChip(p, r, key, z, name, told) {
     const on = runningOnModel(key, z);
