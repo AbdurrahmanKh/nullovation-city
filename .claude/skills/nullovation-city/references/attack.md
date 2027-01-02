@@ -46,6 +46,7 @@ The user can tell an attack's leader "I'm leaving": that attack then goes on wit
    - **Never push**, and never commit outside your branch.
    - **Do not send the city `done` or a `commit` for your task:** the merge thread commits it and sends `done` once it is merged. Other updates go as usual: a round, a note, tasks left.
 6. **Handing back.** Write your result file with `done`, its `summary` (one line, what the task changed, as a commit's Summary), its `changes` (one line per change, each saying what it is and what it does) and its `report`, then end your reply with a short word on what you built. No commit message for the user: the merge thread commits.
+7. **After the merge, your copy is gone.** When the user writes to you again, as to ask how something works, T3 makes it anew from the base. It is deleted again ten minutes after your turn, unless a file there is not committed or a commit there is on no other branch. Files git leaves out are deleted with it: put one worth keeping in the building's folder.
 
 ### Your part of the report
 

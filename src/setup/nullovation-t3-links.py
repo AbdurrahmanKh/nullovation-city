@@ -220,7 +220,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, contextlib, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 30                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 31                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -1474,6 +1474,11 @@ RUSH_MOST = 3                                 # times a rushed attack has what s
 RUSH_REST = 60000                             # ms something stands still before that
 DROP_EVERY = 60000                            # ms between two tries to take away a copy a program still holds
 DROP_FOR = 3600000                            # and for how long
+REMOVE_WAIT = 600                             # seconds git has to take a copy away: one cut short is left half there
+COPIES_FILE = 't3-copies.json'                # in AppData: the merged tasks, whose copies went, known here long after their attack is forgotten
+COPIES_MOST = 1000                            # the newest kept
+COPY_EVERY = 60000                            # ms between two looks for a copy that came back
+COPY_REST = 600000                            # ms its conversation is quiet before it goes, so a second question still finds it
 REPORT_ROWS = 2                               # the most decisions one task puts in the report
 LIMIT_LEFT = re.compile(r'\bresets? in\s+(?:(\d+)\s*d\w*\s*)?(?:(\d+)\s*h\w*\s*)?(?:(\d+)\s*m\w*)?', re.I)
 
@@ -1843,15 +1848,45 @@ def results_dir(claude, attack):
     return claude / SUB / ('attack-' + attack)
 
 
-def copy_of(folder, branch):
-    """Where a branch's own copy of the folder is, a git worktree, or None."""
-    cur, code, out = None, *git(folder, 'worktree', 'list', '--porcelain')[:2]
+def copies_in(folder):
+    """A folder's copies, its git worktrees: [[its path, the branch it is on, '' for none]]."""
+    code, out, _ = git(folder, 'worktree', 'list', '--porcelain')
+    got = []
     for line in out.splitlines() if code == 0 else []:
         if line.startswith('worktree '):
-            cur = line[9:].strip()
-        elif line.strip() == 'branch refs/heads/' + branch:
-            return None if same_path(cur, folder) else cur
-    return None
+            got.append([line[9:].strip(), ''])
+        elif line.startswith('branch refs/heads/') and got:
+            got[-1][1] = line[18:].strip()
+    return [x for x in got if not same_path(x[0], folder)]
+
+
+def copy_of(folder, branch):
+    """Where a branch's own copy of the folder is, or None."""
+    return next((path for path, on in copies_in(folder) if on == branch), None)
+
+
+def remove_copy(folder, path, force=True):
+    """git takes a copy of the folder away: (its exit code, its errors). Long paths on, since Windows stops git at 260
+    characters, and a folder Unity had worked in then stayed, half deleted. Without force git refuses one that holds files
+    never committed."""
+    code, _, err = git(folder, '-c', 'core.longpaths=true', 'worktree', 'remove', *(['--force'] if force else []), path, timeout=REMOVE_WAIT)
+    return code, err
+
+
+def elsewhere(folder, sha):
+    """Whether a commit is on a branch that is no attack's, here or on GitHub: an attack's own branches go."""
+    code, out, _ = git(folder, 'for-each-ref', '--contains', sha, '--format=%(refname)', 'refs/heads', 'refs/remotes')
+    return code == 0 and any(not ref.startswith('refs/heads/attack/') for ref in out.split())
+
+
+def in_use(path):
+    """Whether a program has a folder open, or a file in it: Windows then refuses to rename it, to its own name too, which
+    moves nothing."""
+    try:
+        os.rename(path, path)
+        return False
+    except OSError:
+        return True
 
 
 def holds(folder, branch, sha):
@@ -3005,7 +3040,7 @@ def drop_copies(folder, branches, keep=False):
     for branch in branches:
         path = copy_of(folder, branch)
         if path:
-            c, _, err = git(folder, 'worktree', 'remove', '--force', path, timeout=120)
+            c, err = remove_copy(folder, path)
             if c != 0:
                 watch_log('Could not remove the copy ' + path + ': ' + err[:200])
         if keep:
@@ -3015,6 +3050,38 @@ def drop_copies(folder, branches, keep=False):
             left.append(branch)
             watch_log('Could not delete the branch ' + branch + ': ' + err[:200])
     return left
+
+
+# ---------- a copy that came back (his task "Clean up the copy of the folder a question brings back") ----------
+# A merged task's copy of the folder and its branch go at its merge. When its conversation is used again, as to ask how
+# something works, T3 makes both anew, the branch from the one the building's folder is on. So the watcher looks for them once
+# a minute, and takes them away once the conversation has been quiet for ten minutes, but only when nothing would be lost: no
+# file there waits uncommitted, and every commit there is on a branch that is no attack's. A change asked for after the merge
+# and not in yet stays, with its copy, until it is. T3 makes them again the next time the conversation is used.
+def place_of(run, branch):
+    """A branch of an attack and the building's folder it belongs to, the folder written one way however the city named it."""
+    return os.path.normcase(os.path.normpath(home_of(run)['folder'])), branch
+
+
+def merged_tasks(runs):
+    """The merged tasks whose copies went, {(the building's folder, the branch): the conversation}, the newest last: those of
+    the attacks kept now, and of the ones before them. A one-click attack's only once it is over: until then each branch
+    stays, for a task taken out."""
+    path = local_dir() / COPIES_FILE
+    had = (load_json(path) or {}).get('tasks')
+    had = [t for t in had if isinstance(t, dict) and all(isinstance(t.get(k), str) and t[k] for k in ('folder', 'branch', 'thread')) and BRANCH.match(t['branch'])] if isinstance(had, list) else []
+    known = {(t['folder'], t['branch']): t['thread'] for t in had}
+    was = dict(known)
+    for run in sorted(runs.values(), key=lambda r: r.get('started', 0)):
+        for t in run['tasks'].values() if not run.get('home') or run.get('state') == 'finished' else []:
+            if t.get('state') == 'merged' and t.get('thread') and BRANCH.match(t.get('branch') or ''):
+                known[place_of(run, t['branch'])] = t['thread']
+    if known != was:
+        known = dict(list(known.items())[-COPIES_MOST:])
+        tmp = path.with_suffix('.tmp')
+        tmp.write_text(json.dumps({'tasks': [{'folder': f, 'branch': b, 'thread': x} for (f, b), x in known.items()]}), encoding='utf-8')
+        os.replace(tmp, path)
+    return known
 
 
 # ---------- a review of everything together, and one asked for by hand (his task "Make Extra report a glorious feature") ----------
@@ -4888,6 +4955,7 @@ class Watcher:
         self.project_defaults = {}                # a project's folder -> its own default model, when it has one (1.0.13)
         self.models, self.modeled = None, 0       # Claude's models as T3 last listed them, and when (1.0.13)
         self.accounts = []                        # and T3's Claudes themselves, by the names T3 gives them (Claude Account, Round 1)
+        self.copied = 0                           # when copies that came back were last looked for
         self.tracked = None                       # when the attacks' tracks were last noted, by this watcher or the one before it
         self.rows = {}                            # each thread as this look wrote it, by id: what a waiting one asks
 
@@ -6551,7 +6619,7 @@ class Watcher:
             return
         d['at'], home = now, run['home']['folder']
         if run['base'] in d['branches'] and not same_path(run['folder'], home) and os.path.isdir(run['folder']) and not copy_of(home, run['base']):
-            git(home, 'worktree', 'remove', '--force', run['folder'], timeout=120)       # it stands on no branch
+            remove_copy(home, run['folder'])      # it stands on no branch
         left = drop_copies(home, d['branches'])
         if left and now - d['since'] < DROP_FOR:
             d['branches'] = left
@@ -6862,6 +6930,53 @@ class Watcher:
                            for k in r.get('order') or [] if k in r['tasks']]}
                 for r in sorted(runs.values(), key=lambda r: r.get('started', 0))]
 
+    # ---------- a copy that came back (his task "Clean up the copy of the folder a question brings back") ----------
+    def came_back(self, now):
+        """The copies of merged tasks that T3 made again, taken away: looked for once a minute."""
+        if now - self.copied < COPY_EVERY:
+            return
+        self.copied, runs = now, read_attacks()
+        known, held, talks = merged_tasks(runs), set(), {}
+        for run in runs.values():
+            for t in run['tasks'].values():
+                talks.setdefault(place_of(run, t.get('branch')), set()).add(t.get('thread'))
+                if run.get('state') != 'finished' and (run.get('home') or t.get('state') != 'merged'):
+                    held |= {place_of(run, t.get('branch')), place_of(run, t.get('from'))}       # an attack is still at it
+        for folder in dict.fromkeys(f for f, _ in known):
+            code, out, _ = git(folder, 'for-each-ref', '--format=%(refname)', 'refs/heads/attack/') if os.path.isdir(folder) else (None, '', '')
+            for at in [(folder, ref[11:]) for ref in out.split()] if code == 0 else []:
+                if at not in known or at in held or not all(self.quiet(self.all.get(x), now) for x in talks.get(at, set()) | {known[at]}):
+                    continue
+                try:
+                    self.take_away(*at, known[at], now)
+                except Exception as e:
+                    watch_log('The copy of ' + at[1] + ' that came back was not taken away: ' + str(e))
+
+    @staticmethod
+    def quiet(t, now):
+        """Whether nothing happened in a conversation for a while. One T3 did not list is none of its newest."""
+        return not t or not (t.get('status') in ACTIVE or t.get('pendingBackgroundTasks') or now - iso_ms(t.get('updatedAt')) < COPY_REST)
+
+    def take_away(self, folder, branch, tid, now):
+        """One branch that is back, with its copy, when nothing there would be lost. Where the copy is, T3 says, which made
+        it: Claude may have left the branch there since, and then the branch alone does not find it."""
+        got = self.mcp.tool('t3_thread_read', {'threadId': tid, 'view': 'messages', 'limit': 1, 'runLimit': 1, 'maxCharsPerItem': 1})
+        t = got.get('thread') if isinstance(got, dict) else None
+        path, on = next(((p, b) for p, b in copies_in(folder) if isinstance(t, dict) and same_path(p, t.get('worktreePath'))), ('', ''))
+        if not path or not os.path.isdir(path) or not self.quiet(t, now) or (on != branch and on.startswith('attack/')):
+            return
+        if now - os.stat(os.path.join(path, '.git')).st_mtime * 1000 < COPY_REST:
+            return                                # made a moment ago: an attack may be starting on it
+        code, changed, _ = git(path, 'status', '--porcelain')
+        tips = [git(path, 'rev-parse', '--verify', '-q', x)[1] for x in ('HEAD', 'refs/heads/' + branch)]
+        if code != 0 or changed or not all(x and elsewhere(folder, x) for x in tips) or in_use(path):
+            return
+        code, err = remove_copy(folder, path, force=False)
+        if code != 0:
+            watch_log('Could not remove the copy ' + path + ': ' + err[:200])
+        if not any(same_path(p, path) for p, _ in copies_in(folder)):
+            git(folder, 'branch', '-D', branch)
+
     def check_ask(self):
         d = load_json(self.folder / SUB / 'attack-check.json')
         at = d.get('at') if d else None
@@ -7048,6 +7163,10 @@ class Watcher:
                 settles['looks'] = self.looks.keep(now)
             except Exception as e:
                 watch_log('Running the attacks failed: ' + str(e))
+            try:
+                self.came_back(int(time.time() * 1000))
+            except Exception as e:
+                watch_log('Looking for copies that came back failed: ' + str(e))
             settles.update(self.laters(True))
             try:
                 settles['cafeState'] = self.cafe.step(self, True)

@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.23 (2027-01-02)
+
+The copy of the folder a question brings back is deleted again (his task "Clean up the copy of the folder a question brings back").
+- **A merged task asked again:** T3 makes its copy of the folder anew for your question. Once the conversation has been quiet for 10 minutes, the copy and its branch are deleted.
+- **Kept when something would be lost:** a file not committed, a commit on no other branch, a program with the folder open, or an attack at work on it. Files git leaves out go with the copy.
+- **Long paths:** a merged task's copy is deleted whole when it holds paths past 260 characters, as Unity projects do. Until now it stayed, half deleted.
+- **The skill (0.1.37)** tells a task's Claude what becomes of its copy after the merge.
+- **The T3 setup has to run once more on the PC (31).**
+
 ## 1.3.22 (2027-01-02)
 
 No Done while your message to your secretary is on its way (his task "Hide Done while your message is on its way").

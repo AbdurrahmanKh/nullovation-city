@@ -246,6 +246,8 @@ try:
     # it commits: done, in line, and the first merge goes at once
     wt_beds = trees / TASKS[0]['branch'].replace('/', '-')
     commit_in(wt_beds, 'beds.txt', 'beds\n', 'Draw the beds')
+    if sys.platform == 'win32':                            # and it leaves files past the 260 characters Windows stops at, as Unity's Library has
+        deep = '\\\\?\\' + str(wt_beds.resolve()) + '\\Library\\' + '\\'.join(['d' * 60] * 5); os.makedirs(deep); open(deep + '\\cache.txt', 'w').close()
     status['mcp:th-1'] = 'running'; look(); status['mcp:th-1'] = 'idle'
     look()
     v = view()
