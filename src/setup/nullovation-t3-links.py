@@ -208,6 +208,7 @@ nothing, and brings the city's window to the front, or starts the installed city
 The secretary knows how the city works, in every city (his task "Let Proxima read the knowledge of Nullovation City"): the
 watcher keeps the city's knowledge, the texts in docs/knowledge, in the secretary's folder, taken from the city's own
 repository on GitHub and looked at again every half hour. It only reads there, and says nothing of this PC or the city.
+While GitHub cannot be reached, the city says in the secretary's panel when it last came in.
 
 A link carries only a file's name, never a prompt, and only the city writes that folder, so no other web page can make
 this PC run anything: a link naming a file that is not there does nothing, a send is taken once, and one older than
@@ -220,7 +221,7 @@ Each run is noted in %LOCALAPPDATA%\\Nullovation City\\last-t3.txt (never the ta
 import base64, contextlib, hashlib, json, os, pathlib, re, secrets, shutil, sqlite3, subprocess, sys, tempfile, time, urllib.parse, zlib
 
 APP = 'nullovation-city'
-SETUP = 31                                         # raise it when a PC has to run this setup again: the city then says the one there is old
+SETUP = 32                                         # raise it when a PC has to run this setup again: the city then says the one there is old
 SCHEME = 'nullovation-t3'
 KEY = r'Software\Classes' + '\\' + SCHEME          # under HKEY_CURRENT_USER
 NAME = 'nullovation-t3-links.py'                 # the installed copy's name
@@ -4571,6 +4572,8 @@ def at_the_desk(s):
 # in the repository, which its texts name. It comes from the city's own repository on GitHub, as a newer setup does, and never
 # from the Claude folder, where anything could have written it. GitHub lists the files with each one's git id: only what
 # changed is fetched, and kept only when it is the file the list named, since GitHub can hand out the one before for some minutes.
+# When it last came in whole is the date of the short file: fetched last, and dated again by every look that brought everything.
+# The city says it in her panel once looks fail (his task "Say when what Proxima knows is out of date").
 
 KNOWN_LIST = 'https://api.github.com/repos/AbdurrahmanKh/nullovation-city/contents/'
 KNOWN_FROM = 'https://raw.githubusercontent.com/AbdurrahmanKh/nullovation-city/main/'
@@ -4592,16 +4595,37 @@ def git_id(data):
     return hashlib.sha1(b'blob %d\0' % len(data) + data).hexdigest()
 
 
+class Unreached(Exception):
+    """GitHub gave no answer at all."""
+
+
 class Knowledge:
     """Keeps the city's knowledge in the secretary's folder while the watcher runs, in a thread of its own: a slow network
     never holds up a look."""
 
     def __init__(self):
-        self.said = ''
+        self.said, self.failed, self.off = '', 0, False      # why the last look failed, how many did in a row, and whether GitHub gave no answer at all
 
     def start(self):
         import threading
         threading.Thread(target=self.run, daemon=True).start()
+
+    def state(self):
+        """What watch.json says of it: when it last came in whole (ms, 0 for never), and how the looks since went."""
+        try:
+            at = int((secretary_dir() / KNOWN_SHORT).stat().st_mtime * 1000)
+        except OSError:
+            at = 0
+        return {'at': at, 'failed': self.failed, 'off': self.off}
+
+    @staticmethod
+    def ask(url):
+        try:
+            return fetch_known(url)
+        except Exception as e:
+            if getattr(e, 'code', None):          # an answer that says no has one: GitHub was reached
+                raise
+            raise Unreached(str(e) or type(e).__name__)
 
     def run(self):
         while True:
@@ -4609,10 +4633,12 @@ class Knowledge:
 
     def turn(self):
         """One look: whether the folder now holds the knowledge as GitHub has it. What is there stays when it does not."""
+        off = False
         try:
             why = self.bring()
         except Exception as e:
-            why = str(e) or type(e).__name__
+            why, off = str(e) or type(e).__name__, isinstance(e, Unreached)
+        self.failed, self.off = self.failed + 1 if why else 0, off
         if why and why != self.said:              # said once, not at every try of a PC with no internet
             watch_log('The city\'s knowledge for the secretary is not up to date: ' + why)
         self.said = why
@@ -4622,7 +4648,7 @@ class Knowledge:
         """Each file of the knowledge as GitHub lists it: its path and its git id."""
         out = {}
         for folder in (KNOWN_SHORT.rsplit('/', 1)[0], KNOWN):
-            for x in json.loads(fetch_known(KNOWN_LIST + folder + '?ref=main')):
+            for x in json.loads(self.ask(KNOWN_LIST + folder + '?ref=main')):
                 path = folder + '/' + str(x.get('name'))
                 if x.get('type') == 'file' and KNOWN_NAME.match(str(x.get('name'))) and (folder == KNOWN or path == KNOWN_SHORT):
                     out[path] = str(x.get('sha'))
@@ -4633,11 +4659,11 @@ class Knowledge:
     def bring(self):
         """Fetches what changed and takes out a topic that is gone: '' once all of it is here, else what is not."""
         here, want, late = secretary_dir(), self.listed(), []
-        for path, sha in want.items():
+        for path, sha in sorted(want.items(), key=lambda x: x[0] == KNOWN_SHORT):
             at = here / path
             if at.is_file() and git_id(at.read_bytes()) == sha:
                 continue
-            data = fetch_known(KNOWN_FROM + path)
+            data = self.ask(KNOWN_FROM + path)
             if git_id(data) != sha:
                 late.append(path)
                 continue
@@ -4648,7 +4674,10 @@ class Knowledge:
         for at in (here / KNOWN).glob('*'):
             if at.is_file() and KNOWN + '/' + at.name not in want:
                 at.unlink()
-        return 'GitHub still hands out an older ' + ', '.join(late[:3]) if late else ''
+        if late:
+            return 'GitHub still hands out an older ' + ', '.join(late[:3])
+        os.utime(here / KNOWN_SHORT)
+        return ''
 
 
 # ---------- the secretary from any window (A2, his words: "can I do P, and Ctrl+Alt+` ?") ----------
@@ -7116,7 +7145,7 @@ class Watcher:
         settles['using'] = 1                      # this watcher reads it: the city says to run the setup again without
         settles['sendsLater'] = 1                 # and it sends a message at its hour
         settles['cafe'] = 1                       # it starts Claude on the Nullovation Cafe's talk, by the clock and when asked
-        settles['secretary'] = {'folder': str(secretary_dir()), 'key': self.call.state}      # where the secretary's conversations run, and whether its key is held
+        settles['secretary'] = {'folder': str(secretary_dir()), 'key': self.call.state, 'knows': self.known.state()}      # where the secretary's conversations run, whether its key is held, and how new what it knows of the city is
         if not rt:
             self.mcp = None
             try:

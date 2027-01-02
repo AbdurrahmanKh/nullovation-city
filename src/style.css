@@ -3123,7 +3123,7 @@ button.cf-ref:hover { background: #FFE3AC; }
 .sp-under .ch-agent { margin: 0 0 0 auto; min-width: 0; }
 .sp-task { display: inline-flex; align-items: center; gap: 6px; flex: none; padding: 4px 9px; font: 500 13.5px/1.1 var(--f-pixel); font-variant-ligatures: no-common-ligatures; color: var(--ink-soft); background: none; border: 0; box-shadow: var(--px-edge); }
 .sp-task:hover, .sp-task.on { background: var(--hover); color: var(--ink); }
-.sp-qa, .sp.adding .ch-box-row, .sp.adding .cf-strip, .sp.adding .ch-over, .sp.adding .ch-agent { display: none; }
+.sp-qa, .sp.adding .ch-box-row, .sp.adding .cf-strip, .sp.adding .ch-over, .sp.adding .sp-late, .sp.adding .ch-agent { display: none; }
 .sp.adding .sp-qa { display: block; }
 .sp-qa .quick-add { position: relative; inset: auto; transform: none; width: auto; max-width: none; margin: 0; padding: 0; background: none; box-shadow: none; border: 0; animation: none; }
 .sp-qa .quick-add-head { margin-bottom: 7px; }
@@ -3132,6 +3132,9 @@ button.cf-ref:hover { background: #FFE3AC; }
 .sp-qa .qa-list { top: auto; bottom: calc(100% + 8px); left: 0; right: 0; width: auto; max-height: 300px; }
 
 /* what she suggests, over the box */
+/* and that what she knows of the city is out of date, over them */
+.sp-late { margin: 0 2px 8px; font-size: 12.5px; line-height: 1.4; color: #E3C48F; }
+.sp-late[hidden] { display: none; }
 .sp-chips { display: grid; gap: 5px; margin: 0 0 9px; }
 .sp-chips[hidden] { display: none; }
 .sp-chip { display: flex; align-items: center; gap: 9px; width: 100%; min-width: 0; padding: 5px 9px 5px 6px; text-align: start; font: 400 13px/1.3 var(--f-body); color: var(--ink-soft); background: #2A2440; border: 0; box-shadow: inset 2px 0 0 var(--ld); }

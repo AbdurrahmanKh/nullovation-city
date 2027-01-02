@@ -378,6 +378,30 @@ with sync_playwright() as p:
     held = say(); watch(secretary={'folder': DESK, 'key': 'taken'}); taken = say(); watch(); again = say()
     ok('when another program has that key, her button does not name it, and the watcher\'s line in Settings says so', len(taken[0]) < len(held[0]) and len(taken[1]) > len(held[1]) and again == held, [held, taken])
 
+    # ---------- what she knows of the city, out of date (his task "Say when what Proxima knows is out of date") ----------
+    def knows(hours, failed, off=True):
+        watch(secretary={'folder': DESK, 'key': 'held', 'knows': {'at': js('() => Date.now()') - hours * 60 * M if hours else 0, 'failed': failed, 'off': off}}); js("() => Chat.refresh()")
+        return (text_in('.sp-late') or [''])[0] if (box('#sidePanel .sp-late') or {'h': 0})['h'] else ''
+    js("() => document.activeElement.blur()"); key(); opened()
+    had = js("() => getComputedStyle(document.querySelector('#sidePanel .sp-late')).display")
+    ok('up to date, and with a setup that says nothing of it, no line is there', had == 'none' and not knows(3, 0))
+    ok('a look or two that failed are tried again with no word', not knows(3, 1) and not knows(3, 2))
+    off = knows(3, 3)
+    ok('after the third a line over her box says when it last came in', '3' in off and 'Proxima' in off and box('#sidePanel .sp-late')['b'] <= box('#chText-side')['y'], off)
+    ok('and she still takes what you type', js("() => !document.querySelector('#chText-side').disabled"))
+    pg.screenshot(path=str(SH / '1781-out-of-date.png'))
+    ok('why tells a GitHub out of reach from one that answers', knows(3, 3, False) not in ('', off))
+    none = knows(0, 1)
+    ok('with nothing come in yet, the first failed look is enough, and no time is named', none and none != off and not any(x.isdigit() for x in none), none)
+    pg.screenshot(path=str(SH / '1782-knows-nothing-yet.png'))
+    pg.click('#spTask'); pg.wait_for_timeout(120)
+    ok('+ Task has no line of it', box('#sidePanel .sp-late')['h'] == 0)
+    key('Escape')
+    ok('it goes as soon as it came in again', not knows(1, 0))
+    knows(3, 3); js("() => { const w = T3.watched(); w.at -= 10 * 60e3; Chat.refresh(); }")
+    ok('a watcher not heard from says nothing of it', box('#sidePanel .sp-late')['h'] == 0)
+    watch(); key('Escape')
+
     # ---------- with T3 or its setup not there, and who she is ----------
     watch(secretary=None); pg.click('#btnSide'); opened(); pg.click('#spNew') if js("() => !document.querySelector('#spNew').disabled") else None; pg.wait_for_timeout(100)
     ok('with a T3 setup from before her, talking waits and says so, while + Task and the list go on', js("() => document.querySelector('#chText-side').disabled || document.querySelector('#chSend-side').disabled") and not js("() => document.querySelector('#spTask').disabled") and not js("() => document.querySelector('#spList').disabled"), text_in('.ch-box'))

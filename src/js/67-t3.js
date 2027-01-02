@@ -493,7 +493,7 @@ const T3 = (() => {
         watched.sendsLater = d.sendsLater === 1;                             // it holds a message for its hour (76-later.js)
         watched.later = { waits: laterRows(d.later), sent: (Array.isArray(d.laterSent) ? d.laterSent : []).filter(x => x && typeof x.id === 'string' && typeof x.thread === 'string' && typeof x.at === 'number') };
         watched.cafe = d.cafe === 1;                                         // it writes the cafe's talks
-        watched.secretary = d.secretary && typeof d.secretary.folder === 'string' ? { folder: d.secretary.folder.slice(0, 400), key: str(d.secretary.key, 20) } : null;      // it knows the secretary: her folder, and the key that calls her from any window
+        watched.secretary = d.secretary && typeof d.secretary.folder === 'string' ? { folder: d.secretary.folder.slice(0, 400), key: str(d.secretary.key, 20), knows: d.secretary.knows && typeof d.secretary.knows.at === 'number' ? d.secretary.knows : null } : null;      // it knows the secretary: her folder, the key that calls her from any window, and when what she knows of the city last came in
         if (typeof Cafe !== 'undefined') Cafe.fromWatch(d.cafe === 1 ? d.cafeState || {} : null, d.at, !!d.running);
         if (typeof Usage !== 'undefined') { Usage.fromWatch(d.usage); if (claudes) Usage.accountMoved(); }     // how much of Claude is used (1.0.18)
         if (heard) heardAccount(...heard);
@@ -1617,7 +1617,7 @@ const T3 = (() => {
     watched: () => (watchLive() ? watched : null), watchedThread, isSettled, settledSince, watchWords, sessionThread, pairedOf, threadById, lastOf, T3_STATE,
     openWatched: w => { if (w && w.env && w.id) follow(threadHref(w.env, w.id)); }, readWatch,
     mergeChat, setupHere, updates, skillHere,
-    laterSaid, askLater, keepTalk, secretary: () => (watched && watched.secretary) || null,      // her folder and her key, in its last word
+    laterSaid, askLater, keepTalk, secretary: () => (watched && watched.secretary) || null,      // her folder, her key and how new what she knows is, in its last word
     settles, setSettles, ticked, unticked, isTicked, resettle,  // ticking a task settles its T3 threads (0.1.98)
     viewChats, chatOf, keepsChats, onChat: fn => chatSubs.add(fn), stopTurn, changeAgent, bringsFiles, bringFile, T3_WINDOW,          // whole conversations, in a leader's panel
     closed: () => !!(watchLive() && !watched.running), stopped, watching: () => watchLive(), heardAt: () => (watched ? watched.at : 0),

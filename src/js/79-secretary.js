@@ -19,6 +19,8 @@
      work and wears a red dot once one is handed back (End a conversation easily, its mock, A2 and B1).
    - Her conversations run in a folder of their own on this PC (C1), which the T3 helper keeps and starts them in.
    - What she suggests over the box (E1) the city works out by itself, asking no Claude.
+   - While this PC cannot bring in the newest of what she knows of the city, a line over the box says when it last came
+     in (his task "Say when what Proxima knows is out of date").
    - While you were away: 79-away.js. Left out by his answers: what you have open going with your words (B2), her dance
      (F1), your mail, for now (E2).
    Kept in this browser, since its conversations are this PC's: each one's thread and title, when you last saw it, and what
@@ -433,6 +435,16 @@ const Secretary = (() => {
   }
   let chipGo = [];                                           // what each does now, over the words as they are
 
+  /* ---------- how new what she knows of the city is ---------- */
+  /* The watcher brings it from GitHub. One look that failed is tried again within minutes and says nothing; the line comes
+     with the third in a row, or at once while she has none of it. */
+  const LATE = 3;
+  function behind() {
+    const k = T3.watching() && (T3.secretary() || {}).knows, who = nameOf(home);
+    if (!k || !(k.failed >= (k.at ? LATE : 1))) return '';
+    return (k.at ? who + ' last caught up on how the city works ' + relAgo(k.at) : who + ' does not know yet how the city works') + ': ' + (k.off ? 'this PC cannot reach GitHub.' : 'getting the newest from GitHub fails.');
+  }
+
   /* ---------- the panel ---------- */
   let view = null, isOn = false, listOn = false, back = null, left = { key: '', at: 0 };
   /* Once: what is hers put into the leader's panel's parts. */
@@ -442,7 +454,8 @@ const Secretary = (() => {
     v.root.append(v.list);
     v.chips = h('div', { class: 'sp-chips', hidden: true });
     arrowKeys(v.flow, '.oc-folders .oc-folder-opt');        // the list of models at a task she made
-    v.over.after(v.chips);
+    v.late = h('p', { class: 'sp-late', title: 'It is tried again by itself every 5 minutes', hidden: true });
+    v.over.after(v.late, v.chips);
     host.el = h('div', { class: 'sp-qa' });
     v.task = h('button', { id: 'spTask', class: 'sp-task', type: 'button', onmousedown: e => e.preventDefault(), onclick: () => add(!adding) });
     const under = h('div', { class: 'sp-under' }, v.task);
@@ -477,6 +490,8 @@ const Secretary = (() => {
       v.task.title = adding ? 'Back to talking to ' + who : 'Add a task yourself, the usual way';
       v.task.replaceChildren(iconEl(adding ? 'chat' : 'plus', adding ? 12 : 11), adding ? 'Talk' : 'Task');
     }
+    const late = behind();
+    if (v.late.textContent !== late) { v.late.textContent = late; v.late.hidden = !late; }
     if (c && c.talk0) for (const a of adds) if (!a.on) a.on = c.talk0.id;      // what you added before its first words is part of it
     requestAnimationFrame(() => { if (isOn && view === v) drawChips(v); });      // over the box, once it is drawn
   }

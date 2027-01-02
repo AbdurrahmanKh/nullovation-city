@@ -2,10 +2,11 @@
 every project, which the helper makes with what the secretary is there for and a rule that keeps it out of his mail, and
 which T3 gets as a project of its own, also where a project of T3's holds the folder above it. The send says only that it
 is for the secretary, never a folder. Then what she knows of the city (his task "Let Proxima read the knowledge of Nullovation
-City"): the knowledge kept in her folder from the city's repository on GitHub, and only what changed fetched. Then the key from
+City"): the knowledge kept in her folder from the city's repository on GitHub, only what changed fetched, and the watcher's word on
+when it last came in (his task "Say when what Proxima knows is out of date"). Then the key from
 any window: held by the watcher, told to the city, its window brought to the front or the installed city started. Against a T3,
 a GitHub and a desktop held in memory; nothing reaches the real ones."""
-import importlib.util, json, os, pathlib, sys, time
+import importlib.util, io, json, os, pathlib, shutil, sys, time, urllib.error
 from testkit import ROOT, Helper, work_dir
 from fake_t3 import FakeT3
 
@@ -97,11 +98,11 @@ ok('the knowledge is where the helper looks for it, each topic a name and a size
 ok('her words name both, and say whose the questions on the city are', S.KNOWN_SHORT in said and S.KNOWN + '/' in said)
 ok('one look alone asks GitHub nothing', not (HERE / 'docs').exists())
 hub = {S.KNOWN_SHORT: b'# What holds everywhere\n', S.KNOWN + '/t3.md': b'# T3\n', S.KNOWN + '/send.md': '# Send: \u0645\u0631\u062d\u0628\u0627\n'.encode(), 'docs/attack-plan.md': b'# A plan\n'}      # the repository on main
-given, asks, down = {}, [], []                                     # an older file GitHub still hands out; what was asked; why it cannot be
+given, asks, down, cut = {}, [], [], [-1]                          # an older file GitHub still hands out; what was asked; why it cannot be, and after how many files
 def github(url):
     """The city's repository as GitHub answers: a folder's list, or a file."""
     asks.append(url)
-    if down: raise OSError(down[0])
+    if down and len(files()) > cut[0]: raise down[0]
     if url.startswith(S.KNOWN_LIST):
         folder = url[len(S.KNOWN_LIST):].split('?')[0]
         return json.dumps([{'name': p.rsplit('/', 1)[1], 'type': 'file', 'sha': S.git_id(b)} for p, b in hub.items() if p.rsplit('/', 1)[0] == folder] + ([{'name': 'knowledge', 'type': 'dir', 'sha': 'x'}] if folder == 'docs' else [])).encode()
@@ -112,24 +113,43 @@ here = lambda: {f.relative_to(HERE).as_posix(): f.read_bytes() for f in (HERE / 
 mine = lambda: {p: b for p, b in hub.items() if p != 'docs/attack-plan.md'}
 files = lambda: [u[len(S.KNOWN_FROM):] for u in asks if u.startswith(S.KNOWN_FROM)]
 know = S.Knowledge()
+state, HOUR = know.state, 3600_000
+def aged(h):
+    """As if it had last come in h hours ago."""
+    f = HERE / S.KNOWN_SHORT; t = time.time() - h * 3600; os.utime(f, (t, t))
+ok('before any look nothing has come in, and nothing failed', state() == {'at': 0, 'failed': 0, 'off': False}, state())
+down.append(OSError('no network')); know.turn()
+ok('a PC that never reached GitHub says so', state() == {'at': 0, 'failed': 1, 'off': True}, state())
+cut[0] = 1; asks.clear(); know.turn()
+ok('and one cut off halfway has not had it whole', here() and state()['at'] == 0 and state()['failed'] == 2, (sorted(here()), state()))
+shutil.rmtree(HERE / 'docs'); down.clear(); cut[0] = -1; asks.clear()
 ok('the knowledge comes into her folder whole, at its own paths, and nothing else of the repository', know.turn() is True and here() == mine(), sorted(here()))
 ok('asked for at the city\'s own repository only', all(u.startswith((S.KNOWN_LIST, S.KNOWN_FROM)) and 'AbdurrahmanKh/nullovation-city' in u for u in asks), asks)
 ok('a file\'s id is the one git gives it', S.git_id(b'hello\n') == 'ce013625030ba8dba906f756967f9e9ca394464a')
-asks.clear(); know.turn()
+ok('the watcher can say when it came in', abs(ms() - state()['at']) < 5000 and state()['failed'] == 0, state())
+aged(3); asks.clear(); know.turn()
 ok('with nothing new, no file is fetched again', not files() and len(asks) == 2, asks)
+ok('and what she has is as new as that look', abs(ms() - state()['at']) < 5000, state())
+aged(3)
 hub[S.KNOWN + '/t3.md'] = b'# T3, and its models\n'; hub[S.KNOWN + '/news.md'] = b'# News\n'; del hub[S.KNOWN + '/send.md']
 asks.clear(); know.turn()
 ok('a topic changed, one new and one gone: two fetched, one taken out', sorted(files()) == [S.KNOWN + '/news.md', S.KNOWN + '/t3.md'] and here() == mine(), (files(), sorted(here())))
 was, given[S.KNOWN + '/t3.md'] = here(), hub[S.KNOWN + '/t3.md']
 hub[S.KNOWN + '/t3.md'] = b'# T3, newer\n'
 ok('an older file GitHub still hands out is not taken for the new one, and the look is made again sooner', know.turn() is False and here() == was and know.said, know.said)
+ok('which was no word on what she had, and GitHub did answer', state()['failed'] == 1 and state()['off'] is False, state())
 given.clear()
 ok('and the new one comes at the next look', know.turn() is True and here() == mine() and not know.said)
-down.append('no network'); hub[S.KNOWN + '/news.md'] = b'# News, newer\n'; was = here()
+down.append(OSError('no network')); hub[S.KNOWN + '/news.md'] = b'# News, newer\n'; was = here(); aged(3)
 ok('with GitHub out of reach what she knew stays', know.turn() is False and here() == was)
+know.turn(); know.turn(); s = state()
+ok('and the watcher says since when, how many looks failed, and that GitHub gave no answer', abs(ms() - s['at'] - 3 * HOUR) < 5000 and s['failed'] == 3 and s['off'] is True, s)
+down[0] = urllib.error.HTTPError('https://api.github.com', 403, 'rate limit exceeded', {}, io.BytesIO()); know.turn()
+ok('a GitHub that answers with a no was reached', state()['failed'] == 4 and state()['off'] is False, state())
 down.clear(); held, hub = dict(hub), {'docs/attack-plan.md': b'# A plan\n'}
 ok('and where GitHub lists none of it, too', know.turn() is False and here() == was)
-hub = held
+hub = held; know.turn()
+ok('once it comes in again nothing is said to have failed', state()['failed'] == 0 and abs(ms() - state()['at']) < 5000 and here() == mine(), state())
 known = [S.KNOWN + '/news.md']
 S.fetch_known = lambda url: json.dumps([{'name': n, 'type': 'file', 'sha': S.git_id(b'# Odd\n')} for n in ('../CLAUDE.md', '..\\..\\x.md', 'x.py', 'CLAUDE.md')] + [{'name': p.rsplit('/', 1)[1], 'type': 'file', 'sha': S.git_id(hub[p])} for p in ([S.KNOWN_SHORT] if url.startswith(S.KNOWN_LIST + 'docs?') else known)]).encode() if url.startswith(S.KNOWN_LIST) else hub.get(url[len(S.KNOWN_FROM):], b'# Odd\n')
 know.turn()
@@ -187,6 +207,7 @@ k = S.CallKey(t3.claude, broken); k.turn()
 ok('a PC with no desktop holds none, and the watcher goes on', k.state == '')
 w.call.state = 'held'; w.look()
 ok('the city is told that the key is held', watch()['secretary']['key'] == 'held', watch()['secretary'])
+ok('and when what she knows last came in', watch()['secretary']['knows'] == S.Knowledge().state() and watch()['secretary']['knows']['at'] > 0, watch()['secretary'])
 if sys.platform == 'win32':
     real = S.Desktop()
     ok('on Windows the key left of 1 is found by its place', real.u.MapVirtualKeyW(real.CODE, 1) > 0)

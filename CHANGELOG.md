@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.32 (2027-01-02)
+
+Your secretary's panel says when what she knows of the city is out of date (his task "Say when what Proxima knows is out of date").
+- **Out of date:** when the PC cannot bring in the newest of what she knows of the city, a small line over her box says when it last came in, and whether the PC cannot reach GitHub or GitHub answers and it still fails.
+- **When it shows:** after three looks in a row that failed, about ten minutes. It goes by itself once everything came in, and up to date nothing shows.
+- **Nothing yet:** while she has none of it, the line says so after the first failed look.
+- **The T3 setup has to run once more on the PC (32).**
+
 ## 1.3.31 (2027-01-02)
 
 The attack's boxes are shorter on a narrow window (his task "Make the attack's boxes shorter on a narrow window").
