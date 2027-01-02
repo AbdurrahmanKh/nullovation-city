@@ -205,7 +205,7 @@ with sync_playwright() as p:
     ok('with the red mark on the Attack button, and its tile saying it', btn() == ['Attack2/5', True] and tile() == 'Start wave 22/5' and has('.atk-tiles .atk-t-dot'), (btn(), tile()))
     ok('the push has its rocket, and the street party waits for the last wave', [r['id'] for r in ev('() => window.__rockets')] == ['attack:' + a['attack']] and ev('() => window.__parties') == 0, ev('() => [window.__rockets, window.__parties]'))
     ok('Claude\'s crew on the map wait for him, as when a thread asks', ev(f"() => Attack.crewMood(getProject('{gp}'))") == 'ask')
-    ok('nothing can join a wave now, only the ones to come', not has('#atkGo') and not has('.atk-add .cb'))
+    ok('nothing can join a wave now, only the ones to come: there is no button that adds', not has('#atkGo'))
     ok('between two waves, the merge talk is the one of the wave before', talk() is True, talk())
     pg.wait_for_timeout(1500); pg.screenshot(path=str(SHOTS / 'test136_between.png'))
     ev(f"() => {{ Attack.close(); MapView.select('{gp}'); }}"); pg.wait_for_timeout(400)

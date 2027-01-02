@@ -9,9 +9,10 @@ the tasks added with what the attack builds: only their rows are locked, blue, t
 the rest of the panel stays his. What Claude sends goes into the waves to come, by what each waits for; in an attack that
 starts its waves by itself it waits for one press, until its waves no longer do (his task "Put the sorted tasks in when
 Auto start waves is turned off"): turned off here or in another tab, T3 not taking the tick, or the next wave waiting for
-him. Then Cancel, T3 refusing, Claude asking, Still, the old art style and
-an attack that ended meanwhile; and a narrow window, where the line wraps. Played with the Claude folder held in memory and the watcher's file written by hand; the
-building's own analysis and its lock are test113's and test134's, the waves test136's."""
+him. Then Cancel, T3 refusing, Claude asking, Still, the old art style and an attack that ended meanwhile; a narrow
+window, where the line wraps; and between two waves, where the added tasks are ticked for Analyze alone (his task "Let
+tasks be picked for Analyze between two waves"). Played with the Claude folder held in memory and the watcher's file
+written by hand; the building's own analysis and its lock are test113's and test134's, the waves test136's."""
 import json, sys
 from playwright.sync_api import sync_playwright
 from testkit import fast_clock, pass_time, FILE, SHOTS, TEST_CITY, close_settings, open_settings, until, ready
@@ -327,6 +328,42 @@ with sync_playwright() as p:
     ok('every task of the building is in the attack now, and Analyze says so', rest() == [] and ev("() => document.querySelector('[data-key=\"more-read\"]').getAttribute('aria-disabled')") == 'true', rest())
     answers('attack', c, ok=True, attack=a['attack'], then=[g['attack'] for g in c['then']])
     pass_time(pg, 300); shot('added')
+
+    # ---------- between two waves: a tick says what Claude reads, and starts nothing ----------
+    ev(f"""() => {{ const p = getProject('{gp}'), a = p.attacks.slice(-1)[0]; p.todos.find(t => t.id === '{ids[T5]}').milestoneId = p.todos.find(t => t.id === '{ids[T4]}').milestoneId; a.waves = a.waves.slice(0, 2); a.waves[1].tasks = a.waves[1].tasks.filter(t => t.id === '{ids[T3t]}'); delete a.auto;
+      p.attackPlan = {{ waves: [{{ name: '', tasks: [{{ id: '{ids[T4]}', after: ['{ids[T3t]}'], why: 'it uses the icons' }}] }}], at: Date.now(), adder: {{ model: 'claude-opus-5-6', effort: 'high', own: true, to: a.id }} }};
+      changed(p, {{ touch: false }}); Attack.refresh(); }}""")
+    watch(threads=[], attacks=[w1('working')])
+    if not has('.atk-add'): pg.click('[data-key="add"]'); pg.wait_for_timeout(120)
+    boxes = lambda: ev("() => Object.fromEntries([...document.querySelectorAll('.atk-add .atk-task')].map(r => [r.querySelector('.atk-task-text').textContent, r.querySelector('.cb') && !r.querySelector('.cb').disabled ? r.querySelector('.cb').checked : null]))")
+    bot = lambda t: (ev(f"() => {{ const e = document.querySelector('.atk-add [data-key=\"ag-{ids[t]}\"]'); return e && e.title; }}") or '')
+    gold = lambda t: ev(f"() => {{ const e = document.querySelector('.atk-add [data-id=\"{ids[t]}\"] .atk-wait'); return e && e.classList.contains('warn'); }}")
+    pg.click(f'.atk-add [data-id="{ids[T4]}"] .cb'); pg.wait_for_timeout(100)
+    ok('(a task ticked while the wave is at work would join it: on the model of what you add, in gold since what it waits for comes later)', has('#atkGo') and 'Opus' in bot(T4) and gold(T4) is True, (bot(T4), gold(T4)))
+    done = lambda: w1('merged', state='finished', ended=now(), pushed=True, merge={'thread': 'mcp:merge-w1', 'state': 'idle'})
+    watch(attacks=[done()])
+    ok('the wave done, the next waits for him', [w['at'] for w in rn()] == ['done', 'ready'], rn())
+    ok('the added tasks keep their boxes, and the one ticked before the wave ended shows it', rest() == [T4, T5] and boxes() == {T4: True, T5: False} and ev(f"() => document.querySelector('.atk-add [data-id=\"{ids[T4]}\"]').classList.contains('on')"), boxes())
+    ok('nothing adds them to a wave by a tick now, and they are dragged as before', not has('#atkGo') and len(ev("() => [...document.querySelectorAll('.atk-add .atk-task[draggable=\"true\"]')].map(e => e.dataset.id)")) == 2)
+    ok('the ticked one is for a wave to come: on the attack\'s own model, and not in gold, since nothing starts it', 'Sonnet' in bot(T4) and gold(T4) is False, (bot(T4), gold(T4)))
+    told = ev("() => Attack._test.toldMore()"); shot('between')
+    ok('Claude would read that one alone', ids[T4] in told and ids[T5] not in told, told[-900:])
+    pg.click(f'.atk-add [data-id="{ids[T4]}"] .cb'); pg.wait_for_timeout(100); told = ev("() => Attack._test.toldMore()")
+    ok('taken out, with none ticked, it reads them all', boxes() == {T4: False, T5: False} and focus() == 'c-' + ids[T4] and ids[T4] in told and ids[T5] in told, (boxes(), focus()))
+    pg.click('.atk-add .atk-ms-cb'); pg.wait_for_timeout(100)
+    ok('the milestone\'s box ticks all of its tasks', boxes() == {T4: True, T5: True} and sorted(picked()) == sorted([ids[T4], ids[T5]]), boxes())
+    pg.click('.atk-add .atk-ms'); pg.wait_for_timeout(100)
+    ok('folded, its head still says how many are ticked', rest() == [] and '2' in (text('.atk-add .atk-ms-picked') or ''), text('.atk-add .atk-ms-row'))
+    pg.click('.atk-add .atk-ms'); pg.wait_for_timeout(100); pg.click(f'.atk-add [data-id="{ids[T4]}"] .cb'); pg.wait_for_timeout(100)
+    n = len(asks()); s = press()
+    ok('Analyze reads the one he picked, its row locked and the other still his to tick', ids[T5] in s.get('message', '') and ids[T4] not in s.get('message', '') and blue() == [T5] and boxes() == {T4: False, T5: None}, (blue(), boxes()))
+    answers('send', s, ok=True, thread='mcp:more-5', env='env-1', effort='high')
+    watch(threads=[th('mcp:more-5', 'running')]); pass_time(pg, 700); pg.click('[data-key="more-read"]'); pg.wait_for_timeout(200)
+    ok('Cancel gives the row back with its tick', lock() is None and boxes() == {T4: False, T5: True}, boxes())
+    watch(threads=[]); s = press(); answers('send', s, ok=True, thread='mcp:more-6', env='env-1', effort='high')
+    watch(threads=[th('mcp:more-6', 'running')])
+    inbox([{'do': 'attack-groups', 'groups': [{'name': 'Out the door', 'tasks': [{'task': T5, 'taskId': ids[T5]}]}]}], thread='mcp:more-6')
+    ok('what it sends goes into the wave that waits for him, and nothing starts', later() == [[T3t, T5]] and boxes() == {T4: False} and len(asks()) == n and lock() is None, (later(), boxes()))
 
     # ---------- the attack over before Claude answers ----------
     ev(f"""() => {{ const p = getProject('{gp}'), a = p.attacks.slice(-1)[0]; a.waves = a.waves.slice(0, 1); delete a.auto; p.attackPlan = {{ ...(p.attackPlan || {{}}), asked: {{ at: Date.now(), began: Date.now(), n: 1, tasks: ['{ids[T5]}'], thread: 'mcp:more-4', env: 'env-1', add: a.id }} }}; a.end = Date.now(); a.pushed = true; changed(p, {{ touch: false }}); Attack.refresh(); }}""")

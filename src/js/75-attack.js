@@ -2605,13 +2605,14 @@ const Attack = (() => {
     onclick: () => { if (opened.has('add')) st.picked.clear(); if (flip('add')) { const e = $('.atk-add', view()); if (e) e.scrollIntoView({ block: 'start', behavior: Motion.still() ? 'auto' : 'smooth' }); } } }, h('span', { class: 'ic', 'aria-hidden': 'true', html: reads ? iconSvg('claude', 13) : iconSvg(opened.has('add') ? 'caretD' : 'plus', 11) }), 'Add more of its tasks'); };
   /* The building's other open tasks, for its running attack: ticked, they join it, or the wave at work; dragged to a wave
      not started, they wait with it (A3). Analyze beside its button reads them for the waves to come, and the rows Claude
-     reads are blue and cannot be ticked or dragged until it is done (held). */
+     reads are blue and cannot be ticked or dragged until it is done (held). Between two waves a tick says only what
+     Analyze reads: nothing is at work to join, so there is no button that adds them. */
   function moreCol(r) {
     const { p, a } = r, sorts = canSort(a), groups = moreOf(r), rest = between(a), lock = a.one ? null : moreLock(r), held = new Set(lock ? lock.ids : []);
     const col = h('div', { class: 'atk-col atk-tasks' }, h('div', { class: 'atk-h-row' }, addBtn(r), a.one ? null : moreRead(r, lock)),
       a.one ? null : addsEl(r), lock || !planOf(p).asked || planOf(p).asked.add !== a.id ? null : readingEl(p),
-      a.waves && sorts && groups.length ? h('p', { class: 'note atk-more-say' }, (rest ? 'Drag them to a wave that has not started.' : several(a) ? 'Ticked, they join wave ' + waveNow(a).n + ' now. Or drag them onto a wave.' : 'Ticked, they join the attack now. Or drag them to a new wave, which waits for this one.')) : null,
-      groups.length ? h('div', { class: 'atk-groups' }, groups.map(g => msGroup(p, g, groups.length, [], { rest, sorts: !!a.waves && sorts, held }))) : h('p', { class: 'note' }, 'Every unfinished task of it is in the attack.'));
+      a.waves && sorts && groups.length ? h('p', { class: 'note atk-more-say' }, (rest ? 'Tick some, and Analyze reads only those. Or drag them to a wave that has not started.' : several(a) ? 'Ticked, they join wave ' + waveNow(a).n + ' now. Or drag them onto a wave.' : 'Ticked, they join the attack now. Or drag them to a new wave, which waits for this one.')) : null,
+      groups.length ? h('div', { class: 'atk-groups' }, groups.map(g => msGroup(p, g, groups.length, [], { sorts: !!a.waves && sorts, held }))) : h('p', { class: 'note' }, 'Every unfinished task of it is in the attack.'));
     return a.waves && sorts ? dropZone(col, p, 'none') : col;
   }
   /* Beside the button: Analyze, or while Claude reads, what it is at, for how long, its conversation, one clear way to
@@ -2715,19 +2716,19 @@ const Attack = (() => {
     at.replaceWith(field); field.focus(); field.select();
   }
   /* A milestone with its box, its name, which folds it, and its tasks. waves: the building's, each of their tasks wearing
-     its wave's number; in a running attack, rest: nothing can join now, and sorts: its tasks can be dragged to a wave not
-     started. */
-  function msGroup(p, { ms, todos }, n, waves, { rest = false, sorts = true, held = null } = {}) {
+     its wave's number; in a running attack, sorts: its tasks can be dragged to a wave not started, and held: those Claude
+     reads now. */
+  function msGroup(p, { ms, todos }, n, waves, { sorts = true, held = null } = {}) {
     const id = ms ? ms.id : 'none', name = ms ? ms.name : 'No milestone', folded = !!(ms && ms.collapsed), fold = ms ? () => { ms.collapsed = !ms.collapsed; changed(p, { touch: false }); draw(); if (!ms.collapsed) revealPart('m-' + ms.id); } : null;     // the list's own fold: not work
-    const inWave = new Map(waves.flatMap(w => w.todos.map(t => [t, w]))), reads = t => !!held && held.has(t.id), can = rest ? [] : todos.filter(t => pickable(t) && !reads(t)), picked = ticked(can).length;
+    const inWave = new Map(waves.flatMap(w => w.todos.map(t => [t, w]))), reads = t => !!held && held.has(t.id), can = todos.filter(t => pickable(t) && !reads(t)), picked = ticked(can).length;
     /* one click picks every task of the milestone, and you take out the ones you don't want (row 9); errands stay out */
-    const whole = rest ? null : wholeBox(can, 'a-' + id, 'Pick all of ' + name, 'Pick ' + (can.length === 1 ? 'its task' : 'all ' + can.length), 'Only errands here: they are done away from the screen');
+    const whole = wholeBox(can, 'a-' + id, 'Pick all of ' + name, 'Pick ' + (can.length === 1 ? 'its task' : 'all ' + can.length), 'Only errands here: they are done away from the screen');
     const head = fold ? h('button', { class: 'atk-ms', type: 'button', 'data-key': 'm-' + id, 'aria-expanded': String(!folded), title: (folded ? 'Expand ' : 'Collapse ') + name, onclick: fold },
       h('span', { class: 'ic', 'aria-hidden': 'true', html: iconSvg(folded ? 'caretR' : 'caretD', 10) }), h('span', { class: 'ic atk-flag', 'aria-hidden': 'true', html: iconSvg('flag', 12) }),
       h('span', { class: 'atk-ms-name', dir: 'auto' }, nums(name)), h('span', { class: 'n' }, String(todos.length)), picked ? h('span', { class: 'atk-ms-picked' }, picked + ' picked') : null)
       : n < 2 ? null : h('p', { class: 'atk-ms atk-ms-none' }, h('span', { class: 'atk-ms-name' }, nums(name)), h('span', { class: 'n' }, String(todos.length)));
     const row = t => {
-      const w = inWave.get(t), li = taskRow(p, t, { wave: w, loose: rest || reads(t) });
+      const w = inWave.get(t), li = taskRow(p, t, { wave: w, loose: reads(t) });
       if (!reads(t)) return sorts ? sortRow(p, li, t) : li;
       li.classList.add('scan');                                  // Claude reads it: only its title opens
       for (const e of li.children) if (!e.matches('.atk-task-body')) e.inert = true;
@@ -2740,19 +2741,19 @@ const Attack = (() => {
      no round (his notes: "I can barely tell when the needs a round is on" and "The round situation foreach task should
      be visible without checking it"), else the round it has, which cannot be marked here ("The ones with unanswered
      or answered round, you cannot do the needs a wizard"). An errand is greyed and cannot be picked ("Errands should
-     be grayed out"). In the milestones' list one in a wave wears its wave's number. loose: no box, where nothing can join
-     now. */
+     be grayed out"). In the milestones' list one in a wave wears its wave's number. loose: no box, on one Claude
+     reads now. Between two waves a tick is for Analyze alone, so the row says what it would run on in a wave to come. */
   function taskRow(p, t, { loose = false, wave = null } = {}) {
-    const off = errand(t), on = !off && st.picked.has(t.id), adding = !!here();
-    const box = loose ? null : h('input', { type: 'checkbox', class: 'cb', checked: on, disabled: off, 'data-key': 'c-' + t.id, 'aria-label': 'Attack ' + t.text,
-      title: off ? 'An errand is done away from the screen: it cannot be attacked' : 'Pick it for the attack',
+    const off = errand(t), on = !off && st.picked.has(t.id), r = here(), rest = !!r && between(r.a), adding = !!r && !rest;
+    const box = loose ? null : h('input', { type: 'checkbox', class: 'cb', checked: on, disabled: off, 'data-key': 'c-' + t.id, 'aria-label': (rest ? 'Have Claude read ' : 'Attack ') + t.text,
+      title: off ? 'An errand is done away from the screen: it cannot be attacked' : rest ? 'Pick it for Analyze' : 'Pick it for the attack',
       onchange: e => { if (e.target.checked) st.picked.add(t.id); else st.picked.delete(t.id); draw(); } });
     const title = h('button', { class: 'atk-task-text', type: 'button', dir: 'auto', 'data-key': 't-' + t.id, title: 'Open this task', onclick: () => openTask(p, t) }, t.text);
     const meta = off ? h('span', { class: 'atk-task-meta' }, shiftTag(t, '', true), 'Done away from the screen') : leftMark(t);   // work an attack left on a branch: picked, it goes on from there (1.0.21)
     /* what it runs on, on a task picked and on one with a model of its own; its list opens under the row (1.0.23) */
     const chip = !off && (on || ownAgent(p, t.id) || st.agent === t.id) ? agentChip(t.id, runsAs(p, t.id, t, adding), t.text, () => pickList(p, t.id, t, adding)) : null, who = Reviews.by(p, t, 20);
     return h('li', { class: 'atk-task' + (on ? ' on' : '') + (off ? ' off' : ''), 'data-id': t.id }, box, wave ? h('span', { class: 'atk-g-n', title: 'In wave ' + wave.n + (wave.own ? ', ' + wave.own : ''), role: 'img', 'aria-label': 'In wave ' + wave.n }, String(wave.n)) : null,
-      h('span', { class: 'atk-task-body' }, who ? h('span', { class: 'rv-t' }, who, title) : title, meta, off ? null : waitEl(p, t, on)), chip, off ? null : roundCell(p, t));
+      h('span', { class: 'atk-task-body' }, who ? h('span', { class: 'rv-t' }, who, title) : title, meta, off ? null : waitEl(p, t, on && !rest)), chip, off ? null : roundCell(p, t));
   }
   /* A task the analysis has waiting for another that is not built: which, and why. In gold once the order is against it, and
      nothing stops you: the other is in the same wave or a later one, or is not coming at all. */

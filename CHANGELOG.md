@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.3.26 (2027-01-02)
+
+Tasks can be picked for Analyze between two waves (his task "Let tasks be picked for Analyze between two waves").
+- **Add more of its tasks:** between two waves each task and each milestone has its box, and Analyze reads only what is ticked, or all of them with none ticked.
+- **A task ticked while the wave was at work** stays ticked once the wave is done, and its row and its milestone's count show it.
+- **A ticked row between two waves** shows the model it would run on in a wave to come, and no warning about the order, since the tick starts nothing.
+
 ## 1.3.25 (2027-01-02)
 
 The reading line stays inside a narrow window (his task "Keep the reading line inside a narrow window").
