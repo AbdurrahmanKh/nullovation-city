@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.3.27 (2027-01-02)
+
+Both of the scan's drones show whole (his task "Show both scan drones whole").
+- **The scan, while Claude reads the tasks you add to a running attack:** its beam ends far enough inside the panel that both drones are whole, in a wide window and a narrow one.
+- **The blue rows Claude reads** stand in a little from the panel's edges, so the drones hover beside them and cover no words.
+
 ## 1.3.26 (2027-01-02)
 
 Tasks can be picked for Analyze between two waves (his task "Let tasks be picked for Analyze between two waves").

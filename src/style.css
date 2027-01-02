@@ -3480,8 +3480,9 @@ body.sp-open .keyhint .kh-p { display: none; }
 .atk-task[draggable="true"], .atk-later[draggable="true"] { cursor: grab; }
 .atk-task[draggable="true"]:hover .atk-grip, .atk-later[draggable="true"]:hover .atk-grip { opacity: .9; }
 .atk-task.drag, .atk-later.drag, .atk-wave-head.drag { opacity: .35; }
-/* a row Claude reads for a running attack: blue, as the scan's rows in the mock of Analyze Lock; the beam goes over it (75-scanning.js) */
-.atk-task.scan { background: #17324A; box-shadow: inset 0 0 0 1px #3E79A8; }
+/* a row Claude reads for a running attack: blue, as the scan's rows in the mock of Analyze Lock; the beam goes over it, and it stands in from the
+   panel's edges so a whole drone fits at each end (SIDE in 75-scanning.js) */
+.atk-task.scan { background: #17324A; box-shadow: inset 0 0 0 1px #3E79A8; margin-inline: 18px 22px; }
 .atk-task.scan .atk-task-text { color: #DDF3FF; }
 .atk-task.scan [inert] { opacity: .5; }
 /* Add more's own row: what does not fit beside its button goes on a line under it, and wraps there too, so a narrow panel never scrolls sideways */

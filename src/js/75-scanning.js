@@ -13,6 +13,7 @@
 const Scanning = (() => {
   const PX = 2, BEAT = 33;                                    // screen pixels a building pixel, and milliseconds between two pictures
   const BEAM = '#5FE6F5', CORE = '#E9FDFF';
+  const SIDE = 12;                                            // the nearest a drone's middle comes to the panel's edge, so it is whole: the blue rows stand in for it (.atk-task.scan)
   const DWELL = 2.1;                                          // seconds the beam stays open round one task
   const view = () => $('#attackView');
   const calm = () => Motion.still() || !ArtStyle.isNew();
@@ -36,7 +37,7 @@ const Scanning = (() => {
       for (const [d, k] of [[L, -1], [R, 1]]) { d.y -= v * dt; d.x += k * v * 0.3 * dt; d.hover = false; d.lean = k; }
       return;
     }
-    const x0 = Math.min(...list.map(r => r.x0)) - 9, x1 = Math.max(...list.map(r => r.x1)) + 9;
+    const x0 = Math.max(Math.min(...list.map(r => r.x0)) - 9, SIDE), x1 = Math.min(Math.max(...list.map(r => r.x1)) + 9, cv.width - SIDE);
     let at = list.find(r => r.id === S.on);
     if (!at) { at = list[S.next % n]; S.on = at.id; S.dwell = 0; }
     const cy = (at.y0 + at.y1) / 2;

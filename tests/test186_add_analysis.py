@@ -5,8 +5,8 @@ bunch of tasks. and go attack. nothing should stop me. but they will be in wave 
 would love to be able to analyze "adding tasks" for that analysis though, the block will not block the entire screen, it
 will use the one with blue scanning of tasks in the mock"). Tasks picked with no wave start as wave 1, which takes a wave
 after it while it runs; an attack kept from before is read as one wave. In Add more of its tasks, Analyze has Claude read
-the tasks added with what the attack builds: only their rows are locked, blue, two drones running a beam over them, and
-the rest of the panel stays his. What Claude sends goes into the waves to come, by what each waits for; in an attack that
+the tasks added with what the attack builds: only their rows are locked, blue, two whole drones running a beam over them,
+and the rest of the panel stays his. What Claude sends goes into the waves to come, by what each waits for; in an attack that
 starts its waves by itself it waits for one press, until its waves no longer do (his task "Put the sorted tasks in when
 Auto start waves is turned off"): turned off here or in another tab, T3 not taking the tick, or the next wave waiting for
 him. Then Cancel, T3 refusing, Claude asking, Still, the old art style and an attack that ended meanwhile; a narrow
@@ -184,7 +184,15 @@ with sync_playwright() as p:
     box = ev(f"""() => {{ const b = document.querySelector('.atk-task.scan').getBoundingClientRect(); return [b.left, b.right, b.top, b.bottom]; }}""")
     x = scan()
     ok('it is open round the task it reads, a drone at each side of it', x['on'] == ids[T4] and box[2] <= x['y'] <= box[3] and x['drones'][0]['x'] < box[0] + 4 and x['drones'][1]['x'] > box[1] - 4, (x, box))
+    sides = lambda: ev("""() => { const v = document.querySelector('#attackView').getBoundingClientRect(), r = document.querySelector('.atk-task.scan').getBoundingClientRect(), s = Scanning._test.state();
+      const im = Analyzing.visor({ lean: 0, hover: true, ph: 0 }, 0, false), at = s.drones.map(d => [d.x - im.at.x * 2, d.x + (im.width - im.at.x) * 2]);
+      return { lit: s.lit && s.open === 1, whole: at[0][0] >= v.left && at[1][1] <= v.right, beside: at[0][1] <= r.left + 4 && at[1][0] >= r.right - 4, at, panel: [v.left, v.right], row: [r.left, r.right] }; }""")
+    ok('both drones are whole, inside the panel, and beside the row rather than on its words', sides()['whole'] and sides()['beside'], sides())
     pass_time(pg, 500); shot('scan')
+    pg.set_viewport_size({'width': 820, 'height': 900}); ev("() => document.querySelector('.atk-task.scan').scrollIntoView({ block: 'center' })"); pass_time(pg, 1500)
+    ok('in a narrow window too', until(pg, lambda: sides()['lit'] and sides()['whole'] and sides()['beside'], 6000), sides())
+    shot('scan_narrow'); pg.set_viewport_size({'width': 1440, 'height': 1000}); pass_time(pg, 1500)
+    until(pg, lambda: sides()['lit'] and sides()['whole'], 6000)
     lit = ev("() => { const c = document.querySelector('.scn-cv'), d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i]) n++; return n; }")
     ok('and something is drawn', lit > 200, lit)
     watch(threads=[th('mcp:more-1', 'waiting', pending=1)])
