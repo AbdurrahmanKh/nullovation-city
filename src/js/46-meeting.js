@@ -13,8 +13,9 @@
    map's foot says how far it is, with the line before, Pause, the next line and an x (M1, 6). Over its lines then stands
    what came of it (A1): what they agree on, what they don't, and what they would do next, each with Make it a task (A1a).
    A next step is a whole task (his task "the tasks they suggest are stupid"): a title, a description and the milestone it
-   goes into, shown under its building and that milestone. Never one the project has: Claude reads its tasks first, the
-   skill's checker turns down one that reads like one of them, and take leaves out one by the same title.
+   goes into, shown under its building and that milestone. Never one the project has or had: Claude reads its tasks first,
+   the archived ones in city/archive.json, the skill's checker turns down one that reads like one of them, and take leaves
+   out one by the same title.
    The one Claude writes now, and the model used last, are kept in this browser (nullovation-city:cafeMeeting). */
 const Meeting = (() => {
   const KEY = 'nullovation-city:cafeMeeting', MOST = TALK_MAX.who, WAIT_MS = 40 * 60e3;
@@ -94,7 +95,7 @@ const Meeting = (() => {
       '- Its id: ' + m.id, '- What it is about: ' + m.topic.replace(/\s*\n\s*/g, ' '),
       ...(from ? ['- It comes from the task "' + from.t.text + '" of ' + from.p.name + (from.t.description ? ', which says:' : '.'), ...(from.t.description ? ['', Pictures.forClaude(from.t.description).slice(0, 6000), ''] : [])] : []),
       '- Who comes: ' + (who.length ? who.join('; ') + '. Everyone speaks, and nobody else.' : 'you pick 3 to 5 leaders, the ones with something to say on it.'),
-      '- What to read: ' + at('city', 'cafe.json') + ' for the leaders and how each talks, and ' + at('city', 'summary.json') + ' for my projects, their tasks and their folders.',
+      '- What to read: ' + at('city', 'cafe.json') + ' for the leaders and how each talks, and ' + at('city', 'summary.json') + ' for my projects, their tasks and their folders. Tasks I finished a while ago are in ' + at('city', 'archive.json') + ', by project.',
       '- When it is about one of my projects, look in that project\'s folder for what is already built, so they know what they talk about: search for the parts it touches rather than reading long files whole, and change nothing there.',
       '- When it is about news, or a fact that may have changed, search the web first. Every fact they say is true.',
       '- Where it goes: one file in ' + at('inbox') + ', sent with the skill\'s checker: python scripts/check_plan.py --send <the file>.', '',
@@ -102,7 +103,7 @@ const Meeting = (() => {
       '- At most ' + TALK_MAX.meeting + ' lines in all, each one or two short sentences under 200 characters, each by one leader. Stop earlier once there is no more to say.',
       '- Each speaks in its own voice, from its howItTalks, and each line brings a point: they answer each other, disagree where there is a reason to, and get somewhere. Never a report, and no list read aloud.',
       '- Then what came of it, for me to read: agree, what they agree on; not, what they do not and who says what; next, what they would do next, each a new task for me. At most 4 of each, and an empty list where there is nothing.',
-      '- Before you write next, read every task of that project in the summary, open and done, with its description. Leave out a step that is one of them in other words, a part of one, or one turned into smaller steps' + (from ? ', the task this meeting comes from first of all' : '') + '. What they say about a task I have goes in agree or not, by its title. One new task, or none, is better than four I know.',
+      '- Before you write next, read every task of that project, open and done, with its description: in the summary, and in archive.json the ones finished a while ago. Leave out a step that is one of them in other words, a part of one, or one turned into smaller steps' + (from ? ', the task this meeting comes from first of all' : '') + '. What they say about a task I have goes in agree or not, by its title. One new task, or none, is better than four I know.',
       '- Each next has text, a title that starts with a verb; description, what is wrong now and what I would get, in 1 to 3 plain sentences that make sense to someone who never heard the meeting, with nothing made up; and milestone, the one of that project it fits best, by its exact name in the summary, or empty.',
       '- The file: {"app": "nullovation-city", "kind": "cafe-meeting", "version": 1, "id": "' + m.id + '", "topic": "...", "project": "<the project it is about, by its name in the summary, or empty>", "lines": [{"by": "<a leader\'s name, exactly>", "text": "..."}], "agree": ["..."], "not": ["..."], "next": [{"text": "...", "description": "...", "milestone": "..."}]}. Name it <YYYY-MM-DD-HHMM>-meeting.json. No em dash and no en dash.',
       '- If the checker does not know a cafe-meeting file, or wants each next as a plain sentence, write it into the inbox yourself: first as <name>.part, then rename it to <name>.json.', '',

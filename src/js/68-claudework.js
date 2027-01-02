@@ -4,7 +4,8 @@
   session into a folder; this reads that folder every few seconds (Chrome and Edge, like the data file). A session
   belongs to the project whose folder link holds its working folder, the deepest one when several do; failing that,
   to the project named on the "Project:" line of a copy from the city that started it.
-  Allowed to write there too (0.1.35), the city keeps city/summary.json, the city without its art, for Claude to read.
+  Allowed to write there too (0.1.35), the city keeps city/summary.json, the city without its art, for Claude to read,
+  and with the cafe built city/archive.json, the archived tasks the summary leaves out.
   A finish leaves a line in its project's Activity, and the tab's title counts what waits for you (0.1.37).
   The folder belongs to this browser; it does not travel with the city.
 */
@@ -432,6 +433,19 @@ const ClaudeWork = (() => {
           links: p.links.map(l => ({ label: l.label || suggestLabel(l.url), url: l.url })) };
       }) };
   }
+  /* The archive for a meeting at the cafe: city/archive.json, every task the summary leaves out (A3), so the leaders do
+     not suggest again what was finished weeks ago. By project and milestone, the newest first, each with the start of its
+     description, and the copies of a repeating task once. In a file of its own: only a meeting reads it. */
+  const GIST = 200;
+  function cityArchive() {
+    return { app: 'nullovation-city', kind: 'city-archive', version: 1,
+      about: 'The tasks finished and put in the archive, which summary.json beside this file leaves out. None of them is to be done.',
+      projects: DB.projects.map(p => {
+        const had = new Set(), once = t => { const k = t.text.trim().toLowerCase(); return !had.has(k) && !!had.add(k); };
+        return { name: p.name, milestones: archiveGroups(p).map(g => ({ name: g.ms ? g.ms.name : 'No milestone',
+          done: g.tasks.filter(once).map(t => { const gist = cutWord(Pictures.without(t.description), GIST); return { task: t.text, ...(gist ? { description: gist } : {}), ...(t.doneAt ? { ticked: ymd(t.doneAt) } : {}) }; }) })).filter(m => m.done.length) };
+      }).filter(p => p.milestones.length) };
+  }
   async function writeFile(path, text) {
     let d = dir;
     const parts = path.split('/');
@@ -476,7 +490,10 @@ const ClaudeWork = (() => {
     writing = true;
     try {
       await writeFile('city/summary.json', JSON.stringify(citySummary(), null, 1));
-      if (typeof Cafe !== 'undefined' && Cafe.built()) await writeFile('city/cafe.json', JSON.stringify(Cafe.context(), null, 1));   // what Claude reads before it writes the cafe's talk
+      if (typeof Cafe !== 'undefined' && Cafe.built()) {
+        await writeFile('city/cafe.json', JSON.stringify(Cafe.context(), null, 1));   // what Claude reads before it writes the cafe's talk
+        await writeFile('city/archive.json', JSON.stringify(cityArchive(), null, 1));   // and before a meeting
+      }
       summaryAt = Date.now(); summaryErr = '';
     } catch (e) {
       const n = e && e.name;
@@ -561,7 +578,7 @@ const ClaudeWork = (() => {
 
   /* The sessions placed again, when the T3 watcher says something new (0.2.13): a thread that stopped ends its work. */
   const replace = () => { if (place()) redraw(); };
-  return { init, title, hers: () => hers, poll, pollNow, render, redraw, replace, setupHere, folderName: () => (state === 'on' && dir ? dir.name : ''), statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, folderIndex, folderOwner: (cwd, index = folderIndex()) => owner({ cwd, thread: '', project: '' }, index), taskOf, onTask, isOn, what, cityChanged, citySummary, writeSummary, waitingCount,
+  return { init, title, hers: () => hers, poll, pollNow, render, redraw, replace, setupHere, folderName: () => (state === 'on' && dir ? dir.name : ''), statusOf, mapStatus, voice, tick, working: () => [...byProject.values()].some(ss => ss.some(s => s.state === 'working')), sessionsOf: p => byProject.get(p.id) || [], isSeen, markSeen, pathKey, folderIndex, folderOwner: (cwd, index = folderIndex()) => owner({ cwd, thread: '', project: '' }, index), taskOf, onTask, isOn, what, cityChanged, citySummary, cityArchive, writeSummary, waitingCount,
     firstWord, blind, canWrite: () => canWrite, folder: () => (state === 'on' && canWrite ? dir : null), state: () => state,
     read: readFile, file: fileAt, write: writeIn, remove: removeFile,
     sessions: () => [...files.values()].map(f => f.s).filter(Boolean), unplaced: () => unplaced, LASTS };

@@ -703,15 +703,21 @@ def leader_names():
 
 
 def project_tasks(name):
-    """A project's tasks and milestones, from the city's summary: (every task's title, the milestones' names), or None
-    when it cannot be read or has no such project."""
+    """A project's tasks and milestones, from the city's summary: (every task's title, the milestones' names, the titles
+    in its archive), or None when it cannot be read or has no such project. The archive is in a file of its own beside
+    it, city/archive.json; a city from before it has none, and the summary's tasks are all there is to go by."""
+    def part(file):
+        d = json.load(open(inbox_folder().parent / 'city' / file, encoding='utf-8'))
+        return next(p for p in d['projects'] if p['name'].strip().lower() == name.strip().lower()).get('milestones') or []
     try:
-        d = json.load(open(inbox_folder().parent / 'city' / 'summary.json', encoding='utf-8'))
-        p = next(p for p in d['projects'] if p['name'].strip().lower() == name.strip().lower())
-        ms = p.get('milestones') or []
-        return [t['task'] for m in ms for k in ('open', 'waiting') for t in m.get(k) or []] + [t for m in ms for t in m.get('done') or []], [m['name'] for m in ms if m['name'] != 'No milestone']
+        ms = part('summary.json')
+        has = [t['task'] for m in ms for k in ('open', 'waiting') for t in m.get(k) or []] + [t for m in ms for t in m.get('done') or []], [m['name'] for m in ms if m['name'] != 'No milestone']
     except Exception:
         return None
+    try:
+        return *has, [t['task'] for m in part('archive.json') for t in m.get('done') or []]
+    except Exception:                       # no archive file, or nothing of this project in it
+        return *has, []
 
 
 SMALL = set("a an the to of for in on at it its i my me when from and or with is be one all by as that this so let make give add new not every each up off out into which".split())
@@ -829,9 +835,9 @@ def check_meeting(data, errors, warnings):
             errors.append(f'{w}: "milestone" is a milestone\'s name, or empty')
         elif has and ms.strip() and ms.strip().lower() not in {m.strip().lower() for m in has[1]}:
             errors.append(f'{w}: "{ms}" is no milestone of {project}: use one exactly as the summary gives it, or leave it empty')
-        like = task_like(x['text'], has[0]) if has else None
-        if like:
-            errors.append(f'{w}, "{x["text"]}", reads like a task {project} already has, "{like}": leave it out, or reword it if it truly is other work')
+        like, past = (task_like(x['text'], has[0]), task_like(x['text'], has[2])) if has else (None, None)
+        if like or past:
+            errors.append(f'{w}, "{x["text"]}", reads like a task {project} ' + (f'already has, "{like}"' if like else f'finished, in its archive, "{past}"') + ': leave it out, or reword it if it truly is other work')
     return report(errors, warnings, f'A cafe meeting: {len(lines)} lines, {len(who)} leaders.')
 
 

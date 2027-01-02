@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.3.29 (2027-01-02)
+
+A meeting at the cafe knows your archived tasks too (his task "Show a meeting your archived tasks too").
+- **The city's archive file:** with the cafe built, the city writes `city/archive.json` beside its summary: each building's archived tasks by milestone, the newest first, with the start of each description, and the copies of a repeating task once. The summary still leaves the archive out.
+- **Meetings:** Claude is told to read that file, and to leave out a next step that is a task finished weeks ago in other words.
+- **The skill's checker** turns down a meeting's next step that reads like an archived task, and names that task. With an older city, which has no such file, it goes by the summary as before.
+- **The skill is 0.1.38.**
+
 ## 1.3.28 (2027-01-02)
 
 Pick the model for a task your secretary adds, right at her answer (his task "Let me pick the model before I send a task from Proxima's answer").

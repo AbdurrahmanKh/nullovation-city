@@ -1,7 +1,8 @@
 """A meeting at the Nullovation Cafe (his task "The Cafe: Start a meeting"; Meetings at the Cafe, Round 1): called from the
 cafe's card, its wheel or a task's panel, with its topic, its leaders and its model; sent to T3 by the city's own link;
 written by Claude and taken from the inbox; heard whole at the cafe before any break, with a strip to pause it; and what
-came of it, each next step turned into a task. With a Claude folder held in memory and the watcher's file written by
+came of it, each next step turned into a task; and the archived tasks Claude reads before one (his task "Show a meeting
+your archived tasks too"). With a Claude folder held in memory and the watcher's file written by
 hand. Then the skill's checker on a cafe-meeting file."""
 import copy, json, os, pathlib, re, subprocess, sys
 from playwright.sync_api import sync_playwright
@@ -15,6 +16,7 @@ LINES = [['Hana Harrow', 'Seeds like a line. A grid is many lines that get along
 MEET = {'app': 'nullovation-city', 'kind': 'cafe-meeting', 'version': 1, 'id': '', 'topic': 'From Claude', 'project': SAMPLE, 'lines': [{'by': a, 'text': t} for a, t in LINES],
         'agree': ['The beds sit on a grid.'], 'not': ['How wide the paths are.'], 'next': [{'text': 'Try the grid on one bed', 'description': 'One bed first, so a mistake costs one bed.', 'milestone': 'Cafe walk'}, {'text': 'Measure the barrow', 'description': 'The paths have to let it by.', 'milestone': ''}]}
 HAD = 'Draw every bed from above'
+PAST = 'Count the worms under each bed'      # finished weeks ago, in the archive
 
 with sync_playwright() as p:
     b = p.chromium.launch(channel='chrome')
@@ -37,7 +39,10 @@ with sync_playwright() as p:
     P = f"DB.projects.find(p => p.name === '{SAMPLE}')"
     ev(f"""() => {{ const p = {P}; const l = sanitizeLeaders([{{ id: 'ld_hana', name: 'Hana Harrow', role: 'Head Grower', color: '#74C997' }}])[0]; DB.leaders.push(l); p.leader = l.id;
       for (let k = 0; k < 6; k++) DB.leaders.push(sanitizeLeaders([{{ id: 'ld_x' + k, name: 'Extra ' + k }}])[0]);
-      const t = p.todos.find(t => !t.done); t.description = 'Beds of 4 by 6.'; p.milestones.push({{ id: 'ms_walk', name: 'Cafe walk', collapsed: false }}); p.todos.push(Object.assign(todo('{HAD}', 'ms_walk'), {{ done: true, doneAt: 5 }})); DB.city.cafe = readCafe({{ plot: freePlots()[0] }}); persistNow(); MapView.invalidate(); }}""")
+      const t = p.todos.find(t => !t.done); t.description = 'Beds of 4 by 6.'; p.milestones.push({{ id: 'ms_walk', name: 'Cafe walk', collapsed: false }}); p.todos.push(Object.assign(todo('{HAD}', 'ms_walk'), {{ done: true, doneAt: 5 }}));
+      const old = (text, at, x) => p.todos.push(Object.assign(todo(text, 'ms_walk'), {{ done: true, doneAt: at, archived: true, archivedAt: at }}, x));
+      old('Water the beds', Date.UTC(2026, 10, 2, 12)); old('{PAST}', Date.UTC(2026, 10, 3, 12), {{ description: 'Worms  tell how good the soil is.\\n\\n![picture](pictures/p-abcdef12.png) ' + 'More on worms. '.repeat(40) }}); old('Water the beds', Date.UTC(2026, 10, 9, 12));
+      DB.city.cafe = readCafe({{ plot: freePlots()[0] }}); persistNow(); MapView.invalidate(); }}""")
 
     # ---------- read back with care ----------
     t = ev("""() => readTalks([{ id: 'm1', at: 1, heard: 'x', meeting: { topic: '  A   topic ', who: ['a', 'a', 7, 'b'], came: { agree: ['one', '', 4], next: [{ text: 'do it', task: 't9', project: 'p1' }, 'no', { text: 'more', description: ' why ', milestone: ' The  end ' }, { text: 'odd', description: 7, milestone: {} }] } }, exchanges: [{ lines: Array.from({ length: 30 }, (_, k) => ({ by: 'a', text: 'l' + k })) }, { lines: [{ by: 'a', text: 'second' }] }] },
@@ -56,6 +61,14 @@ with sync_playwright() as p:
     ok('with no Claude folder nothing is sent: it says so, and the form keeps what was typed', bool(toast()) and has('#mtForm') and now_() is None and ev("() => document.querySelector('#mtTopic').value") == 'x', toast())
     pg.keyboard.press('Escape'); quiet()
     open_settings(pg, 'links'); pg.click('#btnClaudeConnect'); pg.wait_for_timeout(500); close_settings(pg); watch()
+
+    # ---------- the tasks he finished a while ago, in a file of their own ----------
+    filed = lambda n: (files('^city/' + n + '[.]json$') or [None])[0]
+    ok('with the cafe built, the archive is written beside the summary', until(pg, lambda: filed('archive'), 4000), filed('archive'))
+    arch = filed('archive'); mine = [x for x in arch['projects'] if x['name'] == SAMPLE][0]['milestones']; rows = [t for m in mine if m['name'] == 'Cafe walk' for t in m['done']]
+    ok('it has what was archived under its milestone, the newest first, the copies of a repeat once, and no task still in the lists', [(t['task'], t['ticked']) for t in rows] == [('Water the beds', '2026-11-09'), (PAST, '2026-11-03')] and HAD not in json.dumps(arch), mine)
+    ok('each with the start of what it was about, and no picture', rows[1]['description'].startswith('Worms tell how good the soil is. More') and len(rows[1]['description']) <= 200 and 'description' not in rows[0], rows)
+    ok('the summary still leaves the archive out, and a building with nothing archived is not in it', PAST not in json.dumps(filed('summary')) and all(x['milestones'] for x in arch['projects']) and len(arch['projects']) < len(filed('summary')['projects']), [x['name'] for x in arch['projects']])
 
     # ---------- calling it ----------
     ev("() => { MapView.deselect(); const a = MapView.anchors('cafe'); Wheel.open(getBuilding('cafe'), a.topX, a.baseY); }"); pg.wait_for_timeout(300)
@@ -78,7 +91,7 @@ with sync_playwright() as p:
     sent = files(r'^t3/send-')[0]; m = now_()
     ok('Start sends one conversation, in the cafe\'s own folder, on the model picked, by a link of the city\'s', sent['folder'] == CAFE_DIR and sent['model'] == opus and sent['effort'] == 'high' and ev("() => window.__opened") == ['nullovation-t3:send/' + sent['id']] and not has('#mtForm'), sent)
     msg = sent['message']
-    ok('Claude is told its id, the topic and who comes, and where the city\'s files and the inbox are', msg.startswith('# Cafe meeting') and m['id'] in msg and 'Is a grid worth it?' in msg and all(n in msg for n in ('Hana Harrow', 'Gus Grimsby', 'Quill')) and 'Proxima' not in msg and all(('C:\\Claude\\' + x) in msg for x in ('city\\cafe.json', 'city\\summary.json', 'inbox')), msg)
+    ok('Claude is told its id, the topic and who comes, and where the city\'s files and the inbox are', msg.startswith('# Cafe meeting') and m['id'] in msg and 'Is a grid worth it?' in msg and all(n in msg for n in ('Hana Harrow', 'Gus Grimsby', 'Quill')) and 'Proxima' not in msg and all(('C:\\Claude\\' + x) in msg for x in ('city\\cafe.json', 'city\\summary.json', 'city\\archive.json', 'inbox')), msg)
     ok('while it writes, the mug is over the cafe', 'brew' in bub(), bub())
     ev("() => MapView.select('cafe')"); pg.wait_for_timeout(400); ok('and its card says on what', 'Is a grid worth it?' in text('#cafeState'), text('#cafeState'))
     quiet(); ev("() => Meeting.form()"); ok('a second one waits for it', not has('#mtForm') and bool(toast()))
@@ -199,3 +212,10 @@ bad = {'no id': {'id': ''}, 'a stranger': {'lines': good['lines'] + [{'by': 'May
        'a task it has, in other words': {'next': [{'text': 'Give picking a model one mark all over the city', 'description': 'x'}]}, 'one it has done': {'next': [{'text': HAD, 'description': 'x'}]}, 'a long line': {'lines': good['lines'] + [{'by': 'Quill', 'text': 'x' * 281}]}, 'a dash': {'topic': 'a \u2014 b'}}
 ok('and refuses ' + ', '.join(bad), all(check({**good, **v})[0] == 1 for v in bad.values()), {k: check({**good, **v}) for k, v in bad.items() if check({**good, **v})[0] != 1})
 ok('--send puts it in the inbox', check(good, '--send')[0] == 0 and len(list((city / 'inbox').glob('*.json'))) == 1)
+again = {**good, 'next': [{'text': 'Count worms under every bed again', 'description': 'x', 'milestone': ''}]}
+ok('with no archive to read, as in an older city, the checker goes by the summary', check(again)[0] == 0, check(again))
+(city / 'city' / 'archive.json').write_text(json.dumps({'app': 'nullovation-city', 'kind': 'city-archive', 'version': 1, 'projects': [{'name': SAMPLE, 'milestones': [{'name': 'Long gone', 'done': [{'task': PAST, 'ticked': '2026-11-03'}]}]}]}), encoding='utf-8')
+got = check(again)
+ok('a task finished weeks ago, in other words, is turned down by its title', got[0] == 1 and PAST in got[1], got)
+ok('a milestone that is only in the archive is none to put a task in', check({**good, 'next': [{**MEET['next'][0], 'milestone': 'Long gone'}]})[0] == 1)
+ok('what is new, and a meeting about another project or none, still goes through', check(good)[0] == 0 and check({**again, 'project': ''})[0] == 0, [check(good), check({**again, 'project': ''})])

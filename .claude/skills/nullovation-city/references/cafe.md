@@ -74,7 +74,7 @@ It says SENT, or NOT SENT with what to fix. The city takes the talk within a few
 
 A message that begins `# Cafe meeting` is one the user called: they say what it is about, who comes (or leave that to you), and listen to it once at the cafe. Ask nothing, send the meeting and nothing else, and reply in one short line.
 
-1. **Read first.** `city/cafe.json` for the leaders and how each talks, and `city/summary.json` for the projects, their tasks and their folders.
+1. **Read first.** `city/cafe.json` for the leaders and how each talks, `city/summary.json` for the projects, their tasks and their folders, and `city/archive.json` beside it for the tasks finished a while ago, which the summary leaves out.
    - **About one of the projects:** look in its folder for what is already built, so the leaders know what they talk about. Search for the parts the topic touches; never read long files whole. Change nothing there.
    - **About news, or a fact that may have changed:** search the web. Every fact a leader says is true, and nothing is said as known when you could not find it.
 2. **Who speaks:** everyone the message names, and nobody else. When it names nobody, pick 3 to 5 with something to say on it, by their role and buildings.
@@ -82,11 +82,11 @@ A message that begins `# Cafe meeting` is one the user called: they say what it 
 4. **Its length:** 20 lines at most, each one or two short sentences under 200 characters. Stop when there is no more to say.
 5. **What came of it,** which the user reads after: `agree`, what they agree on; `not`, what they don't and who says what; `next`, what they would do next, each a new task the user can add with a press. At most 4 of each, `agree` and `not` one plain sentence each; an empty list where there is nothing. Only what was said in the meeting.
 6. **What goes in `next`:** the user's worst complaint is a suggestion they already have as a task.
-   - **Look first.** Before you write it, read every task of that project in `city/summary.json`, open and done, in every milestone, with its description.
+   - **Look first.** Before you write it, read every task of that project, open and done, in every milestone, with its description: in `city/summary.json`, and in `city/archive.json` the ones finished a while ago, by project and milestone, the newest first, each with the start of its description. The archive can be long: read all of that project's titles there, and the description of each that comes near your step. An older city has no such file; go by the summary then.
    - **Leave out** a step that is one of them in other words, a part of one, or one cut into smaller steps; with a meeting called from a task, that task first of all. What the leaders say about a task the user has goes in `agree` or `not`, by its title. The leaders know those tasks too: in their lines nobody brings one up as a new idea.
    - **One new task, or none, is better than four they know.**
    - **Each one whole:** `text`, a title that starts with a verb, under about 80 characters; `description`, as SKILL.md's Task descriptions says: what is wrong now and what the user would get, in 1 to 3 plain sentences that make sense to someone who never heard the meeting, with nothing made up and no leader quoted; `milestone`, the one of that project it fits best, by its exact name in the summary, or empty when none fits.
-   - The checker turns down one that reads like a task the project has. Leave it out; reword it only when it truly is other work.
+   - The checker turns down one that reads like a task the project has, or finished and archived. Leave it out; reword it only when it truly is other work.
 7. **The file:** `id` exactly as the message gives it, and `project` the project it is about, by its name in the summary (its tasks go there), or empty.
 
 ```json
