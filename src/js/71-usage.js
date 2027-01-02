@@ -124,42 +124,51 @@ const Usage = (() => {
   const bubble = p => { const m = parts(), v = m && m.get(p.id); return v ? partWords(v) : null; };
 
   /* ---------- words ---------- */
+  /* The account all of this is, null with one Claude in T3. Where there are two, what runs low or runs out names it: then
+     you know whether the other one helps (his task "Name the account that ran out"). */
+  const acct = () => (typeof T3 !== 'undefined' ? T3.account() : null);
   const sessionWords = s => (s.idle ? "No session is running. A new one starts with Claude's next message." : (s.out ? 'Used up. ' : '') + 'Starts over at ' + fmtTime(s.resets) + ', in ' + left(s.resets) + '.');
   const weekWords = w => (w.out ? 'Used up. ' : '') + 'Starts over ' + fmtDay(w.resets) + ', ' + fmtTime(w.resets) + '. The mark is an even week.';
   const fmtDay = ms => new Date(ms).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '');
   function title(u = now()) {
     const bits = [u.session && (u.session.idle ? 'no session running' : u.session.out ? 'this session is used up, back at ' + fmtTime(u.session.resets) : u.session.used + '% of this session'),
       u.week && (u.week.out ? 'this week is used up, back ' + dayAt(u.week.resets) : u.week.used + '% of this week')].filter(Boolean);
-    const a = typeof T3 !== 'undefined' ? T3.account() : null;
+    const a = acct();
     return 'Claude' + (a ? ', on ' + a.name : '') + ': ' + (bits.join(', ') || 'no word of its usage yet');
   }
-  /* The Attack panel's line, over Attack (D1): it only says it. */
+  /* The Attack panel's line, over Attack (D1): it only says it. With two accounts it begins with the one the city is on. */
   function attackLine() {
     if (!has()) return null;
-    const u = now(), s = u.session, w = u.week;
+    const u = now(), s = u.session, w = u.week, a = acct();
     const n = x => h('b', { class: 'cu-t-' + level(x.used) }, x.used + '%');
-    if (w && w.out) return h('p', { id: 'atkUsage', class: 'atk-line atk-usage' }, 'This week is used up. Claude is back ' + dayAt(w.resets) + '.');
-    const words = !s || s.idle ? ['No session is running. A new one starts with the first message.'] : s.out ? ['This session is used up. A new one starts at ' + fmtTime(s.resets) + '.']
-      : ['This session is at ', n(s), '. A new one starts at ' + fmtTime(s.resets) + '.'];
-    return h('p', { id: 'atkUsage', class: 'atk-line atk-usage' }, h('span', null, words, w && level(w.used) !== 'calm' ? [' This week is at ', n(w), '.'] : null));   // one run of words: the line's own parts sit apart
+    const line = (first, ...rest) => h('p', { id: 'atkUsage', class: 'atk-line atk-usage' },
+      h('span', null, a ? ['On ', h('bdi', null, a.name), ', ' + first[0].toLowerCase() + first.slice(1)] : first, rest));   // one run of words: the line's own parts sit apart
+    if (!s && !w) return line('No word of its usage yet.');                // only with two: one account's alone is known or nothing is
+    if (w && w.out) return line('This week is used up. ' + (a ? 'A new one starts ' : 'Claude is back ') + dayAt(w.resets) + '.');
+    const week = w && level(w.used) !== 'calm' ? [' This week is at ', n(w), '.'] : null;
+    if (!s || s.idle) return line('No session is running. A new one starts with the first message.', week);
+    const next = ' A new one starts at ' + fmtTime(s.resets) + '.';
+    return s.out ? line('This session is used up.' + next, week) : line('This session is at ', n(s), '.' + next, week);
   }
 
   /* ---------- what Proxima says (D1) ---------- */
   /* What is true now and worth a word, the week's before the session's: out (Claude says no more until it starts over),
      low from 80% (once for each session and week), and back, only after it ran out. Each has a key of its own, so each is
-     said once; one that is no longer true goes by itself. The lines are word for word as in the round. */
+     said once; one that is no longer true goes by itself. The lines are word for word as in the round; with two accounts
+     they name the one they mean. Each account's are its own, since two can start over in the same minute: T3's first keeps
+     the keys it always had, so nothing heard is said again. */
   function notices(t = Date.now()) {
     if (!has()) return [];
-    const u = now(t), out = [];
+    const u = now(t), out = [], a = acct(), on = a ? ' on ' + a.name : '', own = a && a.id !== T3.accounts()[0].id ? ':' + a.id : '';
     for (const k of ['week', 'session']) {
       const w = u[k]; if (!w || w.idle) continue;
       const when = k === 'week' ? dayAt(w.resets) : 'at ' + fmtTime(w.resets);
-      if (w.out) out.push({ key: 'out:' + k + ':' + w.resets, line: "We're out for this " + k + '. Claude is back ' + when + '.' });
-      else if (w.used >= LOW) out.push({ key: 'low:' + k + ':' + w.resets, line: 'Fuel check: this ' + k + ' is at ' + w.used + '%. A new one starts ' + when + '.' });
+      if (w.out) out.push({ key: 'out:' + k + ':' + w.resets + own, line: "We're out for this " + k + on + (a ? '. A new one starts ' : '. Claude is back ') + when + '.' });
+      else if (w.used >= LOW) out.push({ key: 'low:' + k + ':' + w.resets + own, line: 'Fuel check: this ' + k + on + ' is at ' + w.used + '%. A new one starts ' + when + '.' });
     }
     if (!out.some(x => x.key.startsWith('out:'))) {
       const o = raw.outs.filter(x => x.resets <= t && t - x.resets < (x.week ? DAY_MS : HOUR5)).pop();
-      if (o) out.unshift({ key: 'back:' + (o.week ? 'week' : 'session') + ':' + o.resets, back: true, line: 'Fresh ' + (o.week ? 'week' : 'session') + ' on deck. Claude is back.' });
+      if (o) out.unshift({ key: 'back:' + (o.week ? 'week' : 'session') + ':' + o.resets + own, back: true, line: 'Fresh ' + (o.week ? 'week' : 'session') + ' on deck' + (a ? ' for ' + a.name + '.' : '. Claude is back.') });
     }
     return out;
   }

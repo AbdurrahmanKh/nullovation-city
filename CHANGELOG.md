@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.3.19 (2027-01-02)
+
+The Claude account that ran out is named (his task "Name the account that ran out").
+- **In the news:** with two Claude accounts in T3, a session or a week that runs low, is used up or starts over names its account, "We're out for this session on Work. A new one starts at 3:30 AM."
+- **On the Attack panel's line:** it begins with the account the city is on, "On Work, this session is used up.", and follows a switch at once. Take it from here says the same line.
+- **Each account's news is its own:** one heard for an account no longer hides the other's when both start over in the same minute.
+- **An account nobody said the usage of:** the Attack panel's line says so, where it said no session was running.
+- **With one Claude in T3** every line is as it was.
+
 ## 1.3.18 (2027-01-02)
 
 The ticks come back when Claude stops reading without an answer (his task "Give the ticks back when Claude stops reading without an answer").

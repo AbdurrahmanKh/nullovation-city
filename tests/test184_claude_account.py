@@ -3,7 +3,8 @@ Round 1). T3 can hold more than one Claude, each signed in to its own account. T
 T3's names, and which one each thread runs on; the helper starts every new thread on the account he picked in the city,
 T3's default too, and leaves a thread that runs on its own; each account's usage is kept apart. In the city the choice is
 in the Claude menu, one press for T3's next Claude; the model list is that account's, a thread's row names its own, and
-with one Claude nothing shows. First the helper and the watcher against a T3 held in memory (fake_t3.py), then the city
+with one Claude nothing shows. What runs low or runs out names its account, in Proxima's news and on the Attack panel's line
+(his task "Name the account that ran out"). First the helper and the watcher against a T3 held in memory (fake_t3.py), then the city
 with a Claude folder held in memory."""
 import json, os, pathlib, runpy, struct, time, zlib
 from playwright.sync_api import sync_playwright
@@ -239,6 +240,10 @@ with sync_playwright() as p:
     ok('and the Claude menu shows none, and no other account', shown('#usagePanel') and not shown('#cuAccount') and not ev("() => document.querySelectorAll('.cu-other').length"))
     ok('the model list is as it was', [m[1] for m in listed()] == ['claude-fable-5-2', 'claude-opus-5-6', 'claude-sonnet-5-6'], listed())
     pg.keyboard.press('Escape')
+    full, lines = {'used': 100, 'resets': s_end}, lambda: ev("() => Usage.notices().map(x => [x.key, x.line])")
+    watch(accounts=ACCTS[:1], models=MODELS[:3], account='', accountAt=0, usage=usage(session=full))
+    alone = lines()
+    ok('one that runs out names no account', len(alone) == 1 and 'Atlas' not in alone[0][1] and 'Atlas' not in ev("() => Usage.attackLine().textContent"), alone)
 
     # two Claudes, none picked: T3's first, as before
     watch(account='', accountAt=0)
@@ -310,6 +315,41 @@ with sync_playwright() as p:
     pg.click('#btnUsage'); pg.wait_for_timeout(150)
     ok('its panel has the switch and the other account\'s line', sw() == [WORK, 'Birch', False] and not ev("() => document.querySelectorAll('#usagePanel .cu-m').length") and [x[0] for x in other()] == [MINE], (sw(), other()))
     pg.keyboard.press('Escape')
+
+    # what ran out names its account (his task "Name the account that ran out")
+    BIRCH_SAID = usage()['by'][WORK]
+    both = lambda mine=None, work=None: usage(**(mine or {}), by={WORK: {**BIRCH_SAID, **(work or {})}})
+    on = lambda who, u: watch(account=who, accountAt=9e15, usage=u)
+    names = lambda s, yes, no: bool(s) and yes in s and no not in s
+    for label, o in (('a session that is used up', {'session': full}), ('a week that is', {'week': {'used': 100, 'resets': w_end}}), ('a session that runs low', {'session': {'used': 85, 'resets': s_end}}),
+                     ('a week that does', {'week': {'used': 91, 'resets': w_end}}), ('and one that is back', {'session': {'used': 100, 'resets': now - 5000}, 'outs': [{'at': now - 600000, 'resets': now - 5000}]})):
+        on(WORK, both(work=o)); got = lines()
+        ok(f'{label} names the account it is of', len(got) == 1 and names(got[0][1], 'Birch', 'Atlas'), got)
+    ev("() => { MapView.deselect(); Gus.hush(); News.hide(); Proxima.hush(); Hold.setQuiet(false); Proxima._test.forget(); }")
+    says = lambda: text('#pxSayText') if shown('#pxSay') else None
+    on(WORK, both(mine={'session': full}, work={'session': full})); mine_too = lines()
+    ok('her bubble says which one ran out', until(pg, lambda: names(says(), 'Birch', 'Atlas'), 8000), says())
+    until(pg, "() => !document.querySelector('#pxSayText.typing')", 8000)
+    pg.screenshot(path=str(SHOTS / '1843-account-ran-out.png'))
+    on(MINE, both(mine={'session': full}, work={'session': full}))
+    ok('moved to the other, which starts over in the same minute, the bubble names that one', until(pg, lambda: names(says(), 'Atlas', 'Birch'), 8000), says())
+    ok('each account\'s news is its own, T3\'s first as it was with one Claude', lines()[0][0] == alone[0][0] != mine_too[0][0], (alone, mine_too, lines()))
+    pg.click('#pxSayClose'); pg.wait_for_timeout(200)
+    on(WORK, both(mine={'session': full}, work={'session': full}))
+    ok('one heard says nothing of the other, which still waits', [x['key'] for x in ev("() => Proxima._test.queue()") if isinstance(x, dict) and x['kind'] == 'usage'] == [mine_too[0][0]], ev("() => Proxima._test.queue()"))
+    ev("() => { Proxima.hush(); Hold.setQuiet(true); }")
+
+    # the Attack panel's line
+    line = lambda: text('#atkUsage')
+    ev(f"() => {{ Attack.open(); Attack._test.pick('{gp}', []); }}"); pg.wait_for_timeout(300)
+    ok(f'the Attack panel\'s line names it too ({line()})', names(line(), 'Birch', 'Atlas'), line())
+    pg.screenshot(path=str(SHOTS / '1844-attack-account.png'))
+    for label, o in (('the session where it stands', {'session': {'used': 34, 'resets': s_end}}), ('the week used up', {'week': {'used': 100, 'resets': w_end}}), ('no session running', {'session': {'used': 0, 'resets': now - 5000}})):
+        on(WORK, both(work=o)); ok(f'{label}, by its account ({line()})', names(line(), 'Birch', 'Atlas'), line())
+    on(MINE, both(mine={'session': full})); ok(f'and it follows the city to the other account ({line()})', names(line(), 'Atlas', 'Birch'), line())
+    on(WORK, {k: v for k, v in usage().items() if k != 'by'})
+    ok(f'an account nobody said the usage of: no session is claimed for it ({line()})', names(line(), 'Birch', 'Atlas') and not any(c.isdigit() for c in line()), line())
+    ev("() => Attack.close()")
     ok('nothing of it travels with the city', 'claudeAgent_work' not in ev("() => JSON.stringify(DB.city)") and 'Birch' not in ev("() => JSON.stringify(DB)"))
     ctx.close()
 
